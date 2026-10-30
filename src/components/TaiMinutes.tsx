@@ -2,8 +2,9 @@
  * ScribeStrip    the composer footer's status slot while TAI takes minutes ("Taking minutes · 23:41 · 3,512 words",
  *                the last line heard, Stop). Never free-floating stage text. Tapping it opens the live preview.
  * ScribePreview  the live transcript preview: virtualized, append-only, auto-scrolls only when already at the bottom.
- * MinutesCard    the minutes in the conversation: summary, collapsible sections, Open · Copy · Send to Apple Notes ·
- *                Export .md, and the passive "Saved to ⟨Project⟩" chip.
+ * MinutesCard    the minutes: summary, collapsible sections, Copy · Send to Apple Notes · Export .md, and the passive
+ *                "Saved to ⟨Project⟩" chip. Shown in the minutes window (MinutesViewer); the conversation holds one pill
+ *                per meeting that opens it (owner Mac, 2026-10-30: a full card in the conversation block was too much).
  * TaiMinutesSettings  TAI settings › Listening & minutes.
  * ProjectMinutesNote  the read-only note on a project overview that holds minutes.
  * Existing tokens and the one pill grammar only (.locai-pill, .tai-chip, .tai-fine); glass surfaces, no white cards.
@@ -127,7 +128,7 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
       <Section title="Action items" items={m.actionItems} empty="None recorded" render={(a: MeetingMinutes['actionItems'][number]) => <><span>{a.what}</span> <span className="tai-chip is-passive" data-owner={a.who === 'Unassigned' ? 'unassigned' : 'named'}>{a.who}</span>{a.when && <span className="tai-chip is-passive">{a.when}</span>} <time className="tai-fine">{clockLabel(a.at)}</time></>} />
       <Section title="Open questions" items={m.openQuestions} empty="None recorded" />
       <div className="locai-pill-group taui-minutes-actions">
-        <button type="button" className="locai-pill tai-pill-primary" onClick={() => onOpen?.(m)} disabled={!onOpen}>Open</button>
+        {onOpen && <button type="button" className="locai-pill tai-pill-primary" onClick={() => onOpen(m)}>Open</button>}
         <button type="button" className="locai-pill" onClick={() => void copy()} disabled={busy !== ''}>Copy</button>
         <button type="button" className="locai-pill" onClick={() => void send()} disabled={notesDisabled} title={notes?.ready ? 'Copy these minutes into Apple Notes (your “TAI Save to Notes” shortcut)' : notes?.reason ?? 'Checking Shortcuts…'} data-notes-state={notes ? (notes.ready ? 'ready' : 'missing') : 'checking'}>
           {busy === 'notes' ? 'Sending…' : notes && !notes.ready ? `Set up “${NOTES_SHORTCUT}” to enable` : 'Send to Apple Notes'}</button>
@@ -153,21 +154,24 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
   );
 }
 
-/** The minutes cards for this conversation (minutes taken while it ran, or with no session at all). */
+/** The minutes for this conversation (taken while it ran, or with no session at all): one pill each, opening the minutes window. */
 export function MinutesCards({ sessionId, onOpen }: { sessionId: string | null; onOpen?: (m: MeetingMinutes) => void }) {
   const records = useMinutesRecords();
   const mine = useMemo(() => records.filter(r => r.sessionId === sessionId || (!r.sessionId && Date.now() - r.savedAt < 12 * 3600_000)).sort((a, b) => a.startedAt - b.startedAt), [records, sessionId]);
   if (!mine.length) return null;
-  return <>{mine.map(r => <li key={r.id} data-who="TAI" className="taui-minutes-li"><MinutesCard record={r} onOpen={onOpen} /></li>)}</>;
+  return <>{mine.map(r => <li key={r.id} data-who="TAI" className="taui-minutes-li">
+    <button type="button" className="locai-pill taui-minutes-pill" data-minutes-pill={r.id} disabled={!onOpen} title={`Open the minutes${r.projectName ? ` (saved to ${r.projectName})` : ''}`}
+      onClick={() => void loadMinutes(r.id).then(m => { if (m) onOpen?.(m); })}>Minutes · {r.title} · {clockLabel(r.startedAt)}</button></li>)}</>;
 }
 
-/** A read-only full view of one meeting's minutes (the card's Open). */
+/** The minutes window: the full card (Copy, Apple Notes, Export, project) for one meeting. */
 export function MinutesViewer({ minutes, onClose }: { minutes: MeetingMinutes; onClose: () => void }) {
   const ref = useRef<HTMLDivElement | null>(null);
+  const record = useMinutesRecords().find(r => r.id === minutes.id);
   useEffect(() => { ref.current?.focus(); const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   return <div className="taui-minutes-viewer" role="dialog" aria-modal="true" aria-label={`Minutes: ${minutes.title}`} ref={ref} tabIndex={-1}>
-    <div className="taui-minutes-viewer-body"><pre>{minutesMarkdown(minutes)}</pre></div>
-    <div className="locai-pill-group"><button type="button" className="locai-pill" onClick={() => exportMinutesMarkdown(minutes)}>Export .md</button><button type="button" className="locai-pill" onClick={onClose}>Close</button></div>
+    <div className="taui-minutes-viewer-body">{record ? <MinutesCard record={record} minutes={minutes} /> : <pre>{minutesMarkdown(minutes)}</pre>}</div>
+    <div className="locai-pill-group">{!record && <button type="button" className="locai-pill" onClick={() => exportMinutesMarkdown(minutes)}>Export .md</button>}<button type="button" className="locai-pill" onClick={onClose}>Close</button></div>
   </div>;
 }
 

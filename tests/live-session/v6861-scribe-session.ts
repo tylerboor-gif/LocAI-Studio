@@ -24,6 +24,14 @@ import { resetMicPrefsForTests } from '../../src/utils/tai/micPrefs';
 import type { MinutesBrains } from '../../src/utils/tai/scribe/minutesPipeline';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
+// Owner Mac 2026-10-30: Apple's recognizer wrote TAI as "Thai"/"Todd", with other sentences in the same turn; TAI answered
+// conversationally instead of taking minutes. Ordinary talk about minutes or Thai food still never starts scribing.
+proves({ claim: ['v6861.scribe_session'], id: 'v6861.b.start_phrase_as_recognized', evidence: 'production-behavior', sourceRef: 'scribe/scribeIntent.ts (owner transcript tai-mvvj466e)' }, () => {
+  for (const t of ['Thai take minutes.  All right,', "But it sounds like you're holding the mic forward tie caller, maybe just hanging out with someone on tie time.  What's the line?  All right, Todd, take minutes.", 'Okay tie, start taking minutes please'])
+    assert.deepEqual(scribeStartRequest(t), { title: null }, t);
+  for (const t of ['Thai food is great.', 'Do you take minutes?', 'I need to take minutes for the design review.', 'Should I take minutes?', 'Todd took minutes last week.']) assert.equal(scribeStartRequest(t), null, t);
+  assert.equal(scribeTypedControl('Thai, stop taking minutes.'), 'stop');
+});
 proves({ claim: ['v6861.scribe_session'], id: 'v6861.b.start_phrases_and_titles', evidence: 'production-behavior', sourceRef: 'scribe/scribeIntent.ts' }, () => {
   for (const t of ['TAI, take minutes', 'take minutes.', 'Start taking minutes please', 'TAI, take notes for this meeting', 'Hey TAI, can you take minutes?']) assert.deepEqual(scribeStartRequest(t), { title: null }, t);
   assert.deepEqual(scribeStartRequest('TAI, take minutes for the design review'), { title: 'Design review' });

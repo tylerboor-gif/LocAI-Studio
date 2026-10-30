@@ -23,7 +23,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
-import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
+import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, noteVisualTrace, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import { SCRIBING_FPS } from './horizon/horizonBus';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
@@ -193,9 +193,11 @@ export interface TaiCompanionProps {
   };
   /** v6.8.6.1 Gate D — TAI is taking minutes (presentation only: the scribing state, low power). */
   scribing?: boolean;
+  /** Changes each time LocAI Voice hears words while scribing (presentation only; never the words). */
+  scribeBeat?: number;
 }
 
-export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance, scribing }: TaiCompanionProps) {
+export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -439,12 +441,15 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
+    noteVisualTrace({at:Date.now(),visual:runtime.state,session:conversation?.session?.state??null,cloud:runtime.escalation?.lane??null});
   },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
-  // v6.8.6.1: while scribing the neural core goes near-static (Calm or lower) and is capped like the horizon.
-  useEffect(() => { sceneRef.current?.setReducedMotion(reduced || scribingNow); sceneRef.current?.setFrameCap(scribingNow ? SCRIBING_FPS : null); }, [reduced, scribingNow, stats]);
+  // v6.8.6.1: while scribing the neural core is capped like the horizon. It stays animated: on the owner's Mac a
+  // reduced-motion core read as frozen. Each line LocAI Voice hears (≤ 2/s) is one soft pulse, so TAI visibly listens.
+  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); sceneRef.current?.setFrameCap(scribingNow ? SCRIBING_FPS : null); }, [reduced, scribingNow, stats]);
+  useEffect(() => { if (!scribingNow || !scribeBeat) return; sceneRef.current?.react({ kind: 'pulse', cluster: 'interact', strength: 0.35 }); horizon.mark(0.3); }, [scribeBeat, scribingNow]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
   useEffect(() => {
     const s = sceneRef.current; if (!s) return;
@@ -474,6 +479,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
       const r = reactionForEvent(e.event);
       if (!r) return;
       sceneRef.current?.react(r.reaction);
+      if (r.reaction.kind === 'deliberate') noteVisualTrace({ at: e.at, visual: 'scene-deliberate', session: e.event.type === 'voice.session-state' ? e.event.state : null, cloud: null, reaction: 'deliberate', event: e.event.type });
       appendLog({ at: e.at, cause: r.cause, effect: r.effect, source: 'event' });
     });
   }, [active, appendLog]);

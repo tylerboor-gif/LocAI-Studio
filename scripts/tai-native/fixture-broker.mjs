@@ -150,9 +150,11 @@ export const SCRIBE_PHRASES = {
 };
 const scribeWords = (t) => String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 let scribe = null;
+const SCRIBE_LEAD = new Set(['all', 'right', 'alright', 'okay', 'ok', 'so', 'um', 'uh', 'well', 'hey']);
 function scribeRest(text) {
-  const n = ambientWake(text, [['hey', 'tai'], ['tai']]);
-  const w = scribeWords(text).map(x => (TAI_SPELLINGS.has(x) ? 'tai' : x)).slice(n);
+  let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (TAI_SPELLINGS.has(x) ? 'tai' : x));
+  if (!n) { while (w.length && SCRIBE_LEAD.has(w[0])) w.shift(); if (w[0] === 'tai') n = 1; }   // "All right, Thai that's a wrap"
+  w = w.slice(n);
   while (w.length && ['please', 'thanks', 'now', 'tai'].includes(w.at(-1))) w.pop();
   if (w.length >= 2 && w.at(-2) === 'thank' && w.at(-1) === 'you') w.splice(-2);
   return { n, rest: w.join(' ') };
@@ -187,12 +189,17 @@ function scribeUtterance(c) {
     if (!text) return;
   }
   if (!text) return;
-  const control = scribeControl(text);
+  let control = scribeControl(text);
+  const tail = control ? null : /[.!?]\s+([^.!?]+[.!?]*)$/.exec(text);   // a stop phrase can end a longer utterance
+  if (tail && (control = scribeControl(tail[1]))) scribeSpeech(text.slice(0, tail.index + 1));
   if (control === 'stop') { voiceEvent('scribeStopRequested', { reason: 'phrase' }); scribeStop('phrase'); return; }
   if (control === 'cancel') { s.cancelUntil = now() + 8000; clearTimeout(s.cancelTimer); s.cancelTimer = setTimeout(() => { if (scribe === s && s.cancelUntil != null) { s.cancelUntil = null; voiceEvent('scribeCancelExpired', {}); } }, 8000); voiceEvent('scribeCancelPending', { confirmMs: 8000 }); return; }
   if (control === 'confirm') { s.cancelUntil = null; clearTimeout(s.cancelTimer); voiceEvent('scribeStopRequested', { reason: 'cancel' }); scribeStop('cancel'); return; }
   if (control === 'status') { voiceEvent('scribeStatus', { segments: s.seq, words: s.words, elapsedSec: Math.round((now() - s.wallStart) / 1000), cancelPending: s.cancelUntil != null }); return; }
-  const start = scribeSecOf(s), n = scribeWords(text).length, end = start + Math.max(0.3, n * 0.35);
+  scribeSpeech(text);
+}
+function scribeSpeech(text) {
+  const s = scribe, start = scribeSecOf(s), n = scribeWords(text).length, end = start + Math.max(0.3, n * 0.35);
   s.audioSec = end; s.audioAt = now(); s.seq++; s.words += n;
   voiceEvent('scribeSegment', { seq: s.seq, kind: 'speech', text, audioStartSec: Math.round(start * 100) / 100, audioEndSec: Math.round(end * 100) / 100, wallStart: Math.round(s.wallStart + start * 1000), wallEnd: Math.round(s.wallStart + end * 1000), words: n });
   scribeTail('');

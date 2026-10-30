@@ -35,6 +35,8 @@
 
 /* ── the minutes card (in the conversation; glass, one level, no card-in-card) ── */
 .taui-minutes-li { list-style: none; }
+.taui-minutes-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taui-minutes-viewer .taui-minutes-card { max-width: none; margin: 0; }
 .taui-minutes-card { display: grid; gap: 8px; min-width: 0; max-width: 720px; margin: 6px 0; padding: 12px 14px; border-radius: 14px;
   border: 1px solid color-mix(in srgb, var(--border) 85%, transparent); background: color-mix(in srgb, var(--bg-panel) 50%, transparent); }
 .taui-minutes-head h3 { margin: 0; font-size: 14px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -4,15 +4,23 @@
 // spoken stop, cancel and status phrases (Voice/Scribe.swift); the typed equivalents below cover a text session.
 import { unquoted } from '../senses/look';
 
-const LEAD = /^\s*(?:(?:hey|ok(?:ay)?)\s+)?(?:tai\b[\s,.:!-]*)?(?:please\s+)?(?:(?:can|could|would)\s+you\s+)?/i;
+// TAI's name as Apple's recognizer actually writes it (owner Mac: "Thai take minutes", "All right, Todd, take minutes"),
+// and the filler a spoken request starts with. Used only in front of a full command phrase, never on its own.
+const NAME = '(?:tai|thai|tie|ty|tye|tay|todd)';
+const LEAD = new RegExp(`^\\s*(?:(?:all right|alright|okay|ok|so|um|uh|well|hey|right)\\b[\\s,.:!-]*)*(?:${NAME}\\b[\\s,.:!-]*)?(?:please\\s+)?(?:(?:can|could|would)\\s+you\\s+)?`, 'i');
 const START = /^(?:take|start taking|start|begin|begin taking)\s+(?:the\s+)?(?:minutes|meeting minutes|meeting notes|notes for (?:this|the) meeting)(?:\s+(?:for|of|on)\s+(?:the\s+|this\s+|our\s+)?(.{2,80}?))?$/i;
 const TAKE_NOTES = /^take\s+notes\s+(?:for|of|on)\s+(?:this|the|our)\s+meeting$/i;
 const tidy = (t: string) => unquoted(t).replace(LEAD, '').replace(/[.!?\s]+$/, '').replace(/\s*,?\s*(?:please|thanks|thank you|now)$/i, '').trim();
 
 /** A start request with an optional meeting title ("take minutes for the design review" → "Design review"), or null. */
 export function scribeStartRequest(text: string): { title: string | null } | null {
-  if (/\?\s*$/.test(text) && !/^(?:\s*(?:hey\s+)?tai[\s,]+)?(?:can|could|would) you\b/i.test(text)) return null;   // a question about minutes is not a request
-  const t = tidy(text);
+  // One spoken turn can carry the request among other sentences ("Thai take minutes. All right,"): each sentence is tried.
+  for (const sentence of unquoted(text).match(/[^.!?]+[.!?]*/g) ?? []) { const r = startIn(sentence); if (r) return r; }
+  return null;
+}
+function startIn(sentence: string): { title: string | null } | null {
+  if (/\?\s*$/.test(sentence) && !/(?:can|could|would) you\b/i.test(sentence)) return null;   // a question about minutes is not a request
+  const t = tidy(sentence);
   if (TAKE_NOTES.test(t)) return { title: null };
   const m = START.exec(t);
   if (!m) return null;

@@ -416,6 +416,21 @@ proves({claim:undefined as never,id:'v6835.r11.mini_layout_dimensions_ignore_fli
   scene.setCompact(false);w=700;h=500;host.getBoundingClientRect=()=>({width:120,height:120}) as DOMRect;scene.resize();assert.deepEqual(gl.calls.setSize.at(-1),[700,500],'restore ignores temporarily small transformed box');}
  }finally{scene.dispose();}
 });
+// v6.8.6.1 owner Mac 2026-10-30: the scribing core "froze". Scribing keeps the 12 fps cap but never forces reduced motion,
+// and each line LocAI Voice hears is one soft pulse.
+await provesAsync({ claim: 'v6861.scribing_visual', id: 'v6861.d.scribing_core_animated_and_pulses', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiCompanion scribing/scribeBeat → TaiScene setReducedMotion/setFrameCap/react' }, async () => {
+  __resetTaiSessionForTests(); await cleanup();
+  const proto = TaiScene.prototype as unknown as Record<string, (...a: unknown[]) => unknown>, calls: Array<[string, unknown]> = [], orig: Record<string, (...a: unknown[]) => unknown> = {};
+  for (const k of ['setReducedMotion', 'setFrameCap', 'react']) { orig[k] = proto[k]; proto[k] = function (this: unknown, ...a: unknown[]) { calls.push([k, a[0]]); return orig[k].apply(this, a); }; }
+  try {
+    const gl = stubRenderer(), el = document.createElement('div'); document.body.append(el);
+    const root = createRoot(el); mounted.push({ root, el });
+    for (const beat of [0, 1, 2]) { await act(async () => root.render(<TaiCompanion active selected webgl createRenderer={gl.make} scribing scribeBeat={beat} />)); await settle(); }
+    assert.ok(calls.some(([k, v]) => k === 'setFrameCap' && v === 12), 'scribing keeps its frame cap');
+    assert.ok(!calls.some(([k, v]) => k === 'setReducedMotion' && v === true), 'scribing never forces reduced motion');
+    assert.equal(calls.filter(([k, v]) => k === 'react' && (v as { kind?: string })?.kind === 'pulse').length, 2, 'one pulse per heard update');
+  } finally { for (const k of Object.keys(orig)) proto[k] = orig[k]; await cleanup(); }
+});
 elementProto.getBoundingClientRect=originalRect;
 for(const [k,d] of layoutDescriptors){if(d)Object.defineProperty(elementProto,k,d);else delete elementProto[k];}
 finishEvidenceSuite("v6.8.1 TAI Companion · Test Lab experiment #3 · real scene (stub GL), mounted modes, events, containment · $0");

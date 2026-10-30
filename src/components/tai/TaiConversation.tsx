@@ -8,11 +8,10 @@ import { createPortal } from 'react-dom';
  * (transport, readiness, paid consent, voice) in the side rail. `TaiConversation` composes them stacked, as
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
-import { useEffect, useLayoutEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 
-import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../../utils/tai/ttsPrefs';
 import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
 
 export interface TaiTransportOption {
@@ -52,6 +51,8 @@ export interface TaiConversationProps {
   voices: Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen'; note?: string }>>>;
   voiceIds: Partial<Record<TaiSessionMode, string>>;
   voiceDiscovery?: Partial<Record<TaiSessionMode, VoiceDiscovery>>;
+  /** The owner chose Qwen3-TTS voices only (TAI settings › Voice engines). */
+  qwenOnlyVoices?: boolean;
   preferredMode?: TaiSessionMode;
   onSelectMode?: (mode: TaiSessionMode) => void;
   onVoice: (mode: TaiSessionMode, id: string) => void;
@@ -138,12 +139,11 @@ export function composerOpening(anchor: HTMLElement) {
 export const SpeakerGlyph = () => <svg aria-hidden="true" width="22" height="15" viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M19.5 5.5a9 9 0 0 1 0 13" /><path d="M26 10.5l3 3 3-3" /></svg>;
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
-export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote }: { label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen'; note?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
+export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote, qwenOnlyVoices = false }: { qwenOnlyVoices?: boolean; label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen'; note?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
-  useSyncExternalStore(subscribeTtsPrefs,ttsPrefsRevision,ttsPrefsRevision);
-  const qwenOnly=local&&loadTtsPrefs().engines==='qwen';
+  const qwenOnly=local&&qwenOnlyVoices;   // the owner's Voice engines choice, read by the host (local persistence stays there)
   const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
   const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
@@ -318,7 +318,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {p.modelSettings?.(live ? s.mode : picked, live)}
       {!p.composerOwnsControls&&<div className="taui-voices">
         {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
-          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]}
+          <VoicePill key={t.mode} label={t.mode==='qwen-local'?'Qwen speech · Apple':['qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'Apple voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>}

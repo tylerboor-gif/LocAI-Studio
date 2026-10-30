@@ -95,6 +95,28 @@ await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.qwen_unavail
   assert.ok(minutes.actionItems.every(a => a.who === 'Unassigned'), 'notes carry no owners, so none are invented');
 });
 
+// Owner Mac 2026-10-30: a 3-minute scripted meeting (1-minute interval) produced ONE rolling note, Apple's note carried
+// only "Launch event meeting", the final Qwen pass failed with its reason discarded, and the minutes were an empty skeleton.
+await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.owner_empty_minutes_regression', evidence: 'production-behavior', sourceRef: 'createMinutesRun wall-clock interval, Qwen failure reason, transcriptFacts fallback' }, async () => {
+  let clock = T0;
+  // The recognizer reported no audio time ranges: every segment's audio clock is 0. Wall time still moves.
+  const script = ['This is the launch review. Dana and Morgan are here. We decided to ship the pilot on Monday. Dana will send the draft by Friday.',
+    'Morgan will check the budget by Tuesday. Priya mentioned the venue, but nobody assigned it to her. The venue remains an open question.',
+    'I will look into the room booking. No person was named for that action, so leave it Unassigned. The launch decision still stands.'];
+  const flat = (i: number): ScribeSegment => ({ seq: 900 + i, kind: 'speech', text: script[i], audioStartSec: 0, audioEndSec: 0, wallStart: T0 + i * 65_000, wallEnd: T0 + i * 65_000 + 9_000 });
+  const run = createMinutesRun({ meetingId: 'm-owner', title: 'Gate S launch review', startedAt: T0, now: () => clock, intervalSec: () => 60,
+    brains: { apple: async () => ({ keyPoints: 'Launch event meeting', decisions: 'none', actionItems: 'none', openQuestions: 'none' }), qwen: async () => { throw new Error('Qwen refused the request (HTTP 503).'); } } });
+  for (let i = 0; i < 3; i++) { clock = T0 + i * 65_000 + 9_000; run.add(flat(i)); await run.idle(); }
+  assert.equal(run.notes.length, 2, 'the wall clock closes intervals the audio clock could not (1:05, 2:10)');
+  const { minutes, valid } = await run.finish({ endedAt: T0 + 180_000, mic: null, retentionDays: 30, polish: 'off' });
+  assert.equal(valid.passed, true, valid.problems.join('; '));
+  assert.ok(minutes.provenance.notes.some(n => n.includes('Qwen refused the request (HTTP 503)')), 'the failure reason is kept');
+  assert.deepEqual(minutes.decisions, ['We decided to ship the pilot on Monday.']);
+  assert.deepEqual(minutes.actionItems.map(a => [a.who, a.when]), [['Dana', 'Friday'], ['Morgan', 'Tuesday'], ['Unassigned', null]], 'named owners only where said; Priya never');
+  assert.deepEqual(minutes.openQuestions, ['The venue remains an open question.']);
+  assert.ok(minutes.provenance.notes.some(n => /quoted from the transcript/.test(n)));
+});
+
 await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.cloud_polish_ran_failed_off', evidence: 'production-behavior', sourceRef: 'finish polish on/off/unavailable; cloud failure → local minutes stand' }, async () => {
   const base = { apple: appleOk, qwen: async () => trapDraft };
   const go = async (polish: 'on' | 'off' | 'unavailable', cloud?: MinutesBrains['cloud']) => { const r = createMinutesRun({ meetingId: 'm5', title: 'Polish', startedAt: T0, intervalSec: () => 300, brains: { ...base, ...(cloud ? { cloud } : {}) } }); for (const s of trap()) r.add(s); return r.finish({ endedAt: T0 + 70_000, mic: null, retentionDays: 30, polish }); };

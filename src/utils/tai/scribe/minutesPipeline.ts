@@ -79,7 +79,9 @@ export function createMinutesRun(opts: MinutesRunOptions) {
   const now = opts.now ?? Date.now;
   const segments: ScribeSegment[] = [], notes: RollingNote[] = [];
   let covered = 0;           // segments[0..covered) are in a note
-  let chunkStartSec = 0, failures = 0, chain: Promise<void> = Promise.resolve();
+  // The interval closes on the transcript clock OR on the wall clock: if the recognizer reports no audio time ranges,
+  // the audio clock stands still and (owner Mac, 2026-10-30) a 3-minute meeting got one note, at the end.
+  let chunkStartSec = 0, chunkStartAt = now(), failures = 0, chain: Promise<void> = Promise.resolve();
   const usedBrains = new Set<'apple' | 'qwen'>();
   const abort = new AbortController();
 
@@ -132,7 +134,9 @@ export function createMinutesRun(opts: MinutesRunOptions) {
     get segments(): readonly ScribeSegment[] { return segments; },
     add(seg: ScribeSegment) {
       segments.push(seg);
-      if (seg.kind === 'speech' && seg.audioEndSec - chunkStartSec >= opts.intervalSec()) { chunkStartSec = seg.audioEndSec; void summarizePending(); }
+      if (seg.kind === 'speech' && (seg.audioEndSec - chunkStartSec >= opts.intervalSec() || now() - chunkStartAt >= opts.intervalSec() * 1000)) {
+        chunkStartSec = seg.audioEndSec; chunkStartAt = now(); void summarizePending();
+      }
     },
     /** Wait for any rolling note in flight (tests, and the final pass). */
     idle: () => chain,
@@ -160,11 +164,20 @@ export function createMinutesRun(opts: MinutesRunOptions) {
           if (draft) { final = 'qwen'; brains.push('Qwen (final minutes)'); }
           else { provNotes.push('Qwen did not return minutes in the expected form; they were assembled from the rolling notes.'); opts.onFailure?.('final', 'unparseable'); }
         } catch (e) {
-          provNotes.push('Qwen was not available for the final pass; the minutes were assembled from the rolling notes.');
-          opts.onFailure?.('final', String((e as Error)?.message ?? e).slice(0, 160));
+          const why = String((e as Error)?.message ?? e).replace(/\s+/g, ' ').slice(0, 160);
+          provNotes.push(`Qwen was not available for the final pass (${why}); the minutes were assembled from the rolling notes.`);
+          opts.onFailure?.('final', why);
         }
       }
-      draft ??= fromNotes(notes, speech, opts.startedAt, f.endedAt);
+      if (!draft) {
+        draft = fromNotes(notes, speech, opts.startedAt, f.endedAt);
+        // No model wrote the minutes: a section the notes left empty takes the transcript's own sentences, word for word.
+        const said = transcriptFacts(speech), filled: string[] = [];
+        if (!draft.decisions.length && said.decisions.length) { draft.decisions = said.decisions; filled.push('decisions'); }
+        if (!draft.actionItems.length && said.actionItems.length) { draft.actionItems = said.actionItems; filled.push('action items'); }
+        if (!draft.openQuestions.length && said.openQuestions.length) { draft.openQuestions = said.openQuestions; filled.push('open questions'); }
+        if (filled.length) provNotes.push(`The ${filled.join(', ')} are sentences quoted from the transcript (no model wrote them).`);
+      }
       let cloudPolish: CloudPolish = f.polish === 'on' ? 'failed' : f.polish === 'off' ? 'off' : 'unavailable';
       if (f.polish === 'on' && opts.brains.cloud && speech.length) {
         try {
@@ -217,6 +230,24 @@ function fromNotes(notes: readonly RollingNote[], speech: readonly ScribeSegment
     decisions: notes.flatMap(n => n.decisions), openQuestions: notes.flatMap(n => n.openQuestions),
     actionItems: notes.flatMap(n => n.actionItems.map(a => ({ what: a, who: null, when: null, at: speech.find(s => s.wallStart >= n.from)?.seq ?? null }))),
   };
+}
+/** Decisions, action items and open questions said in so many words (no model). Grounding still decides owners/dates. */
+export function transcriptFacts(speech: readonly ScribeSegment[]): Pick<MinutesDraft, 'decisions' | 'actionItems' | 'openQuestions'> {
+  const out: ReturnType<typeof transcriptFacts> = { decisions: [], actionItems: [], openQuestions: [] };
+  for (const seg of speech) for (const raw of (seg.text ?? '').match(/[^.!?]+[.!?]*/g) ?? []) {
+    const t = raw.trim();
+    if (t.split(/\s+/).length < 3) continue;
+    if (/\b(?:decided|agreed|approved)\b/i.test(t)) out.decisions.push(t);
+    else if (/\?$/.test(t) || /\b(?:open question|not sure|remains? open|still open)\b/i.test(t)) out.openQuestions.push(t);
+    else {
+      const m = /\b(?:([A-Z][a-z]+)|I|we|you)\s+(?:will|shall|is going to|needs to|has to)\b/.exec(t) ?? /\b([A-Z][a-z]+)'ll\b/.exec(t);
+      if (!m || /\b(?:won't|will not)\b/i.test(t)) continue;
+      const who = m[1] && !/^(?:I|We|You|They|He|She|It|This|That|There|Nobody|Someone)$/.test(m[1]) ? m[1] : null;
+      const when = /\b(?:by|before|due)\s+((?:next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|end of (?:the )?(?:day|week|month))\b/i.exec(t)?.[1] ?? null;
+      out.actionItems.push({ what: t, who, when, at: seg.seq });
+    }
+  }
+  return { decisions: out.decisions.slice(0, 12), actionItems: out.actionItems.slice(0, 12), openQuestions: out.openQuestions.slice(0, 12) };
 }
 /** A 3–6 sentence summary from the meeting's own facts. */
 function factualSummary(m: MeetingMinutes, notes: readonly RollingNote[]): string {

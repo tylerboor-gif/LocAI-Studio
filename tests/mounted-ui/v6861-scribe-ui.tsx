@@ -14,10 +14,11 @@ import { horizon, horizonFrame, __resetHorizonForTests, __setHorizonTimeForTests
 import { horizonStateFor } from '../../src/components/tai/horizon/useTaiHorizon';
 import { taiRuntimeVisual, withScribing } from '../../src/components/tai/taiModel';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
-import { ScribeStrip, ScribePreview, MinutesCard, TaiMinutesSettings, ProjectMinutesNote, elapsedLabel } from '../../src/components/TaiMinutes';
+import { ScribeStrip, ScribePreview, MinutesCard, MinutesCards, MinutesViewer, TaiMinutesSettings, ProjectMinutesNote, elapsedLabel } from '../../src/components/TaiMinutes';
 import { configureScribe, resetScribeForTests, startScribe, noteScribeEvent, scribeState } from '../../src/utils/tai/scribe/scribeSession';
 import { loadMinutesPrefs, resetMinutesPrefsForTests, saveMinutesPrefs } from '../../src/utils/tai/scribe/scribePrefs';
-import { resetMinutesDeliveryForTests, type MinutesRecord } from '../../src/utils/tai/scribe/minutesDelivery';
+import { deliverMinutes, resetMinutesDeliveryForTests, type MinutesRecord } from '../../src/utils/tai/scribe/minutesDelivery';
+import type { MeetingMinutes } from '../../src/utils/tai/scribe/minutes';
 import { assembleMinutes } from '../../src/utils/tai/scribe/minutes';
 import type { ScribeSegment } from '../../src/utils/tai/library/taiLibrary';
 import type { SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
@@ -190,6 +191,28 @@ proves({ claim: ['v6861.transcript_retention'], id: 'v6861.d.project_overview_no
   assert.equal(el.querySelectorAll('button, input, select').length, 0, 'read-only');
   act(() => { root.render(<ProjectMinutesNote files={[{ name: 'notes.md' }]} />); });
   assert.equal(el.textContent, '', 'only projects that hold minutes');
+  act(() => root.unmount());
+});
+
+// Owner Mac 2026-10-30: the conversation shows one pill per meeting, not the full card; the pill opens the minutes window,
+// which holds the full card with its actions.
+await provesAsync({ claim: ['v6861.minutes_delivery'], id: 'v6861.d.minutes_pill_opens_window', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiMinutes MinutesCards pill → MinutesViewer(MinutesCard)' }, async () => {
+  resetMinutesDeliveryForTests();
+  await deliverMinutes(minutes, { sessionId: 'sess-pill' });
+  const el = document.createElement('ul'); document.body.appendChild(el);
+  const root = createRoot(el);
+  let opened: MeetingMinutes | null = null;
+  await act(async () => { root.render(<MinutesCards sessionId="sess-pill" onOpen={m => { opened = m; }} />); });
+  const pill = el.querySelector('[data-minutes-pill]') as HTMLButtonElement;
+  assert.ok(pill, 'one pill'); assert.equal(el.querySelectorAll('[data-minutes-card]').length, 0, 'no full card in the conversation');
+  assert.match(pill.textContent!, /Minutes · Launch planning/);
+  await act(async () => { pill.click(); await new Promise(r => setTimeout(r, 30)); });
+  assert.equal(opened?.id, minutes.id, 'the pill opens these minutes');
+  await act(async () => { root.render(<MinutesViewer minutes={opened!} onClose={() => undefined} />); await new Promise(r => setTimeout(r, 30)); });
+  const card = el.querySelector('[role="dialog"] [data-minutes-card]')!;
+  assert.ok(card, 'the window holds the full card');
+  const labels = [...card.querySelectorAll('.taui-minutes-actions .locai-pill')].map(b => b.textContent);
+  assert.ok(labels.includes('Copy') && labels.includes('Export .md') && !labels.includes('Open'), labels.join(','));
   act(() => root.unmount());
 });
 

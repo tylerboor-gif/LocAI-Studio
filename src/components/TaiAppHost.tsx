@@ -72,6 +72,7 @@ import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
 import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
 import { configureScribe, useScribeState } from '../utils/tai/scribe/scribeSession';
+import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
 import { deliverMinutes, loadMinutes, loadMinutesIndex } from '../utils/tai/scribe/minutesDelivery';
 import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
@@ -209,6 +210,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* v6.8.6.1 Gate B–D — taking minutes: production brains, delivery to the minutes project, the transcript retention
      schedule (hourly and now), and the Apple Cloud polish offered only when the "TAI Cloud" lane is set up. */
   const scribe = useScribeState();
+  useSyncExternalStore(subscribeTtsPrefs, ttsPrefsRevision, ttsPrefsRevision);
+  const qwenOnlyVoices = loadTtsPrefs().engines === 'qwen';
   /* The polish is offered while the owner's Apple Cloud lane is on (v6.8.6 smoke: it works from LocAI Senses). Nothing is
      probed on render; whether the lane answers is learned when the minutes are written, and a failure is said there. */
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
@@ -356,7 +359,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReadiness?.readiness ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
-    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]}
+    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
@@ -412,11 +415,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         vision={vision}
         appearance={appearance}
         scribing={scribe.phase === 'starting' || scribe.phase === 'scribing' || scribe.phase === 'stopping'}
+        scribeBeat={scribe.heard}
         diagnosticsHost={rehearsalEl}
         lifecycle={facts.selected ? (embedded ? embedded.lifecycle : slot(setLifecycleEl, 'lifecycle')) : undefined}
         context={facts.stageMode ? (embedded ? embedded.context : slot(setContextEl, 'context')) : undefined}
         conversation={{
-          session, transports, voices, voiceDiscovery, voiceIds, preferredMode, onSelectMode: mode => { setPreferredMode(mode); saveTaiTransportPreference(mode); }, busy: sessionBusy,
+          session, transports, voices, voiceDiscovery, voiceIds, preferredMode, qwenOnlyVoices, onSelectMode: mode => { setPreferredMode(mode); saveTaiTransportPreference(mode); }, busy: sessionBusy,
           cards: TAI_CARDS, modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null} />,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
           historyPanel: <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />,

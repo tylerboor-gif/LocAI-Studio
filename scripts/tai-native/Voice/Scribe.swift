@@ -63,14 +63,24 @@ final class ScribeEngine {
     private func wall(_ sec: Double) -> Double { (wallStartMs + sec * 1000).rounded() }
     private func round2(_ x: Double) -> Double { (x * 100).rounded() / 100 }
 
+    /// TAI's name as the recognizer writes it in front of a control phrase ("Thai that's a wrap"). A whole control phrase
+    /// must follow, so the name needs no comma here (unlike ambient wake, where one word can wake TAI). "Ty"/"Todd" stay
+    /// names of people: a meeting must never end because someone spoke to a colleague.
+    static let scribeNames: Set<String> = AmbientEngine.taiSpellings
+    private static let leadFillers: Set<String> = ["all", "right", "alright", "okay", "ok", "so", "um", "uh", "well", "hey"]
+
     /// The control phrase an utterance starts with: "stop", "cancel", "status", "confirm" (only while a cancel waits) or nil.
     func control(_ text: String) -> String? {
-        let n = wake.wakeLength(text)
+        var w = words(text)
+        while let f = w.first, ScribeEngine.leadFillers.contains(f) { w.removeFirst() }
+        var n = wake.wakeLength(text)
+        if n == 0, let f = w.first, ScribeEngine.scribeNames.contains(f) { n = 1 }
+        else if n > 0 { w = words(text) }
         if n == 0 {
-            if cancelPendingUntil != nil && ScribeEngine.confirmPhrases.contains(rest(words(text), from: 0)) { return "confirm" }
+            if cancelPendingUntil != nil && ScribeEngine.confirmPhrases.contains(rest(w, from: 0)) { return "confirm" }
             return nil
         }
-        let r = rest(words(text), from: n)
+        let r = rest(w, from: n)
         if ScribeEngine.stopPhrases.contains(r) { return "stop" }
         if ScribeEngine.cancelPhrases.contains(r) { return "cancel" }
         if ScribeEngine.statusPhrases.contains(r) { return "status" }
@@ -98,6 +108,17 @@ final class ScribeEngine {
         guard !trimmed.isEmpty else { return }
         let start = max(audioStart ?? lastEndSec, 0), end = max(audioEnd ?? start, start)
         if let c = control(trimmed) { handle(c, start: start, end: end); lastEndSec = max(lastEndSec, end); noteWords(at: end); return }
+        // A control phrase can end a longer utterance ("…the launch decision stands. TAI, that's a wrap."): the words
+        // before it are kept as a segment, the phrase itself is not.
+        if let cut = trimmed.range(of: "[.!?]\\s+[^.!?]+[.!?]*$", options: .regularExpression),
+           let c = control(String(trimmed[cut].dropFirst())) {
+            segment(String(trimmed[..<cut.lowerBound]) + String(trimmed[cut].prefix(1)), start: start, end: end)
+            handle(c, start: start, end: end); return
+        }
+        segment(trimmed, start: start, end: end)
+    }
+
+    private func segment(_ trimmed: String, start: Double, end: Double) {
         flushGap(before: start)
         seq += 1
         let n = words(trimmed).count

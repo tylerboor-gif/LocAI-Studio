@@ -54,6 +54,12 @@ export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').Ta
  const escalation=cloud&&(deliberating||cloudFailed)?{lane:cloud.lane,shortcut:cloud.shortcut,elapsedMs:cloud.elapsedMs??0,...(cloudFailed?{failed:cloud.reason??'The cloud request failed'}:{})}:undefined;
  return {micOn,speaking,state,fixture,...(escalation?{escalation}:{})};
 }
+/** TEMPORARY Gate S diagnostic (removed in H with the smoke panel): the last 60 visual-state changes and scene
+ *  "deliberate" reactions with their cause (state names and lane only, never words), read by smoke check 10. */
+export interface TaiVisualTraceRow{at:number;visual:string;session:string|null;cloud:string|null;reaction?:string;event?:string}
+const visualTraceRows:TaiVisualTraceRow[]=[];
+export function noteVisualTrace(row:TaiVisualTraceRow):void{const l=visualTraceRows.at(-1);if(l&&l.visual===row.visual&&l.session===row.session&&l.cloud===row.cloud&&l.reaction===row.reaction)return;visualTraceRows.push(row);if(visualTraceRows.length>60)visualTraceRows.shift();}
+export const visualTrace=():TaiVisualTraceRow[]=>visualTraceRows.slice();
 /** v6.8.6.1 Gate D — TAI is taking minutes (scribe mode holds the microphone). Scribing replaces rest, listening,
  *  transcribing and processing; speaking a status line, deliberating and errors keep their own look. The microphone is
  *  live (LocAI Voice captures for the minutes), so the hot-mic marker shows. Presentation only. */

@@ -30,9 +30,13 @@ export interface ScribeState {
   lastLine: string; cancelPending: boolean; warning: string | null; error: string | null; mic: string | null;
   rollingNotes: number; rollingFailures: number; via: 'voice-session' | 'standalone' | null;
   minutes: MeetingMinutes | null; minutesValid: boolean | null;
+  /** How many times LocAI Voice reported words (tail or segment): drives the scribing visual's pulse. Never the words. */
+  heard: number;
+  /** Why the final Qwen pass did not write the minutes (a sanitized reason, never transcript text), or null. */
+  finalFailure: string | null;
 }
 const IDLE: ScribeState = { phase: 'idle', meetingId: null, title: null, startedAt: null, endedAt: null, capSec: null, segments: 0, words: 0, gaps: 0, interruptions: 0, lastLine: '', cancelPending: false,
-  warning: null, error: null, mic: null, rollingNotes: 0, rollingFailures: 0, via: null, minutes: null, minutesValid: null };
+  warning: null, error: null, mic: null, rollingNotes: 0, rollingFailures: 0, via: null, minutes: null, minutesValid: null, heard: 0, finalFailure: null };
 
 /** How scribe mode reaches LocAI Voice. A voice session's adapter attaches one; otherwise a standalone one is opened. */
 export interface ScribeTransport {
@@ -126,7 +130,7 @@ export async function startScribe(opts: { title?: string | null; origin?: 'voice
     const mic = loadMicPrefs();
     await createTranscript({ id: meetingId, title, startedAt: at, mic: mic.inputName ?? null });
     run = createMinutesRun({ meetingId, title, startedAt: at, intervalSec: () => loadMinutesPrefs().rollingIntervalMin * 60, brains: minutesBrains({ cloud: prefs.polishWithAppleCloud && cloudAvailable() }), now: clock,
-      onNote: () => set({ rollingNotes: run?.notes.length ?? 0 }), onFailure: (where) => { if (where === 'rolling') set({ rollingFailures: run?.failures ?? 0 }); } });
+      onNote: () => set({ rollingNotes: run?.notes.length ?? 0 }), onFailure: (where, reason) => { if (where === 'rolling') set({ rollingFailures: run?.failures ?? 0 }); else if (where === 'final') set({ finalFailure: reason }); } });
     const micFields = micStartFields();   // the owner's microphone (v6.8.6 picker); echo cancellation is a live-session test only
     const r = await transport.command({ cmd: 'scribeStart', locale: 'en-US', maxSeconds: prefs.maxHours * 3600, ...(micFields.inputUID ? { inputUID: micFields.inputUID } : {}) });
     if (!r.ok) throw new Error(String(r.body.error ?? `LocAI Voice refused to take minutes (HTTP ${r.status}).`));
@@ -186,10 +190,10 @@ export function noteScribeEvent(e: HelperEvent): void {
       const s = segmentFrom(e); if (!s) return;
       segs.push(s); queueWrite(s); run?.add(s);
       set({ segments: segs.length, words: state.words + (s.text ? s.text.split(/\s+/).filter(Boolean).length : 0), gaps: state.gaps + (s.kind === 'gap' ? 1 : 0),
-        interruptions: state.interruptions + (s.kind === 'interruption' ? 1 : 0), ...(s.text ? { lastLine: s.text.slice(-160) } : {}) });
+        interruptions: state.interruptions + (s.kind === 'interruption' ? 1 : 0), ...(s.text ? { lastLine: s.text.slice(-160), heard: state.heard + 1 } : {}) });
       return;
     }
-    case 'scribeTail': if (typeof e.text === 'string' && e.text) set({ lastLine: e.text.slice(-160) }); return;
+    case 'scribeTail': if (typeof e.text === 'string' && e.text) set({ lastLine: e.text.slice(-160), heard: state.heard + 1 }); return;
     case 'scribeWarning': set({ warning: `About ${Math.round(num(e.remainingSec, 600) / 60)} minutes left before the ${fmtDuration(num(e.capSec, 10800))} limit.` }); void say('Heads up: about ten minutes left before I stop taking minutes.'); return;
     case 'scribeStatus': void say(`Yes, I’m still taking minutes. ${fmtDuration(Math.round((clock() - (state.startedAt ?? clock())) / 1000))} so far, ${state.words.toLocaleString('en-US')} words.`); return;
     case 'scribeCancelPending': set({ cancelPending: true }); void say('Say “yes, discard” to delete these minutes.'); return;

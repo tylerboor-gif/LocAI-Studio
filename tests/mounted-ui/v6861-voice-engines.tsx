@@ -12,7 +12,7 @@ await provesAsync({claim:['v6861.tts_playback'],id:'v6861.f.engine_settings_ui',
  await act(async()=>root.render(<TaiVoiceEngines savedCount={1} onChange={()=>changed++}/>));
  assert.equal(host.querySelector('[aria-checked="true"]')?.textContent,'Both');
  await act(async()=>Array.from(host.querySelectorAll('button')).find(e=>e.textContent==='Qwen3-TTS')!.click());assert.equal(loadTtsPrefs().engines,'qwen');assert.equal(changed,1);assert.ok(host.querySelector('[aria-label="Fallback Apple voice"]'));assert.ok(host.querySelector('[aria-label="First audio limit (ms)"]'));
- await act(async()=>root.render(<VoicePill label="Voice" mode="qwen-apple" value="qwen:voice:test" voices={[{id:'qwen:voice:test',label:'TAI',engine:'qwen'},{id:'apple',label:'Ava',engine:'apple'}]} discovery={{state:'ready'}} onOpen={()=>{}} onRefresh={()=>{}} onPick={()=>{}}/>));
+ await act(async()=>root.render(<VoicePill label="Voice" mode="qwen-apple" qwenOnlyVoices={loadTtsPrefs().engines==='qwen'} value="qwen:voice:test" voices={[{id:'qwen:voice:test',label:'TAI',engine:'qwen'},{id:'apple',label:'Ava',engine:'apple'}]} discovery={{state:'ready'}} onOpen={()=>{}} onRefresh={()=>{}} onPick={()=>{}}/>));
  await act(async()=>host.querySelector('button')!.click());
  assert.ok(!Array.from(document.querySelectorAll('[role=option]')).some(e=>e.textContent==='System default'),'Qwen-only hides Apple default');
   const options=Array.from(document.querySelectorAll('[role="option"]'));

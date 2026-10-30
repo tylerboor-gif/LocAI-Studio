@@ -14,6 +14,10 @@ Existing weights stay in place. Preview your installed voices, then run the smok
 checks below. See [MANAGED_SETUP.md](MANAGED_SETUP.md) for the install contents,
 size, location, retry behavior and actual Mac acceptance requirements.
 
+> **Round 2 (2026-10-30):** the panel was simplified. Each row says what to do in one line, and answering a row records its
+> diagnostics. Run checks 1, 2, 5, 6, 8, 9, 10 and 11 again, then Copy results. See [SMOKE_ROUND2.md](SMOKE_ROUND2.md).
+> The table below is the original contract.
+
 ## Run and record
 
 Click **Run all checks** to collect the initial diagnostics. It does not silently
