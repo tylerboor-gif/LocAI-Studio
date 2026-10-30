@@ -14,7 +14,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 **2026-10-30 Voice Studio repair:** independent RCA and minimal repair in [VOICE_STUDIO_RCA.md](VOICE_STUDIO_RCA.md) (discovery hid loadable models; unknown discovery blocked Preview before the worker; Preview playback exceeded the 256 KiB per-call cap). Owner Mac: Preview speaks (060924d).
 
-**2026-10-30 smoke round 2:** fixes for the owner's round-1 findings and a simpler smoke panel in [SMOKE_ROUND2.md](SMOKE_ROUND2.md). Owner re-run of checks 1, 2, 5, 6, 8–11 pending; Gate H not started. STOP.
+**2026-10-30 smoke round 2:** fixes for the owner's round-1 findings and a simpler smoke panel in [SMOKE_ROUND2.md](SMOKE_ROUND2.md). Round 2 results and round 3 fixes in the same file (Qwen 422 = token limit; scribing frame cap removed; transcript in the minutes card; strip/pill lifecycle; discard-only power test). Owner re-check pending; Gate H not started. STOP.
 
 ## Gates
 

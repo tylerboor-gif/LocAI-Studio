@@ -79,7 +79,7 @@ import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
 import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
-import { ScribeStrip, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
+import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
 const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
@@ -225,7 +225,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return startTaiLibraryRetention(() => loadMinutesPrefs().transcriptRetentionDays);
   }, [taiMounted, controller]);
   const openMinutesById = useCallback((id: string) => { void loadMinutes(id).then(m => { if (m) setViewingMinutes(m); }); }, []);
-  const scribeStrip = scribe.phase !== 'idle' ? <ScribeStrip onOpenMinutes={openMinutesById} /> : undefined;
+  const scribeStrip = ['starting', 'scribing', 'stopping'].includes(scribe.phase) ? <ScribeStrip onOpenMinutes={openMinutesById} /> : undefined;
   const composer = useLabComposer({ active: taiMounted, onNavigate: composerNavigate, onSay: async (text) => { await controller.say(text); } });
   const composerHint = session.mode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.' : 'Enter sends this to TAI in the current session.';
 
@@ -432,7 +432,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onInterrupt: () => void controller.interrupt('stop-control'),
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
-          afterTurns: <MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} />,
+          afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           smokePanel: <TaiSmokeV6861 />,
           voiceEnginesPanel: <TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} />,
           minutesPanel: <TaiMinutesSettings cloudAvailable={cloudReady} />,

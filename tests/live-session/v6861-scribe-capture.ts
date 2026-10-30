@@ -17,9 +17,9 @@ import { provesAsync, provesRan, provesStatic, finishEvidenceSuite } from '../su
 const sim = runScribeSim();
 provesRan({ claim: ['v6861.scribe_capture'], id: 'v6861.a.scribe_sim', evidence: 'artifact', sourceRef: `scribe-sim (${sim.compiler}): Voice/Scribe.swift + Ambient.swift unchanged + tests/support/voice-scribe/scenarios.swift`, detail: 'Linux simulation; real recognition is owner-Mac smoke' }, sim.ran, sim.reason, () => {
   const rows = sim.rows as Array<{ scenario: string; correct: boolean }>;
-  assert.equal(rows.length, 19);
+  assert.equal(rows.length, 20);
   for (const r of rows) assert.equal(r.correct, true, r.scenario);
-  for (const id of ['S2-tail-throttled', 'S3b-stop-phrase-asr-1', 'S3b-stop-phrase-asr-3', 'S4-false-wake-is-transcript', 'S5-cancel-confirmed', 'S8-gap-marked', 'N1-undeclared-label-caught', 'N2-control-words-caught']) assert.ok(rows.some(r => r.scenario === id), id);
+  for (const id of ['S2-tail-throttled', 'S3b-stop-phrase-asr-1', 'S3b-stop-phrase-asr-3', 'S3b-stop-phrase-asr-4', 'S4-false-wake-is-transcript', 'S5-cancel-confirmed', 'S8-gap-marked', 'N1-undeclared-label-caught', 'N2-control-words-caught']) assert.ok(rows.some(r => r.scenario === id), id);
 });
 
 const realFetch = globalThis.fetch;

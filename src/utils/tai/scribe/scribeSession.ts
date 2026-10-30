@@ -83,7 +83,7 @@ export function configureScribe(opts: { brains?: (o: { cloud: boolean }) => Minu
 }
 export function resetScribeForTests() {
   run?.cancel(); run = null; segs = []; pendingWrites = []; writing = Promise.resolve();
-  transport?.close?.(); transport = null; attached = null; state = IDLE; typedCancelUntil = 0; onMinutes = null; minutesBrains = () => ({}); cloudAvailable = () => false; standaloneBridge = () => launcherSpeechBridge(); clock = () => Date.now();
+  transport?.close?.(); transport = null; attached = null; state = IDLE; typedCancelUntil = 0; discardAtEnd = false; onMinutes = null; minutesBrains = () => ({}); cloudAvailable = () => false; standaloneBridge = () => launcherSpeechBridge(); clock = () => Date.now();
   for (const f of [...listeners]) f();
 }
 
@@ -116,8 +116,9 @@ function standaloneTransport(): ScribeTransport {
 async function say(text: string) { try { await transport?.say?.(text); } catch { /* a line that cannot be spoken is still shown */ } }
 
 /** Start taking minutes. Resolves once LocAI Voice accepted the command (or the start failed, with the reason in state). */
-export async function startScribe(opts: { title?: string | null; origin?: 'voice' | 'typed' | 'tap' } = {}): Promise<boolean> {
+export async function startScribe(opts: { title?: string | null; origin?: 'voice' | 'typed' | 'tap'; discardAtEnd?: boolean } = {}): Promise<boolean> {
   if (scribing() || state.phase === 'writing') return false;
+  discardAtEnd = !!opts.discardAtEnd;
   const at = clock(), meetingId = `mtg-${at.toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
   const title = opts.title?.trim() || defaultMeetingTitle(at), prefs = loadMinutesPrefs();
   segs = []; pendingWrites = [];
@@ -210,15 +211,16 @@ async function abandon() {
   await releaseTransport();
 }
 
-async function finishMeeting(reason: string, discarded: boolean) {
-  const endedAt = clock(), meetingId = state.meetingId!, via = state.via;
+async function finishMeeting(reason: string, discardedByOwner: boolean) {
+  const endedAt = clock(), meetingId = state.meetingId!, via = state.via, quiet = discardAtEnd && !discardedByOwner, discarded = discardedByOwner || discardAtEnd;
+  discardAtEnd = false;
   await writing;
   if (discarded) {
     run?.cancel(); run = null; segs = [];
     await finishTranscript(meetingId, { endedAt, reason, discard: true }).catch(() => undefined);
     set({ phase: 'cancelled', endedAt, cancelPending: false, lastLine: '' });
     await releaseTransport();
-    await say('Okay, I discarded those minutes.');
+    if (quiet) set({ ...IDLE }); else await say('Okay, I discarded those minutes.');
     return;
   }
   await finishTranscript(meetingId, { endedAt, reason }).catch(() => undefined);
@@ -243,6 +245,8 @@ export function recapLine(m: MeetingMinutes, project: string): string {
 async function recap(m: MeetingMinutes) { const t = attached; if (t?.say) { try { await t.say(recapLine(m, loadMinutesPrefs().project)); } catch { /* shown on the card */ } } }
 
 let typedCancelUntil = 0;
+/** A test capture (the smoke panel's power check): however it ends, nothing is kept and no minutes are written. */
+let discardAtEnd = false;
 const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TAI, that’s a wrap” when you’re done.';
 /** Wrap a TAI responder: "take minutes" starts scribe mode (a host action), and while scribing nothing reaches a brain. */
 export function withScribe<T extends TaiResponder>(responder: T, deps: { start?: typeof startScribe } = {}): T {

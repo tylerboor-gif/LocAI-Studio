@@ -46,7 +46,7 @@ export function createQwenCompletion(fetchImpl: typeof fetch = (...a) => fetch(.
     const body = { requestId: `minutes-${globalThis.crypto.randomUUID()}`, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], maxTokens: opts.maxTokens, temperature: 0.2, topP: 0.9 };
     let r = await call('generate', body, opts.signal);
     for (let i = 0; r.status === 409 && i < 20; i++) { await new Promise(x => setTimeout(x, 500)); r = await call('generate', body, opts.signal); }   // the worker runs one request at a time
-    if (!r.ok || !r.body) throw new Error(`Qwen refused the request (HTTP ${r.status}).`);
+    if (!r.ok || !r.body) { const why = await r.json().then((j: { error?: unknown }) => String(j.error ?? '')).catch(() => ''); throw new Error(`Qwen refused the request (HTTP ${r.status})${why ? `: ${why.slice(0, 120)}` : '.'}`); }
     const reader = r.body.getReader(), dec = new TextDecoder();
     let buf = '', text = '';
     for (;;) {

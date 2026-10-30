@@ -5,8 +5,9 @@
 // names mentioned but never assigned, an invented owner, an invented date and vague timing never stand.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { readFileSync } from 'node:fs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
-import { createMinutesRun, APPLE_CHUNK_CHARS, QWEN_INPUT_CHARS, type MinutesBrains } from '../../src/utils/tai/scribe/minutesPipeline';
+import { createMinutesRun, APPLE_CHUNK_CHARS, QWEN_INPUT_CHARS, QWEN_FINAL_MAX_TOKENS, type MinutesBrains } from '../../src/utils/tai/scribe/minutesPipeline';
 import { groundMinutes, validateMinutes, minutesMarkdown, meetingMinutesMarkdownShape, assignedInText } from '../../src/utils/tai/scribe/minutes';
 import { validateArtifactShape } from '../../src/utils/artifactShapes';
 import { recapLine } from '../../src/utils/tai/scribe/scribeSession';
@@ -92,7 +93,7 @@ await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.qwen_unavail
   assert.equal(valid.passed, true, valid.problems.join('; '));
   assert.equal(minutes.provenance.final, 'rolling-notes');
   assert.ok(minutes.provenance.notes.some(n => /Qwen was not available/.test(n)));
-  assert.ok(minutes.actionItems.every(a => a.who === 'Unassigned'), 'notes carry no owners, so none are invented');
+  assert.deepEqual(minutes.actionItems.filter(a => a.who !== 'Unassigned').map(a => a.who), ['Dana'], 'an owner only where the transcript says so ("Dana will…"); never Priya');
 });
 
 // Owner Mac 2026-10-30: a 3-minute scripted meeting (1-minute interval) produced ONE rolling note, Apple's note carried
@@ -117,6 +118,30 @@ await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.owner_empty_
   assert.ok(minutes.provenance.notes.some(n => /quoted from the transcript/.test(n)));
 });
 
+// Owner Mac round 2: Qwen refused every final pass with HTTP 422 (1600 output tokens asked, the worker allows 768); the
+// Apple notes' action item had no owner, Morgan's item and the unassigned one were lost, the Apple Cloud polish could drop
+// items, and a misheard "Ty, that's a wrap." became an open question.
+proves({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.final_pass_within_worker_limit', evidence: 'production-behavior', sourceRef: 'QWEN_FINAL_MAX_TOKENS vs locai-qwen-worker.py MAX_OUTPUT_TOKENS' }, () => {
+  const limit = Number(/^MAX_OUTPUT_TOKENS = (\d+)/m.exec(readFileSync('scripts/locai-qwen-worker.py', 'utf8'))![1]);
+  assert.ok(QWEN_FINAL_MAX_TOKENS <= limit, `final pass asks ${QWEN_FINAL_MAX_TOKENS}, worker allows ${limit}`);
+});
+await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.owner_round2_minutes_regression', evidence: 'production-behavior', sourceRef: 'finish: transcript action items, keepFacts polish guard, control phrases dropped' }, async () => {
+  const script = ['This is the launch review. Dana and Morgan are here. We decided to ship the pilot on Monday. Dana will send the draft by Friday.',
+    'Morgan will check the budget by Tuesday. Priya mentioned the venue, but nobody assigned it to her. The venue remains an open question.',
+    'I will look into the room booking. No person was named for that action, so leave it Unassigned. The launch decision still stands.', "Ty, that's a wrap."];
+  const segs = script.map((text, i): ScribeSegment => ({ seq: 950 + i, kind: 'speech', text, audioStartSec: i * 30, audioEndSec: i * 30 + 9, wallStart: T0 + i * 30_000, wallEnd: T0 + i * 30_000 + 9_000 }));
+  const run = createMinutesRun({ meetingId: 'm-r2', title: 'Gate S launch review', startedAt: T0, intervalSec: () => 60, brains: {
+    apple: async () => ({ keyPoints: 'This is the launch review.', decisions: 'We decided to ship the pilot on Monday.', actionItems: 'Dana will send the draft by Friday.', openQuestions: "The venue remains an open question.\nTy, that's a wrap." }),
+    qwen: async () => { throw new Error('Qwen refused the request (HTTP 422): Output is bounded to 1–768 tokens.'); },
+    cloud: async () => JSON.stringify({ summary: 'The launch review met. The pilot ships Monday. Dana sends the draft.', decisions: ['Ship the pilot on Monday.'], actionItems: [{ what: 'Dana sends the draft', who: 'Unassigned', when: null }], openQuestions: ['Venue?'] }) } });
+  for (const s of segs) run.add(s);
+  const { minutes, valid } = await run.finish({ endedAt: T0 + 120_000, mic: null, retentionDays: 30, polish: 'on' });
+  assert.equal(valid.passed, true, valid.problems.join('; '));
+  assert.deepEqual(minutes.actionItems.map(a => [a.who, a.when]), [['Dana', 'Friday'], ['Morgan', 'Tuesday'], ['Unassigned', null]], 'named owners grounded; polish could not drop or unassign them');
+  assert.ok(!JSON.stringify(minutes).includes('wrap'), 'the stop phrase is never minutes');
+  assert.ok(minutes.provenance.notes.some(n => n.includes('Output is bounded')), 'the worker\'s own reason is kept');
+});
+
 await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.cloud_polish_ran_failed_off', evidence: 'production-behavior', sourceRef: 'finish polish on/off/unavailable; cloud failure → local minutes stand' }, async () => {
   const base = { apple: appleOk, qwen: async () => trapDraft };
   const go = async (polish: 'on' | 'off' | 'unavailable', cloud?: MinutesBrains['cloud']) => { const r = createMinutesRun({ meetingId: 'm5', title: 'Polish', startedAt: T0, intervalSec: () => 300, brains: { ...base, ...(cloud ? { cloud } : {}) } }); for (const s of trap()) r.add(s); return r.finish({ endedAt: T0 + 70_000, mic: null, retentionDays: 30, polish }); };
@@ -124,7 +149,8 @@ await provesAsync({ claim: ['v6861.minutes_pipeline'], id: 'v6861.c.cloud_polish
   const ran = await go('on', async (p) => { sent = p; return JSON.stringify({ ...JSON.parse(trapDraft), summary: 'Polished: the team planned the launch. Dana owns the draft. Shipping is Monday. Catering is open.', actionItems: [...JSON.parse(trapDraft).actionItems, { what: 'Invented by cloud', who: 'Zed', when: 'tomorrow', at: '#1' }] }); });
   assert.equal(ran.minutes.provenance.cloudPolish, 'ran'); assert.match(ran.minutes.summary, /^Polished/);
   assert.ok(!/Welcome everyone/.test(sent) || sent.includes('Rolling notes'), 'the cloud receives the draft and notes');
-  assert.equal(ran.minutes.actionItems.find(a => a.what === 'Invented by cloud')?.who, 'Unassigned', 'the grounding rules apply to the polished draft too');
+  assert.equal(ran.minutes.actionItems.find(a => a.what === 'Invented by cloud'), undefined, 'the polish may reword, never add or drop items (round 2)');
+  assert.equal(ran.minutes.actionItems.find(a => a.who === 'Zed'), undefined);
   const failed = await go('on', async () => { throw new Error('TAI Cloud timed out'); });
   assert.equal(failed.minutes.provenance.cloudPolish, 'failed'); assert.ok(failed.minutes.provenance.notes.some(n => /local minutes stand/.test(n))); assert.equal(failed.valid.passed, true);
   assert.equal((await go('off')).minutes.provenance.cloudPolish, 'off');

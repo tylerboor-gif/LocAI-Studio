@@ -15,8 +15,8 @@ import { idbAtomicUpdate, idbGetStrict, type IdbValue } from '../../idb';
 import { ensureProjectsLoaded, flushProjects, getProjects, setProjects } from '../../projectStore';
 import { newProject, type ProjectFile } from '../../projectChat';
 import { NOTES_SHORTCUT, listTaiShortcuts, runShortcut, ShortcutRunError } from '../senses/shortcuts';
-import { transcriptStatus, type TranscriptStatus } from '../library/taiLibrary';
-import { minutesMarkdown, type MeetingMinutes } from './minutes';
+import { transcriptStatus, type ScribeSegment, type TranscriptStatus } from '../library/taiLibrary';
+import { clockLabel, minutesMarkdown, type MeetingMinutes } from './minutes';
 import { loadMinutesPrefs } from './scribePrefs';
 
 export const MINUTES_INDEX = 'tai:minutes:index:v1';
@@ -134,6 +134,16 @@ export function transcriptLinkText(s: TranscriptStatus): string {
 export const minutesTranscriptStatus = (m: MeetingMinutes) => transcriptStatus(m.provenance.transcriptId);
 
 /** Export .md (the same Markdown as the project file). */
+/** The full transcript as Markdown: one line per segment with its wall-clock time; gaps and interruptions said plainly. */
+export function transcriptMarkdown(m: MeetingMinutes, segs: readonly ScribeSegment[]): string {
+  const line = (s: ScribeSegment) => `- **${clockLabel(s.wallStart)}** ${s.kind === 'speech' ? s.text ?? '' : s.kind === 'gap' ? '_(inaudible or unrecognized)_' : '_(capture interrupted)_'}`;
+  return [`# Transcript: ${m.title}`, '', `${new Date(m.startedAt).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} · ${clockLabel(m.startedAt)}–${clockLabel(m.endedAt)}`, '', ...segs.map(line), ''].join('\n');
+}
+export function exportTranscriptMarkdown(m: MeetingMinutes, segs: readonly ScribeSegment[], doc: Document = document) {
+  const blob = new Blob([transcriptMarkdown(m, segs)], { type: 'text/markdown' }), url = URL.createObjectURL(blob);
+  const a = doc.createElement('a'); a.href = url; a.download = minutesFileName(m).replace(/^Minutes/, 'Transcript'); a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function exportMinutesMarkdown(m: MeetingMinutes, doc: Document = document) {
   const blob = new Blob([minutesMarkdown(m)], { type: 'text/markdown' }), url = URL.createObjectURL(blob);
   const a = doc.createElement('a'); a.href = url; a.download = minutesFileName(m); a.click();

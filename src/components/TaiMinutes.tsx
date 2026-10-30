@@ -1,6 +1,8 @@
 /* ── TaiMinutes (v6.8.6.1 Gate D) — taking minutes, in TAI's own surfaces ───────────────────────────────────────────
- * ScribeStrip    the composer footer's status slot while TAI takes minutes ("Taking minutes · 23:41 · 3,512 words",
- *                the last line heard, Stop). Never free-floating stage text. Tapping it opens the live preview.
+ * ScribeStrip    the composer footer's status slot ONLY while TAI takes minutes ("Taking minutes · 23:41 · 3,512
+ *                words", the last line heard, Stop). Tapping it opens the live preview. Once capture ends it is gone:
+ * ScribeStatusRow  the conversation's row for the meeting in progress: TRANSCRIBING (with its indicator), then Writing
+ *                the minutes…, then nothing; the meeting's one pill (MinutesCards) takes its place. Errors stay here.
  * ScribePreview  the live transcript preview: virtualized, append-only, auto-scrolls only when already at the bottom.
  * MinutesCard    the minutes: summary, collapsible sections, Copy · Send to Apple Notes · Export .md, and the passive
  *                "Saved to ⟨Project⟩" chip. Shown in the minutes window (MinutesViewer); the conversation holds one pill
@@ -12,9 +14,9 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useScribeState, scribeSegments, subscribeScribe, stopScribe, startScribe, dismissScribe, type ScribeState } from '../utils/tai/scribe/scribeSession';
 import { loadMinutesPrefs, saveMinutesPrefs, subscribeMinutesPrefs, retentionLabel, ROLLING_INTERVAL_CHOICES, MAX_HOURS_CHOICES, type MinutesPrefs } from '../utils/tai/scribe/scribePrefs';
-import { TRANSCRIPT_RETENTION_DAYS, type ScribeSegment } from '../utils/tai/library/taiLibrary';
+import { TRANSCRIPT_RETENTION_DAYS, loadTranscript, type ScribeSegment } from '../utils/tai/library/taiLibrary';
 import { clockLabel, fmtDuration, minutesMarkdown, type MeetingMinutes } from '../utils/tai/scribe/minutes';
-import { exportMinutesMarkdown, loadMinutes, minutesTranscriptStatus, moveMinutes, notesReadiness, sendMinutesToNotes, transcriptLinkText, useMinutesRecords, type MinutesRecord } from '../utils/tai/scribe/minutesDelivery';
+import { exportMinutesMarkdown, exportTranscriptMarkdown, transcriptMarkdown, loadMinutes, minutesTranscriptStatus, moveMinutes, notesReadiness, sendMinutesToNotes, transcriptLinkText, useMinutesRecords, type MinutesRecord } from '../utils/tai/scribe/minutesDelivery';
 import { NOTES_SHORTCUT } from '../utils/tai/senses/shortcuts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -35,7 +37,7 @@ export function ScribeStrip({ onOpenMinutes, now: nowOverride }: { onOpenMinutes
   const clock = useNow(ticking && nowOverride == null);
   const now = nowOverride ?? clock;
   useEffect(() => { if (!ticking) setOpen(false); }, [ticking]);
-  if (s.phase === 'idle') return null;
+  if (!ticking) return null;   // owner Mac 2026-10-30: after capture the pill in the conversation is the one place
   const words = s.words.toLocaleString('en-US');
   const head = s.phase === 'starting' ? 'Starting minutes…' : s.phase === 'stopping' ? 'Wrapping up…' : s.phase === 'writing' ? 'Writing the minutes…'
     : s.phase === 'done' ? `Minutes ready · ${s.title ?? ''}` : s.phase === 'cancelled' ? 'Minutes discarded' : s.phase === 'error' ? (s.error ?? 'Taking minutes failed') : `Taking minutes · ${elapsedLabel(now - (s.startedAt ?? now))} · ${words} words`;
@@ -71,7 +73,7 @@ const SegmentRow = memo(function SegmentRow({ seg, top }: { seg: ScribeSegment; 
     <time dateTime={new Date(seg.wallStart).toISOString()}>{clockLabel(seg.wallStart)}</time><span>{text}</span></li>;
 });
 /** The live transcript preview (opens only from the strip). Virtualized for meetings of 5,000+ segments. */
-export function ScribePreview({ onClose, segments: injected }: { onClose: () => void; segments?: readonly ScribeSegment[] }) {
+export function ScribePreview({ onClose, segments: injected, title = 'Live transcript' }: { onClose: () => void; segments?: readonly ScribeSegment[]; title?: string }) {
   const live = useSegments();
   const segs = injected ?? live;
   const box = useRef<HTMLDivElement | null>(null);
@@ -84,8 +86,8 @@ export function ScribePreview({ onClose, segments: injected }: { onClose: () => 
   const rows = [];
   for (let i = first; i < last; i++) rows.push(<SegmentRow key={segs[i].seq} seg={segs[i]} top={i * ROW} />);
   return (
-    <section id="taui-scribe-preview" className="taui-scribe-pane" aria-label="Live meeting transcript" data-scribe-preview>
-      <header><strong>Live transcript</strong><span className="tai-fine">{segs.length.toLocaleString('en-US')} segments · kept in TAI’s storage</span>
+    <section id={injected ? undefined : 'taui-scribe-preview'} className="taui-scribe-pane" aria-label={injected ? title : 'Live meeting transcript'} data-scribe-preview>
+      <header><strong>{title}</strong><span className="tai-fine">{segs.length.toLocaleString('en-US')} segments · kept in TAI’s storage</span>
         <button type="button" className="locai-pill tai-pill-tertiary" onClick={onClose}>Close</button></header>
       <div ref={box} className="taui-scribe-scroll" style={{ height: VIEW }} onScroll={e => { const el = e.currentTarget; atBottom.current = el.scrollTop + el.clientHeight >= el.scrollHeight - ROW; setTop(el.scrollTop); }}>
         {segs.length === 0 ? <p className="tai-fine taui-scribe-empty">Nothing finalized yet. Words appear once the recognizer settles them.</p>
@@ -109,8 +111,9 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
   const [busy, setBusy] = useState<'' | 'notes' | 'copy' | 'move'>('');
   const [note, setNote] = useState('');
   const [moving, setMoving] = useState(false), [dest, setDest] = useState(record.projectName ?? '');
+  const [full, setFull] = useState<readonly ScribeSegment[] | null>(null), [retained, setRetained] = useState(false);
   useEffect(() => { if (!injected) void loadMinutes(record.id).then(setM); }, [record.id, injected]);
-  useEffect(() => { if (m) void minutesTranscriptStatus(m).then(s => setTranscript(transcriptLinkText(s))); }, [m]);
+  useEffect(() => { if (m) void minutesTranscriptStatus(m).then(s => { setTranscript(transcriptLinkText(s)); setRetained(s.state === 'retained'); }); }, [m]);
   useEffect(() => { void notesReadiness().then(setNotes); }, []);
   if (!m) return <div className="taui-minutes-card" data-minutes-card={record.id} aria-busy="true"><p className="tai-fine">Loading minutes…</p></div>;
   const copy = async () => { setBusy('copy'); try { await navigator.clipboard.writeText(minutesMarkdown(m)); setNote('Copied as Markdown.'); } catch { setNote('Copy failed; use Export .md.'); } finally { setBusy(''); } };
@@ -140,10 +143,17 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
           : <span className="taui-minutes-move"><input aria-label="Project for these minutes" value={dest} maxLength={80} onChange={e => setDest(e.target.value)} />
             <button type="button" className="locai-pill tai-pill-tertiary" disabled={!dest.trim() || busy !== ''} onClick={() => void move()}>Move</button>
             <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setMoving(false)}>Cancel</button></span>}
-        {transcript && <span className="tai-chip is-passive" title="The raw transcript is kept in TAI’s own storage under your retention setting">{transcript}</span>}
+        {retained ? <button type="button" className="locai-pill tai-pill-tertiary" data-minutes-action="transcript" aria-expanded={!!full} title={transcript}
+            onClick={() => { if (full) setFull(null); else void loadTranscript(m.provenance.transcriptId).then(t => setFull(t?.segments ?? [])); }}>{full ? 'Hide transcript' : 'Full transcript'}</button>
+          : transcript && <span className="tai-chip is-passive" title="The raw transcript is kept in TAI’s own storage under your retention setting">{transcript}</span>}
         {record.notes?.outcome === 'sent' && <span className="tai-chip" data-state="ready">In Notes</span>}
       </div>
       {!notes?.ready && notes?.reason && <p className="tai-fine taui-minutes-recipe">Recipe: in Shortcuts, make “{NOTES_SHORTCUT}” in your TAI folder: Receive Text → If there’s no input: Stop and Respond → Create Note with Shortcut Input → Stop and Output “Saved”. Turn on Provide Output.</p>}
+      {full && <div className="taui-minutes-transcript" data-minutes-transcript>
+        <ScribePreview segments={full} title="Full transcript" onClose={() => setFull(null)} />
+        <div className="locai-pill-group"><button type="button" className="locai-pill" onClick={() => exportTranscriptMarkdown(m, full)}>Export transcript .md</button>
+          <button type="button" className="locai-pill" onClick={() => void navigator.clipboard.writeText(transcriptMarkdown(m, full)).then(() => setNote('Transcript copied.'), () => setNote('Copy failed; use Export transcript .md.'))}>Copy transcript</button></div>
+        <p className="tai-fine">{transcript}</p></div>}
       {note && <p className="tai-fine" role="status">{note}</p>}
       <details className="taui-minutes-provenance"><summary>Provenance</summary>
         <p className="tai-fine">Written by {m.provenance.brains.join(', then ') || 'no model'} · Apple Cloud polish: {m.provenance.cloudPolish}{m.provenance.ungrounded.who || m.provenance.ungrounded.when ? ` · removed ${m.provenance.ungrounded.who} unsaid owner(s), ${m.provenance.ungrounded.when} unsaid date(s)` : ''}.</p>
@@ -152,6 +162,22 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
       </details>
     </article>
   );
+}
+
+/** The conversation's row for the meeting in progress (never the words): TRANSCRIBING → Writing the minutes… → gone. */
+export function ScribeStatusRow({ now: nowOverride }: { now?: number }) {
+  const s = useScribeState();
+  const clock = useNow(live(s) && nowOverride == null);
+  const now = nowOverride ?? clock;
+  if (s.phase === 'idle' || s.phase === 'done') return null;
+  const busy = live(s) || s.phase === 'writing';
+  const head = s.phase === 'starting' ? 'Starting…' : live(s) ? 'Transcribing' : s.phase === 'writing' ? 'Writing the minutes…' : s.phase === 'cancelled' ? 'Minutes discarded' : 'Taking minutes failed';
+  const detail = live(s) ? `${s.title ?? 'Meeting'} · ${elapsedLabel(now - (s.startedAt ?? now))} · ${s.words.toLocaleString('en-US')} words` : s.phase === 'error' ? s.error ?? '' : s.title ?? '';
+  return <li data-who="TAI" className="taui-minutes-li taui-scribe-status" data-scribe-status={s.phase} role="status" aria-live="polite">
+    {busy && <span className="taui-scribe-dot" aria-hidden="true" />}
+    <strong className="taui-scribe-status-head">{head}</strong>{detail && <span className="tai-fine">{detail}</span>}
+    {!busy && <button type="button" className="locai-pill tai-pill-tertiary" onClick={dismissScribe}>Dismiss</button>}
+  </li>;
 }
 
 /** The minutes for this conversation (taken while it ran, or with no session at all): one pill each, opening the minutes window. */

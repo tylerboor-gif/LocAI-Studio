@@ -105,7 +105,7 @@ for (i, phrase) in ["TAI, that's a wrap.", "Tai, stop taking minutes.", "Hey TAI
 }
 // S3b (owner Mac 2026-10-30) — the recognizer's spelling without a comma, a leading "All right", and a stop phrase that
 // ends a longer utterance: all stop; the words before the phrase stay transcript, the phrase does not.
-for (i, phrase) in ["Thai that's a wrap.", "All right, Thai, that's a wrap.", "The launch decision still stands. TAI, that's a wrap."].enumerated() {
+for (i, phrase) in ["Thai that's a wrap.", "All right, Thai, that's a wrap.", "The launch decision still stands. TAI, that's a wrap.", "Ty, that's a wrap."].enumerated() {
     let o = play([.final("First item is done.", 0, 2), .final(phrase, 3, 6)])
     let stop = o.events.first(where: { $0.0 == "scribeStopRequested" })?.1["reason"] as? String
     let expected = i == 2 ? ["First item is done.", "The launch decision still stands."] : ["First item is done."]
@@ -113,7 +113,7 @@ for (i, phrase) in ["Thai that's a wrap.", "All right, Thai, that's a wrap.", "T
 }
 // S4 — false wakes and mid-utterance phrases are transcript, never control.
 do {
-    let o = play([.final("Thai food is great tonight.", 0, 2), .final("Tai chi tomorrow morning.", 3, 5), .final("He said TAI, that's a wrap, as a joke.", 6, 9), .final("Ty, that's a wrap.", 10, 11)])
+    let o = play([.final("Thai food is great tonight.", 0, 2), .final("Tai chi tomorrow morning.", 3, 5), .final("He said TAI, that's a wrap, as a joke.", 6, 9), .final("Tim, that's a wrap.", 10, 11)])
     let ok = count(o, "scribeStopRequested") == 0 && texts(o).count == 4
     report("S4-false-wake-is-transcript", ok, ["texts": texts(o), "stops": count(o, "scribeStopRequested")])
 }

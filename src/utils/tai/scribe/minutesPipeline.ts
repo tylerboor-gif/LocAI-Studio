@@ -29,7 +29,9 @@ export interface MinutesBrains {
 export const APPLE_CHUNK_CHARS = 7000;
 /** Qwen's 16K context with room for the answer: ≈ 9K tokens of input. */
 export const QWEN_INPUT_CHARS = 34000;
-export const QWEN_FINAL_MAX_TOKENS = 1600;
+/** The local Qwen worker refuses more than 768 output tokens (locai-qwen-worker.py MAX_OUTPUT_TOKENS): asking for 1600
+ *  was an HTTP 422 on every meeting (owner Mac, 2026-10-30). */
+export const QWEN_FINAL_MAX_TOKENS = 768;
 
 const lines = (s: string) => String(s ?? '').split(/\n+/).map(x => x.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim()).filter(x => x && !/^(?:none|n\/a|nothing(?: recorded)?)\.?$/i.test(x));
 const speechLine = (s: ScribeSegment) => `[${clockLabel(s.wallStart)} · #${s.seq}] ${s.text}`;
@@ -171,23 +173,27 @@ export function createMinutesRun(opts: MinutesRunOptions) {
       }
       if (!draft) {
         draft = fromNotes(notes, speech, opts.startedAt, f.endedAt);
-        // No model wrote the minutes: a section the notes left empty takes the transcript's own sentences, word for word.
+        // No model wrote the minutes. Action items said in so many words ("Dana will …") come from the transcript itself,
+        // so a named owner and a stated date can be grounded (notes carry neither); decisions and questions the notes
+        // missed are added, word for word.
         const said = transcriptFacts(speech), filled: string[] = [];
-        if (!draft.decisions.length && said.decisions.length) { draft.decisions = said.decisions; filled.push('decisions'); }
-        if (!draft.actionItems.length && said.actionItems.length) { draft.actionItems = said.actionItems; filled.push('action items'); }
-        if (!draft.openQuestions.length && said.openQuestions.length) { draft.openQuestions = said.openQuestions; filled.push('open questions'); }
-        if (filled.length) provNotes.push(`The ${filled.join(', ')} are sentences quoted from the transcript (no model wrote them).`);
+        if (said.actionItems.length) { draft.actionItems = said.actionItems; filled.push('action items'); }
+        const add = (into: string[], from: string[]) => { const have = new Set(into.map(norm)); const extra = from.filter(x => !have.has(norm(x))); into.push(...extra); return extra.length > 0; };
+        if (add(draft.decisions, said.decisions)) filled.push('decisions');
+        if (add(draft.openQuestions, said.openQuestions)) filled.push('open questions');
+        if (filled.length) provNotes.push(`Some ${filled.join(', ')} are sentences quoted from the transcript (no model wrote them).`);
       }
       let cloudPolish: CloudPolish = f.polish === 'on' ? 'failed' : f.polish === 'off' ? 'off' : 'unavailable';
       if (f.polish === 'on' && opts.brains.cloud && speech.length) {
         try {
           const prompt = `Polish these meeting minutes for clarity. Keep every fact, owner and date exactly as given; add nothing. Answer with the same JSON keys only.\n\nDraft:\n${JSON.stringify(draft)}\n\nRolling notes:\n${notesText(notes).slice(0, 12000)}`;
           const polished = parseDraft(await opts.brains.cloud(prompt, signal));
-          if (polished) { draft = polished; cloudPolish = 'ran'; brains.push('Apple Cloud (polish)'); }
+          if (polished) { draft = keepFacts(draft, polished); cloudPolish = 'ran'; brains.push('Apple Cloud (polish)'); }
           else provNotes.push('Apple Cloud returned something other than minutes; the local minutes stand.');
         } catch (e) { provNotes.push('Apple Cloud polish failed; the local minutes stand.'); opts.onFailure?.('cloud', String((e as Error)?.message ?? e).slice(0, 160)); }
       } else if (f.polish === 'on' && !opts.brains.cloud) provNotes.push('Apple Cloud polish was on but the lane is not set up.');
       if (!speech.length) provNotes.push('Nothing was recognized during this meeting.');
+      draft = withoutControlPhrases(draft);
       const rollingBrain = usedBrains.size === 2 ? 'mixed' : usedBrains.has('apple') ? 'apple' : usedBrains.has('qwen') ? 'qwen' : 'none';
       let minutes = assembleMinutes({ draft, segments, meetingId: opts.meetingId, title: opts.title, startedAt: opts.startedAt, endedAt: f.endedAt, mic: f.mic,
         provenance: { rolling: { brain: rollingBrain, notes: notes.length, failures }, final, brains, cloudPolish, notes: provNotes, transcriptId: opts.meetingId, transcriptRetentionDays: f.retentionDays, generatedAt: now() } });
@@ -231,16 +237,34 @@ function fromNotes(notes: readonly RollingNote[], speech: readonly ScribeSegment
     actionItems: notes.flatMap(n => n.actionItems.map(a => ({ what: a, who: null, when: null, at: speech.find(s => s.wallStart >= n.from)?.seq ?? null }))),
   };
 }
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+/** "TAI, that's a wrap" and the other scribe controls are never minutes (a misheard one can reach the transcript). */
+const CONTROL = /\b(?:that'?s a wrap|that is a wrap|stop taking minutes|(?:end|cancel) (?:the )?minutes|are you (?:still )?taking minutes)\b/i;
+function withoutControlPhrases(d: MinutesDraft): MinutesDraft {
+  const ok = (s: string) => !CONTROL.test(s);
+  return { ...d, decisions: d.decisions.filter(ok), openQuestions: d.openQuestions.filter(ok), actionItems: d.actionItems.filter(a => ok(a.what)) };
+}
+/** The Apple Cloud pass may reword, never remove: a list that lost items keeps the local one, and action items keep their
+ *  local owner, date and source (the polish rewrites only `what`). */
+function keepFacts(local: MinutesDraft, polished: MinutesDraft): MinutesDraft {
+  const same = <T,>(a: T[], b: T[]) => a.length === b.length;
+  return {
+    summary: polished.summary || local.summary,
+    decisions: same(polished.decisions, local.decisions) ? polished.decisions : local.decisions,
+    openQuestions: same(polished.openQuestions, local.openQuestions) ? polished.openQuestions : local.openQuestions,
+    actionItems: same(polished.actionItems, local.actionItems) ? local.actionItems.map((a, i) => ({ ...a, what: polished.actionItems[i].what || a.what })) : local.actionItems,
+  };
+}
 /** Decisions, action items and open questions said in so many words (no model). Grounding still decides owners/dates. */
 export function transcriptFacts(speech: readonly ScribeSegment[]): Pick<MinutesDraft, 'decisions' | 'actionItems' | 'openQuestions'> {
   const out: ReturnType<typeof transcriptFacts> = { decisions: [], actionItems: [], openQuestions: [] };
   for (const seg of speech) for (const raw of (seg.text ?? '').match(/[^.!?]+[.!?]*/g) ?? []) {
     const t = raw.trim();
-    if (t.split(/\s+/).length < 3) continue;
+    if (t.split(/\s+/).length < 3 || CONTROL.test(t)) continue;
     if (/\b(?:decided|agreed|approved)\b/i.test(t)) out.decisions.push(t);
     else if (/\?$/.test(t) || /\b(?:open question|not sure|remains? open|still open)\b/i.test(t)) out.openQuestions.push(t);
     else {
-      const m = /\b(?:([A-Z][a-z]+)|I|we|you)\s+(?:will|shall|is going to|needs to|has to)\b/.exec(t) ?? /\b([A-Z][a-z]+)'ll\b/.exec(t);
+      const m = /\b(?:([A-Z][a-z]+)|I|we|you)\s+(?:will|shall|is going to|needs to|has to)\b/.exec(t) ?? /\b(?:([A-Z][a-z]+)|I|[Ww]e|[Yy]ou)['’]ll\b/.exec(t);
       if (!m || /\b(?:won't|will not)\b/i.test(t)) continue;
       const who = m[1] && !/^(?:I|We|You|They|He|She|It|This|That|There|Nobody|Someone)$/.test(m[1]) ? m[1] : null;
       const when = /\b(?:by|before|due)\s+((?:next\s+)?(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|tonight|end of (?:the )?(?:day|week|month))\b/i.exec(t)?.[1] ?? null;

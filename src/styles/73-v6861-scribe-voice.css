@@ -35,6 +35,10 @@
 
 /* ── the minutes card (in the conversation; glass, one level, no card-in-card) ── */
 .taui-minutes-li { list-style: none; }
+.taui-scribe-status { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; padding: 6px 0; }
+.taui-scribe-status-head { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+.taui-scribe-status .tai-fine { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.taui-minutes-transcript { display: grid; gap: 8px; min-width: 0; }
 .taui-minutes-pill { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .taui-minutes-viewer .taui-minutes-card { max-width: none; margin: 0; }
 .taui-minutes-card { display: grid; gap: 8px; min-width: 0; max-width: 720px; margin: 6px 0; padding: 12px 14px; border-radius: 14px;
@@ -127,3 +131,5 @@
   .taui-composer-bar:has(.taui-scribe-strip) > [data-composer-action="start"] { display: none; }
   .tai-void .taui-composer-bar:has(.taui-scribe-strip) .taui-scribe-strip { flex: 1 1 auto; }
 }
+/* The conversation's TRANSCRIBING row: a quicker pulse than the calm strip dot, so the row reads as live. */
+@media (prefers-reduced-motion: no-preference) { .taui-scribe-status .taui-scribe-dot { animation-duration: 1.6s; } }

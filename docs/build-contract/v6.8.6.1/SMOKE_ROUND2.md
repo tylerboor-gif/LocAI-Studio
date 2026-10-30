@@ -22,3 +22,19 @@ panel). Gate H's panel removal applies to them.
 
 Not claimed: real Mac recognition, minutes quality from Qwen, visuals, or heat. These are cloud fixture and simulation
 results only.
+
+## Round 2 results → round 3 fixes (2026-10-30, owner smoke at 6ee1cd5)
+
+Owner results: 2 Pass (minutes with decisions, actions and questions), 8 Pass, 11 Pass, 6 Fail (auto, see below),
+9 inconclusive ("both female, different cadence, maybe"). Minutes file and smoke JSON attached by the owner.
+
+| Finding | Cause (evidence) | Fix |
+|---|---|---|
+| Final Qwen pass failed: `Qwen refused the request (HTTP 422)` | The minutes asked for 1,600 output tokens; `locai-qwen-worker.py` allows at most 768 (`MAX_OUTPUT_TOKENS`) and refuses anything larger with 422. | `QWEN_FINAL_MAX_TOKENS = 768`, with a test that reads the worker's limit. A refusal now carries the worker's own message. |
+| Dana's item "Unassigned", Morgan's and the "I will" items missing | Without Qwen, the action items came from Apple's notes (no owners, incomplete). The Apple Cloud polish could also drop or unassign items. | Without Qwen, action items said in so many words come from the transcript (Dana/Friday, Morgan/Tuesday, Unassigned). The polish may reword, never add, drop or re-own an item. |
+| "Ty, that's a wrap." became an open question and didn't stop scribing | Apple writes TAI as "Ty" for the owner; round 2 excluded "Ty" from the stop phrase. | "Ty" accepted in front of a full control phrase (Swift + fixture; scribe-sim S3b-4); control phrases are never minutes. |
+| Scribing visual chunky and laggy | The 12 fps scribing cap (horizon and core). | Removed. Scribing draws at the resting cadence, honoring the owner's rest-fps choice; no frame cap on the core. |
+| Need a full transcript link | — | The minutes card has **Full transcript** (while retained): the whole transcript with times, Copy and Export transcript .md. It stays in TAI's storage under the retention setting, never in the project. |
+| Power test created minutes | Its capture ended early (~65 s in the samples) through a normal stop, which writes minutes; the panel's cancel came later. | The power test starts a discard-only capture: however it ends, nothing is kept and the session returns to idle. The panel reports `scribingEndedEarlyAtSec`. Check 6 is no longer auto-failed on draw rate. |
+| Redundant minutes pill in composer and conversation | The composer strip stayed after capture ("Minutes ready · Open"). | Composer strip only while capturing. The conversation shows a TRANSCRIBING row with a pulsing indicator, then "Writing the minutes…", then the one minutes pill. Errors and discards are shown in that row with Dismiss. |
+| Check 9 inconclusive | Owner judgement (designed voice vs Base clone of it). | Instructions now say what Pass means: the same person, cadence may differ. No code change. |

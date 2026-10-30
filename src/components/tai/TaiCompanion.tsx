@@ -24,7 +24,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
 import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, noteVisualTrace, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
-import { SCRIBING_FPS } from './horizon/horizonBus';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
@@ -446,9 +445,9 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
-  // v6.8.6.1: while scribing the neural core is capped like the horizon. It stays animated: on the owner's Mac a
-  // reduced-motion core read as frozen. Each line LocAI Voice hears (≤ 2/s) is one soft pulse, so TAI visibly listens.
-  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); sceneRef.current?.setFrameCap(scribingNow ? SCRIBING_FPS : null); }, [reduced, scribingNow, stats]);
+  // v6.8.6.1: scribing draws like every other state (owner Mac: a reduced-motion core read as frozen, a 12 fps cap as
+  // chunky). Each line LocAI Voice hears (≤ 2/s) is one soft pulse, so TAI visibly listens.
+  useEffect(() => { sceneRef.current?.setReducedMotion(reduced); sceneRef.current?.setFrameCap(null); }, [reduced, stats]);
   useEffect(() => { if (!scribingNow || !scribeBeat) return; sceneRef.current?.react({ kind: 'pulse', cluster: 'interact', strength: 0.35 }); horizon.mark(0.3); }, [scribeBeat, scribingNow]);
   useEffect(() => { sceneRef.current?.setVolatility(volatility); }, [volatility]);
   useEffect(() => {

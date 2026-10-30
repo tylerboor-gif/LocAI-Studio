@@ -97,12 +97,10 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
      if you call me", not "I am taking this down". */
   ambient:      { lens: 1.02, size: 1.03, drag: 0.8, osc: 0.10, ring: 1.24, ringWidth: 1.4,  beam: 0.06, inflow: 0.35, breathMs: 7400 },
   /* v6.8.6.1 Gate D — scribing: TAI is taking minutes. Quieter than ambient and clearly not deliberating: a very slow,
-     shallow breath, almost no drag, oscillation, beam or inflow, a slim ring in its own tint. Drawn at ≤ 12 fps
-     (SCRIBING_FPS) and static under reduced motion: a long meeting must not heat the Mac. */
+     shallow breath, almost no drag, oscillation, beam or inflow, a slim ring in its own tint. Drawn at the resting
+     cadence (the owner's rest fps), static under reduced motion. A 12 fps cap read as chunky on the owner's Mac. */
   scribing:     { lens: 1.01, size: 1.00, drag: 0.6, osc: 0.03, ring: 1.08, ringWidth: 0.9,  beam: 0.03, inflow: 0.1,  breathMs: 9600 },
 });
-/** v6.8.6.1 — the horizon's frame cap while scribing (the plan's power budget: ≤ 15 fps). */
-export const SCRIBING_FPS = 12;
 /** v6.8.6.1 — the scribing tint (a soft rose, distinct from listening red, ambient teal, deliberating blue, speaking amber). */
 export const SCRIBING_TINT: [number, number, number] = [0.94, 0.58, 0.82];
 
@@ -507,7 +505,7 @@ export function horizonFrame(now: number): HorizonFrame {
     && (rm || vk !== 'camera' || vs !== 'examining');   // the slow refocus needs frames while Qwen examines
   const settled = sim.on === onT && sim.dark === darkT && profDelta < 0.002 && speed < 5 && sim.ripples.length === 0 && !transitioning && visionSettled && sim.hot === hotT && sim.mic === micT && !tunnelOn && sim.arrival === 0 && sim.miniHold === 0;
   // R1: compare 30/60 resting draw cadence with identical continuous simulation/shader sampling. Adaptive/reduced caps stay authoritative.
-  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : pub.state === 'scribing' && !transitioning && !tunnelOn ? SCRIBING_FPS : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
+  const targetFps = !visible ? 0 : rm ? (settled ? 0 : 60) : pub.state === 'scribing' && !transitioning && !tunnelOn ? (S.restFps===30?30:60) : settled && pub.state === 'rest' && sim.level < 0.01 ? (S.restFps===30?30:60) : 60;
   const pad = Math.max(wx, wy) + Math.abs(lag);
   return {
     u, active: visible, lattice: visible, targetFps,

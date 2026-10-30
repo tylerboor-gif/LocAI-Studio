@@ -153,7 +153,7 @@ let scribe = null;
 const SCRIBE_LEAD = new Set(['all', 'right', 'alright', 'okay', 'ok', 'so', 'um', 'uh', 'well', 'hey']);
 function scribeRest(text) {
   let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (TAI_SPELLINGS.has(x) ? 'tai' : x));
-  if (!n) { while (w.length && SCRIBE_LEAD.has(w[0])) w.shift(); if (w[0] === 'tai') n = 1; }   // "All right, Thai that's a wrap"
+  if (!n) { while (w.length && SCRIBE_LEAD.has(w[0])) w.shift(); if (w[0] === 'tai' || w[0] === 'ty') n = 1; }   // "All right, Thai that's a wrap"
   w = w.slice(n);
   while (w.length && ['please', 'thanks', 'now', 'tai'].includes(w.at(-1))) w.pop();
   if (w.length >= 2 && w.at(-2) === 'thank' && w.at(-1) === 'you') w.splice(-2);
