@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { selectImpacted, reuseDecision, environmentKey, RUNNER_VERSION, analyzeMetafile, dependencyPathsOverlap } from './test-impact.mjs';
-import { claimsFromSource, claimProblems } from './preflight.mjs';
+import { claimsFromSource, claimProblems, validateNativeResult } from './preflight.mjs';
 test('unknown computed runtime reads expand selection', () => {
   const files=['tests/x/a.ts']; const index={tests:{[files[0]]:{inputs:['src/a.ts'],scope:'tree',literalTokens:[],repoWalk:false}}};
   assert.equal(selectImpacted({files,changed:['src/a.ts'],index}).size,1);
@@ -53,4 +53,17 @@ test('both runner paths reject an explicitly unmatched selection', () => {
     assert.match(r.stderr,/matched zero files/);
     assert.doesNotMatch(r.stdout,/all 0 files.*passed/);
   }
+});
+
+test('native validation distinguishes historical comparators and exact existing limits from current failures', () => {
+  const valid = { ran:true, compiler:'fixture', rows:[{scenario:'legacy',listener:'legacy-v6.8.3-listener',correct:false},{scenario:'current',listener:'voice-turn-engine',correct:true},{scenario:'S8-music-in-room-60s',listener:'voice-turn-engine',correct:false,knownLimit:true}],turnBoundaries:Array.from({length:4},()=>({correct:true})),yields:Array.from({length:7},()=>({correct:true})) };
+  assert.equal(validateNativeResult('bargein',valid).status,'SCRIPTED_PASS');
+  assert.throws(()=>validateNativeResult('bargein',{...valid,ran:false}),/NOT_RUN_OR_EMPTY/);
+  assert.throws(()=>validateNativeResult('bargein',{...valid,rows:[]}),/NOT_RUN_OR_EMPTY/);
+  const fail=structuredClone(valid);fail.rows[1].correct=false;
+  assert.throws(()=>validateNativeResult('bargein',fail),/CURRENT_FAILURE: current/);
+  const newLimit=structuredClone(valid);newLimit.rows[2].scenario='new-unapproved-limit';
+  assert.throws(()=>validateNativeResult('bargein',newLimit),/NEW_LIMIT/);
+  assert.throws(()=>validateNativeResult('bargein',{...valid,turnBoundaries:[]}),/REQUIRED_SCENARIOS/);
+  assert.throws(()=>validateNativeResult('ambient',{ran:true,compiler:'fixture',rows:[{scenario:'privacy',correct:false}]}),/CURRENT_FAILURE/);
 });

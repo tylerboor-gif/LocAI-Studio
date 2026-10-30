@@ -38,6 +38,28 @@ export function claimProblems(path, current, baseline, declared) {
     ...baseline.claims.filter(c => !current.claims.includes(c)).map(c => path + ': removed claim requires reviewed supersession ' + c),
   ];
 }
+export function validateNativeResult(sim, out) {
+  if (!out || out.ran !== true || typeof out.compiler !== 'string' || !Array.isArray(out.rows) || !out.rows.length) throw new Error('PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: ' + sim + ' ' + (out?.reason ?? ''));
+  const seen = new Set();
+  for (const row of out.rows) {
+    const key = row.scenario + ':' + (row.listener ?? '');
+    if (typeof row.scenario !== 'string' || seen.has(key)) throw new Error('PREFLIGHT_NATIVE_BAD_SCENARIOS: ' + sim);
+    seen.add(key);
+  }
+  if (sim === 'bargein') {
+    const engine = out.rows.filter(r => r.listener === 'voice-turn-engine');
+    if (!engine.length) throw new Error('PREFLIGHT_NATIVE_NO_CURRENT_ENGINE');
+    const limits = new Set(['Y5-very-quiet-mic-defaults','S8-music-in-room-5s','S8-music-in-room-60s']);
+    for (const row of engine) {
+      if (row.knownLimit && !limits.has(row.scenario)) throw new Error('PREFLIGHT_NATIVE_NEW_LIMIT: ' + row.scenario);
+      if (!row.knownLimit && row.correct !== true) throw new Error('PREFLIGHT_NATIVE_CURRENT_FAILURE: ' + row.scenario);
+    }
+    for (const [key,count] of [['turnBoundaries',4],['yields',7]]) {
+      if (!Array.isArray(out[key]) || out[key].length !== count || out[key].some(r => r.correct !== true)) throw new Error('PREFLIGHT_NATIVE_REQUIRED_SCENARIOS: ' + key);
+    }
+  } else if (out.rows.some(r => r.correct !== true)) throw new Error('PREFLIGHT_NATIVE_CURRENT_FAILURE: ' + sim);
+  return { simulation: sim, compiler: out.compiler, scenarios: out.rows.length, status: 'SCRIPTED_PASS', known_limits: sim === 'bargein' ? out.rows.filter(r => r.listener === 'voice-turn-engine' && r.knownLimit).map(r=>r.scenario) : [], evidence: 'not owner-device or acoustic acceptance' };
+}
 export async function runPreflight({ native = false } = {}) {
   const started = Date.now(), pkg = JSON.parse(read('package.json')), lock = JSON.parse(read('package-lock.json'));
   if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) throw new Error('PREFLIGHT_VERSION');
@@ -72,12 +94,14 @@ export async function runPreflight({ native = false } = {}) {
   if (problems.length) throw new Error('PREFLIGHT_METADATA:\n' + problems.join('\n'));
   const nativeRows = [];
   if (native) {
-    for (const sim of ['bargein', 'ambient', 'voice-input', 'shortcuts', 'screen-geometry']) {
-      const child = spawnSync(process.execPath, ['scripts/tai-native/' + sim + '-sim.mjs'], { encoding: 'utf8', timeout: 180000, maxBuffer: 4 * 1024 * 1024 });
-      if (child.status !== 0 || child.signal || child.error || /\bNOT RUN\b|\bWRONG\b/.test(child.stdout + child.stderr)) {
-        throw new Error('PREFLIGHT_NATIVE_NOT_QUALIFIED: ' + sim + '\n' + child.stdout + child.stderr);
-      }
-      nativeRows.push({ simulation: sim, status: 'SCRIPTED_PASS', evidence: 'not owner-device or acoustic acceptance' });
+    const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim' };
+    for (const [sim, fn] of Object.entries(exports)) {
+      const code = 'const m=await import("./scripts/tai-native/'+sim+'-sim.mjs"); console.log(JSON.stringify(m.'+fn+'()));';
+      const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+      if (child.status !== 0 || child.signal || child.error) throw new Error('PREFLIGHT_NATIVE_EXECUTION: ' + sim + '\n' + child.stderr);
+      let out;
+      try { out = JSON.parse(child.stdout); } catch { throw new Error('PREFLIGHT_NATIVE_MALFORMED: ' + sim); }
+      nativeRows.push(validateNativeResult(sim, out));
     }
   }
   const receipt = { status: 'PREFLIGHT_METADATA_PASS', assessed_source: spawnSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).stdout.trim(), original_source: BASE, tests: files.length, inherited_unresolved_bindings: inherited.length, inherited_dynamic_expressions: dynamic, registry_reconciliation: inherited.length || dynamic ? 'PENDING_SEMANTIC_REVIEW; no new unknown or removed binding allowed' : 'COMPLETE', native: native ? nativeRows : 'NOT_RUN', product_grid: 'NOT_RUN', ms: Date.now() - started };

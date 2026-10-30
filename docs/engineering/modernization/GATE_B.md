@@ -9,3 +9,9 @@ Changes: release-mode early preflight; AST-based claim comparison with pinned or
 The full registry is not semantically reconciled by the AST scan. Inherited unresolved/dynamic bindings are counted, pinned to original source and remain review obligations. This is not permission to create new unknown claims, remove current bindings, skip blockers or claim a fresh full grid.
 
 Native scenario results are executed rather than cached. No native pass reuse is trusted merely because a compiler path is unchanged. Real owner-Mac and macOS 27 SDK observations remain separate.
+
+## Preserved first verification failure
+
+[Run 41145522902](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41145522902), commit 6fff8b552db0c98fe34b5055b5d8731d3e8a7920: baseline and six adversarial checks passed; new preflight rejected the barge-in simulator's presentation because it scanned the comparison table for WRONG. This is a preflight-oracle defect, not a product regression or a missing compiler. Swift 6.4.1 compiled and executed the fixture. Existing tests deliberately require older comparators to fail and preserve exact known limits.
+
+Correction: parse the driver's structured output; require ran=true, nonempty unique scenarios, current-engine correctness except the exact documented limit IDs, and required turn-boundary/yield controls. Malformed/missing/NOT RUN and newly introduced limits refuse. A positive/negative self-test covers this distinction. Original failed evidence remains linked; no assertion or production behavior was relaxed.
