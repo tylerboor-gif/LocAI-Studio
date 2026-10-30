@@ -1,0 +1,24 @@
+name: Historical payload reference plan
+on:
+  push:
+    branches: [chore/repository-qualification-modernization]
+    paths:
+      - '.github/workflows/evidence-retirement-plan.yml'
+      - 'scripts/plan-evidence-retirement.py'
+permissions:
+  contents: read
+jobs:
+  reference-plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Trace retained code and data references before proposing any removal
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/plan-evidence-retirement.py
