@@ -55,6 +55,11 @@ with tempfile.TemporaryDirectory(prefix='locai-cache-resolution-') as temporary:
         return py
     before = {str(p): (p.stat().st_size, p.stat().st_mtime_ns) for p in (base / 'blobs').iterdir()}
     assert compare()['snapshot'] == 'bbb'
+    # Hugging Face nested component indexes resolve shard paths beside the index.
+    nested = snapshot / 'speech_tokenizer'; nested.mkdir()
+    (nested / 'model.safetensors').symlink_to('../../../blobs/weight-bbb')
+    (nested / 'model.safetensors.index.json').write_text(json.dumps({'weight_map': {'decoder': 'model.safetensors'}}))
+    assert compare()['snapshot'] == 'bbb'
     (base / 'refs').mkdir(); (base / 'refs' / 'main').write_text('stale-missing-revision')
     assert compare()['snapshot'] == 'bbb'
     _, incomplete = fixture(cache, revision='aaa')

@@ -29,8 +29,10 @@ import { createInterface } from 'node:readline';
 import { resolvePath } from './locai-local-services.mjs';
 import { createTtsRuntime } from './locai-tts-runtime.mjs';
 import ttsModels from './tts-models.json' with { type: 'json' };
-import { discoverTtsCache } from './locai-tts-cache.mjs';
+import { discoverTtsCache, mergeTtsModelFacts } from './locai-tts-cache.mjs';
 import { createVoiceStore, voicesDirFor } from './tai-store/voices.mjs';
+
+const safeDiagnostic=e=>String(e?.message??e).replaceAll(process.env.HOME??'\0','~').replace(/https?:\/\/\S+/g,'[url]').replace(/(?:hf_[a-z0-9]+|bearer\s+\S+|(?:token|password|secret)\s*[=:]\s*\S+)/gi,'[redacted]').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,500);
 
 export const TTS_PROTOCOL = 'locai-tts/1';
 export const MLX_AUDIO_VERSION = '0.5.9';
@@ -217,22 +219,29 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   let configuredIdleMs = idleUnloadMs;
   const setIdleMinutes = n => { if (Number.isInteger(n) && n >= 1 && n <= 120) configuredIdleMs = n * 60000; };
   let idleTimer = null, active = 0, factsCache = null;
+  const lastVerified = new Map();
 
   const ring = (list, item, n = 20) => { list.unshift(item); list.length = Math.min(list.length, n); };
   function armIdle() { clearTimeout(idleTimer); idleTimer = setTimeout(() => { if (active === 0) void backend.unload().catch(() => undefined); }, configuredIdleMs); idleTimer.unref?.(); }
 
   async function modelFacts(force = false) {
     if (!force && factsCache && now() - factsCache.at < 30_000) return factsCache.list;
-    await discoverRuntime();
-    let facts = [];
+    // Runtime discovery cannot take the independent on-disk catalog down with it.
+    let workerError=null;
+    try { await discoverRuntime(); } catch(e) { workerError={code:'runtime-discovery',message:safeDiagnostic(e)}; }
     const cached = fixture ? [] : discoverTtsCache(TTS_MODELS.map(m => m.repo), k => envValue(k) ?? process.env[k]);
-    // Cache presence is independent of worker readiness. No interpreter is needed to see existing weights.
-    if (!fixture && !existsSync(python)) facts = cached;
-    else { try { facts = await backend.models(); } catch { facts = cached; } }
-    facts = facts.map(f => { const c = cached.find(c => c.repo === f.repo); return c ? { ...f, ...c, ...(f.error ? { workerError: f.error } : {}) } : f; });
+    let worker=[];
+    if(fixture||existsSync(python))try { worker=await backend.models(); } catch(e) { workerError={code:e.code??'worker-discovery',message:safeDiagnostic(e)}; }
+    const facts=TTS_MODELS.map(m=>{
+      const n=cached.find(f=>f.repo===m.repo),w=worker.find(f=>f.repo===m.repo)??(fixture?null:{repo:m.repo,downloaded:null,...(workerError?{error:workerError}:{})});
+      const f=mergeTtsModelFacts(m.repo,n,w,lastVerified.get(m.repo));
+      if(f.downloaded===true&&!f.stale)lastVerified.set(m.repo,{downloaded:true,bytes:f.bytes,snapshot:f.snapshot,sizeSource:f.sizeSource});
+      if(f.downloaded===false)lastVerified.delete(m.repo);
+      return f;
+    });
 
     const list = TTS_MODELS.map(m => { const f = facts.find(x => x.repo === m.repo) ?? {}; return { ...m, roleCopy: ROLE_COPY[m.role], downloaded: f.downloaded === true ? true : f.downloaded === false ? false : null, discovery: f.discovery ?? (typeof f.downloaded === 'boolean' ? 'verified' : 'unavailable'), bytes: typeof f.bytes === 'number' ? f.bytes : null, sizeSource: f.sizeSource ?? 'unknown', ...(f.offered ? { offered: f.offered } : {}), ...(f.license ? { license: f.license } : {}),
-      weightsPresent: f.weightsPresent ?? null, snapshotResolvable: f.snapshotResolvable ?? null, snapshot: f.snapshot ?? null, cacheError: f.error ?? null, workerError: f.workerError ?? null,
+      weightsPresent: f.weightsPresent ?? null, snapshotResolvable: f.snapshotResolvable ?? null, snapshot: f.snapshot ?? null, cacheError: f.cacheError ?? null, workerError: f.workerError ?? null, sources:f.sources, stale:f.stale,
       lastMetrics: metrics.find(x => x.repo === m.repo) ?? null, downloading: downloads.get(m.id) ?? null, ...(backend.fixture ? { fixture: true } : {}) }; });
     factsCache = { at: now(), list };
     return list;
@@ -240,7 +249,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   const modelFor = async (role) => {
     const choices = (await modelFacts()).filter(m => m.role === role);
     const found = choices.filter(m => m.downloaded).sort((a,b) => Number(!!b.preferred)-Number(!!a.preferred))[0];
-    if (!found && choices.some(m => m.downloaded === null)) throw Object.assign(new Error('Model discovery is unavailable. Repair the voice runtime; existing weights have not been declared missing.'), { code: 'discovery-unavailable' });
+    if (!found && choices.some(m => m.downloaded === null)) throw Object.assign(new Error('Cache discovery is unavailable; existing weights have not been declared missing. ' + choices.map(m=>m.cacheError?.message??m.workerError?.message).filter(Boolean).join('; ')), { code: 'discovery-unavailable' });
     return found ?? null;
   };
 
@@ -308,9 +317,13 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       if (get && path === 'status') { json(200, await status()); return true; }
       if (get && path === 'models') { json(200, { models: await modelFacts(url.searchParams.get('refresh') === '1') }); return true; }
       if (get && path === 'voices') {
-        const custom = await modelFor('custom');
-        json(200, { presets: PRESET_VOICES.map(v => ({ id: `qwen:preset:${v.name}`, name: v.name.replace('_', ' '), description: v.description, model: 'custom', downloaded: !!custom })), presetSource: PRESET_SOURCE,
-          saved: voices.list().map(v => ({ id: `qwen:voice:${v.id}`, voiceId: v.id, name: v.name, origin: v.origin, createdAt: v.createdAt, durationSec: v.durationSec, refText: v.refText })), baseReady: !!(await modelFor('base')) });
+        // Roster definitions and saved records are independent of model readiness.
+        const saved=voices.list().map(v => ({ id: `qwen:voice:${v.id}`, voiceId: v.id, name: v.name, origin: v.origin, createdAt: v.createdAt, durationSec: v.durationSec, refText: v.refText }));
+        // Do not wait for a worker/import/cache probe to return saved records.
+        const models=factsCache?.list??TTS_MODELS.map(m=>({...m,...lastVerified.get(m.repo),downloaded:lastVerified.has(m.repo)?true:null}));
+        const availability=role=>{const choices=models.filter(m=>m.role===role);return choices.some(m=>m.downloaded===true)?true:choices.length&&choices.every(m=>m.downloaded===false)?false:null;};
+        json(200, { presets: PRESET_VOICES.map(v => ({ id: `qwen:preset:${v.name}`, name: v.name.replace('_', ' '), description: v.description, model: 'custom', downloaded: availability('custom') })), presetSource: PRESET_SOURCE,
+          saved, baseReady:availability('base'), discoveryError:models.map(m=>m.cacheError??m.workerError).find(Boolean)??null });
         return true;
       }
       if (req.method !== 'POST') { json(405, { error: 'Use POST for this operation.' }); return true; }
@@ -347,7 +360,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
         finally { downloads.delete(m.id); res.end(); }
         return true;
       }
-      if (path === 'delete') { const m = TTS_MODELS.find(x => x.id === body?.model); if (!m) { json(422, { error: 'Unknown model.' }); return true; } await backend.remove(m); factsCache = null; json(200, { ok: true }); return true; }
+      if (path === 'delete') { const m = TTS_MODELS.find(x => x.id === body?.model); if (!m) { json(422, { error: 'Unknown model.' }); return true; } await backend.remove(m); lastVerified.delete(m.repo); factsCache = null; json(200, { ok: true }); return true; }
       if (path === 'voices') {
         const audio = typeof body?.audioBase64 === 'string' ? Buffer.from(body.audioBase64, 'base64') : null;
         const r = voices.save({ name: body?.name, origin: body?.origin, refText: body?.refText, audio });

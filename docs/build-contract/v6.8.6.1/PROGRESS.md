@@ -8,7 +8,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 **STOP AT GATE S — Gates 0, A–F and D2 are implemented and pushed. The temporary smoke panel, owner instructions and browser evidence are ready. OWNER-MAC ACCEPTANCE PENDING.**
 
-**Current corrective:** owner confirms installed weights, managed runtime installed and worker READY, but Ryan preview failed cache lookup. Launcher/worker now share the same read-only snapshot contract (optional refs/main, configured cache roots, verified complete shards). Typed sanitized cache/load/generation errors and separate weights/snapshot/model/synthesis diagnostics are preserved. See [CACHE_PREVIEW_REPAIR.md](CACHE_PREVIEW_REPAIR.md). Startup race fix `7f36499` preserved; owner native-check PASS accepted. **Actual generated audible speech remains unverified.**
+**Current corrective:** owner reports discovery regression after `248dc65`. Fixed positive-preserving Node/worker merge with separate provenance and retained last verified results during errors; nested shard indexes resolve relative to their own directory. Saved voices/preset definitions no longer depend on discovery completing. Voice Studio refreshes each surface independently, retains successful results and shows sanitized resolver errors; an installed engine is not offered reinstall for worker/discovery failure. See [CACHE_PREVIEW_REPAIR.md](CACHE_PREVIEW_REPAIR.md). **Gate S remains pending actual generated audible speech.**
 
 **Owner step:** one ordinary in-app Ryan Preview as described in [CACHE_PREVIEW_REPAIR.md](CACHE_PREVIEW_REPAIR.md). Report audible generated speech or the displayed error; Gate S acceptance remains pending. Builder resumes only from those results. H/version bump/qualification remain pending.
 

@@ -28,7 +28,7 @@ export function discoverTtsCache(repos, envValue = k => process.env[k]) {
      walk(dir);const config=JSON.parse(readFileSync(join(dir,'config.json'),'utf8'));if(!config||typeof config!=='object'||Array.isArray(config))throw new Error('Invalid model configuration');
      const weights=files.filter(f=>/\.(safetensors|bin)$/.test(f.path)&&f.size>0);
      if(!weights.some(f=>dirname(f.path)===dir))throw new Error('Snapshot has no complete model weights');
-     for(const f of files.filter(f=>f.path.endsWith('.index.json'))){const index=JSON.parse(readFileSync(f.path,'utf8'));for(const shard of Object.values(index.weight_map??{})){if(typeof shard!=='string'||shard.includes('..')||isAbsolute(shard)||!files.some(f=>f.path===join(dir,shard)&&f.size>0))throw new Error('Incomplete or unsafe weight shard');}}
+     for(const f of files.filter(f=>f.path.endsWith('.index.json'))){const index=JSON.parse(readFileSync(f.path,'utf8'));for(const shard of Object.values(index.weight_map??{})){if(typeof shard!=='string'||shard.includes('..')||isAbsolute(shard)||!files.some(entry=>entry.path===join(dirname(f.path),shard)&&entry.size>0))throw new Error('Incomplete or unsafe weight shard');}}
      for(const f of weights){const m=f.path.match(/(.+)-(\d+)-of-(\d+)(\.(?:safetensors|bin))$/);if(m){const [,prefix,part,total,suffix]=m;if(!(Number(total)>0&&Number(total)<=10000&&Number(part)>0&&Number(part)<=Number(total)))throw new Error('Invalid shard count');for(let i=1;i<=Number(total);i++)if(!weights.some(f=>f.path===`${prefix}-${String(i).padStart(part.length,'0')}-of-${total}${suffix}`))throw new Error('Incomplete weight shards');}}
      return {repo,downloaded:true,weightsPresent:true,snapshotResolvable:true,bytes:files.reduce((n,f)=>n+f.size,0),sizeSource:'cache-snapshot',discovery:'verified',snapshot:name};
     }catch(e){lastError=e;}
@@ -36,4 +36,19 @@ export function discoverTtsCache(repos, envValue = k => process.env[k]) {
    return unavailable(lastError);
   }catch(e){return unavailable(e);}
  });
+}
+
+/** Positive evidence survives an inconclusive resolver; provenance is never flattened. */
+export function mergeTtsModelFacts(repo, node, worker, previous) {
+ const current=[node,worker].filter(Boolean);
+ const present=current.find(f=>f.downloaded===true);
+ const absent=current.length>0&&current.every(f=>f.downloaded===false);
+ const retained=!present&&!absent&&previous?.downloaded===true;
+ const selected=present??(retained?previous:current.find(f=>f.downloaded===false)??{});
+ return {...selected,repo,downloaded:present||retained?true:absent?false:null,
+  weightsPresent:present||retained?true:absent?false:null,
+  snapshotResolvable:present?present.snapshotResolvable??null:absent?false:null,
+  discovery:present||absent?'verified':'unavailable',stale:!!retained,
+  sources:{node:node??null,worker:worker??null,previous:retained?{downloaded:true,snapshot:previous.snapshot??null,bytes:previous.bytes??null}:null},
+  cacheError:node?.error??null,workerError:worker?.error??null};
 }

@@ -66,4 +66,28 @@ try{await provesAsync({claim:['v6861.voice_studio'],id:'v6861.runtime.installed_
   await act(async()=>button('Preview').click());await waitFor(()=>host.textContent!.includes('cache lookup denied')&&!host.textContent!.includes('preview…'));
   assert.match(host.textContent!,/cache-resolution: PermissionError/);assert.match(host.textContent!,/Synthesis unverified/);assert.ok(!host.textContent!.includes('Playing through LocAI Voice.'));
  });}finally{await act(async()=>third.unmount());globalThis.fetch=realFetch;await unavailable.close();}
+const partial=await ttsLauncher('all-downloaded');let phase=0;const requested:string[]=[];
+globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{
+ const path=String(input);requested.push(path);
+ const voices=path.endsWith('/voices'),models=path.includes('/models?'),status=path.endsWith('/status');
+ if((phase===0&&voices)||(phase===1&&(models||status))||(phase===2&&voices))return new Response(JSON.stringify({code:'cache-resolution',error:'PermissionError: /Users/owner/private token=hf_abc'}),{status:502});
+ const response=await partial.fetcher(input,init);
+ if(phase===2&&models){const body=await response.json();body.models=body.models.map((m:any)=>({...m,downloaded:null,snapshotResolvable:false,cacheError:{code:'cache-resolution',message:'PermissionError: /Users/owner/private token=hf_abc'}}));return new Response(JSON.stringify(body));}
+ if(phase===2&&status){const body=await response.json();body.worker.state='unknown';return new Response(JSON.stringify(body));}
+ return response;
+}) as typeof fetch;const fourth=createRoot(host);
+try{
+ await provesAsync({claim:['v6861.voice_studio'],id:'v6861.discovery.partial_refresh',evidence:['mounted-ui','production-behavior'],sourceRef:'real fixture launcher responses with independent endpoint failures; successes commit and survive subsequent errors'},async()=>{
+  await act(async()=>fourth.render(<TaiVoiceStudio onUse={()=>{}}/>));await waitFor(()=>host.querySelectorAll('[data-tts-model]').length===7&&host.textContent!.includes('Voices: cache-resolution'));
+  assert.match(host.textContent!,/Runtime installed · Worker ready/);assert.match(host.textContent!,/Weights present/);assert.ok(!host.textContent!.includes('hf_abc'));assert.ok(!host.textContent!.includes('/Users/owner'));
+  phase=1;await act(async()=>button('Refresh voices & models').click());await waitFor(()=>host.textContent!.includes('Models: cache-resolution')&&host.textContent!.includes('Runtime: cache-resolution')&&host.textContent!.includes('Ryan'));
+  assert.equal(host.querySelectorAll('[data-tts-model]').length,7);assert.match(host.textContent!,/Runtime installed · Worker ready/);
+ });
+ await provesAsync({claim:['v6861.voice_studio'],id:'v6861.discovery.retained_models_and_runtime',evidence:['mounted-ui','production-behavior'],sourceRef:'inconclusive model refresh preserves installed rows and voice roster; installed runtime + unknown worker never offers reinstall'},async()=>{
+  phase=2;await act(async()=>button('Refresh voices & models').click());await waitFor(()=>host.textContent!.includes('Previously verified installed')&&host.textContent!.includes('Worker unknown'));
+  assert.equal(host.querySelectorAll('[data-tts-model]').length,7);assert.match(host.textContent!,/Ryan/);assert.ok(!button('Set up voice engine'));assert.ok(!button('Retry setup'));
+  assert.match(host.textContent!,/PermissionError/);assert.ok(!host.textContent!.includes('hf_abc'));assert.ok(!host.textContent!.includes('/Users/owner'));
+  assert.ok(!requested.some(path=>/\/(setup|download|delete)$/.test(path)));
+ });
+}finally{await act(async()=>fourth.unmount());globalThis.fetch=realFetch;await partial.close();}
 finishEvidenceSuite('v6861-voice-studio');

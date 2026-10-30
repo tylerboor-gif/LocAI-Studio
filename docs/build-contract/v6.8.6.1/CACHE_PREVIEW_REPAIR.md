@@ -1,6 +1,16 @@
 # Gate S: cached Qwen preview repair
 
-Continues `7f36499` on `claude/nifty-cerf-p7z76x`. Owner-Mac evidence: weights installed, managed runtime installed, worker READY; preview failed before model load. No runtime reinstall or native recheck is requested.
+Continues `248dc65` on `claude/nifty-cerf-p7z76x`. Owner-Mac evidence: weights installed, managed runtime installed, worker READY; preview failed before model load. No runtime reinstall or native recheck is requested.
+
+## Discovery regression correction
+
+Node and worker observations now retain separate provenance. Either verified positive wins over missing/unknown results from the other resolver. If neither can currently verify an installed model, its last verified positive is retained for this launcher lifetime and marked stale, with current snapshot resolution unknown. Both resolvers verifying absence, or an explicit successful model deletion, can clear it. Nothing infers disappearance from a failed lookup.
+
+Both resolvers now resolve nested weight-index shard names beside the index (e.g. `speech_tokenizer/`), while preserving repository containment, link and complete-shard validation. No owner cache files are changed.
+
+The voice roster returns saved voices and every preset definition immediately without starting or awaiting discovery; availability can be unknown. The UI applies independent model availability as it arrives. Models, roster and status refresh independently and retain their successful results across other endpoint failures. Errors show sanitized resolver details and a Refresh action. A known installed runtime with a failed/unknown worker gets a reconnect/refresh message, not an installation prompt; the existing runtime discovery/reuse path is unchanged.
+
+Focused corrective checks: 9 live-session evidence rows PASS across cache-resolution, discovery, host and runtime files; 7 mounted Voice Studio rows PASS, including partial refresh and retained installed results; typecheck, JS/Python syntax and diff checks PASS. Linux tests exercise real cache/service code with explicit fake MLX/audio where required; they do not establish Mac synthesis or audible playback. No model or Python installation action was performed.
 
 The worker previously depended on offline Hub default-revision lookup and mislabeled every lookup exception as missing weights. Both processes now use the same read-only contract:
 

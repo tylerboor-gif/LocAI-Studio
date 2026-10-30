@@ -97,7 +97,7 @@ def cached_snapshot(repo):
                 for index in [f for f in files if f.name.endswith('.index.json')]:
                     mapping = json.loads(index.read_text()).get('weight_map', {})
                     for shard in mapping.values():
-                        if not isinstance(shard, str) or '..' in shard or Path(shard).is_absolute() or directory / shard not in files or not (directory / shard).stat().st_size:
+                        if not isinstance(shard, str) or '..' in shard or Path(shard).is_absolute() or index.parent / shard not in files or not (index.parent / shard).stat().st_size:
                             raise ValueError('Incomplete or unsafe weight shard')
                 for weight in weights:
                     match = re.fullmatch(r'(.+)-(\d+)-of-(\d+)(\.(?:safetensors|bin))', weight.name)
