@@ -248,9 +248,11 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   }
   const modelFor = async (role) => {
     const choices = (await modelFacts()).filter(m => m.role === role);
-    const found = choices.filter(m => m.downloaded).sort((a,b) => Number(!!b.preferred)-Number(!!a.preferred))[0];
-    if (!found && choices.some(m => m.downloaded === null)) throw Object.assign(new Error('Cache discovery is unavailable; existing weights have not been declared missing. ' + choices.map(m=>m.cacheError?.message??m.workerError?.message).filter(Boolean).join('; ')), { code: 'discovery-unavailable' });
-    return found ?? null;
+    const byPreference = (a,b) => Number(!!b.preferred)-Number(!!a.preferred);
+    // Unknown discovery never blocks an attempt: the worker's own resolver and loader are the authority, and its typed
+    // error (cache-resolution with the exact rule, not-downloaded, model-load) is what the owner sees. Only a model
+    // confirmed absent is skipped.
+    return choices.filter(m => m.downloaded === true).sort(byPreference)[0] ?? choices.filter(m => m.downloaded === null).sort(byPreference)[0] ?? null;
   };
 
   /** Which model, mode and reference a voice id needs ("qwen:preset:Ryan", "qwen:voice:v-…"). */

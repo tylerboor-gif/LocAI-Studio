@@ -12,6 +12,8 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 **Owner step:** one ordinary in-app Ryan Preview as described in [CACHE_PREVIEW_REPAIR.md](CACHE_PREVIEW_REPAIR.md). Report audible generated speech or the displayed error; Gate S acceptance remains pending. Builder resumes only from those results. H/version bump/qualification remain pending.
 
+**2026-10-30 Voice Studio repair:** independent RCA and minimal repair in [VOICE_STUDIO_RCA.md](VOICE_STUDIO_RCA.md) (discovery hid loadable models; unknown discovery blocked Preview before the worker; Preview playback exceeded the 256 KiB per-call cap). Owner-Mac Preview result pending; STOP.
+
 ## Gates
 
 - [x] Gate 0 — baseline, inventory, branch, toolchain ([GATE_0_INVENTORY.md](GATE_0_INVENTORY.md))

@@ -147,3 +147,25 @@ with tempfile.TemporaryDirectory(prefix='locai-cache-resolution-') as temporary:
         finally:
             if child.poll() is None: child.kill(); child.wait()
     print('HTTP diagnostics PASS: worker READY is not synthesis success; actual resolver, load errors, generated samples, generation failure and empty stream')
+
+# Realistic snapshots the pinned loader (mlx-audio 0.5.9: config.json + top-level *.safetensors) loads must never be
+# hidden by files it does not read: index JSON naming unfetched/root-relative files, a dangling README link, Finder
+# files. Both resolvers must report them installed (owner-Mac symptom: every installed model "unavailable").
+with tempfile.TemporaryDirectory(prefix='locai-cache-realistic-') as temporary:
+    for variant in ('nested-index-root-relative', 'index-names-unfetched-file', 'dangling-readme', 'finder-ds-store'):
+        cache = Path(temporary) / variant; base = cache / ('models--' + REPO.replace('/', '--')); snap = base / 'snapshots' / 'f1e2d3c4'
+        snap.mkdir(parents=True); (base / 'blobs').mkdir(); (base / 'refs').mkdir(); (base / 'refs' / 'main').write_text('f1e2d3c4')
+        def put(rel, data):
+            p = snap / rel; p.parent.mkdir(parents=True, exist_ok=True); b = base / 'blobs' / (rel.replace('/', '_') + '.blob'); b.write_bytes(data); p.symlink_to(os.path.relpath(b, p.parent))
+        for rel, data in [('config.json', b'{"model_type":"qwen3_tts"}'), ('vocab.json', b'{}'), ('README.md', b'card'), ('.gitattributes', b'x'),
+                          ('model.safetensors', b'W' * 64), ('speech_tokenizer/config.json', b'{}'), ('speech_tokenizer/model.safetensors', b'S' * 64)]: put(rel, data)
+        if variant == 'nested-index-root-relative': put('speech_tokenizer/model.safetensors.index.json', json.dumps({'weight_map': {'a': 'speech_tokenizer/model.safetensors'}}).encode())
+        if variant == 'index-names-unfetched-file': put('model.safetensors.index.json', json.dumps({'weight_map': {'a': 'model.safetensors', 'b': 'original/model.bin'}}).encode())
+        if variant == 'dangling-readme': (snap / 'README.md').unlink(); (snap / 'README.md').symlink_to('../../blobs/missing-blob')
+        if variant == 'finder-ds-store': (snap / '.DS_Store').write_bytes(b'\0')
+        os.environ['HF_HUB_CACHE'] = str(cache)
+        facts = compare(); assert facts['downloaded'] is True and facts['snapshot'] == 'f1e2d3c4', (variant, facts)
+    # A missing top-level weight is still not installed (loader would fail), and stays "cache-resolution", not absent.
+    (snap / 'model.safetensors').unlink()
+    facts = compare(); assert facts['downloaded'] is None and facts['error']['code'] == 'cache-resolution' and 'top-level model weights' in facts['error']['message'], facts
+print('realistic layouts PASS: index/README/Finder entries never hide a loadable snapshot; missing weights still unresolved')

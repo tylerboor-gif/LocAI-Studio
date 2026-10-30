@@ -129,7 +129,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const tts = createTtsService({ selfRoot, envValue, now, playPreview: async ({ pcm16, sampleRate, text }) => {
     await native.ready('voice');
     const utteranceId = `tts-preview-${now()}`;
-    await native.supervisor.invoke('voice', 'voice', 'playAudio', { utteranceId, replyId: utteranceId, text, seq: 1, pcm16, sampleRate, last: true, final: true }, { deadlineMs: 8000 });
+    // One native call's arguments are capped at 256 KiB (supervisor MAX_ARGS_BYTES) — about 4 s of base64 24 kHz PCM16 —
+    // so a whole preview sentence (the default reference line is longer than that) was refused with args-too-large
+    // before LocAI Voice played anything. It now goes as ordered 2 s chunks, the same playAudio sequence conversation
+    // speech uses (its streamed chunks are ~0.4 s). The first carries the text; `final` describes the sentence.
+    const pcm = Buffer.from(pcm16, 'base64'), step = Math.max(2, Math.floor(sampleRate * 2) * 2);
+    const count = Math.max(1, Math.ceil(pcm.length / step));
+    for (let i = 0; i < count; i++) {
+      const part = pcm.subarray(i * step, (i + 1) * step).toString('base64'), last = i === count - 1;
+      await native.supervisor.invoke('voice', 'voice', 'playAudio', { utteranceId, replyId: utteranceId, ...(i === 0 ? { text } : {}), seq: i + 1, pcm16: part, sampleRate, last, final: true }, { deadlineMs: 8000 });
+    }
   }, ...(envValue('LOCAI_TAI_VOICES_DIR') ? { voicesDir: envValue('LOCAI_TAI_VOICES_DIR') } : native.mode === 'fixture' ? { voicesDir: mkdtempSync(join(tmpdir(), 'locai-tai-voices-')) } : {}) });
   const background = createBackgroundLayer({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-background-')) : backgroundDirFor(selfRoot)), native, log });
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');

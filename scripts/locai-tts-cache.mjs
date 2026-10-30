@@ -1,6 +1,7 @@
 /** Read-only cached-snapshot contract; mirrored by cached_snapshot in locai-tts-worker.py.
- * refs/main first (optional), then sorted snapshots. Verify config, every file/link,
- * indexed and numbered weight shards. Never query/repair the Hub or accept caller paths.
+ * refs/main first (optional), then sorted snapshots. A snapshot is installed when the files pinned mlx-audio 0.5.9
+ * actually loads are present and resolve inside the repository: config.json and the top-level weights (numbered shards
+ * complete). Never query/repair the Hub or accept caller paths.
  */
 import { readdirSync, readFileSync, statSync, lstatSync, realpathSync } from 'node:fs';
 import { join, relative, isAbsolute, resolve, dirname } from 'node:path';
@@ -23,12 +24,17 @@ export function discoverTtsCache(repos, envValue = k => process.env[k]) {
     const dir=join(snapshots,name);const files=[];
     try {
      if([base,snapshots,dir].some(p=>lstatSync(p).isSymbolicLink()))throw new Error('Repository/snapshot directories must not be symlinks');
+     // "Installed" = exactly what pinned mlx-audio 0.5.9 reads: config.json + top-level *.safetensors (else *.npz).
+     // Entries the loader never reads (index JSON, README/.gitattributes links, Finder files, a link whose blob is gone)
+     // cannot hide a loadable model; tokenizer problems surface as typed model-load errors, never absence.
      const canonicalBase=realpathSync(base);
-     const walk=p=>{for(const f of readdirSync(p).sort()){const path=join(p,f),s=statSync(path),rel=relative(canonicalBase,realpathSync(path));if(rel.startsWith('..')||isAbsolute(rel))throw new Error('Snapshot link escapes selected repository');if(s.isDirectory()){if(lstatSync(path).isSymbolicLink())throw new Error('Snapshot directory link is unsupported');walk(path);}else if(s.isFile())files.push({path,size:s.size});else throw new Error('Snapshot entry is not a regular file');}};
-     walk(dir);const config=JSON.parse(readFileSync(join(dir,'config.json'),'utf8'));if(!config||typeof config!=='object'||Array.isArray(config))throw new Error('Invalid model configuration');
-     const weights=files.filter(f=>/\.(safetensors|bin)$/.test(f.path)&&f.size>0);
-     if(!weights.some(f=>dirname(f.path)===dir))throw new Error('Snapshot has no complete model weights');
-     for(const f of files.filter(f=>f.path.endsWith('.index.json'))){const index=JSON.parse(readFileSync(f.path,'utf8'));for(const shard of Object.values(index.weight_map??{})){if(typeof shard!=='string'||shard.includes('..')||isAbsolute(shard)||!files.some(entry=>entry.path===join(dirname(f.path),shard)&&entry.size>0))throw new Error('Incomplete or unsafe weight shard');}}
+     const required=p=>{const real=realpathSync(p),rel=relative(canonicalBase,real);if(rel.startsWith('..')||isAbsolute(rel))throw new Error(`${p.slice(dir.length+1)}: link escapes selected repository`);const s=statSync(real);if(!s.isFile())throw new Error(`${p.slice(dir.length+1)}: not a regular file`);return s;};
+     required(join(dir,'config.json'));const config=JSON.parse(readFileSync(join(dir,'config.json'),'utf8'));if(!config||typeof config!=='object'||Array.isArray(config))throw new Error('Invalid model configuration');
+     const top=readdirSync(dir).sort();let names2=top.filter(f=>f.endsWith('.safetensors'));if(!names2.length)names2=top.filter(f=>f.endsWith('.npz'));
+     if(!names2.length)throw new Error('Snapshot has no top-level model weights (*.safetensors)');
+     const weights=names2.map(f=>{const path=join(dir,f),st=required(path);if(!st.size)throw new Error(`${f}: empty weight file`);return {path,size:st.size};});
+     const walk=p=>{for(const f of readdirSync(p).sort()){const path=join(p,f);try{const l=lstatSync(path);if(l.isDirectory()){walk(path);continue;}const real=realpathSync(path),rel=relative(canonicalBase,real),s=statSync(real);if(s.isFile()&&!rel.startsWith('..')&&!isAbsolute(rel))files.push({path,size:s.size});}catch{/* size only: skipped, never fatal */}}};
+     walk(dir);
      for(const f of weights){const m=f.path.match(/(.+)-(\d+)-of-(\d+)(\.(?:safetensors|bin))$/);if(m){const [,prefix,part,total,suffix]=m;if(!(Number(total)>0&&Number(total)<=10000&&Number(part)>0&&Number(part)<=Number(total)))throw new Error('Invalid shard count');for(let i=1;i<=Number(total);i++)if(!weights.some(f=>f.path===`${prefix}-${String(i).padStart(part.length,'0')}-of-${total}${suffix}`))throw new Error('Incomplete weight shards');}}
      return {repo,downloaded:true,weightsPresent:true,snapshotResolvable:true,bytes:files.reduce((n,f)=>n+f.size,0),sizeSource:'cache-snapshot',discovery:'verified',snapshot:name};
     }catch(e){lastError=e;}

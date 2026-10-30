@@ -44,9 +44,9 @@ def cache_root():
 
 
 def cached_snapshot(repo):
-    """Read-only contract shared with locai-tts-cache.mjs: main first, then sorted
-    snapshots; valid config, resolving repository-local files and complete weight shards.
-    refs/main is optional. No caller path, Hub lookup, cache repair or download."""
+    """Read-only contract shared with locai-tts-cache.mjs: main first, then sorted snapshots; the files pinned
+    mlx-audio 0.5.9 loads (config.json, top-level weights with complete numbered shards) resolving inside the
+    repository. refs/main is optional. No caller path, Hub lookup, cache repair or download."""
     if repo not in KNOWN_REPOS:
         raise WorkerError('repo', 'Only Qwen3-TTS models known to LocAI.')
     root = cache_root()
@@ -79,26 +79,32 @@ def cached_snapshot(repo):
                 directory = snapshots / name
                 if snapshots.is_symlink() or directory.is_symlink() or base.is_symlink():
                     raise ValueError('Repository/snapshot directories must not be symlinks')
-                files = []
-                def walk(folder):
-                    for entry in sorted(folder.iterdir()):
-                        target = entry.resolve(strict=True)
-                        if not target.is_relative_to(base.resolve()): raise ValueError('Snapshot link escapes selected repository')
-                        if entry.is_dir():
-                            if entry.is_symlink(): raise ValueError('Snapshot directory link is unsupported')
-                            walk(entry)
-                        elif entry.is_file(): files.append(entry)
-                        else: raise ValueError('Snapshot entry is not a regular file')
-                walk(directory)
-                config = json.loads((directory / 'config.json').read_text())
+                # "Installed" means exactly what pinned mlx-audio 0.5.9 reads (utils.load_config/load_weights):
+                # config.json and the top-level *.safetensors (else *.npz). Entries the loader never reads (index
+                # JSON, README/.gitattributes links, Finder files, a link whose blob is gone) cannot hide a loadable
+                # model. Speech-tokenizer and tokenizer problems surface as typed model-load errors, never absence.
+                repo_root = base.resolve()
+                def required(entry):
+                    target = entry.resolve(strict=True)
+                    if not target.is_relative_to(repo_root): raise ValueError(f'{entry.name}: link escapes selected repository')
+                    if not target.is_file(): raise ValueError(f'{entry.name}: not a regular file')
+                    return target
+                config = json.loads(required(directory / 'config.json').read_text())
                 if not isinstance(config, dict): raise ValueError('Invalid model configuration')
-                weights = [f for f in files if re.search(r'\.(safetensors|bin)$', f.name) and f.stat().st_size > 0]
-                if not any(f.parent == directory for f in weights): raise ValueError('Snapshot has no complete model weights')
-                for index in [f for f in files if f.name.endswith('.index.json')]:
-                    mapping = json.loads(index.read_text()).get('weight_map', {})
-                    for shard in mapping.values():
-                        if not isinstance(shard, str) or '..' in shard or Path(shard).is_absolute() or index.parent / shard not in files or not (index.parent / shard).stat().st_size:
-                            raise ValueError('Incomplete or unsafe weight shard')
+                top = sorted(directory.iterdir())
+                weights = [e for e in top if e.name.endswith('.safetensors')] or [e for e in top if e.name.endswith('.npz')]
+                if not weights: raise ValueError('Snapshot has no top-level model weights (*.safetensors)')
+                for e in weights:
+                    if not required(e).stat().st_size: raise ValueError(f'{e.name}: empty weight file')
+                files = []
+                def walk(folder):   # size only: unreadable or unusual entries are skipped, never fatal
+                    for entry in sorted(folder.iterdir()):
+                        try:
+                            if entry.is_dir() and not entry.is_symlink(): walk(entry)
+                            elif entry.is_file() and entry.resolve(strict=True).is_relative_to(repo_root): files.append(entry)
+                        except OSError:
+                            continue
+                walk(directory)
                 for weight in weights:
                     match = re.fullmatch(r'(.+)-(\d+)-of-(\d+)(\.(?:safetensors|bin))', weight.name)
                     if match:
