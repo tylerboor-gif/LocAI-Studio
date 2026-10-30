@@ -43,7 +43,7 @@ jobs:
           assert '344 executed, 344 pass, 0 FAIL, 0 UNKNOWN, 0 NOT RUN' in report
           assert 'Not released' in report
           changed = git('diff', '--name-status', base, 'HEAD').decode().splitlines()
-          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts', 'scripts/check-current-authority.py', 'docs/qualification/current.json', 'BUILD_STATE.md', 'RESUME.md', 'docs/LocAI_START_HERE.md', '.github/workflows/historical-archive.yml', 'scripts/archive-baseline.py']
+          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts', 'scripts/check-current-authority.py', 'docs/qualification/current.json', 'BUILD_STATE.md', 'RESUME.md', 'docs/LocAI_START_HERE.md', '.github/workflows/historical-archive.yml', 'scripts/archive-baseline.py', 'scripts/qualification-lifecycle.mjs', 'scripts/historical-evidence.mjs', 'tests/bench-integrity/v6842-engineering-handoff.ts', 'tests/bench-integrity/v6842-r1-engineering-handoff.ts', 'tests/bench-integrity/v6843-evidence-hygiene.ts']
           for change in changed:
               status, path = change.split('\t', 1)
               assert status != 'D', change
@@ -51,6 +51,8 @@ jobs:
           changed_now = git('diff', '--name-only', 'HEAD^', 'HEAD').decode().splitlines()
           focused = any(p.startswith(('tests/', 'src/', 'scripts/tai-native/')) or p in ('scripts/test-impact.mjs','scripts/run-suites.mjs','scripts/run-bundled-test.mjs','scripts/preflight.mjs','scripts/modernization-preflight.test.mjs','package.json','package-lock.json') for p in changed_now)
           with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('FOCUSED=' + ('true' if focused else 'false') + '\n')
+          native_changed = any(p.startswith(('scripts/tai-native/', 'scripts/tai-speech/', 'tests/support/voice-', 'tests/support/screen-geometry/', 'tests/support/shortcuts-runner/')) or p == 'scripts/preflight.mjs' for p in changed_now)
+          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('NATIVE_CHANGED=' + ('true' if native_changed else 'false') + '\n')
           receipt = dict(status='GATE_A_BASELINE_PASS', source=base, assessed=git('rev-parse','HEAD').decode().strip(), files=count, bytes=size, fingerprint=fingerprint, original_release_tests=344, additional_script_tests=9, removed_files=0, application_tests_executed=0, owner_mac='NOT_RUN', sdk27='NOT_RUN', product_qualification='NOT_CLAIMED')
           print(json.dumps(receipt, indent=2))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
@@ -65,8 +67,11 @@ jobs:
       - name: Selector, claim and zero-match adversarial checks
         if: env.FOCUSED == 'true'
         run: node --test scripts/modernization-preflight.test.mjs
-      - name: Early metadata and required scripted native readiness
+      - name: Early metadata validation
         if: env.FOCUSED == 'true'
+        run: node scripts/preflight.mjs
+      - name: Required native readiness when native inputs or its checker change
+        if: env.NATIVE_CHANGED == 'true'
         run: node scripts/preflight.mjs --native
       - name: Existing affected harness regressions
         if: env.FOCUSED == 'true'
@@ -78,3 +83,8 @@ jobs:
       - name: Existing handoff lifecycle and frozen history regressions
         if: env.FOCUSED == 'true'
         run: node scripts/run-suites.mjs --suite bench-integrity v6842-engineering-handoff v6842-r1-engineering-handoff --no-cache --report-dir "$RUNNER_TEMP/modernization-handoff"
+      - name: Historical residency migration and current wallet behavior
+        if: env.FOCUSED == 'true'
+        run: |
+          node scripts/run-suites.mjs --suite bench-integrity v6843-evidence-hygiene --no-cache --report-dir "$RUNNER_TEMP/modernization-history"
+          node scripts/run-suites.mjs --suite storage-integrity v6842-r1-wallet-hydration --no-cache --report-dir "$RUNNER_TEMP/modernization-wallet"

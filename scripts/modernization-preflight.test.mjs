@@ -67,3 +67,36 @@ test('native validation distinguishes historical comparators and exact existing 
   assert.throws(()=>validateNativeResult('bargein',{...valid,turnBoundaries:[]}),/REQUIRED_SCENARIOS/);
   assert.throws(()=>validateNativeResult('ambient',{ran:true,compiler:'fixture',rows:[{scenario:'privacy',correct:false}]}),/CURRENT_FAILURE/);
 });
+
+import { lifecycle, assertLifecycle, LifecycleError } from './qualification-lifecycle.mjs';
+import { historicalBytes, validateRetirementEntry } from './historical-evidence.mjs';
+
+test('lifecycle refusal codes prove intended failures and a complete positive control succeeds', () => {
+  const source='9b9152cf9db157c0ece2f2b65c2d00f630976d09', top='v6.8.6 QUALIFICATION PASS / NOT RELEASED';
+  const summary={complete:true,dirty:false,source,counts:{EXECUTED:344,PASSED:344,FAILED:0,REUSED:0,SKIPPED:0,UNKNOWN:0,NOT_RUN:0}};
+  const options={version:'6.8.6',summary,expectedCount:344,expectedSource:source};
+  assert.equal(assertLifecycle(top,'Decision:** PASS',options),'PASS');
+  const refuses=(fn,code)=>assert.throws(fn,e=>e instanceof LifecycleError && e.code===code);
+  refuses(()=>assertLifecycle(top,'Decision:** PASS',{version:'6.8.6'}),'SUMMARY_REQUIRED');
+  refuses(()=>assertLifecycle(top,'Decision:** PASS',{...options,summary:{...summary,counts:{...summary.counts,PASSED:343}}}),'COUNTS');
+  refuses(()=>assertLifecycle(top,'Decision:** PASS',{...options,summary:{...summary,source:'0'.repeat(40)}}),'SOURCE_IDENTITY');
+  refuses(()=>assertLifecycle(top,'Decision:** PASS',{...options,summary:{...summary,dirty:true}}),'INCOMPLETE_OR_DIRTY');
+  refuses(()=>lifecycle('QUALIFICATION IN PROGRESS / QUALIFICATION BLOCKED'),'AMBIGUOUS_STATUS');
+  refuses(()=>assertLifecycle('v6.8.6 QUALIFICATION BLOCKED / RELEASED','',options),'RELEASE_CLAIM');
+});
+test('pinned historical reads match original blobs and reject traversal/ambiguous source', () => {
+  assert.ok(historicalBytes('BUILD_STATE.md').length>1000);
+  assert.throws(()=>historicalBytes('../escape'),/HISTORICAL_IDENTITY_REQUIRED/);
+  assert.throws(()=>historicalBytes('BUILD_STATE.md','main'),/HISTORICAL_IDENTITY_REQUIRED/);
+});
+
+test('missing historical copies require exact restore proof and explicit path/blob membership', () => {
+  const source='9b9152cf9db157c0ece2f2b65c2d00f630976d09', entry={path:'docs/qualification/old.log',blob:'a'.repeat(40),sha256:'b'.repeat(64)};
+  const ledger={source_commit:source,archive_sha256:'c'.repeat(64),removed:[entry]};
+  const receipt={status:'ARCHIVE_DOWNLOAD_RESTORE_PASS',source_commit:source,files:10516,archive_sha256:'c'.repeat(64)};
+  assert.equal(validateRetirementEntry(entry.path,entry.blob,ledger,receipt),entry);
+  assert.throws(()=>validateRetirementEntry('docs/qualification/unapproved.log',entry.blob,ledger,receipt),/UNAPPROVED_RETIREMENT/);
+  assert.throws(()=>validateRetirementEntry(entry.path,'d'.repeat(40),ledger,receipt),/UNAPPROVED_RETIREMENT/);
+  assert.throws(()=>validateRetirementEntry(entry.path,entry.blob,ledger,{...receipt,status:'NOT_RUN'}),/ARCHIVE_PROOF_REQUIRED/);
+  assert.throws(()=>validateRetirementEntry(entry.path,entry.blob,{...ledger,archive_sha256:'different'},receipt),/ARCHIVE_PROOF_REQUIRED/);
+});
