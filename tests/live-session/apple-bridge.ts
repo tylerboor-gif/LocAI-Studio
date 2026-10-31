@@ -114,7 +114,13 @@ await provesAsync({ claim: ['v683.voice.helper_build_once_cached', 'v683.voice.n
   appendFileSync(join(src, 'TaiSpeechHelper.swift'), '\n// source change\n');
   assert.equal(b.status().freshness, 'stale', 'a source change is detected');
   assert.equal(b.launch().body.building, true); await until(() => b.status().built === true, 'rebuilt'); assert.equal(builds, 2, 'exactly one rebuild after a change');
-  const linux = createTaiServices({ selfRoot: mkdtempSync(join(tmpdir(), 'locai-tai-')), envValue: () => undefined, spawnImpl, platform: 'linux' });
+  // Each isolated services root initializes the managed TTS descriptor before
+  // the Linux no-build refusal, so it must carry the real pinned manifest too.
+  const linuxRoot = mkdtempSync(join(tmpdir(), 'locai-tai-'));
+  mkdirSync(join(linuxRoot, 'scripts', 'tts-runtime'), { recursive: true });
+  writeFileSync(join(linuxRoot, 'scripts', 'tts-runtime', 'requirements.lock'),
+    readFileSync(join(process.cwd(), 'scripts', 'tts-runtime', 'requirements.lock')));
+  const linux = createTaiServices({ selfRoot: linuxRoot, envValue: () => undefined, spawnImpl, platform: 'linux' });
   assert.equal(linux.launch().code, 424, 'non-macOS never attempts a build'); assert.equal(builds, 2);
 });
 
