@@ -1,5 +1,0 @@
-PASS v6851.e.launcher_and_companion_agree_on_the_ranges — production-behavior @ scripts/tai-store/appearance.mjs APPEARANCE_LIMITS ≡ horizonBus TAI_APPEARANCE_LIMITS; both sanitizers
-PASS v6851.e.store_saves_versioned_keeps_previous_and_reads_forgivingly — production-behavior @ createAppearanceStore load/save/restorePrevious on real files
-PASS v6851.e.launcher_routes_save_and_read_the_file — production-callsite+production-behavior @ createTaiServices.handle GET/POST /tai/preferences/appearance (guarded) → createAppearanceStore
-
-v6.8.5.1 #57 — saved appearance store and launcher routes (real files, loopback): all production assertions passed. $0 — no provider, no network.

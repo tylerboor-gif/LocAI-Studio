@@ -1,6 +1,0 @@
-PASS v6666.m.three_classes — production-behavior @ artifactCapabilities.capabilityClass / manifestCapabilityReport
-PASS v6666.m.structured_denials — production-behavior @ artifactCapabilities.authorizeCapability
-PASS v6666.m.envelope_and_receipts — production-behavior @ artifactRuntimeState.handleArtifactBridgeRequest (the ArtifactViewer entry)
-PASS v6666.m.benchmark_capabilities — production-behavior @ data/benchmarks.ts benchmarkCapabilityProblems / isRunnableBenchmark
-
-v6.6.6.6 Gate M — Artifact Runtime II substrate: all production assertions passed. $0 — no provider, no network.

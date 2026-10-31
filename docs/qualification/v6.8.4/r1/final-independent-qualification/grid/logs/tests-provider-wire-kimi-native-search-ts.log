@@ -1,4 +1,0 @@
-PASS v672.tools.kimi_builtin_echo_and_mixed_calls — wire-request+production-behavior @ sendChatMessage standalone Search Basic real result + scoped client function continuation
-PASS v672.tools.kimi_exhaustion_keeps_protocol — wire-request @ standalone search terminal request advertises no executable tools at zero rounds
-
-Kimi native search protocol · $0: all production assertions passed. $0 — no provider, no network.

@@ -1,3 +1,0 @@
-PASS v6851.d.spotlight_card_edits_the_name_never_the_folders — production-mount @ TaiRetrievalApprovals (tai-local provider) → settleApproval with the edited name; folders rendered as text only
-
-v6.8.5.1 Gate D1 — Spotlight approval card (mounted): all production assertions passed. $0 — no provider, no network.

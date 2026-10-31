@@ -1,7 +1,0 @@
-PASS v6831.d.artifact_card — production-mount+production-behavior @ ArtifactViewer.ArtifactResultCard
-PASS v6831.d.static_contracts — source-static @ HubWorkspace follow-up buttons + 57-v6831.css
-
-v6.8.3.1 D-03/E-01 controls (owner visual acceptance pending): all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "version": "6.8.6.1",
+  "standing_decisions": "docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md",
+  "current_work": {
+    "branch": "integration/v6.8.6.1-modernized-qualification",
+    "status": "IN_PROGRESS_NOT_QUALIFIED",
+    "source_identity": "A newly integrated, two-parent candidate; record exact merged SHA and updated source/test fingerprint before qualification. The v6.8.6 and modernization 344/344 runs do not qualify this branch.",
+    "release_designation": "NOT_RELEASED",
+    "voice_qualification": "BLOCKED_ENVIRONMENT_GRID_NOT_RUN",
+    "modernization_qualification": "PASS_344_OF_344_AT_28372912022cad479ddaf0442d1d07098073dc13",
+    "owner_mac": "FOUR_V6861_CHECKS_PENDING",
+    "integration_qualifier": "NOT_RUN"
+  },
+  "latest_qualified_baseline": {
+    "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
+    "integrated_tree": "074c5a5bb410383c89524a39024705bae2c42790",
+    "qualified_commit": "e4627cc43aeac1619432317b71da84bee8f4b3cb",
+    "product_test_fingerprint": "5cf3f3d60e1bbd433010d9ce9c1c3450c87133209038080371dc0d9f781efc70",
+    "applicability": "Historical v6.8.6 baseline only; NOT qualification of modernization changes.",
+    "report": "docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md",
+    "report_blob": "c7dfb3e33c87a65002c227b65c0317f1d3218625",
+    "log": "docs/qualification/v6.8.6/evidence/requalification/grid-e4627cc.log",
+    "log_blob": "91e2042b58ea7a07057357b0b3d065159e6d0f53",
+    "counts": {
+      "executed": 344,
+      "pass": 344,
+      "fail": 0,
+      "unknown": 0,
+      "not_run": 0,
+      "reused": 0,
+      "skipped": 0
+    },
+    "release_designation": "NOT_RELEASED",
+    "owner_mac": "PENDING_SEPARATE",
+    "macos27_sdk": "PENDING_SEPARATE"
+  },
+  "supersession": [
+    {
+      "path": "docs/qualification/v6.8.6/QUALIFICATION_REPORT.md",
+      "status": "HISTORICAL_FAIL",
+      "superseded_by": "docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md",
+      "original_bytes_preserved": true
+    },
+    {
+      "path": "docs/qualification/v6.8.6/FINAL_QUALIFICATION.md",
+      "status": "HISTORICAL_FAIL",
+      "superseded_by": "docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md",
+      "original_bytes_preserved": true
+    }
+  ],
+  "archive": {
+    "branch": "archive/locai-pre-modernization-v6.8.6",
+    "commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
+    "independent_backup_verified": false,
+    "retirement_authorized_by_this_pointer": false
+  }
+}

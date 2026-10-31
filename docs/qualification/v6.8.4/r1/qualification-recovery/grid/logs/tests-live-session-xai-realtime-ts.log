@@ -1,7 +1,0 @@
-PASS v683.b.xai_event_matrix — production-behavior @ xaiRealtimeProtocol.XAI_SERVER_EVENTS / codecs / proportionalHeard
-PASS v6834.corrective.published_realtime_voices — wire-request+production-behavior @ xaiRealtimeAdapter standard voice roster → explicit sessionUpdate
-PASS v683.b.xai_session — production-behavior+provider-request-shape @ TaiSessionController ⇄ createXaiRealtimeAdapter ⇄ scripted socket
-PASS v683.b.xai_secret_broker — production-behavior+provider-request-shape @ locai-tai-services.mintSecret
-PASS v6835.r11.xai_shorter_final_reaches_reducer_intact — production-behavior+provider-request-shape @ actual xaiRealtimeAdapter → TaiSessionController reducer with scripted cumulative/final events
-
-v6.8.3 Gate B — xAI Grok voice wire (scripted socket; live paid session owner-gated): all production assertions passed. $0 — no provider, no network.

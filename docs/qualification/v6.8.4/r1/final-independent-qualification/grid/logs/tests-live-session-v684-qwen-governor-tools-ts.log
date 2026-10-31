@@ -1,6 +1,0 @@
-PASS v684.governor.schema_advisory_authority — production-behavior @ Canonical projection → Qwen adapter parser; Luna/Laya identities preserved
-PASS v684.governor.full_choices_shared_runtime_and_store — production-behavior+production-callsite @ Decision Lab previewAudition/runAudition → versioned Qwen adapter → owned runtime → immutable store / Ledger
-PASS v684.tools.weather_scope_free_terms_bounds_and_no_fallback — production-behavior @ Fixed Open-Meteo read-only client; upstream dated terms/OpenAPI; explicit approval broker
-PASS v684.tools.existing_source_gate_approval_and_injection_boundaries — production-behavior @ TAI conductor → existing LocAI Source gate / approval broker / repository transport
-
-v6.8.4 Gate C · mocked local model/weather/source, real canonical Governor/storage/approval paths; no provider-live or Mac quality claim: all production assertions passed. $0 — no provider, no network.

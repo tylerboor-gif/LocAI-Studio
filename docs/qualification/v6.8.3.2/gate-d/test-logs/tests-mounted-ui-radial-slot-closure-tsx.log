@@ -1,6 +1,0 @@
-PASS v6823.drop_opens_visible_slot_hierarchy_rehearsal_only — production-mount+production-behavior @ RadialSendTo drop → route click/hover/focus → rendered slot / keyboard / list receipt
-
-Radial slot closure; mounted interactions, real device geometry remains owner-pending: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

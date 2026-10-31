@@ -1,5 +1,0 @@
-PASS v6851.e.rail_keeps_live_controls_diagnostics_in_tuning — production-mount @ TestLab usage-rail portal (TaiSessionUsage, TaiAlwaysOnPanel, TaiRailStatus) · TaiTuningWorkspace areas (Voice calibration | Diagnostics → TaiNativeRail)
-PASS v6851.e.model_judgement_lives_in_decision_lab — source-static @ src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx
-PASS v6851.r1.native_build_202_observed_until_finished_or_failed — production-mount @ NativeAppsPanel → one POST → status-only observation → terminal status, no polling after done/unmount
-
-v6.8.5.1 #54/#60 — rail keeps live controls; diagnostics in TAI Tuning; model judgement in Decision Lab (mounted; no Mac layout claimed): all production assertions passed. $0 — no provider, no network.

@@ -1,8 +1,0 @@
-PASS v6834.a.exact_capabilities_rosters_and_negative_tool_claims — production-behavior @ canonical profiles / hubRoster / modelContract / Interact capabilities
-PASS v6834.a.basic_pages_selection_hides_unsupported_controls_without_network — production-mount+production-behavior @ TextToVideoPage / ImageToVideoPage real model controls
-
-v6.8.3.4 model intake selectors / capability restrictions · mounted · $0: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

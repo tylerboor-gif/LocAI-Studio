@@ -1,5 +1,0 @@
-PASS v6821.canary.review_settles_execution_lease — production-callsite+production-behavior @ runJob → worker delivers canary files → every-task Review → buildLedger lease; reclaimStaleLeases past LEASE_STALE_MS
-PASS v6821.canary.html_body_text_observer — production-callsite+production-behavior+artifact @ verifyArtifactAcceptance → production observer program (emulated DOM, not a real browser)
-PASS v6821.outcomes.distinct_and_fail_enforced — production-behavior @ hub.verificationOutcome / taskDeliveryState / recordOwnerCriterionJudgment
-
-v6.8.2.1 · Hosted Shell canary closeout regression · $0: all production assertions passed. $0 — no provider, no network.

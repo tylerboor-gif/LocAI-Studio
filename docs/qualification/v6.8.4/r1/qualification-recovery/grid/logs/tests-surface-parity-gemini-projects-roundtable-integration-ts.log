@@ -1,4 +1,0 @@
-PASS v67.projects.real_sender_context_and_file_authority — production-callsite+production-behavior @ projectChat/projectModel (buildProjectSystemPrompt, runProjectSourceTool) → senders.makeGeminiProjectSender → geminiTurn
-PASS v67.roundtable.real_speaker_context_and_file_authority — production-callsite+production-behavior @ roundtable (systemFor, viewFor, seatParamsFor, fileToolsFor) → senders.makeRunRoundtableSpeaker → geminiTurn
-
-v6.7 closure — Projects and Roundtable Gemini integration (real sender + context + file authority): all production assertions passed. $0 — no provider, no network.

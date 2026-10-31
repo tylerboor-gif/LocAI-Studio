@@ -1,5 +1,0 @@
-PASS v6667.rt.dsml_is_diagnostic — production-behavior @ deepseek.deepSeekNormalizedOutput → senders.makeDeepSeekSender
-PASS v6667.rt.qwen_web_unknown — production-behavior @ toolCapabilities.toolsFor → RoundtableWorkspace and senders
-PASS v6667.rt.executed_not_narrated — wire-request @ senders.makeDeepSeekSender → DeepSeek function_call → onClientTool → onToolEvent
-
-v6.6.6.7 provider wire control normalization: all production assertions passed. $0 — no provider, no network.

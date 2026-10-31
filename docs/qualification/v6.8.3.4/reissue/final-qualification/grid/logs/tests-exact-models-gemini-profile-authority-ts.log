@@ -1,6 +1,0 @@
-PASS v67.profile.audio_worker_reads_profile_authority — production-behavior+production-callsite @ data/geminiProfiles → audioWorker / modelProfile / hubModelContract
-PASS v67.profile.curated_facts_survive_catalog_seeding — production-behavior @ data/geminiProfiles → audioWorker / modelProfile / hubModelContract → incumbentProfiles.seedIncumbentProfiles
-PASS v67.profile.pricing_is_the_exact_resolver — production-callsite @ data/geminiProfiles → audioWorker / modelProfile / hubModelContract → exactPricing.bindGeminiProfilePricing
-PASS v67.profile.census_reads_same_authority — production-behavior+production-callsite @ data/geminiProfiles → audioWorker / modelProfile / hubModelContract
-
-v6.7 Phase E — Gemini profile authority (audio, modalities, pricing): all production assertions passed. $0 — no provider, no network.

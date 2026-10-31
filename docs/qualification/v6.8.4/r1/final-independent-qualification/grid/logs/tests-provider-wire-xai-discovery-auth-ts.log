@@ -1,4 +1,0 @@
-PASS v6666.d.xai_request_shape — wire-request @ src/utils/api.ts xaiModelsRequest
-PASS v6666.d.xai_auth_required — wire-request @ src/utils/api.ts discoverXaiModels → fetch(url, init)
-
-v6.6.6.6 Gate D1 — xAI discovery authentication: all production assertions passed. $0 — no provider, no network.
