@@ -27,3 +27,11 @@ RETIREMENT.json is the exact path/blob/mode/bytes/SHA-256 ledger for current-cop
 The initial conservative plan selected zero files because it treated provenance/denial/navigation prefixes as live-residency requirements. That plan remains in the evidence assets. An optimized planner quoting failure is preserved at run 41147461301; syntax validation now precedes scans. These are planning observations, not product qualification or waived failures.
 
 Acceptance for this retirement checkpoint is pending hosted verification: exact original hashes, current authority, all 19 bench-integrity files including packaging/historical contracts, NOT RUN corrective, current wallet behavior, two egress/checkpoint guard files and complete-source contained compatibility. No full release grid is launched. If a substantive unexpected regression appears, retain this checkpoint and evidence for review rather than silently changing financial/authority semantics.
+
+## Compaction acceptance findings retained
+
+[Run 41148288285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41148288285), source 8060283628ff18a6cccbe0631804eb46771a5f1c: 19 bench files executed, 17 PASS, two FAIL, zero reused/unknown/not run within that campaign. Packaging and the migrated historical guards passed. Later workflow steps were not executed because the campaign failed; they are not claimed as passes.
+
+The two failures are owner-plan-authority and v6821-claim-traceability. Inspection found current handoff owner status was insufficiently explicit, and two further historical text-residency/cross-version assumptions. The successor makes current OWNER ACCEPTANCE PENDING explicit, retains old acceptance/212-pass-4-fail observations at pinned original source, and binds v6.8.2.1's incomplete 34-claim disposition to its own original handoff. Its parser, all original claim/status checks, and current no-release/no-unearned-qualification safeguards remain. No product/financial/permission code changes.
+
+A replay at exact source 8060283 requires those two intended metadata failures, not missing-file exceptions. Original console logs and new focused raw reports are copied into private evidence assets. The successor runs only the affected bench files and previously not-run scopes; the original 17 observations remain original-source evidence, not a fabricated fresh 19/19 run.

@@ -1,6 +1,6 @@
 # v6.8.6 — repository modernization current handoff
 
-**QUALIFICATION IN PROGRESS / NOT RELEASED · modernization candidate; historical baseline qualification is separate**
+**QUALIFICATION IN PROGRESS / NOT RELEASED · OWNER ACCEPTANCE PENDING · modernization candidate; historical baseline qualification is separate**
 
 Owner-authorized scope: GitHub-native Gates A–E on `chore/repository-qualification-modernization`; stop before merge. No owner-Mac access, paid provider calls, full-grid loop or changes to the parallel v6.8.6.1 branch.
 
