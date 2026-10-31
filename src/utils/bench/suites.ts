@@ -144,6 +144,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/mounted-ui/v6861-voice-engines.tsx',
       'tests/mounted-ui/v6861-voice-studio.tsx',
       'tests/live-session/v6861-closeout.ts',
+      'tests/storage-integrity/v6861-tai-library.ts',
     ],
   },
   {
