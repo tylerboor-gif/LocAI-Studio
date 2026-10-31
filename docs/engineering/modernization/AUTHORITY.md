@@ -9,7 +9,7 @@ This maintained map clarifies scope within the existing constitution; it is not 
 | docs/LocAI_CONTRACTS.md | Financial, execution, provider and implementation invariants; immutable historical wording does not silently override an approved successor. |
 | docs/qualification/current.json | Machine-readable current work status and separately scoped qualified baseline. |
 | docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md | Latest applicable automated baseline observation: 344/344 at e4627cc, integrated at 9b9152c with identical product/test fingerprint. |
-| BUILD_STATE.md and RESUME.md | Current branch handoff at the top; lower retained snapshots are historical context, not current work instructions. |
+| BUILD_STATE.md and RESUME.md | Concise current branch handoff; cumulative historical snapshots are retrievable at the pinned archive source, not current work instructions. |
 | docs/LocAI_ARCHITECTURE.md and docs/LocAI_CODEMAP.md | Implemented structure and source/test navigation. |
 | docs/build-contract/v6.8.6/OWNER_MAC_SMOKE.md | Separate owner/device obligations; not discharged by scripted simulation. |
 | Earlier qualification reports, plans and handoffs | Source/version-scoped history; retain original failures, decisions, exceptions and recovery knowledge. |
