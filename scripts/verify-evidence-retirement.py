@@ -28,7 +28,23 @@ def main():
         check(not pathlib.Path(p).exists(),'RETIRED_COPY_PRESENT')
     deleted=git('diff','--name-only','--diff-filter=D',BASE,'HEAD').decode().splitlines()
     check(set(deleted)=={x['path'] for x in removed},'UNDECLARED_REMOVAL')
-    # Product, financial, consent, Governor, privacy, native and execution source is untouched.
-    check(not git('diff','--name-only',BASE,'HEAD','--','src','server','migrations','public','package.json','package-lock.json').strip(),'PRODUCT_CHANGED')
-    print(json.dumps(dict(status='RETIREMENT_IDENTITY_PASS',source=git('rev-parse','HEAD').decode().strip(),removed=len(removed),retired_bytes=ledger['bytes'],consolidated=len(ledger['consolidated']),original_sha256_verified=True,product_source_unchanged=True,release_grid='NOT_RUN')))
+    # The original modernization was docs-only relative to v6.8.6.
+    # The integration is intentionally a NEW product version. Preserve exact
+    # v6.8.6.1 voice bytes except the two explicitly reviewed claim/manifest
+    # registration files; never misreport legitimate voice code as a
+    # modernization-caused regression or waive source identity entirely.
+    voice='3841331990cd59ee31cf90d11d3645368c215cc8'
+    current_version=json.loads(pathlib.Path('package.json').read_text()).get('version')
+    if current_version=='6.8.6.1':
+        check(git('merge-base','--is-ancestor',voice,'HEAD')==b'', 'VOICE_ANCESTRY')
+        allowed={'src/utils/bench/suites.ts','src/utils/bench/planIntent.ts'}
+        different=set(git('diff','--name-only',voice,'HEAD','--',
+                          'src','server','migrations','public','package.json','package-lock.json').decode().splitlines())
+        check(different <= allowed, 'VOICE_PRODUCT_IDENTITY')
+        detail={'voice_source':voice,'voice_product_differences':sorted(different),
+                'product_equivalent_to_voice_except_registered_claims':True}
+    else:
+        check(not git('diff','--name-only',BASE,'HEAD','--','src','server','migrations','public','package.json','package-lock.json').strip(),'PRODUCT_CHANGED')
+        detail={'product_source_unchanged':True}
+    print(json.dumps(dict(status='RETIREMENT_IDENTITY_PASS',source=git('rev-parse','HEAD').decode().strip(),removed=len(removed),retired_bytes=ledger['bytes'],consolidated=len(ledger['consolidated']),original_sha256_verified=True,release_grid='NOT_RUN',**detail)))
 if __name__=='__main__':main()
