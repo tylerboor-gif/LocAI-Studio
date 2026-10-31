@@ -85,6 +85,12 @@ await provesAsync({ claim: ['v683.voice.helper_build_once_cached', 'v683.voice.n
   const root = mkdtempSync(join(tmpdir(), 'locai-tai-')), src = join(root, 'scripts', 'tai-speech'), bin = join(root, '.locai', 'bin');
   mkdirSync(src, { recursive: true });
   for (const f of ['TaiSpeechHelper.swift', 'Info.plist', 'build.sh']) writeFileSync(join(src, f), readFileSync(join(process.cwd(), 'scripts', 'tai-speech', f)));
+  // The current services layer initializes the managed Qwen3-TTS runtime even
+  // when the legacy Apple helper is selected. Give this isolated fixture its
+  // authentic pinned lockfile; never install models or bypass runtime policy.
+  mkdirSync(join(root, 'scripts', 'tts-runtime'), { recursive: true });
+  writeFileSync(join(root, 'scripts', 'tts-runtime', 'requirements.lock'),
+    readFileSync(join(process.cwd(), 'scripts', 'tts-runtime', 'requirements.lock')));
   const hash = () => createHash('sha256').update(Buffer.concat(['TaiSpeechHelper.swift', 'Info.plist', 'build.sh'].map((f) => readFileSync(join(src, f))))).digest('hex');
   let builds = 0;
   /* Stands in for `bash build.sh --no-smoke`: writes the binary and its source stamp, like the real script. */
