@@ -216,3 +216,32 @@ jobs:
                   print('FILE',p.relative_to(root))
                   print(p.read_text(errors='replace')[:30000])
           PY
+
+  diagnose-vision-dependency:
+    if: "${{ github.event.head_commit.message == 'ci: diagnose vision qualification prerequisite' }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 28372912022cad479ddaf0442d1d07098073dc13
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/qualification-python"
+          "$RUNNER_TEMP/qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
+          echo "$RUNNER_TEMP/qualification-python/bin" >> "$GITHUB_PATH"
+      - name: Focused reproduction with prerequisite
+        run: |
+          python3 -c 'import PIL; print("Pillow", PIL.__version__)'
+          node scripts/run-suites.mjs --suite live-session tai-qwen-vision --no-cache --report-dir "$RUNNER_TEMP/vision-diagnosis"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vision-diagnosis-${{ github.run_id }}
+          path: ${{ runner.temp }}/vision-diagnosis
+          retention-days: 90
