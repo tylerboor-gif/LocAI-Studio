@@ -55,3 +55,16 @@
 .tai-capability-switch{margin-left:auto}
 .tai-capability-facts{margin:0;font-size:11px;text-wrap:pretty;color:var(--text-dim,var(--text));overflow-wrap:anywhere}
 .tai-capabilities .tai-chip,.tai-activity .tai-chip{white-space:nowrap}
+
+/* TEMPORARY Gate S — the v6.8.6.2 smoke panel (removed at Gate H). */
+.tai-v6862-smoke{display:grid;gap:8px;min-width:0}
+.tai-v6862-checks{margin:0;padding-left:18px;display:grid;gap:10px}
+.tai-v6862-check-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tai-v6862-checks pre{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Narrow windows: the same rule the v6.8.6.1 voice studio uses — while "What TAI can do" or "TAI Activity" is open below
+   600px, the navigation column steps aside so the rows get the window's width (TAI Companion restores it). */
+@media (max-width: 600px) {
+  .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) { --sidebar-w: 0px; }
+  .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) > .sidebar { visibility: hidden; padding: 0; border: 0; }
+}

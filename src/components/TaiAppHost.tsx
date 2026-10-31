@@ -76,6 +76,7 @@ import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiCapabilitiesView } from './TaiCapabilitiesView';
 import { TaiActivityLedger } from './TaiActivityLedger';
+import { TaiSmokeV6862 } from './TaiSmokeV6862';   // TEMPORARY Gate S
 import '../utils/tai/capabilities/bindings';
 import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
@@ -251,6 +252,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const [activityFocus, setActivityFocus] = useState<string | null>(null);
   useEffect(() => installCapabilityPhase2(), []);
   useEffect(() => onVerificationFollowUp(f => { const s = controller.getSnapshot(); if (f.sessionId && f.sessionId === s.sessionId && !ENDED.includes(s.state)) void sayHostLine(f.text); }), [controller]);
+  const smokeHost = useMemo(() => ({ say: (t: string) => controller.say(t), session: () => controller.getSnapshot() }), [controller]);   // TEMPORARY Gate S
   const openActivity = useCallback((id: string) => { setActivityFocus(id); setTuningArea('activity'); facts.requestView?.('tai-tuning'); }, [facts]);
   const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
 
@@ -452,6 +454,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
+          smokePanel: <TaiSmokeV6862 host={smokeHost} />,   // TEMPORARY Gate S (removed at Gate H)
         }}
       />
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}

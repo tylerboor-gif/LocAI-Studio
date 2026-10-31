@@ -23,6 +23,8 @@ const EFFECT: Record<string, string> = { read: 'Looks up', create: 'Creates', se
 const POLICY: Record<string, string> = { auto: 'Runs on its own', free: 'Runs freely', ask: 'Asks first', 'always-ask': 'Asks every time', refused: 'Cannot run' };
 const READINESS: Record<string, string> = { ready: 'Ready', 'not-ready': 'Not ready', unavailable: 'Unavailable', 'not-set-up': 'Not set up', unknown: 'Unknown' };
 const COST: Record<string, string> = { free: '$0', 'quota-metered': '$0 to LocAI · daily limit applies', billed: 'Billed', unknown: 'Cost unknown' };
+/** A refusal in plain words: consent that is not in place says where to give it. */
+const why = (source: string) => /consent is not in place/.test(source) ? 'Needs your consent first: Decision Lab → Native capabilities' : source.replace(/^\w+ · /, '');
 const where = (c: TaiCapability) => c.egress ?? (c.residency === 'this-mac' ? 'Nothing leaves this Mac.' : c.residency);
 
 function switchKind(c: TaiCapability): 'capability' | 'cloud-pref' | 'shortcut' | null {
@@ -71,7 +73,7 @@ export function TaiCapabilitiesView() {
               <span className="gp-switch-track" aria-hidden /><span className="tn-switch-state" data-switch-state>{c.enabled ? 'On' : 'Off'}</span></label>
             : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>}
         </div>
-        <p className="tai-capability-facts">{where(c)} · {COST[c.cost.basis]}{c.verification ? ` · checked afterwards through ${c.verification.postcheck.capabilityId}` : ''}{c.approval.policy === 'refused' || c.readiness !== 'ready' ? ` · ${c.readiness !== 'ready' && c.readinessReason ? c.readinessReason : c.approval.source}` : ''}</p>
+        <p className="tai-capability-facts">{where(c)} · {COST[c.cost.basis]}{c.verification ? ` · checked afterwards through ${c.verification.postcheck.capabilityId}` : ''}{c.approval.policy === 'refused' || c.readiness !== 'ready' ? ` · ${c.readiness !== 'ready' && c.readinessReason ? c.readinessReason : why(c.approval.source)}` : ''}</p>
       </li>; })}</ul>
     </div>)}
   </section>;

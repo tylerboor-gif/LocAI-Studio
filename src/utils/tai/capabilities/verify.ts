@@ -100,7 +100,7 @@ export async function verifyAfterAct(record: Phase2Record, opts: { sleep?: (ms: 
   for (let attempt = 1; attempt <= times; attempt++) {
     if (attempt > 1) await sleep(spec.postcheck.retry!.afterMs);
     const run = await dispatchCapability({ id: spec.postcheck.capabilityId, args, requestedBy: 'system', why: `Check that ${c.title} worked`, readinessCheckedByBinding: true });
-    if (run.status !== 'ran') { last = { outcome: 'unverified', reason: `The check could not run: ${run.reason}`, attempts: attempt, evidenceRefs: [], basis: 'deterministic' }; opts.onAttempt?.(last); continue; }
+    if (run.status !== 'ran') { last = { outcome: 'unverified', reason: `The check could not run: ${String((run.error as Error)?.message ?? run.reason).slice(0, 200)}${attempt < times ? '; checking again' : ''}`, attempts: attempt, evidenceRefs: [], basis: 'deterministic' }; opts.onAttempt?.(last); continue; }
     const seen = run.result?.evidence ?? (typeof run.result?.value === 'string' ? { text: run.result.value } : run.result?.value);
     const verdict = evaluateExpectation(spec.postcheck.expect, seen, expectArgs);
     const refs = [`check:${spec.postcheck.capabilityId}`, `run:${run.activityId}`];

@@ -13,6 +13,8 @@
 //   LOCAI_FAKE_SHORTCUTS_EXTRA=a,b     more shortcut names in the TAI folder
 //   LOCAI_FAKE_SHORTCUTS_SLOW_MS=n     how long the slow modes take (default 3000)
 import { readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const argv = process.argv.slice(2);
 const env = process.env;
@@ -25,6 +27,11 @@ const extra = String(env.LOCAI_FAKE_SHORTCUTS_EXTRA ?? '').split(',').map(s => s
 /* v6.8.6.1: the owner-built "TAI Save to Notes" (Receive Text → Create Note → Stop and Output "Saved"), present only when
    LOCAI_FAKE_SHORTCUTS_NOTES=1 so the missing state is the default. */
 if (env.LOCAI_FAKE_SHORTCUTS_NOTES === '1') extra.push('TAI Save to Notes');
+/* v6.8.6.2: the owner-built verifier "TAI Read Note" (Find Notes where Name contains the input, newest first → Get Body).
+   The fixture keeps the last saved note in a temp file so a save can be read back; LOCAI_FAKE_SHORTCUTS_NOTES_LOST=1
+   makes saves vanish (the unverified path). */
+if (env.LOCAI_FAKE_SHORTCUTS_READ_NOTE === '1') extra.push('TAI Read Note');
+const NOTES_FILE = join(tmpdir(), `locai-fake-notes-${env.LOCAI_FAKE_SHORTCUTS_NOTES_KEY ?? 'default'}.txt`);
 const inFolder = () => env.LOCAI_FAKE_SHORTCUTS_NO_FOLDER === '1' ? null : [...RESERVED, ...OWNER, ...extra];
 const all = () => [...(inFolder() ?? []), ...SIM, 'Other Shortcut'];
 const flag = (...names) => { for (const n of names) { const i = argv.indexOf(n); if (i !== -1) return argv[i + 1]; } return undefined; };
@@ -52,7 +59,9 @@ async function run(name) {
     return out(wrap(`Fixture answer from ${lane}. I read ${input.length} characters. This is deterministic test text, not a model.`));
   }
   switch (name) {
-    case 'TAI Save to Notes': if (!input.trim()) fail('Error: No input (the shortcut stops and responds).'); return out('Saved');
+    case 'TAI Save to Notes': if (!input.trim()) fail('Error: No input (the shortcut stops and responds).'); if (env.LOCAI_FAKE_SHORTCUTS_NOTES_LOST !== '1') writeFileSync(NOTES_FILE, input); return out('Saved');
+    case 'TAI Read Note': { if (!input.trim()) fail('Error: No input (the shortcut stops and responds).'); let body = ''; try { body = readFileSync(NOTES_FILE, 'utf8'); } catch { /* none saved */ }
+      const title = body.split('\n')[0] ?? ''; return out(title.toLowerCase().includes(input.trim().toLowerCase()) ? body : ''); }
     case 'sim-rtf': return out(macRtf(`Caf\\'e9 \\u8217?s \\{ok\\}\\\n${input}`));
     case 'sim-ok': return out(`ok:${input.length}`);
     case 'sim-echo': return out(input);

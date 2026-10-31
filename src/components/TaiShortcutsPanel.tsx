@@ -105,7 +105,7 @@ export function TaiShortcutsPanel() {
             </div>}
         {!s.missing && s.approval && (s.card
           ? <button type="button" className="tai-chip tai-toolcard-chip" data-effect={s.card.effect} data-tai-toolcard-effect={s.card.effect} title={`${EFFECT_CHIP[s.card.effect].note} Edit tool details`} onClick={() => setEditing(editing === s.name ? null : s.name)}>{EFFECT_CHIP[s.card.effect].label}</button>
-          : <button type="button" className="locai-pill" data-tai-add-tool-details={s.name} title="Until you add them, TAI asks before every run" onClick={() => setEditing(s.name)}>Add tool details</button>)}
+          : editing !== s.name && <button type="button" className="locai-pill" data-tai-add-tool-details={s.name} title="Until you add them, TAI asks before every run" onClick={() => setEditing(s.name)}>Add tool details</button>)}
         {editing === s.name && !s.missing && <TaiToolCardEditor shortcut={s} others={doc.shortcuts} onDone={() => setEditing(null)} />}
       </li>; })}
     </ul>}

@@ -1,0 +1,248 @@
+[
+  {
+    "file": "chip-verified-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "turn verification chip: verified (fixture session)"
+  },
+  {
+    "file": "chip-unverified-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "turn verification chip: unverified (fixture session)"
+  },
+  {
+    "file": "duplicate-ask-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "duplicate guard question (fixture session)"
+  },
+  {
+    "file": "toolcard-questions-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "shortcut tool-card questions"
+  },
+  {
+    "file": "shortcuts-panel-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Shortcuts panel: effect chip and Add tool details"
+  },
+  {
+    "file": "smoke-panel-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "v6.8.6.2 Smoke (temporary)"
+  },
+  {
+    "file": "capabilities-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "What TAI can do"
+  },
+  {
+    "file": "activity-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "TAI Activity: list, detail, undo asks first"
+  },
+  {
+    "file": "memory-verified-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "TAI memory: Verified badge"
+  },
+  {
+    "page": "light-1440",
+    "errors": [],
+    "horizontalOverflow": false
+  },
+  {
+    "file": "chip-verified-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "turn verification chip: verified (fixture session)"
+  },
+  {
+    "file": "chip-unverified-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "turn verification chip: unverified (fixture session)"
+  },
+  {
+    "file": "duplicate-ask-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "duplicate guard question (fixture session)"
+  },
+  {
+    "file": "toolcard-questions-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "shortcut tool-card questions"
+  },
+  {
+    "file": "shortcuts-panel-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Shortcuts panel: effect chip and Add tool details"
+  },
+  {
+    "file": "smoke-panel-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "v6.8.6.2 Smoke (temporary)"
+  },
+  {
+    "file": "capabilities-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "What TAI can do"
+  },
+  {
+    "file": "activity-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "TAI Activity: list, detail, undo asks first"
+  },
+  {
+    "file": "memory-verified-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "TAI memory: Verified badge"
+  },
+  {
+    "page": "light-800",
+    "errors": [],
+    "horizontalOverflow": false
+  },
+  {
+    "file": "chip-verified-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "turn verification chip: verified (fixture session)"
+  },
+  {
+    "file": "chip-unverified-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "turn verification chip: unverified (fixture session)"
+  },
+  {
+    "file": "duplicate-ask-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "duplicate guard question (fixture session)"
+  },
+  {
+    "file": "toolcard-questions-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "shortcut tool-card questions"
+  },
+  {
+    "file": "shortcuts-panel-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "Shortcuts panel: effect chip and Add tool details"
+  },
+  {
+    "file": "smoke-panel-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "v6.8.6.2 Smoke (temporary)"
+  },
+  {
+    "file": "capabilities-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "What TAI can do"
+  },
+  {
+    "file": "activity-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "TAI Activity: list, detail, undo asks first"
+  },
+  {
+    "file": "memory-verified-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "TAI memory: Verified badge"
+  },
+  {
+    "page": "light-390",
+    "errors": [],
+    "horizontalOverflow": false
+  },
+  {
+    "file": "chip-verified-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "turn verification chip: verified (fixture session)"
+  },
+  {
+    "file": "chip-unverified-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "turn verification chip: unverified (fixture session)"
+  },
+  {
+    "file": "duplicate-ask-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "duplicate guard question (fixture session)"
+  },
+  {
+    "file": "toolcard-questions-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "shortcut tool-card questions"
+  },
+  {
+    "file": "shortcuts-panel-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "Shortcuts panel: effect chip and Add tool details"
+  },
+  {
+    "file": "smoke-panel-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "v6.8.6.2 Smoke (temporary)"
+  }
+]

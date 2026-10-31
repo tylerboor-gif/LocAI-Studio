@@ -1,6 +1,22 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: G complete → next Gate S.** Resume step: Gate S — wire the temporary panel (`src/components/TaiSmokeV6862.tsx`, checks in `src/utils/tai/v6862Smoke.ts`) as the "v6.8.6.2 Smoke (temporary)" fold in TAI's rail, fixture twin for "TAI Read Note", browser screenshots of the new surfaces, then STOP for the owner's smoke results (`SMOKE_PANEL.md`).
+**Current gate: S — STOPPED for the owner's smoke results.** Gates 0, A–G, H0 and I are built and pushed. The owner follows [SMOKE_PANEL.md](SMOKE_PANEL.md) on the Mac and pastes back the panel's **Copy results** JSON plus anything noticed in plain words. Resume step after the paste: fix only what the results show (at most two rounds; a check-4 failure caused by the 26.5 `Tool` protocol is escalated, not worked around), then Gate H.
+
+### Handoff note (session limit, 2026-10-31)
+
+- **Pushed in this commit:** the whole Gate S panel and checks, fixture twins, the `verifyAfterAct` retry fix, the narrow-window fix below, `SMOKE_PANEL.md`, and the browser evidence captured so far. Typecheck exit 0; preflight PASS (370).
+- **Narrow-window fix (cramped TAI Tuning areas):** at 390 px the TAI Tuning workspace got ~74 px because the navigation column kept its width. `src/styles/75-v6862-capabilities.css` now applies the v6.8.6.1 voice studio's established rule to "What TAI can do" and "TAI Activity": below 600 px, while either area is open, `.app-shell` sets `--sidebar-w: 0px` and hides `.sidebar` (TAI Companion restores it). Measured after the fix: TAI Activity 290 px wide at a 390 px viewport (was 66 px). **Not fixed (pre-existing, outside this build):** Personality, Diagnostics and Appearance are still ~74 px at 390 px; a separate task was suggested to apply the same rule to the whole Tuning workspace (`[data-tai-tuning]`).
+- **Screenshots incomplete:** the re-capture after the narrow fix finished light-1440 and light-800 only (no page errors, no horizontal overflow); light-390 is partial and dark-1440/800/390 were not re-captured. Resume: start `screens/fixture-launcher.mjs` and Vite on port 5179, then run `node docs/build-contract/v6.8.6.2/screens/capture.cjs http://127.0.0.1:5179` for all six (each run rewrites `index.json` with that run's rows only; restart the launcher before a full run, since leftover fixture state triggers duplicate-guard stops).
+- **Not yet re-run since the last commit:** the dependency sweep for the Gate S files (`TaiConversation.tsx`, `TaiAppHost.tsx`, `TaiShortcutsPanel.tsx`, `TaiCapabilitiesView.tsx`, `verify.ts`, `fixture-senses.mjs`, `fixture-shortcuts.mjs`, `75-v6862-capabilities.css`). Run it first on resume (every test whose bundle includes a changed file).
+
+### What the owner runs and pastes back
+
+1. One time: build **“TAI Read Note”** in the TAI Shortcuts folder (steps at the top of SMOKE_PANEL.md).
+2. `git pull`, then `npm run tai:native-build`, then `npm run tai:native-check`; start LocAI.
+3. Arm "Read upcoming calendar events" (Decision Lab → Native capabilities).
+4. Test Lab → TAI → fold **“v6.8.6.2 Smoke (temporary)”**; start a **Qwen + Apple Intelligence** session.
+5. **Run all checks**, then 1b, 3, 4, 5, 6 (then Delete), 7, 8, 9, 10, 12; end the session; 13. Mark the *Needs owner look* rows.
+6. **Copy results** → paste here, with anything you noticed.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -18,7 +34,8 @@
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
 | G | done | see git log ("Gate G") |
-| S, H | not started | |
+| S | panel built; STOPPED for owner results | see git log ("Gate S") |
+| H | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -131,6 +148,15 @@ Built together: the duplicate guard and verification records both need the Activ
 | ID | Decision |
 |---|---|
 | D-17 | The compact (Apple) persona with capability facts stays under 1,700 characters (about 425 tokens of Apple's 4K context); without facts it stays under the v6.8.5 bound of 1,400 (checked by the existing test). |
+
+## Gate S (2026-10-31)
+
+- Temporary panel `src/components/TaiSmokeV6862.tsx` + checks `src/utils/tai/v6862Smoke.ts`, mounted as the "v6.8.6.2 Smoke (temporary)" fold in TAI's rail (`TaiConversation` prop `smokePanel`, passed by `TaiAppHost`); Run all checks, per-row Run, owner Pass/Fail/Unknown, raw diagnostics, Copy/Save results; reports carry scalars, ids and LocAI's own smoke items only (`smokeReportProblems`). Styles in `75-v6862-capabilities.css` (marked temporary). All of it is removed at Gate H.
+- 13 checks + 1b as the plan lists them (SMOKE_PANEL.md). Check 1b measures the dispatcher's added phase-1 time per turn directly (median < 50 ms, max < 150 ms) and shows first-audio times; no v6.8.6.1 run is possible in the panel, so the comparison with v6.8.6.1 receipts is by ear or telemetry (said in the row). Check 11 is pure fixture (two packets, one approval summary, Combine with one excluded): no Hub job, no spend.
+- `verifyAfterAct` now announces "checking again" when a postcheck could not run and a retry is declared (found by a fixture run of check 7).
+- Fixture twins: `fixture-shortcuts.mjs` adds "TAI Read Note" (reads back the last fixture save; `--behave read-note-shortcut`, `notes-lost`), `fixture-senses.mjs` passes them through.
+- Ad hoc fixture run of the automatic checks against a fixture launcher (not committed): 2 Pass, 7 Pass (after the fix), 11 Pass, 13 Pass, 1 Unknown (fixture mode by design), 9 Fail only because 5–7 had not run there.
+- **Browser evidence** `docs/build-contract/v6.8.6.2/screens/` (real Chromium, fixture launcher, both themes × 1440/800/390; see its README): the verification chip (Verified; Unverified with its line) and the duplicate question are the real `TaiConversation`/`TaiVerificationChip` components mounted in the running app page with a fixture session (a live session cannot start in Linux Chromium; labelled in `index.json`); the Shortcuts panel and tool-card questions, What TAI can do, TAI Activity (with the undo confirmation), the Verified memory badge and the smoke panel are the live app. Not captured: Track I's New Models multi-select and batch card (no discovery fixture in this rig; Track I's mounted test covers them).
 
 ## Repo rules that override plan habits
 
