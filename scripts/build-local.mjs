@@ -1,9 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { nativePreflight } from './native-preflight.mjs';
 const selfRoot=fileURLToPath(new URL('../',import.meta.url));
 const run=(file,args=[])=>execFileSync(process.execPath,[file,...args],{cwd:selfRoot,stdio:'inherit'});
 run('scripts/check-version.mjs');
 await nativePreflight({selfRoot});
-run('node_modules/typescript/bin/tsc',['-b']);
+// Resolve from this script, allowing the approved staged profile to reuse the
+// installed ancestor dependency tree without pretending dependencies were copied
+// into its isolated source. The guarded command remains Node + exact tsc entry.
+const require = createRequire(import.meta.url);
+run(require.resolve('typescript/bin/tsc'), ['-b']);
 run('scripts/with-app-env.mjs',['vite','build']);
