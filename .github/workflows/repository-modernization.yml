@@ -136,7 +136,7 @@ jobs:
           gh release upload archive-locai-v6.8.6-9b9152cf "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.sha256"
 
   full-release-qualification:
-    if: github.event.head_commit.message == 'ci: run authorized one-time full release qualification'
+    if: "${{ github.event.head_commit.message == 'ci: run authorized one-time full release qualification' }}"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -172,7 +172,7 @@ jobs:
           if-no-files-found: error
   preserve-full-qualification:
     needs: full-release-qualification
-    if: always() && github.event.head_commit.message == 'ci: run authorized one-time full release qualification'
+    if: "${{ always() && github.event.head_commit.message == 'ci: run authorized one-time full release qualification' }}"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
