@@ -37,7 +37,12 @@ def main():
     current_version=json.loads(pathlib.Path('package.json').read_text()).get('version')
     if current_version=='6.8.6.1':
         check(git('merge-base','--is-ancestor',voice,'HEAD')==b'', 'VOICE_ANCESTRY')
-        allowed={'src/utils/bench/suites.ts','src/utils/bench/planIntent.ts'}
+        # The first corrective qualifier found that two new Scribe instruction
+        # sources were absent from the canonical registry. Only the registry
+        # inventory correction is newly authorized; all other voice product
+        # sources remain pinned to the frozen owner-smoke version.
+        allowed={'src/utils/bench/suites.ts','src/utils/bench/planIntent.ts',
+                 'src/utils/instructions/registry.ts'}
         different=set(git('diff','--name-only',voice,'HEAD','--',
                           'src','server','migrations','public','package.json','package-lock.json').decode().splitlines())
         check(different <= allowed, 'VOICE_PRODUCT_IDENTITY')
