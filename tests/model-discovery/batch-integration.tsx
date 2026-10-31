@@ -57,7 +57,7 @@ function fixtureOps(opts: { failPlan?: (job: HubJob) => boolean; holdRun?: boole
 }
 const statesOf = (b: IntegrationBatch, jobs: Map<string, HubJob>) => b.models.map(m => batchModelState(m, m.jobId ? jobs.get(m.jobId) : undefined).state);
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.multi_select', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx nm-select / Learn & Integrate selected → prepareIntegrationBatch' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.multi_select', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx nm-select / Learn & Integrate selected → prepareIntegrationBatch' }, async () => {
   fresh();
   discovered(['gpt-terra-6.1', 'gpt-terra-6.1-mini', 'gpt-image-9']);
   const got: IntegrationBatch[] = [];
@@ -78,7 +78,7 @@ await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.multi_select
   await act(async () => { r.unmount(); });
 });
 
-proves({ claim: 'models.batch_integration', id: 'v6862.i.packet_per_model', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts prepareIntegrationBatch → learnAndIntegrate' }, () => {
+proves({ claim: 'v6862.batch_integration', id: 'v6862.i.packet_per_model', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts prepareIntegrationBatch → learnAndIntegrate' }, () => {
   fresh();
   const ds = discovered(['gpt-terra-6.1', 'kimi-3.1-pro-x']);
   const b = prepareIntegrationBatch([...ds, ds[0]]);
@@ -91,7 +91,7 @@ proves({ claim: 'models.batch_integration', id: 'v6862.i.packet_per_model', evid
   assert.equal(integrationBatch(b.id), undefined, 'an unapproved batch is only a proposal');
 });
 
-proves({ claim: 'models.batch_integration', id: 'v6862.i.one_approval_totals', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts batchApprovalSummary / approveIntegrationBatch / buildBatchJob' }, () => {
+proves({ claim: 'v6862.batch_integration', id: 'v6862.i.one_approval_totals', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts batchApprovalSummary / approveIntegrationBatch / buildBatchJob' }, () => {
   fresh();
   const b = prepareIntegrationBatch(discovered(['gpt-terra-6.1', 'gpt-terra-6.1-mini', 'gpt-terra-6.1-nano']));
   const preset = BUILT_IN_JOB_PRESETS.find(p => p.id === 'model-integration')!;
@@ -123,7 +123,7 @@ proves({ claim: 'models.batch_integration', id: 'v6862.i.one_approval_totals', e
   assert.match(batchScopeProblem(ok, { ...job, settings: { ...job.settings, allowUnknownSpend: true } })!, /Unknown-price/);
 });
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.concurrency_limit', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts tickIntegrationBatches / batchSchedule / driveBatchJob' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.concurrency_limit', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts tickIntegrationBatches / batchSchedule / driveBatchJob' }, async () => {
   fresh();
   const b0 = prepareIntegrationBatch(discovered(['m-a', 'm-b', 'm-c', 'm-d', 'm-e'].map(x => `gpt-terra-${x}`)));
   assert.deepEqual(batchSchedule(b0, ['queued', 'queued']), [], 'nothing starts before approval');
@@ -150,7 +150,7 @@ await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.concurrency_
   assert.ok(f.log.every(([, t]) => !/not approved/.test(t)));
 });
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.failing_job_isolated', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts driveBatchJob (errors stay with the job) / batchModelState' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.failing_job_isolated', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts driveBatchJob (errors stay with the job) / batchModelState' }, async () => {
   fresh();
   const b0 = prepareIntegrationBatch(discovered(['gpt-terra-bad', 'gpt-terra-good-1', 'gpt-terra-good-2']));
   approveIntegrationBatch(b0.id);
@@ -167,7 +167,7 @@ await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.failing_job_
 
 const GOLDEN = 'tests/model-discovery/golden/integration-batch-plan.md';
 
-proves({ claim: 'models.batch_integration', id: 'v6862.i.combine_deterministic_golden', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatchPlan.ts combineIntegrationBatchPlan' }, () => {
+proves({ claim: 'v6862.batch_integration', id: 'v6862.i.combine_deterministic_golden', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatchPlan.ts combineIntegrationBatchPlan' }, () => {
   const a = combineIntegrationBatchPlan(fixtureInput());
   const shuffled = fixtureInput(); shuffled.models.reverse();
   assert.equal(combineIntegrationBatchPlan(shuffled).markdown, a.markdown, 'input order does not change a byte');
@@ -175,7 +175,7 @@ proves({ claim: 'models.batch_integration', id: 'v6862.i.combine_deterministic_g
   assert.deepEqual(a.qualified.map(e => e.model), ['kimi-3.1-pro', 'gpt-terra-6.1'], 'sections sorted by provider, then model');
 });
 
-proves({ claim: 'models.batch_integration', id: 'v6862.i.excluded_section', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatchPlan.ts batchPlanEntry / Excluded' }, () => {
+proves({ claim: 'v6862.batch_integration', id: 'v6862.i.excluded_section', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatchPlan.ts batchPlanEntry / Excluded' }, () => {
   const plan = combineIntegrationBatchPlan(fixtureInput());
   assert.deepEqual(plan.excluded.map(e => [e.model, e.reason]), [
     ['gemini-4-carbon', 'Job is waiting provider setup and needs your look in Hub.'],
@@ -189,7 +189,7 @@ proves({ claim: 'models.batch_integration', id: 'v6862.i.excluded_section', evid
   assert.match(review.markdown, /No model in this batch qualified/);
 });
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.self_build_accepts_plan', evidence: 'production-behavior', sourceRef: 'src/utils/bench/buildPlanIntake.ts freezeBuildPlanText (the Build From Plan attach path)' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.self_build_accepts_plan', evidence: 'production-behavior', sourceRef: 'src/utils/bench/buildPlanIntake.ts freezeBuildPlanText (the Build From Plan attach path)' }, async () => {
   const plan = combineIntegrationBatchPlan(fixtureInput());
   assert.deepEqual(verifyParserCompleteness(plan.markdown, parseBuildPlanClaims(plan.markdown)), [], 'quoted job notes cannot add a second appendix or an owner checklist');
   const receipt = await freezeBuildPlanText(plan.name, plan.markdown);
@@ -202,7 +202,7 @@ await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.self_build_a
   assert.deepEqual(empty.claims.map(c => [c.id, c.required]), [['integration.batch.nothing_qualified', false]], 'an all-excluded batch still yields a parseable, honest plan');
 });
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.combine_from_jobs', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts combineIntegrationBatch' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.combine_from_jobs', evidence: 'production-behavior', sourceRef: 'src/utils/integrationBatch.ts combineIntegrationBatch' }, async () => {
   fresh();
   const b0 = prepareIntegrationBatch(discovered(['gpt-terra-x', 'gpt-terra-y']));
   approveIntegrationBatch(b0.id);
@@ -217,7 +217,7 @@ await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.combine_from
   await assert.rejects(combineIntegrationBatch(pending.id, { getJob: () => undefined, listFiles: async () => [] }), /still has jobs to run/, 'Combine waits until nothing is left to run');
 });
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.batch_wallet_bounds_jobs', evidence: 'production-behavior', sourceRef: 'src/utils/durableBudget.ts admitBudgetRequest (multi-wallet) / src/utils/hub.ts recoverBatchWalletHolds (job-scoped)' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.batch_wallet_bounds_jobs', evidence: 'production-behavior', sourceRef: 'src/utils/durableBudget.ts admitBudgetRequest (multi-wallet) / src/utils/hub.ts recoverBatchWalletHolds (job-scoped)' }, async () => {
   const batch = { id: 'hub:integration-batch:ib_wallet', ceilingUsd: 2, mode: 'hard' as const };
   const jobA = { id: 'hub:job_wa:job', ceilingUsd: 1 }, jobB = { id: 'hub:job_wb:job', ceilingUsd: 1 }, jobC = { id: 'hub:job_wc:job', ceilingUsd: 1 };
   await hydrateBudgets([batch, jobA, jobB, jobC]);
@@ -235,12 +235,12 @@ await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.batch_wallet
   assert.equal(after.find(r => r.id === 'rb')!.state, 'reserved', '…and never another live job\'s money in the shared wallet');
 });
 
-provesStatic({ claim: 'models.batch_integration', id: 'v6862.i.batch_wallet_wired', sourceRef: 'src/utils/hub.ts runHubWorkerTurn budgetRefs' }, () => {
+provesStatic({ claim: 'v6862.batch_integration', id: 'v6862.i.batch_wallet_wired', sourceRef: 'src/utils/hub.ts runHubWorkerTurn budgetRefs' }, () => {
   const hub = readFileSync('src/utils/hub.ts', 'utf8');
   assert.match(hub, /\.\.\.\(job\.integrationBatch\?\[\{id:`hub:integration-batch:\$\{job\.integrationBatch\.batchId\}`,mode:'hard' as const,ceilingUsd:job\.integrationBatch\.batchCeilingUsd\}\]:\[\]\),\n {2}\]\.map\(ref=>/, 'every paid Hub turn of a batch job is admitted against the batch wallet too');
 });
 
-await provesAsync({ claim: 'models.batch_integration', id: 'v6862.i.single_model_flow_unchanged', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx (no onBatch) → Learn & Integrate → onRoute' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.single_model_flow_unchanged', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx (no onBatch) → Learn & Integrate → onRoute' }, async () => {
   fresh();
   discovered(['gpt-terra-solo']);
   const routed: string[] = [];

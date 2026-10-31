@@ -270,7 +270,8 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "model.selectability.surface_lifecycle",
     "pricing.every_consumer_shared_authority",
     "pricing.no_neighbor_frontier_fallback",
-    "pricing.supported_requires_price"
+    "pricing.supported_requires_price",
+    "v6862.batch_integration"
   ],
   "exact-models": [
     "anthropic.family_rules.exact_precedence",
