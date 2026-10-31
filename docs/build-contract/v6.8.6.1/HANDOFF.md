@@ -45,4 +45,17 @@ These are typecheck, production build, the focused files and the Linux Swift sim
 
 ## Frozen identity
 
-Recorded by the commit right after the freeze (the qualification head); see below.
+| Field | Value |
+|---|---|
+| Frozen source SHA | `6282b9a5bce040bd2451cf979975e076266d13d3` |
+| Tree | `d2a0ff345825532bbbf20a5fa82ebf9d46df2844` |
+| Product/test source fingerprint | `940e7471392677ab40f09f4dfb81899d2786954e14160fd3a5b927f99e4177c8` (1,384 blobs) |
+| Qualification head | the single commit right after the freeze, which adds this record and changes only this file; its SHA is in the builder's final message |
+
+The fingerprint can be reproduced on either commit:
+
+```
+git ls-tree -r HEAD -- src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts | sha256sum
+```
+
+Whole bench-integrity suite (19 files) PASS on the frozen commit, as a version-contract check. It is not the release grid.
