@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: A complete → next Gate B.** Resume step: Gate B — `src/utils/tai/capabilities/dispatch.ts` (two phases, per-id serialization, latency fixture), then migrate each `with*` wrapper behind its unchanged recognizer, parity fixtures first (plan §5).
+**Current gate: C complete → next Gate D.** Resume step: Gate D — Apple-model tool calling: Foundation-only `scripts/tai-native/Senses/AppleToolCalls.swift` + `apple-tools-sim.mjs`, `AppleModelModule` session `tools` + `toolResult` op (VERIFY adapter), fixture twin, `appleBrain.ts` tool loop through `dispatchCapability({ requestedBy: 'apple-tool-call' })`, tool list from the resolver snapshot (plan §7).
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -12,7 +12,9 @@
 |---|---|---|
 | 0 | done | (this commit) |
 | A | done | see git log ("Gate A") |
-| B–H, S | not started | |
+| B | done | see git log ("Gate B") |
+| C | done | see git log ("Gate C") |
+| D–H, S | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -41,6 +43,44 @@
 - Switches (D-12) in `shortcutPrefs.ts`: `letTaiDecide`, `capabilitiesOff`, per-row `enabled`.
 - Test: `tests/live-session/v6862-capability-contract.ts` (8 assertions, claim `v6862.capability_contract`), registered in the 6.8.6.2 manifest and `SUITE_INTENT["live-session"]`.
 - Checks: typecheck exit 0; the new file PASS; `v686-owner-shortcuts`, `v686-shortcuts*` (with `LOCAI_SWIFTC`), `plan-intent` PASS; preflight PASS (363).
+
+## Gate B (2026-10-31)
+
+**Dispatcher** `src/utils/tai/capabilities/dispatch.ts`: `dispatchCapability({ id, args, requestedBy, turnId, signal, approve?, confirmation?, exec? … })` runs phase 1 in the plan's order and returns `pendingVerification` (phase 2: verification, Activity Ledger, memory — hooks filled by Gates E/F via `onCapabilityPhase2`, `setDuplicateGuard`). Bindings register with `registerCapabilityExecutor(handler, fn)`; a module may inject its own binding (`exec`, dependency injection for tests); a model can neither inject one nor skip readiness. One run per id. Native-backed capabilities read the launcher's manifests and consent fresh for each run (the v6.8.5 calendar path did the same each calendar turn); host rules resolve synchronously, so approval cards still appear in the same tick as before.
+
+**Migrated (recognizers unchanged):** `nav.open` (navIntent), `mic.choose` (micIntent), `shortcut:<name>` and `shortcuts.refresh` (ownerShortcuts; recipes stay conversational), `cloud.apple-cloud` / `cloud.macgpt` (at `runCloudLane`, so explicit, automatic, selected-MacGPT and recipe runs are all governed), `memory.recall` (withMemory), `memory.remember` (learner), `scribe.start` (withScribe), `minutes.project-save` and `minutes.notes-send` (minutesDelivery), `retrieval.weather`, `retrieval.governor-advice`, `sense.spotlight.search`, `retrieval.locai-source` (qwenConductor, each keeping its card), `sense.look` (look.ts `captureLook`, the single capture point), `sense.calendar.read` / `.create` / `.delete-created` (calendar.ts). Voice-engine selection is a settings control, not a conversational capability, and is not migrated.
+
+**Calendar consolidation:** `senseContext.ts` no longer prefetches 7 days/10 events. A calendar turn reads through `sense.calendar.read` for the days the owner names (`senses/calendarRange.ts`: today, tomorrow, weekdays, "next week", "the 14th", "November 20", "in N days"; nothing named = the v6.8.5 window, same text). `CalendarModule.upcoming` takes an optional `start`/`end` (≤ 90 days; default unchanged); `create` returns `eventId`; new `deleteCreated` (only events this Senses app created since it started) behind the new per-use consent `calendar-delete` bound to that id (consent.mjs). The fixture twin matches. Swift: owner-Mac compile is VERIFY (EventKit `eventIdentifier`, `event(withIdentifier:)`, `remove(_:span:)`).
+
+**Parity:** the 18 wrapper-exercising files (plus 5 look files) were run before any change (18/18 PASS) and after (23/23 PASS). Test rewrites, each recorded:
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-01 | `live-session/v686-owner-shortcuts.ts` `v686.d.run_by_chat_free_and_unapproved` | Plan §6: a shortcut approved without a tool card has an unknown effect and asks every time. The assertion "Run freely runs at once" now gives the shortcut a tool card (read) first; the no-card path is proved in Gate C's test. |
+| R-02 | same file, `v686.d.non_text_and_synced_failure` | Same rule; tool cards (create) added for `Make QR` and `Set Focus (iPhone)`. |
+| R-03 | `live-session/tai-senses.ts` `v685.m6.hybrid_reads_calendar_only_when_armed` | The question said "tomorrow" but expected today's fixture event, which only the fixed 7-day prefetch returned. The question now names no day (the default window is exactly the v6.8.5 one); named days are proved in `v6862-dispatch.ts`. |
+
+**New prompt (justification):** a legacy shortcut (approved before tool cards) now asks "Run X? Say yes, or tap Run." every time until its tool card is completed — required by plan §6 (an unknown effect could be a send). Nothing else gained a prompt.
+
+**Latency:** fixture medians of added phase-1 overhead are 0.03–0.07 ms per migrated capability (budget 20 ms). Not measured here: the loopback reads of manifests/consent for native-backed runs on the owner's Mac (smoke check 1b).
+
+**Tests:** `tests/live-session/v6862-dispatch.ts` (10 assertions, claim `v6862.dispatcher`), registered.
+
+**Dependency-aware sweep:** every test whose esbuild bundle includes a file changed in Gate B (93 files, selected by bundle inputs; not the grid): 91 PASS on the first run. Two FAIL, both fixed: `v686-owner-shortcuts` panel row index (R-04, below) and `storage-integrity/v6861-tai-library` ("network was used": the dispatcher had started a background launcher read for a host-only capability; host rules now never touch the launcher — a real defect, fixed in the dispatcher, not the test).
+
+## Gate C (2026-10-31)
+
+- Tool cards (`shortcutPrefs.ts` `ShortcutToolCard`, `setShortcutToolCard`, `validToolCard`): stored on the approval row (same store, exact-name key); a tampered card in storage is dropped; reserved shortcuts never appear in the list, so never get cards.
+- Resolver (`fromShortcut`): effect from the card; read → auto once approved (Ask first tightens to ask); create → the approval (free/ask); send/delete → always-ask; spend → refused (listed, cost basis billed); no card → unknown, always-ask, never model-callable. Model-callable only for read cards with no/text input and text output; the card's one line is the model-facing description; verify-with becomes the capability's `VerificationSpec` (independent channel).
+- A spend shortcut is refused at once ("Spending arrives in a later build."), not asked first: a question that can only end in a refusal is noise.
+- File input: `fileInputProblem` — an absolute path, no `..`, inside a folder the owner chose (Spotlight folders in the consent ledger); otherwise TAI says why and nothing runs.
+- The reserved verifier shortcut **TAI Read Note** (`READ_NOTE_SHORTCUT`, auth kind `read-note`) is reserved like the Notes lane: never approvable, never a tool.
+- UI (`TaiShortcutsPanel.tsx` + `TaiToolCardEditor`, styles `src/styles/75-v6862-capabilities.css`): approving a shortcut without a card opens the questions inside its row; saved cards show an effect chip (edit on tap); legacy rows show "Add tool details" (title: TAI asks before every run until then); spend shows its plain note inside the card. One primary ("Save tool details") only while editing.
+- Test: `tests/live-session/v6862-tool-cards.tsx` (6 assertions, claim `v6862.tool_cards`), registered.
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-04 | `live-session/v686-owner-shortcuts.ts` `v686.d.panel` (row index 4 → 5) | The panel lists one more reserved row ("TAI Read Note"), so the owner's rows start one later; the assertion (full name reachable) is unchanged. |
 
 ## Repo rules that override plan habits
 

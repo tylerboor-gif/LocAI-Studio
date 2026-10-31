@@ -10,6 +10,7 @@
  * stop, cancel and status phrases act. Segments go to TAI's own storage (taiLibrary) as they arrive, and to the minutes
  * pipeline. Transcript text is never logged or sent to telemetry.
  */
+import { dispatchCapability } from '../capabilities/dispatch';
 import { useSyncExternalStore } from 'react';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { launcherSpeechBridge, type HelperEvent, type SpeechBridge } from '../appleSpeechAdapter';
@@ -265,7 +266,10 @@ export function withScribe<T extends TaiResponder>(responder: T, deps: { start?:
     if (!req) return responder.respond(text, context);
     const reply = 'Taking minutes. Say “TAI, that’s a wrap” when you’re done.';
     host(context, reply, 'Start taking minutes (host rule).');
-    void (deps.start ?? startScribe)({ title: req.title, origin: context.origin === 'typed' ? 'typed' : 'voice' });
+    // v6.8.6.2 Gate B — scribe mode starts as capability `scribe.start` through the governed dispatcher (create, Run
+    // freely: the v6.8.6.1 behavior). The phrase, the reply and its timing are unchanged.
+    void dispatchCapability({ id: 'scribe.start', args: { title: req.title ?? '' }, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, why: 'Take minutes',
+      exec: async () => ({ value: await (deps.start ?? startScribe)({ title: req.title, origin: context.origin === 'typed' ? 'typed' : 'voice' }) }) });
     return reply;
   };
   return wrapped;

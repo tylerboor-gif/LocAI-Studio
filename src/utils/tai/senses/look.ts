@@ -18,6 +18,7 @@
 // the pixels) → responding → answered / refused / failed / cancelled, or discarded. Apple Intelligence cannot see
 // pixels; looks are offered only with a Qwen option.
 import { nativeConsentGrant, nativeLook, launcherGet, launcherPost, nativeInvoke, type NativeReceipt } from '../nativeClient';
+import { dispatchCapability } from '../capabilities/dispatch';
 import { CAMERA_LOOK_PURPOSE } from '../cameraPolicy';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiSessionMode } from '../sessionProtocol';
 
@@ -124,6 +125,15 @@ export async function lookCameras(): Promise<Array<{ id: string; label: string; 
 }
 /** One capture on the owner's click: its own grant (purpose from the grant for the camera), then the launcher's look route. */
 export async function captureLook(opts: { source: LookSource; deviceId?: string; target?: string; signal?: AbortSignal }): Promise<LookCapture> {
+  // v6.8.6.2 Gate B — one capture is capability `sense.look` through the governed dispatcher. Its approval is the
+  // owner's own look request (the native per-use grant below and the preview confirmation stay exactly as before).
+  const run = await dispatchCapability<LookCapture>({ id: 'sense.look', args: { source: opts.source }, requestedBy: 'owner-intent', signal: opts.signal, readinessCheckedByBinding: true,
+    approve: async () => ({ approved: true, by: 'your look request' }), exec: async () => ({ value: await captureLookNow(opts) }) });
+  if (run.status === 'ran') return run.result!.value;
+  if (run.status === 'cancelled' && !run.error) throw new DOMException('Look cancelled before capture', 'AbortError');
+  throw run.error ?? new Error(run.reason);
+}
+async function captureLookNow(opts: { source: LookSource; deviceId?: string; target?: string; signal?: AbortSignal }): Promise<LookCapture> {
   const grant = opts.source === 'camera' ? await nativeConsentGrant('camera-look', { purpose: CAMERA_LOOK_PURPOSE }) : await nativeConsentGrant('screen-look');
   if (opts.signal?.aborted) throw new DOMException('Look cancelled before capture', 'AbortError');
   return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), consentRef: grant.consentRef }, opts.signal);

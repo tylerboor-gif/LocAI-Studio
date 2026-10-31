@@ -116,20 +116,32 @@ function fromDeclared(d: DeclaredCapability, inp: ResolverInputs): TaiCapability
     sources: { readiness: ready.source, approval: consent.source, enabled: sw.source, cost: d.cost.ref ?? 'declared', ...(d.cost.ref?.startsWith('brain:') ? { model: d.cost.ref } : {}) } };
 }
 
-/** An approved owner shortcut as a capability. Until it has a tool card (Gate C) its effect is unknown → asks as send. */
+/** An approved owner shortcut as a capability. Its tool card (Gate C) says what it does; without one, its effect is
+ *  unknown and it asks every time (treated as send) and is never model-callable. */
 function fromShortcut(s: ShortcutPrefsDoc['shortcuts'][number], inp: ResolverInputs): TaiCapability | null {
   if (isReservedShortcut(s.name) || !s.approval) return null;
   const sensesReady = inp.native?.apps.senses?.state === 'ready';
-  const effect: CapabilityEffect | 'unknown' = 'unknown';
-  const approval = deriveApproval({ effect, ownerStricter: s.approval === 'ask' ? 'ask' : null, choiceSource: 'Ask first' });
+  const card = s.card ?? null;
+  const effect: CapabilityEffect | 'unknown' = card?.effect ?? 'unknown';
+  const askFirst = s.approval === 'ask';
+  const approval = effect === 'read' ? deriveApproval({ effect, consentInPlace: true, ownerStricter: askFirst ? 'ask' : null, choiceSource: 'Ask first' })
+    : effect === 'create' ? deriveApproval({ effect, ownerChoice: s.approval, choiceSource: askFirst ? 'your approval (Ask first)' : 'your approval (Run freely)' })
+    : deriveApproval({ effect, ownerStricter: askFirst ? 'ask' : null, choiceSource: 'Ask first' });
+  const inputs: TaiCapability['inputs'] = !card ? { type: 'unknown', note: 'Add tool details to say what it takes in.' } : card.input === 'none' ? { type: 'none' } : card.input === 'text' ? { type: 'text', maxChars: 24000 } : card.input === 'file' ? { type: 'file', ...(card.inputFileType ? { mime: card.inputFileType } : {}) } : { type: 'unknown', note: 'Other input.' };
+  const outputs: TaiCapability['outputs'] = !card ? { type: 'unknown', note: 'Add tool details to say what it gives back.' } : card.output === 'text' ? { type: 'text', maxChars: 24000 } : card.output === 'file' ? { type: 'file' } : card.output === 'nothing' ? { type: 'none' } : { type: 'unknown', note: 'Not sure.' };
+  const v = card?.verifyWith;
+  const verification: TaiCapability['verification'] = v ? { channel: 'independent', postcheck: { capabilityId: `shortcut:${v.shortcut}`,
+    expect: v.expect === 'non-empty' ? { kind: 'non-empty', field: 'text' } : { kind: 'text-match', field: 'text', expectedArg: 'input', mode: v.expect === 'equals-input' ? 'normalized' : 'contains' } } } : null;
   return {
-    id: `shortcut:${s.name}`, title: s.name, description: `Your shortcut “${s.name}”.`, method: 'shortcut',
+    id: `shortcut:${s.name}`, title: s.name, description: (card?.description || `Your shortcut “${s.name}”.`).slice(0, 200), method: 'shortcut',
     binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: s.name, handler: 'shortcut.run' },
-    inputs: { type: 'unknown', note: 'Add tool details to say what it takes in.' }, outputs: { type: 'unknown', note: 'Add tool details to say what it gives back.' },
-    effect, residency: 'this-mac', egress: null, cost: { basis: 'unknown' },
-    readiness: s.missing ? 'unavailable' : !inp.native ? 'unknown' : sensesReady ? 'ready' : 'unavailable', ...(s.missing ? { readinessReason: 'Not in your TAI folder any more.' } : !sensesReady && inp.native ? { readinessReason: 'LocAI Senses is not running.' } : {}),
-    approval, modelCallable: false, verification: null, provenance: { declaredBy: 'owner-tool-card', version: 'no card' },
-    enabled: s.enabled !== false, sources: { readiness: 'shortcut approvals + broker', approval: `your approval (${s.approval === 'free' ? 'Run freely' : 'Ask first'})`, enabled: 'shortcut approvals', cost: 'unknown' },
+    inputs, outputs, effect, residency: 'this-mac', egress: card ? (card.effect === 'send' ? 'Whatever the shortcut sends, to whom it sends it (your tool card says it sends something).' : null) : null,
+    cost: { basis: card?.effect === 'spend' ? 'billed' : card ? 'free' : 'unknown' },
+    // LocAI Senses not answering is Unknown here, not refused: the run path reports it truthfully (v6.8.6 behavior).
+    readiness: s.missing ? 'unavailable' : sensesReady ? 'ready' : 'unknown', ...(s.missing ? { readinessReason: 'Not in your TAI folder any more.' } : !sensesReady ? { readinessReason: inp.native ? 'LocAI Senses is not running.' : 'The launcher did not answer.' } : {}),
+    approval, modelCallable: !!card && card.effect === 'read' && (card.input === 'none' || card.input === 'text') && card.output === 'text',
+    verification, provenance: { declaredBy: 'owner-tool-card', version: card ? `card@${card.at}` : 'no card' },
+    enabled: s.enabled !== false, sources: { readiness: 'shortcut approvals + broker', approval: `your approval (${s.approval === 'free' ? 'Run freely' : 'Ask first'})${card ? ' + tool card' : ' · no tool card'}`, enabled: 'shortcut approvals', cost: card ? 'tool card' : 'unknown' },
   };
 }
 
@@ -145,6 +157,7 @@ const RESERVED = ['TAI Save to Notes', 'TAI Read Note', 'TAI Cloud', 'TAI ChatGP
 let reservedCache: { at: number; value: Record<string, boolean | null> } | null = null;
 let navigatorProbe: () => boolean = () => false;
 export function setCapabilityNavigatorProbe(f: () => boolean) { navigatorProbe = f; }
+export const navigatorAvailable = () => navigatorProbe();
 export function resetCapabilityInputsForTests() { reservedCache = null; }
 
 export async function loadCapabilityInputs(opts: { now?: number; listReserved?: () => Promise<string[]>; force?: boolean } = {}): Promise<ResolverInputs> {

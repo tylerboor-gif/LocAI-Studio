@@ -10,7 +10,7 @@ import TestRenderer from 'react-test-renderer';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { withShortcuts, discoverTaiShortcuts, resetOwnerShortcutsForTests, pendingShortcutQuestion } from '../../src/utils/tai/ownerShortcuts';
 import { shortcutRequest, matchShortcut } from '../../src/utils/tai/shortcutIntents';
-import { loadShortcutPrefs, setShortcutApproval, resetShortcutPrefsForTests, shortcutApproval } from '../../src/utils/tai/shortcutPrefs';
+import { loadShortcutPrefs, setShortcutApproval, resetShortcutPrefsForTests, shortcutApproval, setShortcutToolCard } from '../../src/utils/tai/shortcutPrefs';
 import { runShortcut, LANE_SHORTCUTS } from '../../src/utils/tai/senses/shortcuts';
 import { resetCloudLaneReadinessForTests } from '../../src/utils/tai/brains/cloudLane';
 import { CLOUD_PREF_DEFAULTS, type CloudPrefs } from '../../src/utils/tai/cloudPrefs';
@@ -91,6 +91,9 @@ await provesAsync({ claim: ['v686.shortcut_approval', 'v686.owner_shortcuts'], i
   assert.match(r.out, /isn’t approved yet/); assert.deepEqual(ran, [], 'unapproved: nothing runs');
   await assert.rejects(runShortcut('Morning Brief', null, { auth: { kind: 'owner' } }), /not approved/, 'bypassing the UI and the chat path is refused too');
   setShortcutApproval('Summarize Clipboard', 'free');
+  // v6.8.6.2 (plan §6, PROGRESS R-01): Run freely runs at once for a shortcut whose tool card says what it does; one
+  // approved before tool cards has an unknown effect and asks every time (v6862-tool-cards.ts proves that path).
+  setShortcutToolCard('Summarize Clipboard', { input: 'text', output: 'text', effect: 'read' });
   r = await say('use Summarize Clipboard on this: three paragraphs of notes');
   assert.deepEqual(ran, [{ name: 'Summarize Clipboard', input: 'three paragraphs of notes' }]); assert.equal(r.out, 'Summary: fixture.');
   assert.equal(r.merged.cloud?.lane, 'shortcut'); assert.equal(r.merged.cloud?.state, 'answered'); assert.equal(r.merged.cloud?.destination, 'owner-shortcut'); assert.equal(r.merged.cloud?.leftThisMac, null, 'what an owner shortcut does is its own business: unknown, not claimed');
@@ -121,6 +124,8 @@ await provesAsync({ claim: ['v686.shortcut_approval', 'v686.owner_shortcuts'], i
 await provesAsync({ claim: ['v686.owner_shortcuts', 'v686.synced_shortcuts'], id: 'v686.d.non_text_and_synced_failure', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withShortcuts describeRun / describeFailure' }, async () => {
   reset(); folder = ['Make QR', 'Set Focus (iPhone)']; await discoverTaiShortcuts();
   setShortcutApproval('Make QR', 'free'); setShortcutApproval('Set Focus (iPhone)', 'free');
+  // v6.8.6.2 (PROGRESS R-02): tool cards, so Run freely runs at once (see R-01).
+  setShortcutToolCard('Make QR', { input: 'none', output: 'file', effect: 'create' }); setShortcutToolCard('Set Focus (iPhone)', { input: 'none', output: 'nothing', effect: 'create' });
   let r = await say('run my Make QR shortcut'); assert.equal(r.out, 'Make QR ran and produced something that isn’t text (2.1 KB).');
   r = await say('run Set Focus');
   assert.match(r.out, /didn’t run on this Mac: “The action “Set Focus” could not run because it is not supported on this Mac\.” It looks like it uses an action that only works on iPhone\./);
@@ -159,7 +164,8 @@ await provesAsync({ claim: ['v686.owner_shortcuts'], id: 'v686.d.panel', evidenc
     assert.equal(m.root.findByProps({ 'data-tai-shortcuts-folder': 'ready' }).children.join(''), 'TAI folder found');
     assert.equal(rows[0].findAll(n => n.props.className === 'tai-chip' && typeof n.type === 'string')[0].children.join(''), 'Discovered · not approved');
     // v6.8.6.1 Gate D added the reserved "TAI Save to Notes" lane row after the two brains, so the owner's rows start at 3.
-    const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[4];
+    // v6.8.6.2 (PROGRESS R-04) added the reserved verifier "TAI Read Note" after it, so they start at 4.
+    const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[5];
     assert.equal(long.props.title, 'A very long shortcut name that should truncate with its full name reachable', 'the full name is reachable');
     const ask = rows[0].findAll(n => n.type === 'button' && n.children.join('') === 'Ask first')[0];
     await act(async () => ask.props.onClick());

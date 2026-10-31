@@ -1,0 +1,60 @@
+// ── senses/calendarRange.ts (v6.8.6.2 Gate B) — which days a calendar question is about ──────────────────────────────
+// Deterministic, local and model-free: "today", "tomorrow", "Thursday", "next week", "the 14th", "November 14",
+// "in 10 days", "this weekend". Anything else is the v6.8.5 default (today and the next 6 days). A range never exceeds
+// 90 days and never starts before today's midnight minus nothing (past days are allowed only when named: "yesterday").
+import { CALENDAR_RANGE_MAX_DAYS } from '../capabilities/declared';
+
+export interface CalendarRange { start: Date; end: Date; label: string; isDefault: boolean }
+const DAY = 86400000;
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const fmt = (d: Date) => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+const one = (d: Date, label?: string): CalendarRange => ({ start: d, end: addDays(d, 1), label: label ?? fmt(d), isDefault: false });
+
+export const DEFAULT_CALENDAR_DAYS = 7;
+export const defaultCalendarRange = (now: Date): CalendarRange => ({ start: midnight(now), end: addDays(midnight(now), DEFAULT_CALENDAR_DAYS), label: `the next ${DEFAULT_CALENDAR_DAYS} days`, isDefault: true });
+
+/** The day range a calendar question asks about (local time). */
+export function calendarRange(text: string, now = new Date()): CalendarRange {
+  const t = text.toLowerCase().replace(/[’']/g, "'");
+  const today = midnight(now);
+  if (/\btoday\b|\btonight\b|\bthis (?:morning|afternoon|evening)\b/.test(t)) return one(today, 'today');
+  if (/\bday after tomorrow\b/.test(t)) return one(addDays(today, 2));
+  if (/\btomorrow\b/.test(t)) return one(addDays(today, 1), 'tomorrow');
+  if (/\byesterday\b/.test(t)) return one(addDays(today, -1), 'yesterday');
+  if (/\bthis weekend\b|\bthe weekend\b/.test(t)) { const sat = addDays(today, (6 - today.getDay() + 7) % 7); return { start: sat, end: addDays(sat, 2), label: 'this weekend', isDefault: false }; }
+  if (/\bnext week\b/.test(t)) { const mon = addDays(today, ((8 - today.getDay()) % 7) || 7); return { start: mon, end: addDays(mon, 7), label: 'next week', isDefault: false }; }
+  if (/\bthis week\b/.test(t)) return { start: today, end: addDays(today, 7 - today.getDay() || 7), label: 'this week', isDefault: false };
+  if (/\bnext month\b/.test(t)) { const s = new Date(today.getFullYear(), today.getMonth() + 1, 1); return { start: s, end: new Date(s.getFullYear(), s.getMonth() + 1, 1), label: 'next month', isDefault: false }; }
+  const inDays = /\bin (\d{1,2}) days?\b/.exec(t);
+  if (inDays) return one(addDays(today, Math.min(Number(inDays[1]), CALENDAR_RANGE_MAX_DAYS - 1)));
+  const next = /\bnext (\w+day)\b/.exec(t);
+  const wd = WEEKDAYS.findIndex(w => new RegExp(`\\b${w}\\b`).test(t));
+  // "Thursday" is the next Thursday (today counts); "next Thursday" never means today.
+  if (wd >= 0) { let d = (wd - today.getDay() + 7) % 7; if (next && next[1] === WEEKDAYS[wd] && d === 0) d = 7; return one(addDays(today, d)); }
+  const md = new RegExp(`\\b(${MONTHS.map(m => `${m}|${m.slice(0, 3)}`).join('|')})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`).exec(t);
+  if (md) {
+    const month = MONTHS.findIndex(m => m.startsWith(md[1].slice(0, 3))), day = Number(md[2]);
+    let d = new Date(today.getFullYear(), month, day);
+    if (d < today) d = new Date(today.getFullYear() + 1, month, day);
+    if (d.getMonth() === month && (d.getTime() - today.getTime()) / DAY < CALENDAR_RANGE_MAX_DAYS) return one(d);
+  }
+  const nth = /\b(?:the|on)\s+(\d{1,2})(?:st|nd|rd|th)\b/.exec(t);
+  if (nth) {
+    const day = Number(nth[1]);
+    let d = new Date(today.getFullYear(), today.getMonth(), day);
+    if (d < today) d = new Date(today.getFullYear(), today.getMonth() + 1, day);
+    if (d.getDate() === day) return one(d);
+  }
+  return defaultCalendarRange(now);
+}
+
+/** Clamp a requested range to at most 90 days and to valid dates. */
+export function clampCalendarRange(start: Date, end: Date): { start: Date; end: Date } {
+  const s = Number.isFinite(start.getTime()) ? start : new Date();
+  let e = Number.isFinite(end.getTime()) && end > s ? end : addDays(midnight(s), DEFAULT_CALENDAR_DAYS);
+  if (e.getTime() - s.getTime() > CALENDAR_RANGE_MAX_DAYS * DAY) e = new Date(s.getTime() + CALENDAR_RANGE_MAX_DAYS * DAY);
+  return { start: s, end: e };
+}

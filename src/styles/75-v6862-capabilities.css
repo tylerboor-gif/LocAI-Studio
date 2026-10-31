@@ -1,0 +1,18 @@
+/* v6.8.6.2 Track M — capability surfaces: shortcut tool cards, the turn verification chip, TAI Activity, What TAI can do.
+   Existing tokens, pills and chips only; glass with discipline (no large opaque panels, no card-in-card); every label lives
+   inside its owning row, chip or card; pill labels never wrap. */
+
+/* ── shortcut tool cards (Gate C) ── */
+.tai-toolcard{flex:1 1 100%;display:grid;gap:8px;min-width:0;padding:8px 0 2px;border-top:1px solid var(--border)}
+.tai-toolcard-q{display:grid;gap:4px;min-width:0}
+.tai-toolcard-q .locai-pill-group{display:flex;flex-wrap:wrap;gap:4px}
+.tai-toolcard-q .locai-pill.on{border-color:var(--accent);color:var(--text)}
+.tai-toolcard-label{font-size:11px;font-weight:600;color:var(--text-dim,var(--text));text-wrap:balance}
+.tai-toolcard-field{display:grid;gap:4px;min-width:0}
+.tai-toolcard-field input,.tai-toolcard-field select{font:inherit;font-size:12px;min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--bg-panel) 55%,transparent);color:var(--text)}
+.tai-toolcard-note{margin:0;font-size:11px;text-wrap:pretty;color:var(--text-dim,var(--text))}
+.tai-toolcard-actions{display:flex;flex-wrap:wrap;gap:6px}
+.tai-toolcard-chip{cursor:pointer;white-space:nowrap;font:inherit;font-size:11px}
+.tai-toolcard-chip[data-effect="send"],.tai-toolcard-chip[data-effect="delete"]{border-color:color-mix(in srgb,var(--warn,#c80) 60%,var(--border))}
+.tai-toolcard-chip[data-effect="spend"]{opacity:.8;text-decoration:line-through;text-decoration-thickness:1px}
+@media (prefers-reduced-motion: reduce){.tai-toolcard *{transition:none!important}}

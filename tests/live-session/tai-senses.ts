@@ -254,7 +254,9 @@ try {
     await hybrid.respond("what's on my calendar tomorrow?", { turnIndex: 1, onRoute: r => routes.push(r) });
     assert.equal(seen[0].capabilities?.length ?? 0, 0, 'off: no calendar fact'); assert.ok(!(seen[0].history ?? []).some(t => t.id === 'sense-calendar'));
     await nativeConsentArm('calendar-read', { minutes: 5 });
-    await hybrid.respond("what's on my calendar tomorrow?", { turnIndex: 2, onRoute: r => routes.push(r) });
+    // v6.8.6.2 (PROGRESS R-03): a calendar read now covers the days the owner names ("tomorrow" is one day); with no day
+    // named it is the v6.8.5 window (today and the next 6 days), which this check keeps. Named days: v6862-dispatch.ts.
+    await hybrid.respond("what's coming up on my calendar?", { turnIndex: 2, onRoute: r => routes.push(r) });
     assert.deepEqual(seen[1].capabilities?.map(f => f.id), ['calendar-read']);
     const ctx = (seen[1].history ?? []).find(t => t.id === 'sense-calendar');
     assert.ok(ctx && ctx.role === 'user' && /Mix review with Sam/.test(ctx.text), 'the events reach Qwen as context');

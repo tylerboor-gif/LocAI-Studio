@@ -97,7 +97,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(decision.intent, context)));
+      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(decision.intent, context, text)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
@@ -105,10 +105,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     },
   };
   /** v6.8.5 M6: native senses for this turn (calendar facts and events, only when armed and granted). Never fails the turn. */
-  async function senseTurn(intent: string | undefined, context: TaiResponderContext): Promise<SenseTurn> {
+  async function senseTurn(intent: string | undefined, context: TaiResponderContext, text?: string): Promise<SenseTurn> {
     if (!opts.senses) return { facts: [] };
     try {
-      const s = await opts.senses.forTurn(intent, context.signal);
+      const s = await opts.senses.forTurn(intent, context.signal, text);
       if (s.context) context.onRoute?.({ answeredBy: 'qwen', senses: [{ kind: s.context.kind, count: s.context.count, ms: s.context.ms }] });
       return s;
     } catch (e) { if (context.signal?.aborted) throw e; return { facts: [] }; }

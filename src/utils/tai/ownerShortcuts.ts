@@ -14,9 +14,29 @@ import type { TaiResponder, TaiResponderContext } from './responder';
 import type { TaiCloudRoute } from './sessionProtocol';
 import { shortcutRequest, matchShortcut, confirmsRun, declinesRun } from './shortcutIntents';
 import { runShortcut, listTaiShortcuts, confirmShortcutRun, isReservedShortcut, ShortcutRunError, type ShortcutRunResult } from './senses/shortcuts';
-import { loadShortcutPrefs, recordShortcutListing, type ShortcutApproval } from './shortcutPrefs';
+import { loadShortcutPrefs, recordShortcutListing, shortcutToolCard, type ShortcutApproval } from './shortcutPrefs';
+import { nativeConsent } from './nativeClient';
+
+/** v6.8.6.2 Gate C — a tool card that takes "a file" receives a path through the runner's existing text input, bounded:
+ *  an absolute path inside a folder the owner chose for TAI (the Spotlight folders in the consent ledger). */
+export async function fileInputProblem(path: string, consent: typeof nativeConsent = nativeConsent): Promise<string | null> {
+  const p = path.trim();
+  if (!p.startsWith('/') || p.length > 1024 || /(^|\/)\.\.(\/|$)/.test(p)) return 'That needs the full path of a file, like /Users/you/Documents/report.pdf.';
+  const scopes = (await consent().catch(() => null))?.capabilities.find(c => c.id === 'spotlight')?.scopes ?? [];
+  if (!scopes.length) return 'Choose the folders TAI may use first (Decision Lab → Native capabilities → Spotlight).';
+  return scopes.some(f => p === f || p.startsWith(f.endsWith('/') ? f : `${f}/`)) ? null : 'That file is not in a folder you chose for TAI.';
+}
 import { runCloudLane, laneReadiness, laneFailureNotice, CloudLaneError, type CloudLaneDeps } from './brains/cloudLane';
 import { loadCloudPrefs } from './cloudPrefs';
+import { dispatchCapability, dispatchSnapshot, confirmCapabilityRun, registerCapabilityExecutor } from './capabilities/dispatch';
+import { policyNeedsAsk } from './capabilities/policy';
+
+/* v6.8.6.2 Gate B — an owner shortcut runs as capability `shortcut:<name>` and "check for new shortcuts" as
+   `shortcuts.refresh`, both through the governed dispatcher. The recognizers (shortcutIntents.ts), the Ask-first
+   conversation, the sentences and the route receipts are unchanged. When the capability's policy asks (Ask first, or
+   a shortcut approved before tool cards, whose effect is unknown and is treated as send), the existing Ask-first
+   question is the approval, and the owner's "yes" (or the Run chip) confirms that one run. Recipes stay conversational. */
+registerCapabilityExecutor('shortcuts.refresh', async () => ({ value: await discoverTaiShortcuts() }));
 
 /** A pending "Ask first" question, bound to one session and one shortcut; it lapses after two minutes. */
 const pendingAsk = new Map<string, { name: string; input: string | null; expiresAt: number }>();
@@ -49,7 +69,7 @@ export function describeFailure(name: string, e: ShortcutRunError): string {
   return `${name} didn’t complete: ${e.message}`;
 }
 
-export interface OwnerShortcutDeps { run?: typeof runShortcut; list?: typeof listTaiShortcuts; lane?: CloudLaneDeps; now?: () => number }
+export interface OwnerShortcutDeps { run?: typeof runShortcut; list?: typeof listTaiShortcuts; lane?: CloudLaneDeps; now?: () => number; consent?: typeof nativeConsent }
 
 /** Wrap a TAI responder with the owner's shortcut requests (outside withMemory: a shortcut run needs no recall). */
 export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerShortcutDeps = {}): T {
@@ -58,13 +78,25 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
   const say = (context: TaiResponderContext, text: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(text); return text; };
 
   async function runOwned(name: string, input: string | null, context: TaiResponderContext, confirmation?: string): Promise<string> {
+    if (shortcutToolCard(name)?.input === 'file') {
+      const problem = await fileInputProblem(input ?? '', deps.consent);
+      if (problem) return say(context, problem, `File input for ${name} refused before running: outside the owner's chosen folders or not a path.`);
+    }
     const startedAt = now();
     const base: TaiCloudRoute = { lane: 'shortcut', shortcut: name, state: 'running', trigger: 'owner-run', startedAt, leftThisMac: null, destination: 'owner-shortcut' };
     const report = (cloud: TaiCloudRoute) => context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Your shortcut ${name}, run on your request.`, cloud });
-    report(base);
+    const id = `shortcut:${name}`, args = { input: input ?? '' };
+    const run = await dispatchCapability<ShortcutRunResult>({ id, args, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: `Run your shortcut ${name}`,
+      ...(confirmation ? { confirmation: confirmCapabilityRun(id, args) } : {}),
+      exec: async () => {
+        const r = await (deps.run ?? runShortcut)(name, input, { auth: { kind: 'owner', ...(confirmation ? { confirmation } : {}) }, signal: context.signal,
+          onHeartbeat: elapsedMs => report({ ...base, lastHeartbeatAt: now(), elapsedMs }) });
+        return { value: r, evidence: { outcome: r.outcome, outputKind: r.outputKind, outputBytes: r.outputBytes, text: (r.text ?? '').slice(0, 4000) } };
+      } });
+    if (run.status === 'refused' || run.status === 'declined') { report({ ...base, state: 'failed', outcome: 'not-approved', reason: run.reason }); context.onText?.(run.reason); return run.reason; }
     try {
-      const r = await (deps.run ?? runShortcut)(name, input, { auth: { kind: 'owner', ...(confirmation ? { confirmation } : {}) }, signal: context.signal,
-        onHeartbeat: elapsedMs => report({ ...base, lastHeartbeatAt: now(), elapsedMs }) });
+      if (run.status !== 'ran') throw run.error ?? new ShortcutRunError('cancelled', run.reason, { name, outcome: 'cancelled', text: null, exitCode: null, ms: 0, outputBytes: 0, outputKind: 'empty', stderr: '', heartbeats: 0, killed: false, receipt: null });
+      const r = run.result!.value;
       report({ ...base, state: 'answered', outcome: r.outcome, ms: r.ms, elapsedMs: r.ms, outputKind: r.outputKind, outputBytes: r.outputBytes });
       const text = describeRun(r) || `${name} ran.`;
       context.onText?.(text); return text;
@@ -105,7 +137,8 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
     const req = shortcutRequest(text);
     if (!req) return responder.respond(text, context);
     if (req.kind === 'refresh') {
-      const d = await discoverTaiShortcuts(deps.list);
+      const run = await dispatchCapability<DiscoverySummary>({ id: 'shortcuts.refresh', requestedBy: 'owner-intent', turnId: context.currentTurnId, signal: context.signal, why: 'Check for new shortcuts', exec: async () => ({ value: await discoverTaiShortcuts(deps.list) }) });
+      const d: DiscoverySummary = run.status === 'ran' ? run.result!.value : { ok: false, folderMissing: false, total: 0, fresh: [], missing: [], error: run.reason };
       const msg = !d.ok ? `I couldn’t check Shortcuts just now (${d.error}).` : d.folderMissing ? 'There’s no Shortcuts folder named TAI yet. Make one in the Shortcuts app and put the shortcuts you want me to use in it.'
         : `I see ${d.total} shortcut${d.total === 1 ? '' : 's'} in your TAI folder${d.fresh.length ? `; new and not approved yet: ${d.fresh.join(', ')}` : '; nothing new'}.${d.missing.length ? ` Missing now: ${d.missing.join(', ')}.` : ''}`;
       return say(context, msg, 'Owner asked TAI to check for new shortcuts.');
@@ -122,7 +155,8 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
     }
     if ('ambiguous' in m) return say(context, `Which one: ${m.ambiguous.join(', or ')}?`, 'Several approved shortcuts matched; TAI asked which.');
     const approval = known.find(s => s.name === m.match)!.approval as ShortcutApproval;
-    if (approval === 'ask') {
+    const cap = (await dispatchSnapshot(`shortcut:${m.match}`)).entries.find(e => e.id === `shortcut:${m.match}`);
+    if (approval === 'ask' || (cap && policyNeedsAsk(cap.approval.policy))) {
       pendingAsk.set(key, { name: m.match, input: req.input, expiresAt: now() + 120000 });
       return say(context, `Run ${m.match}? Say yes, or tap Run.`, `Ask first: waiting for the owner to confirm ${m.match}.`);
     }

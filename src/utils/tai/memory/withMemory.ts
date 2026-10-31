@@ -4,6 +4,7 @@
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
 import { packMemory, type PackedMemory } from './packer';
+import { dispatchCapability } from '../capabilities/dispatch';
 
 export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number }
 
@@ -19,7 +20,10 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
 export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch } = {}): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    const memory = await recallFor(text, context.signal, opts.search);
+    // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
+    const run = await dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
+      exec: async () => ({ value: await recallFor(text, context.signal, opts.search) }) });
+    const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms,

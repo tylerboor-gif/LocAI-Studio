@@ -149,7 +149,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const created = [];
   const iso = (ms) => new Date(ms).toISOString();
   const calendar = {
-    manifest: () => ({ id: 'calendar', version: '1', operations: ['requestAccess', 'upcoming', 'create'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
+    manifest: () => ({ id: 'calendar', version: '2', operations: ['requestAccess', 'upcoming', 'create', 'deleteCreated'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
     invoke(call) {
       const a = call.args;
       if (call.op === 'requestAccess') { if (calendarPermission === 'not-requested') calendarPermission = 'granted'; return call.finish({ permission: calendarPermission, fixture: true }); }
@@ -160,6 +160,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
           { title: 'Vocal session', start: iso(t + 26 * 3600000), end: iso(t + 29 * 3600000), allDay: false, calendar: 'Studio', location: '' },
           { title: 'Invoice day', start: iso(t + 72 * 3600000), end: iso(t + 73 * 3600000), allDay: true, calendar: 'Home', location: '' }, ...created];
         const days = Math.max(1, Math.min(Number(a.days) || 7, 31)), limit = Math.max(1, Math.min(Number(a.limit) || 10, 50));
+        // v6.8.6.2: an optional start/end range (at most 90 days); without one, the v6.8.5 "next N days from now".
+        if (a.start != null || a.end != null) {
+          const s = Date.parse(a.start), e = Date.parse(a.end);
+          if (!Number.isFinite(s) || !Number.isFinite(e) || !(e > s) || e - s > 90 * 86400000) return call.fail('invalid', 'upcoming needs a start before its end, at most 90 days apart (ISO 8601).', 'invalid');
+          const far = [{ title: 'Chicago trip', start: iso(t + 20 * 86400000), end: iso(t + 20 * 86400000 + 7200000), allDay: false, calendar: 'Travel', location: "O'Hare" }];
+          return call.finish({ events: [...base, ...far].filter(x => Date.parse(x.end) > s && Date.parse(x.start) < e).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), start: iso(s), end: iso(e), fixture: true });
+        }
         return call.finish({ events: base.filter(e => Date.parse(e.start) <= now() + days * 86400000).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), days, fixture: true });
       }
       if (call.op === 'create') {
@@ -167,8 +174,17 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (typeof a.consentRef !== 'string') return call.fail('consent', "Creating an event needs the owner's confirmation.", 'refused');
         const s = Date.parse(a.start), e = Date.parse(a.end);
         if (typeof a.title !== 'string' || !a.title || a.title.length > 200 || !(e > s)) return call.fail('invalid', 'create needs a title and a start before its end (ISO 8601).', 'invalid');
-        created.push({ title: a.title, start: iso(s), end: iso(e), allDay: false, calendar: 'Studio', location: '' });
-        return call.finish({ created: true, calendar: 'Studio', fixture: true });
+        const eventId = `fixture-event-${created.length + 1}-${s}`;
+        created.push({ title: a.title, start: iso(s), end: iso(e), allDay: false, calendar: 'Studio', location: '', eventId });
+        return call.finish({ created: true, calendar: 'Studio', eventId, fixture: true });
+      }
+      if (call.op === 'deleteCreated') {
+        if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
+        if (typeof a.consentRef !== 'string') return call.fail('consent', 'Deleting an event needs the owner’s confirmation.', 'refused');
+        const i = created.findIndex(x => x.eventId === a.eventId);
+        if (i < 0) return call.fail('not-found', 'That event is not one TAI created, or it is already gone.', 'invalid');
+        created.splice(i, 1);
+        return call.finish({ deleted: true, fixture: true });
       }
       call.fail('unknown-op', `calendar has no operation ${call.op}.`, 'invalid');
     },

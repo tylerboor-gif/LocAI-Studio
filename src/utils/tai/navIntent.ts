@@ -9,6 +9,8 @@
 import { GLOBAL_DESTINATIONS, type GlobalDestinationId } from '../../globalNavigation';
 import { unquoted } from './senses/look';
 import type { TaiResponder, TaiResponderContext } from './responder';
+import { dispatchCapability, registerCapabilityExecutor } from './capabilities/dispatch';
+import { setCapabilityNavigatorProbe } from './capabilities/resolve';
 
 export type NavRequest = { kind: 'go'; destination: GlobalDestinationId; label: string } | { kind: 'ask' };
 
@@ -49,6 +51,16 @@ type Navigator = (destination: GlobalDestinationId) => Promise<NavOutcome>;
 let navigator: Navigator | null = null;
 export function setTaiNavigator(fn: Navigator | null): () => void { navigator = fn; return () => { if (navigator === fn) navigator = null; }; }
 export const taiCanNavigate = () => !!navigator;
+setCapabilityNavigatorProbe(taiCanNavigate);
+
+/* v6.8.6.2 Gate B — the destination change runs through the governed dispatcher as capability `nav.open` (a host rule:
+   read-class, nothing leaves the Mac, never model-callable). The recognizer above and every sentence below are unchanged. */
+registerCapabilityExecutor('nav.open', async (args) => {
+  if (!navigator) return { value: 'failed' as NavOutcome };
+  let outcome: NavOutcome = 'failed';
+  try { outcome = await navigator(args.destination as GlobalDestinationId); } catch { outcome = 'failed'; }
+  return { value: outcome, evidence: { destination: String(args.destination), outcome } };
+});
 
 const offered = () => GLOBAL_DESTINATIONS.filter(d => d.id !== 'forge' && d.id !== 'comfy').map(d => d.label).join(', ');
 
@@ -58,8 +70,9 @@ export async function hostNavigate(text: string): Promise<{ text: string; reason
   if (!req) return null;
   if (req.kind === 'ask') return { text: `Which destination? ${offered()}.`, reason: 'Navigation requested without a known destination: asked which one. Nothing opened.' };
   if (!navigator) return { text: `I can't open ${req.label} from here right now. Use the top navigation.`, reason: 'No host navigator registered; nothing opened.' };
-  let outcome: NavOutcome = 'failed';
-  try { outcome = await navigator(req.destination); } catch { outcome = 'failed'; }
+  const run = await dispatchCapability<NavOutcome>({ id: 'nav.open', args: { destination: req.destination }, requestedBy: 'owner-intent', why: `Open ${req.label}` });
+  if (run.status === 'refused') return { text: run.reason, reason: `Navigation refused by the capability policy: ${run.reason}` };
+  const outcome: NavOutcome = run.status === 'ran' ? run.result!.value : 'failed';
   return outcome === 'committed' ? { text: `Here's ${req.label}.`, reason: `Host navigation to ${req.destination} committed; said after the route changed.` }
     : outcome === 'already' ? { text: `You're already in ${req.label}.`, reason: `Already at ${req.destination}; nothing changed.` }
     : { text: `I couldn't open ${req.label}. You're still where you were.`, reason: `Host navigation to ${req.destination} did not commit; no arrival claimed.` };

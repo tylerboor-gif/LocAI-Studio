@@ -13,11 +13,20 @@ import { lookFor, lookRequest, lookClarifying } from './senses/look';
 import { lookChoiceOwnsTurn } from './senses/lookDirect';
 import { fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/spotlight';
 import { nativeConsent } from './nativeClient';
+import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch';
+
+/* v6.8.6.2 Gate B — each app-directed retrieval is a TAI capability run by the governed dispatcher: weather
+   (`retrieval.weather`), Governor advice (`retrieval.governor-advice`), Spotlight (`sense.spotlight.search`) and LocAI
+   source (`retrieval.locai-source`). Each keeps its existing approval card as the dispatcher's approval flow (the card
+   asks even where the policy alone would not: stricter only, for behavior parity). Evidence, receipts, declines and
+   failure wording are unchanged. A capability the owner switched off is not run, and the evidence says so. */
+const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not invent it.`;
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling }): TaiResponder {
   const base = createQwenResponder({ fetchImpl: opts.fetchImpl, brain: opts.brain, getSampling: opts.getSampling });
   const ask = (name: string, args: Record<string, unknown>, context: TaiResponderContext) => requestToolApproval({ name, args,
     provider: 'tai-local', providerLabel: 'TAI · local Qwen · read only / $0 model charge', signal: context.signal });
+  const card = (name: string, context: TaiResponderContext) => async (_c: unknown, args: Record<string, unknown>): Promise<ApprovalAnswer> => { const a = await ask(name, args, context); return { approved: a.approved, args: a.args, by: 'owner (approval card)' }; };
   return { ...base, get model() { return base.model; }, async respond(text, context) {
     // v6.8.5.1: a look turn is about the one image the owner shared; no keyword retrieval or Governor advice rides on it.
     if (lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)) return base.respond(text, context);
@@ -25,14 +34,15 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
     const scope = `Test Lab / turn ${context.currentTurnId ?? context.turnIndex}`;
     let evidence = ''; const receipts: string[] = [];
     if (/\b(weather|temperature|forecast)\b/i.test(text)) {
-      const approval = await ask(WEATHER_TOOL_ID, { latitude: '', longitude: '', nonCommercial: false }, context);
+      const run = await dispatchCapability<Awaited<ReturnType<typeof currentWeather>>>({ id: 'retrieval.weather', args: { latitude: '', longitude: '', nonCommercial: false }, requestedBy: 'conductor', turnId: context.currentTurnId, signal,
+        approve: card(WEATHER_TOOL_ID, context), callerAlwaysAsks: true, exec: async (args) => ({ value: await currentWeather(args, signal, opts.fetchImpl) }) });
       if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-      if (approval.approved) {
-        try {
-          const r = await currentWeather(approval.args, signal, opts.fetchImpl);
-          evidence = JSON.stringify(r); receipts.push(`${scope} · ${r.attribution} · current as of ${new Date(r.conditionsAsOf).toISOString()} · approved coordinates ${r.scope.latitude}, ${r.scope.longitude} · free non-commercial retrieval / local model`);
-        } catch (e) { if (signal.aborted) throw e; evidence = `Current weather unavailable: ${String(e)}. Do not invent weather from training data.`; }
-      } else evidence = `No weather retrieval was authorized. Explain that current conditions require an eligible read-only source and the owner's coordinates/approval. ${WEATHER_DISCLOSURE}`;
+      if (run.status === 'ran') {
+        const r = run.result!.value;
+        evidence = JSON.stringify(r); receipts.push(`${scope} · ${r.attribution} · current as of ${new Date(r.conditionsAsOf).toISOString()} · approved coordinates ${r.scope.latitude}, ${r.scope.longitude} · free non-commercial retrieval / local model`);
+      } else if (run.status === 'failed') evidence = `Current weather unavailable: ${String(run.error)}. Do not invent weather from training data.`;
+      else if (run.status === 'refused') evidence = offEvidence(run.reason);
+      else evidence = `No weather retrieval was authorized. Explain that current conditions require an eligible read-only source and the owner's coordinates/approval. ${WEATHER_DISCLOSURE}`;
     } else if (/\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text)) {
       const lab = await loadLab();
       const at = Date.now();
@@ -48,35 +58,41 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       const firstId = chosen;
       if (stage !== 'advisory') await syncAppleCandidate(await currentAppleBuild()).catch(() => false);   // Apple previews name the build that runs them
       const preview = previewAudition([labCase], opts.getEvidenceContext(), firstId);
-      const approval = await ask('tai_governor_advice', { scope, previewId: preview.id, eligibleModels: preview.results[0].snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0].projection?.payload }, context);
-      if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-      if (approval.approved) {
-        // The approved preview is frozen. Editable approval data never replaces its authority/choices.
-        if (JSON.stringify(approval.args) !== JSON.stringify({ scope, previewId: preview.id, eligibleModels: preview.results[0].snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0].projection?.payload }))
-          throw new Error('Governor preview changed; request a new recommendation.');
-        let run = await runAudition(firstId === APPLE.id ? { ...preview, role: 'first-pass' } : preview, { signal }); let r = run.results[0];
-        if (firstId === APPLE.id && (r.status !== 'completed' || r.answers.some(a => a.refused))) {
-          // Apple was unsure or could not answer: the owner's "when unsure" preference decides, never a silent switch.
-          if (pass.whenUnsure !== 'escalate-qwen') {
-            const unsure = r.status !== 'completed' ? (r.error ?? 'it could not answer') : `it abstained on ${r.answers.filter(a => a.refused).map(a => a.questionId).join(', ')}`;
-            const answer = `Apple Intelligence (first pass) was not sure: ${unsure}. ${pass.whenUnsure === 'escalate-luna' ? 'A Luna audition is paid and needs its own approval in Decision Lab.' : 'Ask me to try Qwen, or open Decision Lab to audition another candidate.'} Advisory only; nothing was started.`;
-            context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · Apple first pass unsure · $0 provider charge`], r);
-            context.onText?.(answer); return answer;
+      const params = { scope, previewId: preview.id, eligibleModels: preview.results[0].snapshot.eligibleModels.map(m => m.id), evidence: preview.results[0].projection?.payload };
+      const run = await dispatchCapability<string>({ id: 'retrieval.governor-advice', args: params, requestedBy: 'conductor', turnId: context.currentTurnId, signal, callerAlwaysAsks: true,
+        approve: card('tai_governor_advice', context),
+        exec: async (approvedArgs) => {
+          // The approved preview is frozen. Editable approval data never replaces its authority/choices.
+          if (JSON.stringify(approvedArgs) !== JSON.stringify(params))
+            throw new Error('Governor preview changed; request a new recommendation.');
+          let run = await runAudition(firstId === APPLE.id ? { ...preview, role: 'first-pass' } : preview, { signal }); let r = run.results[0];
+          if (firstId === APPLE.id && (r.status !== 'completed' || r.answers.some(a => a.refused))) {
+            // Apple was unsure or could not answer: the owner's "when unsure" preference decides, never a silent switch.
+            if (pass.whenUnsure !== 'escalate-qwen') {
+              const unsure = r.status !== 'completed' ? (r.error ?? 'it could not answer') : `it abstained on ${r.answers.filter(a => a.refused).map(a => a.questionId).join(', ')}`;
+              const answer = `Apple Intelligence (first pass) was not sure: ${unsure}. ${pass.whenUnsure === 'escalate-luna' ? 'A Luna audition is paid and needs its own approval in Decision Lab.' : 'Ask me to try Qwen, or open Decision Lab to audition another candidate.'} Advisory only; nothing was started.`;
+              context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · Apple first pass unsure · $0 provider charge`], r);
+              return { value: answer };
+            }
+            const escalation = previewAudition([labCase], opts.getEvidenceContext(), QWEN.id);
+            const ok = await ask('tai_governor_advice', { scope, previewId: escalation.id, eligibleModels: escalation.results[0].snapshot.eligibleModels.map(m => m.id), evidence: escalation.results[0].projection?.payload }, context);
+            if (!ok.approved) { const answer = 'Apple was unsure and you declined sending the evidence to Qwen. Nothing was started.'; return { value: answer }; }
+            run = await runAudition({ ...escalation, role: 'escalation', shadowOf: run.id }, { signal }); r = run.results[0];
           }
-          const escalation = previewAudition([labCase], opts.getEvidenceContext(), QWEN.id);
-          const ok = await ask('tai_governor_advice', { scope, previewId: escalation.id, eligibleModels: escalation.results[0].snapshot.eligibleModels.map(m => m.id), evidence: escalation.results[0].projection?.payload }, context);
-          if (!ok.approved) { const answer = 'Apple was unsure and you declined sending the evidence to Qwen. Nothing was started.'; context.onText?.(answer); return answer; }
-          run = await runAudition({ ...escalation, role: 'escalation', shadowOf: run.id }, { signal }); r = run.results[0];
-        }
-        if (r.status !== 'completed' || !r.explanation) throw new Error(r.error ?? 'Qwen could not produce a valid recommendation. No dispatch occurred.');
-        // Shadow: Apple decides the same case beside Qwen, recorded in Decision Lab, acting on nothing (local, $0).
-        if (firstId === QWEN.id && (stage === 'shadow' || stage === 'default-first-pass')) {
-          try { const shadow = previewAudition([labCase], opts.getEvidenceContext(), APPLE.id); void runAudition({ ...shadow, role: 'shadow', shadowOf: run.id }, {}).catch(() => undefined); } catch { /* a shadow never affects the answer */ }
-        }
-        const answer = `${r.explanation}\nAdvisory only. ${r.answers.map(a => `${a.questionId}: ${a.refused ? 'abstained' : a.value}`).join('; ')}. No Hub execution or provider call was started.`;
-        context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · ${r.evidenceRefs?.join(', ')} · $0 provider charge`], r);
-        context.onText?.(answer); return answer;
-      }
+          if (r.status !== 'completed' || !r.explanation) throw new Error(r.error ?? 'Qwen could not produce a valid recommendation. No dispatch occurred.');
+          // Shadow: Apple decides the same case beside Qwen, recorded in Decision Lab, acting on nothing (local, $0).
+          if (firstId === QWEN.id && (stage === 'shadow' || stage === 'default-first-pass')) {
+            try { const shadow = previewAudition([labCase], opts.getEvidenceContext(), APPLE.id); void runAudition({ ...shadow, role: 'shadow', shadowOf: run.id }, {}).catch(() => undefined); } catch { /* a shadow never affects the answer */ }
+          }
+          const answer = `${r.explanation}\nAdvisory only. ${r.answers.map(a => `${a.questionId}: ${a.refused ? 'abstained' : a.value}`).join('; ')}. No Hub execution or provider call was started.`;
+          context.onEvidence?.([`${scope} · Governor ${r.snapshot.id} · ${r.evidenceRefs?.join(', ')} · $0 provider charge`], r);
+          return { value: answer };
+      
+        } });
+      if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+      if (run.status === 'ran') { const answer = run.result!.value; context.onText?.(answer); return answer; }
+      if (run.status === 'failed') throw run.error;
+      if (run.status === 'refused') return base.respond(`${text}\n\n[LocAI note: ${run.reason} Do not recommend a model.]`, context);
       evidence = 'Owner declined the Governor evidence preview. Do not invent available models or pricing; ask for clarification or an approved audition.';
     } else if (fileSearchRequest(text)) {
       // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in
@@ -89,23 +105,27 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
         evidence = 'File search is off: the owner has not chosen folders for TAI to search. Nothing was searched. Explain that the owner can turn it on in Decision Lab → Native capabilities → Spotlight by choosing folders; do not guess file names or locations.';
         receipts.push(`${scope} · Spotlight · not run: no folders armed`);
       } else {
-        const approval = await ask(SPOTLIGHT_TOOL_ID, { query: proposed.query, folders: sp.scopes, limit: 20 }, context);
-        if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-        const query = typeof approval.args.query === 'string' ? approval.args.query.trim().slice(0, 100) : '';
-        if (!approval.approved) evidence = 'The owner declined this file search. Nothing was searched; do not guess file names or locations.';
-        else if (query.length < 2) evidence = 'The approved search had no name to look for. Nothing was searched; ask the owner which file name to look for.';
-        else {
-          try {
+        let query = '';
+        const run = await dispatchCapability<Awaited<ReturnType<typeof spotlightSearch>> | null>({ id: 'sense.spotlight.search', args: { query: proposed.query, folders: sp.scopes, limit: 20 }, requestedBy: 'conductor', turnId: context.currentTurnId, signal,
+          approve: card(SPOTLIGHT_TOOL_ID, context), callerAlwaysAsks: true, readinessCheckedByBinding: true,
+          exec: async (args) => {
+            query = typeof args.query === 'string' ? args.query.trim().slice(0, 100) : '';
+            if (query.length < 2) return { value: null };
             // Folders are not taken from the card: the launcher uses exactly the armed scopes.
-            const r = await spotlightSearch(query, { limit: 20, signal });
-            const rows = r.results.slice(0, 20).map(x => ({ name: x.name, path: x.path, modified: x.modified ?? null, sizeBytes: x.size ?? null, kind: x.contentType ?? null }));
-            evidence = JSON.stringify({ source: 'Spotlight on this Mac (file names and details only; contents never read)', query, folders: sp.scopes.length, results: rows, complete: r.complete });
-            receipts.push(`${scope} · Spotlight · "${query}" · ${rows.length} result(s) in ${sp.scopes.length} chosen folder(s) · ${r.ms} ms · names and details only · $0 local`);
-          } catch (e) {
-            if (signal.aborted) throw e;
-            evidence = `File search unavailable: ${String((e as Error)?.message ?? e).slice(0, 200)}. Nothing was found; do not guess file names or locations.`;
-            receipts.push(`${scope} · Spotlight · failed`);
-          }
+            return { value: await spotlightSearch(query, { limit: 20, signal }) };
+          } });
+        if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
+        if (run.status === 'declined') evidence = 'The owner declined this file search. Nothing was searched; do not guess file names or locations.';
+        else if (run.status === 'refused') evidence = offEvidence(run.reason);
+        else if (run.status === 'ran' && !run.result!.value) evidence = 'The approved search had no name to look for. Nothing was searched; ask the owner which file name to look for.';
+        else if (run.status === 'ran') {
+          const r = run.result!.value!;
+          const rows = r.results.slice(0, 20).map(x => ({ name: x.name, path: x.path, modified: x.modified ?? null, sizeBytes: x.size ?? null, kind: x.contentType ?? null }));
+          evidence = JSON.stringify({ source: 'Spotlight on this Mac (file names and details only; contents never read)', query, folders: sp.scopes.length, results: rows, complete: r.complete });
+          receipts.push(`${scope} · Spotlight · "${query}" · ${rows.length} result(s) in ${sp.scopes.length} chosen folder(s) · ${r.ms} ms · names and details only · $0 local`);
+        } else {
+          evidence = `File search unavailable: ${String((run.error as Error)?.message ?? run.error ?? run.reason).slice(0, 200)}. Nothing was found; do not guess file names or locations.`;
+          receipts.push(`${scope} · Spotlight · failed`);
         }
       }
     } else {
@@ -114,12 +134,18 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
         const path = text.match(/\b(?:src|scripts|docs)\/[\w./-]+/)?.[0];
         const tool = path && /\b(read|inspect|show)\b/i.test(text) ? 'locai_source_read' : /\b(list)\b/i.test(text) ? 'locai_source_list' : 'locai_source_search';
         const parameters = tool === 'locai_source_read' ? { path, start: 1, end: 120 } : tool === 'locai_source_list' ? { path: path ?? '' } : { query: text.slice(0,500), scope: '' };
-        const approval = await ask(tool, parameters, context);
+        let approvedArgs: Record<string, unknown> | null = null;
+        const run = await dispatchCapability<string>({ id: 'retrieval.locai-source', args: { tool }, requestedBy: 'conductor', turnId: context.currentTurnId, signal, callerAlwaysAsks: true,
+          approve: async () => { const a = await ask(tool, parameters, context); approvedArgs = a.args; return { approved: a.approved, by: 'owner (approval card)' }; },
+          exec: async () => {
+            if (JSON.stringify(approvedArgs) !== JSON.stringify(parameters)) throw new Error('Source inspection parameters changed; request a new read.');
+            return { value: await source.run(tool, approvedArgs!) };
+          } });
         if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');
-        if (approval.approved) {
-          if (JSON.stringify(approval.args) !== JSON.stringify(parameters)) throw new Error('Source inspection parameters changed; request a new read.');
-          evidence = await source.run(tool, approval.args);
-        } else evidence = 'Current LocAI source inspection was declined. State source uncertainty; do not claim current source knowledge.';
+        if (run.status === 'ran') evidence = run.result!.value;
+        else if (run.status === 'failed') throw run.error;
+        else if (run.status === 'refused') evidence = offEvidence(run.reason);
+        else evidence = 'Current LocAI source inspection was declined. State source uncertainty; do not claim current source knowledge.';
       }
     }
     if (signal.aborted) throw new DOMException('Cancelled', 'AbortError');

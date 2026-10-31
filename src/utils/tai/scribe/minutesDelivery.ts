@@ -18,6 +18,17 @@ import { NOTES_SHORTCUT, listTaiShortcuts, runShortcut, ShortcutRunError } from 
 import { transcriptStatus, type ScribeSegment, type TranscriptStatus } from '../library/taiLibrary';
 import { clockLabel, minutesMarkdown, type MeetingMinutes } from './minutes';
 import { loadMinutesPrefs } from './scribePrefs';
+import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
+
+/* v6.8.6.2 Gate B — saving minutes to a Project (`minutes.project-save`) and copying them to Apple Notes
+   (`minutes.notes-send`) are capabilities run by the governed dispatcher; reading a project file back
+   (`projects.file.read`) is the independent channel their verification uses (Gate E). Paths and sentences unchanged. */
+registerCapabilityExecutor('projects.file.read', async (args) => {
+  await ensureProjectsLoaded();
+  const id = String(args.fileId ?? '');
+  for (const p of getProjects()) { const f = p.files.find(x => x.id === id); if (f) return { value: f.text ?? '', evidence: { text: f.text ?? '', projectId: p.id, name: f.name } }; }
+  throw new Error('That project file is not there.');
+});
 
 export const MINUTES_INDEX = 'tai:minutes:index:v1';
 export const minutesKey = (id: string) => `tai:minutes:${id}`;
@@ -72,7 +83,10 @@ export async function saveMinutesToProject(m: MeetingMinutes, projectName: strin
 export async function deliverMinutes(m: MeetingMinutes, opts: { sessionId?: string | null } = {}): Promise<MinutesRecord> {
   const prefs = loadMinutesPrefs();
   let where: { projectId: string | null; projectName: string | null; fileId: string | null } = { projectId: null, projectName: null, fileId: null };
-  try { where = await saveMinutesToProject(m, prefs.project); } catch { /* the card says it was not saved to a project */ }
+  const text = minutesMarkdown(m);
+  const run = await dispatchCapability<{ projectId: string; projectName: string; fileId: string }>({ id: 'minutes.project-save', args: { project: prefs.project, title: m.title, text }, requestedBy: 'owner-intent', sessionId: opts.sessionId ?? undefined, why: `Save the minutes of ${m.title}`,
+    exec: async () => { const w = await saveMinutesToProject(m, prefs.project); return { value: w, evidence: { ...w } }; } });
+  if (run.status === 'ran') where = run.result!.value;   // otherwise the card says it was not saved to a project
   const r: MinutesRecord = { id: m.id, meetingId: m.meetingId, title: m.title, startedAt: m.startedAt, sessionId: opts.sessionId ?? null, ...where, notes: null, savedAt: Date.now() };
   await putRecord(r, m);
   if (prefs.autoSendToNotes) await sendMinutesToNotes(m.id).catch(() => undefined);
@@ -107,7 +121,10 @@ export async function sendMinutesToNotes(id: string): Promise<{ outcome: 'sent' 
   const ready = await notesReadiness(true);
   if (!ready.ready) return { outcome: 'missing', text: `${ready.reason ?? 'The Notes shortcut is not set up'}. The recipe is in TAI’s Shortcuts panel.` };
   try {
-    await runShortcut(NOTES_SHORTCUT, minutesMarkdown(m), { auth: { kind: 'notes' } });
+    const body = minutesMarkdown(m);
+    const run = await dispatchCapability({ id: 'minutes.notes-send', args: { body, title: m.title }, requestedBy: 'owner-intent', why: `Copy the minutes of ${m.title} to Notes`, readinessCheckedByBinding: true,
+      exec: async () => { const out = await runShortcut(NOTES_SHORTCUT, body, { auth: { kind: 'notes' } }); return { value: out, evidence: { outcome: out.outcome } }; } });
+    if (run.status !== 'ran') throw run.error ?? new Error(run.reason);
     await putRecord({ ...r, notes: { at: Date.now(), outcome: 'sent' } });
     return { outcome: 'sent', text: 'Sent the minutes to Notes.' };
   } catch (e) {
