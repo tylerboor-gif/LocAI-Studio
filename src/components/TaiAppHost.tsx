@@ -457,7 +457,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
-          smokePanel: <TaiSmokeV6862 host={smokeHost} />,   // TEMPORARY Gate S (removed at Gate H)
+          v6862SmokeFold: <TaiSmokeV6862 host={smokeHost} />,   // TEMPORARY Gate S (removed at Gate H)
         }}
       />
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}

@@ -84,7 +84,7 @@ export interface TaiConversationProps {
   /** v6.8.6.2 Gate E — the host's verification chip for the owner turn this reply answers (inside the turn's own row). */
   renderTurnChip?: (userTurnId: string) => ReactNode;
   /** TEMPORARY v6.8.6.2 Gate S — the owner-Mac smoke panel (removed at Gate H). */
-  smokePanel?: ReactNode;
+  v6862SmokeFold?: ReactNode;
   behaviorEditor?: ReactNode;
   /** v6.8.5.2 — curated model cards (replaces the session dropdown) and the host's settings panel for one mode. */
   cards?: TaiModelCardView[];
@@ -395,7 +395,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       })()}
       {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
 
-      {p.smokePanel&&<details className="taui-fold" data-v6862-smoke-fold><summary>v6.8.6.2 Smoke (temporary)</summary>{p.smokePanel}</details>}
+      {p.v6862SmokeFold&&<details className="taui-fold" data-v6862-smoke-fold><summary>v6.8.6.2 Smoke (temporary)</summary>{p.v6862SmokeFold}</details>}
       {p.minutesPanel&&<details className="taui-fold" data-tai-minutes-fold><summary>Listening &amp; minutes</summary>{p.minutesPanel}</details>}
       {p.voiceEnginesPanel&&<details className="taui-fold" data-tai-voice-engines-fold><summary>Voice engines</summary>{p.voiceEnginesPanel}</details>}
       {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
