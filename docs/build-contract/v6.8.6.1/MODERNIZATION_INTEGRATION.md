@@ -1,6 +1,6 @@
 # v6.8.6.1 — modernization integration and single final qualification
 
-**Status: INTEGRATION PREPARATION ONLY / NOT COMBINED / NOT QUALIFIED / NOT RELEASED.**
+**Historical integration preparation checklist — completed through two-parent merge and owner-accepted development-baseline exception.** The source histories ARE combined. The earlier full grid ran (354 PASS / 7 FAIL) and the owner has accepted the corrected development candidate with documented exceptions for promotion to main. See [current development baseline decision](DEVELOPMENT_BASELINE_ACCEPTANCE.md) and [PR #81](https://github.com/tylerboor-gif/LocAI-Studio/pull/81). Historical numbered preparation steps below are retained as engineering provenance, **not** outstanding blocking instructions.
 **Owner direction (2026-10-31):** The *one* v6.8.6.1 independent final release qualification should use the modernization test/documentation/evidence standard rather than running a voice-only full grid followed by another post-cleanup grid. v6.8.6.2 has already been started separately and is ON HOLD for v6.8.6.1's approved promotion to main; do not use it as the integration target or alter it.
 
 ## Source identities (verify afresh at execution)
