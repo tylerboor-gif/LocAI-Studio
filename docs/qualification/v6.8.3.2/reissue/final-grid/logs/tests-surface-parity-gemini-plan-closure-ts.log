@@ -1,4 +1,0 @@
-PASS v67.closure.veo_wire_is_unchanged_long_running — wire-request+production-callsite @ gemini.veoGenerate → predictLongRunning (resolver: veo-long-running family)
-PASS v67.closure.static_rosters_match_qualified_profiles — production-behavior @ gemini.FALLBACK_CHAT / anthropic.FALLBACK_CLAUDE_CHAT ↔ data/geminiProfiles / exactModelContracts
-
-v6.7 closure — Veo wire preserved, static roster ↔ qualified profile parity: all production assertions passed. $0 — no provider, no network.

@@ -1,7 +1,7 @@
 {
   "name": "locai-studio",
   "private": true,
-  "version": "6.8.6",
+  "version": "6.8.6.1",
   "type": "module",
   "overrides": {
     "nf3": "0.3.17"
@@ -14,7 +14,7 @@
     "dev:sandbox": "node scripts/with-app-env.mjs vite --host 0.0.0.0 --port 8080 --strictPort",
     "check:version": "node scripts/check-version.mjs",
     "lint": "eslint src",
-    "build": "node scripts/check-version.mjs && tsc -b && node scripts/with-app-env.mjs vite build",
+    "build": "node scripts/build-local.mjs",
     "preview": "node scripts/with-app-env.mjs vite preview",
     "preview:restart": "node scripts/preview.mjs restart",
     "preview:stop": "node scripts/preview.mjs stop",
@@ -30,6 +30,8 @@
     "tai:shortcuts-sim": "node scripts/tai-native/shortcuts-sim.mjs",
     "tai:voice-input-sim": "node scripts/tai-native/voice-input-sim.mjs",
     "tai:screen-geometry-sim": "node scripts/tai-native/screen-geometry-sim.mjs",
+    "tai:scribe-sim": "node scripts/tai-native/scribe-sim.mjs",
+    "tai:playback-sim": "node scripts/tai-native/playback-sim.mjs",
     "tai:guardrail-diff": "node scripts/tai-native/guardrail-diff.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",

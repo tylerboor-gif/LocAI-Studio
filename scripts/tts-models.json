@@ -1,0 +1,47 @@
+[
+  {
+    "id": "base-1.7b-8bit",
+    "role": "base",
+    "label": "Base 1.7B \u00b7 8-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit",
+    "preferred": true
+  },
+  {
+    "id": "base-1.7b-4bit",
+    "role": "base",
+    "label": "Base 1.7B \u00b7 4-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-Base-4bit"
+  },
+  {
+    "id": "base-0.6b-8bit",
+    "role": "base",
+    "label": "Base 0.6B \u00b7 8-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-0.6B-Base-8bit"
+  },
+  {
+    "id": "design-1.7b-8bit",
+    "role": "design",
+    "label": "VoiceDesign 1.7B \u00b7 8-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-VoiceDesign-8bit",
+    "preferred": true
+  },
+  {
+    "id": "custom-1.7b-4bit",
+    "role": "custom",
+    "label": "CustomVoice 1.7B \u00b7 4-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-4bit",
+    "preferred": true
+  },
+  {
+    "id": "custom-1.7b-8bit",
+    "role": "custom",
+    "label": "CustomVoice 1.7B \u00b7 8-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-1.7B-CustomVoice-8bit"
+  },
+  {
+    "id": "custom-0.6b-8bit",
+    "role": "custom",
+    "label": "CustomVoice 0.6B \u00b7 8-bit",
+    "repo": "mlx-community/Qwen3-TTS-12Hz-0.6B-CustomVoice-8bit"
+  }
+]

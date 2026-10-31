@@ -1,3 +1,4 @@
+import {historicalBytes} from '../../scripts/historical-evidence.mjs';
 // v6.8.2.1 — plan-ID → qualification traceability and HONEST disposition. Reads the frozen plan, the executable claim
 // delta and the real tests: every v6821.* ID verbatim exactly once; every `implemented` claim is named by an assertion;
 // `not-implemented` / `pending-owner` claims are named by NO assertion (no claim can be decorated as proven); and while any
@@ -29,9 +30,13 @@ provesStatic({ claim: undefined as never, id: 'v6821.trace.verbatim_and_honest',
   }
   const incomplete = [...status.values()].some(s => s !== 'implemented');
   assert.ok(incomplete, 'historical v6.8.2.1 pending/partial claims must remain unqualified');
-  const state = readFileSync('BUILD_STATE.md', 'utf8');
+  const state = historicalBytes('BUILD_STATE.md').toString('utf8');
   if (incomplete) { assert.match(state, /BLOCKED/); assert.doesNotMatch(state, /Disposition:\s*(RELEASE|ENGINEERING QUALIFIED|OWNER ACCEPTED)/i, 'no qualification stamp while claims are incomplete'); }
-  /* Historical pending-owner claims remain unearned above. Current product owner acceptance does not qualify the release. */
-  assert.match(state, /CANDIDATE\s*\/\s*BLOCKED/i, 'current release remains blocked while historical claims are incomplete');
+  /* This disposition belongs to the frozen v6.8.2.1 observation, not every later release. */
+  assert.match(state, /CANDIDATE\s*\/\s*BLOCKED/i, 'historical v6.8.2.1 disposition remains blocked while its claims are incomplete');
+  const current = readFileSync('BUILD_STATE.md','utf8').split('\n# ')[0];
+  assert.match(current,/NOT RELEASED/i,'current candidate does not claim release');
+  const pointer=JSON.parse(readFileSync('docs/qualification/current.json','utf8'));
+  assert.equal(pointer.current_work.status,'IN_PROGRESS_NOT_QUALIFIED','historical PASS does not qualify the current modernization source');
 });
 finishEvidenceSuite('v6.8.2.1 claim traceability and honest disposition · $0');

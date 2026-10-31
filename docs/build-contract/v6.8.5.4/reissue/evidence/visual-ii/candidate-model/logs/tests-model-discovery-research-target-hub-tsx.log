@@ -1,9 +1,0 @@
-PASS v6854.research.hub_real_composer_seed_and_durable_input_no_run — production-mount+production-behavior @ Real result pill → existing hubSeed bus → HubWorkspace Model Integration composer → explicit Create → canonical job input files
-PASS v6854.research.pending_hub_seed_refused_without_replacement — production-behavior @ Existing hubSeed pending handoff remains authoritative until explicit acceptance
-
-Research result → real Model Integration composer and durable input; no execution or spend: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

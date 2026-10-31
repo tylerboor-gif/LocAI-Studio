@@ -1,4 +1,0 @@
-PASS v6821.h2.new_model_integration — production-callsite+wire-request+production-behavior @ contained stage → planJob → approvePlanRevision → runJob → Gemini sender (replayed) → workspace_edit → required profile → bounded repair → candidate ZIP → ownerAccept
-PASS v6821.h3.self_build_contained — production-callsite+wire-request+production-behavior @ contained stage (LocAI self-build fixture copy) → planJob → approve → runJob → workspace_edit → required profile → candidate ZIP with target version → ownerAccept
-
-v6.8.2.1 · H2 new-model integration + H3 Self-Build rehearsals (contained fixture repos, replayed provider) · $0: all production assertions passed. $0 — no provider, no network.

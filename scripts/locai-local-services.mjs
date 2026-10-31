@@ -168,10 +168,11 @@ export function createLocalServices(opts) {
   const extra = [];
   /* v6.8.3 Gate B — TAI speech helper + xAI secret broker (lazy import keeps Gate A tests independent). */
   let tai = null;
-  const taiReady = import('./locai-tai-services.mjs').then((m) => { tai = m.createTaiServices({ ...opts, qwen }); extra.push(tai.handle); });
+  const taiReady = import('./locai-tai-services.mjs').then((m) => { tai = m.createTaiServices({ ...opts, qwen }); extra.push(tai.handle); return tai; });
   return {
     governor,
     qwen,
+    taiReady,
     /** Gate B mounts TAI routes here without touching the launcher again. */
     use(handler) { extra.push(handler); },
     async handle(url, req, json, res) {

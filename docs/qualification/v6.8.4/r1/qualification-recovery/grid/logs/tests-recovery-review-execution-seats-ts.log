@@ -1,3 +1,0 @@
-PASS recovery.real_execution_seat_and_logical_owner — production-behavior @ eligibleReplacements → resolveExecutionSeat → acquireLease → attributed durable receipt
-
-Approved execution seats preserve logical task ownership · $0: all production assertions passed. $0 — no provider, no network.

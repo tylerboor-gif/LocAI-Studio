@@ -1,7 +1,0 @@
-PASS v6664.l.grader_refuses_static — production-behavior @ src/utils/bench/planGrading.ts gradePlan
-PASS v6664.l.grader_accepts_behavior — production-behavior @ src/utils/bench/planGrading.ts gradePlan
-PASS v6664.l.helper_capped — production-behavior @ src/utils/bench/assertions.ts earnedKind
-PASS reissue.visual_reporting_honest — artifact @ Production qualification report separates deterministic result from subjective owner acceptance
-PASS v6664.l.harness_downgrades_grep — production-behavior @ tests/support/evidence.ts proves
-
-v6.6.6.4 Gate L — evidence integrity: all production assertions passed. $0 — no provider, no network.

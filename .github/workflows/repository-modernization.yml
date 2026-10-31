@@ -1,0 +1,253 @@
+name: Repository modernization
+on:
+  push:
+    branches: [chore/repository-qualification-modernization]
+permissions:
+  contents: read
+jobs:
+  gate-a:
+    outputs:
+      focused: ${{ steps.baseline.outputs.focused }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify pinned baseline, current safeguards and qualification identity
+        id: baseline
+        shell: python
+        run: |
+          import hashlib, json, os, pathlib, subprocess
+          def git(*args): return subprocess.check_output(['git', *args])
+          root = pathlib.Path('.')
+          spec = json.loads((root/'docs/engineering/modernization/BASELINE.json').read_text())
+          base = spec['source_commit']
+          assert git('rev-parse', base+'^{tree}').decode().strip() == spec['source_tree']
+          entries = git('ls-tree', '-r', '-l', '-z', base).split(b'\0')
+          count = size = 0
+          for entry in filter(None, entries):
+              metadata, path = entry.split(b'\t', 1)
+              mode, kind, blob, length = metadata.split()
+              assert kind == b'blob'
+              count += 1
+              size += int(length)
+          assert count == spec['tracked_files'], (count, spec['tracked_files'])
+          assert size == spec['tracked_bytes'], (size, spec['tracked_bytes'])
+          paths = ['src', 'tests', 'scripts', 'server', 'migrations', 'public', 'package.json', 'package-lock.json', 'index.html', 'vite.config.ts', 'tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json', 'eslint.config.mjs', 'node-shims.d.ts']
+          fingerprint = hashlib.sha256(git('ls-tree', '-r', base, '--', *paths)).hexdigest()
+          assert fingerprint == spec['qualified_fingerprint'], fingerprint
+          for item in spec['release_tests'] + spec['additional_script_tests']:
+              assert git('rev-parse', base+':'+item['path']).decode().strip() == item['blob']
+          assert len(spec['release_tests']) == 344
+          assert len(spec['additional_script_tests']) == 9
+          report = git('show', base+':'+spec['qualification_report']).decode()
+          assert '344 executed, 344 pass, 0 FAIL, 0 UNKNOWN, 0 NOT RUN' in report
+          assert 'Not released' in report
+          changed = git('diff', '--name-status', base, 'HEAD').decode().splitlines()
+          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts', 'scripts/check-current-authority.py', 'docs/qualification/current.json', 'BUILD_STATE.md', 'RESUME.md', 'docs/LocAI_START_HERE.md', '.github/workflows/historical-archive.yml', 'scripts/archive-baseline.py', 'scripts/qualification-lifecycle.mjs', 'scripts/historical-evidence.mjs', 'tests/bench-integrity/v6842-engineering-handoff.ts', 'tests/bench-integrity/v6842-r1-engineering-handoff.ts', 'tests/bench-integrity/v6843-evidence-hygiene.ts', 'scripts/plan-evidence-retirement.py', '.github/workflows/evidence-retirement-plan.yml', 'scripts/verify-evidence-retirement.py', 'scripts/replay-metadata-failure.py', 'tests/bench-integrity/owner-plan-authority.ts', 'tests/bench-integrity/v6821-claim-traceability.ts']
+          ledger = json.loads((root/'docs/engineering/modernization/RETIREMENT.json').read_text())
+          retired = {x['path'] for x in ledger['removed']}
+          for change in changed:
+              status, path = change.split('\t', 1)
+              if status == 'D':
+                  assert path in retired, change
+                  assert path.startswith(('docs/qualification/', 'docs/build-contract/', 'docs/archive/')), change
+              else:
+                  assert any(path == prefix or path.startswith(prefix) for prefix in allowed), change
+          changed_now = git('diff', '--name-only', 'HEAD^', 'HEAD').decode().splitlines()
+          focused = any(p.startswith(('tests/', 'src/', 'scripts/tai-native/')) or p in ('scripts/test-impact.mjs','scripts/run-suites.mjs','scripts/run-bundled-test.mjs','scripts/preflight.mjs','scripts/modernization-preflight.test.mjs','package.json','package-lock.json','BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md','docs/engineering/modernization/RETIREMENT.json') or p in retired for p in changed_now)
+          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('FOCUSED=' + ('true' if focused else 'false') + '\n')
+          native_changed = any(p.startswith(('scripts/tai-native/', 'scripts/tai-speech/', 'tests/support/voice-', 'tests/support/screen-geometry/', 'tests/support/shortcuts-runner/')) or p == 'scripts/preflight.mjs' for p in changed_now)
+          with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('NATIVE_CHANGED=' + ('true' if native_changed else 'false') + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write('focused=' + ('true' if focused else 'false') + '\n')
+          receipt = dict(status='GATE_A_BASELINE_PASS', source=base, assessed=git('rev-parse','HEAD').decode().strip(), files=count, bytes=size, fingerprint=fingerprint, original_release_tests=344, additional_script_tests=9, removed_files=len(retired), application_tests_executed=0, owner_mac='NOT_RUN', sdk27='NOT_RUN', product_qualification='NOT_CLAIMED')
+          print(json.dumps(receipt, indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('## Gate A baseline verification\n\n\x60\x60\x60json\n'+json.dumps(receipt, indent=2)+'\n\x60\x60\x60\n')
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        if: env.FOCUSED == 'true'
+        with:
+          node-version: '24'
+      - name: Install locked verification dependencies without lifecycle scripts
+        if: env.FOCUSED == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Selector, claim and zero-match adversarial checks
+        if: env.FOCUSED == 'true'
+        run: node --test scripts/modernization-preflight.test.mjs
+      - name: Early metadata validation
+        if: env.FOCUSED == 'true'
+        run: node scripts/preflight.mjs
+      - name: Required native readiness when native inputs or its checker change
+        if: env.NATIVE_CHANGED == 'true'
+        run: node scripts/preflight.mjs --native
+      - name: Replay original failed metadata at exact prior source
+        if: env.FOCUSED == 'true'
+        run: python3 scripts/replay-metadata-failure.py
+      - name: Existing affected harness regressions
+        if: env.FOCUSED == 'true'
+        run: |
+          node scripts/run-suites.mjs --suite bench-integrity qualification-efficiency owner-plan-authority v6821-claim-traceability package-hygiene v684-engineering-handoff v6842-engineering-handoff v6842-r1-engineering-handoff v6843-evidence-hygiene --no-cache --report-dir "$RUNNER_TEMP/modernization-bench"
+          node scripts/run-suites.mjs --suite artifact-contracts sim-not-run-fails-the-file --no-cache --report-dir "$RUNNER_TEMP/modernization-not-run"
+      - name: Current authority positive and exact negative controls
+        run: python3 scripts/check-current-authority.py
+      - name: Current wallet and source-egress/publication safeguards
+        if: env.FOCUSED == 'true'
+        run: |
+          node scripts/run-suites.mjs --suite storage-integrity v6842-r1-wallet-hydration --no-cache --report-dir "$RUNNER_TEMP/modernization-wallet"
+          node scripts/run-suites.mjs --suite work-queue remote-lane.ts gate-d4-adversarial --no-cache --report-dir "$RUNNER_TEMP/modernization-egress"
+      - name: Exact retired originals and unchanged product source
+        run: python3 scripts/verify-evidence-retirement.py
+      - name: Full-source contained compatibility after evidence footprint change
+        if: env.FOCUSED == 'true'
+        run: node scripts/run-suites.mjs --suite hub-execution v6821-contained-profile --no-cache --report-dir "$RUNNER_TEMP/modernization-contained"
+      - name: Preserve focused reports even on failure
+        if: always() && env.FOCUSED == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: modernization-verification-${{ github.run_id }}
+          path: ${{ runner.temp }}/modernization-*
+          retention-days: 30
+          if-no-files-found: warn
+  preserve-verification:
+    needs: gate-a
+    if: always() && needs.gate-a.outputs.focused == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Save exact current reports and original failed campaign logs as private evidence assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tylerboor-gif/LocAI-Studio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/verification"
+          gh run download "$GITHUB_RUN_ID" --name "modernization-verification-$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/verification"
+          for run in 41145522902 41147461301 41148288285; do
+            gh run view "$run" --log > "$RUNNER_TEMP/verification/original-run-$run.log"
+          done
+          tar -czf "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" -C "$RUNNER_TEMP/verification" .
+          sha256sum "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" > "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.sha256"
+          gh release upload archive-locai-v6.8.6-9b9152cf "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.sha256"
+
+  full-release-qualification:
+    if: "${{ github.event.head_commit.message == 'ci: run authorized one-time full release qualification' }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 28372912022cad479ddaf0442d1d07098073dc13
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare vision fixture dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qualification-python"
+          "$RUNNER_TEMP/qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
+          "$RUNNER_TEMP/qualification-python/bin/python" -c 'import PIL; print("Pillow", PIL.__version__)'
+          echo "$RUNNER_TEMP/qualification-python/bin" >> "$GITHUB_PATH"
+      - name: Record identity and toolchains
+        run: |
+          mkdir -p "$RUNNER_TEMP/full-qualification"
+          git rev-parse HEAD > "$RUNNER_TEMP/full-qualification/source.txt"
+          git rev-parse HEAD^{tree} > "$RUNNER_TEMP/full-qualification/tree.txt"
+          node --version > "$RUNNER_TEMP/full-qualification/node.txt"
+          swift --version > "$RUNNER_TEMP/full-qualification/swift.txt"
+      - name: Run complete independent release grid
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/run-suites.mjs --release current --full --no-cache --report-dir "$RUNNER_TEMP/full-qualification/report" 2>&1 | tee "$RUNNER_TEMP/full-qualification/grid.log"
+      - name: Preserve receipts even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: full-qualification-${{ github.run_id }}
+          path: ${{ runner.temp }}/full-qualification
+          retention-days: 90
+          if-no-files-found: error
+  preserve-full-qualification:
+    needs: full-release-qualification
+    if: "${{ always() && github.event.head_commit.message == 'ci: run authorized one-time full release qualification' }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Preserve qualification evidence in private archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tylerboor-gif/LocAI-Studio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/full-qualification"
+          gh run download "$GITHUB_RUN_ID" --name "full-qualification-$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/full-qualification"
+          tar -czf "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" -C "$RUNNER_TEMP/full-qualification" .
+          sha256sum "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" > "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.sha256"
+          gh release upload archive-locai-v6.8.6-9b9152cf "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.sha256"
+
+  inspect-full-qualification:
+    if: "${{ github.event.head_commit.message == 'ci: inspect qualification failure receipt' }}"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Inspect original failure receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tylerboor-gif/LocAI-Studio
+        run: |
+          mkdir -p "$RUNNER_TEMP/receipt"
+          gh run download 41151835288 --name full-qualification-41151835288 --dir "$RUNNER_TEMP/receipt"
+          python3 - <<'PY'
+          import pathlib
+          root=pathlib.Path.home()
+          import os
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'receipt'
+          for p in root.rglob('*'):
+              if p.is_file() and ('qwen-vision' in p.name or p.name in ('summary.json','done.json')):
+                  print('FILE',p.relative_to(root))
+                  print(p.read_text(errors='replace')[:30000])
+          PY
+
+  diagnose-vision-dependency:
+    if: "${{ github.event.head_commit.message == 'ci: diagnose vision qualification prerequisite' }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 28372912022cad479ddaf0442d1d07098073dc13
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/qualification-python"
+          "$RUNNER_TEMP/qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
+          echo "$RUNNER_TEMP/qualification-python/bin" >> "$GITHUB_PATH"
+      - name: Focused reproduction with prerequisite
+        run: |
+          python3 -c 'import PIL; print("Pillow", PIL.__version__)'
+          node scripts/run-suites.mjs --suite live-session tai-qwen-vision --no-cache --report-dir "$RUNNER_TEMP/vision-diagnosis"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: vision-diagnosis-${{ github.run_id }}
+          path: ${{ runner.temp }}/vision-diagnosis
+          retention-days: 90

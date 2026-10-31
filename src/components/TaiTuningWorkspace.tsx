@@ -33,8 +33,8 @@ const AREAS: Array<{ id: TuningArea; label: string; title: string; lede: string 
 
 /** v6.8.5.1 #54/#60 — TAI Tuning's areas: Voice calibration (v6.8.5), Diagnostics (moved from the rail) and, when the
  *  host provides it, Appearance (#57). The host keeps the chosen area so it survives Companion ↔ Tuning switching. */
-export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, personality, area: controlled, onArea, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; appearance?: ReactNode; personality?: ReactNode; area?: TuningArea; onArea?: (area: TuningArea) => void;
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appearance, personality, voiceStudio, area: controlled, onArea, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; appearance?: ReactNode; personality?: ReactNode; voiceStudio?: ReactNode; area?: TuningArea; onArea?: (area: TuningArea) => void;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
@@ -50,7 +50,7 @@ export function TaiTuningWorkspace({ session, tuningSession, diagnostics, appear
       {FUTURE_AREAS.map(a => <span key={a} className="ttune-area is-planned" title="Planned for a later build">{a}<small>planned</small></span>)}
     </nav>
   );
-  if (area === 'voice') return <VoiceCalibration session={session} tuningSession={tuningSession} nav={nav} onInterruptionPolicy={onInterruptionPolicy} />;
+  if (area === 'voice') return <VoiceCalibration session={session} tuningSession={tuningSession} nav={nav} voiceStudio={voiceStudio} onInterruptionPolicy={onInterruptionPolicy} />;
   const meta = AREAS.find(a => a.id === area)!;
   return (
     <section className="ttune" aria-label="TAI Tuning" data-tai-tuning data-ttune-view={area}>
@@ -86,7 +86,7 @@ function modalBucket(counts: Record<string, number>, prefix: string): { bucket: 
   return best && total ? { bucket: best.bucket, n: total } : null;
 }
 
-function VoiceCalibration({ session, tuningSession, nav, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; onInterruptionPolicy?: () => void }) {
+function VoiceCalibration({ session, tuningSession, nav, voiceStudio, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; voiceStudio?: ReactNode; onInterruptionPolicy?: () => void }) {
   useSyncExternalStore(tuningSession.subscribe, tuningSession.version);
   const [tuning, setTuning] = useState<VoiceTuningState | null>(null);
   const [levels, setLevels] = useState<VoiceLevels | null>(null);
@@ -179,6 +179,7 @@ function VoiceCalibration({ session, tuningSession, nav, onInterruptionPolicy }:
       {tuning?.saved?.source === 'unreadable' && <p className="ttune-banner is-warn" role="status">{tuning.saved.note}</p>}
       {sessionLive && !localSession && <p className="ttune-banner" role="status">The current session is not a local voice option, so LocAI Voice is not listening. Calibration applies to Apple Intelligence · on-device, Qwen + Apple voice and Qwen + Apple Intelligence.</p>}
 
+      {voiceStudio}
       <div className="ttune-grid">
         <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
         <InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} />

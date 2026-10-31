@@ -1,8 +1,0 @@
-file:///workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/browser-vision.mjs:59
-  checks.push({case:'sight visual fixture',...visual}); if(visual.kind!==kind||kind==='camera'&&!visual.clip)throw Error('sight state/clip missing '+JSON.stringify(visual));
-                                                                                                                   ^
-
-Error: sight state/clip missing {"kind":null,"stage":"none","clip":"polygon(70.72% 54.06%, 59.75% 68.73%, 41.43% 69.3%, 29.57% 55.34%, 33.09% 37.35%, 49.34% 28.9%, 66.09% 36.33%)"}
-    at file:///workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/browser-vision.mjs:59:116
-
-Node.js v24.19.0

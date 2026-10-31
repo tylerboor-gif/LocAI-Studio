@@ -1,4 +1,0 @@
-PASS recovery.b.sandbox_policy — production-behavior @ interactiveArtifact.ARTIFACT_SANDBOX / CSP (viewer + hidden verifier share them)
-PASS recovery.b.mounted_e2e4_move — production-mount @ composeSrcdoc (production CSP) → real DOM submit → chess.js handler → window.locai → host bridge → stub
-
-v6.6.6.9 final recovery — Chess owner-path canary (real DOM, production sandbox policy): all production assertions passed. $0 — no provider, no network.

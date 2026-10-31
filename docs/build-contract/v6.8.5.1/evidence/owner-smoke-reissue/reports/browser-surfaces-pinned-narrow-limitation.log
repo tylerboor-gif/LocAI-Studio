@@ -1,8 +1,0 @@
-file:///workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/browser-surfaces.mjs:58
-  if(metrics.scroll>metrics.client+1||metrics.cards.some(x=>x<240)||metrics.reason<240)throw Error('diagnostic readability failed '+JSON.stringify({width,metrics}));
-                                                                                             ^
-
-Error: diagnostic readability failed {"width":760,"metrics":{"client":148,"scroll":148,"cards":[114,114,114,114,114,114,114,114,114],"reason":114}}
-    at file:///workspace/artifacts/LocAI-v6.8.5.1-owner-smoke-reissue/browser-surfaces.mjs:58:94
-
-Node.js v24.19.0

@@ -1,9 +1,0 @@
-PASS v6669.b.locai_gate_matrix — production-behavior @ utils/repoIntel.locaiSourceGate
-PASS v6669.b.snapshot_identity — production-behavior @ scripts/repo-intel.buildRepoIndex
-PASS v6669.b.bounded_code_aware — production-behavior @ scripts/repo-intel.searchRepo (lexical + symbol + path + import/style edges)
-PASS v6669.b.bounded_read_only — production-behavior @ scripts/repo-intel.readRepo + REPO_INTEL_OPERATIONS
-PASS v6669.b.retrieve_for_turn_and_receipt — production-behavior @ utils/repoIntel.retrieveForTurn / sourceReceipt / formatSourceContext / sourceRefsOf
-PASS reissue.c.per_answer_receipt_wiring — source-static @ ProjectWorkspace final commitAssistant + RoundtableWorkspace seat message
-PASS v6669.b.launcher_has_no_repo_write_route — source-static @ scripts/dev-local.mjs /repo/* routes
-
-v6.6.6.9 WS-B — read-only Repository Intelligence: all production assertions passed. $0 — no provider, no network.

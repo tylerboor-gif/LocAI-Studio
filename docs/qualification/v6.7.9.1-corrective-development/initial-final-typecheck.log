@@ -1,7 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-
-> locai-studio@6.7.9.1 typecheck
-> tsc -b --pretty false
-
-src/utils/bench/report.ts(426,99): error TS2345: Argument of type '"BLOCKED" | "OWNER_SMOKE" | "LIVE_CANARY" | "PROVEN" | "SUPPORTED" | "CONTRADICTED" | "UNPROVEN" | "DEFERRED"' is not assignable to parameter of type '"BLOCKED" | "OWNER_SMOKE" | "LIVE_CANARY" | "PROVEN" | "SUPPORTED" | "CONTRADICTED" | "UNPROVEN"'.
-  Type '"DEFERRED"' is not assignable to type '"BLOCKED" | "OWNER_SMOKE" | "LIVE_CANARY" | "PROVEN" | "SUPPORTED" | "CONTRADICTED" | "UNPROVEN"'.

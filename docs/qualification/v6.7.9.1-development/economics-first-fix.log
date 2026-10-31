@@ -1,9 +1,0 @@
-
-══ suite provider-wire — Provider wire contracts (1 file) ══
-
-━━ tests/provider-wire/durable-hub-economics.ts ━━
-PASS hub.economics.http502_preserves_known_headroom — wire-request+production-callsite+production-behavior @ inferenceFetch → real HTTP failure reconciliation → budgetSnapshot
-
-Canonical Hub economic recovery: all production assertions passed. $0 — no provider, no network.
-
-Bench suites: all 1 files in 1 suites passed.

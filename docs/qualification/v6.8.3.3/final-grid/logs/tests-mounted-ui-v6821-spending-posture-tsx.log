@@ -1,6 +1,0 @@
-PASS v6821.l1.spending_posture_disclosure — production-mount @ mounted SpendingPosture (Draft + job settings)
-
-v6.8.2.1 · Spending posture disclosure · $0: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-
-> locai-studio@6.7.9 typecheck
-> tsc -b --pretty false
-
-src/utils/hub.ts(6006,369): error TS2339: Property 'contentHash' does not exist on type 'ReviewRecord'.

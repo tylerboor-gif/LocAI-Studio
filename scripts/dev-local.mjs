@@ -351,6 +351,7 @@ process.on('SIGTERM', () => { shutdown(); process.exit(0); });
 import { createServer } from 'node:http';
 /* v6.8.3 — guarded local services (Laya Governor worker, TAI speech/xAI broker). */
 import { createLocalServices } from './locai-local-services.mjs';
+import { nativePreflight } from './native-preflight.mjs';
 const LAUNCHER_PORT = 8890;
 
 async function startForge() {
@@ -937,6 +938,10 @@ function startLauncher() {
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
+  if (process.platform === 'darwin') void localServices.taiReady
+    .then(tai => nativePreflight({ selfRoot: SELF_ROOT, build: () => tai.native.build(), log: m => console.log(dim(m)) }))
+    .catch(e => console.error('Native startup build failed:', e.message));
+  else console.log(dim('Native macOS compilation unsupported here; not executed.'));
   const server = createServer(async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     const url = new URL(req.url || '/', 'http://127.0.0.1');

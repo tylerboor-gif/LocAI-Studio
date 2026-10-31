@@ -1,8 +1,0 @@
-PASS recovery.e1.complete_all_fields — wire-request @ api.sendChatViaResponses settlement (fresh + cached + output)
-PASS recovery.e1.interrupted_is_settled — wire-request @ api.sendChatViaResponses catch → settleInferenceResponse + onDone (estimated)
-PASS recovery.e1.interrupted_after_usage_uses_usage — wire-request @ api.sendChatViaResponses catch (usage already reported)
-PASS v671.billing.cache_write_is_separate — wire-request+production-behavior @ sendChatMessage → Responses usage → exactCostUsd / trace
-PASS v671.billing.bound_before_dispatch — production-callsite+production-behavior @ billingEnvelope → inferenceFetch atomic reservation
-PASS v671.cache.stable_tools_and_identity — wire-request+production-behavior @ api → promptCache / exact model configuration
-
-v6.6.6.9 final recovery — OpenAI settlement truth: all production assertions passed. $0 — no provider, no network.

@@ -1,7 +1,0 @@
-PASS v6667.sh.edit_and_counts — production-behavior @ tickets.editTicket + ticketMatchesFilter
-PASS v6667.sh.mounted_resolved — production-mount @ WorkQueue inspector → canonical edit and resolved history
-
-v6.6.6.7 owner-smoke Work Queue: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
