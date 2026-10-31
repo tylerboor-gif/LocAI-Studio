@@ -1,6 +1,6 @@
 # v6.8.6.1 — combined modernization + voice independent qualifier runbook
 
-**Status: INTEGRATION / FOCUSED PREFLIGHT PASS / FULL GRID NOT RUN / NOT RELEASED.**
+**Historical procedural runbook, now superseded by the documented development-baseline exception.** The first combined full grid DID RUN and FAILED 354/361 on earlier source; later focused correction receipts PASS in affected paths. Owner accepted the corrected candidate as a DEVELOPMENT BASELINE WITH EXCEPTIONS, not as a full-grid PASS. See [development baseline decision](DEVELOPMENT_BASELINE_ACCEPTANCE.md). Do not rerun a grid or insist on production-release gates solely from this old runbook.
 **Authority:** [integration instructions](MODERNIZATION_INTEGRATION.md), [current qualification pointer](../../qualification/current.json), [modernization authority](../../engineering/modernization/AUTHORITY.md), [voice claim matrix](CLAIM_MATRIX.md), [owner-only smoke](OWNER_MAC_SMOKE.md).
 
 This document **supersedes the earlier voice-only qualifier instructions only on the integration branch**. The prior v6.8.6.1 source and its original BLOCKED environment report remain in Git history and on `claude/nifty-cerf-p7z76x`; they are not FAIL, PASS, or qualifications of this combined source. The modernized v6.8.6 344/344 result at `2837291` also does not qualify this source.
