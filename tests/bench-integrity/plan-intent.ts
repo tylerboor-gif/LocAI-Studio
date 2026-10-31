@@ -45,7 +45,7 @@ for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_5_2_Q
 // versioned claim matrix; do not require a new copy of every historical plan.
 // The strict bidirectional check below still requires an actual test emission
 // for each declared suite claim, and rejects any undeclared test claim.
-for (const match of readFileSync('docs/build-contract/v6.8.6.1/CLAIM_MATRIX.md','utf8').matchAll(/^\\| \`(v6861\\.[^\\`]+)\\` \\|/gm)) PLAN_IDS.add(match[1]);
+for (const match of readFileSync('docs/build-contract/v6.8.6.1/CLAIM_MATRIX.md','utf8').matchAll(/^\| `(v6861\.[^`]+)` \|/gm)) PLAN_IDS.add(match[1]);
 const OWNER_SMOKE = new Set([...PLAN_IDS].filter(id => id.startsWith('smoke.')));   // Errata 1: pending owner resolutions; the suite hosts prerequisites only
 
 function claimsNamedBy(dir: string): Set<string> {
