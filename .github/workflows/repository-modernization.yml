@@ -150,6 +150,12 @@ jobs:
           node-version: '24'
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Prepare vision fixture dependency
+        run: |
+          python3 -m venv "$RUNNER_TEMP/qualification-python"
+          "$RUNNER_TEMP/qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
+          "$RUNNER_TEMP/qualification-python/bin/python" -c 'import PIL; print("Pillow", PIL.__version__)'
+          echo "$RUNNER_TEMP/qualification-python/bin" >> "$GITHUB_PATH"
       - name: Record identity and toolchains
         run: |
           mkdir -p "$RUNNER_TEMP/full-qualification"
