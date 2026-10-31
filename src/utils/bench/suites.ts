@@ -122,30 +122,44 @@ export interface ReleaseManifest {
   note?: string;
 }
 
+/** v6.8.6.1's focused files. A later development manifest carries them forward (preflight admits only the current
+ *  manifest's registrations beyond the protected v6.8.6 baseline), so they stay registered and blocking. */
+const V6861_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6861-scribe-capture.ts',
+  'tests/live-session/v6861-scribe-session.ts',
+  'tests/live-session/v6861-minutes-pipeline.ts',
+  'tests/live-session/v6861-minutes-delivery.ts',
+  'tests/mounted-ui/v6861-scribe-ui.tsx',
+  'tests/live-session/v6861-tts-host.ts',
+  'tests/live-session/v6861-tts-runtime.ts',
+  'tests/live-session/v6861-tts-discovery.ts',
+  'tests/live-session/v6861-tts-cache-resolution.ts',
+  'tests/live-session/v6861-tts-preview-path.ts',
+  'tests/live-session/v6861-tts-playback.ts',
+  'tests/live-session/v6861-managed-setup.ts',
+  'tests/live-session/v6861-dev-startup.ts',
+  'tests/mounted-ui/v6861-voice-engines.tsx',
+  'tests/mounted-ui/v6861-voice-studio.tsx',
+  'tests/live-session/v6861-closeout.ts',
+  'tests/storage-integrity/v6861-tai-library.ts',
+];
+
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.6.2',
+    note: 'Capability Contract, Verification, Activity Ledger & Batch Model Integration (development build on the owner-accepted v6.8.6.1 baseline with exceptions). Every TAI capability under one contract and one governed dispatcher; shortcut tool cards; read-only Apple-model tool calling; post-reply verification with verified-outcome memory; the TAI Activity Ledger; the persona truth fix; New Models batch integration. All permanent suites remain blocking; the focused v6.8.6.2 files are listed below as they are added.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      // v6.8.6.2 Track I (Gate I)
+      'tests/model-discovery/batch-integration.tsx',
+    ],
+  },
   {
     version: '6.8.6.1',
     note: 'Scribe Mode, Minutes Delivery & TAI Voice Pilot. LocAI Voice scribe mode (listen-only capture, spoken start/stop/cancel/status), TAI\'s own transcript storage with retention, rolling notes and grounded final minutes (Apple on-device, local Qwen, optional Apple Cloud polish), delivery to a Project, Apple Notes and Markdown, a local Qwen3-TTS sibling worker with a voice studio, generated-speech playback with Apple fallback, and the engine selector. All permanent suites remain blocking; the focused v6.8.6.1 files are listed below.',
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
-    newRegressions: [
-      'tests/live-session/v6861-scribe-capture.ts',
-      'tests/live-session/v6861-scribe-session.ts',
-      'tests/live-session/v6861-minutes-pipeline.ts',
-      'tests/live-session/v6861-minutes-delivery.ts',
-      'tests/mounted-ui/v6861-scribe-ui.tsx',
-      'tests/live-session/v6861-tts-host.ts',
-      'tests/live-session/v6861-tts-runtime.ts',
-      'tests/live-session/v6861-tts-discovery.ts',
-      'tests/live-session/v6861-tts-cache-resolution.ts',
-      'tests/live-session/v6861-tts-preview-path.ts',
-      'tests/live-session/v6861-tts-playback.ts',
-      'tests/live-session/v6861-managed-setup.ts',
-      'tests/live-session/v6861-dev-startup.ts',
-      'tests/mounted-ui/v6861-voice-engines.tsx',
-      'tests/mounted-ui/v6861-voice-studio.tsx',
-      'tests/live-session/v6861-closeout.ts',
-      'tests/storage-integrity/v6861-tai-library.ts',
-    ],
+    newRegressions: [...V6861_REGRESSIONS],
   },
   {
     version: '6.8.6',
