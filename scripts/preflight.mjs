@@ -75,16 +75,26 @@ export async function runPreflight({ native = false } = {}) {
   const problems = suites.releaseManifestProblems(manifest, files);
   const baseline = JSON.parse(read('docs/engineering/modernization/BASELINE.json'));
   const expected = new Set(baseline.release_tests.map(f => f.path));
-  for (const p of files) if (!expected.has(p)) problems.push('unregistered executable ' + p);
+  // Preserve every originally qualified v6.8.6 executable while admitting only
+  // *explicitly version-registered* additions. New tests cannot bypass discovery
+  // merely because their suite is release blocking; a missing regression
+  // registration is a prequalification failure, not a reason to hide a test.
+  const currentRegressions = new Set(manifest.newRegressions ?? []);
+  for (const p of files) if (!expected.has(p) && !currentRegressions.has(p)) problems.push('unregistered new executable ' + p);
   for (const p of expected) if (!files.includes(p)) problems.push('missing protected executable ' + p);
-  if (files.length !== expected.size) problems.push('protected inventory count changed');
+  for (const p of currentRegressions) if (!files.includes(p)) problems.push('missing declared current regression ' + p);
+  const added = files.filter(p => !expected.has(p));
+  if (files.length !== expected.size + added.length) problems.push('protected or added test inventory mismatch');
   for (const [suite, claims] of Object.entries(priorIntent.SUITE_INTENT)) for (const claim of claims) if (!(intent.SUITE_INTENT[suite] ?? []).includes(claim)) problems.push('removed suite declaration requires reviewed supersession: ' + suite + ':' + claim);
   const inherited = [];
   let dynamic = 0;
   for (const path of files) {
     const suite = suites.PERMANENT_SUITES.find(s => path.startsWith('tests/' + s.dir + '/'));
     if (!suite) { problems.push('unregistered suite ' + path); continue; }
-    const current = claimsFromSource(path, read(path)), prior = claimsFromSource(path, original(path));
+    // A new registered test has no baseline file; its claims must be declared
+    // in the current suite intent, not invented as a historical baseline.
+    const current = claimsFromSource(path, read(path));
+    const prior = expected.has(path) ? claimsFromSource(path, original(path)) : { claims: [], dynamic: [] };
     const declared = intent.SUITE_INTENT[suite.id] ?? [];
     problems.push(...claimProblems(path, current, prior, declared));
     dynamic += current.dynamic.length;
@@ -94,7 +104,7 @@ export async function runPreflight({ native = false } = {}) {
   if (problems.length) throw new Error('PREFLIGHT_METADATA:\n' + problems.join('\n'));
   const nativeRows = [];
   if (native) {
-    const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim' };
+    const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim' };
     for (const [sim, fn] of Object.entries(exports)) {
       const code = 'const m=await import("./scripts/tai-native/'+sim+'-sim.mjs"); console.log(JSON.stringify(m.'+fn+'()));';
       const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
