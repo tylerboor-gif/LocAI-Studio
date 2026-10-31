@@ -1,6 +1,0 @@
-light 1440 { x: 256, y: 222.546875, width: 574, height: 29.1875 }
-light 1100 { x: 256, y: 321.34375, width: 234, height: 29.1875 }
-light 800 { x: 256, y: 338.78125, width: 206, height: 29.1875 }
-dark 1440 { x: 256, y: 222.546875, width: 574, height: 29.1875 }
-dark 1100 { x: 256, y: 321.34375, width: 234, height: 29.1875 }
-dark 800 { x: 256, y: 338.78125, width: 206, height: 29.1875 }

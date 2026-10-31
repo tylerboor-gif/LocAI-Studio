@@ -1,6 +1,0 @@
-PASS v672.allowance.atomic_expected_reserved_settled — wire-request+production-behavior @ inferenceFetch → real atomic budget reserve / settleInferenceResponse
-PASS v672.allowance.bounded_hosted_search — production-behavior @ billingEnvelope current Search / Fetch bounds use paid list price
-PASS v672.telemetry.unpriced_success_is_not_free — production-behavior @ real execution/outcome telemetry → aggregateLessons
-PASS v672.allowance.compat_search_unknown_is_partial — wire-request+production-behavior @ actual Z.ai compat search → broker receipt; DashScope unbounded search preflight
-
-Execution allowance settlement and unknown telemetry · $0: all production assertions passed. $0 — no provider, no network.

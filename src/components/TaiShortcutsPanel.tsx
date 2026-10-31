@@ -8,7 +8,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { loadShortcutPrefs, setShortcutApproval, removeShortcut, subscribeShortcutPrefs, shortcutPrefsRevision, type ShortcutApproval } from '../utils/tai/shortcutPrefs';
 import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerShortcuts';
-import { LANE_SHORTCUTS, openShortcut } from '../utils/tai/senses/shortcuts';
+import { LANE_SHORTCUTS, NOTES_SHORTCUT, openShortcut } from '../utils/tai/senses/shortcuts';
 
 const STATE: Record<'none' | ShortcutApproval | 'missing', { label: string; state: string }> = {
   none: { label: 'Discovered · not approved', state: 'unknown' }, ask: { label: 'Ask first', state: 'ask' }, free: { label: 'Run freely', state: 'ready' }, missing: { label: 'Missing', state: 'missing' },
@@ -35,6 +35,8 @@ export function TaiShortcutsPanel() {
       {(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => <li key={name} className="tai-shortcut-row" data-tai-shortcut-brain={lane}>
         <span className="tai-shortcut-name" title={name}>{name}</span><span className="tai-chip is-passive">{lane === 'macgpt' ? 'MacGPT brain' : 'Apple Cloud brain'}</span>
       </li>)}
+      {/* v6.8.6.1 Gate D — the minutes lane: reserved like the brains, never approved as a tool; runs from a minutes card. */}
+      <li className="tai-shortcut-row" data-tai-shortcut-lane="notes"><span className="tai-shortcut-name" title={NOTES_SHORTCUT}>{NOTES_SHORTCUT}</span><span className="tai-chip is-passive">Minutes → Apple Notes</span></li>
     </ul>
     {doc.shortcuts.length === 0 ? <p className="tai-fine">No other shortcuts in your TAI folder yet.</p> : <ul className="tai-shortcut-list" aria-label="Your shortcuts">
       {doc.shortcuts.map(s => { const st = STATE[s.missing ? 'missing' : s.approval ?? 'none']; return <li key={s.name} className="tai-shortcut-row" data-tai-shortcut={s.name} data-approval={s.missing ? 'missing' : s.approval ?? 'none'}>

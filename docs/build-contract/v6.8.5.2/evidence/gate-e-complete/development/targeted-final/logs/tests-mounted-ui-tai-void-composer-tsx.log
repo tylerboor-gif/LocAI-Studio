@@ -1,9 +1,0 @@
-PASS v6852.e1.lit_paths_have_bounded_continuous_displacement — production-behavior @ voidLattice.ts buildVoidLattice / displaceLatticePoint (actual Canvas2D geometry)
-PASS v6852.e1.void_geometry_is_bounded_eased_and_single — production-behavior @ src/surface/voidField.ts claimVoid / releaseVoid / voidFrame
-PASS v6852.e1.one_field_one_program_real_sample_warp — source-static @ src/surface/field.glsl.ts warpAndPulse; renderer.webgl.ts; SurfaceField.tsx; useSurfaceVoid.ts
-PASS v6852.e1.void_is_black_in_both_themes_never_provider_coloured — source-static @ src/styles/71-v6852-void.css
-PASS v6852.e1.lit_cache_replaces_original_lines_and_stops_when_idle — production-behavior @ renderer.canvas.ts frame/rebuildVoid: local bitmap + evenodd clip; real geometry, mocked drawing primitives
-PASS v6852.e1.one_composer_full_void_and_summoned_mini — production-mount+production-callsite @ TestLab → TaiCompanion TaiStage renderComposer(full) / dock summon → .tai-whisper renderComposer(mini) → LabComposer presentation + useSurfaceVoid
-PASS v6852.e1.compact_voice_discovery_is_human_readable — production-mount @ TaiConversation VoicePill used by TestLab composer; scripted discovery states
-
-v6.8.5.2 Gate E1 — Void Composer geometry, shader wiring and Mini, mounted (no WebGL here; deformation is browser evidence): all production assertions passed. $0 — no provider, no network.

@@ -71,11 +71,12 @@ let capturing = false, speaking = null, turn = 0, bargedReply = null;
 /* v6.8.5.2 Gate D — twin of VoiceTurnEngine's conversational interruption (BargeIn.swift): same address words, same
    sentence-boundary hold, same bounded yield. `simulate {holdMs}` says how long the scripted aside lasts. */
 let interruptionPolicy = 'immediate', yielding = null, held = null;
-function dropHeld(cause) { if (!held) return false; const h = held; held = null; voiceEvent('ttsEnded', { utteranceId: h.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause }); return true; }
+const endedGenerated = new Set();   // v6.8.6.1: generated sentences already stopped (late chunks are dropped)
+function dropHeld(cause) { if (!held) return false; const h = held; held = null; voiceEvent('ttsEnded', { utteranceId: h.utteranceId, completed: false, heardText: '', heardMs: 0, basis: h.generated ? 'proportional-estimate' : 'synthesizer-range', cause }); return true; }
 function endYield(outcome) {
   if (!yielding) return; const y = yielding; yielding = null; clearTimeout(y.timer);
   bump(`yield.${outcome}`); voiceEvent('yieldEnded', { replyId: y.reply, outcome, heldMs: now() - y.started, heldSegments: y.heldSegments });
-  if (outcome === 'resumed') { const h = held; held = null; if (h) voice.invoke({ op: 'speak', args: h, finish() {}, fail() {} }); } else dropHeld(outcome);
+  if (outcome === 'resumed') { const h = held; held = null; if (h) { for (const c of [h, ...(h.chunks ?? [])]) voice.invoke({ op: h.generated ? 'playAudio' : 'speak', args: c, finish() {}, fail() {} }); } } else dropHeld(outcome);
 }
 /* v6.8.5 M9 — twin of AmbientEngine (Ambient.swift): only addressed words leave; everything else is a count. */
 let ambient = null;
@@ -107,6 +108,7 @@ const ambientBucket = (n) => (n <= 3 ? '1-3' : n <= 10 ? '4-10' : n <= 30 ? '11-
 const bargeCounters = {};
 const bump = (k) => { bargeCounters[k] = (bargeCounters[k] ?? 0) + 1; };
 const wordMs = Number(process.env.LOCAI_TAI_FIXTURE_WORD_MS || 40);
+const scribeSecondMs = behave.has('scribe-fast') ? 0.05 : 1000;   // tests only: the cap and its warning in milliseconds
 /* v6.8.5 voice closure — twin of VoiceTurnEngine's runtime tuning (same allowlist and validation, voice-tuning.mjs).
    The twin has no utterance in progress between invokes, so an accepted proposal is always at a safe boundary. */
 const voiceTuning = { values: { ...VOICE_TUNING_DEFAULTS }, revision: 0, appliedRevision: 0, appliedAt: null };
@@ -115,15 +117,18 @@ const tuningStateTwin = () => ({ effective: { ...voiceTuning.values }, revision:
   basis: 'LocAI Voice turn engine values in use; scalars only', fixture: true });
 function stopSpeaking(cause) {
   if (!speaking) return false;
-  const s = speaking; speaking = null; clearTimeout(s.timer);
-  voiceEvent('ttsEnded', { utteranceId: s.id, completed: false, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis: 'synthesizer-range', stopLatencyMs: 1, cause });
+  const s = speaking; speaking = null; clearTimeout(s.timer); if (s.generated) endedGenerated.add(s.id);
+  voiceEvent('ttsEnded', { utteranceId: s.id, completed: false, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis: s.generated ? 'proportional-estimate' : 'synthesizer-range', stopLatencyMs: 1, cause });
   return true;
 }
 function step() {
   const s = speaking; if (!s) return;
+  // v6.8.6.1: generated audio cannot outrun the audio LocAI Voice has received; its heard text is a proportional estimate.
+  if (s.generated && !s.last && s.i + 1 >= s.words.length) { s.timer = null; return; }
   s.i++;
-  voiceEvent('ttsProgress', { utteranceId: s.id, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis: 'synthesizer-range' });
-  if (s.i >= s.words.length) { speaking = null; voiceEvent('ttsEnded', { utteranceId: s.id, completed: true, heardText: s.words.join(' '), heardMs: now() - s.started, basis: 'synthesizer-range' }); }
+  const basis = s.generated ? 'proportional-estimate' : 'synthesizer-range';
+  voiceEvent('ttsProgress', { utteranceId: s.id, heardText: s.words.slice(0, s.i).join(' '), heardMs: now() - s.started, basis });
+  if (s.i >= s.words.length) { speaking = null; voiceEvent('ttsEnded', { utteranceId: s.id, completed: true, heardText: s.words.join(' '), heardMs: now() - s.started, basis }); }
   else s.timer = setTimeout(step, wordMs);
 }
 /* v6.8.6 Gate E — fixture microphones: a Mac mini has no built-in one. `mic-iphone-gone` removes the iPhone microphone. */
@@ -133,15 +138,82 @@ let chosenInput = null, voiceProcessingOn = false;
 const gone = new Set();
 const fixtureInputs = () => { const phoneDefault = behave.has('mic-iphone-default'); return [{ uid: 'fixture-usb-interface', name: 'Studio Interface (fixture)', kind: 'usb', transport: 'usb ', isDefault: !phoneDefault, channels: 2 },
   ...(behave.has('mic-iphone-gone') ? [] : [{ uid: 'fixture-iphone-mic', name: 'iPhone Microphone (fixture)', kind: 'iphone', transport: 'ccwl', isDefault: phoneDefault, channels: 1 }])].filter(i => !gone.has(i.uid)); };
+/* v6.8.6.1 Gate A — twin of ScribeEngine (Voice/Scribe.swift): the same control phrases at the start of an utterance,
+   segments with wall-clock times, a scribeTail of at most two per second, gaps after 20 s of wordless input, cancel with
+   "yes, discard" within 8 s. `simulate {text}` is one finalized utterance; `{text, partial:true}` a volatile one;
+   `{gapSec}` a wordless stretch of input. Audio time is the fixture's wall time since the start (or the scripted gap). */
+export const SCRIBE_PHRASES = {
+  stop: ['stop taking minutes', 'that s a wrap', 'thats a wrap', 'that is a wrap', 'end minutes', 'end the minutes'],
+  cancel: ['cancel minutes', 'cancel the minutes'],
+  status: ['are you still taking minutes', 'still taking minutes', 'are you taking minutes'],
+  confirm: ['yes discard', 'yes discard them', 'yes discard it'],
+};
+const scribeWords = (t) => String(t).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+let scribe = null;
+const SCRIBE_LEAD = new Set(['all', 'right', 'alright', 'okay', 'ok', 'so', 'um', 'uh', 'well', 'hey']);
+function scribeRest(text) {
+  let n = ambientWake(text, [['hey', 'tai'], ['tai']]), w = scribeWords(text).map(x => (TAI_SPELLINGS.has(x) ? 'tai' : x));
+  if (!n) { while (w.length && SCRIBE_LEAD.has(w[0])) w.shift(); if (w[0] === 'tai' || w[0] === 'ty') n = 1; }   // "All right, Thai that's a wrap"
+  w = w.slice(n);
+  while (w.length && ['please', 'thanks', 'now', 'tai'].includes(w.at(-1))) w.pop();
+  if (w.length >= 2 && w.at(-2) === 'thank' && w.at(-1) === 'you') w.splice(-2);
+  return { n, rest: w.join(' ') };
+}
+function scribeControl(text) {
+  const { n, rest } = scribeRest(text), pending = scribe?.cancelUntil != null && now() <= scribe.cancelUntil;
+  if (!n) return pending && SCRIBE_PHRASES.confirm.includes(rest) ? 'confirm' : null;
+  for (const k of ['stop', 'cancel', 'status']) if (SCRIBE_PHRASES[k].includes(rest)) return k;
+  return pending && SCRIBE_PHRASES.confirm.includes(rest) ? 'confirm' : null;
+}
+const scribeSec = () => (scribe ? scribe.audioSec + (now() - scribe.audioAt) / 1000 : 0);
+function scribeTail(text) {
+  const s = scribe; if (!s) return;
+  s.tailText = String(text).slice(-240);
+  const wait = s.lastTail + 500 - now();
+  if (wait <= 0) { clearTimeout(s.tailTimer); s.tailTimer = null; s.lastTail = now(); voiceEvent('scribeTail', { text: s.tailText, segments: s.seq, words: s.words }); }
+  else if (!s.tailTimer) s.tailTimer = setTimeout(() => { if (scribe === s) { s.tailTimer = null; scribeTail(s.tailText); } }, wait);
+}
+function scribeStop(reason) {
+  const s = scribe; if (!s) return;
+  scribe = null; clearTimeout(s.tailTimer); clearTimeout(s.cancelTimer); clearTimeout(s.capTimer); clearTimeout(s.warnTimer);
+  voiceEvent('scribeStopped', { segments: s.seq, words: s.words, durationSec: Math.round(scribeSecOf(s)), reason, discarded: reason === 'cancel' });
+  capturing = false; voiceEvent('micStopped', { reason, ambient: false, scribe: true });
+}
+const scribeSecOf = (s) => s.audioSec + (now() - s.audioAt) / 1000;
+function scribeUtterance(c) {
+  const s = scribe, text = String(c.text ?? '').trim();
+  if (c.partial === true) { scribeTail(text); return; }
+  if (Number.isFinite(c.gapSec) && c.gapSec > 0) {   // a wordless stretch of input; more than 20 s is a gap segment
+    const start = scribeSecOf(s); s.audioSec = start + c.gapSec; s.audioAt = now();
+    if (c.gapSec > 20) { s.seq++; voiceEvent('scribeGap', { seq: s.seq, kind: 'gap', audioStartSec: Math.round(start * 100) / 100, audioEndSec: Math.round(s.audioSec * 100) / 100, wallStart: Math.round(s.wallStart + start * 1000), wallEnd: Math.round(s.wallStart + s.audioSec * 1000), note: 'inaudible or unrecognized' }); }
+    if (!text) return;
+  }
+  if (!text) return;
+  let control = scribeControl(text);
+  const tail = control ? null : /[.!?]\s+([^.!?]+[.!?]*)$/.exec(text);   // a stop phrase can end a longer utterance
+  if (tail && (control = scribeControl(tail[1]))) scribeSpeech(text.slice(0, tail.index + 1));
+  if (control === 'stop') { voiceEvent('scribeStopRequested', { reason: 'phrase' }); scribeStop('phrase'); return; }
+  if (control === 'cancel') { s.cancelUntil = now() + 8000; clearTimeout(s.cancelTimer); s.cancelTimer = setTimeout(() => { if (scribe === s && s.cancelUntil != null) { s.cancelUntil = null; voiceEvent('scribeCancelExpired', {}); } }, 8000); voiceEvent('scribeCancelPending', { confirmMs: 8000 }); return; }
+  if (control === 'confirm') { s.cancelUntil = null; clearTimeout(s.cancelTimer); voiceEvent('scribeStopRequested', { reason: 'cancel' }); scribeStop('cancel'); return; }
+  if (control === 'status') { voiceEvent('scribeStatus', { segments: s.seq, words: s.words, elapsedSec: Math.round((now() - s.wallStart) / 1000), cancelPending: s.cancelUntil != null }); return; }
+  scribeSpeech(text);
+}
+function scribeSpeech(text) {
+  const s = scribe, start = scribeSecOf(s), n = scribeWords(text).length, end = start + Math.max(0.3, n * 0.35);
+  s.audioSec = end; s.audioAt = now(); s.seq++; s.words += n;
+  voiceEvent('scribeSegment', { seq: s.seq, kind: 'speech', text, audioStartSec: Math.round(start * 100) / 100, audioEndSec: Math.round(end * 100) / 100, wallStart: Math.round(s.wallStart + start * 1000), wallEnd: Math.round(s.wallStart + end * 1000), words: n });
+  scribeTail('');
+}
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
       case 'hello': voiceEvent('ready', { protocol: 'locai-tai-speech/1', transcriberAvailable: true, installedLocales: ['en-US'], os: 'fixture', microphone: 'granted', identity: 'local.locai.voice' }); break;
-      case 'voices': voiceEvent('voices', { voices: [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }] }); break;
+      case 'voices': { const voices = [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }]; voiceEvent('voices', { voices }); return call.finish({ voices }); }
       case 'inputs': return call.finish({ inputs: fixtureInputs(), systemDefault: fixtureInputs().find(i => i.isDefault)?.uid ?? null, chosen: chosenInput, voiceProcessing: voiceProcessingOn, fixture: true });
       case 'start': {
+        if (scribe) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }   // v6.8.6.1: one capture at a time
         /* v6.8.6 Gate E — twin of Listener.start's input selection and echo-cancellation test (InputChoice.swift rules). */
         const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null;
         const found = requested ? inputs.find(i => i.uid === requested) : null;
@@ -165,7 +237,28 @@ const voice = {
         if (c.ambient) { const phrases = (c.ambient.wakePhrases ?? []).map(ambientWords).filter(p => p.length); ambient = { phrases: phrases.length ? phrases : [['hey', 'tai'], ['tai']], until: null, counters: {} }; if (ambient.phrases.some(p => p.join(' ') === 'hey ty')) ambientTotals.armedWithHeyTy = (ambientTotals.armedWithHeyTy ?? 0) + 1; voiceEvent('ambientArmed', { wakePhrases: ambient.phrases.map(p => p.join(' ')), soundGate: true }); }
         break;
       }
-      case 'stop': if (yielding) endYield('stopped'); if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
+      case 'scribeStart': {
+        if (capturing) { voiceEvent('error', { code: 'already-capturing', message: 'Microphone already captured by this helper' }); break; }
+        const inputs = fixtureInputs(), requested = typeof c.inputUID === 'string' ? c.inputUID : null, found = requested ? inputs.find(i => i.uid === requested) : null;
+        if (requested && !found) voiceEvent('inputFallback', { requested, reason: 'not-available' });
+        const cap = Math.max(60, Math.min(14400, Number.isInteger(c.maxSeconds) ? c.maxSeconds : 10800)), at = now();
+        const uid = found?.uid ?? inputs.find(i => i.isDefault)?.uid ?? 'fixture-usb-interface';
+        const input = { requested, uid, name: inputs.find(i => i.uid === uid)?.name ?? null, reason: requested ? (found ? 'selected' : 'not-available') : 'system-default', route: !requested || !found ? 'system-default' : found.isDefault ? 'preferred-is-default' : 'explicit', error: null, systemDefault: !found || found.isDefault };
+        capturing = true; ambient = null;
+        scribe = { wallStart: at, audioSec: 0, audioAt: at, seq: 0, words: 0, lastTail: -1e12, tailTimer: null, tailText: '', cancelUntil: null, cancelTimer: null, capSec: cap,
+          /* --behave scribe-fast (tests only) scales the fixture's cap and warning so a "cap reached" can be observed. */
+          capTimer: setTimeout(() => scribeStop('cap'), cap * scribeSecondMs), warnTimer: cap > 1200 ? setTimeout(() => voiceEvent('scribeWarning', { kind: 'cap-approaching', remainingSec: 600, capSec: cap }), (cap - 600) * scribeSecondMs) : null };
+        voiceEvent('permission', { microphone: 'granted' });
+        voiceEvent('micStarted', { sampleRate: 44100, channels: 1, analyzerSampleRate: 16000, locale: c.locale || 'en-US', input, voiceProcessing: { requested: false, enabled: false } });
+        setTimeout(() => { if (scribe) voiceEvent('micStreaming', { route: input.route }); }, 20);
+        voiceEvent('scribeStarted', { wallStart: at, capSec: cap, locale: c.locale || 'en-US', input });
+        break;
+      }
+      case 'scribeStop': case 'scribeCancel':
+        if (!scribe) return call.fail('not-scribing', 'LocAI Voice is not taking minutes.', 'invalid');
+        scribeStop(call.op === 'scribeCancel' ? 'cancel' : 'stop'); break;
+      case 'scribeStatus': return call.finish(scribe ? { scribing: true, segments: scribe.seq, words: scribe.words, elapsedSec: Math.round((now() - scribe.wallStart) / 1000), audioSec: Math.round(scribeSecOf(scribe)), cancelPending: scribe.cancelUntil != null, fixture: true } : { scribing: false, fixture: true });
+      case 'stop': if (scribe) { scribeStop('stop'); break; } if (yielding) endYield('stopped'); if (capturing) { capturing = false; const was = !!ambient; ambient = null; voiceEvent('micStopped', { reason: 'stop', ambient: was }); } break;
       case 'ambientStats': return call.finish({ counters: ambient ? { ...ambient.counters } : {}, sinceVoiceStarted: { ...ambientTotals }, armed: !!ambient, basis: 'scalar counts from LocAI Voice ambient listening; no words or audio', fixture: true });
       case 'speak':
         if (typeof c.utteranceId !== 'string' || typeof c.text !== 'string' || !c.text) return call.fail('bad-speak', 'speak needs utteranceId and 1–4000 characters', 'invalid');
@@ -174,7 +267,26 @@ const voice = {
         { const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
           if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause: 'barge-in' }); break; }
           bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
-        voiceEvent('ttsStarted', { utteranceId: c.utteranceId }); speaking.timer = setTimeout(step, wordMs); break;
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.voiceId ?? '', voiceLabel: 'Apple (fixture)' }); speaking.timer = setTimeout(step, wordMs); break;
+      /* v6.8.6.1 Gate F — twin of Speaker's generated playback (Qwen3-TTS audio from the launcher): the same reply rules
+         and playback facts as `speak`. A sentence for a reply the owner talked over is refused; while TAI yields, the
+         sentence is held as text (twin simplification: it resumes as ordinary speech). */
+      case 'playAudio': {
+        if (typeof c.utteranceId !== 'string') return call.fail('bad-play', 'playAudio needs an utteranceId', 'invalid');
+        if (c.failed) { if (speaking?.id === c.utteranceId) stopSpeaking('synthesis-failed'); if (held?.utteranceId === c.utteranceId) dropHeld('synthesis-failed'); endedGenerated.add(c.utteranceId); break; }
+        if (held?.generated && held.utteranceId === c.utteranceId) { held.chunks.push(c); break; }
+        if (speaking?.generated && speaking.id === c.utteranceId) { if (c.last) { speaking.last = true; if (!speaking.timer) speaking.timer = setTimeout(step, wordMs); } else { speaking.samples += Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2; } break; }
+        if (endedGenerated.has(c.utteranceId)) break;   // chunks for a sentence that was already stopped are dropped
+        if (typeof c.text !== 'string' || !c.text) return call.fail('bad-play', 'the first chunk carries the sentence text', 'invalid');
+        stopSpeaking('superseded');
+        const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
+        if (yielding && reply === yielding.reply) { dropHeld('superseded'); held = { ...c, generated: true, chunks: [] }; yielding.heldSegments++; bump('yield.heldSegments'); voiceEvent('yieldHolding', { utteranceId: c.utteranceId, replyId: yielding.reply }); break; }
+        if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); endedGenerated.add(c.utteranceId); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'proportional-estimate', cause: 'barge-in' }); break; }
+        bump('segments'); bump('generatedSegments');
+        speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null, generated: true, last: c.last === true, samples: Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2 };
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: 'qwen3-tts', voiceLabel: 'Qwen3-TTS', generated: true });
+        speaking.timer = setTimeout(step, wordMs); break;
+      }
       case 'replyEnd': break;
       case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, tuningRevision: voiceTuning.appliedRevision, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
@@ -206,6 +318,7 @@ const voice = {
         if (c.deviceBack === true) { gone.clear(); break; }
         if (c.deviceLost === true && capturing) { if (chosenInput) { gone.add(chosenInput); voiceEvent('inputLost', { uid: chosenInput }); } voiceEvent('deviceChanged', {}); capturing = false; voiceEvent('micStopped', { reason: 'device-lost' }); break; }
         if (!capturing) { voiceEvent('error', { code: 'not-capturing', message: 'start capture first' }); break; }
+        if (scribe) { scribeUtterance(c); break; }   // v6.8.6.1: while scribing nothing becomes a turn
         if (ambient) {   // one complete utterance through the ambient rules
           const a = ambient, bump = (k) => { a.counters[k] = (a.counters[k] ?? 0) + 1; ambientTotals[k] = (ambientTotals[k] ?? 0) + 1; }, t = now(), text = String(c.text ?? '');
           const n = ambientWake(text, a.phrases), windowed = !n && a.until != null && t <= a.until;
@@ -260,7 +373,7 @@ const voice = {
     }
     call.finish({ accepted: true });
   },
-  shutdown() { if (yielding) endYield('stopped'); stopSpeaking('shutdown'); if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'shutdown' }); } },
+  shutdown() { if (scribe) scribeStop('shutdown'); if (yielding) endYield('stopped'); stopSpeaking('shutdown'); if (capturing) { capturing = false; voiceEvent('micStopped', { reason: 'shutdown' }); } },
 };
 
 // ── module: appleModel (Senses.app) — twin of AppleModelModule.swift ─────────────────────────────

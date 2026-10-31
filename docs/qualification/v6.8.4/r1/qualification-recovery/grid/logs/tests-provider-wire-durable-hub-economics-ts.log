@@ -1,5 +1,0 @@
-PASS hub.economics.http502_preserves_known_headroom — wire-request+production-callsite+production-behavior @ inferenceFetch → real HTTP failure reconciliation → budgetSnapshot
-PASS hub.economics.concurrent_wire_admission — wire-request+production-behavior @ two inferenceFetch calls → IndexedDB multi-wallet atomic admission; projection eviction → durable hydration
-PASS hub.economics.strict_unknown_remains_authority — wire-request+production-behavior @ inferenceFetch HTTP uncertainty → strict subsequent admission refuses without provider call
-
-Canonical Hub economic recovery: all production assertions passed. $0 — no provider, no network.

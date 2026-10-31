@@ -1,9 +1,0 @@
-PASS v6821c3.discovery_controls_and_economics — production-mount+production-callsite+wire-request+production-behavior @ canonical capability query + ToolsSection + ComparePage + Projects sender + runHubWorkerTurn → shared service broker
-PASS v6821c3.projects_and_hub_real_senders — production-mount+production-callsite+wire-request+production-behavior @ canonical capability query + ToolsSection + ComparePage + Projects sender + runHubWorkerTurn → shared service broker
-PASS v6821c3.compare_real_mount_search_accounting_and_busy_lifecycle — production-mount+production-callsite+wire-request+production-behavior @ canonical capability query + ToolsSection + ComparePage + Projects sender + runHubWorkerTurn → shared service broker
-
-Moonshot discovery, controls, Compare, Projects and approved Hub execution · $0: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

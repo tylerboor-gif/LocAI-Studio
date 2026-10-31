@@ -1,7 +1,0 @@
-PASS v6834.a.haiku_whole_request_cache_threshold — production-behavior @ exactPricing → claudeCost; approved ba2e612 vendor input
-PASS v6834.a.canonical_bound_and_per_request_forecasts — production-behavior @ billingEnvelope, roundtableAdmission and hubCost → canonicalTextRates
-PASS v6834.a.accounts_and_registry_share_complete_terms — production-behavior @ publishedTextPrices / exactPriceRecord / exactCreativePrice
-PASS v6834.a.lite_all_resolutions_durations_image_surcharge — production-behavior @ costs.estimateCost / canonical pricingRegistry.estimateVideoCost
-PASS v6834.corrective.added_model_optimizer_states — production-behavior @ new Haiku exact prices separate from frozen historical inventory
-
-v6.8.3.4 Gate A pricing, unknowns and source parity · fixtures only · $0: all production assertions passed. $0 — no provider, no network.

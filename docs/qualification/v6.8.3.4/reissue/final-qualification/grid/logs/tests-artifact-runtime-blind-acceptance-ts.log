@@ -1,5 +1,0 @@
-PASS acceptance.generic_observer_rejects_self_asserted_success — production-callsite+production-behavior+artifact @ verifyArtifactAcceptance → production isolated iframe observer code → real MessageChannel state host; DOM emulated, no browser
-PASS acceptance.freeze_and_bounds — helper-unit @ bounded script schema and approval immutability guard; planning integration is separate
-PASS acceptance.exact_contract_and_revision_reuse — production-behavior @ verifyArtifactAcceptance caches terminal verdicts only for identical frozen contract and artifact fingerprint
-
-Independent source-blind artifact observer · emulated DOM: all production assertions passed. $0 — no provider, no network.

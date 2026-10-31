@@ -1,9 +1,0 @@
-
-══ suite provider-wire — Provider wire contracts (1 file) ══
-
-━━ tests/provider-wire/hub-adapter-recovery.ts ━━
-PASS resume.interactions_hub_no_hidden_retries — production-callsite+wire-request+production-behavior @ runInteractions actual native Hub transport → one raw 503; adapter retry/fallback cannot multiply scheduler allowance
-
-Hub adapter retry ownership — raw fixture HTTP, no network: all production assertions passed. $0 — no provider, no network.
-
-Bench suites: all 1 files in 1 suites passed.

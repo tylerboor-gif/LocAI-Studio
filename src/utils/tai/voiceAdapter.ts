@@ -49,7 +49,8 @@ export interface TaiAdapterDisclosure {
   rateAsOf: string | null;
 }
 
-export interface TaiVoice { id: string; label: string; locale?: string; quality?: string }
+/** v6.8.6.1 Gate F: `engine` says which engine speaks it (Apple, or a local Qwen3-TTS voice); absent = Apple/provider. */
+export interface TaiVoice { id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen'; note?: string }
 
 export interface TaiAdapterConnectContext {
   sink: TaiAdapterSink;

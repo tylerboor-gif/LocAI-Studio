@@ -89,8 +89,19 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var ambientFinished: ((String, Bool) -> Void)?
     /// v6.8.5.2 Gate D: the next sentence of a reply, held (not spoken) while TAI yields to speech it could not attribute.
     var held: (id: String, text: String, voiceId: String?, rate: Float?, replyId: String?, final: Bool)?
+    /// v6.8.6.1 Gate F: generated speech (Qwen3-TTS audio the launcher streams in), on Voice.app's own output engine, so
+    /// LocAI Voice stays the one playback owner. The sentence playing now, a held generated sentence with its audio, the
+    /// sentences already ended (late chunks are dropped), and how heard text is known for the current utterance.
+    let genEngine = AVAudioEngine()
+    let genNode = AVAudioPlayerNode()
+    var genFormat: AVAudioFormat?
+    var generated: GeneratedSentence?
+    var heldGen: (sentence: GeneratedSentence, buffers: [AVAudioPCMBuffer])?
+    var endedGenerated = EndedSentences()
+    var genProgress: DispatchSourceTimer?
+    var heardBasis = "synthesizer-range"
 
-    override init() { super.init(); synth.delegate = self }
+    override init() { super.init(); synth.delegate = self; genEngine.attach(genNode) }
 
     func voices() -> [[String: Any]] {
         AVSpeechSynthesisVoice.speechVoices().map {
@@ -131,6 +142,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
 
     /// Speak the held sentence (the yield ended without the owner redirecting TAI). Exactly the sentence that was held.
     func resumeHeld() {
+        if let g = heldGen { heldGen = nil; beginGenerated(g.sentence, buffers: g.buffers); return }
         guard let h = held else { return }
         held = nil
         speak(id: h.id, text: h.text, voiceId: h.voiceId, rate: h.rate, replyId: h.replyId, final: h.final)
@@ -138,6 +150,11 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     /// Report the held sentence as never spoken (Stop, a barge-in, an expired yield or the end of capture).
     @discardableResult
     func dropHeld(cause: String) -> Bool {
+        if let g = heldGen {
+            heldGen = nil; endedGenerated.add(g.sentence.id)
+            emit("ttsEnded", ["utteranceId": g.sentence.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "proportional-estimate", "cause": cause])
+            return true
+        }
         guard let h = held else { return false }
         held = nil
         emit("ttsEnded", ["utteranceId": h.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "synthesizer-range", "cause": cause])
@@ -150,7 +167,109 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         let droppedHeld = dropHeld(cause: cause)
         guard speaking else { return droppedHeld }
         stopRequestedAt = nowMs(); stopCause = cause
+        if let g = generated {   // generated speech stops at once; heard text is the estimate at this moment
+            heardUpTo = max(heardUpTo, g.heardChars())
+            genNode.stop()
+            finish(completed: false)
+            return true
+        }
         return synth.stopSpeaking(at: .immediate)
+    }
+
+    // ── v6.8.6.1 Gate F: generated speech ─────────────────────────────────────────────────────────────
+    /// One chunk of one generated sentence. The first chunk carries the sentence text and goes through the same reply
+    /// rules as speak() (hold while yielding, refuse after a barge-in); later chunks append to it in order.
+    func playGenerated(id: String, text: String?, replyId: String?, final: Bool, sampleRate: Double, pcm: Data, seq: Int, last: Bool, failed: Bool = false) {
+        if endedGenerated.contains(id) { return }
+        if failed { stop(cause: "synthesis-failed"); endedGenerated.add(id); return }
+        let buffer = pcm.isEmpty ? nil : pcmBuffer(pcm, sampleRate: sampleRate)
+        let frames = buffer.map { Int($0.frameLength) } ?? 0
+        if var h = heldGen, h.sentence.id == id {
+            if h.sentence.accept(seq: seq, samples: frames, last: last), let b = buffer { h.buffers.append(b) }
+            heldGen = h; return
+        }
+        if var g = generated, g.id == id {
+            guard g.accept(seq: seq, samples: frames, last: last) else { emit("ttsChunkRefused", ["utteranceId": id, "seq": seq]); return }
+            generated = g
+            if let b = buffer { schedule(b, id: id) }
+            if g.complete { finish(completed: true) }
+            return
+        }
+        guard let text, !text.isEmpty else { return }
+        var s = GeneratedSentence(id: id, text: text, replyId: replyId, final: final, sampleRate: sampleRate)
+        guard s.accept(seq: seq, samples: frames, last: last) else { emit("ttsChunkRefused", ["utteranceId": id, "seq": seq]); return }
+        if speaking { stop(cause: "superseded") }
+        if let engine, engine.shouldHold(replyId: replyId ?? id) {
+            _ = dropHeld(cause: "superseded")
+            heldGen = (s, buffer.map { [$0] } ?? [])
+            engine.segmentHeld(utteranceId: id)
+            return
+        }
+        beginGenerated(s, buffers: buffer.map { [$0] } ?? [])
+    }
+    private func beginGenerated(_ s: GeneratedSentence, buffers: [AVAudioPCMBuffer]) {
+        if let engine, !engine.segmentStarted(utteranceId: s.id, replyId: s.replyId, text: s.text, final: s.final) {
+            endedGenerated.add(s.id)
+            emit("ttsEnded", ["utteranceId": s.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "proportional-estimate", "cause": "barge-in"])
+            return
+        }
+        guard ensureGenEngine(sampleRate: s.sampleRate) else {
+            endedGenerated.add(s.id)
+            emit("error", ["code": "playback-output", "message": "LocAI Voice could not open its audio output for generated speech.", "utteranceId": s.id])
+            emit("ttsEnded", ["utteranceId": s.id, "completed": false, "heardText": "", "heardMs": 0, "basis": "proportional-estimate", "cause": "output-unavailable"])
+            return
+        }
+        utteranceId = s.id; text = s.text; heardUpTo = 0; startedAt = nowMs(); stopRequestedAt = nil; stopCause = nil
+        heardBasis = "proportional-estimate"; generated = s; currentUtterance = nil
+        if let turn = ambientTurnId { ambientStarted?(turn) }
+        for b in buffers { schedule(b, id: s.id) }
+        genNode.play()
+        emit("ttsStarted", ["utteranceId": s.id, "voiceId": "qwen3-tts", "voiceLabel": "Qwen3-TTS", "generated": true])
+        startGenProgress()
+        if s.complete { finish(completed: true) }
+    }
+    private func ensureGenEngine(sampleRate: Double) -> Bool {
+        if genFormat?.sampleRate != sampleRate || !genEngine.isRunning {
+            guard let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else { return false }
+            if genFormat?.sampleRate != sampleRate { genEngine.disconnectNodeOutput(genNode); genEngine.connect(genNode, to: genEngine.mainMixerNode, format: f); genFormat = f }
+            if !genEngine.isRunning { genEngine.prepare(); do { try genEngine.start() } catch { return false } }
+        }
+        return true
+    }
+    private func pcmBuffer(_ pcm: Data, sampleRate: Double) -> AVAudioPCMBuffer? {
+        let frames = pcm.count / 2
+        guard frames > 0, let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false),
+              let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(frames)), let out = b.floatChannelData?[0] else { return nil }
+        pcm.withUnsafeBytes { (raw: UnsafeRawBufferPointer) in
+            for i in 0..<frames { out[i] = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / 32768 }
+        }
+        b.frameLength = AVAudioFrameCount(frames)
+        return b
+    }
+    private func schedule(_ b: AVAudioPCMBuffer, id: String) {
+        let frames = Int(b.frameLength)
+        genNode.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async {
+                guard let self, var g = self.generated, g.id == id else { return }
+                g.playedSamples += frames; self.generated = g
+                if g.complete { self.finish(completed: true) }
+            }
+        }
+    }
+    private func startGenProgress() {
+        genProgress?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now() + .milliseconds(200), repeating: .milliseconds(200))
+        t.setEventHandler { [weak self] in
+            guard let self, let id = self.utteranceId, var g = self.generated, g.id == id else { return }
+            if let nt = self.genNode.lastRenderTime, let pt = self.genNode.playerTime(forNodeTime: nt), pt.sampleTime > 0 { g.playedSamples = max(g.playedSamples, min(Int(pt.sampleTime), g.receivedSamples)) }
+            self.generated = g
+            let chars = g.heardChars()
+            guard chars > self.heardUpTo else { return }
+            self.heardUpTo = chars
+            emit("ttsProgress", ["utteranceId": id, "heardText": self.heardText(), "heardMs": Int(nowMs() - self.startedAt), "basis": "proportional-estimate"])
+        }
+        genProgress = t; t.resume()
     }
 
     func heardText() -> String { String(text.prefix(heardUpTo)) }
@@ -170,8 +289,10 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     private func finish(completed: Bool) {
         guard let id = utteranceId else { return }
         if completed { heardUpTo = text.count }
+        if generated != nil { genNode.stop(); generated = nil; endedGenerated.add(id); genProgress?.cancel(); genProgress = nil }
         var fields: [String: Any] = ["utteranceId": id, "completed": completed, "heardText": heardText(),
-                                     "heardMs": Int(nowMs() - startedAt), "basis": "synthesizer-range"]
+                                     "heardMs": Int(nowMs() - startedAt), "basis": heardBasis]
+        heardBasis = "synthesizer-range"
         if let asked = stopRequestedAt { fields["stopLatencyMs"] = Int(nowMs() - asked); fields["cause"] = stopCause ?? "stop" }
         utteranceId = nil; currentUtterance = nil; lastPlaybackEndedAt = nowMs()
         if !completed { engine?.stopAcknowledged(cause: stopCause) }   // the audible stop, timed from the barge-in decision
@@ -243,6 +364,17 @@ final class Listener: @unchecked Sendable {
     /// v6.8.5 M9: when set, this capture is ambient listening (AmbientEngine), not a live session (VoiceTurnEngine).
     var ambient: AmbientEngine?
     let ambientTotals = AmbientTotals()
+    /// v6.8.6.1 Gate A: when set, this capture is scribe mode (ScribeEngine, Scribe.swift): listen-only meeting capture.
+    /// Results become timestamped transcript segments, never turns; barge-in and ambient wake are off. scribeFrames is the
+    /// audio clock (analyzer frames delivered), scribeOffsetSec the audio already covered by earlier analyzers (rollover).
+    var scribe: ScribeEngine?
+    var scribeFrames: Double = 0
+    var scribeRate: Double = 16000
+    var scribeOffsetSec: Double = 0
+    var scribeRollovers = 0
+    var scribeStopping = false
+    var scribeWarning: DispatchWorkItem?
+    var scribeLocale: Locale?
     var soundGate: SoundGate?
     lazy var turns: VoiceTurnEngine = {
         let t = VoiceTurnEngine(now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { type, fields in emit(type, fields) })
@@ -273,7 +405,7 @@ final class Listener: @unchecked Sendable {
         }
     }
 
-    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false) async {
+    func start(localeId: String, maxSeconds: Int, ambientWake: [[String]]? = nil, inputUID: String? = nil, voiceProcessing: Bool = false, scribeMode: Bool = false) async {
         guard !running else { emit("error", ["code": "already-capturing", "message": "Microphone already captured by this helper"]); return }
         guard SpeechTranscriber.isAvailable else { emit("error", ["code": "transcriber-unavailable", "message": "SpeechTranscriber is not available on this Mac"]); return }
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -292,7 +424,8 @@ final class Listener: @unchecked Sendable {
         guard installed.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) }) else {
             emit("error", ["code": "locale-not-installed", "message": "\(locale.identifier) speech assets are not installed; LocAI does not download them"]); return
         }
-        let t = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+        // v6.8.6.1: scribe mode also asks for per-run audio time ranges (VERIFY on SDK 26.5); live sessions are unchanged.
+        let t = makeTranscriber(locale: locale, scribe: scribeMode)
         let a = SpeechAnalyzer(modules: [t])
         guard let target = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t]) else {
             emit("error", ["code": "no-format", "message": "No analyzer audio format"]); return
@@ -304,23 +437,8 @@ final class Listener: @unchecked Sendable {
         captureEpoch += 1
         let epoch = captureEpoch
         transcriber = t; analyzer = a; input = cont
-        resultsTask = Task { [weak self] in
-            do {
-                for try await r in t.results {
-                    self?.withDiag { $0.recognizerResults += 1 }   // round 4: how many results the recognizer produced
-                    let text = String(r.text.characters)
-                    let (start, end) = audioRangeSeconds(r)
-                    DispatchQueue.main.async {
-                        guard self?.running == true, self?.captureEpoch == epoch else { return }
-                        if let a = self?.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
-                        else { self?.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
-                    }
-                }
-            } catch {
-                emit("error", ["code": "results", "message": "\(error)"])
-                if self?.captureEpoch == epoch { await self?.stop(reason: "error") }
-            }
-        }
+        scribeLocale = locale; scribeOffsetSec = 0; scribeFrames = 0; scribeRollovers = 0; scribeRate = target.sampleRate > 0 ? target.sampleRate : 16000
+        resultsTask = readResults(t, epoch: epoch, offsetSec: 0)
         // Owner-Mac round 5 (final corrective): the capture ROUTE is decided before any engine exists (InputChoice.swift
         // resolveCaptureRoute). A preferred microphone that IS macOS's current default input uses the proven default path
         // with no device override; only a non-default preferred microphone is set explicitly, on a fresh engine. The
@@ -366,6 +484,14 @@ final class Listener: @unchecked Sendable {
             soundGate = try? SoundGate(format: inFormat) { [weak a] music, speech in a?.sound(music: music, speech: speech) }
             emit("ambientArmed", ["wakePhrases": tuning.wakePhrases.map { $0.joined(separator: " ") }, "soundGate": soundGate != nil])
         }
+        if scribeMode {
+            // v6.8.6.1 Gate A: no SoundGate, no ambient engine, no barge-in. The wall clock starts here.
+            let s = ScribeEngine(wallStartMs: nowMs(), now: nowMs, schedule: { ms, body in MainQueueTimer(ms, body) }, emit: { [weak self] type, fields in
+                emit(type, fields)
+                if type == "scribeStopRequested" { let why = fields["reason"] as? String == "cancel" ? "cancel" : "phrase"; Task { @MainActor in await self?.stop(reason: why) } }
+            })
+            scribe = s; scribeStopping = false
+        }
         // Owner-Mac round 2: a chosen Continuity (iPhone) microphone may not be running yet ('stop'); retry while it is
         // still present (InputChoice.swift engineStartRetryDelayMs), then give up with the error as before.
         var attempt = 0
@@ -393,9 +519,69 @@ final class Listener: @unchecked Sendable {
                             "analyzerChannels": heard.channels, "analyzerSampleFormat": heard.sampleFormat, "input": inputReport, "voiceProcessing": graph.vpReport, "startAttempts": attempt + 1, "capture": diagnostics()])
         // Owner-Mac round 3/5: never a silent session — one recovery on a fresh graph, then the plain "no audio" message.
         watchForSilence(epoch: epoch, target: target)
-        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: "timeout") } }
+        let deadline = DispatchWorkItem { [weak self] in Task { await self?.stop(reason: self?.scribe != nil ? "cap" : "timeout") } }
         captureDeadline = deadline
-        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(max(10, min(maxSeconds, 1800))), execute: deadline)
+        // Live and ambient captures keep their 30-minute clamp; scribe mode has its own cap (default 3 h, at most 4 h).
+        let cap = scribeMode ? ScribeLimits.clamp(maxSeconds) : max(10, min(maxSeconds, 1800))
+        DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(cap), execute: deadline)
+        if let s = scribe {
+            if let at = ScribeLimits.warnAt(cap) {
+                let warn = DispatchWorkItem { emit("scribeWarning", ["kind": "cap-approaching", "remainingSec": ScribeLimits.warnBeforeSeconds, "capSec": cap]) }
+                scribeWarning = warn
+                DispatchQueue.main.asyncAfter(deadline: .now() + .seconds(at), execute: warn)
+            }
+            emit("scribeStarted", ["wallStart": s.wallStartMs, "capSec": cap, "locale": locale.identifier(.bcp47), "input": inputReport])
+        }
+    }
+
+    func makeTranscriber(locale: Locale, scribe: Bool) -> SpeechTranscriber {
+        scribe ? SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [.audioTimeRange])
+               : SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults], attributeOptions: [])
+    }
+
+    /// One analyzer's results. Scribe results carry the audio already covered by earlier analyzers (offsetSec), so segment
+    /// times and numbering stay continuous across a rollover.
+    func readResults(_ t: SpeechTranscriber, epoch: Int, offsetSec: Double) -> Task<Void, Never> {
+        Task { [weak self] in
+            do {
+                for try await r in t.results {
+                    self?.withDiag { $0.recognizerResults += 1 }   // round 4: how many results the recognizer produced
+                    let text = String(r.text.characters)
+                    let (start, end) = audioRangeSeconds(r)
+                    DispatchQueue.main.async {
+                        guard let self, self.captureEpoch == epoch, self.running || self.scribeStopping else { return }
+                        if let s = self.scribe { s.result(text: text, isFinal: r.isFinal, audioStart: start.map { $0 + offsetSec }, audioEnd: end.map { $0 + offsetSec }) }   // scribe: segments, never turns
+                        else if let a = self.ambient { a.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }   // ambient: only addressed words leave
+                        else { self.turns.result(text: text, isFinal: r.isFinal, audioStart: start, audioEnd: end) }
+                    }
+                }
+            } catch {
+                guard let self, self.captureEpoch == epoch else { return }
+                if await self.rollOverScribeAnalyzer(epoch: epoch, why: "recognizer-restarted") { return }
+                emit("error", ["code": "results", "message": "\(error)"])
+                await self.stop(reason: "error")
+            }
+        }
+    }
+
+    /// v6.8.6.1 Gate A (VERIFY): a long scribe session whose recognizer fails is rolled over to a fresh analyzer without
+    /// dropping audio: the new analyzer's stream takes the next buffer, the clock and numbering continue, and the gap is an
+    /// interruption segment. Bounded (3 per session). Live and ambient captures never roll over.
+    @MainActor func rollOverScribeAnalyzer(epoch: Int, why: String) async -> Bool {
+        guard let s = scribe, running, !scribeStopping, captureEpoch == epoch, scribeRollovers < 3, let locale = scribeLocale else { return false }
+        scribeRollovers += 1
+        let t = makeTranscriber(locale: locale, scribe: true)
+        let a = SpeechAnalyzer(modules: [t])
+        let (stream, cont) = AsyncStream.makeStream(of: AnalyzerInput.self)
+        do { try await a.start(inputSequence: stream) } catch { return false }
+        let offset = scribeFrames / scribeRate
+        s.interruption(reason: "rollover", atSec: offset)
+        let old = input
+        input = cont; analyzer = a; transcriber = t; scribeOffsetSec = offset   // the next buffer goes to the new analyzer
+        old?.finish()
+        resultsTask = readResults(t, epoch: epoch, offsetSec: offset)
+        emit("scribeRollover", ["atSec": Int(offset), "count": scribeRollovers, "why": why])
+        return true
     }
 
     struct InputGraph { var failure: [String: Any]? = nil; var inputError: String? = nil; var vpReport: [String: Any] = [:] }
@@ -532,6 +718,17 @@ final class Listener: @unchecked Sendable {
             }
             // v6.8.6 Gate E: say whether the owner's chosen microphone is the one that went away (LocAI falls back once).
             if action == "input-lost", let chosen = self.chosenInputUID { emit("inputLost", ["uid": chosen]) }
+            // v6.8.6.1: scribing survives a lost microphone. The v6.8.6 fallback rule (the system default, said once) is
+            // applied in place, the gap is a timed interruption segment, and the meeting goes on.
+            if let s = self.scribe {
+                s.interruption(reason: "device-lost", atSec: self.scribeFrames / self.scribeRate)
+                let preferred = self.route.preferredUID
+                self.route = CaptureRoute(preferredUID: nil, deviceToSet: nil, effective: "system-default")
+                if self.reopenInput(target: target, why: "scribe-device-lost") {
+                    emit("scribeInterrupted", ["reason": "device-lost", "recovered": true, "fallback": preferred != nil ? "system-default" : NSNull()]); return
+                }
+                emit("scribeInterrupted", ["reason": "device-lost", "recovered": false])
+            }
             emit("deviceChanged", [:])
             Task { await self.stop(reason: "device-lost") }
         }
@@ -589,7 +786,14 @@ final class Listener: @unchecked Sendable {
         // one signal (before this, the gate read channel 0 of the device buffer).
         let heard = combinedLevel(levels(of: out))
         let channels = device.map { $0.rms }, dc = device.map { $0.dc }
-        DispatchQueue.main.async { [weak self] in if self?.ambient == nil { self?.turns.energy(heard, durationMs: durationMs, channels: channels, channelDc: dc) } }
+        let outFrames = Double(out.frameLength)
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if let s = self.scribe {   // v6.8.6.1: scribe keeps the audio clock and gap levels; no barge-in energy
+                self.scribeFrames += outFrames
+                s.level(milli: Double(heard) * 1000, atSec: self.scribeFrames / self.scribeRate)
+            } else if self.ambient == nil { self.turns.energy(heard, durationMs: durationMs, channels: channels, channelDc: dc) }
+        }
         input?.yield(AnalyzerInput(buffer: out))
         yieldedBuffers += 1
         let frames = Int(out.frameLength)
@@ -626,6 +830,24 @@ final class Listener: @unchecked Sendable {
 
     func stop(reason: String) async {
         guard running || analyzer != nil else { return }
+        if let s = scribe {
+            guard !scribeStopping else { return }
+            scribeStopping = true
+            scribeWarning?.cancel(); scribeWarning = nil
+            if reason != "cancel" {
+                // Let the recognizer finish the words already heard, so the last sentence before "that's a wrap" is kept.
+                tapActive = false
+                engine.inputNode.removeTap(onBus: 0)
+                engine.stop()
+                input?.finish(); input = nil
+                if let a = analyzer { try? await a.finalizeAndFinishThroughEndOfInput() }
+                await resultsTask?.value
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in DispatchQueue.main.async { c.resume() } }
+            }
+            var done = s.finish(atSec: scribeFrames / scribeRate)
+            done["reason"] = reason; done["discarded"] = reason == "cancel"
+            emit("scribeStopped", done)
+        }
         running = false; captureEpoch += 1
         diagnosticsEnabled = false
         captureDeadline?.cancel(); turns.reset()
@@ -639,10 +861,10 @@ final class Listener: @unchecked Sendable {
         if let a = analyzer { try? await a.finalizeAndFinishThroughEndOfInput() }
         resultsTask?.cancel(); resultsTask = nil
         analyzer = nil; transcriber = nil; converter = nil
-        let wasAmbient = ambient != nil
-        DispatchQueue.main.async { [weak self] in if !wasAmbient { self?.turns.closeTurn() } }   // an ambient turn in progress is dropped, not sent
-        ambient = nil
-        emit("micStopped", ["reason": reason, "ambient": wasAmbient])
+        let wasAmbient = ambient != nil, wasScribe = scribe != nil
+        DispatchQueue.main.async { [weak self] in if !wasAmbient && !wasScribe { self?.turns.closeTurn() } }   // an ambient turn in progress is dropped, not sent
+        ambient = nil; scribe = nil; scribeStopping = false
+        emit("micStopped", ["reason": reason, "ambient": wasAmbient, "scribe": wasScribe])
     }
 }
 
@@ -673,7 +895,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -689,7 +911,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                                "installedLocales": installed, "os": ProcessInfo.processInfo.operatingSystemVersionString,
                                "microphone": microphoneState(), "identity": Bundle.main.bundleIdentifier ?? "unbundled"])
             }
-        case "voices": emit("voices", ["voices": speaker.voices()])
+        case "voices":
+            let roster = speaker.voices(); emit("voices", ["voices": roster]); call.finish(["voices": roster]); return
         // v6.8.6 Gate E: the inputs TAI can capture from (names, kinds, which one macOS uses by default). Reads only.
         case "inputs":
             call.finish(["inputs": inputRows(audioInputDevices().map { $0.info }), "systemDefault": systemDefaultInputUID() ?? NSNull(),
@@ -709,6 +932,22 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         case "stop":
             let l = listener
             Task { @MainActor in await l.stop(reason: "stop") }
+        // v6.8.6.1 Gate A: scribe mode (listen-only meeting capture), the third mode of the same Listener. One capture at a
+        // time: a capture already running is refused by Listener.start ("already-capturing").
+        case "scribeStart":
+            let locale = (cmd["locale"] as? String).flatMap { $0.count <= 20 ? $0 : nil } ?? "en-US"
+            let maxSeconds = ScribeLimits.clamp(cmd["maxSeconds"] as? Int)
+            let inputUID = (cmd["inputUID"] as? String).flatMap { $0.count <= 200 && !$0.isEmpty ? $0 : nil }
+            let l = listener
+            Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, inputUID: inputUID, scribeMode: true) }
+        case "scribeStop", "scribeCancel":
+            guard listener.scribe != nil else { call.fail("not-scribing", "LocAI Voice is not taking minutes.", .invalid); return }
+            let l = listener, why = call.op == "scribeCancel" ? "cancel" : "stop"
+            Task { @MainActor in await l.stop(reason: why) }
+        case "scribeStatus":
+            guard let s = listener.scribe else { call.finish(["scribing": false]); return }
+            var out = s.status(); out["scribing"] = true; out["audioSec"] = Int(listener.scribeFrames / listener.scribeRate)
+            call.finish(out); return
         case "speak":
             guard let uid = cmd["utteranceId"] as? String, uid.count <= 80, let text = cmd["text"] as? String, !text.isEmpty, text.count <= 4000 else {
                 emit("error", ["code": "bad-speak", "message": "speak needs utteranceId and 1–4000 characters"])
@@ -718,6 +957,19 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.ambientTurnId = cmd["ambientTurnId"] as? String
             speaker.speak(id: uid, text: text, voiceId: cmd["voiceId"] as? String, rate: (cmd["rate"] as? Double).map { Float($0) },
                           replyId: reply, final: (cmd["final"] as? Bool) == true)
+        // v6.8.6.1 Gate F: one chunk of a generated (Qwen3-TTS) sentence from the launcher; LocAI Voice plays it and reports
+        // the same playback facts as speak. The first chunk carries the sentence text; "last" closes the sentence.
+        case "playAudio":
+            guard let uid = cmd["utteranceId"] as? String, uid.count <= 80, let seq = cmd["seq"] as? Int, seq >= 1 else {
+                call.fail("bad-play", "playAudio needs utteranceId and seq", .invalid); return
+            }
+            let rate = (cmd["sampleRate"] as? Double) ?? (cmd["sampleRate"] as? Int).map(Double.init) ?? 24000
+            let pcm = (cmd["pcm16"] as? String).flatMap { Data(base64Encoded: $0) } ?? Data()
+            guard (8000...48000).contains(rate), pcm.count <= 4 * 1024 * 1024 else { call.fail("bad-play", "playAudio: sample rate 8–48 kHz, chunk at most 4 MB", .invalid); return }
+            let text = (cmd["text"] as? String).flatMap { $0.count <= 4000 ? $0 : nil }
+            if text != nil { speaker.ambientTurnId = cmd["ambientTurnId"] as? String }
+            speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
+                                  sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true)
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }
@@ -740,7 +992,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
         // Live meter: what the gate and each device channel measured in the last second. Scalars only.
         case "levels":
             var out = listener.turns.levels()
-            out["capturing"] = listener.running && listener.ambient == nil
+            out["capturing"] = listener.running && listener.ambient == nil && listener.scribe == nil
+            out["scribe"] = listener.scribe != nil
             out["ambient"] = listener.ambient != nil
             out["yieldedBuffers"] = listener.yieldedBuffers; out["formatChanges"] = listener.formatChanges   // owner-Mac round 3
             out["capture"] = listener.diagnostics()   // owner-Mac round 4: the whole capture record (scalars only)

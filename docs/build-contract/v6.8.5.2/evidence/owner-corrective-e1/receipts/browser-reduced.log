@@ -1,8 +1,0 @@
-{
-  "status": "PASS",
-  "runs": [
-    "reduced-light",
-    "reduced-dark"
-  ],
-  "out": "/workspace/artifacts/LocAI-v6.8.5.2-e1-corrective/browser-reduced"
-}

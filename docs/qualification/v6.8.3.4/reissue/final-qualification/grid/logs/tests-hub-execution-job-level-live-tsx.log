@@ -1,6 +1,0 @@
-PASS recovery.d.closing_review_live_and_stop — production-behavior @ hub beginJobCall/endJobCall → jobActivity → activitySummary + jobActions.stop
-
-v6.6.6.9 final recovery — job-level live activity + Stop truth: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.

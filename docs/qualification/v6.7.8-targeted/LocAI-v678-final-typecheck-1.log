@@ -1,4 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-src/components/ProjectWorkspace.tsx(1379,13): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
-src/components/ProjectWorkspace.tsx(1379,17): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
-src/components/ProjectWorkspace.tsx(1433,9): error TS1005: ')' expected.

@@ -1,8 +1,0 @@
-PASS v6853.eb.owner_session_one_utterance_one_turn_one_capture_one_generation — production-behavior+production-callsite @ LocAI Voice final(provisional) → appleSpeechAdapter.onFinal waits → final(revision, same turnId) → one speakReply → qwenResponder directLook → one grant/capture/confirm → one /generate
-PASS v6853.eb.provisional_turns_settle_by_final_window_or_browser_cap — production-behavior @ appleSpeechAdapter.onFinal settledBy + PROVISIONAL_SETTLE_CAP_MS
-PASS v6853.eb.genuine_repeat_is_two_turns_with_two_fresh_grants — production-behavior @ distinct LocAI Voice turnIds → two replies; captureLook per-use grant
-PASS v6853.eb.cancelled_request_drains_before_the_next_one — production-behavior @ speakReply awaits the interrupted reply; qwenResponder waits for its previous request and retries "busy" (bounded) with the same request
-PASS v6853.eb.late_revision_after_reply_began — production-behavior @ appleSpeechAdapter.onFinal lateRevision: restarted | kept-reply-audible | kept-look-in-progress
-PASS v6853.eb.effective_versus_pending_calibration_recorded — production-behavior @ BargeIn.swift timingFacts → final.timing → user.final voiceTiming (transcriptionReceipt)
-
-v6.8.5.3 Gate E reissue B — speech turn integrity (one utterance → one turn → one capture → one generation), genuine repeats, drained cancellations, late revisions and calibration facts (scripted LocAI Voice + launcher; no microphone or Mac claim): all production assertions passed. $0 — no provider, no network.

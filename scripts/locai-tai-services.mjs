@@ -37,6 +37,7 @@ import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createBackgroundLayer, backgroundDirFor } from './tai-native/background.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
+import { createTtsService } from './locai-tts-service.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 
 const VERBS = {
@@ -63,7 +64,35 @@ const VERBS = {
   interruptionDiagnostics: (c) => { if (typeof c.enabled !== 'boolean') throw new Error('diagnostics needs an explicit boolean'); return { enabled: c.enabled }; },
   /* v6.8.5.2 Gate D: the owner's local interruption policy. The legacy helper has no such verb; it is answered there without forwarding. */
   interruptionPolicy: (c) => { if (c.policy !== 'conversational' && c.policy !== 'immediate') throw new Error('policy must be conversational or immediate'); return { policy: c.policy }; },
+  /* v6.8.6.1 Gate A: scribe mode (listen-only meeting capture, LocAI Voice only). Its own duration cap: default 3 h, at
+     most 4 h (the live/ambient 30-minute clamp above is unchanged). One capture at a time: LocAI Voice refuses a second. */
+  scribeStart: (c) => ({ locale: typeof c.locale === 'string' && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(c.locale) ? c.locale : 'en-US',
+    maxSeconds: Number.isInteger(c.maxSeconds) ? Math.max(60, Math.min(SCRIBE_MAX_SECONDS, c.maxSeconds)) : SCRIBE_DEFAULT_SECONDS,
+    ...(typeof c.inputUID === 'string' && c.inputUID.length >= 1 && c.inputUID.length <= 200 && !/[\u0000-\u001f]/.test(c.inputUID) ? { inputUID: c.inputUID } : {}) }),
+  /* v6.8.6.1 Gate F: one sentence in a Qwen3-TTS voice, spoken by LocAI Voice (playAudio). The launcher synthesizes and
+     streams the audio to LocAI Voice; on any TTS failure, or no first audio within firstAudioMs, the sentence is spoken
+     by the owner's fallback Apple voice instead and a ttsFallback event says why (no silent gap). */
+  speakGenerated: (c) => {
+    const base = VERBS.speak(c);
+    if (typeof c.voiceId !== 'string' || !/^qwen:(?:preset:[A-Za-z_]{1,40}|voice:v-[0-9a-f]{12})$/.test(c.voiceId)) throw new Error('speakGenerated needs a Qwen3-TTS voice id');
+    if (c.text.length > 400) throw new Error('speakGenerated speaks one sentence (at most 400 characters)');
+    return { ...base, voiceId: c.voiceId, ...(Number.isInteger(c.idleUnloadMin) && c.idleUnloadMin >= 1 && c.idleUnloadMin <= 120 ? { idleUnloadMin: c.idleUnloadMin } : {}), ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
+      firstAudioMs: Number.isInteger(c.firstAudioMs) ? Math.max(200, Math.min(10000, c.firstAudioMs)) : 1500 };
+  },
+  /* v6.8.6.1 Gate F: the next sentence of a reply, synthesized while the current one plays (one-sentence lookahead). */
+  ttsPrefetch: (c) => {
+    if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('ttsPrefetch needs a short utteranceId');
+    if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 400) throw new Error('ttsPrefetch needs 1–400 characters');
+    if (typeof c.voiceId !== 'string' || !/^qwen:/.test(c.voiceId)) throw new Error('ttsPrefetch needs a Qwen3-TTS voice id');
+    return { utteranceId: c.utteranceId, text: c.text, voiceId: c.voiceId };
+  },
+  scribeStop: () => ({}),
+  scribeCancel: () => ({}),
+  scribeStatus: () => ({}),
 };
+export const SCRIBE_DEFAULT_SECONDS = 3 * 3600;
+export const SCRIBE_MAX_SECONDS = 4 * 3600;
+const SCRIBE_VERBS = new Set(['scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus']);
 
 /** v6.8.5 Gate D: the owner's name alone ("Ty") is never a wake phrase, so anyone saying it cannot wake TAI. "Hey Ty"
  *  (two words) is allowed only because the owner opts in to it in Test Lab. */
@@ -96,6 +125,21 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const memoryDir = () => envValue('LOCAI_TAI_MEMORY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-memory-')) : memoryDirFor(selfRoot));
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log }));
   /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
+  /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
+  const tts = createTtsService({ selfRoot, envValue, now, playPreview: async ({ pcm16, sampleRate, text }) => {
+    await native.ready('voice');
+    const utteranceId = `tts-preview-${now()}`;
+    // One native call's arguments are capped at 256 KiB (supervisor MAX_ARGS_BYTES) — about 4 s of base64 24 kHz PCM16 —
+    // so a whole preview sentence (the default reference line is longer than that) was refused with args-too-large
+    // before LocAI Voice played anything. It now goes as ordered 2 s chunks, the same playAudio sequence conversation
+    // speech uses (its streamed chunks are ~0.4 s). The first carries the text; `final` describes the sentence.
+    const pcm = Buffer.from(pcm16, 'base64'), step = Math.max(2, Math.floor(sampleRate * 2) * 2);
+    const count = Math.max(1, Math.ceil(pcm.length / step));
+    for (let i = 0; i < count; i++) {
+      const part = pcm.subarray(i * step, (i + 1) * step).toString('base64'), last = i === count - 1;
+      await native.supervisor.invoke('voice', 'voice', 'playAudio', { utteranceId, replyId: utteranceId, ...(i === 0 ? { text } : {}), seq: i + 1, pcm16: part, sampleRate, last, final: true }, { deadlineMs: 8000 });
+    }
+  }, ...(envValue('LOCAI_TAI_VOICES_DIR') ? { voicesDir: envValue('LOCAI_TAI_VOICES_DIR') } : native.mode === 'fixture' ? { voicesDir: mkdtempSync(join(tmpdir(), 'locai-tai-voices-')) } : {}) });
   const background = createBackgroundLayer({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-background-')) : backgroundDirFor(selfRoot)), native, log });
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
@@ -134,6 +178,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return building;
   }
   const backlog = [];
+  const jobsRef = new Map();   // v6.8.6.1 Gate F: generated-speech jobs (see speakGenerated)
 
   /* v6.8.3.1 INFRA-01 — one lifecycle owner per helper and per subscriber. A closed peer (EPIPE, reset, destroyed
      socket) is an EXPECTED transition recorded as a typed, bounded fault — never an unhandled 'error' that kills the
@@ -153,6 +198,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     catch (err) { fault(kind, err); return false; }
   };
   const deliver = (event) => {
+    // Replacing failed partial synthesis with Apple keeps this sentence's browser waiter alive.
+    if (event?.type === 'ttsEnded' && event.cause === 'synthesis-failed' && jobsRef.get(event.utteranceId)?.replacing) return;
+    // v6.8.6.1: a generated sentence LocAI Voice stopped (barge-in, Stop) stops being generated too.
+    if (event?.type === 'ttsEnded' && event.completed === false && typeof event.utteranceId === 'string') { const j = jobsRef.get(event.utteranceId); if (j) { j.ac.abort(); jobsRef.delete(event.utteranceId); } }
     if (subscriber && safeWrite(subscriber, JSON.stringify(event) + '\n', 'subscriber-write')) return;
     if (subscriber && !writable(subscriber)) subscriber = null;
     backlog.push(event); if (backlog.length > 50) backlog.shift();
@@ -198,6 +247,64 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const [b, a] = await Promise.all(['bargeInStats', 'ambientStats'].map(op => native.supervisor.invoke('voice', 'voice', op, {}, { deadlineMs: 2000, launch: false, record: false }).then(r => r.result).catch(() => null)));   // reads (TAI Tuning polls them)
     return { bargeIn: b?.counters ?? {}, ambient: a?.sinceVoiceStarted ?? {} };
   };
+  /* ── v6.8.6.1 Gate F — generated speech: Qwen3-TTS audio handed to LocAI Voice, the one playback owner ─────────────
+     A job synthesizes one sentence into a buffer its consumer replays and follows (a prefetched sentence is already
+     partly or wholly buffered when its turn comes). LocAI Voice's playAudio receives the chunks in order and reports the
+     same playback facts as Apple speech; interrupt/stop abort every job. */
+  const jobs = jobsRef;
+  function startJob(f) {
+    const ac = new AbortController(), job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now() };
+    const poke = () => { const w = job.wake; job.wake = null; w?.(); };
+    tts.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal)
+      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; poke(); });
+    jobs.set(job.id, job);
+    while (jobs.size > 4) { const [k, old] = jobs.entries().next().value; old.ac.abort(); jobs.delete(k); }
+    return job;
+  }
+  function prefetch(f) { if (!jobs.has(f.utteranceId)) startJob(f); }
+  function abortGenerated() { for (const j of jobs.values()) { j.ac.abort(); j.wake?.(); } jobs.clear(); }
+  const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
+  async function speakGenerated(f) {
+    tts.setIdleMinutes(f.idleUnloadMin);
+    const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text ? jobs.get(f.utteranceId) : startJob(f);
+    const meta = { utteranceId: f.utteranceId, text: f.text, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
+    const fallback = async (reason, detail) => {
+      if (job.ac.signal.aborted) return;
+      job.ac.abort(); jobs.delete(job.id);
+      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason, detail: detail ? String(detail).slice(0, 200) : undefined });
+      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
+      try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}) }); }
+      catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The fallback voice could not speak either: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+    };
+    const waitFor = (ms) => new Promise(resolve => { const t = setTimeout(() => { job.wake = null; resolve(false); }, ms); job.wake = () => { clearTimeout(t); resolve(true); }; });
+    // First audio within the bound, or the fallback speaks the sentence.
+    const deadline = (job.at ?? now()) + f.firstAudioMs;
+    while (!job.chunks.length && !job.done) { const left = deadline - now(); if (left <= 0 || !(await waitFor(left))) break; }
+    if (job.ac.signal.aborted) return;
+    if (!job.chunks.length) {
+      if (job.error && job.error.code === 'cancelled') return;
+      return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message);
+    }
+    let sent = 0;
+    try {
+      for (;;) {
+        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); }
+        if (job.done || job.ac.signal.aborted) break;
+        await waitFor(60_000);
+        if (job.ac.signal.aborted && !job.done) break;
+      }
+      if (job.ac.signal.aborted) return;
+      if (job.error && job.error.code !== 'cancelled') {
+        job.replacing = true;
+        await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, failed: true });
+        job.replacing = false;
+        await fallback('failed-mid-sentence', job.error.message);
+      } else {
+        await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, ...(job.metrics ? { metrics: { ttfaMs: job.metrics.ttfaMs ?? null, rtf: job.metrics.rtf ?? null } } : {}) });
+      }
+    } catch (e) { deliver({ type: 'error', code: 'play-audio', message: `LocAI Voice could not play the generated audio: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+    finally { jobs.delete(job.id); }
+  }
   async function retain({ ambient }) {
     const l = await liveStats(); if (!l) return;
     addInto(retained.bargeIn, l.bargeIn); if (ambient) addInto(retained.ambient, l.ambient);
@@ -299,7 +406,18 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async command(body) {
       const verb = String(body?.cmd ?? '');
-      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}), ...(c.deviceLost === true ? { deviceLost: true } : {}) }) : null);
+      if (verb === 'speakGenerated' || verb === 'ttsPrefetch') {
+        let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
+        if (brokerStarting) await brokerStarting;
+        if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (verb === 'ttsPrefetch') { prefetch(f); return { code: 202, body: { ok: true } }; }
+        void speakGenerated(f);
+        return { code: 202, body: { ok: true } };
+      }
+      if (verb === 'interrupt' || verb === 'stop') abortGenerated(verb);
+      const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}), ...(c.deviceLost === true ? { deviceLost: true } : {}),
+        /* v6.8.6.1 Gate A (fixture only): scribe partials and a wordless stretch of input (seconds) for the gap rule. */
+        ...(c.partial === true ? { partial: true } : {}), ...(Number.isFinite(c.gapSec) ? { gapSec: Math.max(0, Math.min(3600, Number(c.gapSec))) } : {}) }) : null);
       if (!buildFields) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
       let fields;
       try { fields = buildFields(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
@@ -317,14 +435,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         fields.maxSeconds = Math.max(10, Math.min(1800, Math.ceil(((until ?? now() + 1800000) - now()) / 1000)));
         a.consume();
       }
+      if (verb === 'scribeStart') { await retain({ ambient: false }); captureMode = null; }   // scribing is never a live capture; an armed ambient capture makes LocAI Voice refuse it (one capture at a time)
       try {
-        await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 });
+        const out = await native.supervisor.invoke('voice', 'voice', verb, fields, { deadlineMs: 5000 });
         if (ambientStart) armAmbientTimer(); else if (verb === 'stop') clearAmbient();
-        return { code: 202, body: { ok: true } };
+        return { code: 202, body: { ok: true, ...(verb === 'scribeStatus' ? { status: out?.result ?? null } : {}) } };
       }
       catch (e) { return { code: e.code === 'invalid' || e.code === 'bad-speak' ? 422 : 409, body: { error: e.message, code: e.code } }; }
     },
     async stop() {
+      abortGenerated('stop');
       if (native.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
       await retain({ ambient: true }); captureMode = null;
       voiceWasReady = false;
@@ -380,8 +500,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!build) return { code: 422, body: { error: `Unsupported speech verb "${verb.slice(0, 40)}".` } };
     let fields;
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
-    if (verb === 'replyEnd' || verb === 'interruptionPolicy') return { code: 202, body: { ok: true, forwarded: false } };   // v6.8.3 helper: unchanged comparison path
+    if (verb === 'replyEnd' || verb === 'interruptionPolicy') return { code: 202, body: { ok: true, forwarded: false } };
+    if (verb === 'speakGenerated' || verb === 'ttsPrefetch') return { code: 409, body: { error: 'Qwen3-TTS voices need LocAI Voice; the legacy speech helper does not play generated audio.' } };   // v6.8.3 helper: unchanged comparison path
     if (verb === 'start' && fields.ambient) return { code: 409, body: { error: 'Ambient listening needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
+    if (SCRIBE_VERBS.has(verb)) return { code: 409, body: { error: 'Taking minutes needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))
       return { code: 409, body: { error: 'The speech helper is no longer accepting commands (it exited or closed its input). Start the session again.' } };
     return { code: 202, body: { ok: true } };
@@ -434,6 +556,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/background/')) return background.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, res, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET');
@@ -468,5 +591,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, memory: () => memoryStore(), background, shutdown: () => { if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, memory: () => memoryStore(), background, shutdown: () => { tts.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); }, faults: () => faults.slice() };
 }

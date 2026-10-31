@@ -15,6 +15,7 @@ import {
   type MemoryAuthority, type MemoryProvenance,
 } from '../utils/memoryTool';
 import { useJobs, ensureJobsLoaded } from '../utils/hub';
+import { ProjectMinutesNote } from './ProjectMinutesNote';
 
 const money = (n: number) => `$${(Number.isFinite(n) ? n : 0).toFixed(4)}`;
 const when = (t: number) => {
@@ -198,6 +199,8 @@ export function ProjectHome({ project, accentFor, spend, canAddChat, onOpenChat,
             <div><strong>{access.excluded}</strong><span>excluded</span></div>
           </div>
           <p className="ph-hint">Pinned bodies ride on every turn. On-demand sources are listed for the model and read with read_file. Excluded sources are invisible to it.</p>
+          {/* v6.8.6.1 Gate B — read-only: a project holding TAI's minutes says how long their raw transcripts are kept (a TAI setting, not a project rule). */}
+          <ProjectMinutesNote files={project.files} />
         </section>
 
         <section className="ph-card ph-wide">

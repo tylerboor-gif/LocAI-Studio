@@ -1,4 +1,0 @@
-EXPECTED BASELINE FAIL: choice missing instructions
-EXPECTED BASELINE FAIL: score missing instructions
-EXPECTED BASELINE FAIL: noul missing instructions
-All three required-schema regressions fail against unmodified Gate D source.

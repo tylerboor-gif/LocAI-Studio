@@ -8,6 +8,7 @@ import { withNavigation } from './navIntent';
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts } from './ownerShortcuts';
 import { withMicChoice } from './micIntent';
+import { withScribe } from './scribe/scribeSession';
 import { createLocalTextAdapter } from './localTextAdapter';
 /**
  * v6.8.3 Gate C — build a TAI Session Controller with the v6.8.3 transports. Host-agnostic: the caller injects
@@ -68,15 +69,17 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     'apple-local': () => createAppleSpeechAdapter(),
     // v6.8.6 Gate B: every local option carries TAI's cloud lanes (explicit phrases; the hybrid also escalates
     // automatically from its typed route), inside withMemory so a lane gets the same recall. Text sessions never bridge.
-    'qwen-text':()=>createLocalTextAdapter(withNavigation(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling}), { voice: false }))))),
+    'qwen-text':()=>createLocalTextAdapter(withScribe(withNavigation(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling}), { voice: false })))))),
+    // v6.8.6.1 Gate B: every local option starts scribe mode from "TAI, take minutes" (host action), and while scribing
+    // no turn reaches a brain (scribeSession.ts withScribe).
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }), { voice: true }))))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple }), { voice: true }))))) }),
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true }))))) }),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }), { voice: true })))))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple }), { voice: true })))))) }),
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true })))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
-    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true }))))) }),
+    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true })))))) }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),
     'xai-realtime': () => createXaiRealtimeAdapter({

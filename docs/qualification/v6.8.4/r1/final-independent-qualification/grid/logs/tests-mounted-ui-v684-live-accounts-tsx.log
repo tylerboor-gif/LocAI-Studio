@@ -1,8 +1,0 @@
-PASS v684.live.accounts_separate_intake_honest_tier — production-mount @ Existing Gemini Accounts widget content → isolated Live profile manager / existing Paid credential
-PASS v684.live.stage_exact_profile_consent_no_selection_capture — production-mount @ Shared TAI conversation UI → Google egress/privacy/posture consent → existing controller callback
-
-v6.8.4 Live account/stage deterministic mounted UI; no microphone, credential validation or provider call: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

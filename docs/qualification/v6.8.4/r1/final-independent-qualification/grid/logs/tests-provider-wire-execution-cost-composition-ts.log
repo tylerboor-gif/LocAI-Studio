@@ -1,5 +1,0 @@
-PASS v673.cost.finite_serial_envelope — production-behavior+wire-request @ boundedExecutionWire → inferenceFetch atomic reservation → native receipt settlement
-PASS v673.cost.hosted_shell_unknown_approved_dimensions — production-behavior+wire-request @ executionReservation + runProviderExecution → inferenceBroker → normalized execution receipt
-PASS v673.receipts.all_native_dimensions — production-behavior @ executionReceipt exact cache/tier + runtime + tool normalization used by all execution adapters
-
-Execution cost composition and normalized dimensions · $0: all production assertions passed. $0 — no provider, no network.

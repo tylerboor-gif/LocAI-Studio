@@ -1,5 +1,0 @@
-PASS v683.b.xai_event_matrix — production-behavior @ xaiRealtimeProtocol.XAI_SERVER_EVENTS / codecs / proportionalHeard
-PASS v683.b.xai_session — production-behavior+provider-request-shape @ TaiSessionController ⇄ createXaiRealtimeAdapter ⇄ scripted socket
-PASS v683.b.xai_secret_broker — production-behavior+provider-request-shape @ locai-tai-services.mintSecret
-
-v6.8.3 Gate B — xAI Grok voice wire (scripted socket; live paid session owner-gated): all production assertions passed. $0 — no provider, no network.

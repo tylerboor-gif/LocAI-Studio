@@ -87,6 +87,8 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/stars.ts', what: 'Matches the instruction scan only because of the Favorites collection flag (`system: true`); sends nothing to a model.' },
   { source: 'src/utils/systemPrompts.ts', what: 'Chat, Roundtable and Projects base prompts (editable above).' },
   { source: 'src/utils/workHandoff.ts', what: 'Work handoff: instructions for diagnosing GitHub tickets against prepared repository evidence.' },
+  { source: 'src/utils/tai/scribe/minutesBrains.ts', what: 'Scribe minutes delivery: registered, read-only Apple rolling-note instruction and local Qwen system role; optional Apple Cloud receives owner-enabled polish text.' },
+  { source: 'src/utils/tai/scribe/minutesPipeline.ts', what: 'Scribe minutes: source-grounded rolling notes, final Qwen minutes and optional owner-enabled Cloud polish instructions; no invented owners or dates.' },
   { source: 'src/utils/tai/qwenResponder.ts', what: 'Qwen transport: sends the rendered TAI persona as the system message (persona entries above).' },
   { source: 'src/utils/governor/protocol.ts', what: 'Governor question set: sends each question\'s instruction (defaults and edits: Governor entries above) to every candidate.' },
   { source: 'src/utils/governor/qwen.ts', what: 'Qwen Governor adapter: sends the locked decision contract (Governor entry above) as Qwen\'s system message.' },

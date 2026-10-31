@@ -77,6 +77,9 @@ proves({ claim: 'tqe.integrity', id: 'v6832.a.first_run_executes_and_classifies'
 proves({ claim: 'tqe.integrity', id: 'v6832.a.no_pass_record_for_fail_crash_flaky', evidence: 'production-behavior', sourceRef: 'scripts/test-impact.mjs recordExecution' }, () => {
   const t = index().tests;
   assert.ok(t['tests/x/pass.ts'].lastPass, 'clean pass recorded');
+  const identity=t['tests/x/pass.ts'].lastPass.identity;
+  assert.match(identity.sourceCommit,/^[a-f0-9]{40}$/);assert.match(identity.workingTreeHash,/^[a-f0-9]{64}$/);
+  assert.equal(identity.testPath,'tests/x/pass.ts');assert.match(identity.testSha256,/^[a-f0-9]{64}$/);assert.ok(identity.runId);
   for (const f of ['fail.ts', 'crash.ts', 'flaky.ts']) assert.equal(t[`tests/x/${f}`].lastPass, undefined, `${f} has no reusable pass`);
   assert.equal(t['tests/x/crash.ts'].lastOutcome.signal, 'SIGKILL');
   assert.equal(t['tests/x/style-reader.ts'].scope, 'tree', 'fs readers are whole-tree scoped');
@@ -85,11 +88,12 @@ proves({ claim: 'tqe.integrity', id: 'v6832.a.no_pass_record_for_fail_crash_flak
 
 const second = run(['--suite', 'x', '--reuse-passes']);
 proves({ claim: 'tqe.integrity', id: 'v6832.a.unchanged_tree_reuses_only_clean_passes', evidence: 'production-behavior', sourceRef: 'scripts/test-impact.mjs reuseDecision' }, () => {
-  for (const f of ['pass.ts', 'broker-user.ts', 'style-reader.ts', 'fixture-reader.ts']) assert.equal(second.by(`x/${f}`)?.status, 'REUSED', `${f} reused on an identical tree`);
+  for (const f of ['pass.ts', 'broker-user.ts']) assert.equal(second.by(`x/${f}`)?.status, 'REUSED', `${f} reused on an identical tree`);
+  for (const f of ['style-reader.ts', 'fixture-reader.ts']) assert.equal(second.by(`x/${f}`)?.status, 'PASS', `${f} executes because runtime reads are not independently validated`);
   assert.equal(second.by('x/fail.ts')?.status, 'FAILED', 'failures always re-execute');
   assert.equal(second.by('x/crash.ts')?.status, 'UNKNOWN', 'a crash is never reused');
   assert.equal(second.by('x/flaky.ts')?.status, 'PASS', 'a known-nondeterministic file executes even after passing');
-  assert.match(second.out, /REUSED 4/);
+  assert.match(second.out, /REUSED 2/);
 });
 
 writeFileSync(join(root, 'src/broker.ts'), 'export const rate = 2;\n');
@@ -105,7 +109,7 @@ const impactBroker = run(['--suite', 'x', '--impacted']);
 proves({ claim: 'tqe.integrity', id: 'v6832.a.impacted_selects_importers_skips_unclaimed', evidence: 'production-behavior', sourceRef: 'scripts/test-impact.mjs selectImpacted + changedFiles' }, () => {
   assert.equal(impactBroker.by('x/broker-user.ts')?.status, 'PASS');
   assert.equal(impactBroker.by('x/pass.ts')?.status, 'SKIPPED');
-  assert.equal(impactBroker.by('x/style-reader.ts')?.status, 'SKIPPED', 'a literal reader of another file is not selected by a broker edit');
+  assert.equal(impactBroker.by('x/style-reader.ts')?.status, 'PASS', 'unvalidated runtime readers fail closed on changed input');
   assert.match(impactBroker.out, /SKIPPED \(not claimed\)/);
   assert.doesNotMatch(impactBroker.out, /all \d+ files in \d+ suites passed/, 'a selective run never prints the full-pass line');
 });
@@ -115,7 +119,8 @@ writeFileSync(join(root, 'src/unrelated.css'), '.a { color: blue; }\n');
 const impactCss = run(['--suite', 'x', '--impacted']);
 proves({ claim: 'tqe.integrity', id: 'v6832.a.css_edit_does_not_overselect', evidence: 'production-behavior', sourceRef: 'scripts/test-impact.mjs selectImpacted (literal path tokens)' }, () => {
   assert.equal(impactCss.by('x/style-reader.ts')?.status, 'PASS', 'the test that reads the stylesheet runs');
-  for (const f of ['broker-user.ts', 'pass.ts', 'fixture-reader.ts']) assert.equal(impactCss.by(`x/${f}`)?.status, 'SKIPPED', `${f} not selected by an unrelated CSS edit`);
+  for (const f of ['broker-user.ts', 'pass.ts']) assert.equal(impactCss.by(`x/${f}`)?.status, 'PASS', `${f} runs when changed CSS is outside the recorded module graph`);
+  assert.equal(impactCss.by('x/fixture-reader.ts')?.status, 'PASS', 'unknown runtime readers are selected conservatively');
 });
 
 sh('git', ['checkout', '-q', '--', 'src/unrelated.css']);
@@ -123,7 +128,7 @@ writeFileSync(join(root, 'tests/x/fixtures/data.json'), '{"v":2}');
 const impactFixture = run(['--suite', 'x', '--impacted']);
 proves({ claim: 'tqe.integrity', id: 'v6832.a.fixture_edit_reruns_reader', evidence: 'production-behavior', sourceRef: 'scripts/test-impact.mjs selectImpacted' }, () => {
   assert.equal(impactFixture.by('x/fixture-reader.ts')?.status, 'PASS');
-  assert.equal(impactFixture.by('x/pass.ts')?.status, 'SKIPPED');
+  assert.equal(impactFixture.by('x/pass.ts')?.status, 'PASS', 'an unrecorded fixture cannot establish safe narrowing');
 });
 sh('git', ['checkout', '-q', '--', 'tests/x/fixtures/data.json']);
 
@@ -181,14 +186,14 @@ proves({ claim: 'tqe.integrity', id: 'v6832.a.real_finance_authority_selects_cri
   const files = rows.map(r => r.file);
   for (const r of rows) assert.ok(r.dependencies.inputs.includes('src/utils/inferenceBroker.ts'), `${r.file} statically reaches the broker`);
   assert.equal(selectImpacted({ files, changed: ['src/utils/inferenceBroker.ts'], index: idx }).size, 2, 'a broker edit selects both');
-  assert.equal(selectImpacted({ files, changed: ['src/styles/57-v6831.css'], index: idx }).size, 0, 'an unrelated stylesheet edit selects neither');
+  assert.equal(selectImpacted({ files, changed: ['src/styles/57-v6831.css'], index: idx }).size, 2, 'unrecorded resolution/runtime inputs fail closed');
   assert.equal(selectImpacted({ files: ['tests/provider-wire/unrecorded.ts'], changed: ['src/styles/57-v6831.css'], index: idx }).size, 1, 'no dependency record → run (never a false narrow pass)');
   assert.equal(selectImpacted({ files, changed: null, index: idx }).size, 2, 'unresolvable ref → run everything');
   assert.equal(selectImpacted({ files, changed: ['tests/support/setup.ts'], index: idx }).size, 2, 'global bootstrap is a broad trigger');
   const lone = { version: RUNNER_VERSION, tests: { 'tests/hub-execution/lone.tsx': { inputs: ['src/x.ts'], scope: 'bundle' }, 'tests/mounted-ui/lone.tsx': { inputs: ['src/x.ts'], scope: 'bundle' } } };
   const crit = selectImpacted({ files: Object.keys(lone.tests), changed: ['src/utils/durableBudget.ts'], index: lone });
   assert.match(crit.get('tests/hub-execution/lone.tsx') ?? '', /critical authority/, 'a finance-authority edit runs the critical suites even without a static import');
-  assert.equal(crit.has('tests/mounted-ui/lone.tsx'), false, 'non-critical suites still follow the graph');
+  assert.equal(crit.has('tests/mounted-ui/lone.tsx'), true, 'a path outside the recorded graph cannot safely narrow any suite');
 });
 
 proves({ claim: 'tqe.integrity', id: 'v6832.a.hx502_never_reused', evidence: 'production-behavior', sourceRef: 'src/utils/bench/suites.ts KNOWN_NONDETERMINISTIC → test-impact.mjs reuseDecision' }, () => {

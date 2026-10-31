@@ -8,6 +8,8 @@
 //
 // Adding a shape is adding one entry here. No new branch in hub.ts.
 
+import { meetingMinutesMarkdownShape } from './tai/scribe/minutes';
+
 export interface ShapeResult { passed: boolean; detail: string }
 export interface ArtifactShape {
   id: string;
@@ -66,6 +68,9 @@ export const ARTIFACT_SHAPES: Record<string, ArtifactShape> = {
     id: 'html-page', label: 'HTML page',
     validate: text => /<(?:!doctype\s+html|html|body)\b/i.test(String(text ?? '')) ? { passed: true, detail: 'is an HTML page' } : { passed: false, detail: 'has no <html>, <body> or doctype' },
   },
+  /* v6.8.6.1 Gate C — TAI's meeting minutes (the Markdown form saved to a Project). The structured rules (no invented
+     owners or dates) live in tai/scribe/minutes.ts validateMinutes. */
+  'meeting-minutes': { id: 'meeting-minutes', label: 'Meeting minutes', validate: meetingMinutesMarkdownShape },
   svg: {
     id: 'svg', label: 'SVG image',
     validate: text => /<svg\b[\s\S]*<\/svg>/i.test(String(text ?? '')) ? { passed: true, detail: 'is an SVG document' } : { passed: false, detail: 'has no complete <svg> element' },

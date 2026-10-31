@@ -1,3 +1,0 @@
-PASS v6666.c.website_canary — production-behavior @ data/benchmarks.ts → hub.ts benchmarkPreset → planJob → runJob → finalizeStandaloneInteractiveArtifact
-
-v6.6.6.6 Gate C — $0 Website Benchmark canary: all production assertions passed. $0 — no provider, no network.

@@ -95,7 +95,7 @@ export class TaiScene {
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
   private raf = 0; private last = 0; private active = false; private dirty = true;
-  private sizeKey = ''; private compactTick = 0;
+  private sizeKey = ''; private compactTick = 0; private frameCap: number | null = null;
   private frameBudget = new FrameBudget();
   private fpsFrames = 0; private fpsT = 0; private fps = 0;
   private flashEl: HTMLDivElement;
@@ -256,6 +256,8 @@ export class TaiScene {
   setCompact(compact: boolean): void { if (this.opts.compact === compact) return; this.opts.compact = compact; this.compactTick = performance.now(); if(this.compactComposite)this.compactComposite.enabled=compact; this.renderer.setClearColor(compact ? 0x000000 : 0x05070d, compact ? 0 : 1); this.dirty = true; }
   setVolatility(v: number): void { this.opts.volatility = Math.max(0, Math.min(1, v)); this.dirty = true; }
   setRuntime(v:TaiRuntimeVisual):void { this.runtime=v; this.dirty=true; }
+  /** v6.8.6.1 Gate D — a frame cap (e.g. 12 fps while scribing); null restores the normal budget. */
+  setFrameCap(fps:number|null):void { this.frameCap=fps&&fps>0?fps:null; this.compactTick=performance.now(); this.dirty=true; }
   setReducedMotion(r: boolean): void { this.opts.reducedMotion = r; this.dirty = true; if (r) { this.vx = this.vy = 0; this.handoff = null; this.charge = 0; this.pulses = []; this.arcs = []; this.fl.fill(0); } }
   setAdaptive(adaptive: boolean): void { this.opts.adaptive = adaptive; }
   setQuality(q: TaiQuality, cause: 'manual'|'adaptive' = 'manual'): void { if (q === this.quality) return; this.quality = q; this.guard(() => { this.build(q); this.resize(); this.opts.onQualityChange?.(q,cause); }); }
@@ -423,9 +425,10 @@ export class TaiScene {
     this.raf = requestAnimationFrame(this.frame);
     if (!this.drawable) return;
     const elapsed = now - this.last;
-    // Compact orb: a calmer 30 fps budget.
-    if (this.opts.compact) {
-      const interval = 1000 / 30, budgetElapsed = now - this.compactTick;
+    // Compact orb: a calmer 30 fps budget (v6.8.6.1: or the scribing cap, whichever is lower).
+    const cap = this.frameCap != null ? Math.min(this.frameCap, this.opts.compact ? 30 : 60) : this.opts.compact ? 30 : null;
+    if (cap != null) {
+      const interval = 1000 / cap, budgetElapsed = now - this.compactTick;
       if (budgetElapsed + 0.01 < interval) return;
       // Keep the frame-budget phase; simulation dt still uses actual draw time.
       this.compactTick = now - (budgetElapsed % interval);
@@ -562,7 +565,7 @@ export class TaiScene {
     // v6.8.6 Gate C: the live microphone's red core belongs to listening only; deliberating, speaking, processing,
     // transcribing and interrupted show their own colour while the horizon's 12 o'clock marker says the mic is live.
     const st = this.runtime.state, listeningHot = this.runtime.micOn && (st === 'listening' || st === 'rest');
-    const rc = st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
+    const rc = st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
     // Deliberating: a slow orbit and a slow, deep swell instead of speech's quick pulse (a bridge line may be playing).
     const deliberating = st === 'deliberating';
     const speechPulse=reduce ? 0 : deliberating ? 0.07*Math.sin(this.time*1.3) : this.runtime.speaking ? 0.12*Math.sin(this.time*8) : 0;

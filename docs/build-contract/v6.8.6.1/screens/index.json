@@ -1,0 +1,687 @@
+[
+  {
+    "file": "minutes-settings-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "minutes-settings"
+  },
+  {
+    "file": "voice-engines-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "voice-engines"
+  },
+  {
+    "file": "smoke-panel-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "smoke-panel"
+  },
+  {
+    "file": "smoke-last-check-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "smoke-final-check"
+  },
+  {
+    "file": "minutes-card-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "minutes-card"
+  },
+  {
+    "file": "voice-dropdown-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "voice-dropdown"
+  },
+  {
+    "file": "minutes-settings-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "minutes-settings"
+  },
+  {
+    "file": "voice-engines-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "voice-engines"
+  },
+  {
+    "file": "smoke-panel-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "smoke-panel"
+  },
+  {
+    "file": "smoke-last-check-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "smoke-final-check"
+  },
+  {
+    "file": "minutes-card-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "minutes-card"
+  },
+  {
+    "file": "voice-dropdown-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "voice-dropdown"
+  },
+  {
+    "file": "minutes-settings-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "minutes-settings"
+  },
+  {
+    "file": "voice-engines-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "voice-engines"
+  },
+  {
+    "file": "smoke-panel-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "smoke-panel"
+  },
+  {
+    "file": "smoke-last-check-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "smoke-final-check"
+  },
+  {
+    "file": "minutes-card-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "minutes-card"
+  },
+  {
+    "file": "voice-dropdown-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "voice-dropdown"
+  },
+  {
+    "file": "minutes-settings-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "minutes-settings"
+  },
+  {
+    "file": "voice-engines-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "voice-engines"
+  },
+  {
+    "file": "smoke-panel-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "smoke-panel"
+  },
+  {
+    "file": "smoke-last-check-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "smoke-final-check"
+  },
+  {
+    "file": "minutes-card-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "minutes-card"
+  },
+  {
+    "file": "voice-dropdown-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "voice-dropdown"
+  },
+  {
+    "file": "minutes-settings-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "minutes-settings"
+  },
+  {
+    "file": "voice-engines-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "voice-engines"
+  },
+  {
+    "file": "smoke-panel-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "smoke-panel"
+  },
+  {
+    "file": "smoke-last-check-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "smoke-final-check"
+  },
+  {
+    "file": "minutes-card-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "minutes-card"
+  },
+  {
+    "file": "voice-dropdown-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "voice-dropdown"
+  },
+  {
+    "file": "minutes-settings-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "minutes-settings"
+  },
+  {
+    "file": "voice-engines-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "voice-engines"
+  },
+  {
+    "file": "smoke-panel-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "smoke-panel"
+  },
+  {
+    "file": "smoke-last-check-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "smoke-final-check"
+  },
+  {
+    "file": "minutes-card-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "minutes-card"
+  },
+  {
+    "file": "voice-dropdown-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "voice-dropdown"
+  },
+  {
+    "file": "reduced-motion-dark-390.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "reduced-motion"
+  },
+  {
+    "file": "scribe-full-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "full-scribing"
+  },
+  {
+    "file": "scribe-preview-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "scribe-preview"
+  },
+  {
+    "file": "scribe-mini-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "mini-scribing"
+  },
+  {
+    "file": "studio-models-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Models"
+  },
+  {
+    "file": "studio-preset-voices-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Preset voices"
+  },
+  {
+    "file": "studio-my-voices-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "My voices"
+  },
+  {
+    "file": "studio-design-studio-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Design studio"
+  },
+  {
+    "file": "studio-clone-and-lock-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Clone and lock"
+  },
+  {
+    "file": "studio-import-reference-clip-light-1440.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Import reference clip"
+  },
+  {
+    "page": "light-1440",
+    "errors": [],
+    "overflow": {
+      "page": false,
+      "studio": false
+    }
+  },
+  {
+    "file": "scribe-full-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "full-scribing"
+  },
+  {
+    "file": "scribe-preview-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "scribe-preview"
+  },
+  {
+    "file": "scribe-mini-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "mini-scribing"
+  },
+  {
+    "file": "studio-models-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Models"
+  },
+  {
+    "file": "studio-preset-voices-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Preset voices"
+  },
+  {
+    "file": "studio-my-voices-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "My voices"
+  },
+  {
+    "file": "studio-design-studio-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Design studio"
+  },
+  {
+    "file": "studio-clone-and-lock-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Clone and lock"
+  },
+  {
+    "file": "studio-import-reference-clip-light-800.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Import reference clip"
+  },
+  {
+    "page": "light-800",
+    "errors": [],
+    "overflow": {
+      "page": false,
+      "studio": false
+    }
+  },
+  {
+    "file": "scribe-full-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "full-scribing"
+  },
+  {
+    "file": "scribe-preview-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "scribe-preview"
+  },
+  {
+    "file": "scribe-mini-light-390.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "mini-scribing"
+  },
+  {
+    "file": "studio-models-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "Models"
+  },
+  {
+    "file": "studio-preset-voices-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "Preset voices"
+  },
+  {
+    "file": "studio-my-voices-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "My voices"
+  },
+  {
+    "file": "studio-design-studio-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "Design studio"
+  },
+  {
+    "file": "studio-clone-and-lock-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "Clone and lock"
+  },
+  {
+    "file": "studio-import-reference-clip-light-390.png",
+    "fixture": true,
+    "theme": "light",
+    "width": 390,
+    "surface": "Import reference clip"
+  },
+  {
+    "page": "light-390",
+    "errors": [],
+    "overflow": {
+      "page": false,
+      "studio": false
+    }
+  },
+  {
+    "file": "scribe-full-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "full-scribing"
+  },
+  {
+    "file": "scribe-preview-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "scribe-preview"
+  },
+  {
+    "file": "scribe-mini-dark-1440.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "mini-scribing"
+  },
+  {
+    "file": "studio-models-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "Models"
+  },
+  {
+    "file": "studio-preset-voices-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "Preset voices"
+  },
+  {
+    "file": "studio-my-voices-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "My voices"
+  },
+  {
+    "file": "studio-design-studio-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "Design studio"
+  },
+  {
+    "file": "studio-clone-and-lock-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "Clone and lock"
+  },
+  {
+    "file": "studio-import-reference-clip-dark-1440.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 1440,
+    "surface": "Import reference clip"
+  },
+  {
+    "page": "dark-1440",
+    "errors": [],
+    "overflow": {
+      "page": false,
+      "studio": false
+    }
+  },
+  {
+    "file": "scribe-full-dark-800.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "full-scribing"
+  },
+  {
+    "file": "scribe-preview-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "scribe-preview"
+  },
+  {
+    "file": "scribe-mini-dark-800.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "mini-scribing"
+  },
+  {
+    "file": "studio-models-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "Models"
+  },
+  {
+    "file": "studio-preset-voices-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "Preset voices"
+  },
+  {
+    "file": "studio-my-voices-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "My voices"
+  },
+  {
+    "file": "studio-design-studio-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "Design studio"
+  },
+  {
+    "file": "studio-clone-and-lock-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "Clone and lock"
+  },
+  {
+    "file": "studio-import-reference-clip-dark-800.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 800,
+    "surface": "Import reference clip"
+  },
+  {
+    "page": "dark-800",
+    "errors": [],
+    "overflow": {
+      "page": false,
+      "studio": false
+    }
+  },
+  {
+    "file": "scribe-full-dark-390.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "full-scribing"
+  },
+  {
+    "file": "scribe-preview-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "scribe-preview"
+  },
+  {
+    "file": "scribe-mini-dark-390.jpg",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "mini-scribing"
+  },
+  {
+    "file": "studio-models-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "Models"
+  },
+  {
+    "file": "studio-preset-voices-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "Preset voices"
+  },
+  {
+    "file": "studio-my-voices-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "My voices"
+  },
+  {
+    "file": "studio-design-studio-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "Design studio"
+  },
+  {
+    "file": "studio-clone-and-lock-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "Clone and lock"
+  },
+  {
+    "file": "studio-import-reference-clip-dark-390.png",
+    "fixture": true,
+    "theme": "dark",
+    "width": 390,
+    "surface": "Import reference clip"
+  },
+  {
+    "page": "dark-390",
+    "errors": [],
+    "overflow": {
+      "page": false,
+      "studio": false
+    }
+  }
+]

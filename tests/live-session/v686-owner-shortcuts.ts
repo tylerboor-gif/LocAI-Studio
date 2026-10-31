@@ -158,7 +158,8 @@ await provesAsync({ claim: ['v686.owner_shortcuts'], id: 'v686.d.panel', evidenc
     assert.deepEqual(m.root.findAll(n => n.props['data-tai-shortcut-brain'] !== undefined && typeof n.type === 'string').map(n => n.props['data-tai-shortcut-brain']), ['apple-cloud', 'macgpt'], 'lanes shown as brains');
     assert.equal(m.root.findByProps({ 'data-tai-shortcuts-folder': 'ready' }).children.join(''), 'TAI folder found');
     assert.equal(rows[0].findAll(n => n.props.className === 'tai-chip' && typeof n.type === 'string')[0].children.join(''), 'Discovered · not approved');
-    const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[3];
+    // v6.8.6.1 Gate D added the reserved "TAI Save to Notes" lane row after the two brains, so the owner's rows start at 3.
+    const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[4];
     assert.equal(long.props.title, 'A very long shortcut name that should truncate with its full name reachable', 'the full name is reachable');
     const ask = rows[0].findAll(n => n.type === 'button' && n.children.join('') === 'Ask first')[0];
     await act(async () => ask.props.onClick());
