@@ -202,22 +202,6 @@ export async function runTaiLibraryRetention(days: number, at = Date.now()): Pro
   return expired;
 }
 
-/** TEMPORARY Gate S: expire only a newly-created smoke transcript. Never ages/deletes the owner's other records. */
-export async function expireSmokeTranscript(id: string, at: number): Promise<void> {
-  if (!/^v6861-smoke-[a-z0-9-]+$/.test(id)) throw new Error('Only a smoke transcript may use the test clock.');
-  await idbAtomicUpdate([TAI_LIBRARY_INDEX], v => {
-    const index = decodeTaiLibraryIndex(v[TAI_LIBRARY_INDEX]);
-    const isolated: TaiLibraryIndex = { version: 1, entries: index.entries.filter(e => e.id === id), tombstones: [] };
-    const writes: Record<string, IdbValue | null> = {};
-    pruneTaiLibrary(isolated, 30, at, writes);
-    if (!isolated.tombstones.length) return {};
-    index.entries = index.entries.filter(e => e.id !== id);
-    index.tombstones = [...isolated.tombstones, ...index.tombstones.filter(t => t.id !== id)].slice(0, TAI_LIBRARY_LIMITS.maxTombstones);
-    writes[TAI_LIBRARY_INDEX] = JSON.stringify(index); return writes;
-  });
-  changed();
-}
-
 let timer: ReturnType<typeof setInterval> | null = null, first: ReturnType<typeof setTimeout> | null = null;
 /** Start the retention schedule: shortly after startup (off the first paint, so it never delays the stores the app loads
  *  first), then hourly. Idempotent; returns a stop function. */

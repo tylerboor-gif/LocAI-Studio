@@ -1,0 +1,1582 @@
+{
+  "build": "v6.8.6.1-owner-smoke",
+  "at": "2026-10-30T22:30:50.675Z",
+  "results": [
+    {
+      "id": 1,
+      "at": 1793399291725,
+      "facts": {
+        "ownerAnswer": "Fail"
+      },
+      "status": "Fail"
+    },
+    {
+      "id": 2,
+      "at": 1793399294682,
+      "facts": {
+        "ownerAnswer": "Fail"
+      },
+      "status": "Fail"
+    },
+    {
+      "id": 3,
+      "at": 1793399297816,
+      "facts": {
+        "ownerAnswer": "Pass"
+      },
+      "status": "Pass"
+    },
+    {
+      "id": 4,
+      "at": 1793399300711,
+      "facts": {
+        "ownerAnswer": "Pass"
+      },
+      "status": "Pass"
+    },
+    {
+      "id": 5,
+      "at": 1793399306352,
+      "facts": {
+        "ownerAnswer": "Unknown"
+      },
+      "status": "Unknown"
+    },
+    {
+      "id": 6,
+      "at": 1793399331208,
+      "facts": {
+        "ownerAnswer": "Unknown"
+      },
+      "status": "Unknown"
+    },
+    {
+      "id": 7,
+      "at": 1793399335693,
+      "facts": {
+        "ownerAnswer": "Pass"
+      },
+      "status": "Pass"
+    },
+    {
+      "id": 10,
+      "at": 1793399351294,
+      "facts": {
+        "ownerAnswer": "Fail"
+      },
+      "status": "Fail"
+    }
+  ],
+  "powerSamples": [
+    {
+      "elapsedSec": 0.073,
+      "renderer": {
+        "at": 1793399323109,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.990001999614044,
+        "rendererFps": 99.98000399922809
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.515625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 25.640625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.5625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41164,
+            "cpuPct": 0,
+            "residentMb": 1.640625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 5.054,
+      "renderer": {
+        "at": 1793399328090,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99500049994535,
+        "rendererFps": 99.9900009998907
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.515625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 28.9375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.59375
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41165,
+            "cpuPct": 0,
+            "residentMb": 1.640625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 10.061,
+      "renderer": {
+        "at": 1793399333097,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.484375
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 29.890625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.59375
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41172,
+            "cpuPct": 0,
+            "residentMb": 1.640625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 15.081,
+      "renderer": {
+        "at": 1793399338117,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.52947003467063,
+        "rendererFps": 100.04952947003467
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.515625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.953125
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 7.578125
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41174,
+            "cpuPct": 0,
+            "residentMb": 1.640625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 20.058,
+      "renderer": {
+        "at": 1793399343094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99500049994535,
+        "rendererFps": 95.99040095989507
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.53125
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.84375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41182,
+            "cpuPct": 0,
+            "residentMb": 1.640625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 25.058,
+      "renderer": {
+        "at": 1793399348094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 98.98020395918972
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.53125
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.28125
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41185,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 30.055,
+      "renderer": {
+        "at": 1793399353091,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 98.98020395918972
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.53125
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.25
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41192,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 35.057,
+      "renderer": {
+        "at": 1793399358093,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 48.5052464858578,
+        "rendererFps": 97.0104929717156
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.53125
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.546875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41198,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 40.057,
+      "renderer": {
+        "at": 1793399363093,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.990001999614044,
+        "rendererFps": 99.98000399922809
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.53125
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.96875
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 32.015625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41210,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 45.054,
+      "renderer": {
+        "at": 1793399368090,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.98500449865971,
+        "rendererFps": 99.97000899731943
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.5625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.8125
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 32.171875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41214,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 50.061,
+      "renderer": {
+        "at": 1793399373097,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.98500449865971,
+        "rendererFps": 99.97000899731943
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.75
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.96875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.875
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41223,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 55.056,
+      "renderer": {
+        "at": 1793399378092,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.54419342052197,
+        "rendererFps": 100.07927070945438
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.75
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.25
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41226,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 60.058,
+      "renderer": {
+        "at": 1793399383094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.734375
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.421875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41231,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 65.058,
+      "renderer": {
+        "at": 1793399388094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.734375
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 32.234375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41238,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 70.056,
+      "renderer": {
+        "at": 1793399393092,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.734375
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 32.234375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.90625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41239,
+            "cpuPct": 0,
+            "residentMb": 1.609375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 75.075,
+      "renderer": {
+        "at": 1793399398111,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 18.86407667991892,
+        "rendererFps": 36.708473539301686
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.4375
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.84375
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 26.6875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 7.578125
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 10.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41246,
+            "cpuPct": 0,
+            "residentMb": 1.625
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 80.058,
+      "renderer": {
+        "at": 1793399403094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.484375
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 8.9375
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 28.234375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.640625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 10.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41249,
+            "cpuPct": 0,
+            "residentMb": 1.609375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 85.065,
+      "renderer": {
+        "at": 1793399408101,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.98500449863644,
+        "rendererFps": 96.9709087273547
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 16.546875
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.84375
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.015625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41257,
+            "cpuPct": 0,
+            "residentMb": 1.609375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 90.06,
+      "renderer": {
+        "at": 1793399413096,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.78125
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.140625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 27.265625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 7.59375
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 10.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41258,
+            "cpuPct": 0,
+            "residentMb": 1.59375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 95.058,
+      "renderer": {
+        "at": 1793399418094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.94506043351848,
+        "rendererFps": 99.89012086703696
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.640625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.015625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 7.59375
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41265,
+            "cpuPct": 0,
+            "residentMb": 1.59375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 100.057,
+      "renderer": {
+        "at": 1793399423093,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99000199959077,
+        "rendererFps": 99.98000399918153
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.640625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.140625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.65625
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41268,
+            "cpuPct": 0,
+            "residentMb": 1.59375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 105.058,
+      "renderer": {
+        "at": 1793399428094,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 48.990201959621764,
+        "rendererFps": 90.98180363929757
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.640625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.703125
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.390625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41275,
+            "cpuPct": 0,
+            "residentMb": 1.59375
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 110.056,
+      "renderer": {
+        "at": 1793399433092,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 48.99510048996925,
+        "rendererFps": 95.99040095993976
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 30.953125
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41276,
+            "cpuPct": 0,
+            "residentMb": 1.578125
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 115.06,
+      "renderer": {
+        "at": 1793399438096,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 50.4850524648724,
+        "rendererFps": 99.9802019402375
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.234375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41283,
+            "cpuPct": 0,
+            "residentMb": 1.578125
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 120.061,
+      "renderer": {
+        "at": 1793399443097,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.98500449865971,
+        "rendererFps": 99.97000899731943
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.296875
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.40625
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41285,
+            "cpuPct": 0,
+            "residentMb": 1.578125
+          }
+        ]
+      }
+    },
+    {
+      "elapsedSec": 125.052,
+      "renderer": {
+        "at": 1793399448088,
+        "state": "rest",
+        "reduced": false,
+        "rendererDrawsPerSec": 49.99500049994535,
+        "rendererFps": 99.9900009998907
+      },
+      "resources": {
+        "platform": "darwin",
+        "fixture": false,
+        "processes": [
+          {
+            "role": "senses",
+            "pid": 39221,
+            "cpuPct": 0,
+            "residentMb": 15.625
+          },
+          {
+            "role": "voice",
+            "pid": 40216,
+            "cpuPct": 0,
+            "residentMb": 9.15625
+          },
+          {
+            "role": "launcher",
+            "pid": 37544,
+            "cpuPct": 0,
+            "residentMb": 31.578125
+          },
+          {
+            "role": "launcher-child",
+            "pid": 37552,
+            "cpuPct": 0,
+            "residentMb": 4.671875
+          },
+          {
+            "role": "model-worker",
+            "pid": 38084,
+            "cpuPct": 0,
+            "residentMb": 9.734375
+          },
+          {
+            "role": "model-worker",
+            "pid": 40414,
+            "cpuPct": 0,
+            "residentMb": 12.484375
+          },
+          {
+            "role": "launcher-child",
+            "pid": 41289,
+            "cpuPct": 0,
+            "residentMb": 1.578125
+          }
+        ]
+      }
+    }
+  ],
+  "acceptance": "pending-owner",
+  "privacy": "No transcript words, reference clips or audio included."
+}

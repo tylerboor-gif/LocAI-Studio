@@ -92,7 +92,6 @@ export interface TaiConversationProps {
   afterTurns?: ReactNode;
   minutesPanel?: ReactNode;
   voiceEnginesPanel?: ReactNode;
-  smokePanel?: ReactNode;
   /** v6.8.6 Gate D — say a short owner turn for them (the Ask-first Run / Not now chips go through the same turn path). */
   onSay?: (text: string) => void;
   /** v6.8.6 Gate D — the host's Shortcuts hooks (the transport stays outside components/tai): the shortcut waiting on an
@@ -393,7 +392,6 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
 
       {p.minutesPanel&&<details className="taui-fold" data-tai-minutes-fold><summary>Listening &amp; minutes</summary>{p.minutesPanel}</details>}
-      {p.smokePanel&&<details className="taui-fold" data-v6861-smoke-fold><summary>v6.8.6.1 Smoke (temporary)</summary>{p.smokePanel}</details>}
       {p.voiceEnginesPanel&&<details className="taui-fold" data-tai-voice-engines-fold><summary>Voice engines</summary>{p.voiceEnginesPanel}</details>}
       {p.behaviorEditor&&<details className="taui-fold" data-tai-behavior-fold><summary>Conversation style</summary>{p.behaviorEditor}</details>}
     </div>

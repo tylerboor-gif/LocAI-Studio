@@ -65,7 +65,6 @@ import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTran
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils/tai/sessionProtocol';
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
-import { TaiSmokeV6861 } from './TaiSmokeV6861';
 import { TaiVoiceStudio } from './TaiVoiceStudio';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
@@ -433,7 +432,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
-          smokePanel: <TaiSmokeV6861 />,
           voiceEnginesPanel: <TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} />,
           minutesPanel: <TaiMinutesSettings cloudAvailable={cloudReady} />,
           approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,

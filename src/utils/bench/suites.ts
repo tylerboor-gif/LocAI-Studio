@@ -124,6 +124,29 @@ export interface ReleaseManifest {
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
   {
+    version: '6.8.6.1',
+    note: 'Scribe Mode, Minutes Delivery & TAI Voice Pilot. LocAI Voice scribe mode (listen-only capture, spoken start/stop/cancel/status), TAI\'s own transcript storage with retention, rolling notes and grounded final minutes (Apple on-device, local Qwen, optional Apple Cloud polish), delivery to a Project, Apple Notes and Markdown, a local Qwen3-TTS sibling worker with a voice studio, generated-speech playback with Apple fallback, and the engine selector. All permanent suites remain blocking; the focused v6.8.6.1 files are listed below.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      'tests/live-session/v6861-scribe-capture.ts',
+      'tests/live-session/v6861-scribe-session.ts',
+      'tests/live-session/v6861-minutes-pipeline.ts',
+      'tests/live-session/v6861-minutes-delivery.ts',
+      'tests/mounted-ui/v6861-scribe-ui.tsx',
+      'tests/live-session/v6861-tts-host.ts',
+      'tests/live-session/v6861-tts-runtime.ts',
+      'tests/live-session/v6861-tts-discovery.ts',
+      'tests/live-session/v6861-tts-cache-resolution.ts',
+      'tests/live-session/v6861-tts-preview-path.ts',
+      'tests/live-session/v6861-tts-playback.ts',
+      'tests/live-session/v6861-managed-setup.ts',
+      'tests/live-session/v6861-dev-startup.ts',
+      'tests/mounted-ui/v6861-voice-engines.tsx',
+      'tests/mounted-ui/v6861-voice-studio.tsx',
+      'tests/live-session/v6861-closeout.ts',
+    ],
+  },
+  {
     version: '6.8.6',
     note: 'Apple Cloud, Shortcuts & Senses Parity. TAI reaches Apple Private Cloud Compute and ChatGPT through the owner\'s Shortcuts (LocAI Senses runner), escalates on request with a deliberating state and a spoken bridge line, runs the owner\'s approved shortcuts, offers a microphone picker with an echo-cancellation test, adds Desk View and iPhone Mirroring as look sources, and is ready for macOS 27. Owner-Mac smoke (Gate S, three rounds) committed under docs/build-contract/v6.8.6/smoke; iPhone Mirroring capture and the iPhone-microphone conversation fixes from round 3 are owner-Mac VERIFY. All 17 permanent suites block. Grid and independent qualification NOT RUN; no release designation.',
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),

@@ -16,7 +16,8 @@ proves({ claim: ['v686.closeout'], id: 'v686.h.smoke_panel_removed', evidence: '
     .filter(f => /TaiSmokePanel|smoke686|visualOverride|setTaiVisualOverride|SMOKE_686|locai:tai:smoke686|data-tai-smoke|\.tai-smoke/.test(readFileSync(f, 'utf8')));
   assert.deepEqual(hits, [], 'nothing mounts, imports, styles or stores the smoke panel');
   const companion = readFileSync('src/components/tai/TaiCompanion.tsx', 'utf8');
-  assert.match(companion, /const runtime=taiRuntimeVisual\(conversation\?\.session\);/, 'TAI draws the live session only');
+  // v6.8.6.1 Gate D: the host's scribing flag (presentation only) wraps the live session's visual; nothing else does.
+  assert.match(companion, /const runtime=withScribing\(taiRuntimeVisual\(conversation\?\.session\),scribingNow\);/, 'TAI draws the live session only');
 });
 
 proves({ claim: ['v686.closeout'], id: 'v686.h.smoke_evidence_kept', evidence: 'artifact', sourceRef: 'docs/build-contract/v6.8.6/smoke/' }, () => {

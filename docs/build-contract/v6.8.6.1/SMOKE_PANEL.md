@@ -1,3 +1,5 @@
+> **Removed at Gate H (2026-10-31).** The panel, its checks and its scalar hooks are deleted (`tests/live-session/v6861-closeout.ts`). The owner's results are kept in [smoke/](smoke/) and [SMOKE_ROUND2.md](SMOKE_ROUND2.md).
+
 > **Current corrective:** follow [MANAGED_SETUP.md](MANAGED_SETUP.md). Earlier manual runtime/native-build prerequisites are superseded. Existing weights must not be redownloaded.
 
 # v6.8.6.1 owner-Mac smoke — STOP gate

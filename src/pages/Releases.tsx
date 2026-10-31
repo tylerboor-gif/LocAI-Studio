@@ -25,6 +25,12 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.6.1',date:'Oct 30, 2026',label:'Scribe Mode, Minutes & TAI Voice Pilot · Scoped owner-smoke acceptance · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
+    {type:'✨',text:'Say “TAI, take minutes”: TAI listens without talking, shows a calm scribing state and a TRANSCRIBING row, and on “TAI, that’s a wrap” writes timestamped minutes (decisions, action items with owners only when named aloud, open questions). The minutes are saved to a LocAI Project, one tap from Apple Notes or Markdown, and the full transcript stays in TAI’s own storage for 30 days by default.'},
+    {type:'✨',text:'TAI can speak in a voice you design or import: a local Qwen3-TTS pilot, managed from the voice studio in Voice Calibration (presets, design, clone and lock), with Apple / Qwen3-TTS / Both in the voice menu. Barge-in keeps working, and Apple speaks instantly if Qwen3-TTS is slow or fails.'},
+    {type:'🐛',text:'Owner-Mac smoke fixes: installed voice models were hidden by an over-strict cache check, the start and stop phrases now match what Apple’s recognizer writes, and Qwen writes the final minutes within its output limit. The scribing visual is smooth, and the full transcript opens in the minutes window.'},
+    {type:'⚠️',text:'A real meeting of 20 minutes or more, conversation in the new voice, engine switching and reduced motion are pending owner-Mac verification. Independent qualification has not run; the candidate is NOT RELEASED.'},
+  ]},
   {version:'v6.8.6',date:'Oct 27, 2026',label:'Apple Cloud, Shortcuts & Senses Parity · Scoped owner-smoke acceptance · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
     {type:'✨',text:'TAI can think harder in the cloud on request: Apple Private Cloud Compute through your “TAI Cloud” shortcut, or ChatGPT through “TAI ChatGPT” (MacGPT). He says so out loud, shows a calm deliberating look, and every answer carries a receipt of where it went and what was included.'},
     {type:'✨',text:'TAI runs the shortcuts you approve from your TAI folder (Ask first or Run freely), drafts shortcut recipes with Open in Shortcuts, lets you pick his microphone (including your iPhone) with an echo-cancellation test, and can look through Desk View or iPhone Mirroring.'},

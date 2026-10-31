@@ -1,3 +1,9 @@
+# v6.8.6.1 — Scribe Mode, Minutes Delivery & TAI Voice Pilot · builder closeout
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · owner-Mac smoke accepted (round 3) · OWNER-MAC PENDING: 20-minute meeting, conversation in the new voice, engine switching, reduced motion**
+
+The builder's Phase 1 is complete on branch `claude/nifty-cerf-p7z76x` (logical `feat/v6.8.6.1-scribe-voice`). Version authorities agree at 6.8.6.1. Typecheck, the production build and the focused v6.8.6.1 tests pass (Linux simulation and fixtures). The temporary smoke panel is removed and its results are kept in `docs/build-contract/v6.8.6.1/smoke/`. The frozen identity and the qualifier's runbook are in `docs/build-contract/v6.8.6.1/HANDOFF.md` and `QUALIFIER_RUNBOOK.md`. The builder did not run the full grid.
+
 # v6.8.6 — Apple Cloud, Shortcuts & Senses Parity · builder closeout
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · scoped owner-Mac smoke recorded · OWNER-MAC VERIFY PENDING: explicit iPhone microphone route (round 5)**

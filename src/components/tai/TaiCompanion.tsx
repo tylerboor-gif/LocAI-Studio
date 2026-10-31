@@ -23,7 +23,7 @@ import { createPortal } from 'react-dom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { subscribeTestLabEvents, recentTestLabEvents, type StampedTestLabEvent, type TestLabEvent } from '../../utils/testLab/events';
-import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, noteVisualTrace, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
+import { TAI_CLUSTERS, buildTaiGraph, clusterForDestination, taiRuntimeVisual, withScribing, type TaiQuality, type TaiReaction } from './taiModel';
 import type { TaiScene, TaiStats, TaiHover } from './taiScene';
 import { TaiImageDrop, type TaiImageDropProps } from './TaiImageDrop';
 import { useTaiConversationParts, type TaiConversationProps } from './TaiConversation';
@@ -440,7 +440,6 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-    noteVisualTrace({at:Date.now(),visual:runtime.state,session:conversation?.session?.state??null,cloud:runtime.escalation?.lane??null});
   },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
@@ -478,7 +477,6 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
       const r = reactionForEvent(e.event);
       if (!r) return;
       sceneRef.current?.react(r.reaction);
-      if (r.reaction.kind === 'deliberate') noteVisualTrace({ at: e.at, visual: 'scene-deliberate', session: e.event.type === 'voice.session-state' ? e.event.state : null, cloud: null, reaction: 'deliberate', event: e.event.type });
       appendLog({ at: e.at, cause: r.cause, effect: r.effect, source: 'event' });
     });
   }, [active, appendLog]);

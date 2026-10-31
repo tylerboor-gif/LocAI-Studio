@@ -14,7 +14,7 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 
 **2026-10-30 Voice Studio repair:** independent RCA and minimal repair in [VOICE_STUDIO_RCA.md](VOICE_STUDIO_RCA.md) (discovery hid loadable models; unknown discovery blocked Preview before the worker; Preview playback exceeded the 256 KiB per-call cap). Owner Mac: Preview speaks (060924d).
 
-**2026-10-30 smoke round 2:** fixes for the owner's round-1 findings and a simpler smoke panel in [SMOKE_ROUND2.md](SMOKE_ROUND2.md). Round 2 results and round 3 fixes in the same file (Qwen 422 = token limit; scribing frame cap removed; transcript in the minutes card; strip/pill lifecycle; discard-only power test). Owner re-check pending; Gate H not started. STOP.
+**2026-10-30 smoke round 2:** fixes for the owner's round-1 findings and a simpler smoke panel in [SMOKE_ROUND2.md](SMOKE_ROUND2.md). Round 2 results and round 3 fixes in the same file (Qwen 422 = token limit; scribing frame cap removed; transcript in the minutes card; strip/pill lifecycle; discard-only power test). Owner accepted round 3 with two findings (fixed in 51ffc0e); Gate H done. STOP: ready for qualification.
 
 ## Gates
 
@@ -26,8 +26,8 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - [x] Gate E — Qwen3-TTS host
 - [x] Gate F — Playback, engine selection, fallback
 - [x] Gate D2 — Voice Calibration voice studio
-- [x] Gate S — Temporary panel + browser evidence prepared → **STOP; owner results/acceptance pending**
-- [ ] Gate H — Closeout → STOP
+- [x] Gate S — Temporary panel; three owner-Mac rounds; **owner accepted round 3** (2026-10-30, [SMOKE_ROUND2.md](SMOKE_ROUND2.md))
+- [x] Gate H — Closeout: panel removed, version 6.8.6.1, docs, runbook → **STOP; ready for qualification** ([HANDOFF.md](HANDOFF.md))
 
 ## Decision register
 
@@ -57,6 +57,24 @@ Baseline `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (v6.8.6, requalified PASS 34
 - **D-25 Saved voices live in the launcher's TAI store** (`.locai/tai/voices/<id>/ref.wav + meta.json`, `scripts/tai-store/voices.mjs`), beside calibration/appearance, never expiring: the worker needs file paths, and B2 keeps the browser `taiLibrary` to transcripts only.
 - **D-26 Generated speech is launcher-piped.** The browser sends `speakGenerated` (one sentence, ≤ 400 chars); the launcher synthesizes (queued, one at a time) and streams chunks to LocAI Voice `playAudio`; no first audio within `firstAudioMs` (1.5 s) or any failure → the owner's fallback Apple voice speaks it and a `ttsFallback` event records why. `ttsPrefetch` gives the one-sentence lookahead. Heard text for generated audio is a proportional, whole-word estimate (basis `proportional-estimate`).
 - **D-27 Build list fix.** Gate A never added `Voice/Scribe.swift` to the Voice source list in `scripts/tai-native/build.mjs`, so the Mac build would have failed. Fixed in this checkpoint together with `Voice/GeneratedPlayback.swift`. Add a test that every `Voice/*.swift` (except tests) is in that list.
+- **D-18 amended (owner Mac).** Scribing no longer caps frames or forces reduced motion: a frozen look (round 1), then a chunky one at 12 fps (round 2). It draws at the owner's resting cadence and pulses once per heard update (≤ 2/s). `SCRIBING_FPS` is gone.
+- **D-19 amended (owner Mac).** The composer strip shows only while capturing. The conversation has a TRANSCRIBING row (indicator, elapsed, words), then "Writing the minutes…", then one pill per meeting that opens the minutes window. The full minutes card lives in that window, where Full transcript is inline.
+- **D-28 Owner decisions (recorded at Gate H).**
+  - **Minutes home:** a Markdown file in a LocAI Project ("Meetings" by default, changeable per meeting), plus a pill in the conversation and Apple Notes one tap away.
+  - **Transcript retention:** raw transcripts only, 30 days by default (owner setting), with a tombstone on the minutes. The Full transcript is viewed and exported from the minutes window and never copied into a project.
+  - **TAI's storage:** transcripts are kept in the browser-side `taiLibrary`; saved voices in the launcher's TAI store.
+  - **Voice design:** design → clone. VoiceDesign produces a clip and its exact words, and Base clones and locks that voice for new words.
+  - **Engine selector:** Apple / Qwen3-TTS / Both. Both is the default once a voice is saved, and Apple falls back per sentence.
+- **D-29 Command phrases as recognized (owner Mac).** Start: any sentence of a turn, TAI's spellings `tai/thai/tie/ty/tye/tay/todd` plus filler. Stop/cancel/status: TAI's spellings plus `ty` (Apple writes the owner's "TAI" as "Ty") without a comma, also at the end of a longer utterance. "Todd" never stops a meeting.
+- **D-30 Minutes final pass ≤ 768 tokens** (the Qwen worker's `MAX_OUTPUT_TOKENS`; 1,600 was a 422 on every meeting). Without Qwen, action items are quoted from the transcript, and the Apple Cloud polish may only reword. Rolling intervals also close on the wall clock.
+- **D-31 Gate H closeout.** The smoke panel, checks module and scalar hooks are removed (tail-rate stats, visual-state log, launcher process sampler, scoped retention clock), and `v6861-closeout.ts` proves it. Two v6.8.6 assertions this build had made stale were updated with the reason in place:
+  - `v686-closeout`: the runtime is now wrapped by `withScribing`;
+  - `v686-owner-shortcuts`: the reserved Notes row shifts the owner rows by one.
+- **D-32 Lint.** Measured at the baseline `9b9152c`: 273 errors / 204 warnings (the runbooks' "272" was one stale). At the freeze: 279 / 205. The added errors are in this build's UI:
+  - 2 `set-state-in-effect` and 1 `purity` in `TaiMinutes.tsx`;
+  - 1 `refs` in `TaiAppHost.tsx`;
+  - 2 `no-control-regex` (file-name sanitizers).
+  Three `rules-of-hooks` reports were a false positive (a click handler named `useVoice`) and were cleared by renaming it `lockVoice`. Lint is information only per the plan; the rest is recorded for the planner and not fixed here.
 - **D-03 B4 SoundGate.** Scribe mode creates no SoundGate and passes tap buffers to no other queue, so the SoundGate buffer-copy fix is not in scope (plan §B4 condition not met).
 
 ## Log
