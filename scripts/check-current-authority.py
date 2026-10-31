@@ -57,6 +57,15 @@ def main():
             need(item is not None and item['blob']==blob(path) and item['sha256']==hashlib.sha256(original(path)).hexdigest(),'HISTORICAL_SUFFIX_CHANGED')
             need(receipt['status']=='ARCHIVE_DOWNLOAD_RESTORE_PASS' and receipt['source_commit']==BASE and ledger['archive_sha256']==receipt['archive_sha256'],'ARCHIVE_PROOF')
         top=text.split('\n# ')[0]
-        need('QUALIFICATION IN PROGRESS / NOT RELEASED' in top and 'baseline' in top,'ENTRYPOINT_SCOPE')
+        # A cross-version integration must identify the present unqualified work,
+        # not falsely advertise the pre-modernization v6.8.6 candidate as current.
+        # Preserve strict fail-closed checks for historical evidence and status.
+        if data.get('version')=='6.8.6.1':
+            need('INTEGRATION CANDIDATE' in top and 'NOT QUALIFIED' in top
+                 and 'NOT RELEASED' in top and 'baseline' in top
+                 and 'v6.8.6.1' in top,'ENTRYPOINT_SCOPE')
+        else:
+            need('QUALIFICATION IN PROGRESS / NOT RELEASED' in top
+                 and 'baseline' in top,'ENTRYPOINT_SCOPE')
     print(json.dumps(dict(status='AUTHORITY_PASS',source=subprocess.check_output(['git','rev-parse','HEAD']).decode().strip(),qualified_baseline=BASE,current_candidate='NOT_QUALIFIED',negative_controls=5,historical_records_unchanged=True)))
 if __name__=='__main__': main()
