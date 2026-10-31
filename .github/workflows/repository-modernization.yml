@@ -134,3 +134,60 @@ jobs:
           tar -czf "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" -C "$RUNNER_TEMP/verification" .
           sha256sum "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" > "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.sha256"
           gh release upload archive-locai-v6.8.6-9b9152cf "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.tar.gz" "$RUNNER_TEMP/verification-$GITHUB_RUN_ID.sha256"
+
+  full-release-qualification:
+    if: github.event.head_commit.message == 'ci: run authorized one-time full release qualification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 28372912022cad479ddaf0442d1d07098073dc13
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Record identity and toolchains
+        run: |
+          mkdir -p "$RUNNER_TEMP/full-qualification"
+          git rev-parse HEAD > "$RUNNER_TEMP/full-qualification/source.txt"
+          git rev-parse HEAD^{tree} > "$RUNNER_TEMP/full-qualification/tree.txt"
+          node --version > "$RUNNER_TEMP/full-qualification/node.txt"
+          swift --version > "$RUNNER_TEMP/full-qualification/swift.txt"
+      - name: Run complete independent release grid
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/run-suites.mjs --release current --full --no-cache --report-dir "$RUNNER_TEMP/full-qualification/report" 2>&1 | tee "$RUNNER_TEMP/full-qualification/grid.log"
+      - name: Preserve receipts even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: full-qualification-${{ github.run_id }}
+          path: ${{ runner.temp }}/full-qualification
+          retention-days: 90
+          if-no-files-found: error
+  preserve-full-qualification:
+    needs: full-release-qualification
+    if: always() && github.event.head_commit.message == 'ci: run authorized one-time full release qualification'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Preserve qualification evidence in private archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tylerboor-gif/LocAI-Studio
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/full-qualification"
+          gh run download "$GITHUB_RUN_ID" --name "full-qualification-$GITHUB_RUN_ID" --dir "$RUNNER_TEMP/full-qualification"
+          tar -czf "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" -C "$RUNNER_TEMP/full-qualification" .
+          sha256sum "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" > "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.sha256"
+          gh release upload archive-locai-v6.8.6-9b9152cf "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.sha256"
