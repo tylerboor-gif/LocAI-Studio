@@ -11,4 +11,7 @@ await nativePreflight({selfRoot});
 // into its isolated source. The guarded command remains Node + exact tsc entry.
 const require = createRequire(import.meta.url);
 run(require.resolve('typescript/bin/tsc'), ['-b']);
-run('scripts/with-app-env.mjs',['vite','build']);
+// Run the *pinned installed Vite entrypoint* under Node through the existing
+// app-env wrapper. Offline Mode explicitly authorizes Node, NOT arbitrary
+// standalone binaries; do not add unrestricted "vite" executable permission.
+run('scripts/with-app-env.mjs', [process.execPath, require.resolve('vite/bin/vite.js'), 'build']);
