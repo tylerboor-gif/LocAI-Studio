@@ -1,81 +1,36 @@
-# v6.8.6.1 — Phase 2 qualifier runbook (separate session, lower-tier model)
+# v6.8.6.1 — combined modernization + voice independent qualifier runbook
 
-**Role: run, observe, record. The qualifier fixes nothing.** Plan §14. The frozen identity is in [HANDOFF.md § Frozen identity](HANDOFF.md#frozen-identity).
+**Status: INTEGRATION / FOCUSED PREFLIGHT PASS / FULL GRID NOT RUN / NOT RELEASED.**
+**Authority:** [integration instructions](MODERNIZATION_INTEGRATION.md), [current qualification pointer](../../qualification/current.json), [modernization authority](../../engineering/modernization/AUTHORITY.md), [voice claim matrix](CLAIM_MATRIX.md), [owner-only smoke](OWNER_MAC_SMOKE.md).
 
-## Hard rules
+This document **supersedes the earlier voice-only qualifier instructions only on the integration branch**. The prior v6.8.6.1 source and its original BLOCKED environment report remain in Git history and on `claude/nifty-cerf-p7z76x`; they are not FAIL, PASS, or qualifications of this combined source. The modernized v6.8.6 344/344 result at `2837291` also does not qualify this source.
 
-- Edit nothing outside `docs/qualification/v6.8.6.1/`. The builder left `FINAL_QUALIFICATION.md` there as a placeholder ("QUALIFICATION IN PROGRESS: not started") for the permanent handoff contracts.
-- No changes to tests, assertions, fixtures, manifests, configuration or dependencies. No skipping, disabling, retry-until-green or reordering.
-- No workarounds except environment ones already documented in earlier qualification reports. The known one: the invocation-scoped proxy install recovery for the Linux ONNX native binding (`docs/qualification/v6.8.5.3/gate-f/QUALIFICATION-REPORT.md`, line 84). Record any such workaround verbatim, next to the failed attempt.
-- No paid provider calls, merge, tag, release or push to `main`.
-- Anything ambiguous is **UNKNOWN**, with the reason. NOT RUN is FAIL. Environment-blocked suites are BLOCKED, never PASS.
+## Freeze and exact-source identity
+1. Obtain explicit owner authorization to run the **one final combined grid** only after focused integration checks and environment prerequisites pass.
+2. Checkout the current `integration/v6.8.6.1-modernized-qualification` at one exact commit SHA. Require clean worktree and both ancestry parents of integration checkpoint `ae162d57b552e90c1aff2667f662587e7113dcc8` reachable (original voice and modernization histories). Do not use the old voice-only assumption `HEAD^ = 6282b9a5` or its old fingerprint as identity for the combined candidate.
+3. Record full SHA, Git tree, product/test fingerprint over `src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts`, version 6.8.6.1, Node/npm/Swift/Python and OS, workflow SHA and clean-worktree truth. Any source change invalidates the frozen grid identity and must trigger an explicit owner-reviewed disposition, not a silent recycled PASS.
 
-## Steps
+## Proven hosted prerequisite and preflight
+- Use GitHub-hosted CI/cloud only. **Never access the owner's Mac**, request a Terminal fix on it, download models, call paid providers, or expose the local server.
+- Prefer Node 24 and a verified compatible official Swift toolchain. The voice builder tested Swift 6.2; the modernization hosted 344/344 run used Swift 6.4.1 on Linux. Record the exact compiler and independently compile the **new Scribe and Playback Swift scenarios**, not just the five inherited native drivers. A compiler being installed alone is NOT native readiness.
+- `npm ci` must complete, including the ONNX native binding postinstall when the full suite requires it. The original v6.8.6.1 cloud qualifier could not finish `onnxruntime-node@1.30.0` install; that environment was BLOCKED. Reuse a proven hosted dependency path rather than installing onto the owner's Mac or disabling required checks. Provision and verify Pillow (the modernization's first full-grid failure was missing PIL; the later fresh run passed with Pillow 11.3.0). Never change `package-lock.json` just for a runner workaround.
+- Run `node scripts/check-version.mjs`, `node --test scripts/modernization-preflight.test.mjs`, `node scripts/preflight.mjs`, `python3 scripts/check-current-authority.py` and `python3 scripts/verify-evidence-retirement.py`; on fail/unknown, STOP before the full grid.
+- The post-integration preflight must protect the original **344 release test file identities** and discover **17 newly registered v6.8.6.1 executables**, currently **361 in 17 permanent blocking suites**. This count is an observed preflight baseline, **not** a substitute for comparing the actual manifest and file list when running. The preflight must reject unregistered files, missing old tests, undeclared/removed claims and simulation NOT RUN. The inherited 500 unresolved claim bindings and three dynamic expressions remain explicitly reported, not silently accepted as resolved.
+- Existing bounded evidence: [focused-only run 41206183171](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41206183171) PASS at `41f594f6a7329bcc94485ce66021bec55833fff7`: version, adversarial tests, current manifest/claim preflight, one TAI library and one qualification-efficiency test, no reuse. Historical earlier focused run [41205980164](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41205980164) genuinely FAIL for missing new claim declarations; the correction is a distinct subsequent observation, not an overwrite. Neither tested voice audio, the full grid, or owner Mac.
+- Before the full grid, run focused affected modernization and v6.8.6.1 checks, `npm run typecheck`, `npm run build` and `node scripts/preflight.mjs --native` (which exercises seven actual native simulation paths, each with `ran:true` and valid result rows). Preserve focus-result receipts and toolchain identity. No repeated native sims merely to pad a count unless the release requirement demands a separate form of evidence.
 
-1. **Identity.**
-   - `git fetch origin claude/nifty-cerf-p7z76x && git checkout claude/nifty-cerf-p7z76x` (logical `feat/v6.8.6.1-scribe-voice`).
-   - `git rev-parse HEAD^` must equal the frozen source SHA in HANDOFF.md.
-   - `git diff --stat HEAD^ HEAD` must list only `docs/build-contract/v6.8.6.1/HANDOFF.md`.
-   - Recompute the source fingerprint (command in HANDOFF.md) and compare it with the recorded value.
-   - Any mismatch: STOP and record it.
-2. **Environment.**
-   - `git status --porcelain` must be empty.
-   - Record `node --version`, `npm --version` and the OS.
-   - Run `npm ci`. In the claude.ai cloud container the builder used `NODE_USE_ENV_PROXY=1 GLOBAL_AGENT_HTTPS_PROXY='' NODE_EXTRA_CA_CERTS=/root/.ccr/ca-bundle.crt npm ci`; record what you used.
-   - If the clone is shallow, run `git fetch --unshallow origin main` (the gallery contract needs full history).
-3. **Swift 6.2.**
-   - Install the official `swift-6.2-RELEASE` toolchain as in `docs/build-contract/v6.8.6.1/GATE_0_INVENTORY.md` § Swift toolchain (archive SHA-256 plus GPG fingerprint `52BB7E3DE28A71BE22EC05FFEF80A866B47A981F`).
-   - `export LOCAI_SWIFTC=<toolchain>/usr/bin/swiftc` for the rest of the run. Several grid files compile the native sims and print `NOT RUN` without it.
-   - If the toolchain can't be obtained, the sims are **BLOCKED (environment)**.
-4. **Run.** For each command record the command, exit code, duration and the output tail:
-   1. `node scripts/check-version.mjs` → `check-version: 6.8.6.1 ✓`
-   2. `npm run typecheck`
-   3. `npm run build`
-   4. `node scripts/run-suites.mjs --release current --no-cache --report`: the 6.8.6.1 manifest, all 17 permanent suites release-blocking, uncached, per-suite receipts. Record the wall time per suite (it feeds `QUALIFICATION_SPEED_OPTIONS.md`).
-   5. The native sims: `npm run tai:scribe-sim`, `tai:playback-sim`, `tai:bargein-sim`, `tai:ambient-sim`, `tai:shortcuts-sim`, `tai:voice-input-sim` and `tai:screen-geometry-sim`.
-5. **Failures.** For each failing test, record the suite, file, test name, exact error and an output excerpt. Re-run that file once, unchanged (`node scripts/run-suites.mjs --suite <suite> <file stem>`). It is deterministic if it fails twice, intermittent if once.
-6. **Lint (information only).** Run `npm run lint`.
-   - The #56 baseline, measured at `9b9152c`, is 273 errors and 204 warnings.
-   - The builder measured 279 errors and 205 warnings at the freeze (PROGRESS D-32). Report your count and flag any rise beyond that.
-7. **Mac-only items.** Cite the committed Gate S evidence without re-judging it:
-   - `docs/build-contract/v6.8.6.1/smoke/round-1-060924d.json`
-   - `docs/build-contract/v6.8.6.1/smoke/round-2-6ee1cd5.json`
-   - `docs/build-contract/v6.8.6.1/smoke/round-3-2fe8dc7-minutes.md`
-   - `SMOKE_ROUND2.md`, which covers all three rounds and the owner's acceptance.
-   - Record every item in `OWNER_MAC_SMOKE.md` as **OWNER-MAC PENDING** unless the owner has reported it.
+## One independently executed final grid (separately authorized)
+Run `node scripts/run-suites.mjs --release current --full --no-cache --report-dir "$RUNNER_TEMP/v6861-final-grid"` on the exact **stable committed source**, with all required native/compiler/runtime prerequisites. The modern runner invokes native preflight for a release. Record command, exit, per-suite/file status, current manifest, execution mode and wall time, hashes and environment.
 
-## The 6.8.6.1 manifest
+**Acceptance is strict:** all currently registered permanent blocking test files execute fresh; **zero** FAILED, UNKNOWN, NOT RUN, REUSED and SKIPPED. Verify all 17 new v6.8.6.1 tests are present and results are fresh, as well as every original 344 protected file. If the result fails, retain exact failed run, do **bounded isolated diagnosis** and separately authorize a new candidate/run only if correction invalidates the source. Never rerun the entire grid repeatedly in pursuit of green, suppress assertions, or call 344/344 at a different source the new 361/361 result.
 
-In `src/utils/bench/suites.ts`, the `RELEASE_MANIFESTS` entry for version `6.8.6.1`:
+After the grid, run `npm run lint` **informationally** and record the inherited/current counts without falsely declaring lint PASS. Do not block/expand this build into unrelated lint refactoring unless an actually release-blocking contract requires it.
 
-- **releaseBlocking:** all 17 `PERMANENT_SUITES`.
-- **newRegressions:** 16 focused files:
-  - `tests/live-session/v6861-scribe-capture.ts`
-  - `tests/live-session/v6861-scribe-session.ts`
-  - `tests/live-session/v6861-minutes-pipeline.ts`
-  - `tests/live-session/v6861-minutes-delivery.ts`
-  - `tests/mounted-ui/v6861-scribe-ui.tsx`
-  - `tests/live-session/v6861-tts-host.ts`
-  - `tests/live-session/v6861-tts-runtime.ts`
-  - `tests/live-session/v6861-tts-discovery.ts`
-  - `tests/live-session/v6861-tts-cache-resolution.ts`
-  - `tests/live-session/v6861-tts-preview-path.ts`
-  - `tests/live-session/v6861-tts-playback.ts`
-  - `tests/live-session/v6861-managed-setup.ts`
-  - `tests/live-session/v6861-dev-startup.ts`
-  - `tests/mounted-ui/v6861-voice-engines.tsx`
-  - `tests/mounted-ui/v6861-voice-studio.tsx`
-  - `tests/live-session/v6861-closeout.ts`
-- Known nondeterministic: `KNOWN_NONDETERMINISTIC` in `suites.ts`; always executed, never reused.
+## Evidence and honest disposition
+- Qualifier has a read-only production/test role on the **frozen source**. Only exact status reports, compact current pointer, and check-summed evidence indexes may change after the grid; any executable code, test, claim, manifest, dependency or required config change creates a new source candidate.
+- Keep per-file/per-suite machine-readable status, stdout/stderr and exact command receipts in private checksummed GitHub Actions/Release evidence assets with durable retention decision. **Do not commit thousands of generated logs or screenshots into the active Git tree.** Keep concise human report and SHA-256/archive URLs in `docs/qualification/v6.8.6.1/`, with current-version machine pointer in `docs/qualification/current.json`. Preserve the historical pre-integration BLOCKED report as a distinct source-scoped observation; never rewrite it to a PASS.
+- Full outcomes: PASS, FAIL or BLOCKED with exact evidence and zero ambiguity. The prior modernization full 344/344 PASS and its earlier Pillow-related 343/344 FAIL remain separate observations.
+- **Owner Mac still pending**: real meeting >=20 minutes; Qwen generated voice in conversation; Apple/Qwen/Both engine switching; reduced motion. Apple Notes owner shortcut remains unconfigured, and other native macOS/provider-live gates stay separate. Linux Swift simulation cannot discharge these.
+- **Stop after qualification and draft combined PR.** No automatic merge, tag, official RELEASE, source history deletion or enabling of the separately started v6.8.6.2 branch. Owner alone decides if this exact candidate is accepted and promoted to `main`.
 
-## Deliverable
-
-Write `docs/qualification/v6.8.6.1/QUALIFICATION_REPORT.md` with:
-- the SHA;
-- the environment;
-- per-suite totals (executed / passed / failed / unknown / skipped / reused, where reused must be 0) and wall times;
-- the failure register;
-- the claim-matrix cross-check (`CLAIM_MATRIX.md`: test evidence, fixture-only or owner-pending);
-- a disposition of **PASS**, **FAIL** or **BLOCKED**.
-
-Update `FINAL_QUALIFICATION.md` to the same disposition. Commit only `docs/qualification/v6.8.6.1/`, push to the same branch, report the SHA and STOP.
+The one-time `.github/workflows/repository-modernization.yml` is **historical migration machinery**, with a version-6.8.6-only allowlist and trigger; it is not by itself the final v6.8.6.1 grid workflow. Keep the temporary focused-only integration workflow separate from final release qualification and retire it from the active tree before promotion if superseded by a maintained reusable workflow.
