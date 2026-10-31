@@ -89,7 +89,7 @@ proves({ ...C, id: 'v6862.a.consent_drives_read_policy', evidence: 'production-b
   assert.equal(byId(on, 'sense.calendar.read').approval.policy, 'auto');
   assert.equal(byId(off, 'sense.calendar.read').approval.policy, 'refused');
   assert.equal(byId(on, 'sense.spotlight.search').approval.policy, 'auto', 'folders chosen');
-  assert.equal(byId(off, 'sense.spotlight.search').approval.policy, 'ask', 'no folders: its existing card');
+  assert.equal(byId(off, 'sense.spotlight.search').approval.policy, 'refused', 'no folders chosen: nothing to search (the conductor’s card asks only once folders are chosen)');
   assert.equal(byId(on, 'retrieval.weather').approval.policy, 'ask', 'the weather card stays');
   assert.equal(byId(on, 'sense.calendar.create').approval.policy, 'ask', 'create: the preview card');
   assert.equal(byId(on, 'sense.calendar.delete-created').approval.policy, 'always-ask');

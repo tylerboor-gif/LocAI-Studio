@@ -13,6 +13,7 @@ import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '..
 import { noteAppleContextTokens } from '../appleContext';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
+import { compactCapabilityFacts } from '../capabilities/personaFacts';
 
 export interface AppleReplyMetrics {
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
@@ -143,7 +144,9 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   const routeApple = (m: AppleReplyMetrics) => ({ ttftMs: m.ttftMs, totalMs: m.totalMs, chars: m.chars, estTokens: m.estTokens, prewarmed: m.prewarmed, compacted: m.compacted, overflowEvents: m.overflowEvents, resultClass: m.resultClass, osBuild: m.osBuild });
   const appleConfig = (gen?: TaiConfigValues['apple']) => gen ? { appleConfig: { ...configReceipt('apple', gen), ...(openedGuardrails ? { effectiveGuardrails: openedGuardrails } : {}) } } : {};
   async function open(behaviorText: string, signal: AbortSignal) {
-    const persona = personaFor(manifest, behaviorText);
+    // v6.8.6.2 Gate G: with tools on (the production Apple brains), the compact persona names what LocAI can do from the
+    // capability snapshot (≤ 6 short lines); switched-off or unready capabilities are absent.
+    const persona = personaFor(manifest, behaviorText, opts.tools ? compactCapabilityFacts(currentCapabilitySnapshot()) : undefined);
     const tools = currentTools(), wanted = `${persona.hash}|${tools.hash}`;
     if (sessionId && openedHash === wanted) return;
     if (sessionId) await brain.close!();

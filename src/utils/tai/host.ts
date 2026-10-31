@@ -30,6 +30,11 @@ import { createGeminiLiveAdapter, type GeminiLiveResumption } from './geminiLive
 import { readGeminiLiveProfiles, geminiLiveCredential } from './geminiLiveProfiles';
 import { geminiLiveBrokerStatus, mintGeminiLiveToken } from './geminiLiveBroker';
 import { modelConfigValues, configReceipt, configId, geminiActivityDetection, type TaiConfigValues } from './modelConfig';
+import { currentCapabilitySnapshot } from './capabilities/dispatch';
+import { fullCapabilityFacts } from './capabilities/personaFacts';
+/** v6.8.6.2 Gate G — Qwen's full persona names what LocAI can do, from the capability snapshot (switched-off and unready
+ *  capabilities are absent; nothing implies spending). */
+const capabilityFacts = () => fullCapabilityFacts(currentCapabilitySnapshot());
 
 /* v6.8.5 M3 — Apple Intelligence takes the local place of the old fixture-dialogue option, which stays reachable
    under Rehearsal. Qwen + Apple Intelligence is the default (first) local option; Qwen + Apple voice is kept
@@ -59,7 +64,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     });
   };
   const hybridBrain = () => {
-    const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }));
+    const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }));
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true }), route: opts.route, senses: opts.senses ?? createSenseContext() });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
@@ -69,12 +74,12 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     'apple-local': () => createAppleSpeechAdapter(),
     // v6.8.6 Gate B: every local option carries TAI's cloud lanes (explicit phrases; the hybrid also escalates
     // automatically from its typed route), inside withMemory so a lane gets the same recall. Text sessions never bridge.
-    'qwen-text':()=>createLocalTextAdapter(withScribe(withNavigation(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling}), { voice: false })))))),
+    'qwen-text':()=>createLocalTextAdapter(withScribe(withNavigation(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false })))))),
     // v6.8.6.1 Gate B: every local option starts scribe mode from "TAI, take minutes" (host action), and while scribing
     // no turn reaches a brain (scribeSession.ts withScribe).
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }), { voice: true })))))) }),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true })))))) }),
     'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple, tools: true }), { voice: true })))))) }),
     'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true })))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),

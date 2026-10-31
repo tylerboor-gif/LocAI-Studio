@@ -112,7 +112,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   { id: 'sense.spotlight.search', title: 'Find files', description: 'Finds files by name in the folders you chose (names and details only; contents are never read).', method: 'native-sense',
     binding: { app: 'senses', module: 'spotlight', op: 'search', handler: 'sense.spotlight.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'Words in the file name.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 1500 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
-    readinessFrom: { kind: 'native', app: 'senses', module: 'spotlight' }, consentFrom: { kind: 'ledger', id: 'spotlight', needsScopes: true, card: 'the Spotlight approval card' }, switchFrom: 'capability' },
+    readinessFrom: { kind: 'native', app: 'senses', module: 'spotlight' }, consentFrom: { kind: 'ledger', id: 'spotlight', needsScopes: true }, switchFrom: 'capability' },
   { id: 'sense.look', title: 'Look at your screen or camera', description: 'One capture you asked for and confirmed, read on this Mac and discarded after TAI answers.', method: 'native-sense',
     binding: { app: 'senses', module: 'imageSource', op: 'look', handler: 'sense.look' }, inputs: { type: 'object', fields: [{ name: 'source', kind: 'enum', required: true, description: 'screen or camera', choices: ['screen', 'camera'] }] }, outputs: { type: 'file', mime: 'image/jpeg' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,

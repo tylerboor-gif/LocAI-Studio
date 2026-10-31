@@ -39,7 +39,9 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): {
 export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
   /** v6.8.5.3 Gate B — the native look seam (tests inject; production uses LocAI Senses). */
-  lookDeps?: DirectLookDeps } = {}): TaiResponder {
+  lookDeps?: DirectLookDeps;
+  /** v6.8.6.2 Gate G — what LocAI can do, from the capability snapshot (the host passes it; tests may omit it). */
+  capabilityFacts?: () => readonly import('./contracts').CapabilityFact[] } = {}): TaiResponder {
   const fetchImpl = opts.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
@@ -139,7 +141,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py): recalled memory
       // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
-      const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, context.capabilities).text;
+      const snapshotFacts = (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })();
+      const facts = [...(context.capabilities ?? []), ...snapshotFacts.filter(f => !(context.capabilities ?? []).some(c => c.id === f.id))];
+      const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, facts.length ? facts : context.capabilities).text;
       const system = look ? `${persona}\n\n${lookInstruction(look)}` : persona;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },

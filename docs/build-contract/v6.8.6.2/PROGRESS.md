@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: E and F complete → next Gate G.** Resume step: Gate G — persona truth fix in `src/utils/tai/persona.ts` and `behaviorContract.ts` (capability facts from the resolver snapshot: full for Qwen, ≤ 6 short lines for Apple; brain-fact privacy qualification for approved retrieval), keep locked parts locked (plan §10); then Gate H0 is already built (`TaiCapabilitiesView.tsx`), then Gate S.
+**Current gate: G complete → next Gate S.** Resume step: Gate S — wire the temporary panel (`src/components/TaiSmokeV6862.tsx`, checks in `src/utils/tai/v6862Smoke.ts`) as the "v6.8.6.2 Smoke (temporary)" fold in TAI's rail, fixture twin for "TAI Read Note", browser screenshots of the new surfaces, then STOP for the owner's smoke results (`SMOKE_PANEL.md`).
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -17,7 +17,8 @@
 | D | done | see git log ("Gate D") |
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
-| G, H, S | not started | |
+| G | done | see git log ("Gate G") |
+| S, H | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -115,6 +116,21 @@ Built together: the duplicate guard and verification records both need the Activ
 | D-16 | A verified-outcome memory is never edited (delete only), so it cannot drift from what was verified. |
 
 **New prompts (justification):** the duplicate guard's "Do it again?" (plan §8.3) and the calendar undo's "Delete … from your calendar?" (delete always asks, §4.2). Nothing else.
+
+## Gate G (2026-10-31)
+
+- `persona.ts` truthfulness now separates the two truths: the model has no authority of its own; LocAI performs approved capabilities, and TAI may offer them, ask for one and report what LocAI did with its check ("confirmed" only when verified). Every earlier protection is kept word for word or tightened (no claimed actions LocAI did not perform, no invented external facts, no tool markup, the missing-capability rule).
+- `behaviorContract.ts` "Tools remain off." → "Tools remain off inside the model itself: it cannot act on its own. Only LocAI performs approved capabilities, under the owner’s approval rules, and nothing can spend money." (true for every full-persona brain; the Apple model's tools are LocAI's read capabilities, described in its compact facts). `compactBoundaries` adds "Only LocAI acts, under the owner’s approval rules".
+- Capability facts from the resolver snapshot (`capabilities/personaFacts.ts`): `fullCapabilityFacts` (Qwen; the host passes it to every Qwen responder/conductor) and `compactCapabilityFacts` (Apple; ≤ 6 short lines naming groups; used when the Apple brain has tools, i.e. in production). Switched-off, unready, refused and spend capabilities are absent; internal plumbing is not offered.
+- Brain facts: "this conversation does not leave it" is qualified (full: approved look-ups send only their own details to the named service; a deep question may go to Apple Private Cloud Compute when Apple Cloud is on; compact: one short clause).
+- Spotlight without chosen folders now resolves to refused (it cannot run; the conductor's card exists only once folders are chosen). The Gate A test's assertion was updated with that reason (my own test).
+- Instruction registry: `capabilities/declared.ts` and `capabilities/appleTools.ts` are listed (their descriptions are model-facing tool text) — found by `tai-persona-registry.tsx` in the Gate E/F sweep.
+- Test: `tests/live-session/v6862-persona-truth.ts` (5 assertions, claim `v6862.persona_truth`), registered. The identity-sentence and registry tests pass unchanged.
+- Sweep: 153 dependency-selected files, all PASS.
+
+| ID | Decision |
+|---|---|
+| D-17 | The compact (Apple) persona with capability facts stays under 1,700 characters (about 425 tokens of Apple's 4K context); without facts it stays under the v6.8.5 bound of 1,400 (checked by the existing test). |
 
 ## Repo rules that override plan habits
 
