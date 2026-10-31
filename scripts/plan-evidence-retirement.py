@@ -19,6 +19,9 @@ def main():
     protected=collections.defaultdict(set);queue=[];visited=set();patterns=[]
     exemptions={'tests/bench-integrity/v6843-evidence-hygiene.ts','scripts/archive-baseline.py','scripts/plan-evidence-retirement.py'}
     packagers={'scripts/engineering-package.py','scripts/release-package.mjs'}
+    directory_roles={"src/utils/bench/report.ts":{"blob":"d55ce78bbf2c55f2a1e957f62b869c42309b9a7a","role":"qualification-output path classifier, not historical-residency assertion"},"scripts/heal/remote-lane.mjs":{"blob":"99c448aeedf02e5f44a08e4df9b0d9c171be9743","role":"source-egress exclusion and checkpoint-forbidden prefixes"},"scripts/github/publisher.mjs":{"blob":"f9388134d4e5877d94a56b8fd03cdb2647e2da7b","role":"publication-denial prefix guard; unchanged and preserved"},"scripts/heal/manifest.mjs":{"blob":"31b8a4f00f33728f72acafe57c11f59c68ccc6d7","role":"candidate-source/qualification-output classifier"},"tests/work-queue/remote-lane.ts":{"blob":"501da24029f9f8d539ecb9dcc2164743c1863740","role":"temporary fixture directory proving source-egress exclusion"},"tests/work-queue/gate-d4-adversarial.ts":{"blob":"9ecf8387d4c8129728a78ca940e665505c95de9d","role":"temporary hostile checkpoint fixture; deny guard must still reject docs writes"}}
+    for path,binding in directory_roles.items():
+        assert cmd('git','hash-object','--no-filters','--',path).decode().strip()==binding['blob'],'Directory-role exemption requires fresh review: '+path
     def reference(source, token, directory_binding=None):
         if directory_binding is None:directory_binding=not source.endswith('.md')
         token=token.split('#')[0].split('?')[0].strip()
@@ -30,6 +33,10 @@ def main():
         if token=='docs':options.append(token)
         for p in options:
             if not p.startswith('docs') or p.startswith('docs/../'):continue
+            is_directory=p.rstrip('/') in directories
+            if is_directory and source in directory_roles:continue
+            if is_directory and re.match(r'^docs/qualification/v[0-9.]+-qualification\.json$',source):continue # immutable run inventory, not current residency
+            if (DYN in p or '*' in p) and source.endswith('.md') and not directory_binding:continue
             if DYN in p or '*' in p:
                 pattern=re.escape(p)
                 pattern=re.sub(r'\\\$\\\{.*?\\\}', '.*',pattern).replace(r'\*','.*')
@@ -82,7 +89,7 @@ def main():
         if p.endswith('.md'):
             for link in re.findall(r'\]\(([^)\s]+)(?:\s+[^)]*)?\)',text):reference(p,link,directory_binding=True)
     removed=[dict(path=p,blob=x['blob'],mode=x['mode'],bytes=x['bytes'],sha256=x['sha256'],version=(re.search(r'v(\d+(?:\.\d+)+)',p).group(1) if re.search(r'v(\d+(?:\.\d+)+)',p) else 'historical/unversioned'),rationale='generated historical payload; verified private archive; no active literal, directory, glob, referenced JSON or current-doc dependency found',references=[]) for p,x in candidates.items() if p not in protected]
-    result=dict(schema=1,status='PROPOSED_RESTORE_BACKED_GENERATED_PAYLOAD_RETIREMENT',source_commit=BASE,source_tree=archived['source_tree'],assessed_source=cmd('git','rev-parse','HEAD').decode().strip(),archive_sha256=receipt['archive_sha256'],manifest_sha256=receipt['manifest_sha256'],archive_url=receipt['release_url'],removed=sorted(removed,key=lambda x:x['path']),consolidated=[],retired_test_files=[],claims_removed=[],reference_check=dict(files_scanned=len(visited),protected_candidates=len(protected),directory_and_dynamic_scopes=patterns,exemptions_with_replacement={'tests/bench-integrity/v6843-evidence-hygiene.ts':'pinned original replay plus restore-backed path ledger; hosted PASS 41146829128','scripts/archive-baseline.py':'reads original committed Git tree, not candidate working-tree evidence','scripts/plan-evidence-retirement.py':'this analysis script; never a product input'},packager_directory_enumeration='audited current-tree enumeration; package-hygiene must pass after migration',limitations='conservative lexical/referenced-data closure, not a runtime filesystem trace; no final full release or owner/platform acceptance claimed'),count=len(removed),bytes=sum(x['bytes'] for x in removed))
+    result=dict(schema=1,status='PROPOSED_RESTORE_BACKED_GENERATED_PAYLOAD_RETIREMENT',source_commit=BASE,source_tree=archived['source_tree'],assessed_source=cmd('git','rev-parse','HEAD').decode().strip(),archive_sha256=receipt['archive_sha256'],manifest_sha256=receipt['manifest_sha256'],archive_url=receipt['release_url'],removed=sorted(removed,key=lambda x:x['path']),consolidated=[],retired_test_files=[],claims_removed=[],reference_check=dict(reviewed_directory_roles=directory_roles,files_scanned=len(visited),protected_candidates=len(protected),directory_and_dynamic_scopes=patterns,exemptions_with_replacement={'tests/bench-integrity/v6843-evidence-hygiene.ts':'pinned original replay plus restore-backed path ledger; hosted PASS 41146829128','scripts/archive-baseline.py':'reads original committed Git tree, not candidate working-tree evidence','scripts/plan-evidence-retirement.py':'this analysis script; never a product input'},packager_directory_enumeration='audited current-tree enumeration; package-hygiene must pass after migration',limitations='conservative lexical/referenced-data closure, not a runtime filesystem trace; no final full release or owner/platform acceptance claimed'),count=len(removed),bytes=sum(x['bytes'] for x in removed))
     output=work/('retirement-plan-'+os.environ['GITHUB_SHA']+'.json');output.write_text(json.dumps(result,separators=(',',':'))+'\n')
     cmd('gh','release','upload',TAG,str(output),'--repo',REPO)
     print('RETIREMENT_PLAN_JSON='+json.dumps(result,separators=(',',':')))
