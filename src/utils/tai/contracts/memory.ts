@@ -18,7 +18,8 @@ export interface TaiMemory {
   id: string;
   text: string;
   kind: 'fact' | 'preference' | 'person' | 'event' | 'note';
-  source: 'owner' | 'tai-learned' | 'imported';
+  /** v6.8.6.2: `tai-verified` = a verified outcome, written only by LocAI's verifier (capabilities/verifiedMemory.ts). */
+  source: 'owner' | 'tai-learned' | 'imported' | 'tai-verified';
   createdAt: number;
   updatedAt: number;
   /** Ids of the conversation turns or records this came from. */

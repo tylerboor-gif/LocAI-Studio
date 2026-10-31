@@ -87,6 +87,8 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/stars.ts', what: 'Matches the instruction scan only because of the Favorites collection flag (`system: true`); sends nothing to a model.' },
   { source: 'src/utils/systemPrompts.ts', what: 'Chat, Roundtable and Projects base prompts (editable above).' },
   { source: 'src/utils/workHandoff.ts', what: 'Work handoff: instructions for diagnosing GitHub tickets against prepared repository evidence.' },
+  { source: 'src/utils/tai/capabilities/declared.ts', what: 'v6.8.6.2 TAI capabilities: each capability\'s owner-facing title and one-line description; for model-callable read capabilities the description (≤ 200 characters) is also the Apple model\'s tool description. Code-declared; the undo lines are owner-facing only.' },
+  { source: 'src/utils/tai/capabilities/appleTools.ts', what: 'v6.8.6.2 Apple-model tools: the tool list (names, descriptions and argument descriptions from capabilities/declared.ts and the owner\'s shortcut tool cards) and the compact result text the model reads (≤ 1,500 characters). Typed refusals come from LocAI\'s dispatcher.' },
   { source: 'src/utils/tai/scribe/minutesBrains.ts', what: 'Scribe minutes delivery: registered, read-only Apple rolling-note instruction and local Qwen system role; optional Apple Cloud receives owner-enabled polish text.' },
   { source: 'src/utils/tai/scribe/minutesPipeline.ts', what: 'Scribe minutes: source-grounded rolling notes, final Qwen minutes and optional owner-enabled Cloud polish instructions; no invented owners or dates.' },
   { source: 'src/utils/tai/qwenResponder.ts', what: 'Qwen transport: sends the rendered TAI persona as the system message (persona entries above).' },

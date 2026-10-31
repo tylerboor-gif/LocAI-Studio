@@ -16,3 +16,42 @@
 .tai-toolcard-chip[data-effect="send"],.tai-toolcard-chip[data-effect="delete"]{border-color:color-mix(in srgb,var(--warn,#c80) 60%,var(--border))}
 .tai-toolcard-chip[data-effect="spend"]{opacity:.8;text-decoration:line-through;text-decoration-thickness:1px}
 @media (prefers-reduced-motion: reduce){.tai-toolcard *{transition:none!important}}
+
+/* ── the turn's verification chip (Gate E) — inside the turn row; no new TAI visual state ── */
+.tai-verify{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;min-width:0}
+.tai-verify-chip{font:inherit;font-size:11px;white-space:nowrap;cursor:pointer}
+.tai-verify-chip:disabled{cursor:default}
+.tai-verify-chip[data-state="checking"]{opacity:.85}
+.tai-verify-line{font-size:12px;text-wrap:pretty;min-width:0;color:var(--text-dim,var(--text))}
+
+/* ── TAI Activity (Gate F) ── */
+.tai-activity{display:grid;gap:10px;min-width:0}
+.tai-activity-head,.tai-capabilities-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tai-activity-head h3,.tai-capabilities-head h3{margin:0 auto 0 0;font-size:14px}
+.tai-activity-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.tai-activity-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.tai-activity-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;text-wrap:pretty;padding:6px 8px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--bg-panel) 40%,transparent)}
+.tai-activity-day{display:grid;gap:4px}
+.tai-activity-day h4{margin:4px 0 0;font-size:12px;color:var(--text-dim,var(--text))}
+.tai-activity-list,.tai-capabilities-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.tai-activity-row{border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);min-width:0}
+.tai-activity-summary{all:unset;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;padding:6px 2px;cursor:pointer;min-width:0}
+.tai-activity-summary:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:1px;border-radius:6px}
+.tai-activity-title,.tai-capability-title{flex:1 1 160px;min-width:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tai-activity-time{font-size:11px;white-space:nowrap;color:var(--text-dim,var(--text))}
+.tai-activity-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 10px;margin:0 0 8px;padding:0 2px;font-size:12px}
+.tai-activity-detail dt{font-weight:600;color:var(--text-dim,var(--text))}
+.tai-activity-detail dd{margin:0;min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+@media (max-width:520px){.tai-activity-detail{grid-template-columns:minmax(0,1fr)}.tai-activity-actions{margin-left:0}}
+
+/* ── What TAI can do (Gate H0) ── */
+.tai-capabilities{display:grid;gap:10px;min-width:0}
+.tai-capabilities-decide{align-items:flex-start}
+.tai-capabilities-group{display:grid;gap:4px}
+.tai-capabilities-group h4{margin:6px 0 0;font-size:12px;color:var(--text-dim,var(--text))}
+.tai-capability-row{display:grid;gap:2px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);min-width:0}
+.tai-capability-row[data-enabled="off"] .tai-capability-title{opacity:.6}
+.tai-capability-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.tai-capability-switch{margin-left:auto}
+.tai-capability-facts{margin:0;font-size:11px;text-wrap:pretty;color:var(--text-dim,var(--text));overflow-wrap:anywhere}
+.tai-capabilities .tai-chip,.tai-activity .tai-chip{white-space:nowrap}

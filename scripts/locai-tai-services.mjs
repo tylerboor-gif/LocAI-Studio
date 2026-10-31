@@ -34,6 +34,7 @@ import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
+import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundLayer, backgroundDirFor } from './tai-native/background.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
@@ -123,7 +124,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
   } : null;
   const memoryDir = () => envValue('LOCAI_TAI_MEMORY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-memory-')) : memoryDirFor(selfRoot));
-  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log }));
+  /* v6.8.6.2 Gate F — TAI's Activity Ledger (what TAI did; separate from the Global Ledger, linked, never copying amounts).
+     The memory store asks it whether a verified-outcome memory cites a verified entry. */
+  let activity = null;
+  const activityDir = () => envValue('LOCAI_TAI_ACTIVITY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-activity-')) : activityDirFor(selfRoot));
+  const activityStore = () => (activity ??= createActivityStore({ dir: activityDir() }));
+  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } } }));
   /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
   const tts = createTtsService({ selfRoot, envValue, now, playPreview: async ({ pcm16, sampleRate, text }) => {
@@ -555,6 +561,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/background/')) return background.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, res, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
@@ -591,5 +598,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, memory: () => memoryStore(), background, shutdown: () => { tts.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, memory: () => memoryStore(), activity: () => activityStore(), background, shutdown: () => { tts.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

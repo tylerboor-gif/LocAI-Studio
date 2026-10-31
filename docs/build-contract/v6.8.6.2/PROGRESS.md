@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: D complete → next Gate E.** Resume step: Gate E — `capabilities/verify.ts` (deterministic EvidenceExpectation predicates, four outcomes, retry, phase-2 hook), the duplicate guard (Activity Ledger lookup + precheck), `tai-verified` memory source (contract + `scripts/tai-store/memory.mjs`, verifier-only), the four v1 verifiers (calendar create, Notes via TAI Read Note, tool-card verify-with, Project file save), the turn verification chip and the one follow-up line (plan §8). Gate F's Activity Ledger store comes next; Gate E's duplicate guard reads it through a small interface so the order works.
+**Current gate: E and F complete → next Gate G.** Resume step: Gate G — persona truth fix in `src/utils/tai/persona.ts` and `behaviorContract.ts` (capability facts from the resolver snapshot: full for Qwen, ≤ 6 short lines for Apple; brain-fact privacy qualification for approved retrieval), keep locked parts locked (plan §10); then Gate H0 is already built (`TaiCapabilitiesView.tsx`), then Gate S.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -15,7 +15,9 @@
 | B | done | see git log ("Gate B") |
 | C | done | see git log ("Gate C") |
 | D | done | see git log ("Gate D") |
-| E–H, S | not started | |
+| E, F | done | see git log ("Gates E and F") |
+| H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
+| G, H, S | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -91,6 +93,28 @@
 - **TypeScript:** `capabilities/appleTools.ts` (`appleToolList` from the resolver snapshot, `appleToolName`, `renderAppleToolResult`, `answerAppleToolCall` → dispatcher), `capabilities/bindings.ts` (`shortcut.run`, `projects.files.list`), Spotlight's default binding in `senses/spotlight.ts`. `appleBrain.ts` `tools: true` declares them at open (from the cached snapshot; the native cache is refreshed in `prepare` and after each reply, so nothing is added before TAI speaks), answers toolCall chunks, records `route.tools` (counts only). `host.ts` turns tools on for the hybrid's Apple brain and for Apple Intelligence mode.
 - **Routing (D-09 implemented):** in the hybrid, a `calendar` turn goes to Apple only when its session declares `calendar_read`; a file-finding turn goes to Apple only when it declares `spotlight_search` (folders chosen = consent in place; Apple searches without a card, per "reads never prompt"); otherwise both route exactly as before (Qwen; Spotlight with its card).
 - **Test:** `tests/live-session/v6862-apple-tools.ts` (8 assertions, claim `v6862.apple_tools`), registered.
+
+## Gates E and F (2026-10-31)
+
+Built together: the duplicate guard and verification records both need the Activity Ledger.
+
+- **Activity Ledger store** `scripts/tai-store/activity.mjs` (node:sqlite + JSONL journal, the memory.mjs pattern), mounted at `/tai/activity/` in `scripts/locai-tai-services.mjs` (fixture mode uses a temp dir; `LOCAI_TAI_ACTIVITY_DIR` overrides). Entries never edited; verification/undo/notes are appended events folded into the current view; `money` must be null; `globalLedgerRefs` are receipt ids only; deletion is explicit (or the owner's retention), journalled without text. Browser client `src/utils/tai/activity/client.ts`.
+- **Phase-2 pipeline** `capabilities/phase2.ts` (installed once by `TaiAppHost`): Activity entry for every non-read run/refusal/decline/duplicate stop → verification (`capabilities/verify.ts`) → chip → one follow-up line → verified-outcome memory (`capabilities/verifiedMemory.ts`). Duplicate guard: Activity Ledger lookup bounded to 300 ms (phase 1). No v1 capability declares a slow `precheck`.
+- **Verification** `capabilities/verify.ts`: predicates, `postcheckArgs` (independent channels), `verifyAfterAct` (retry, conflict → needs-owner-look), chip store (`setVerificationChip`), `followUpLine`, `onVerificationFollowUp`. The host speaks the line through the live voice session's existing host-line path (`scribeSession.sayHostLine`, the same path scribe uses for its recap); a text session shows it in the turn row only.
+- **Notes**: `senses/notes.ts` registers `minutes.notes-send` (any text through "TAI Save to Notes") and `notes.read` ("TAI Read Note", auth `read-note`); "TAI, save this to Notes: …" / "save a note: …" is a conversational request in `withScribe` (reply "Saved it to Notes."); a repeat within 10 minutes asks "You already have “…” from … Do it again?" and only the owner's yes saves it again; the minutes card shows "Send again" after a duplicate stop.
+- **Calendar**: the preview card shows the duplicate question ("Add it again" / "Keep the one I have") and the verification result; TAI Activity offers undo for a created event (always asks; deletes only an event this Senses app created since it started, D-11).
+- **Memory**: `MemoryContract` source `tai-verified` (additive); `memory.mjs` guard (verifier-only, must cite a verified Activity entry, no edits, learned-log entry by `verifier`); TAI memory panel shows the Verified badge, hides Correct, and says the Activity entry stays when the memory is deleted.
+- **UI**: `TaiVerificationChip.tsx` (render prop into TaiConversation's turn row; TAI's own components still import no launcher transport), `TaiActivityLedger.tsx` and `TaiCapabilitiesView.tsx` as TAI Tuning areas ("TAI Activity", "What TAI can do"). Styles appended to `src/styles/75-v6862-capabilities.css`. *Mistake caught and corrected:* the first draft of the Activity view was written over the existing `src/components/TaiActivityPanel.tsx` (v6.8.5 decisions panel); it was restored from git within minutes and the new view is `TaiActivityLedger.tsx`. The 22 tests that mount the original were re-run: all PASS.
+- **Tests:** `tests/live-session/v6862-verification.ts` (8), `tests/storage-integrity/v6862-activity-ledger.ts` (6), `tests/mounted-ui/v6862-capability-surfaces.tsx` (4), all registered.
+
+| ID | Decision |
+|---|---|
+| D-13 | With Spotlight folders chosen (consent in place) and Let TAI decide on, a file-finding turn in the hybrid goes to Apple, which searches through its tool without a card ("reads never prompt", §4.2). Without folders, or with the switch off, it is the Qwen conductor's carded path exactly as before. |
+| D-14 | An action without a verifier is recorded as "Unverified · no verifier" in TAI Activity, with no chip and no spoken line (a line after every mic change or memory note would be noise; the record stays honest). Chips and the one follow-up line are for verifiable actions. |
+| D-15 | A failed act is already said in TAI's reply; its chip shows Failed with no second line. |
+| D-16 | A verified-outcome memory is never edited (delete only), so it cannot drift from what was verified. |
+
+**New prompts (justification):** the duplicate guard's "Do it again?" (plan §8.3) and the calendar undo's "Delete … from your calendar?" (delete always asks, §4.2). Nothing else.
 
 ## Repo rules that override plan habits
 

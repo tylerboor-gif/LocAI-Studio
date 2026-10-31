@@ -34,7 +34,9 @@ export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; list
   /** v6.8.6.2 Gate A — the capability switches (§4.2.1), kept with TAI's existing action approvals (additive; no new
    *  store). `letTaiDecide` (default on) lets the Apple model call read capabilities itself; `capabilitiesOff` lists the
    *  code-declared capability ids the owner switched off. A shortcut's own switch is `enabled` on its row. */
-  letTaiDecide?: boolean; capabilitiesOff?: string[] }
+  letTaiDecide?: boolean; capabilitiesOff?: string[];
+  /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
+  verifiedMemoryOff?: string[] }
 
 const KEY = 'locai:tai:shortcuts:v1';
 const MAX = 200;
@@ -58,7 +60,8 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
     memory = v && v.version === 1 && Array.isArray(v.shortcuts)
       ? { version: 1, shortcuts: v.shortcuts.filter(valid).map(tidyRow).slice(0, MAX), listedAt: Number.isFinite(v.listedAt) ? v.listedAt : null, folderMissing: typeof v.folderMissing === 'boolean' ? v.folderMissing : null,
           ...(typeof v.letTaiDecide === 'boolean' ? { letTaiDecide: v.letTaiDecide } : {}),
-          ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
+          ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
+          ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
       : empty();
   } catch { memory = empty(); }
   return memory;
@@ -132,3 +135,9 @@ export function setShortcutToolCard(name: string, card: Omit<ShortcutToolCard, '
 }
 /** Tests only: drop the in-memory copy so the next read comes from storage. */
 export function reloadShortcutPrefsForTests() { memory = null; }
+/** v6.8.6.2 Gate E — remember verified outcomes of this capability (default on for create/send). */
+export function saveVerifiedMemorySwitch(id: string, on: boolean): void {
+  const doc = loadShortcutPrefs(), off = new Set(doc.verifiedMemoryOff ?? []);
+  if (on) off.delete(id); else off.add(id);
+  save({ ...doc, verifiedMemoryOff: [...off].slice(0, 200) });
+}

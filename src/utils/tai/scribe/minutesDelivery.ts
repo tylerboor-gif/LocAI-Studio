@@ -115,7 +115,7 @@ export async function notesReadiness(force = false): Promise<{ ready: boolean; r
   return notesCache;
 }
 /** Copy one meeting's minutes to Apple Notes through the reserved shortcut. */
-export async function sendMinutesToNotes(id: string): Promise<{ outcome: 'sent' | 'missing' | 'failed'; text: string }> {
+export async function sendMinutesToNotes(id: string, opts: { again?: boolean } = {}): Promise<{ outcome: 'sent' | 'missing' | 'failed' | 'duplicate'; text: string }> {
   const m = await loadMinutes(id), r = records.find(x => x.id === id);
   if (!m || !r) return { outcome: 'failed', text: 'I couldn’t find those minutes.' };
   const ready = await notesReadiness(true);
@@ -123,7 +123,9 @@ export async function sendMinutesToNotes(id: string): Promise<{ outcome: 'sent' 
   try {
     const body = minutesMarkdown(m);
     const run = await dispatchCapability({ id: 'minutes.notes-send', args: { body, title: m.title }, requestedBy: 'owner-intent', why: `Copy the minutes of ${m.title} to Notes`, readinessCheckedByBinding: true,
+      ...(opts.again ? { duplicateConfirmed: true } : {}),
       exec: async () => { const out = await runShortcut(NOTES_SHORTCUT, body, { auth: { kind: 'notes' } }); return { value: out, evidence: { outcome: out.outcome } }; } });
+    if (run.status === 'duplicate') return { outcome: 'duplicate', text: run.reason };
     if (run.status !== 'ran') throw run.error ?? new Error(run.reason);
     await putRecord({ ...r, notes: { at: Date.now(), outcome: 'sent' } });
     return { outcome: 'sent', text: 'Sent the minutes to Notes.' };

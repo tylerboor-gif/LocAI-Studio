@@ -153,6 +153,9 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       ...V6861_REGRESSIONS,
       // v6.8.6.2 Track I (Gate I)
       'tests/model-discovery/batch-integration.tsx',
+      'tests/mounted-ui/v6862-capability-surfaces.tsx',
+      'tests/storage-integrity/v6862-activity-ledger.ts',
+      'tests/live-session/v6862-verification.ts',
       'tests/live-session/v6862-apple-tools.ts',
       'tests/live-session/v6862-tool-cards.tsx',
       'tests/live-session/v6862-dispatch.ts',

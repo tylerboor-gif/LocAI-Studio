@@ -1,0 +1,94 @@
+// ── capabilities/phase2.ts (v6.8.6.2 Gates E/F) — after the reply: record, verify, remember ─────────────────────────
+//
+// One pipeline per dispatched action, run by the dispatcher's phase 2 (never before TAI speaks):
+//   1. Activity Ledger: every create/send/delete that ran, every refusal of those (spend included), every duplicate stop.
+//      Reads stay on the turn receipt only.
+//   2. Verification (verify.ts) for actions that ran and declare a verifier; the turn's chip shows Checking… then the
+//      outcome. An action without a verifier is recorded as "Unverified · no verifier" with no chip and no extra line
+//      (D-14: a line about an unverifiable mic change or memory note would be noise, and the record stays honest).
+//   3. One follow-up line, only when a verifiable outcome is not Verified.
+//   4. A verified-outcome memory (source `tai-verified`), written ONLY here, only after `verified`, for create/send
+//      capabilities the owner has not opted out of (never for read).
+// Phase 2 survives the end of the session: it only needs the launcher. An action that happened is always recorded.
+// The duplicate guard (dispatcher phase 1) is the Activity Ledger lookup: local, model-free, bounded.
+import type { TaiCapability } from '../contracts';
+import { onCapabilityPhase2, setDuplicateGuard, type Phase2Record } from './dispatch';
+import { policyEffect } from './policy';
+import { verifyAfterAct, setVerificationChip, followUpLine, emitFollowUp, type VerificationResult } from './verify';
+import { putVerifiedMemory, verifiedMemoryOn } from './verifiedMemory';
+import { activityAppend, activityEvent, activityDuplicate, type ActivityEntryInput } from '../activity/client';
+import { normalizeText } from './verify';
+
+/** The duplicate key of a run (the declared fields, normalized), or null when the capability has none. */
+export function duplicateKeyOf(c: TaiCapability, args: Record<string, unknown>): string | null {
+  if (!c.duplicateKey) return null;
+  const parts = c.duplicateKey.fields.map(f => { const v = args[f]; return c.duplicateKey!.normalize === 'exact' ? String(v ?? '') : normalizeText(v); });
+  if (parts.every(p => !p)) return null;
+  let h = 2166136261; const text = parts.join('␟');
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return `dk-${(h >>> 0).toString(16).padStart(8, '0')}-${text.length.toString(36)}`;
+}
+
+const brief = (args: Record<string, unknown>) => Object.entries(args).filter(([k]) => !['body', 'text', 'notes'].includes(k)).map(([k, v]) => `${k}: ${String(v).replace(/\s+/g, ' ').slice(0, 80)}`).join(' · ').slice(0, 300)
+  + (['body', 'text'].some(k => typeof args[k] === 'string') ? `${Object.keys(args).length > 1 ? ' · ' : ''}text: ${String(args.body ?? args.text).length} characters` : '');
+
+export function activityEntryFor(r: Phase2Record, key: string | null): ActivityEntryInput {
+  const c = r.capability, eff = c.effect === 'unknown' ? 'unknown' : c.effect;
+  const undoArgs = c.undo?.kind === 'capability' && r.result?.evidence?.eventId ? { eventId: String(r.result.evidence.eventId) } : null;
+  return {
+    id: r.activityId, createdAt: r.at, capabilityId: c.id, title: c.title, method: c.method, effect: eff as ActivityEntryInput['effect'], status: r.status, reason: r.error ?? r.reason,
+    why: { turnId: r.request.turnId ?? null, sessionId: r.request.sessionId ?? null, paraphrase: (r.request.why ?? c.title).slice(0, 200), requestedBy: r.request.requestedBy },
+    where: { app: c.binding.app ?? null, shortcut: c.binding.shortcutName ?? null, module: c.binding.module ?? null },
+    approval: r.approval ? { policy: r.approval.policy, by: r.approval.by, at: r.approval.at, what: brief(r.request.args ?? {}) } : null,
+    inputs: brief(r.request.args ?? {}),
+    verification: { spec: c.verification ? `${c.verification.postcheck.capabilityId} · ${c.verification.postcheck.expect.kind}` : null, channel: c.verification?.channel ?? null },
+    duplicateKey: key,
+    undo: c.undo ? { kind: c.undo.kind, capabilityId: c.undo.capabilityId ?? null, instructions: c.undo.instructions ?? null, args: undoArgs } : null,
+    evidence: r.result?.evidence ? Object.fromEntries(Object.entries(r.result.evidence).filter(([k]) => !['text', 'events'].includes(k))) : null,
+    money: null, globalLedgerRefs: [],
+  };
+}
+
+export interface Phase2Deps {
+  append?: typeof activityAppend; event?: typeof activityEvent; duplicate?: typeof activityDuplicate;
+  remember?: typeof putVerifiedMemory; sleep?: (ms: number) => Promise<void>;
+}
+
+let installed: (() => void) | null = null;
+/** Install the phase-2 pipeline and the duplicate guard (the TAI host does this once; tests pass fixtures). */
+export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
+  installed?.();
+  const append = deps.append ?? activityAppend, event = deps.event ?? activityEvent, duplicate = deps.duplicate ?? activityDuplicate, remember = deps.remember ?? putVerifiedMemory;
+  setDuplicateGuard(async (c, args) => {
+    const key = duplicateKeyOf(c, args);
+    if (!key || !c.duplicateKey) return null;
+    const m = await Promise.race([duplicate(c.id, key, c.duplicateKey.windowMs).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 300))]);   // bounded: never holds TAI's reply
+    return m ? { at: m.at, title: `“${String(args.title ?? m.title).slice(0, 80)}”` } : null;
+  });
+  const off = onCapabilityPhase2(async (r) => {
+    const c = r.capability, effect = policyEffect(c.effect);
+    if (effect === 'read') return;   // reads: turn receipt only
+    const key = duplicateKeyOf(c, r.request.args ?? {});
+    let recorded = false;
+    for (let i = 0; i < 3 && !recorded; i++) { try { await append(activityEntryFor(r, key)); recorded = true; } catch { await (deps.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(500 * (i + 1)); } }
+    const turnId = r.request.turnId ?? null;
+    // A failed act is already said in TAI's reply; its chip says Failed (no second line).
+    if (r.status === 'failed' && turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state: 'failed', reason: r.error ?? r.reason, retrying: false, followUp: null });
+    if (r.status !== 'ran') return;   // refusals, declines, duplicate stops and failures: recorded; nothing to verify
+    const chip = (state: VerificationResult['outcome'] | 'checking', reason: string, retrying = false, followUp: string | null = null) => {
+      if (turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state, reason, retrying, followUp });
+    };
+    chip('checking', 'Checking…');
+    const result = await verifyAfterAct(r, { sleep: deps.sleep, onAttempt: a => { if (a.outcome === 'unverified' && a.reason.includes('checking again')) chip('checking', a.reason, true); } });
+    if (recorded) await event(r.activityId, 'verification', { outcome: result.outcome, reason: result.reason, evidenceRefs: result.evidenceRefs, attempt: result.attempts, basis: result.basis === 'none' ? 'deterministic' : result.basis }).catch(() => undefined);
+    const line = c.verification ? followUpLine(c, result.outcome) : null;
+    chip(result.outcome, result.reason, false, line);
+    if (line) emitFollowUp({ turnId, sessionId: r.request.sessionId ?? null, activityId: r.activityId, text: line, outcome: result.outcome });
+    if (result.outcome === 'verified' && (effect === 'create' || effect === 'send') && verifiedMemoryOn(c.id) && recorded) {
+      const m = await remember(r, result).catch(() => null);
+      if (m) await event(r.activityId, 'note', { text: 'Remembered as a verified outcome.', memoryId: m.id }).catch(() => undefined);
+    }
+  });
+  installed = () => { off(); setDuplicateGuard(null); installed = null; };
+  return installed;
+}

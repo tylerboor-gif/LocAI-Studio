@@ -18,7 +18,9 @@ import { openStore } from './sqlite.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
 export const MEMORY_KINDS = Object.freeze(['fact', 'preference', 'person', 'event', 'note']);
-export const MEMORY_SOURCES = Object.freeze(['owner', 'tai-learned', 'imported']);
+export const MEMORY_SOURCES = Object.freeze(['owner', 'tai-learned', 'imported', 'tai-verified']);
+// v6.8.6.2 Gate E: a `tai-verified` memory is a verified outcome. Only LocAI's verifier writes one (`by: 'verifier'`), and
+// only citing an Activity Ledger entry whose current outcome is verified (`isVerifiedActivity`). Anything else is refused.
 export const MEMORY_BACKENDS = Object.freeze(['apple-nl', 'keyword', 'browser']);
 const MAX_TEXT = 2000, MAX_MEMORIES = 10000, EMBED_BATCH = 32;
 
@@ -48,7 +50,7 @@ export function memoryFileEntries(body) {
 /**
  * @param embedder optional { embed(sentences, signal?) → Promise<{ vectors, model }> } (apple-nl through LocAI Senses).
  */
-export function createMemoryStore({ dir, now = () => Date.now(), embedder = null, log = () => {} }) {
+export function createMemoryStore({ dir, now = () => Date.now(), embedder = null, log = () => {}, isVerifiedActivity = () => false }) {
   const store = openStore(dir, 'memory', MIGRATIONS);
   const { db } = store;
   const setting = (k, d) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? JSON.parse(r.value) : d; };
@@ -80,6 +82,11 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
 
   function put(m, { by = 'owner', turnRef = null } = {}) {
     const v = validate(m);
+    if (v.source === 'tai-verified') {
+      if (by !== 'verifier') throw invalid('Only LocAI’s verifier writes a verified-outcome memory.');
+      const cited = v.refs.filter(r => r.startsWith('activity:')).map(r => r.slice('activity:'.length));
+      if (!cited.length || !cited.every(id => isVerifiedActivity(id) === true)) throw invalid('A verified-outcome memory must cite an Activity entry that was verified.');
+    } else if (by === 'verifier') throw invalid('The verifier writes only verified-outcome memories.');
     if (db.prepare('SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL').get().n >= MAX_MEMORIES) throw invalid('TAI memory is full (10,000 memories).');
     const importKey = typeof m?.importKey === 'string' ? m.importKey.slice(0, 80) : null;
     if (importKey) { const dup = db.prepare('SELECT id FROM memories WHERE import_key = ?').get(importKey); if (dup) return { memory: get(dup.id), duplicate: true }; }
@@ -88,7 +95,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     if (same) return { memory: get(same.id), duplicate: true };
     const id = typeof m?.id === 'string' && /^[\w-]{6,64}$/.test(m.id) ? m.id : `mem-${randomBytes(8).toString('hex')}`, t = now();
     db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, import_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, v.text, v.kind, v.source, t, t, JSON.stringify(v.refs), importKey);
-    if (v.source === 'tai-learned') logLearned('learned', id, null, v.text, by, turnRef);
+    if (v.source === 'tai-learned' || v.source === 'tai-verified') logLearned('learned', id, null, v.text, by, turnRef);
     const memory = get(id);
     journal('put', { memory });
     scheduleIndex([memory]);
@@ -98,6 +105,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   function update(id, patch, { by = 'owner' } = {}) {
     const before = get(id);
     if (!before || before.deletedAt) throw invalid('No such memory.');
+    if (before.source === 'tai-verified') throw invalid('A verified outcome is not edited; delete it instead (its Activity entry stays).');
     const v = validate({ ...before, ...patch, source: before.source });
     db.prepare('UPDATE memories SET text = ?, kind = ?, updated_at = ? WHERE id = ?').run(v.text, v.kind, now(), id);
     if (v.text !== before.text) db.prepare('DELETE FROM vectors WHERE memory_id = ?').run(id);
@@ -247,7 +255,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       }
       const { body, error } = await readBoundedJson(req, 6 * 1024 * 1024);
       if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
-      if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
+      if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : body?.by === 'verifier' ? 'verifier' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
       if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null })); return true; }

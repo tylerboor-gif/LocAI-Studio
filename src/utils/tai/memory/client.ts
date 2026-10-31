@@ -27,7 +27,7 @@ export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);
 export const learnedLog = (limit = 100) => call<{ log: LearnedEntry[] }>(`learned?limit=${limit}`).then(r => r.log);
 export const memoryExport = () => call<Record<string, unknown>>('export');
-export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean }>('put', { memory, ...opts });
+export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);
 export const memoryRemove = (id: string) => call<{ removed: boolean }>('remove', { id }).then(r => r.removed);
 export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string }) => call<MemorySearchResult>('search', q);
