@@ -191,3 +191,28 @@ jobs:
           tar -czf "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" -C "$RUNNER_TEMP/full-qualification" .
           sha256sum "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" > "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.sha256"
           gh release upload archive-locai-v6.8.6-9b9152cf "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.tar.gz" "$RUNNER_TEMP/full-qualification-$GITHUB_RUN_ID.sha256"
+
+  inspect-full-qualification:
+    if: "${{ github.event.head_commit.message == 'ci: inspect qualification failure receipt' }}"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Inspect original failure receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tylerboor-gif/LocAI-Studio
+        run: |
+          mkdir -p "$RUNNER_TEMP/receipt"
+          gh run download 41151835288 --name full-qualification-41151835288 --dir "$RUNNER_TEMP/receipt"
+          python3 - <<'PY'
+          import pathlib
+          root=pathlib.Path.home()
+          import os
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'receipt'
+          for p in root.rglob('*'):
+              if p.is_file() and ('qwen-vision' in p.name or p.name in ('summary.json','done.json')):
+                  print('FILE',p.relative_to(root))
+                  print(p.read_text(errors='replace')[:30000])
+          PY
