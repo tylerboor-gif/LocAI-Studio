@@ -5,12 +5,13 @@
   "current_work": {
     "branch": "integration/v6.8.6.1-modernized-qualification",
     "status": "IN_PROGRESS_NOT_QUALIFIED",
-    "source_identity": "A newly integrated, two-parent candidate; record exact merged SHA and updated source/test fingerprint before qualification. The v6.8.6 and modernization 344/344 runs do not qualify this branch.",
+    "source_identity": "Integrated frozen tested product source fadaa7ca5d893691079a5f3b837cafdf7e8839b5; source tree 9dc807140078d63057c4069a7be82946a5ebab1d; workflow trigger e3c447b8af94c428fbfe3779670ef426f117c1eb is not the tested source.",
     "release_designation": "NOT_RELEASED",
     "voice_qualification": "BLOCKED_ENVIRONMENT_GRID_NOT_RUN",
     "modernization_qualification": "PASS_344_OF_344_AT_28372912022cad479ddaf0442d1d07098073dc13",
     "owner_mac": "FOUR_V6861_CHECKS_PENDING",
-    "integration_qualifier": "NOT_RUN"
+    "integration_qualifier": "FAIL_361_EXECUTED_354_PASS_7_FAILED_0_UNKNOWN_0_NOT_RUN_0_REUSED",
+    "qualification_report": "docs/qualification/v6.8.6.1/INTEGRATED_FULL_GRID_2026-10-31.md"
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
@@ -54,5 +55,28 @@
     "commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
     "independent_backup_verified": false,
     "retirement_authorized_by_this_pointer": false
+  },
+  "latest_integrated_qualification": {
+    "status": "FAIL",
+    "source_commit": "fadaa7ca5d893691079a5f3b837cafdf7e8839b5",
+    "source_tree": "9dc807140078d63057c4069a7be82946a5ebab1d",
+    "product_test_fingerprint_sha256": "787e36efbf28eed35e770b8c02e4aca34280b7fa5eb8bc5bd350157c989ebd1a",
+    "run_id": 41208272712,
+    "run_url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41208272712",
+    "counts": {
+      "executed": 361,
+      "pass": 354,
+      "fail": 7,
+      "unknown": 0,
+      "not_run": 0,
+      "reused": 0,
+      "skipped": 0
+    },
+    "report": "docs/qualification/v6.8.6.1/INTEGRATED_FULL_GRID_2026-10-31.md",
+    "evidence_release_asset": "v6861-integrated-qualification-41208272712.tar.gz",
+    "evidence_sha256": "4a549d527c28316f791166e4234028b261a9f13dc9f8f82c88dace56bc10e102",
+    "owner_mac": "PENDING_SEPARATE",
+    "macos_native_runtime": "NOT_QUALIFIED",
+    "release_designation": "NOT_RELEASED"
   }
 }
