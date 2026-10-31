@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: 0 complete → next Gate A.** Resume step: start Gate A (TaiCapability contract in `src/utils/tai/contracts/capability.ts`, table-driven policy, resolver in `src/utils/tai/capabilities/`), per the plan §4.
+**Current gate: A complete → next Gate B.** Resume step: Gate B — `src/utils/tai/capabilities/dispatch.ts` (two phases, per-id serialization, latency fixture), then migrate each `with*` wrapper behind its unchanged recognizer, parity fixtures first (plan §5).
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -11,7 +11,8 @@
 | Gate | State | Commit |
 |---|---|---|
 | 0 | done | (this commit) |
-| A–H, S | not started | |
+| A | done | see git log ("Gate A") |
+| B–H, S | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -30,6 +31,16 @@
 | D-10 | Settings home for "What TAI can do" and "TAI Activity": TAI Tuning areas. |
 | D-12 | Capability switches live with the existing approval stores: shortcuts on their own rows in `shortcutPrefs` (`locai:tai:shortcuts:v1`, additive fields); the cloud lanes' switch is `cloudPrefs.appleCloud`; native senses keep consent in the launcher ledger; "Let TAI decide" and the on/off of the other code-declared capabilities are one additive field in the same shortcut-approvals document (TAI's existing owner-approval store for actions). No new store. |
 | D-11 | Calendar undo: smallest extension `calendar.deleteCreated` (TAI-created event id only, per-use grant, always asks), with Gate E. |
+
+## Gate A (2026-10-31)
+
+- `contracts/capability.ts`: TaiCapability, JsonSchemaLite, VerificationSpec, DuplicateKeySpec, EvidenceExpectation, added to CapabilityContract v1 (version stays 1). The plan's field list is kept, plus `enabled` (the switch) and `sources` (per-field provenance). `effect` may be `'unknown'` only for a shortcut without a tool card (§6).
+- `capabilities/policy.ts`: the table (`EFFECT_POLICY`), `deriveApproval` (stricter-only), `policyNeedsAsk`. Changing the policy later is a data change.
+- `capabilities/declared.ts`: 23 code-declared capabilities (host rules, scribe/minutes, Notes, Projects, native senses, conductor retrieval, memory, cloud lanes, Hub escalation declared and unavailable). Create-class defaults are the v6.8.6.1 behavior, so migration keeps parity (e.g. `mic.choose` free; calendar create asks through its preview card).
+- `capabilities/resolve.ts`: pure `resolveTaiCapabilities(inputs)` + `loadCapabilityInputs()` (reads native capabilities, consent, shortcut approvals, cloud prefs, reserved-shortcut presence cached 30 s).
+- Switches (D-12) in `shortcutPrefs.ts`: `letTaiDecide`, `capabilitiesOff`, per-row `enabled`.
+- Test: `tests/live-session/v6862-capability-contract.ts` (8 assertions, claim `v6862.capability_contract`), registered in the 6.8.6.2 manifest and `SUITE_INTENT["live-session"]`.
+- Checks: typecheck exit 0; the new file PASS; `v686-owner-shortcuts`, `v686-shortcuts*` (with `LOCAI_SWIFTC`), `plan-intent` PASS; preflight PASS (363).
 
 ## Repo rules that override plan habits
 

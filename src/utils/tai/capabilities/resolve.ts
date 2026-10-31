@@ -1,0 +1,168 @@
+// ── capabilities/resolve.ts (v6.8.6.2 Gate A) — one snapshot of everything TAI can do, right now ─────────────────────
+//
+// `resolveTaiCapabilities(inputs)` is pure and deterministic: the same inputs give the same snapshot. It composes the
+// code-declared records (declared.ts), the broker manifests (readiness), the launcher's consent ledger, the shortcut
+// approvals (and, from Gate C, tool cards), the cloud-lane settings and the capability switches. Model facts stay in
+// brains/manifests.ts (records carry a `brain:<id>` reference); prices are never copied. Unknown stays Unknown.
+//
+// The same snapshot feeds the dispatcher, the persona's capability facts, the Apple model's tool list, the "What TAI can
+// do" view and the smoke panel. `loadCapabilityInputs()` gathers the live inputs (reads only; nothing is armed).
+import type { CapabilityReadiness, TaiCapability, CapabilityEffect } from '../contracts';
+import type { NativeApp, NativeConsentCapability, NativeModuleManifest } from '../nativeClient';
+import { nativeCapabilities, nativeConsent } from '../nativeClient';
+import { DECLARED_CAPABILITIES, type DeclaredCapability } from './declared';
+import { deriveApproval } from './policy';
+import { loadShortcutPrefs, type ShortcutPrefsDoc } from '../shortcutPrefs';
+import { loadCloudPrefs, type CloudPrefs } from '../cloudPrefs';
+import { isReservedShortcut } from '../senses/shortcuts';
+import { BRAIN_MANIFESTS } from '../brains/manifests';
+
+export interface NativeSnapshot { apps: Partial<Record<NativeApp, { state: string; lastError?: string | null; modules: NativeModuleManifest[] }>> }
+export interface ResolverInputs {
+  asOf: number;
+  /** null: the launcher could not be asked (readiness of native entries is Unknown, never ready). */
+  native: NativeSnapshot | null;
+  consent: { capabilities: NativeConsentCapability[] } | null;
+  shortcuts: ShortcutPrefsDoc;
+  cloud: CloudPrefs;
+  /** Reserved shortcuts present in the owner's Shortcuts (true/false), or null when not known. */
+  reserved: Record<string, boolean | null>;
+  /** Is a host navigator registered (TAI is mounted in the app)? */
+  navigator: boolean;
+}
+
+export interface CapabilitySnapshot {
+  asOf: number;
+  entries: TaiCapability[];
+  /** "Let TAI decide" (§4.2.1). */
+  letTaiDecide: boolean;
+  /** Per-input provenance, for the view and the smoke panel. */
+  sources: { native: 'launcher' | 'unavailable'; consent: 'launcher-ledger' | 'unavailable'; shortcuts: 'shortcut approvals'; cloud: 'cloud-lane settings' };
+}
+
+const permissionOf = (m: NativeModuleManifest | undefined, key?: string): string => {
+  if (!m) return 'Unknown';
+  const p = m.permission;
+  if (typeof p === 'string') return p;
+  if (p && typeof p === 'object') return key ? String((p as Record<string, unknown>)[key] ?? 'Unknown') : String(Object.values(p as Record<string, unknown>)[0] ?? 'Unknown');
+  return 'not-required';
+};
+
+/** Readiness from the live manifests, the way capabilityFromManifest reads them; never guessed. */
+export function readinessOf(d: DeclaredCapability, inp: ResolverInputs): { readiness: CapabilityReadiness; reason?: string; source: string } {
+  const r = d.readinessFrom;
+  switch (r.kind) {
+    case 'always': return { readiness: 'ready', source: 'LocAI code' };
+    case 'host': return inp.navigator ? { readiness: 'ready', source: 'host navigator' } : { readiness: 'unavailable', reason: 'TAI is not mounted in the app.', source: 'host navigator' };
+    case 'not-in-this-build': return { readiness: 'unavailable', reason: r.reason, source: 'declared' };
+    case 'reserved-shortcut': {
+      const present = inp.reserved[r.name];
+      return present === true ? { readiness: 'ready', source: 'Shortcuts listing' }
+        : present === false ? { readiness: 'not-set-up', reason: `Add a shortcut named “${r.name}” to your TAI folder in Shortcuts.`, source: 'Shortcuts listing' }
+        : { readiness: 'unknown', reason: 'Shortcuts have not been listed yet.', source: 'Shortcuts listing' };
+    }
+    case 'lane': {
+      const name = r.lane === 'apple-cloud' ? 'TAI Cloud' : 'TAI ChatGPT', present = inp.reserved[name];
+      return present === true ? { readiness: 'ready', source: `Shortcuts listing · ${BRAIN_MANIFESTS[r.lane].label}` }
+        : present === false ? { readiness: 'not-set-up', reason: `Add a shortcut named “${name}” to your TAI folder in Shortcuts.`, source: 'Shortcuts listing' }
+        : { readiness: 'unknown', reason: 'Shortcuts have not been listed yet.', source: 'Shortcuts listing' };
+    }
+    case 'native': {
+      if (!inp.native) return { readiness: 'unknown', reason: 'The launcher did not answer.', source: 'broker manifest' };
+      const app = inp.native.apps[r.app];
+      if (!app || app.state !== 'ready') return { readiness: 'unavailable', reason: `LocAI ${r.app === 'senses' ? 'Senses' : 'Voice'} is ${app?.state ?? 'not running'}.`, source: 'broker manifest' };
+      const m = app.modules.find(x => x.id === r.module);
+      if (!m) return { readiness: 'unavailable', reason: `This LocAI ${r.app === 'senses' ? 'Senses' : 'Voice'} build has no ${r.module} module.`, source: 'broker manifest' };
+      if (d.binding.op && Array.isArray(m.operations) && !m.operations.includes(d.binding.op)) return { readiness: 'unavailable', reason: `This build’s ${r.module} module has no ${d.binding.op} operation; rebuild LocAI Senses.`, source: `broker manifest ${m.id}@${m.version}` };
+      if (m.readiness !== 'ready') return { readiness: m.readiness === 'unknown' ? 'unknown' : 'not-ready', reason: String(m.readinessReason || m.readiness), source: `broker manifest ${m.id}@${m.version}` };
+      if (r.permissionKey) {
+        const p = permissionOf(m, r.permissionKey);
+        const writeOnlyOk = d.effect === 'create' && p === 'write-only';
+        if (p !== 'granted' && !writeOnlyOk) return { readiness: p === 'Unknown' ? 'unknown' : 'not-set-up', reason: `macOS ${r.permissionKey} access is ${p}.`, source: `broker manifest ${m.id}@${m.version}` };
+      }
+      return { readiness: 'ready', source: `broker manifest ${m.id}@${m.version}` };
+    }
+  }
+}
+
+function consentOf(d: DeclaredCapability, inp: ResolverInputs): { inPlace: boolean; card?: string; source: string } {
+  const c = d.consentFrom;
+  switch (c.kind) {
+    case 'none-needed': return { inPlace: true, source: 'no consent needed' };
+    case 'owner-phrase': return { inPlace: true, source: 'your explicit request' };
+    case 'card': return { inPlace: false, card: c.card, source: c.card };
+    case 'cloud-pref': return { inPlace: inp.cloud[c.key] === true, source: 'cloud-lane settings' };
+    case 'ledger': {
+      const row = inp.consent?.capabilities.find(x => x.id === c.id);
+      const armed = !!row && row.kind !== 'per-use' && row.armed === true && (!c.needsScopes || !!row.scopes?.length);
+      return { inPlace: armed, card: c.card, source: inp.consent ? `consent ledger · ${c.id}` : 'consent ledger unavailable' };
+    }
+  }
+}
+
+function switchOf(d: DeclaredCapability, inp: ResolverInputs): { on: boolean; source: string } {
+  if (d.switchFrom === 'not-switchable') return { on: true, source: 'always on (no switch)' };
+  if (d.switchFrom === 'cloud-pref') return { on: inp.cloud.appleCloud === true, source: 'cloud-lane settings · Apple Cloud' };
+  return { on: !(inp.shortcuts.capabilitiesOff ?? []).includes(d.id), source: 'capability switches' };
+}
+
+function fromDeclared(d: DeclaredCapability, inp: ResolverInputs): TaiCapability {
+  const { readinessFrom: _r, consentFrom: _c, defaultChoice, switchFrom: _s, ...base } = d;
+  const ready = readinessOf(d, inp), consent = consentOf(d, inp), sw = switchOf(d, inp);
+  const approval = d.effect === 'read'
+    ? deriveApproval({ effect: d.effect, consentInPlace: consent.inPlace, existingCard: consent.card })
+    : deriveApproval({ effect: d.effect, defaultChoice, ownerStricter: d.consentFrom.kind === 'card' ? 'ask' : null, choiceSource: consent.source });
+  return { ...base, readiness: ready.readiness, ...(ready.reason ? { readinessReason: ready.reason } : {}), approval, enabled: sw.on,
+    sources: { readiness: ready.source, approval: consent.source, enabled: sw.source, cost: d.cost.ref ?? 'declared', ...(d.cost.ref?.startsWith('brain:') ? { model: d.cost.ref } : {}) } };
+}
+
+/** An approved owner shortcut as a capability. Until it has a tool card (Gate C) its effect is unknown → asks as send. */
+function fromShortcut(s: ShortcutPrefsDoc['shortcuts'][number], inp: ResolverInputs): TaiCapability | null {
+  if (isReservedShortcut(s.name) || !s.approval) return null;
+  const sensesReady = inp.native?.apps.senses?.state === 'ready';
+  const effect: CapabilityEffect | 'unknown' = 'unknown';
+  const approval = deriveApproval({ effect, ownerStricter: s.approval === 'ask' ? 'ask' : null, choiceSource: 'Ask first' });
+  return {
+    id: `shortcut:${s.name}`, title: s.name, description: `Your shortcut “${s.name}”.`, method: 'shortcut',
+    binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: s.name, handler: 'shortcut.run' },
+    inputs: { type: 'unknown', note: 'Add tool details to say what it takes in.' }, outputs: { type: 'unknown', note: 'Add tool details to say what it gives back.' },
+    effect, residency: 'this-mac', egress: null, cost: { basis: 'unknown' },
+    readiness: s.missing ? 'unavailable' : !inp.native ? 'unknown' : sensesReady ? 'ready' : 'unavailable', ...(s.missing ? { readinessReason: 'Not in your TAI folder any more.' } : !sensesReady && inp.native ? { readinessReason: 'LocAI Senses is not running.' } : {}),
+    approval, modelCallable: false, verification: null, provenance: { declaredBy: 'owner-tool-card', version: 'no card' },
+    enabled: s.enabled !== false, sources: { readiness: 'shortcut approvals + broker', approval: `your approval (${s.approval === 'free' ? 'Run freely' : 'Ask first'})`, enabled: 'shortcut approvals', cost: 'unknown' },
+  };
+}
+
+export function resolveTaiCapabilities(inp: ResolverInputs): CapabilitySnapshot {
+  const declared = DECLARED_CAPABILITIES.map(d => fromDeclared(d, inp));
+  const owned = inp.shortcuts.shortcuts.map(s => fromShortcut(s, inp)).filter((x): x is TaiCapability => !!x).sort((a, b) => a.id.localeCompare(b.id));
+  return { asOf: inp.asOf, entries: [...declared, ...owned], letTaiDecide: inp.shortcuts.letTaiDecide !== false,
+    sources: { native: inp.native ? 'launcher' : 'unavailable', consent: inp.consent ? 'launcher-ledger' : 'unavailable', shortcuts: 'shortcut approvals', cloud: 'cloud-lane settings' } };
+}
+
+/* ── live inputs ── */
+const RESERVED = ['TAI Save to Notes', 'TAI Read Note', 'TAI Cloud', 'TAI ChatGPT'];
+let reservedCache: { at: number; value: Record<string, boolean | null> } | null = null;
+let navigatorProbe: () => boolean = () => false;
+export function setCapabilityNavigatorProbe(f: () => boolean) { navigatorProbe = f; }
+export function resetCapabilityInputsForTests() { reservedCache = null; }
+
+export async function loadCapabilityInputs(opts: { now?: number; listReserved?: () => Promise<string[]>; force?: boolean } = {}): Promise<ResolverInputs> {
+  const now = opts.now ?? Date.now();
+  const [native, consent] = await Promise.all([nativeCapabilities(false).catch(() => null), nativeConsent().catch(() => null)]);
+  let reserved: Record<string, boolean | null> = Object.fromEntries(RESERVED.map(n => [n, null]));
+  if (!opts.force && reservedCache && now - reservedCache.at < 30000) reserved = reservedCache.value;
+  else if (native?.apps.senses?.state === 'ready') {
+    try {
+      const names = opts.listReserved ? await opts.listReserved() : (await (await import('../senses/shortcuts')).listTaiShortcuts()).names;
+      reserved = Object.fromEntries(RESERVED.map(n => [n, names.includes(n)]));
+      reservedCache = { at: now, value: reserved };
+    } catch { /* stays Unknown */ }
+  }
+  return { asOf: now, native: native as NativeSnapshot | null, consent, shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(), reserved, navigator: navigatorProbe() };
+}
+
+/** The live snapshot. */
+export async function taiCapabilitySnapshot(opts: Parameters<typeof loadCapabilityInputs>[0] = {}): Promise<CapabilitySnapshot> {
+  return resolveTaiCapabilities(await loadCapabilityInputs(opts));
+}

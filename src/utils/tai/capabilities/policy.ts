@@ -1,0 +1,83 @@
+// ── capabilities/policy.ts (v6.8.6.2 Gate A) — effect-class approval policy, table-driven ────────────────────────────
+//
+// What an action does to the world decides how it is approved. This file is DATA plus one pure function, so tuning the
+// policy after real use is a data change, not a rewrite (§4.2.1). It derives a policy; the dispatcher enforces it at
+// execution (hiding a control is not enforcement).
+//
+//   read     auto when the capability's own consent is in place; otherwise its existing approval card (or refused)
+//   create   the owner's choice for that capability (free / ask); a capability declares its default
+//   send     always-ask, per run, no remembered consent
+//   delete   always-ask, per run, no remembered consent
+//   spend    refused ("Spending arrives in a later build")
+//   unknown  a legacy shortcut without a tool card: treated as send (asks every time) until the owner completes the card
+//
+// An owner approval can only make a policy STRICTER than this table, never looser.
+import type { ApprovalPolicy, CapabilityEffect } from '../contracts';
+
+export const SPEND_REFUSAL = 'Spending arrives in a later build.';
+
+/** Stricter is larger. 'auto' and 'free' both run without asking; 'auto' is consent-based, 'free' is the owner's choice. */
+export const POLICY_RANK: Readonly<Record<ApprovalPolicy, number>> = Object.freeze({ auto: 0, free: 1, ask: 2, 'always-ask': 3, refused: 4 });
+
+export interface EffectRule {
+  /** How the base policy is chosen. */
+  base: 'consent' | 'owner-choice' | ApprovalPolicy;
+  /** Shown with the policy (plain words). */
+  note: string;
+  /** May a "remember this choice" exist for this effect? Never for send, delete, spend. */
+  rememberable: boolean;
+}
+
+export const EFFECT_POLICY: Readonly<Record<CapabilityEffect, EffectRule>> = Object.freeze({
+  read:   { base: 'consent', note: 'Looks something up. Runs on its own once its consent is in place.', rememberable: true },
+  create: { base: 'owner-choice', note: 'Creates something. Runs freely or asks first, as you choose.', rememberable: true },
+  send:   { base: 'always-ask', note: 'Sends something to someone. Asks every time.', rememberable: false },
+  delete: { base: 'always-ask', note: 'Deletes something. Asks every time.', rememberable: false },
+  spend:  { base: 'refused', note: SPEND_REFUSAL, rememberable: false },
+});
+
+/** The effect the policy uses: an unknown effect (a shortcut with no tool card) is treated as send. */
+export const policyEffect = (effect: CapabilityEffect | 'unknown'): CapabilityEffect => effect === 'unknown' ? 'send' : effect;
+
+export interface PolicyInput {
+  effect: CapabilityEffect | 'unknown';
+  /** read: is the capability's own consent in place (e.g. calendar armed and granted, folders chosen, lane switched on)? */
+  consentInPlace?: boolean;
+  /** read: the existing approval card that asks when consent is not standing (e.g. the conductor's tool card). */
+  existingCard?: string;
+  /** create: the owner's choice, or the capability's declared default. */
+  ownerChoice?: 'free' | 'ask' | null;
+  /** create: the capability's declared default when the owner has not chosen. */
+  defaultChoice?: 'free' | 'ask';
+  /** An owner approval that may only tighten the result (e.g. a shortcut set to Ask first, a card kept for parity). */
+  ownerStricter?: ApprovalPolicy | null;
+  /** Where the owner's choice came from, for the source line. */
+  choiceSource?: string;
+}
+
+export interface DerivedApproval { policy: ApprovalPolicy; source: string }
+
+const stricter = (a: DerivedApproval, b: ApprovalPolicy | null | undefined, why: string): DerivedApproval =>
+  b && POLICY_RANK[b] > POLICY_RANK[a.policy] ? { policy: b, source: `${a.source}; tightened by ${why}` } : a;
+
+/** Deterministic derivation (tested): table → base policy → owner tightening only. */
+export function deriveApproval(input: PolicyInput): DerivedApproval {
+  const effect = policyEffect(input.effect);
+  const rule = EFFECT_POLICY[effect];
+  let out: DerivedApproval;
+  if (rule.base === 'consent') {
+    out = input.consentInPlace ? { policy: 'auto', source: 'read · its consent is in place' }
+      : input.existingCard ? { policy: 'ask', source: `read · ${input.existingCard}` }
+      : { policy: 'refused', source: 'read · its consent is not in place' };
+  } else if (rule.base === 'owner-choice') {
+    const choice = input.ownerChoice ?? input.defaultChoice ?? 'ask';
+    out = { policy: choice, source: `create · ${input.ownerChoice ? (input.choiceSource ?? 'your choice') : 'declared default'}` };
+  } else {
+    out = { policy: rule.base, source: input.effect === 'unknown' ? 'unknown effect · treated as send until its tool details are filled in' : `${effect} · ${rule.note}` };
+  }
+  return stricter(out, input.ownerStricter, input.choiceSource ?? 'your setting');
+}
+
+/** Does this policy, at execution, need the owner's yes for this run? */
+export const policyNeedsAsk = (p: ApprovalPolicy) => p === 'ask' || p === 'always-ask';
+export const policyRuns = (p: ApprovalPolicy) => p !== 'refused';
