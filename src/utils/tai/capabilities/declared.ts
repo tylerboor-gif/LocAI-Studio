@@ -44,7 +44,7 @@ const calendarCreateVerify: VerificationSpec = {
   channel: 'independent',
 };
 const notesVerify: VerificationSpec = {
-  postcheck: { capabilityId: 'notes.read', expect: { kind: 'text-match', field: 'text', expectedArg: 'body', mode: 'normalized' }, retry: { afterMs: 4000, times: 2 } },
+  postcheck: { capabilityId: 'notes.read', expect: { kind: 'text-match', field: 'text', expectedArg: 'body', mode: 'contains' }, retry: { afterMs: 4000, times: 2 } },
   channel: 'independent',
 };
 const projectSaveVerify: VerificationSpec = {

@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: C complete → next Gate D.** Resume step: Gate D — Apple-model tool calling: Foundation-only `scripts/tai-native/Senses/AppleToolCalls.swift` + `apple-tools-sim.mjs`, `AppleModelModule` session `tools` + `toolResult` op (VERIFY adapter), fixture twin, `appleBrain.ts` tool loop through `dispatchCapability({ requestedBy: 'apple-tool-call' })`, tool list from the resolver snapshot (plan §7).
+**Current gate: D complete → next Gate E.** Resume step: Gate E — `capabilities/verify.ts` (deterministic EvidenceExpectation predicates, four outcomes, retry, phase-2 hook), the duplicate guard (Activity Ledger lookup + precheck), `tai-verified` memory source (contract + `scripts/tai-store/memory.mjs`, verifier-only), the four v1 verifiers (calendar create, Notes via TAI Read Note, tool-card verify-with, Project file save), the turn verification chip and the one follow-up line (plan §8). Gate F's Activity Ledger store comes next; Gate E's duplicate guard reads it through a small interface so the order works.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -14,7 +14,8 @@
 | A | done | see git log ("Gate A") |
 | B | done | see git log ("Gate B") |
 | C | done | see git log ("Gate C") |
-| D–H, S | not started | |
+| D | done | see git log ("Gate D") |
+| E–H, S | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -81,6 +82,15 @@
 | ID | File / assertion | Why |
 |---|---|---|
 | R-04 | `live-session/v686-owner-shortcuts.ts` `v686.d.panel` (row index 4 → 5) | The panel lists one more reserved row ("TAI Read Note"), so the owner's rows start one later; the assertion (full name reachable) is unchanged. |
+
+## Gate D (2026-10-31)
+
+- **Swift, Foundation only:** `scripts/tai-native/Senses/AppleToolCalls.swift` — `appleToolDecls` (≤ 8 tools, snake_case unique names, descriptions ≤ 200, ≤ 8 string/enum/boolean arguments), `appleToolBound` (≤ 1,500 characters), typed results (`unavailable`, `refused`, `cancelled`, per-turn limit), and `AppleToolBroker` (emit one toolCall chunk, await `toolResult`, per-call deadline 10 s default, bounded 500 ms–30 s, ≤ 4 calls per turn, session-bound answers, `endTurn` resolves pending calls as cancelled). **Linux simulation:** `scripts/tai-native/apple-tools-sim.mjs` + `tests/support/apple-tools/scenarios.swift`, 10 scenarios, all correct on Swift 6.2; `npm run tai:apple-tools-sim`; added to `scripts/preflight.mjs --native` (now eight simulations).
+- **Swift, Apple framework (owner-Mac VERIFY):** `AppleModelModule.swift` — `open` takes `tools` (+ `toolDeadlineMs`), builds one `AppleDynamicTool` per declaration (`Tool` with a dynamic `GenerationSchema`; `call` asks the broker; the chunk goes to the session's active respond call on the main queue), keeps tools across compaction; new op `toolResult`; manifest lists `toolResult` and `tools: { supported, limits }`. `swiftc -parse` clean on Linux. If the 26.5 `Tool` protocol differs, the adapter changes and execution stays in TypeScript (escalate, do not move execution into Swift).
+- **Fixture twin:** `fixture-broker.mjs` appleModel mirrors the bounds, deadline, limit, typed results and abort; the fixture model calls tools on `TOOLCALL:<name>{json}` markers or on calendar questions (passing a YYYY-MM-DD it sees). Async module calls fail their call, never the broker.
+- **TypeScript:** `capabilities/appleTools.ts` (`appleToolList` from the resolver snapshot, `appleToolName`, `renderAppleToolResult`, `answerAppleToolCall` → dispatcher), `capabilities/bindings.ts` (`shortcut.run`, `projects.files.list`), Spotlight's default binding in `senses/spotlight.ts`. `appleBrain.ts` `tools: true` declares them at open (from the cached snapshot; the native cache is refreshed in `prepare` and after each reply, so nothing is added before TAI speaks), answers toolCall chunks, records `route.tools` (counts only). `host.ts` turns tools on for the hybrid's Apple brain and for Apple Intelligence mode.
+- **Routing (D-09 implemented):** in the hybrid, a `calendar` turn goes to Apple only when its session declares `calendar_read`; a file-finding turn goes to Apple only when it declares `spotlight_search` (folders chosen = consent in place; Apple searches without a card, per "reads never prompt"); otherwise both route exactly as before (Qwen; Spotlight with its card).
+- **Test:** `tests/live-session/v6862-apple-tools.ts` (8 assertions, claim `v6862.apple_tools`), registered.
 
 ## Repo rules that override plan habits
 

@@ -11,6 +11,8 @@ import type { TaiResponderContext } from '../responder';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens } from '../appleContext';
+import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
+import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
 
 export interface AppleReplyMetrics {
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
@@ -28,6 +30,8 @@ export interface AppleBrain extends Brain {
   /** Stateless summary for the hybrid's compaction assist. */
   summarize(text: string, signal?: AbortSignal): Promise<{ summary: string; ms: number }>;
   onMetrics?: (m: AppleReplyMetrics) => void;
+  /** v6.8.6.2 Gate D — the tool names this brain's session currently declares (empty when tools are off). */
+  toolNames(): string[];
 }
 
 type Invoke = typeof defaultInvoke;
@@ -36,13 +40,18 @@ export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. 
 
 /** v6.8.5.2 — Apple's model-card settings. `config` is read at each turn (temperature, maximum tokens apply from the next
  *  turn); the guardrail mode in it is read once, when this brain first opens its session (a session-bound choice). */
-export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple'] } = {}): AppleBrain {
+/** v6.8.6.2 Gate D — `tools`: declare the read-only capabilities the resolver offers (Let TAI decide on), and answer the
+ *  model's tool calls through the dispatcher. `toolDeadlineMs` is the per-call deadline LocAI Senses enforces (default 10 s). */
+export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
-  let sessionId: string | null = null, openedHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
+  let sessionId: string | null = null, openedHash = '', openedPersonaHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
   const sessionGuardrails = opts.config?.().guardrails ?? 'default';
   let openedGuardrails: string | null = null;
+  const NO_TOOLS: AppleToolSet = { decls: [], byName: new Map(), hash: 'none' };
+  let toolSet: AppleToolSet = NO_TOOLS;
+  const currentTools = (): AppleToolSet => opts.tools ? appleToolList(currentCapabilitySnapshot()) : NO_TOOLS;
   const brain: AppleBrain = {
     manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
     get model() { return { requested: 'apple-on-device', resolved: osBuild === 'Unknown' ? null : `apple-on-device · macOS ${osBuild}` }; },
@@ -63,9 +72,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     async prepare(signal: AbortSignal) {
       const a = await brain.availability!();
       if (!a.available) throw new AppleUnavailable(readiness ?? 'unknown', a.reason ?? 'Apple Intelligence is unavailable.');
+      if (opts.tools) await refreshCapabilityInputs();   // before the session opens: never on a reply's critical path
       await open(loadTaiBehavior().text, signal);
       await brain.prewarm();
     },
+    toolNames: () => toolSet.decls.map(d => d.name),
     async prewarm() {
       if (!sessionId) return;
       try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
@@ -78,7 +89,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {
-      const id = sessionId; sessionId = null; openedHash = '';
+      const id = sessionId; sessionId = null; openedHash = ''; openedPersonaHash = ''; toolSet = NO_TOOLS;
       if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
@@ -91,19 +102,33 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         context.onText?.(reply); return reply;
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
+      const tools = toolSet, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
+      // v6.8.6.2 Gate D: the model asks (a toolCall chunk); the dispatcher answers; LocAI Senses resumes the model.
+      const onTool = (c: { callId?: unknown; name?: unknown; arguments?: unknown }) => {
+        const callId = String(c.callId ?? ''), name = String(c.name ?? '');
+        answering.push((async () => {
+          const over = toolReceipts.length >= APPLE_TOOL_LIMITS.maxCallsPerTurn;
+          const a = over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
+            : await answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal });
+          toolReceipts.push(a.receipt);
+          await invoke('senses', 'appleModel', 'toolResult', { sessionId, callId, ...(a.result != null ? { result: a.result } : { error: a.error }) }, { deadlineMs: 5000, trace: false }).catch(() => undefined);   // late or ended: LocAI Senses already answered the model
+        })());
+      };
       try {
         const gen = opts.config?.();
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
           'senses', 'appleModel', 'respond', { sessionId, prompt: context.memory?.compact.text ? `${context.memory.compact.text}\n\nThe owner says: ${userText}` : userText, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
-          { signal, deadlineMs: 60000, onChunk: (c) => { const d = (c as { delta?: string }).delta; if (d) context.onText?.(d); } });
-        lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedHash };
+          { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
+        await Promise.allSettled(answering);
+        lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
-        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen) });
+        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}) });
+        if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn
         return result.text;
       } catch (e) {
         if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
-          lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: openedHash };
+          lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: openedPersonaHash };
           brain.onMetrics?.(lastMetrics);
           // A real guardrail refusal from Apple's filter (resultClass guardrail-refusal), not a model's own decline and not LocAI.
           context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics), ...appleConfig(opts.config?.()) });
@@ -119,18 +144,20 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   const appleConfig = (gen?: TaiConfigValues['apple']) => gen ? { appleConfig: { ...configReceipt('apple', gen), ...(openedGuardrails ? { effectiveGuardrails: openedGuardrails } : {}) } } : {};
   async function open(behaviorText: string, signal: AbortSignal) {
     const persona = personaFor(manifest, behaviorText);
-    if (sessionId && openedHash === persona.hash) return;
+    const tools = currentTools(), wanted = `${persona.hash}|${tools.hash}`;
+    if (sessionId && openedHash === wanted) return;
     if (sessionId) await brain.close!();
     const id = `${opts.sessionPrefix ?? 'tai'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
-    const { result } = await invoke<{ guardrails?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}) }, { signal, deadlineMs: 15000, trace: false });
+    const { result } = await invoke<{ guardrails?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}),
+      ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
     // do it fails closed rather than quietly running Default.
     if (permissive && result?.guardrails !== sessionGuardrails) {
       await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
       throw new AppleUnavailable('unknown', 'Your Apple setting asks for Permissive content transformations, but this LocAI Senses build did not open with them. Choose Default in the Apple card, or rebuild LocAI Senses on this Mac. Nothing else changed.');
     }
-    sessionId = id; openedHash = persona.hash; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    sessionId = id; openedHash = wanted; openedPersonaHash = persona.hash; toolSet = tools; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
   }
   return brain;
 }

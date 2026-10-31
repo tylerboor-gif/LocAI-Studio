@@ -104,7 +104,7 @@ export async function runPreflight({ native = false } = {}) {
   if (problems.length) throw new Error('PREFLIGHT_METADATA:\n' + problems.join('\n'));
   const nativeRows = [];
   if (native) {
-    const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim' };
+    const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim', 'apple-tools':'runAppleToolsSim' };
     for (const [sim, fn] of Object.entries(exports)) {
       const code = 'const m=await import("./scripts/tai-native/'+sim+'-sim.mjs"); console.log(JSON.stringify(m.'+fn+'()));';
       const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });

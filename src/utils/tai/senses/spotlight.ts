@@ -1,5 +1,6 @@
 // ── senses/spotlight.ts (v6.8.5 M6) — file names and details in folders the owner chose; contents are never read ──
 import { nativeInvoke } from '../nativeClient';
+import { registerCapabilityExecutor } from '../capabilities/dispatch';
 
 export interface SpotlightResult { path: string; name: string; size?: number; modified?: string; contentType?: string }
 /** Search the chosen folders (the launcher fills them in from the consent ledger when `scopes` is omitted). */
@@ -7,6 +8,15 @@ export async function spotlightSearch(query: string, opts: { scopes?: string[]; 
   const { result, receipt } = await nativeInvoke<{ results: SpotlightResult[]; complete: boolean; hiddenScopes?: number }>('senses', 'spotlight', 'search', { query, limit: opts.limit ?? 25, ...(opts.scopes ? { scopes: opts.scopes } : {}) }, { signal: opts.signal, deadlineMs: 20000 });
   return { ...result, ms: receipt.ms };
 }
+
+/* v6.8.6.2 — the default binding of capability `sense.spotlight.search` (the Apple model's tool path; the Qwen conductor
+   injects its own, behind its card). The launcher fills in exactly the folders the owner armed. */
+registerCapabilityExecutor('sense.spotlight.search', async (args, { signal }) => {
+  const query = String(args.query ?? '').trim().slice(0, 100);
+  if (query.length < 2) throw new Error('A file search needs at least two letters of a name.');
+  const r = await spotlightSearch(query, { limit: 20, signal });
+  return { value: r, evidence: { count: r.results.length } };
+});
 
 /** v6.8.5.1 (D1) — the approval card's tool name for a Spotlight search (names and details only). */
 export const SPOTLIGHT_TOOL_ID = 'tai_spotlight_search';

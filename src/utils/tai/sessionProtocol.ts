@@ -221,6 +221,9 @@ export interface TaiTurnRoute {
   cloud?: TaiCloudRoute;
   /** v6.8.6 Gate D — this reply is a drafted Shortcuts recipe (shown as a "Draft recipe" card). */
   recipe?: true;
+  /** v6.8.6.2 Gate D — the Apple model's tool calls this turn, answered by LocAI's dispatcher (tool, capability, ms,
+   *  outcome, result size). Never the result content. */
+  tools?: Array<{ name: string; capability: string; ms: number; outcome: string; resultChars: number }>;
 }
 /** v6.8.6 — where a cloud turn's text went and what it carried. `state: running` drives TAI's deliberating look. */
 export interface TaiCloudRoute {

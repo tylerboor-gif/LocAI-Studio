@@ -32,6 +32,7 @@
     "tai:screen-geometry-sim": "node scripts/tai-native/screen-geometry-sim.mjs",
     "tai:scribe-sim": "node scripts/tai-native/scribe-sim.mjs",
     "tai:playback-sim": "node scripts/tai-native/playback-sim.mjs",
+    "tai:apple-tools-sim": "node scripts/tai-native/apple-tools-sim.mjs",
     "tai:guardrail-diff": "node scripts/tai-native/guardrail-diff.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",

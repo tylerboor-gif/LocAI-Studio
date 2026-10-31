@@ -60,7 +60,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   };
   const hybridBrain = () => {
     const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }));
-    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple }), route: opts.route, senses: opts.senses ?? createSenseContext() });
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true }), route: opts.route, senses: opts.senses ?? createSenseContext() });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };
@@ -75,7 +75,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling }) : createQwenResponder({ getSampling: sampling }), { voice: true })))))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple }), { voice: true })))))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple, tools: true }), { voice: true })))))) }),
     'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true })))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.

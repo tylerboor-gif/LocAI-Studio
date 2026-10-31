@@ -107,6 +107,10 @@ function localSnapshot(): CapabilitySnapshot {
   // No launcher call here: a host rule or LocAI-only capability never depends on (or triggers) native reads.
   return resolveTaiCapabilities(localInputs());
 }
+/** The snapshot as the dispatcher sees it right now, without waiting: cached native facts, live local switches. */
+export const currentCapabilitySnapshot = (): CapabilitySnapshot => localSnapshot();
+/** Refresh the cached native facts (manifests, consent, reserved shortcuts) off the critical path. */
+export async function refreshCapabilityInputs(): Promise<CapabilitySnapshot> { if (!inputsOverride) await refreshInputs().catch(() => undefined); return localSnapshot(); }
 /** The live snapshot the dispatcher would use now. A native-backed capability (senses, shortcuts, lanes, ledger consent)
  *  reads the launcher's manifests and consent fresh for this run, exactly as the v6.8.5 calendar path did each turn;
  *  host rules and LocAI's own capabilities never wait on the launcher. */

@@ -70,11 +70,19 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
       // v6.8.5.2: so does the answer to "Screen or camera?" (the Qwen responder owns that host question).
-      const decision = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
+      // v6.8.6.2 Gate D: with "Let TAI decide" on, Apple's session declares read tools (calendar, Spotlight, Projects…);
+      // a calendar or file-finding turn then goes to Apple, which looks it up itself through LocAI's dispatcher.
+      const appleTools = appleReady ? (apple.toolNames?.() ?? []) : [];
+      const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
-          ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
+          ? appleTools.includes('spotlight_search')
+            ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'apple' as const, tier: 'rules' as const, intent: 'file-search', reason: 'Finding files: Apple Intelligence searches your chosen folders itself (Spotlight tool, names only).' }
+            : { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
           : await route(text, context, { appleReady });
+      const decision = decision0.intent === 'calendar' && decision0.answer === 'qwen' && appleTools.includes('calendar_read')
+        ? { ...decision0, answer: 'apple' as const, reason: `${decision0.reason} Calendar: Apple Intelligence reads it itself (calendar tool).` }
+        : decision0;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
