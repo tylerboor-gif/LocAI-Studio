@@ -210,6 +210,19 @@ The owner ran the panel and reviewed screenshots, native checks, the smoke JSON 
 
 **New test:** `tests/live-session/v6862-gate-s-r1.ts` (8 assertions, claim `v6862.gate_s_r1`): dates and calendar questions; routing on the live tool list with the read guard (held reply, unread → Qwen, refused → Qwen, no tool → Qwen, adversarial create is not a read); smoke turns wait for terminal replies (late reply, busy session, silence, interruption, wrong mode, one check at a time); created events across a Senses restart, an external deletion, a foreign id and an unconfirmed delete; the duplicate guard with the event present / unknown / gone; checks 6 and 13 end to end (Prepare writes nothing, the preview says 9:00 AM, saved and read-back times match, a real leftover fails 13, a stale record is cleared); the Notes prerequisites; stall attribution.
 
+### Round 1 corrective validation (Linux container, Node v22, Swift 6.2 re-pinned: SHA-256 8e3d63a3…c077, `VALIDSIG 52BB7E3D…981F`)
+
+| Command | Result |
+|---|---|
+| Focused: `v6862-gate-s-r1`, `v6862-persona-truth`, `v6862-dispatch`, `v6862-apple-tools` (with the Swift sim), `v6862-tool-cards`, `v6862-verification`, `tai-senses`, `tai-persona-registry`, `v684-qwen-runtime`, `v6861-closeout` | all PASS |
+| Dependency sweep: every test whose bundle imports a file changed since `af98f89` (so the pending Gate S sweep is included), plus tree-scope tests that read or walk those paths; registration-only `suites.ts`/`planIntent.ts` excluded as broad triggers (their tests run explicitly). Selected from the `--analyze` index, not the grid | 152 run: 150 PASS, 2 FAIL, both real defects, fixed and re-run PASS: `v6821-contained-profile` (an unused import broke `tsc -b`, which `tsc --noEmit -p .` does not check) and `v6861-closeout` (Gate S's `smokePanel` prop name is forbidden by v6.8.6.1's closeout test; renamed `v6862SmokeFold`, test unchanged) |
+| Every test importing `hybridBrain` / `router` / `appleBrain` (after the last routing change) | 43 PASS |
+| `run-suites --suite bench-integrity` (reads the docs) | 19 PASS |
+| `node scripts/preflight.mjs --native` | PREFLIGHT_METADATA_PASS, 371 tests; 8/8 native simulations SCRIPTED_PASS |
+| `npm run typecheck`; `npm run build` | exit 0; exit 0 |
+| `swiftc -parse Senses/CalendarModule.swift` | clean (EventKit compile is owner-Mac only) |
+| Screenshots `screens/` | light and dark × 1440 / 800 / 390, 66 images, no page errors, no horizontal overflow (adds the check-6 preview, Conversations, reserved shortcut rows) |
+
 ## Repo rules that override plan habits
 
 | Plan habit | Repo rule (owner kickoff + modernization) | What this build does |

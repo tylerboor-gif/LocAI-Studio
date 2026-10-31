@@ -14,7 +14,10 @@ not macOS behavior or owner acceptance.
 | What TAI can do (Let TAI decide, switches) | `capabilities-*` | live TAI Tuning area |
 | TAI Activity (list, detail, undo asks first) | `activity-*` | live TAI Tuning area; entries made through the app's own dispatcher (fixture Notes save verified by the fixture "TAI Read Note", a duplicate stop, a fixture calendar event) |
 | TAI memory: Verified badge | `memory-verified-*` | live memory panel (Diagnostics → TAI memory) |
-| v6.8.6.2 Smoke (temporary) | `smoke-panel-*` | live rail fold (removed at Gate H) |
+| v6.8.6.2 Smoke (temporary), Round 2 | `smoke-panel-*` | live rail fold (removed at Gate H) |
+| Check 6 event preview (nothing written until Create) | `smoke-check6-preview-*` | live rail fold, Prepare clicked (Gate S R1, CAL-01) |
+| Conversations: retention and history in the rail's card style | `conversations-*` | live rail (Gate S R1, UX-01) |
+| Reserved shortcuts: Installed / Missing / Not checked | `shortcuts-panel-*` | live panel; this fixture has every reserved shortcut, so all say Installed; Missing with its recipe is proved by the mounted test `v6862-tool-cards.tsx` (Gate S R1, UX-02) |
 
 Not captured here: Track I's New Models multi-select and batch approval card (this rig has no discovery fixture; Track I's
 mounted test `tests/model-discovery/batch-integration.tsx` covers them).
