@@ -11,7 +11,11 @@
     "modernization_qualification": "PASS_344_OF_344_AT_28372912022cad479ddaf0442d1d07098073dc13",
     "owner_mac": "FOUR_V6861_CHECKS_PENDING",
     "integration_qualifier": "FAIL_361_EXECUTED_354_PASS_7_FAILED_0_UNKNOWN_0_NOT_RUN_0_REUSED",
-    "qualification_report": "docs/qualification/v6.8.6.1/INTEGRATED_FULL_GRID_2026-10-31.md"
+    "qualification_report": "docs/qualification/v6.8.6.1/INTEGRATED_FULL_GRID_2026-10-31.md",
+    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS_FOR_MAIN_PROMOTION",
+    "development_baseline_acceptance": "docs/build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
+    "development_baseline_source": "d7aad8587e79370e875d2a41d5abbb018b4b778b",
+    "status_explanation": "The independent FULL release-grid qualification is still FAIL on earlier source; separately, the owner accepted the corrected development baseline with explicit test exceptions for continuing v6.8.6.2 development. Not production release."
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
@@ -78,5 +82,32 @@
     "owner_mac": "PENDING_SEPARATE",
     "macos_native_runtime": "NOT_QUALIFIED",
     "release_designation": "NOT_RELEASED"
+  },
+  "development_baseline_acceptance": {
+    "status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
+    "authorized": "2026-10-31",
+    "purpose": "Promote corrected combined v6.8.6.1 modernization and voice candidate to main for continued v6.8.6.2 development",
+    "source_commit": "d7aad8587e79370e875d2a41d5abbb018b4b778b",
+    "qualification_contract": "DEVELOPMENT_ONLY_OWNER_EXCEPTION_NOT_FULL_GRID_PASS",
+    "latest_full_grid": "FAIL_354_PASS_7_FAIL_361_EXECUTED_ON_EARLIER_SOURCE",
+    "targeted_evidence": [
+      {
+        "source": "501acd9555e39c07d86424f971b47bec5d36ec38",
+        "run_id": 41210644639,
+        "previously_failed_paths_passed": 5,
+        "additional_scribe_passed": 2
+      },
+      {
+        "source": "d7aad8587e79370e875d2a41d5abbb018b4b778b",
+        "run_id": 41211306265,
+        "previously_failed_paths_passed": 2,
+        "archive_authority_typecheck_build": "PASS"
+      }
+    ],
+    "residual_risks": "Not all 361 tests fresh/green on final source; five corrections passed at prior SHA; four owner Mac checks pending; native ONNX/macOS runtime not independently qualified; 500 inherited unresolved claim bindings and 3 dynamic expressions",
+    "decision": "docs/build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
+    "future_qa": "https://github.com/tylerboor-gif/LocAI-Studio/issues/26#issuecomment-6545075568",
+    "promotion_pr": "https://github.com/tylerboor-gif/LocAI-Studio/pull/81",
+    "production_release": "NOT_AUTHORIZED"
   }
 }
