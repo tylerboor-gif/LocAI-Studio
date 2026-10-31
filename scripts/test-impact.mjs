@@ -20,7 +20,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
 
 /** Bump when the fingerprint recipe or runner semantics change: invalidates every stored PASS. */
-export const RUNNER_VERSION = 'tqe-2';
+export const RUNNER_VERSION = 'tqe-3';
 
 /** Changes here can alter every test's runtime or the runner itself → select every file. */
 export const BROAD_TRIGGERS = [
@@ -205,12 +205,14 @@ export function saveIndex(index, cwd = '.') {
  * completed; a PASS fingerprint ONLY for a clean exit-0 run of a reusable file.
  * Anything else erases a previous pass for that file.
  */
-export function recordExecution(index, file, { analysis, compile, fingerprint, outcome, knownNondeterministic = [] }) {
+export function recordExecution(index, file, { analysis, compile, fingerprint, outcome, knownNondeterministic = [], sourceIdentity = null }) {
   const prev = index.tests[file] ?? {};
   const rec = { ...prev };
   if (analysis) Object.assign(rec, { inputs: analysis.inputs, scope: analysis.scope, scopeReasons: analysis.scopeReasons, literalTokens: analysis.literalTokens, declaredDeps: analysis.declaredDeps ?? [], repoWalk: analysis.repoWalk, compile });
   const clean = outcome.status === 'PASS' && outcome.exitCode === 0 && !outcome.signal && !outcome.timedOut;
-  if (clean && fingerprint && !knownNondeterministic.includes(file)) rec.lastPass = { fingerprint, at: new Date().toISOString(), runMs: outcome.runMs };
+  const identity = sourceIdentity && { ...sourceIdentity, testPath: file, testSha256: fileHash(resolve(file)) };
+  const attributable = identity && /^[a-f0-9]{40}$/.test(identity.sourceCommit ?? '') && /^[a-f0-9]{64}$/.test(identity.workingTreeHash ?? '') && /^[a-f0-9]{64}$/.test(identity.testSha256) && typeof identity.runId === 'string' && identity.runId.length > 0;
+  if (clean && fingerprint && rec.scope === 'bundle' && attributable && !knownNondeterministic.includes(file)) rec.lastPass = { fingerprint, at: new Date().toISOString(), runMs: outcome.runMs, identity };
   else delete rec.lastPass;
   rec.lastOutcome = { status: outcome.status, exitCode: outcome.exitCode ?? null, signal: outcome.signal ?? null, timedOut: !!outcome.timedOut, at: new Date().toISOString() };
   index.tests[file] = rec;
@@ -226,10 +228,13 @@ export function reuseDecision(index, file, { env, args = [], cwd = '.', knownNon
   if (rec?.scope !== 'bundle') return { reuse: false, reason: 'unknown runtime/native dependencies — execute, never reuse' };
   if (!rec?.lastPass) return { reuse: false, reason: rec ? `no clean pass on record (last ${rec.lastOutcome?.status ?? 'unknown'})` : 'no analysis record' };
   if (!rec.inputs?.length) return { reuse: false, reason: 'no dependency record' };
+  const identity = rec.lastPass.identity;
+  if (!identity || identity.testPath !== file || !/^[a-f0-9]{40}$/.test(identity.sourceCommit ?? '') || !/^[a-f0-9]{64}$/.test(identity.workingTreeHash ?? '') || typeof identity.runId !== 'string' || !identity.runId || identity.testSha256 !== fileHash(resolve(cwd, file))) return { reuse: false, reason: 'exact original source/run/test identity missing or changed — execute' };
+  if (git(cwd, ['cat-file', '-t', identity.sourceCommit])?.trim() !== 'commit') return { reuse: false, reason: 'original source commit unavailable — execute' };
   const compile = compileKey(rec.inputs, file, optionsKey, env, cwd);
   const fp = passFingerprint({ compile, scope: rec.scope, env, args, declaredDeps: rec.declaredDeps ?? [], cwd });
   if (fp !== rec.lastPass.fingerprint) return { reuse: false, reason: rec.scope === 'tree' ? 'fingerprint changed (tree-scoped: any working-tree change invalidates)' : 'fingerprint changed (an input, environment or runner changed)' };
-  return { reuse: true, reason: `fingerprint ${fp.slice(0, 12)} matches PASS at ${rec.lastPass.at}`, fingerprint: fp };
+  return { reuse: true, reason: `fingerprint ${fp.slice(0, 12)} matches PASS at ${rec.lastPass.at} from source ${identity.sourceCommit}, run ${identity.runId}, test ${identity.testPath}@${identity.testSha256}`, fingerprint: fp, originalIdentity: identity };
 }
 
 // ── impact selection ─────────────────────────────────────────────────────────

@@ -193,7 +193,7 @@ for (const s of suites) {
     if (reusePasses && !analyzeOnly) {
       const d = reuseDecision(index, f, { env, cwd: '.', knownNondeterministic: knownFlaky, optionsKey: optionsKeyFor(f) });
       if (d.reuse) {
-        Object.assign(row, { status: 'REUSED', reason: d.reason, fingerprint: d.fingerprint });
+        Object.assign(row, { status: 'REUSED', reason: d.reason, fingerprint: d.fingerprint, originalIdentity: d.originalIdentity });
         counts.REUSED++; rows.push(row); console.log(`  REUSED   ${f} — ${d.reason}`); writeReceipt(false); continue;
       }
       row.reuseRejected = d.reason;
@@ -226,7 +226,7 @@ for (const s of suites) {
     } else if (r.buildError) console.error(`  could not build ${f}: ${r.buildError}`);
     if (!noCache) {
       const fingerprint = r.analysis && r.compile ? passFingerprint({ compile: r.compile, scope: r.analysis.scope, env, declaredDeps: r.analysis.declaredDeps ?? [], cwd: '.' }) : null;
-      recordExecution(index, f, { analysis: r.analysis, compile: r.compile, fingerprint, outcome: { status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, runMs: r.runMs }, knownNondeterministic: knownFlaky });
+      recordExecution(index, f, { analysis: r.analysis, compile: r.compile, fingerprint, outcome: { status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, runMs: r.runMs }, knownNondeterministic: knownFlaky, sourceIdentity: { sourceCommit: meta.commit, workingTreeHash: meta.treeHash, dirty: meta.dirty, runId: stamp } });
       saveIndex(index);
     }
     rows.push(row);

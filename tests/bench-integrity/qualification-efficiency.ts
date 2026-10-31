@@ -77,6 +77,9 @@ proves({ claim: 'tqe.integrity', id: 'v6832.a.first_run_executes_and_classifies'
 proves({ claim: 'tqe.integrity', id: 'v6832.a.no_pass_record_for_fail_crash_flaky', evidence: 'production-behavior', sourceRef: 'scripts/test-impact.mjs recordExecution' }, () => {
   const t = index().tests;
   assert.ok(t['tests/x/pass.ts'].lastPass, 'clean pass recorded');
+  const identity=t['tests/x/pass.ts'].lastPass.identity;
+  assert.match(identity.sourceCommit,/^[a-f0-9]{40}$/);assert.match(identity.workingTreeHash,/^[a-f0-9]{64}$/);
+  assert.equal(identity.testPath,'tests/x/pass.ts');assert.match(identity.testSha256,/^[a-f0-9]{64}$/);assert.ok(identity.runId);
   for (const f of ['fail.ts', 'crash.ts', 'flaky.ts']) assert.equal(t[`tests/x/${f}`].lastPass, undefined, `${f} has no reusable pass`);
   assert.equal(t['tests/x/crash.ts'].lastOutcome.signal, 'SIGKILL');
   assert.equal(t['tests/x/style-reader.ts'].scope, 'tree', 'fs readers are whole-tree scoped');

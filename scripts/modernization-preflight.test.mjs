@@ -100,3 +100,10 @@ test('missing historical copies require exact restore proof and explicit path/bl
   assert.throws(()=>validateRetirementEntry(entry.path,entry.blob,ledger,{...receipt,status:'NOT_RUN'}),/ARCHIVE_PROOF_REQUIRED/);
   assert.throws(()=>validateRetirementEntry(entry.path,entry.blob,{...ledger,archive_sha256:'different'},receipt),/ARCHIVE_PROOF_REQUIRED/);
 });
+
+test('bundle pass without an attributable original source/run/test is not reusable', () => {
+  const f='tests/x/a.ts',index={tests:{[f]:{scope:'bundle',inputs:['src/a.ts'],lastPass:{fingerprint:'fake',at:'then'}}}};
+  const result=reuseDecision(index,f,{env:environmentKey(),optionsKey:'fixture'});
+  assert.equal(result.reuse,false);
+  assert.match(result.reason,/original source\/run\/test identity/);
+});
