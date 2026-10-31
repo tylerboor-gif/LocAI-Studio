@@ -18,7 +18,7 @@ export interface PersonaSpec {
   truthfulness: string;
   conversation: string;
   spokenStyle: string;
-  /** Mandatory LocAI boundaries. Repeated after the owner overlay so the overlay can never override them. */
+  /** Mandatory LocAI boundaries. Said once, last, after the owner overlay, so the overlay can never override them. */
   boundaries: string;
   /** Short form of the boundaries for the compact rendering. */
   compactBoundaries: string;

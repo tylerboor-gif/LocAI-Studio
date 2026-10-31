@@ -169,7 +169,10 @@ await provesAsync({ ...C, id: 'v6862.b.calendar_read_replaces_prefetch', evidenc
   assert.ok(dispatchLog().some(e => e.id === 'sense.calendar.read' && e.status === 'ran'), 'through the dispatcher');
   assert.equal((await senses.forTurn('math', undefined, '2+2')).context, undefined, 'events only on calendar turns'); assert.equal(asked.length, 1);
   calendarArmed = false;
-  assert.deepEqual(await senses.forTurn('calendar', undefined, 'tomorrow?'), { facts: [] }, 'off: no fact, no read'); assert.equal(asked.length, 1);
+  // Gate S R1 (PROGRESS R-05): off, no read and no ability fact; TAI is told it cannot see the calendar (and not to offer).
+  const off = await senses.forTurn('calendar', undefined, 'tomorrow?');
+  assert.deepEqual(off.facts.map(f => f.id), ['calendar-not-read'], 'off: no read, an explicit cannot-see fact'); assert.equal(off.context, undefined); assert.equal(asked.length, 1);
+  assert.deepEqual(await senses.forTurn('math', undefined, '2+2'), { facts: [] }, 'off, and not a calendar question: nothing at all');
 });
 
 fresh();

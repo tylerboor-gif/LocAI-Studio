@@ -99,6 +99,9 @@ try {
     await call('cancel', { requestId: 'hang' });
     const ended = await until(status, s => !s.owned, 'uncooperative inference terminated');
     assert.equal(ended.lastError.code, 'cancel-timeout');
+    // v6.8.6.2 Gate S R1 (SESSION-01, PROGRESS R-07, additive): the safety stop is correlated with what asked for it.
+    assert.equal(ended.lastError.requestId, 'hang'); assert.equal(ended.lastError.cause, 'browser'); assert.match(ended.lastError.message, /cause: browser; (still generating|the worker did not answer its health check)/);
+    assert.deepEqual(ended.cancels.filter((c: { requestId: string }) => c.requestId === 'hang').map((c: { cause: string; outcome: string }) => [c.cause, /after-grace$/.test(c.outcome)]), [['browser', true]], 'one cancellation record, one grace timer');
     assert.match(await body, /transport/);
     await call('launch', {}); await ready();
     const mine = children.at(-1)!;

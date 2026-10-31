@@ -252,7 +252,10 @@ try {
     const routes: TaiTurnRoute[] = [];
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'senses' }), senses: createSenseContext(), route: async () => ({ decisionId: 'd', answer: 'qwen', tier: 'rules', reason: 't', intent: 'calendar' }) });
     await hybrid.respond("what's on my calendar tomorrow?", { turnIndex: 1, onRoute: r => routes.push(r) });
-    assert.equal(seen[0].capabilities?.length ?? 0, 0, 'off: no calendar fact'); assert.ok(!(seen[0].history ?? []).some(t => t.id === 'sense-calendar'));
+    // v6.8.6.2 Gate S R1 (PROGRESS R-05): off, TAI claims no calendar ability and gets no events, and is now told plainly
+    // that he cannot see the calendar (Qwen offered to check it while it was off in the owner's Round 1).
+    assert.deepEqual(seen[0].capabilities?.map(f => f.id) ?? [], ['calendar-not-read'], 'off: no calendar ability, an explicit cannot-see fact'); assert.ok(!(seen[0].history ?? []).some(t => t.id === 'sense-calendar'));
+    assert.match(seen[0].capabilities![0].sentence, /cannot see the owner’s calendar right now[\s\S]*do not offer to check it/);
     await nativeConsentArm('calendar-read', { minutes: 5 });
     // v6.8.6.2 (PROGRESS R-03): a calendar read now covers the days the owner names ("tomorrow" is one day); with no day
     // named it is the v6.8.5 window (today and the next 6 days), which this check keeps. Named days: v6862-dispatch.ts.

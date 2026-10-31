@@ -104,7 +104,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: QWEN_MODEL,
         contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
-      lastError: health?.error ?? lastError,
+      lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
@@ -175,19 +175,31 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     })().finally(() => { stopping = null; });
     return stopping;
   }
-  async function cancel(requestId) {
-    if (typeof requestId !== 'string' || requestId !== activeRequest) return { code: 200, body: { ok: true, matched: false } };
+  // v6.8.6.2 Gate S R1 (SESSION-01): every cancellation is kept (request id, cause, timings, outcome) so a safety stop can
+  // be correlated with what asked for it. The safeguard itself is unchanged: a generation still running (or a worker
+  // that no longer answers /health) after the grace period stops the owned worker; nothing falls back to a provider.
+  const cancels = [];
+  async function cancel(requestId, cause = 'browser') {
+    if (typeof requestId !== 'string' || requestId !== activeRequest) {
+      if (typeof requestId === 'string') { cancels.push({ at: now(), requestId: requestId.slice(0, 100), cause, outcome: 'not-active' }); if (cancels.length > 50) cancels.shift(); }
+      return { code: 200, body: { ok: true, matched: false } };
+    }
+    if (cancelledRequests.has(requestId)) return { code: 200, body: { ok: true, matched: true, already: true } };   // one grace timer per request
     cancelledRequests.add(requestId);
+    const row = { at: now(), requestId: requestId.slice(0, 100), cause, outcome: 'asked', workerAckMs: null, stoppedAfterMs: null };
+    cancels.push(row); if (cancels.length > 50) cancels.shift();
     let matched = false;
-    try { const r = await workerCall('/cancel', { requestId }); matched = r.ok; } catch { /* grace period below */ }
+    const t0 = now();
+    try { const r = await workerCall('/cancel', { requestId }); matched = r.ok; row.workerAckMs = now() - t0; } catch { /* grace period below */ }
     const mine = child;
     const timer = setTimeout(async () => {
-      if (child !== mine || activeRequest !== requestId) return;
+      if (child !== mine || activeRequest !== requestId) { if (row.outcome === 'asked') { row.outcome = 'stopped'; row.stoppedAfterMs = now() - row.at; } return; }
       const s = await status();
       if (s.health?.activeRequestId === requestId || !s.health) {
-        lastError = { code: 'cancel-timeout', message: 'Generation did not stop within the cancellation grace period; the owned worker was stopped. Restart locally; no fallback.' };
+        row.outcome = s.health ? 'still-generating-after-grace' : 'health-unanswered-after-grace';
+        lastError = { code: 'cancel-timeout', message: `Generation did not stop within the cancellation grace period (${cancelGraceMs} ms; cause: ${cause}; ${s.health ? 'still generating' : 'the worker did not answer its health check'}); the owned worker was stopped. Restart locally; no fallback.`, requestId: requestId.slice(0, 100), cause };
         void stop('cancel-timeout', true);
-      }
+      } else { row.outcome = 'stopped'; row.stoppedAfterMs = now() - row.at; }
     }, cancelGraceMs); timer.unref?.();
     return { code: 200, body: { ok: true, matched } };
   }
@@ -241,10 +253,10 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     const requestId = body.requestId;
     activeRequest = requestId;
     const ctl = new AbortController(); streams.add(ctl);
-    const deadline = setTimeout(() => { void cancel(requestId); ctl.abort(); }, 90_000);
-    const disconnected = () => { if (!res.writableEnded) { void cancel(requestId); ctl.abort(); } };
+    const deadline = setTimeout(() => { void cancel(requestId, 'deadline-90s'); ctl.abort(); }, 90_000);
+    const disconnected = () => { if (!res.writableEnded) { void cancel(requestId, 'client-disconnected'); ctl.abort(); } };
     res.on('close', disconnected);
-    const socketError = () => { void cancel(requestId); ctl.abort(); };
+    const socketError = () => { void cancel(requestId, 'socket-error'); ctl.abort(); };
     res.on('error', socketError);
     try {
       let payload = body;

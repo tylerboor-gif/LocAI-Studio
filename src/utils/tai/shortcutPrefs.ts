@@ -36,7 +36,10 @@ export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; list
    *  code-declared capability ids the owner switched off. A shortcut's own switch is `enabled` on its row. */
   letTaiDecide?: boolean; capabilitiesOff?: string[];
   /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
-  verifiedMemoryOff?: string[] }
+  verifiedMemoryOff?: string[];
+  /** v6.8.6.2 Gate S R1 (NOTES-01) — whether each reserved shortcut (TAI Save to Notes, TAI Read Note, TAI Cloud, TAI
+   *  ChatGPT) was in the TAI folder at the last listing. Absent: not checked yet (shown as such, never as installed). */
+  reservedPresent?: Record<string, boolean> }
 
 const KEY = 'locai:tai:shortcuts:v1';
 const MAX = 200;
@@ -61,6 +64,7 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
       ? { version: 1, shortcuts: v.shortcuts.filter(valid).map(tidyRow).slice(0, MAX), listedAt: Number.isFinite(v.listedAt) ? v.listedAt : null, folderMissing: typeof v.folderMissing === 'boolean' ? v.folderMissing : null,
           ...(typeof v.letTaiDecide === 'boolean' ? { letTaiDecide: v.letTaiDecide } : {}),
           ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
+          ...(v.reservedPresent && typeof v.reservedPresent === 'object' ? { reservedPresent: Object.fromEntries(Object.entries(v.reservedPresent as Record<string, unknown>).filter(([k, x]) => k.length <= 100 && typeof x === 'boolean').slice(0, 10)) as Record<string, boolean> } : {}),
           ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
       : empty();
   } catch { memory = empty(); }
@@ -84,8 +88,9 @@ export function shortcutApproval(name: string): ShortcutApproval | null {
 
 /** Record a folder listing: new names are discovered unapproved; names no longer listed are Missing (kept until the
  *  owner removes them or they return). Lane shortcuts are excluded by the caller. */
-export function recordShortcutListing(names: readonly string[], folderMissing: boolean, at = Date.now()): ShortcutPrefsDoc {
-  const doc = loadShortcutPrefs(), seen = new Set(names);
+export function recordShortcutListing(names: readonly string[], folderMissing: boolean, at = Date.now(), reservedPresent?: Record<string, boolean>): ShortcutPrefsDoc {
+  const doc0 = loadShortcutPrefs(), seen = new Set(names);
+  const doc = reservedPresent ? { ...doc0, reservedPresent } : doc0;
   const kept = doc.shortcuts.map(s => seen.has(s.name) ? { ...s, missing: false, lastSeenAt: at } : { ...s, missing: true });
   const fresh = names.filter(n => !doc.shortcuts.some(s => s.name === n)).map(name => ({ name, approval: null, firstSeenAt: at, lastSeenAt: at, missing: false }));
   const next: ShortcutPrefsDoc = { ...doc, version: 1, shortcuts: [...kept, ...fresh].slice(0, MAX), listedAt: at, folderMissing };

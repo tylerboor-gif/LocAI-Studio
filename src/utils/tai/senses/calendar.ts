@@ -1,7 +1,7 @@
 // ── senses/calendar.ts (v6.8.5 M6) — read upcoming events; create one only through a preview the owner confirms ──
 // Reading needs the owner to turn on "Read upcoming calendar events" (it turns off at the end of the day). Creating
 // needs a confirmed preview: the launcher's grant is bound to exactly the previewed fields, so a changed event is
-// refused and nothing is written. No edits, no deletes.
+// refused and nothing is written. No edits; the only delete is the undo of an event TAI itself created (v6.8.6.2).
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 import { dispatchCapability, registerCapabilityExecutor, confirmCapabilityRun } from '../capabilities/dispatch';
 import { clampCalendarRange, defaultCalendarRange, DEFAULT_CALENDAR_DAYS } from './calendarRange';
@@ -33,27 +33,43 @@ export function previewEvent(input: { title: string; start: Date | string; end: 
 }
 /** Write the previewed event. Call only from the owner's confirm button: the confirmation is that click, and the
  *  write runs as capability `sense.calendar.create` through the governed dispatcher (v6.8.6.2), which also checks
- *  for a duplicate and verifies afterwards through an independent calendar read. */
-export async function createConfirmedEvent(preview: CalendarPreview, opts: { turnId?: string; why?: string } = {}): Promise<{ created: boolean; calendar: string; eventId?: string; activityId?: string; duplicate?: { at: number; title: string }; pendingVerification?: Promise<unknown> | null }> {
+ *  for a duplicate and verifies afterwards through an independent calendar read. Gate S R1 (CAL-01): the result carries
+ *  the start/end LocAI Senses actually saved, so the caller can compare them with the preview. */
+export interface CreatedEvent { created: boolean; calendar: string; eventId?: string; start?: string; end?: string; timeZone?: string }
+export async function createConfirmedEvent(preview: CalendarPreview, opts: { turnId?: string; why?: string } = {}): Promise<CreatedEvent & { activityId?: string; duplicate?: { at: number; title: string; stillExists?: boolean | null }; pendingVerification?: Promise<unknown> | null }> {
   const bind = { title: preview.title, start: preview.start, end: preview.end, notes: preview.notes };
-  const run = await dispatchCapability<{ created: boolean; calendar: string; eventId?: string }>({ id: 'sense.calendar.create', args: bind, requestedBy: 'owner-intent', turnId: opts.turnId, why: opts.why ?? `Add “${preview.title}” to the calendar`,
+  const run = await dispatchCapability<CreatedEvent>({ id: 'sense.calendar.create', args: bind, requestedBy: 'owner-intent', turnId: opts.turnId, why: opts.why ?? `Add “${preview.title}” to the calendar`,
     confirmation: confirmCapabilityRun('sense.calendar.create', bind), readinessCheckedByBinding: true });
   if (run.status === 'duplicate') return { created: false, calendar: '', duplicate: run.duplicate, activityId: run.activityId, pendingVerification: run.pendingVerification };
   if (run.status !== 'ran') throw run.error instanceof Error ? run.error : new Error(run.reason);
   return { ...run.result!.value, activityId: run.activityId, pendingVerification: run.pendingVerification };
 }
 /** The duplicate guard asked "Do it again?" and the owner said yes: one more run, bound to the same preview. */
-export async function createConfirmedEventAgain(preview: CalendarPreview): Promise<{ created: boolean; calendar: string; eventId?: string }> {
+export async function createConfirmedEventAgain(preview: CalendarPreview): Promise<CreatedEvent> {
   const bind = { title: preview.title, start: preview.start, end: preview.end, notes: preview.notes };
-  const run = await dispatchCapability<{ created: boolean; calendar: string; eventId?: string }>({ id: 'sense.calendar.create', args: bind, requestedBy: 'owner-intent', why: `Add “${preview.title}” again`,
+  const run = await dispatchCapability<CreatedEvent>({ id: 'sense.calendar.create', args: bind, requestedBy: 'owner-intent', why: `Add “${preview.title}” again`,
     confirmation: confirmCapabilityRun('sense.calendar.create', bind), readinessCheckedByBinding: true, duplicateConfirmed: true });
   if (run.status !== 'ran') throw run.error instanceof Error ? run.error : new Error(run.reason);
   return run.result!.value;
 }
-/** Delete one event TAI created (its undo). Always asks: the caller passes the owner's confirmation for this event. */
-export async function deleteCreatedEvent(eventId: string, confirmation: string, opts: { why?: string } = {}): Promise<{ deleted: boolean; reason?: string }> {
-  const run = await dispatchCapability<{ deleted: boolean }>({ id: 'sense.calendar.delete-created', args: { eventId }, requestedBy: 'owner-intent', confirmation, why: opts.why ?? 'Undo an event TAI added', readinessCheckedByBinding: true });
-  return run.status === 'ran' ? run.result!.value : { deleted: false, reason: run.reason };
+/** Gate S R1 (CAL-01): whether events TAI created still exist, from LocAI Senses' own record of what it created (kept
+ *  across restarts). Reads no other event. `ours: false` means LocAI Senses did not create that id. */
+export interface CreatedEventStatus { eventId: string; ours: boolean; exists?: boolean; start?: string; end?: string; savedStart?: string; savedEnd?: string; timeZone?: string }
+export async function createdEventStatus(eventIds?: string[], opts: { signal?: AbortSignal; deadlineMs?: number } = {}): Promise<{ events: CreatedEventStatus[]; defaultCalendar: string; timeZone: string }> {
+  const { result } = await nativeInvoke<{ events: CreatedEventStatus[]; defaultCalendar: string; timeZone: string }>('senses', 'calendar', 'createdStatus', eventIds ? { eventIds } : {}, { signal: opts.signal, deadlineMs: opts.deadlineMs ?? 8000 });
+  return result;
+}
+export type DeleteOutcome = { deleted: boolean; alreadyGone?: boolean; confirmedGone?: boolean | null; reason?: string };
+/** Delete one event TAI created (its undo). Always asks: the caller passes the owner's confirmation for this event.
+ *  Gate S R1 (CAL-01): an event already removed elsewhere is reported as already gone (nothing deleted), and a delete is
+ *  confirmed afterwards through createdStatus (`confirmedGone`; null when that check could not run). */
+export async function deleteCreatedEvent(eventId: string, confirmation: string, opts: { why?: string } = {}): Promise<DeleteOutcome> {
+  const run = await dispatchCapability<{ deleted: boolean; alreadyGone?: boolean }>({ id: 'sense.calendar.delete-created', args: { eventId }, requestedBy: 'owner-intent', confirmation, why: opts.why ?? 'Undo an event TAI added', readinessCheckedByBinding: true });
+  if (run.status !== 'ran') return { deleted: false, reason: run.reason };
+  const v = run.result!.value;
+  const after = await createdEventStatus([eventId]).then(r => r.events[0], () => null);
+  const gone = after ? !(after.ours && after.exists) : null;
+  return { deleted: v.deleted, ...(v.alreadyGone ? { alreadyGone: true, reason: 'That event was already gone from your calendar; nothing was deleted.' } : {}), confirmedGone: gone };
 }
 
 /* v6.8.6.2 Gate B — the calendar capabilities' bindings. */
@@ -70,14 +86,14 @@ registerCapabilityExecutor('sense.calendar.read', async (args, { signal }) => {
 registerCapabilityExecutor('sense.calendar.create', async (args) => {
   const bind = { title: String(args.title ?? ''), start: String(args.start ?? ''), end: String(args.end ?? ''), notes: String(args.notes ?? '') };
   const grant = await nativeConsentGrant('calendar-create', { bind });
-  const result = (await nativeInvoke<{ created: boolean; calendar: string; eventId?: string }>('senses', 'calendar', 'create', bind, { consentRef: grant.consentRef, deadlineMs: 15000 })).result;
-  return { value: result, evidence: { created: result.created, eventId: result.eventId ?? '', calendar: result.calendar } };
+  const result = (await nativeInvoke<CreatedEvent>('senses', 'calendar', 'create', bind, { consentRef: grant.consentRef, deadlineMs: 15000 })).result;
+  return { value: result, evidence: { created: result.created, eventId: result.eventId ?? '', calendar: result.calendar, savedStart: result.start ?? '', savedEnd: result.end ?? '' } };
 });
 registerCapabilityExecutor('sense.calendar.delete-created', async (args) => {
   const eventId = String(args.eventId ?? '');
   const grant = await nativeConsentGrant('calendar-delete', { bind: { eventId } });
-  const result = (await nativeInvoke<{ deleted: boolean }>('senses', 'calendar', 'deleteCreated', { eventId }, { consentRef: grant.consentRef, deadlineMs: 15000 })).result;
-  return { value: result, evidence: { deleted: result.deleted, eventId } };
+  const result = (await nativeInvoke<{ deleted: boolean; alreadyGone?: boolean }>('senses', 'calendar', 'deleteCreated', { eventId }, { consentRef: grant.consentRef, deadlineMs: 15000 })).result;
+  return { value: result, evidence: { deleted: result.deleted, alreadyGone: !!result.alreadyGone, eventId } };
 });
 /** "2026-11-14" (a local day) or a full ISO time. */
 function parseDay(v: string, now: Date, endOfDay = false): Date | null {

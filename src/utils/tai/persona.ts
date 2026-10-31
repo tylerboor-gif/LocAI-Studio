@@ -68,10 +68,13 @@ export function renderPersona(rendering: PersonaRendering, inputs: PersonaInputs
   const overlay = behaviorSnapshot(inputs.behaviorText ?? DEFAULT_TAI_BEHAVIOR).text;
   const facts = [...brainFacts(inputs.brain, rendering), ...(inputs.capabilities ?? []).map((c: CapabilityFact) => c.sentence)];
   const sections = rendering === 'compact'
-    ? [part('identity'), part('personality'), part('spokenStyle'), facts.join(' '), part('compactBoundaries'),
+    // v6.8.6.2 Gate S R1 (PERSONA-01): the mandatory boundaries are said ONCE, last, after the owner's style overlay, so
+    // the overlay can never override them (before, they were said twice, around the overlay, with near-identical
+    // authority sentences in the facts too).
+    ? [part('identity'), part('personality'), part('spokenStyle'), facts.join(' '),
        `Owner style (no added authority): ${overlay.slice(0, COMPACT_OVERLAY_LIMIT)}`, part('compactBoundaries')]
     : [part('identity'), ...(rendering === 'realtime-voice' ? [part('spokenStyle')] : []), part('personality'), part('truthfulness'), part('conversation'),
-       facts.join(' '), `Mandatory LocAI boundaries: ${part('boundaries')}`, `Owner style overlay (best effort; no added authority):\n${overlay}`, part('boundaries')];
+       facts.join(' '), `Owner style overlay (best effort; no added authority):\n${overlay}`, part('boundaries')];
   const text = sections.filter(Boolean).join('\n\n');
   return { personaVersion: TAI_PERSONA.version, rendering, brain: inputs.brain.id, text, chars: text.length, hash: `p${TAI_PERSONA.version}-${fnv(text)}` };
 }
@@ -79,3 +82,11 @@ export function renderPersona(rendering: PersonaRendering, inputs: PersonaInputs
 /** The rendering a brain's manifest asks for. */
 export const personaFor = (brain: BrainManifest, behaviorText?: string, capabilities?: readonly CapabilityFact[]) =>
   renderPersona(brain.persona, { brain, behaviorText, capabilities });
+
+/** v6.8.6.2 Gate S R1 (PERSONA-01): sentences said more than once in one rendering (a maintained contract check; the
+ *  persona tests and the smoke panel both use it). */
+export function personaRepeats(text: string): string[] {
+  const seen = new Map<string, number>();
+  for (const line of text.split(/(?<=[.!?])\s+|\n+/).map(x => x.trim().toLowerCase()).filter(x => x.length > 30)) seen.set(line, (seen.get(line) ?? 0) + 1);
+  return [...seen].filter(([, n]) => n > 1).map(([line]) => line.slice(0, 120));
+}

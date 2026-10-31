@@ -6,7 +6,8 @@
 // reads the calendar through the same capability as a tool (Gate D). The turn's route record keeps counts only.
 import { CAPABILITY_SENTENCES, type CapabilityFact } from '../contracts';
 import { dispatchCapability, dispatchSnapshot } from '../capabilities/dispatch';
-import { calendarRange } from './calendarRange';
+import { calendarRange, calendarReadRequest } from './calendarRange';
+import { consentOffReason } from '../capabilities/resolve';
 import { calendarRangeText, type CalendarEvent } from './calendar';
 
 export interface SenseTurn { facts: CapabilityFact[]; context?: { kind: 'calendar'; text: string; count: number; ms: number } }
@@ -18,18 +19,32 @@ export async function calendarReadUsable(): Promise<boolean> {
   return !!c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto';
 }
 
+/** Gate S R1 (CAL-02, SWITCH-01): what TAI is told when the owner asks about the calendar and no read happened. */
+export const CALENDAR_NOT_READ = Object.freeze({
+  off: 'Calendar reading is switched off in What TAI can do. You cannot see the owner’s calendar right now: say so plainly, do not guess events, and do not offer to check it.',
+  consent: (why: string) => `You cannot see the owner’s calendar right now. Why: ${why} Say so plainly, do not guess events, and do not offer to check it yourself.`,
+  failed: 'The calendar read just failed. Say you could not read the calendar this time; do not guess events.',
+});
+
 export function createSenseContext(): HybridSenses {
   return {
     async forTurn(intent, signal, text) {
-      if (!(await calendarReadUsable().catch(() => false))) return { facts: [] };
+      const asked = intent === 'calendar' || calendarReadRequest(text ?? '');
+      const c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;
+      const usable = !!c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto';
+      if (!usable) {
+        if (!asked) return { facts: [] };
+        const why = !c ? 'LocAI could not check its calendar permission' : !c.enabled ? null : consentOffReason(c) ?? c.readinessReason ?? `calendar reading is ${c.readiness}`;
+        return { facts: [{ id: 'calendar-not-read', sentence: why == null ? CALENDAR_NOT_READ.off : CALENDAR_NOT_READ.consent(why) }] };
+      }
       const facts = [{ id: 'calendar-read', sentence: CAPABILITY_SENTENCES['calendar-read'] }];
-      if (intent !== 'calendar') return { facts };
+      if (!asked) return { facts };
       const range = calendarRange(text ?? '');
       const run = await dispatchCapability<{ events: CalendarEvent[]; ms: number }>({ id: 'sense.calendar.read', requestedBy: 'system', signal,
         args: { start: range.start.toISOString(), end: range.end.toISOString() }, why: `Calendar for ${range.label}` });
       if (run.status !== 'ran') {
         if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        return { facts: [] };   // could not read: no fact this turn, so TAI does not claim it read anything
+        return { facts: [{ id: 'calendar-not-read', sentence: CALENDAR_NOT_READ.failed }] };   // TAI does not claim it read anything
       }
       const { events, ms } = run.result!.value;
       return { facts, context: { kind: 'calendar', text: calendarRangeText(events, range.start, range.end, range.isDefault), count: events.length, ms } };

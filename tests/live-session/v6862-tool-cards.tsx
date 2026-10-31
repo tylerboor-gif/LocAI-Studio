@@ -110,6 +110,14 @@ await provesAsync({ ...C, id: 'v6862.c.panel_questions', evidence: ['mounted-ui'
   await act(async () => root.render(<TaiShortcutsPanel />));
   assert.ok(host.querySelector('[data-tai-add-tool-details="Old One"]'), 'a shortcut approved before tool cards shows Add tool details');
   assert.ok(host.querySelector('[data-tai-shortcut-lane="read-note"]'), 'the reserved verifier is listed as reserved');
+  // Gate S R1 (UX-02, NOTES-01; PROGRESS R-08, additive): unchecked is "Not checked", never shown as installed; a listing
+  // without "TAI Save to Notes" says Missing and offers the recipe (LocAI never builds it); a present one says Installed.
+  const reserved = (k: string) => host.querySelector(`[data-tai-shortcut-reserved="${k}"]`)!;
+  assert.equal(reserved('notes').getAttribute('data-present'), 'unknown'); assert.match(reserved('notes').textContent!, /Not checked/);
+  await act(async () => { recordShortcutListing(['Old One', 'New One'], false, 2, { 'TAI Save to Notes': false, 'TAI Read Note': true, 'TAI Cloud': true, 'TAI ChatGPT': false }); });
+  assert.match(reserved('notes').textContent!, /Missing/); assert.ok(reserved('notes').querySelector('[data-tai-shortcut-recipe="notes"]'), 'the recipe is where the minutes card says it is');
+  assert.match(reserved('read-note').textContent!, /Installed/); assert.equal(reserved('read-note').querySelector('[data-tai-shortcut-recipe]'), null);
+  assert.match(reserved('macgpt').textContent!, /Missing/);
   const row = () => host.querySelector('[data-tai-shortcut="New One"]')!;
   await act(async () => (Array.from(row().querySelectorAll('button')).find(b => b.textContent === 'Ask first') as HTMLButtonElement).click());
   assert.ok(row().querySelector('[data-tai-toolcard="New One"]'), 'approving asks the three questions in the row');

@@ -18,6 +18,10 @@ export interface Stall {
   blockingMs: number | null;  // LoAF blockingDuration when the browser reports it
   kind: 'long-task' | 'long-animation-frame' | 'synthetic-measured';
   attribution: string;        // the responsible script, or what the browser says it knows
+  /** v6.8.6.2 Gate S R1 (PERF-01): what is needed to attribute a stall before changing anything — the top scripts, the
+   *  frame's script / style-and-layout split (LoAF), whether the page was hidden at any point (a hidden or App-Napped tab
+   *  reports long frames that are not owner-visible jank), and what LocAI said it was doing. */
+  detail?: { scripts: Array<{ what: string; ms: number }>; scriptMs: number | null; layoutMs: number | null; forcedLayoutMs: number | null; pageHidden: boolean; context: string | null };
 }
 export interface StallSnapshot {
   supported: { longTask: boolean; longAnimationFrame: boolean };
@@ -28,8 +32,8 @@ export interface StallSnapshot {
   worstMs: number;
 }
 
-interface ScriptTiming { invoker?: string; sourceURL?: string; sourceFunctionName?: string; duration?: number }
-interface EntryLike { entryType: string; startTime: number; duration: number; blockingDuration?: number; scripts?: ScriptTiming[]; attribution?: Array<{ containerType?: string; containerName?: string; containerSrc?: string; name?: string }>; name?: string }
+interface ScriptTiming { invoker?: string; sourceURL?: string; sourceFunctionName?: string; duration?: number; forcedStyleAndLayoutDuration?: number }
+interface EntryLike { entryType: string; startTime: number; duration: number; blockingDuration?: number; renderStart?: number; styleAndLayoutStart?: number; scripts?: ScriptTiming[]; attribution?: Array<{ containerType?: string; containerName?: string; containerSrc?: string; name?: string }>; name?: string }
 
 let stalls: Stall[] = [];
 let badge: Stall | null = null;
@@ -63,13 +67,39 @@ export function attributionFor(e: EntryLike): string {
   return e.entryType === 'longtask' ? 'long task (browser gave no script attribution)' : 'frame (no script attribution)';
 }
 
+/* PERF-01 context: page visibility history and an optional "what LocAI is doing" probe (the TAI host sets it). */
+let hiddenSpans: Array<{ from: number; to: number | null }> = [];
+let contextProbe: (() => string | null) | null = null;
+export function setStallContext(f: (() => string | null) | null): void { contextProbe = f; }
+function watchVisibility(): void {
+  if (typeof document === 'undefined' || typeof performance === 'undefined') return;
+  const mark = () => { const t = performance.now(); if (document.visibilityState === 'hidden') hiddenSpans = [...hiddenSpans, { from: t, to: null }].slice(-50); else { const last = hiddenSpans.at(-1); if (last && last.to == null) last.to = t; } };
+  if (document.visibilityState === 'hidden') mark();
+  document.addEventListener('visibilitychange', mark);
+}
+const wasHidden = (start: number, end: number) => hiddenSpans.some(h => h.from < end && (h.to ?? Infinity) > start);
+function detailFor(e: EntryLike): Stall['detail'] {
+  const scripts = (e.scripts ?? []).slice().sort((a, b) => (b.duration ?? 0) - (a.duration ?? 0)).slice(0, 3)
+    .map(x => ({ what: [x.invoker, [x.sourceFunctionName, short(x.sourceURL)].filter(Boolean).join(' @ ')].filter(Boolean).join(' → ') || 'script (unnamed)', ms: Math.round(x.duration ?? 0) }));
+  const scriptMs = e.scripts ? Math.round(e.scripts.reduce((n, x) => n + (x.duration ?? 0), 0)) : null;
+  const layoutMs = typeof e.styleAndLayoutStart === 'number' && e.styleAndLayoutStart > 0 ? Math.round(e.startTime + e.duration - e.styleAndLayoutStart) : null;
+  const forcedLayoutMs = e.scripts ? Math.round(e.scripts.reduce((n, x) => n + (x.forcedStyleAndLayoutDuration ?? 0), 0)) : null;
+  let context: string | null = null; try { context = contextProbe?.()?.slice(0, 120) ?? null; } catch { /* probe never breaks the monitor */ }
+  return { scripts, scriptMs, layoutMs, forcedLayoutMs, pageHidden: wasHidden(e.startTime, e.startTime + e.duration), context };
+}
+/** A plain-text report of the recorded stalls, for the owner to paste (no page content). */
+export function stallReport(): string {
+  return JSON.stringify({ supported, worstMs: snapshot.worstMs, count: stalls.length, overBadge: stalls.filter(x => x.durationMs >= STALL_BADGE_MS).length,
+    hiddenDuringStall: stalls.filter(x => x.detail?.pageHidden).length, stalls: stalls.slice(-40) }, null, 2);
+}
+
 /** Feed performance entries (from the observer, or synthetic ones in tests). Returns how many were recorded. */
 export function ingestStallEntries(entries: readonly EntryLike[], origin = typeof performance !== 'undefined' ? performance.timeOrigin : 0): number {
   let added = 0;
   for (const e of entries) {
     if (!(e.duration > STALL_RECORD_MS)) continue;
     const kind: Stall['kind'] = e.entryType === 'long-animation-frame' ? 'long-animation-frame' : e.entryType === 'synthetic' ? 'synthetic-measured' : 'long-task';
-    const stall: Stall = { at: Math.round(origin + e.startTime), durationMs: Math.round(e.duration), blockingMs: typeof e.blockingDuration === 'number' ? Math.round(e.blockingDuration) : null, kind, attribution: attributionFor(e) };
+    const stall: Stall = { at: Math.round(origin + e.startTime), durationMs: Math.round(e.duration), blockingMs: typeof e.blockingDuration === 'number' ? Math.round(e.blockingDuration) : null, kind, attribution: attributionFor(e), detail: detailFor(e) };
     stalls = [...stalls, stall].slice(-RING);
     if (stall.durationMs >= STALL_BADGE_MS) { badge = stall; overBadge++; }
     added++;
@@ -83,6 +113,7 @@ export function startStallMonitor(): StallSnapshot {
   if (observers.length || typeof PerformanceObserver === 'undefined') return snapshot;
   const types = (PerformanceObserver as unknown as { supportedEntryTypes?: readonly string[] }).supportedEntryTypes ?? [];
   supported = { longTask: types.includes('longtask'), longAnimationFrame: types.includes('long-animation-frame') };
+  watchVisibility();
   // Prefer LoAF (it carries script attribution); also take long tasks where LoAF is missing.
   const wanted = supported.longAnimationFrame ? ['long-animation-frame'] : supported.longTask ? ['longtask'] : [];
   for (const type of wanted) {
@@ -97,7 +128,7 @@ export function startStallMonitor(): StallSnapshot {
 }
 export function stopStallMonitor(): void { for (const o of observers) o.disconnect(); observers = []; notify(); }
 export function clearStallBadge(): void { badge = null; overBadge = 0; notify(); }
-export function resetStallsForTests(): void { stopStallMonitor(); stalls = []; badge = null; overBadge = 0; supported = { longTask: false, longAnimationFrame: false }; snapshot = build(); }
+export function resetStallsForTests(): void { stopStallMonitor(); hiddenSpans = []; contextProbe = null; stalls = []; badge = null; overBadge = 0; supported = { longTask: false, longAnimationFrame: false }; snapshot = build(); }
 export function getStallSnapshot(): StallSnapshot { return snapshot; }
 export function subscribeStalls(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 

@@ -85,6 +85,20 @@ export function readinessOf(d: DeclaredCapability, inp: ResolverInputs): { readi
   }
 }
 
+function accessOf(d: DeclaredCapability, inp: ResolverInputs): TaiCapability['access'] | undefined {
+  if (d.consentFrom.kind !== 'ledger' || d.readinessFrom.kind !== 'native') return undefined;
+  const r = d.readinessFrom, m = inp.native?.apps[r.app]?.modules.find(x => x.id === r.module);
+  const row = inp.consent?.capabilities.find(x => x.id === (d.consentFrom as { id: string }).id);
+  return { platform: m && r.permissionKey ? permissionOf(m, r.permissionKey) : null, localConsent: !inp.consent ? 'unknown' : row?.armed ? 'on' : 'off', localExpiresAt: row?.armed ? row.expiresAt ?? null : null, localKind: row?.kind === 'per-use' ? 'per-use' : 'temporary' };
+}
+/** Plain words for a ledger-backed read that macOS allows but LocAI's temporary consent does not (CAL-02). */
+export function consentOffReason(c: Pick<TaiCapability, 'title' | 'access'>): string | null {
+  const a = c.access;
+  if (!a || a.localConsent === 'on') return null;
+  return a.localConsent === 'unknown' ? `${c.title}: LocAI could not read its consent ledger.`
+    : `${c.title} is off in LocAI${a.platform === 'granted' ? ' (macOS still allows it; that permission lasts)' : ''}. LocAI’s own permission is temporary: it ends at the end of the day and when LocAI restarts. Turn it on again in Test Lab → Decision Lab → Native capabilities.`;
+}
+
 function consentOf(d: DeclaredCapability, inp: ResolverInputs): { inPlace: boolean; card?: string; source: string } {
   const c = d.consentFrom;
   switch (c.kind) {
@@ -112,7 +126,8 @@ function fromDeclared(d: DeclaredCapability, inp: ResolverInputs): TaiCapability
   const approval = d.effect === 'read'
     ? deriveApproval({ effect: d.effect, consentInPlace: consent.inPlace, existingCard: consent.card })
     : deriveApproval({ effect: d.effect, defaultChoice, ownerStricter: d.consentFrom.kind === 'card' ? 'ask' : null, choiceSource: consent.source });
-  return { ...base, readiness: ready.readiness, ...(ready.reason ? { readinessReason: ready.reason } : {}), approval, enabled: sw.on,
+  const access = accessOf(d, inp);
+  return { ...base, readiness: ready.readiness, ...(ready.reason ? { readinessReason: ready.reason } : {}), approval, enabled: sw.on, ...(access ? { access } : {}),
     sources: { readiness: ready.source, approval: consent.source, enabled: sw.source, cost: d.cost.ref ?? 'declared', ...(d.cost.ref?.startsWith('brain:') ? { model: d.cost.ref } : {}) } };
 }
 

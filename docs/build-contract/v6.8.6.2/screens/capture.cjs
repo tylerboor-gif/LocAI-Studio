@@ -78,11 +78,23 @@ async function say(p, text) {
         await press(row.getByRole('button', { name: 'Save tool details' }));
         const legacy = panel.locator('[data-tai-shortcut="Log Water"]');
         await press(legacy.getByRole('radio', { name: 'Run freely' })); await press(legacy.getByRole('button', { name: 'Cancel' }));
-        await shot(panel, `shortcuts-panel-${tag}`, { theme, width, surface: 'Shortcuts panel: effect chip and Add tool details' });
+        const missing = panel.locator('[data-tai-shortcut-recipe]').first(); if (await missing.count()) await missing.evaluate(el => { el.open = true; });
+        await shot(panel, `shortcuts-panel-${tag}`, { theme, width, surface: 'Shortcuts panel: reserved Installed / Missing (recipe) / Not checked, effect chip, Add tool details' });
       } else rows.push({ file: null, theme, width, surface: 'Shortcuts panel', note: 'rail not shown at this width' });
       // 5. the smoke panel fold (temporary).
       const fold = p.locator('[data-v6862-smoke-fold]').first();
-      if (await fold.count()) { await fold.evaluate(el => { el.open = true; }); await shot(fold, `smoke-panel-${tag}`, { theme, width, surface: 'v6.8.6.2 Smoke (temporary)' }); await fold.evaluate(el => { el.open = false; }); }
+      if (await fold.count()) {
+        await fold.evaluate(el => { el.open = true; }); await shot(fold, `smoke-panel-${tag}`, { theme, width, surface: 'v6.8.6.2 Smoke (temporary), Round 2' });
+        // Gate S R1: check 6 shows the exact event before anything is written.
+        const six = fold.locator('[data-v6862-check="6"]');
+        await press(six.getByRole('button', { name: 'Prepare', exact: true })); await p.waitForSelector('[data-v6862-event-preview]', { timeout: 20000 });
+        await shot(six, `smoke-check6-preview-${tag}`, { theme, width, surface: 'check 6: the event preview (nothing written until Create)' });
+        await press(six.getByRole('button', { name: 'Cancel', exact: true }));
+        await fold.evaluate(el => { el.open = false; });
+      }
+      // Gate S R1 (UX-01): Conversations (retention/history) in the rail's card style.
+      const hist = p.locator('[data-tai-history-fold]').first();
+      if (await hist.count()) { await hist.locator('details').first().evaluate(el => { el.open = true; }).catch(() => undefined); await shot(hist, `conversations-${tag}`, { theme, width, surface: 'Conversations: retention and history' }); }
       const unpin = p.getByRole('button', { name: 'Unpin', exact: true }).first(); if (await unpin.count()) await press(unpin);
       // 6. TAI Tuning areas: What TAI can do, TAI Activity (with the undo confirmation), the Verified memory badge.
       await press(p.locator('[data-tl-experiment="tai-tuning"]')); await p.waitForTimeout(600);

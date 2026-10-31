@@ -15,7 +15,7 @@
 import { useState, useSyncExternalStore } from 'react';
 import { loadShortcutPrefs, setShortcutApproval, removeShortcut, subscribeShortcutPrefs, shortcutPrefsRevision, setShortcutToolCard, type ShortcutApproval, type ShortcutToolCard, type KnownShortcut } from '../utils/tai/shortcutPrefs';
 import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerShortcuts';
-import { LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, openShortcut } from '../utils/tai/senses/shortcuts';
+import { LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, RESERVED_RECIPES, openShortcut } from '../utils/tai/senses/shortcuts';
 
 const STATE: Record<'none' | ShortcutApproval | 'missing', { label: string; state: string }> = {
   none: { label: 'Discovered · not approved', state: 'unknown' }, ask: { label: 'Ask first', state: 'ask' }, free: { label: 'Run freely', state: 'ready' }, missing: { label: 'Missing', state: 'missing' },
@@ -84,14 +84,22 @@ export function TaiShortcutsPanel() {
     </header>
     {last && !last.ok && <p className="tai-fine" role="status">{last.error}</p>}
     {(last?.folderMissing ?? doc.folderMissing) && <p className="tai-fine">Make a folder named TAI in the Shortcuts app and put the shortcuts TAI may use in it.</p>}
-    <ul className="tai-shortcut-list" aria-label="TAI’s brain shortcuts">
-      {(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => <li key={name} className="tai-shortcut-row" data-tai-shortcut-brain={lane}>
-        <span className="tai-shortcut-name" title={name}>{name}</span><span className="tai-chip is-passive">{lane === 'macgpt' ? 'MacGPT brain' : 'Apple Cloud brain'}</span>
-      </li>)}
-      {/* v6.8.6.1 Gate D — the minutes lane: reserved like the brains, never approved as a tool; runs from a minutes card. */}
-      <li className="tai-shortcut-row" data-tai-shortcut-lane="notes"><span className="tai-shortcut-name" title={NOTES_SHORTCUT}>{NOTES_SHORTCUT}</span><span className="tai-chip is-passive">Saves to Apple Notes</span></li>
-      {/* v6.8.6.2 — the note verifier: reserved, never a tool; it checks that a saved note really landed. */}
-      <li className="tai-shortcut-row" data-tai-shortcut-lane="read-note"><span className="tai-shortcut-name" title={READ_NOTE_SHORTCUT}>{READ_NOTE_SHORTCUT}</span><span className="tai-chip is-passive">Checks saved notes</span></li>
+    <ul className="tai-shortcut-list" aria-label="TAI’s reserved shortcuts">
+      {([...(Object.entries(LANE_SHORTCUTS) as Array<[string, string]>).map(([lane, name]) => ({ name, key: lane, role: lane === 'macgpt' ? 'MacGPT brain' : 'Apple Cloud brain' })),
+        { name: NOTES_SHORTCUT, key: 'notes', role: 'Saves to Apple Notes' }, { name: READ_NOTE_SHORTCUT, key: 'read-note', role: 'Checks saved notes' }]).map(r => {
+        // Gate S R1 (UX-02, NOTES-01): installed, missing or not checked, from the last listing; never shown as working unchecked.
+        const present = doc.reservedPresent?.[r.name], st = present === true ? { label: 'Installed', state: 'ready' } : present === false ? { label: 'Missing', state: 'missing' } : { label: 'Not checked', state: 'unknown' };
+        const recipe = RESERVED_RECIPES[r.name];
+        return <li key={r.name} className="tai-shortcut-row tai-shortcut-reserved" data-tai-shortcut-reserved={r.key} data-present={present === undefined ? 'unknown' : String(present)} {...(r.key === 'notes' || r.key === 'read-note' ? { 'data-tai-shortcut-lane': r.key } : { 'data-tai-shortcut-brain': r.key })}>
+          <span className="tai-shortcut-name" title={r.name}>{r.name}</span>
+          <span className="tai-shortcut-role tai-fine">{r.role}</span>
+          <span className="tai-chip" data-state={st.state}>{st.label}</span>
+          {present === false && recipe && <details className="tai-shortcut-recipe" data-tai-shortcut-recipe={r.key}><summary>How to make it</summary>
+            <p className="tai-fine">In the Shortcuts app, in your TAI folder, make a shortcut named exactly “{r.name}”:</p>
+            <ol className="tai-fine">{recipe.map(x => <li key={x}>{x}</li>)}</ol>
+            <p className="tai-fine">Then click Refresh here. LocAI does not create shortcuts for you, and nothing is saved until it is there.</p>
+            <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open()}>Open Shortcuts</button></details>}
+        </li>; })}
     </ul>
     {doc.shortcuts.length === 0 ? <p className="tai-fine">No other shortcuts in your TAI folder yet.</p> : <ul className="tai-shortcut-list" aria-label="Your shortcuts">
       {doc.shortcuts.map(s => { const st = STATE[s.missing ? 'missing' : s.approval ?? 'none']; return <li key={s.name} className="tai-shortcut-row" data-tai-shortcut={s.name} data-approval={s.missing ? 'missing' : s.approval ?? 'none'}>

@@ -26,6 +26,11 @@ export const NOTES_SHORTCUT = 'TAI Save to Notes';
 /** v6.8.6.2 Gate E — the owner's reserved verifier: returns the body of the newest note whose title contains its input.
  *  Run only by verification (and the smoke panel), never offered among general approvals. */
 export const READ_NOTE_SHORTCUT = 'TAI Read Note';
+/** Gate S R1 (NOTES-01): the owner-built recipes, shown where a reserved Notes shortcut is missing. LocAI never builds them. */
+export const RESERVED_RECIPES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  [NOTES_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Create Note with Shortcut Input.', 'Stop and Output “Saved”. Turn on Provide Output.']),
+  [READ_NOTE_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Find Notes where Name contains Shortcut Input, sorted by Last Modified Date, Latest First, Limit 1.', 'Get Body of Note (or the closest action your Shortcuts app offers).', 'Stop and Output the result. Turn on Provide Output.']),
+});
 export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT || name === READ_NOTE_SHORTCUT;
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';

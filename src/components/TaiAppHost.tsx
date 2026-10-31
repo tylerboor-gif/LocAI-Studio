@@ -24,6 +24,7 @@ import { TaiAppearancePanel } from './TaiAppearancePanel';
 import { APP_VERSION } from '../types';
 import { TaiSessionUsage } from './TaiSessionUsage';
 import { TaiTranscriptHistory } from './TaiTranscriptHistory';
+import { setStallContext } from '../utils/perf/stallMonitor';
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion, readGeminiLiveProfiles } from '../utils/tai/geminiLiveProfiles';
 import { TaiRetrievalApprovals } from './TaiRetrievalApprovals';
 import { loadTaiBehavior, subscribeTaiBehavior, taiBehaviorVersion } from '../utils/tai/behaviorPrefs';
@@ -251,8 +252,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
      in a live voice session, shown in the turn's row always), verified-outcome memory. Installed once by the host. */
   const [activityFocus, setActivityFocus] = useState<string | null>(null);
   useEffect(() => installCapabilityPhase2(), []);
+  // v6.8.6.2 Gate S R1 (PERF-01): each recorded stall notes what TAI was doing (state only; no content).
+  useEffect(() => { setStallContext(() => { const s = controller.getSnapshot(); return `TAI ${s.mode ?? 'none'} · ${s.state}${s.activeResponseId ? ' · replying' : ''}`; }); return () => setStallContext(null); }, [controller]);
   useEffect(() => onVerificationFollowUp(f => { const s = controller.getSnapshot(); if (f.sessionId && f.sessionId === s.sessionId && !ENDED.includes(s.state)) void sayHostLine(f.text); }), [controller]);
-  const smokeHost = useMemo(() => ({ say: (t: string) => controller.say(t), session: () => controller.getSnapshot() }), [controller]);   // TEMPORARY Gate S
+  const smokeHost = useMemo(() => ({ say: (t: string) => controller.say(t), session: () => controller.getSnapshot(), holdSpokenInput: (on: boolean) => controller.holdSpokenInput(on) }), [controller]);   // TEMPORARY Gate S
   const openActivity = useCallback((id: string) => { setActivityFocus(id); setTuningArea('activity'); facts.requestView?.('tai-tuning'); }, [facts]);
   const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
 

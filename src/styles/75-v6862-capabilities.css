@@ -68,3 +68,34 @@
   .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) { --sidebar-w: 0px; }
   .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) > .sidebar { visibility: hidden; padding: 0; border: 0; }
 }
+
+/* v6.8.6.2 Gate S R1 — UX-01: Conversations (retention/history) in the same translucent card language as the rail's other
+   sections (Shortcuts, Activity); every control is unchanged. */
+[data-tai-history-fold]>.tai-history{gap:8px;padding:10px;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:12px;
+  background:color-mix(in srgb,var(--bg2) 62%,transparent);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
+[data-tai-history-fold] .tai-history-heading{display:flex;align-items:baseline;gap:8px;min-width:0}
+[data-tai-history-fold] .tai-history-heading strong{font-size:13px;margin-right:auto}
+[data-tai-history-fold] .tai-history-list li{padding:6px;border-radius:10px;background:color-mix(in srgb,var(--bg-panel,var(--bg2)) 40%,transparent);border:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
+[data-tai-history-fold] .tai-history-list .tai-history-view{background:transparent;border-color:transparent}
+[data-tai-history-fold] .tai-history>details{padding:8px 10px;border:1px solid color-mix(in srgb,var(--border) 60%,transparent);border-radius:10px;background:color-mix(in srgb,var(--bg2) 40%,transparent)}
+[data-tai-history-fold] .tai-history>details>summary{cursor:pointer;font-weight:600;font-size:12px}
+[data-tai-history-fold] .tai-history label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px}
+
+/* UX-02: reserved shortcuts line up as name · role · status, and say Installed / Missing / Not checked. */
+.tai-shortcut-reserved{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name chip" "role role" "recipe recipe";column-gap:8px;row-gap:2px;align-items:center;padding:6px 8px;border-radius:10px;border:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
+.tai-shortcut-reserved>.tai-shortcut-name{grid-area:name;flex:none}
+.tai-shortcut-reserved>.tai-shortcut-role{grid-area:role;margin:0;color:var(--text-dim)}
+.tai-shortcut-reserved>.tai-chip{grid-area:chip;justify-self:end;white-space:nowrap}
+.tai-shortcut-reserved>.tai-shortcut-recipe{grid-area:recipe;margin-top:4px}
+.tai-shortcut-reserved[data-present=false]{border-color:color-mix(in srgb,var(--warn,#c80) 45%,var(--border))}
+.tai-shortcut-recipe>summary{cursor:pointer;font-size:12px;font-weight:600}
+.tai-shortcut-recipe ol{margin:4px 0;padding-left:18px;display:grid;gap:2px}
+.tai-shortcut-recipe p{margin:4px 0;text-wrap:pretty}
+.tai-chip[data-state=missing]{color:var(--warn,#c80);border-color:color-mix(in srgb,var(--warn,#c80) 50%,transparent)}
+.tai-shortcut-row>.tai-chip{white-space:nowrap}
+
+/* Gate S R1 smoke panel (temporary): the event preview and the Blocked state. */
+.tai-v6862-preview{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;margin:0 0 6px;font-size:12px}
+.tai-v6862-preview dt{color:var(--text-dim)}.tai-v6862-preview dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.tai-chip[data-state=blocked]{color:var(--warn,#c80)}
+.tai-v6862-round{white-space:nowrap}

@@ -6,7 +6,7 @@
 // leave this Mac" is qualified; locked parts stay locked. Pure renderings over fixture snapshots; $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { renderPersona, personaFor, TAI_PERSONA, PERSONA_PARTS, brainFacts } from '../../src/utils/tai/persona';
+import { renderPersona, personaFor, personaRepeats, TAI_PERSONA, PERSONA_PARTS, brainFacts } from '../../src/utils/tai/persona';
 import { TAI_REQUIRED_BOUNDARIES } from '../../src/utils/tai/behaviorContract';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { fullCapabilityFacts, compactCapabilityFacts, COMPACT_FACT_LINES } from '../../src/utils/tai/capabilities/personaFacts';
@@ -56,7 +56,8 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
     if (brain.persona === 'compact') { assert.ok(p.text.endsWith(TAI_PERSONA.compactBoundaries)); assert.ok(p.chars < 1700, `compact persona is small (${p.chars})`); assert.ok(personaFor(brain).chars < 1400); }
   }
   const apple = personaFor(BRAIN_MANIFESTS['apple-intelligence'], undefined, compact).text;
-  assert.match(apple, /Your tools look things up \(the calendar, files by name, LocAI Projects, Morning Brief\); they only read\./);
+  // Gate S R1 (PROGRESS R-06, PERSONA-01): a tool call is a request LocAI runs, not the model's own authority.
+  assert.match(apple, /You may ask LocAI to look things up \(the calendar, files by name, LocAI Projects, Morning Brief\); LocAI runs those reads and gives you the result\./);
   assert.match(apple, /Say “confirmed” only when LocAI verified it\. Nothing here can spend money\./);
   assert.match(apple, /Only LocAI acts, under the owner’s approval rules/);
   assert.doesNotMatch(apple, /Buy Coffee/, 'a spend shortcut is never offered');
@@ -64,7 +65,17 @@ proves({ ...C, id: 'v6862.g.renderings_per_brain', evidence: 'production-behavio
   assert.match(qwen, /LocAI can read the owner’s calendar for any days up to 90 days ahead, on this Mac, when it helps\./);
   assert.match(qwen, /LocAI can add an event to the owner’s calendar from a preview the owner confirms, after the owner says yes\./);
   assert.match(qwen, /LocAI can run the owner’s approved shortcuts \(Morning Brief\)/); assert.doesNotMatch(qwen, /Buy Coffee/);
-  assert.match(qwen, /Nothing in this build can spend money\./);
+  // Gate S R1 (PROGRESS R-06, PERSONA-01): the spend fact lives once, in the locked boundaries; the boundaries are said once,
+  // last; no fact repeats the truthfulness part's authority sentence.
+  assert.match(qwen, /nothing can spend money\./); assert.doesNotMatch(qwen, /Nothing in this build can spend money/);
+  for (const brain of Object.values(BRAIN_MANIFESTS)) {
+    const p = personaFor(brain, undefined, brain.persona === 'compact' ? compact : full).text;
+    const once = (needle: string) => p.split(needle).length - 1;
+    if (brain.persona === 'compact') assert.equal(once(TAI_PERSONA.compactBoundaries), 1, `${brain.id}: compact boundaries said once`);
+    else assert.equal(once(TAI_REQUIRED_BOUNDARIES), 1, `${brain.id}: boundaries said once`);
+    assert.doesNotMatch(p, /LocAI, not you, performs actions/, `${brain.id}: no duplicate authority sentence in the facts`);
+  }
+  for (const brain of Object.values(BRAIN_MANIFESTS)) assert.deepEqual(personaRepeats(personaFor(brain, undefined, brain.persona === 'compact' ? compact : full).text), [], `${brain.id}: no sentence said twice`);
 });
 
 proves({ ...C, id: 'v6862.g.disabled_and_unready_absent', evidence: 'production-behavior', sourceRef: 'personaFacts.ts usable() over the snapshot (switches, readiness, consent)' }, () => {
@@ -72,6 +83,9 @@ proves({ ...C, id: 'v6862.g.disabled_and_unready_absent', evidence: 'production-
   let s = resolveTaiCapabilities(inputs());
   assert.doesNotMatch(personaFor(BRAIN_MANIFESTS.qwen, undefined, fullCapabilityFacts(s)).text, /read the owner’s calendar/, 'switched off: absent');
   assert.doesNotMatch(personaFor(BRAIN_MANIFESTS['apple-intelligence'], undefined, compactCapabilityFacts(s)).text, /the calendar,/);
+  // Gate S R1 (SWITCH-01): switched off is said as not available, so it is not offered.
+  assert.match(personaFor(BRAIN_MANIFESTS.qwen, undefined, fullCapabilityFacts(s)).text, /Not available right now, so do not offer them or say you will do them: [^.]*reading the calendar \(switched off\)/);
+  assert.match(personaFor(BRAIN_MANIFESTS['apple-intelligence'], undefined, compactCapabilityFacts(s)).text, /Not available now, do not offer: [^.]*reading the calendar/);
   setCapabilitySwitch('sense.calendar.read', true);
   s = resolveTaiCapabilities({ ...inputs(), consent: { capabilities: [] } });
   assert.doesNotMatch(personaFor(BRAIN_MANIFESTS.qwen, undefined, fullCapabilityFacts(s)).text, /read the owner’s calendar|find files by name/, 'no consent: absent');

@@ -28,6 +28,20 @@ export function calendarRange(text: string, now = new Date()): CalendarRange {
   if (/\bnext week\b/.test(t)) { const mon = addDays(today, ((8 - today.getDay()) % 7) || 7); return { start: mon, end: addDays(mon, 7), label: 'next week', isDefault: false }; }
   if (/\bthis week\b/.test(t)) return { start: today, end: addDays(today, 7 - today.getDay() || 7), label: 'this week', isDefault: false };
   if (/\bnext month\b/.test(t)) { const s = new Date(today.getFullYear(), today.getMonth() + 1, 1); return { start: s, end: new Date(s.getFullYear(), s.getMonth() + 1, 1), label: 'next month', isDefault: false }; }
+  // Gate S R1 (CAL-02): "2026-11-20" (a local day) and "11/20" fell through to the 7-day default, so a far day was
+  // answered from the wrong week.
+  const isoDay = /\b(\d{4})-(\d{2})-(\d{2})\b/.exec(t);
+  if (isoDay) {
+    const d = new Date(Number(isoDay[1]), Number(isoDay[2]) - 1, Number(isoDay[3]));
+    if (d.getMonth() === Number(isoDay[2]) - 1 && Math.abs(d.getTime() - today.getTime()) / DAY < CALENDAR_RANGE_MAX_DAYS) return one(d);
+  }
+  const slash = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(t);
+  if (slash) {
+    const month = Number(slash[1]) - 1, day = Number(slash[2]), year = slash[3] ? (slash[3].length === 2 ? 2000 + Number(slash[3]) : Number(slash[3])) : today.getFullYear();
+    let d = new Date(year, month, day);
+    if (!slash[3] && d < today) d = new Date(year + 1, month, day);
+    if (d.getMonth() === month && d.getDate() === day && Math.abs(d.getTime() - today.getTime()) / DAY < CALENDAR_RANGE_MAX_DAYS) return one(d);
+  }
   const inDays = /\bin (\d{1,2}) days?\b/.exec(t);
   if (inDays) return one(addDays(today, Math.min(Number(inDays[1]), CALENDAR_RANGE_MAX_DAYS - 1)));
   const next = /\bnext (\w+day)\b/.exec(t);
@@ -57,4 +71,14 @@ export function clampCalendarRange(start: Date, end: Date): { start: Date; end: 
   let e = Number.isFinite(end.getTime()) && end > s ? end : addDays(midnight(s), DEFAULT_CALENDAR_DAYS);
   if (e.getTime() - s.getTime() > CALENDAR_RANGE_MAX_DAYS * DAY) e = new Date(s.getTime() + CALENDAR_RANGE_MAX_DAYS * DAY);
   return { start: s, end: e };
+}
+
+/** Gate S R1 (CAL-02): a question that asks to READ the owner's calendar ("what's on my calendar tomorrow?", "am I free
+ *  on Friday?", "any meetings next week?"). Deterministic and local. A request to add, move or delete an event is not a
+ *  read (it goes through the confirmed preview card, never a model tool). */
+export function calendarReadRequest(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’']/g, "'");
+  if (/\b(add|create|schedule|book|put|move|reschedule|delete|remove|cancel)\b[^.?!]{0,60}\b(event|meeting|appointment|calendar)\b/.test(t)) return false;
+  return /\b(calendar|schedule|agenda)\b/.test(t) && /\b(what|what's|whats|anything|any|show|read|check|look|tell|do i have|have i got|is there|on)\b/.test(t)
+    || /\b(am i (free|busy)|do i have (any )?(meetings?|events?|appointments?)|any (meetings?|events?|appointments?))\b/.test(t);
 }

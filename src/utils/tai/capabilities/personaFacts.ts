@@ -37,16 +37,27 @@ const PHRASE: Record<string, string> = {
 /** One sentence per usable capability (owner shortcuts grouped). For full-persona brains. */
 export function fullCapabilityFacts(snapshot: CapabilitySnapshot): CapabilityFact[] {
   const list = snapshot.entries.filter(usable);
-  const facts: CapabilityFact[] = [{ id: 'lc.how', sentence: 'LocAI, not you, performs actions; it follows the owner’s approval rules and checks afterwards when it can. Report what LocAI says it did: “saved”, “added”; say “confirmed” only when LocAI verified it.' }];
+  // Gate S R1 (PERSONA-01): authority and "confirmed only when verified" are said once, in the locked truthfulness part
+  // and the boundaries; the facts only say what LocAI can do now, and what it cannot (switched off or not set up).
+  const facts: CapabilityFact[] = [];
   for (const c of list.filter(c => !c.id.startsWith('shortcut:'))) {
     const p = PHRASE[c.id];
     if (p) facts.push({ id: `lc.${c.id}`, sentence: `LocAI can ${p}, ${how(c)}.` });
   }
   const sc = list.filter(c => c.id.startsWith('shortcut:'));
   if (sc.length) facts.push({ id: 'lc.shortcuts', sentence: `LocAI can run the owner’s approved shortcuts (${sc.slice(0, 12).map(c => c.title).join(', ')}${sc.length > 12 ? ', …' : ''}), each as its approval says; one that sends or deletes asks every time.` });
-  facts.push({ id: 'lc.no-spend', sentence: 'Nothing in this build can spend money.' });
+  const off = unavailable(snapshot);
+  if (off.length) facts.push({ id: 'lc.unavailable', sentence: `Not available right now, so do not offer them or say you will do them: ${off.map(o => `${o.what} (${o.why})`).join('; ')}.` });
   return facts;
 }
+
+/** SWITCH-01: offerable capabilities the owner switched off, or that are not set up / not on right now. */
+export function unavailable(snapshot: CapabilitySnapshot): Array<{ id: string; what: string; why: string }> {
+  return snapshot.entries.filter(c => PHRASE[c.id] && !INTERNAL.has(c.id) && !usable(c) && c.effect !== 'spend').map(c => ({ id: c.id, what: SHORT_WHAT[c.id] ?? c.title.toLowerCase(),
+    why: !c.enabled ? 'switched off' : c.access && c.access.localConsent !== 'on' ? 'not turned on today' : c.readiness === 'not-set-up' ? 'not set up' : 'not ready' }));
+}
+const SHORT_WHAT: Record<string, string> = { 'sense.calendar.read': 'reading the calendar', 'sense.calendar.create': 'adding calendar events', 'sense.spotlight.search': 'finding files', 'sense.look': 'looking at the screen or camera',
+  'minutes.notes-send': 'saving to Apple Notes', 'cloud.apple-cloud': 'Apple Cloud', 'retrieval.weather': 'weather', 'scribe.start': 'taking minutes', 'memory.remember': 'remembering things', 'projects.files.list': 'looking in Projects' };
 
 /** At most 6 short lines for Apple's on-device model: groups, not every shortcut. */
 export function compactCapabilityFacts(snapshot: CapabilitySnapshot): CapabilityFact[] {
@@ -55,10 +66,13 @@ export function compactCapabilityFacts(snapshot: CapabilitySnapshot): Capability
   const tools = [...appleToolList(snapshot).byName.values()].map(id => list.find(c => c.id === id)).filter((c): c is TaiCapability => !!c);
   const lines: CapabilityFact[] = [];
   const short: Record<string, string> = { 'sense.calendar.read': 'the calendar', 'sense.spotlight.search': 'files by name', 'projects.files.list': 'LocAI Projects' };
-  if (tools.length) lines.push({ id: 'lc.tools', sentence: `Your tools look things up (${tools.map(c => short[c.id] ?? c.title).slice(0, 5).join(', ')}); they only read.` });
+  // PERSONA-01: a tool call is a request; LocAI decides and runs it (the model never executes anything itself).
+  if (tools.length) lines.push({ id: 'lc.tools', sentence: `You may ask LocAI to look things up (${tools.map(c => short[c.id] ?? c.title).slice(0, 5).join(', ')}); LocAI runs those reads and gives you the result.` });
   const makes = list.filter(c => c.effect === 'create' && ['sense.calendar.create', 'minutes.notes-send', 'scribe.start'].includes(c.id));
   if (makes.length) lines.push({ id: 'lc.creates', sentence: `On request LocAI can ${makes.map(c => c.id === 'sense.calendar.create' ? 'add events' : c.id === 'minutes.notes-send' ? 'save to Notes' : 'take minutes').join(', ')}.` });
   if (list.some(c => c.id.startsWith('shortcut:'))) lines.push({ id: 'lc.shortcuts', sentence: 'It runs approved shortcuts.' });
+  const off = unavailable(snapshot).filter(o => ['sense.calendar.read', 'minutes.notes-send', 'sense.spotlight.search', 'cloud.apple-cloud'].includes(o.id));
+  if (off.length) lines.push({ id: 'lc.unavailable', sentence: `Not available now, do not offer: ${off.map(o => o.what).join(', ')}.` });
   lines.push({ id: 'lc.truth', sentence: 'Say “confirmed” only when LocAI verified it. Nothing here can spend money.' });
   return lines.slice(0, COMPACT_FACT_LINES);
 }

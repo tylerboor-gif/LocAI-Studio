@@ -33,6 +33,10 @@ export interface AppleBrain extends Brain {
   onMetrics?: (m: AppleReplyMetrics) => void;
   /** v6.8.6.2 Gate D — the tool names this brain's session currently declares (empty when tools are off). */
   toolNames(): string[];
+  /** Gate S R1 (CAL-02): the tool names the CURRENT snapshot would declare (the next turn reopens the session with them).
+   *  The hybrid routes on this, not on the set frozen when the session opened, so arming calendar reading after the
+   *  session started is seen on the next turn. */
+  offeredToolNames(): string[];
 }
 
 type Invoke = typeof defaultInvoke;
@@ -78,6 +82,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       await brain.prewarm();
     },
     toolNames: () => toolSet.decls.map(d => d.name),
+    offeredToolNames: () => currentTools().decls.map(d => d.name),
     async prewarm() {
       if (!sessionId) return;
       try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }

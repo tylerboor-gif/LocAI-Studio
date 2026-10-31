@@ -1,22 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: S — STOPPED for the owner's smoke results.** Gates 0, A–G, H0 and I are built and pushed. The owner follows [SMOKE_PANEL.md](SMOKE_PANEL.md) on the Mac and pastes back the panel's **Copy results** JSON plus anything noticed in plain words. Resume step after the paste: fix only what the results show (at most two rounds; a check-4 failure caused by the 26.5 `Tool` protocol is escalated, not worked around), then Gate H.
-
-### Handoff note (session limit, 2026-10-31)
-
-- **Pushed in this commit:** the whole Gate S panel and checks, fixture twins, the `verifyAfterAct` retry fix, the narrow-window fix below, `SMOKE_PANEL.md`, and the browser evidence captured so far. Typecheck exit 0; preflight PASS (370).
-- **Narrow-window fix (cramped TAI Tuning areas):** at 390 px the TAI Tuning workspace got ~74 px because the navigation column kept its width. `src/styles/75-v6862-capabilities.css` now applies the v6.8.6.1 voice studio's established rule to "What TAI can do" and "TAI Activity": below 600 px, while either area is open, `.app-shell` sets `--sidebar-w: 0px` and hides `.sidebar` (TAI Companion restores it). Measured after the fix: TAI Activity 290 px wide at a 390 px viewport (was 66 px). **Not fixed (pre-existing, outside this build):** Personality, Diagnostics and Appearance are still ~74 px at 390 px; a separate task was suggested to apply the same rule to the whole Tuning workspace (`[data-tai-tuning]`).
-- **Screenshots incomplete:** the re-capture after the narrow fix finished light-1440 and light-800 only (no page errors, no horizontal overflow); light-390 is partial and dark-1440/800/390 were not re-captured. Resume: start `screens/fixture-launcher.mjs` and Vite on port 5179, then run `node docs/build-contract/v6.8.6.2/screens/capture.cjs http://127.0.0.1:5179` for all six (each run rewrites `index.json` with that run's rows only; restart the launcher before a full run, since leftover fixture state triggers duplicate-guard stops).
-- **Not yet re-run since the last commit:** the dependency sweep for the Gate S files (`TaiConversation.tsx`, `TaiAppHost.tsx`, `TaiShortcutsPanel.tsx`, `TaiCapabilitiesView.tsx`, `verify.ts`, `fixture-senses.mjs`, `fixture-shortcuts.mjs`, `75-v6862-capabilities.css`). Run it first on resume (every test whose bundle includes a changed file).
-
-### What the owner runs and pastes back
-
-1. One time: build **“TAI Read Note”** in the TAI Shortcuts folder (steps at the top of SMOKE_PANEL.md).
-2. `git pull`, then `npm run tai:native-build`, then `npm run tai:native-check`; start LocAI.
-3. Arm "Read upcoming calendar events" (Decision Lab → Native capabilities).
-4. Test Lab → TAI → fold **“v6.8.6.2 Smoke (temporary)”**; start a **Qwen + Apple Intelligence** session.
-5. **Run all checks**, then 1b, 3, 4, 5, 6 (then Delete), 7, 8, 9, 10, 12; end the session; 13. Mark the *Needs owner look* rows.
-6. **Copy results** → paste here, with anything you noticed.
+**Current gate: S, Round 2 — STOPPED for the owner's Round 2 smoke.** Round 1 (owner Mac, checkpoint `9650647`) is recorded below with the corrective pass that answers it. The owner runs only the Round 2 checks in [SMOKE_PANEL.md](SMOKE_PANEL.md) and pastes back **Copy results** plus anything noticed. Gate H does not start until the owner accepts Round 2. The temporary smoke panel stays until then.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -34,7 +18,7 @@
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
 | G | done | see git log ("Gate G") |
-| S | panel built; STOPPED for owner results | see git log ("Gate S") |
+| S | Round 1 run by the owner (`9650647`); corrective pass done; STOPPED for Round 2 | see git log ("Gate S", "Gate S Round 1 corrective") |
 | H | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
@@ -53,7 +37,7 @@
 | D-09 | Calendar intent: not added to `DEFAULT_FAST_SET`; Apple-eligible in hybrid only while "Let TAI decide" is on and the calendar read tool is offered. |
 | D-10 | Settings home for "What TAI can do" and "TAI Activity": TAI Tuning areas. |
 | D-12 | Capability switches live with the existing approval stores: shortcuts on their own rows in `shortcutPrefs` (`locai:tai:shortcuts:v1`, additive fields); the cloud lanes' switch is `cloudPrefs.appleCloud`; native senses keep consent in the launcher ledger; "Let TAI decide" and the on/off of the other code-declared capabilities are one additive field in the same shortcut-approvals document (TAI's existing owner-approval store for actions). No new store. |
-| D-11 | Calendar undo: smallest extension `calendar.deleteCreated` (TAI-created event id only, per-use grant, always asks), with Gate E. |
+| D-11 | Calendar undo: smallest extension `calendar.deleteCreated` (TAI-created event id only, per-use grant, always asks), with Gate E. Gate S R1: the TAI-created ids persist across LocAI Senses restarts (D-18). |
 
 ## Gate A (2026-10-31)
 
@@ -157,6 +141,74 @@ Built together: the duplicate guard and verification records both need the Activ
 - Fixture twins: `fixture-shortcuts.mjs` adds "TAI Read Note" (reads back the last fixture save; `--behave read-note-shortcut`, `notes-lost`), `fixture-senses.mjs` passes them through.
 - Ad hoc fixture run of the automatic checks against a fixture launcher (not committed): 2 Pass, 7 Pass (after the fix), 11 Pass, 13 Pass, 1 Unknown (fixture mode by design), 9 Fail only because 5–7 had not run there.
 - **Browser evidence** `docs/build-contract/v6.8.6.2/screens/` (real Chromium, fixture launcher, both themes × 1440/800/390; see its README): the verification chip (Verified; Unverified with its line) and the duplicate question are the real `TaiConversation`/`TaiVerificationChip` components mounted in the running app page with a fixture session (a live session cannot start in Linux Chromium; labelled in `index.json`); the Shortcuts panel and tool-card questions, What TAI can do, TAI Activity (with the undo confirmation), the Verified memory badge and the smoke panel are the live app. Not captured: Track I's New Models multi-select and batch card (no discovery fixture in this rig; Track I's mounted test covers them).
+
+## Gate S Round 1 — owner results and the corrective pass (2026-10-31)
+
+### Round 1 results (owner Mac, `9650647bd26bf62b7e70919bbf0074aff7ced4ef`)
+
+The owner ran the panel and reviewed screenshots, native checks, the smoke JSON and conversation exports. The dispositions as handed back (the raw JSON stays with the owner; nothing incomplete is reinterpreted as a pass):
+
+| Check | Round 1 | What was seen |
+|---|---|---|
+| 1 Native | PASS | |
+| 1b Latency | MIXED | The numbers passed, but scripted turns did not complete (navigation incomplete, cancelled operations). |
+| 2 Resolver | PASS | |
+| 3 Parity | FAIL | |
+| 4 Apple calendar tool calling | FAIL | Qwen + Apple Intelligence selected; "tomorrow" and Nov 20 were answered by Qwen with zero calendar tool receipts. The adversarial create did not execute (correct). |
+| 5 Notes verification | BLOCKED | "TAI Save to Notes" was not in the owner's TAI folder, although the sidebar listed it. |
+| 6 Calendar create/verify/delete | UNKNOWN | Events with unexpected dates and times, including 9 PM where 9 AM was expected; an older "LocAI smoke test" on Oct 18 (not assumed to be Gate S's). |
+| 7 Unverified fixture | PASS | |
+| 8 Verified memory | BLOCKED | Depends on 5. |
+| 9 Activity | PASS | |
+| 10 Persona | PASS (owner accepted) | Repeats mandatory authority language; some wording could confuse a model's tool request with LocAI's authority. |
+| 11 Batch fixture | PASS | |
+| 12 Switches | MIXED | No tools, no calendar reads, persona omitted calendar: all correct. Qwen still offered to check the calendar while it was off. |
+| 13 Cleanup | FAIL | |
+| Session | — | Qwen repeatedly became unavailable: a cancelled generation exceeded the 2 s grace period and the owned worker was stopped. Earlier Senses heartbeat misses too (relationship unproven). Main-thread stall badge 3,292 ms, 17 stalls. |
+
+### Root causes found in the code
+
+| ID | Cause |
+|---|---|
+| SMOKE-01 | `turn()` waited only while a reply already existed, and treated `generated` (where every reply starts) as finished, so it returned at once. The next scripted `say()` then interrupted the reply still running (`controller.say` interrupts an active response). 1b passed on dispatcher timing alone. |
+| SESSION-01 | The premature turns above are a confirmed source of overlapping cancels: each scripted turn cancelled the previous generation, and a cancelled long prefill can exceed the 2 s grace, which stops the owned worker by design. TAI's own voice reaching the microphone during scripted turns adds barge-in cancels. The cancellation record did not say who asked. The Senses heartbeat link stays unproven. |
+| CAL-02 | (1) The hybrid routed calendar turns on `apple.toolNames()`, the tool set frozen when Apple's session opened; arming calendar reading after the session started was never seen, because only an Apple turn reopens the session (chicken and egg). (2) Calendar questions had no deterministic rule, and the keyword fallback had no calendar intent, so "unknown" from the typed router went to Qwen; Qwen then read the calendar only for intent `calendar`. (3) `calendarRange` did not parse `2026-11-20` (the check's own wording), so it fell back to the 7-day window. (4) LocAI's `calendar-read` consent is temporary (end of day, and when LocAI closes); a restart disarms it while macOS's permission persists, and nothing said which one was missing. |
+| CAL-01 | Check 6 called `createConfirmedEvent` directly (a confirmation minted with no preview); the duplicate guard looked at Activity history only; check 13 tested `!!smokeState.calendar` (a flag); `CalendarModule.swift` kept created ids in memory only. The 9 PM event: Gate S's check 6 always uses 9:00 AM local tomorrow (`setHours(9)`); the v6.8.5 Decision Lab smoke ("LocAI smoke test") uses the next full hour, so run at about 8 PM it makes a 9 PM event. Neither is assumed to be the Oct 18 event; Round 2 makes every write show its exact local date, time and time zone first, and reads the saved times back. |
+| NOTES-01 | The Shortcuts panel listed both reserved Notes shortcuts as fixed rows without ever checking the listing; the minutes card pointed to "the recipe in TAI's Shortcuts panel", which was not there. |
+| SWITCH-01 | With calendar reading off, the calendar was absent from Qwen's facts but nothing told Qwen it could not see it, so Qwen offered to check. |
+| PERSONA-01 | The boundaries were said twice (before and after the owner overlay), the full facts repeated the truthfulness part's authority sentence ("LocAI, not you, performs actions"), and the compact line "Your tools look things up" reads as the model's own authority. |
+
+### What changed
+
+- **Calendar create and undo (CAL-01).** `CalendarModule.swift` v3 persists the ids it created (ids and saved times only, no titles) in `~/Library/Application Support/LocAI Senses/calendar-created.json` (0600, at most 200), so the undo recognises TAI's own event after a restart; the file grants nothing (each delete still needs the owner's per-use grant for that id). New read op `createdStatus` reports, for TAI-created ids only, whether each still exists with its start/end, plus the default calendar's name and the time zone; an id that is not TAI's is reported as not ours, unread. `create` returns the saved start/end and time zone. `deleteCreated` on TAI's own event that is already gone returns `alreadyGone` (nothing deleted). `deleteCreatedEvent` confirms the delete through `createdStatus` (`confirmedGone`). The duplicate guard now asks `stillExists` (production: the earlier Activity entry's undo target → `createdStatus`): an earlier event the owner deleted is not a duplicate; when existence cannot be checked it still asks. The fixture twin mirrors all of it (persisted ids, persisted "calendar", persisted macOS permission).
+- **Smoke check 6** is **Prepare** (shows title, local date, time, time zone and calendar; writes nothing) then **Create** (the owner's click mints the confirmation); the result compares the preview with the saved and read-back start/end. **Delete** asks per event and confirms it is gone. **Check 13** asks LocAI Senses what is left (`createdStatus`); a stale record (deleted in Calendar) is cleared and reported, not counted as a leftover.
+- **Calendar reads (CAL-02).** The hybrid routes on `apple.offeredToolNames()` (the current snapshot; the next Apple turn reopens the session with it). A deterministic rule (`calendarReadRequest`) recognises calendar questions (not add/move/delete requests); the keyword fallback knows them too. An Apple calendar answer is held (not streamed) until its tool receipts show `sense.calendar.read` ok; otherwise Qwen answers from LocAI's own governed read and the escalation is recorded ("Apple answered a calendar question without reading the calendar"). Qwen's path reads the calendar for any calendar question. `calendarRange` parses `YYYY-MM-DD` and `M/D`. The capability snapshot carries `access` (macOS permission vs LocAI's temporary consent and its expiry); when reading is unavailable, the turn tells TAI plainly that he cannot see the calendar and why, and not to guess or offer. LocAI's consent stays temporary (no permanent access was added).
+- **Smoke runner (SMOKE-01/02).** `smokeTurn` waits until TAI is idle, holds spoken input (`controller.holdSpokenInput`, used only by the panel), sends, waits for a terminal delivery and an idle session, and reports `completed`, `interrupted`, `cancelled`, `timed-out` or `busy-before`; it never interrupts a reply. Checks that need Qwen + Apple Intelligence are **Blocked** in another mode. 1b passes only when all five turns completed and the navigation committed. Check 3 requires Apple Cloud to finish (`answeredBy: cloud`, state `answered`) or reports it Blocked when Apple Cloud is off or not set up; navigation runs last. Every scripted turn records route, tools, senses, cloud and dispatch receipts. One check runs at a time; results live in the runner (localStorage) and survive navigation and reload.
+- **Qwen cancellation (SESSION-01).** The safeguard is unchanged (still generating, or no health answer, after the grace period → the owned worker stops; no fallback). New: each cancellation is recorded (`status.cancels`: request id, cause `browser` / `deadline-90s` / `client-disconnected` / `socket-error`, worker ack time, outcome), one grace timer per request, and `lastError` names the request, cause and which condition fired.
+- **Notes (NOTES-01).** Each listing records whether every reserved shortcut is present (`reservedPresent`). The panel shows **Installed**, **Missing** (with the owner-built recipe, an Open Shortcuts button, and "LocAI does not create shortcuts for you") or **Not checked**. Checks 5 and 8 are Blocked, naming what is missing, until both Notes shortcuts are listed.
+- **Switches and persona (SWITCH-01, PERSONA-01).** Full and compact facts add one "not available right now, do not offer" line for offerable capabilities that are switched off, not on today, or not set up. Boundaries are said once, last, after the owner overlay (the overlay still cannot override them). The duplicate authority sentence left the facts. Compact: "You may ask LocAI to look things up (…); LocAI runs those reads and gives you the result." `personaRepeats()` checks both renderings for any repeated sentence. Check 12 fails on an offer to check the calendar (`OFFERS_CALENDAR`), and its row says the runner flips and restores the switches by itself.
+- **Presentation (UX-01, UX-02).** Conversations (retention/history) uses the rail's translucent card style (same controls). Reserved shortcuts are aligned rows (name · role · status), and missing ones are marked as missing.
+- **Stalls (PERF-01), attribution only.** Each recorded stall keeps its top three scripts, script vs style/layout time, forced layout, whether the page was hidden during it (a hidden or App-Napped tab reports long frames that are not visible jank), and TAI's state; Diagnostics → Speed has **Copy stall report**. Nothing about rendering or native performance changed. Next step: the owner copies the report after a stall.
+- **Background Presence (BG-01).** Unchanged: optional, off unless turned on, not needed for a calendar read; its switch now says so.
+
+| ID | Decision |
+|---|---|
+| D-18 | LocAI Senses persists only the ids (and saved times) of events it created; `createdStatus` needs macOS permission but no extra LocAI consent, because it reads nothing but TAI's own events. |
+| D-19 | A calendar answer from Apple is held until its read is confirmed (not streamed). Calendar turns lose Apple's streaming; in exchange, an unread calendar is never presented as fact. |
+| D-20 | LocAI's `calendar-read` consent stays temporary; the owner turns it on again after a restart or the next day. The state is shown, never silently extended. |
+| D-21 | `Blocked` is a declared smoke status: a missing prerequisite (mode, shortcut, consent), never a pass and never a fail of the code under test. |
+| D-22 | The microphone hold exists only for the smoke runner's scripted turns and is removed with the panel at Gate H; normal barge-in is unchanged. |
+
+**Recorded test rewrites:**
+
+| ID | Test | Why |
+|---|---|---|
+| R-05 | `live-session/tai-senses.ts` `v685.m6.hybrid_reads_calendar_only_when_armed`; `live-session/v6862-dispatch.ts` `v6862.b.calendar_read_replaces_prefetch` | With calendar reading off they expected no fact at all; the turn now carries an explicit "cannot see the calendar" fact (SWITCH-01). Still no read, no events, no ability claimed. |
+| R-06 | `live-session/v6862-persona-truth.ts` `v6862.g.renderings_per_brain` | The compact tools sentence and the full spend fact changed (PERSONA-01); new assertions: boundaries said once, no duplicate authority sentence, no repeated sentence, "not available" for a switched-off capability. |
+| R-07 | `live-session/v684-qwen-runtime.ts` (additive) | The cancel-timeout stop now also names its request and cause and is recorded once. |
+| R-08 | `live-session/v6862-tool-cards.tsx` `v6862.c.panel_questions` (additive) | Reserved rows: Not checked → Missing (with recipe) / Installed. |
+
+**New test:** `tests/live-session/v6862-gate-s-r1.ts` (8 assertions, claim `v6862.gate_s_r1`): dates and calendar questions; routing on the live tool list with the read guard (held reply, unread → Qwen, refused → Qwen, no tool → Qwen, adversarial create is not a read); smoke turns wait for terminal replies (late reply, busy session, silence, interruption, wrong mode, one check at a time); created events across a Senses restart, an external deletion, a foreign id and an unconfirmed delete; the duplicate guard with the event present / unknown / gone; checks 6 and 13 end to end (Prepare writes nothing, the preview says 9:00 AM, saved and read-back times match, a real leftover fails 13, a stale record is cleared); the Notes prerequisites; stall attribution.
 
 ## Repo rules that override plan habits
 

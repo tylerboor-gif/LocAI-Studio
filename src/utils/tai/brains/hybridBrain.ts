@@ -11,6 +11,7 @@ import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
+import { calendarReadRequest } from '../senses/calendarRange';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -72,17 +73,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.5.2: so does the answer to "Screen or camera?" (the Qwen responder owns that host question).
       // v6.8.6.2 Gate D: with "Let TAI decide" on, Apple's session declares read tools (calendar, Spotlight, Projects…);
       // a calendar or file-finding turn then goes to Apple, which looks it up itself through LocAI's dispatcher.
-      const appleTools = appleReady ? (apple.toolNames?.() ?? []) : [];
+      // Gate S R1 (CAL-02): the tools the current snapshot offers (not the set frozen when Apple's session opened), and a
+      // deterministic rule for calendar questions (the typed router and the keyword fallback could miss them).
+      const appleTools = appleReady ? (apple.offeredToolNames?.() ?? apple.toolNames?.() ?? []) : [];
+      const calendarAsk = calendarReadRequest(text);
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
           ? appleTools.includes('spotlight_search')
             ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'apple' as const, tier: 'rules' as const, intent: 'file-search', reason: 'Finding files: Apple Intelligence searches your chosen folders itself (Spotlight tool, names only).' }
             : { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
-          : await route(text, context, { appleReady });
+          : calendarAsk
+            ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question (LocAI rule).' }
+            : await route(text, context, { appleReady });
       const decision = decision0.intent === 'calendar' && decision0.answer === 'qwen' && appleTools.includes('calendar_read')
         ? { ...decision0, answer: 'apple' as const, reason: `${decision0.reason} Calendar: Apple Intelligence reads it itself (calendar tool).` }
-        : decision0;
+        // Gate S R1 (CAL-02): Apple without its calendar tool cannot read the calendar, so it never answers a calendar turn.
+        : decision0.intent === 'calendar' && decision0.answer === 'apple' && !appleTools.includes('calendar_read')
+          ? { ...decision0, answer: 'qwen' as const, reason: `${decision0.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
+          : decision0;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
@@ -93,7 +102,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return cloud; }
       }
       let escalationReason: string | undefined;
-      if (decision.answer === 'apple' && appleReady) {
+      if (decision.answer === 'apple' && appleReady && decision.intent === 'calendar' && appleTools.includes('calendar_read')) {
+        // Gate S R1 (CAL-02): a calendar answer must come from a calendar read. Apple's reply is held (not streamed) until
+        // its tool receipts show calendar_read answered ok; otherwise Qwen answers from LocAI's own governed read (or
+        // says it could not read), so TAI never presents an unread calendar as fact.
+        let tools: Array<{ capability: string; outcome: string }> = [];
+        try {
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined, onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
+          if (tools.some(t => t.capability === 'sense.calendar.read' && t.outcome === 'ok')) {
+            context.onText?.(out);
+            brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
+            return out;
+          }
+          escalationReason = tools.length ? `Apple's calendar tool call did not return events (${tools.map(t => t.outcome).join(', ')}); Qwen answered from LocAI's read.` : "Apple answered a calendar question without reading the calendar; Qwen answered from LocAI's read.";
+        } catch (e) {
+          if (context.signal?.aborted) throw e;
+          if (e instanceof AppleUnavailable) appleReady = false;
+          escalationReason = `Apple failed on a calendar question (${String((e as Error).message ?? e).slice(0, 120)}); Qwen answered.`;
+        }
+      } else if (decision.answer === 'apple' && appleReady) {
         try {
           const out = await apple.respond(text, { ...context, cloudAuto: undefined });
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
@@ -105,7 +132,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(decision.intent, context, text)));
+      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });

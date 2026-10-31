@@ -73,7 +73,7 @@ export interface DispatchOutcome<T = unknown> {
   pendingVerification: Promise<unknown> | null;
   activityId: string;
   /** The duplicate guard's match, when it stopped the run. */
-  duplicate?: { at: number; title: string };
+  duplicate?: DuplicateHit;
 }
 
 /* ── bindings ── */
@@ -137,7 +137,8 @@ function takeConfirmation(token: string | undefined, id: string, args: Record<st
 }
 
 /* ── hooks for later gates ── */
-export type DuplicateGuard = (capability: TaiCapability, args: Record<string, unknown>) => Promise<{ at: number; title: string } | null> | { at: number; title: string } | null;
+export type DuplicateHit = { at: number; title: string; stillExists?: boolean | null };
+export type DuplicateGuard = (capability: TaiCapability, args: Record<string, unknown>) => Promise<DuplicateHit | null> | DuplicateHit | null;
 let duplicateGuard: DuplicateGuard | null = null;
 export function setDuplicateGuard(g: DuplicateGuard | null): void { duplicateGuard = g; }
 type Phase2 = (r: Phase2Record) => Promise<unknown> | unknown;

@@ -9,3 +9,22 @@ v6.8.6.2 is a feature candidate on the owner-accepted v6.8.6.1 development basel
 | #53 | OPEN · owner-accepted deferral (unchanged) | Not in scope. |
 | #56 | OPEN · lint FAIL (unchanged) | Measured again at Gate H (information only). |
 | #26 | OPEN · test-efficiency work, staged separately | Not in scope; no test infrastructure is restructured in this build. |
+
+## Gate S owner-smoke issues (v6.8.6.2 build register)
+
+Found by the owner's Round 1 on `9650647`. "Fixed (fixtures)" means fixed and proved with fixture twins and focused tests; acceptance waits for the owner's Round 2.
+
+| ID | Issue | Status |
+|---|---|---|
+| CAL-01 | Calendar create without an explicit preview in the smoke; duplicate guard by history only; cleanup check by flag; created ids lost on a Senses restart; unexpected event times | Fixed (fixtures). Swift v3 is owner-Mac VERIFY; event times are confirmed in Round 2 check 6. |
+| CAL-02 | Calendar questions answered by Qwen with no read (frozen tool list, no calendar rule, ISO dates not parsed, temporary consent not explained) | Fixed (fixtures). Round 2 check 4. |
+| SMOKE-01 | Scripted turns returned before replies finished and interrupted each other | Fixed (fixtures). Round 2 checks 1b, 3, 12. |
+| SMOKE-02 | Mode prerequisites and Apple Cloud completion not enforced | Fixed (fixtures). Round 2 check 3. |
+| SESSION-01 | Qwen worker stopped after a cancel exceeded the 2 s grace | Cause found in the smoke runner (overlapping cancels, mic feedback). Cancellations are now recorded with their cause; the safeguard is unchanged. Open until Round 2 shows no recurrence. The Senses heartbeat link is unproven. |
+| NOTES-01 | "TAI Save to Notes" missing but listed as present | Fixed (fixtures): Installed / Missing / Not checked, with the recipe; checks 5 and 8 are Blocked until it is present. The owner builds the shortcut. |
+| SWITCH-01 | Qwen offered to check the calendar while reading was off | Fixed (fixtures). Round 2 check 12. |
+| PERSONA-01 | Repeated authority language; "your tools" wording | Fixed, with regression checks. Round 2 check 10. |
+| UX-01 | Conversations panel not in the rail's visual language | Fixed (screenshots). |
+| UX-02 | Installed, missing and reserved shortcuts not distinguished; pill spacing | Fixed (screenshots, mounted test). |
+| PERF-01 | Stall badge 3,292 ms, 17 stalls | Open. Attribution added (scripts, layout split, hidden page, TAI state, Copy stall report); no rendering change until a report shows the cause. |
+| BG-01 | Background Presence and calendar reads | No defect: optional, off by default, not needed for a calendar read; the switch now says so. |

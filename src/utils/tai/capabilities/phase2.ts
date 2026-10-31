@@ -16,7 +16,7 @@ import { onCapabilityPhase2, setDuplicateGuard, type Phase2Record } from './disp
 import { policyEffect } from './policy';
 import { verifyAfterAct, setVerificationChip, followUpLine, emitFollowUp, type VerificationResult } from './verify';
 import { putVerifiedMemory, verifiedMemoryOn } from './verifiedMemory';
-import { activityAppend, activityEvent, activityDuplicate, type ActivityEntryInput } from '../activity/client';
+import { activityAppend, activityEvent, activityDuplicate, activityEntry, type ActivityEntryInput } from '../activity/client';
 import { normalizeText } from './verify';
 
 /** The duplicate key of a run (the declared fields, normalized), or null when the capability has none. */
@@ -50,20 +50,41 @@ export function activityEntryFor(r: Phase2Record, key: string | null): ActivityE
 }
 
 export interface Phase2Deps {
+  /** Does the earlier run's result still exist? (true / false / null = could not tell). */
+  stillExists?: (c: TaiCapability, activityId: string) => Promise<boolean | null>;
   append?: typeof activityAppend; event?: typeof activityEvent; duplicate?: typeof activityDuplicate;
   remember?: typeof putVerifiedMemory; sleep?: (ms: number) => Promise<void>;
+}
+
+/** The production existence check: an event TAI created (its undo target) is looked up through LocAI Senses' record of
+ *  what it created. Other capabilities: unknown (null), so the guard asks as before. */
+export async function calendarEventStillExists(c: TaiCapability, activityId: string): Promise<boolean | null> {
+  if (c.id !== 'sense.calendar.create') return null;
+  const entry = await activityEntry(activityId).catch(() => null);
+  const eventId = entry?.undo?.args?.eventId;
+  if (typeof eventId !== 'string' || !eventId) return null;
+  const { createdEventStatus } = await import('../senses/calendar');
+  const row = (await createdEventStatus([eventId], { deadlineMs: 2000 })).events[0];
+  return row?.ours ? row.exists === true : null;
 }
 
 let installed: (() => void) | null = null;
 /** Install the phase-2 pipeline and the duplicate guard (the TAI host does this once; tests pass fixtures). */
 export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
   installed?.();
+  const check = 'stillExists' in deps ? deps.stillExists : calendarEventStillExists;
   const append = deps.append ?? activityAppend, event = deps.event ?? activityEvent, duplicate = deps.duplicate ?? activityDuplicate, remember = deps.remember ?? putVerifiedMemory;
   setDuplicateGuard(async (c, args) => {
     const key = duplicateKeyOf(c, args);
     if (!key || !c.duplicateKey) return null;
     const m = await Promise.race([duplicate(c.id, key, c.duplicateKey.windowMs).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 300))]);   // bounded: never holds TAI's reply
-    return m ? { at: m.at, title: `“${String(args.title ?? m.title).slice(0, 80)}”` } : null;
+    if (!m) return null;
+    // Gate S R1 (CAL-01): history is not existence. For an action with a recorded undo target (an event TAI created), the
+    // earlier one is checked; if it is gone (the owner deleted it in Calendar), this is not a duplicate. When the check
+    // cannot run, the guard still asks (never silently recreates).
+    const stillExists = check ? await Promise.race([check(c, m.id).catch(() => null), new Promise<null>(r => setTimeout(() => r(null), 2000))]) : null;
+    if (stillExists === false) return null;
+    return { at: m.at, title: `“${String(args.title ?? m.title).slice(0, 80)}”`, stillExists };
   });
   const off = onCapabilityPhase2(async (r) => {
     const c = r.capability, effect = policyEffect(c.effect);
