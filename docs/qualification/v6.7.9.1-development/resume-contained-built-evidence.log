@@ -1,4 +1,0 @@
-PASS built application: Contained source exceeds the bounded acceptance envelope
-PASS built application: Contained source changed during acceptance
-PASS built application: contained fixed-copy source and diff
-PASS built application: machineUnavailable

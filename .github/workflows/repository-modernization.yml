@@ -7,7 +7,7 @@ permissions:
 jobs:
   gate-a:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -43,17 +43,22 @@ jobs:
           assert '344 executed, 344 pass, 0 FAIL, 0 UNKNOWN, 0 NOT RUN' in report
           assert 'Not released' in report
           changed = git('diff', '--name-status', base, 'HEAD').decode().splitlines()
-          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts', 'scripts/check-current-authority.py', 'docs/qualification/current.json', 'BUILD_STATE.md', 'RESUME.md', 'docs/LocAI_START_HERE.md', '.github/workflows/historical-archive.yml', 'scripts/archive-baseline.py', 'scripts/qualification-lifecycle.mjs', 'scripts/historical-evidence.mjs', 'tests/bench-integrity/v6842-engineering-handoff.ts', 'tests/bench-integrity/v6842-r1-engineering-handoff.ts', 'tests/bench-integrity/v6843-evidence-hygiene.ts', 'scripts/plan-evidence-retirement.py', '.github/workflows/evidence-retirement-plan.yml']
+          allowed = ['.github/workflows/repository-modernization.yml', 'docs/engineering/modernization/', 'scripts/test-impact.mjs', 'scripts/run-suites.mjs', 'scripts/preflight.mjs', 'scripts/modernization-preflight.test.mjs', 'tests/bench-integrity/qualification-efficiency.ts', 'scripts/check-current-authority.py', 'docs/qualification/current.json', 'BUILD_STATE.md', 'RESUME.md', 'docs/LocAI_START_HERE.md', '.github/workflows/historical-archive.yml', 'scripts/archive-baseline.py', 'scripts/qualification-lifecycle.mjs', 'scripts/historical-evidence.mjs', 'tests/bench-integrity/v6842-engineering-handoff.ts', 'tests/bench-integrity/v6842-r1-engineering-handoff.ts', 'tests/bench-integrity/v6843-evidence-hygiene.ts', 'scripts/plan-evidence-retirement.py', '.github/workflows/evidence-retirement-plan.yml', 'scripts/verify-evidence-retirement.py']
+          ledger = json.loads((root/'docs/engineering/modernization/RETIREMENT.json').read_text())
+          retired = {x['path'] for x in ledger['removed']}
           for change in changed:
               status, path = change.split('\t', 1)
-              assert status != 'D', change
-              assert any(path == prefix or path.startswith(prefix) for prefix in allowed), change
+              if status == 'D':
+                  assert path in retired, change
+                  assert path.startswith(('docs/qualification/', 'docs/build-contract/', 'docs/archive/')), change
+              else:
+                  assert any(path == prefix or path.startswith(prefix) for prefix in allowed), change
           changed_now = git('diff', '--name-only', 'HEAD^', 'HEAD').decode().splitlines()
-          focused = any(p.startswith(('tests/', 'src/', 'scripts/tai-native/')) or p in ('scripts/test-impact.mjs','scripts/run-suites.mjs','scripts/run-bundled-test.mjs','scripts/preflight.mjs','scripts/modernization-preflight.test.mjs','package.json','package-lock.json') for p in changed_now)
+          focused = any(p.startswith(('tests/', 'src/', 'scripts/tai-native/')) or p in ('scripts/test-impact.mjs','scripts/run-suites.mjs','scripts/run-bundled-test.mjs','scripts/preflight.mjs','scripts/modernization-preflight.test.mjs','package.json','package-lock.json','BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md','docs/engineering/modernization/RETIREMENT.json') or p in retired for p in changed_now)
           with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('FOCUSED=' + ('true' if focused else 'false') + '\n')
           native_changed = any(p.startswith(('scripts/tai-native/', 'scripts/tai-speech/', 'tests/support/voice-', 'tests/support/screen-geometry/', 'tests/support/shortcuts-runner/')) or p == 'scripts/preflight.mjs' for p in changed_now)
           with open(os.environ['GITHUB_ENV'], 'a') as f: f.write('NATIVE_CHANGED=' + ('true' if native_changed else 'false') + '\n')
-          receipt = dict(status='GATE_A_BASELINE_PASS', source=base, assessed=git('rev-parse','HEAD').decode().strip(), files=count, bytes=size, fingerprint=fingerprint, original_release_tests=344, additional_script_tests=9, removed_files=0, application_tests_executed=0, owner_mac='NOT_RUN', sdk27='NOT_RUN', product_qualification='NOT_CLAIMED')
+          receipt = dict(status='GATE_A_BASELINE_PASS', source=base, assessed=git('rev-parse','HEAD').decode().strip(), files=count, bytes=size, fingerprint=fingerprint, original_release_tests=344, additional_script_tests=9, removed_files=len(retired), application_tests_executed=0, owner_mac='NOT_RUN', sdk27='NOT_RUN', product_qualification='NOT_CLAIMED')
           print(json.dumps(receipt, indent=2))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
               f.write('## Gate A baseline verification\n\n\x60\x60\x60json\n'+json.dumps(receipt, indent=2)+'\n\x60\x60\x60\n')
@@ -76,15 +81,17 @@ jobs:
       - name: Existing affected harness regressions
         if: env.FOCUSED == 'true'
         run: |
-          node scripts/run-suites.mjs --suite bench-integrity qualification-efficiency plan-intent permanent-suites --no-cache --report-dir "$RUNNER_TEMP/modernization-bench"
+          node scripts/run-suites.mjs --suite bench-integrity --no-cache --report-dir "$RUNNER_TEMP/modernization-bench"
           node scripts/run-suites.mjs --suite artifact-contracts sim-not-run-fails-the-file --no-cache --report-dir "$RUNNER_TEMP/modernization-not-run"
       - name: Current authority positive and exact negative controls
         run: python3 scripts/check-current-authority.py
-      - name: Existing handoff lifecycle and frozen history regressions
-        if: env.FOCUSED == 'true'
-        run: node scripts/run-suites.mjs --suite bench-integrity v6842-engineering-handoff v6842-r1-engineering-handoff --no-cache --report-dir "$RUNNER_TEMP/modernization-handoff"
-      - name: Historical residency migration and current wallet behavior
+      - name: Current wallet and source-egress/publication safeguards
         if: env.FOCUSED == 'true'
         run: |
-          node scripts/run-suites.mjs --suite bench-integrity v6843-evidence-hygiene --no-cache --report-dir "$RUNNER_TEMP/modernization-history"
           node scripts/run-suites.mjs --suite storage-integrity v6842-r1-wallet-hydration --no-cache --report-dir "$RUNNER_TEMP/modernization-wallet"
+          node scripts/run-suites.mjs --suite work-queue remote-lane.ts gate-d4-adversarial --no-cache --report-dir "$RUNNER_TEMP/modernization-egress"
+      - name: Exact retired originals and unchanged product source
+        run: python3 scripts/verify-evidence-retirement.py
+      - name: Full-source contained compatibility after evidence footprint change
+        if: env.FOCUSED == 'true'
+        run: node scripts/run-suites.mjs --suite hub-execution v6821-contained-profile --no-cache --report-dir "$RUNNER_TEMP/modernization-contained"

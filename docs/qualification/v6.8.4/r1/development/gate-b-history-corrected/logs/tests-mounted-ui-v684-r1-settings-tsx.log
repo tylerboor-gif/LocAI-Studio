@@ -1,9 +1,0 @@
-PASS v684.r1.ui_profile_resume_approval_scope_reload — production-mount @ Actual shared conversation presentation → explicit Start callback, no provider session
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-FAIL v684.r1.history_export_selection_identity — v684.e03, v684.e04: Cannot read properties of undefined (reading 'props')
-
-R1 compact selection, exact approvals and explicit history export; browser/Mac visual acceptance pending: 1 production assertion failed.

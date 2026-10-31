@@ -1,9 +1,0 @@
-PASS v684.r1.ui_profile_resume_approval_scope_reload — production-mount @ Actual shared conversation presentation → explicit Start callback, no provider session
-PASS v684.r1.history_export_selection_identity — production-mount @ Actual host history selection → existing download function → local Markdown/JSON
-
-R1 compact selection, exact approvals and explicit history export; browser/Mac visual acceptance pending: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

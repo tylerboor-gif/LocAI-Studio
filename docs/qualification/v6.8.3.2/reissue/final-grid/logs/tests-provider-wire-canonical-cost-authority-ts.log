@@ -1,3 +1,0 @@
-PASS cost.exact_estimate_reserve_settle — production-behavior+wire-request @ exactPricing canonical identity → billingEnvelope → inferenceBroker → normalized settlement
-
-Canonical exact money authority: all production assertions passed. $0 — no provider, no network.

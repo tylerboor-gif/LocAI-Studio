@@ -1,6 +1,0 @@
-PASS v6667.rt.note_scope_provenance — production-mount @ App.noteScopeKey → notes.putNote → StickyNote
-
-v6.6.6.7 Roundtable scoped note provenance: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

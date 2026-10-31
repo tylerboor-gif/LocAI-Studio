@@ -1,5 +1,0 @@
-PASS v684.r1.terminal_identity_restart_and_late_helper — production-behavior @ Actual controller/reducer → terminal errors, owned audio release, restart epoch
-PASS v684.r1.apple_voice_identity_connect_snapshot_reload_invalid — production-behavior+artifact @ VoicePrefs → real controller → Apple adapter → captured native command; Swift explicit invalid-ID guard
-PASS v684.r1.resumption_profile_revision_expiry — production-behavior @ Actual native adapter compatible handle predicate
-
-R1 lifecycle/voice routing deterministic only; actual Mac audible identity remains owner pending: all production assertions passed. $0 — no provider, no network.

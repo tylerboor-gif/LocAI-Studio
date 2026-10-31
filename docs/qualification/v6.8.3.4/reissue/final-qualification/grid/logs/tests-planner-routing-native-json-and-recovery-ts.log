@@ -1,6 +1,0 @@
-PASS v6667.plan.native_gate — production-behavior @ hubPlanContract.planStructuredOutputFor → runHubWorkerTurn → senders.makeRunRoundtableSpeaker
-PASS v6667.plan.near_json — production-behavior @ hubPlanContract.recoverPlanJson used by hub.planJob
-PASS v6667.decisioning.catalog_order — production-behavior @ modelDefaults.defaultTextModel
-PASS v6667.decisioning.frontier_price — production-behavior @ recommendations.recommendModels → pricing.priceFor published prior
-
-v6.6.6.7 planning and crew defaults: all production assertions passed. $0 — no provider, no network.

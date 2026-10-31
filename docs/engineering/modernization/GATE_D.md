@@ -17,3 +17,13 @@ After successful preservation, a narrowly scoped removal ledger still requires r
 [Gate E run 41146829128](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41146829128) passed at f5aae486807ed6dd555499e9e98513c925deb38a: lifecycle/retirement controls, original handoff and evidence-hygiene regressions and current wallet behavior. All 344 blockers and original claims remain.
 
 This checkpoint traces references for older generated logs, images and bundles only. Current v6.8.6 evidence, runtime run JSON, source paths/directories/globs and referenced JSON/Markdown closure are protected. No removals happen yet. Important owner decisions, plans, summaries and contracts are not classified obsolete merely by age.
+
+## Exact retirement checkpoint
+
+Reference plan [run 41147814630](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41147814630), source 9067463aa9b636429a7c9d8395738ce2caff2f9a, traced 2,031 code/data/document files. It identified 3,267 generated historical copies (463,678,319 bytes) without retained-reference requirements; 2,762 candidate payloads remain protected. Reviewed broad prefixes were source-egress exclusions, publication-denial classifiers, temporary hostile fixtures or dated run inventories; the six code classifications are pinned to unchanged source blobs. They are not interpreted as permission to weaken those guards.
+
+RETIREMENT.json is the exact path/blob/mode/bytes/SHA-256 ledger for current-copy removal and three root handoff consolidations. Original private archive assets and Git history remain intact. No test file, current claim, product source, active contract, current v6.8.6 evidence or runtime run JSON is removed. Important owner observations and failed runs remain recoverable byte-for-byte. Main is not changed by this branch.
+
+The initial conservative plan selected zero files because it treated provenance/denial/navigation prefixes as live-residency requirements. That plan remains in the evidence assets. An optimized planner quoting failure is preserved at run 41147461301; syntax validation now precedes scans. These are planning observations, not product qualification or waived failures.
+
+Acceptance for this retirement checkpoint is pending hosted verification: exact original hashes, current authority, all 19 bench-integrity files including packaging/historical contracts, NOT RUN corrective, current wallet behavior, two egress/checkpoint guard files and complete-source contained compatibility. No full release grid is launched. If a substantive unexpected regression appears, retain this checkpoint and evidence for review rather than silently changing financial/authority semantics.

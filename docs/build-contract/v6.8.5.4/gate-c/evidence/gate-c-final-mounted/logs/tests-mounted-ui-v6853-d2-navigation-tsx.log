@@ -1,6 +1,0 @@
-PASS v6853.d2.route_commit_opens_the_passage — production-mount+production-behavior @ TaiAppHost route effect → horizon.tunnel/tunnelArrive; navigateAsked; setTaiNavigator; withNavigation
-PASS v6853.d2.conversational_navigation_is_host_routed — production-behavior @ navIntent.navigationRequest / withNavigation
-PASS v6853.d2.model_never_answers_a_navigation_turn — production-behavior @ navIntent.withNavigation (wraps every local responder in host.ts)
-PASS v6853.d2.veil_retired_route_commits_at_once — source-static @ App.tsx runSpaceTransition / spaceCrossfade; host.ts withNavigation; voidGlsl voidSample2
-
-v6.8.5.3 Gate D2 — Hex Tunnel navigation through the persistent host (stub GL; pixels are browser evidence): all production assertions passed. $0 — no provider, no network.
