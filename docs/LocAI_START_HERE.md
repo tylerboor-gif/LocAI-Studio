@@ -1,6 +1,6 @@
 # LocAI start here — v6.8.6.1 modernization integration
 
-**INTEGRATION CANDIDATE · NOT QUALIFIED · NOT RELEASED · STOP BEFORE MAIN MERGE.**
+**v6.8.6.1 QUALIFICATION IN PROGRESS / NOT RELEASED · INTEGRATION CANDIDATE · NOT QUALIFIED · STOP BEFORE MAIN MERGE.**
 
 Source histories joined on `integration/v6.8.6.1-modernized-qualification`: original voice/qualification-record branch `claude/nifty-cerf-p7z76x` at `3841331990cd59ee31cf90d11d3645368c215cc8`, and modernized qualification/documentation branch `chore/repository-qualification-modernization` at `76cd2317fdd4d9f39686422ebcc158809a3d7a01`. The existing v6.8.6 development baseline is `9b9152cf9db157c0ece2f2b65c2d00f630976d09` (original 344/344 qualified); the *separate* modernization source `28372912022cad479ddaf0442d1d07098073dc13` passed its own uncached 344/344 run on GitHub Actions [41153291384](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41153291384). **Neither result qualifies the combined build**. Original v6.8.6.1 independent qualification was environment **BLOCKED / 0 grid files run**, not FAIL or PASS. Gate S owner smoke was accepted; four owner-Mac items remain pending (meeting >=20 minutes, Qwen generated-voice conversation, engine switching, reduced motion). Newer Scribe/TTS and v6.8.6.1 tests and historical proof remain scoped to their original builds.
 
