@@ -1,3 +1,4 @@
+# Additional focused native/voice readiness, not an independently qualified release grid.
 # Focused rerun after exact new-claim registration; preserved earlier failure at 41205980164.
 name: v6.8.6.1 integration focused preflight (temporary)
 on:
@@ -14,7 +15,7 @@ concurrency:
 jobs:
   integration-preflight:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -46,6 +47,24 @@ jobs:
         run: |
           node scripts/run-suites.mjs --suite storage-integrity v6861-tai-library --no-cache --report-dir "${RUNNER_TEMP}/v6861-library"
           node scripts/run-suites.mjs --suite bench-integrity qualification-efficiency --no-cache --report-dir "${RUNNER_TEMP}/v6861-modernization"
+      - name: Provision original vision fixture dependency (no model downloads)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/qualification-python"
+          "$RUNNER_TEMP/qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
+          "$RUNNER_TEMP/qualification-python/bin/python" -c 'import PIL; print("Pillow", PIL.__version__)'
+          echo "$RUNNER_TEMP/qualification-python/bin" >> "$GITHUB_PATH"
+      - name: Verify all seven native simulation readiness contracts
+        run: node scripts/preflight.mjs --native
+      - name: Typecheck and compile production application
+        run: |
+          npm run typecheck
+          npm run build
+      - name: Bounded new voice and Scribe regression files (not full release grid)
+        run: |
+          node scripts/run-suites.mjs --suite live-session v6861 --no-cache --report-dir "${RUNNER_TEMP}/v6861-live"
+          node scripts/run-suites.mjs --suite mounted-ui v6861 --no-cache --report-dir "${RUNNER_TEMP}/v6861-ui"
       - name: Preserve focused receipts even if tests fail
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
