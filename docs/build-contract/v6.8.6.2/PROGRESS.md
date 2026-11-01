@@ -267,9 +267,20 @@ PASS: 1, 2, 6, 10, 11, 12 (owner), 13; FAIL: 1b, 3, 4 (owner), 5, 9; BLOCKED: 8 
 | D-25 | Deleting a TAI-created event removes the verified memories of creating it (the Activity Ledger keeps the history). |
 | D-26 | **Owner preference recorded, not built here:** persistent, local-only calendar-reading authorization after an explicit opt-in, revocable at any time. It needs its own scoped change (consent-ledger kind, UI, revocation, audit); this pass keeps the temporary consent unchanged (D-20). |
 
-**Recorded test updates:** R-09 `v6862-gate-s-r1.ts` (the delete result now also names its Activity entry; my own test). Fixture twin: `fixture-broker.mjs` echoes 240 instead of 120 characters of a tool result (dates now carry a year, so the fixture event moved past 120).
+**Recorded test updates:** R-10 `scripts/tai-native/fixture-broker.mjs` (the Apple fixture reads the owner's words after "The owner says:" whenever the prompt has it, not only with memory). R-09 `v6862-gate-s-r1.ts` (the delete result now also names its Activity entry; my own test). Fixture twin: `fixture-broker.mjs` echoes 240 instead of 120 characters of a tool result (dates now carry a year, so the fixture event moved past 120).
 
 **New test:** `tests/live-session/v6862-gate-s-r2.ts` (7 assertions, claim `v6862.gate_s_r2`): dates grounded (per-turn line across midnight, years in every calendar line, contradiction detection incl. Round 2's "February 2025", change requests); Apple's held reply against the read (repeat answered once, range receipt, the February 2025 reply never shown, a change request never reaches Apple); navigation receipt with its turn; Notes read-back kinds (empty retried as not-found, mismatch, permission, verified on a later attempt); memories framed as the past (header, wording, Round 2's reply caught); dispatch from cached native facts (cold refuse, arm then ask, warm without a capability read on the critical path, background refresh after, disarm); delete forgets the verified memory and check 9's history (Blocked when a source check did not run, Fail when a recorded entry is missing).
+
+### Round 2 corrective validation (Linux container, Node v22, Swift 6.2 as pinned)
+
+| Command | Result |
+|---|---|
+| Focused: `v6862-gate-s-r2`, `v6862-gate-s-r1`, `v6862-dispatch`, `v6862-apple-tools` (with the Swift sim), `v6862-verification`, `v6862-persona-truth`, `v6862-capability-contract`, `v6862-tool-cards`, `tai-memory`, `tai-senses` | 10/10 PASS |
+| Dependency sweep: every test whose bundle imports a file changed since `8941602`, plus tree-scope tests that read or walk those paths (from the `--analyze` index; not the grid) | 157 run: 155 PASS, 1 FAIL, 1 UNKNOWN. `tai-apple-brain` (2 assertions, then a timeout): the Apple fixture echoed the prompt's new date line instead of the owner's words; the fixture now reads past it (R-10, fixture twin only). `v6821-contained-profile` ("build cannot alter original source"): the tree changed under it while I committed docs mid-run. Both re-run alone: PASS. |
+| Re-run: `tai-apple-brain`, `v6862-apple-tools`, `tai-memory`, `v6862-gate-s-r2`, `v6821-contained-profile`, `tai-model-config-wire` | 6/6 PASS |
+| `run-suites --suite bench-integrity` | 19/19 PASS |
+| `node scripts/preflight.mjs --native` | PREFLIGHT_METADATA_PASS, 372 tests; 8/8 native simulations SCRIPTED_PASS |
+| `npm run typecheck`; `npm run build` | exit 0; exit 0 |
 
 ## Repo rules that override plan habits
 

@@ -479,7 +479,8 @@ const appleModel = {
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
       // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
       const remembered = /What you remember about the owner[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
-      const asked = remembered ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
+      // v6.8.6.2 Gate S R2: the prompt starts with the owner's date line, then memory, then "The owner says: …".
+      const asked = /The owner says: /.test(prompt) ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
       const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
       // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
       const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];
