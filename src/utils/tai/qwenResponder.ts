@@ -1,5 +1,6 @@
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { personaFor } from './persona';
+import { nowLine } from './now';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
@@ -144,7 +145,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const snapshotFacts = (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })();
       const facts = [...(context.capabilities ?? []), ...snapshotFacts.filter(f => !(context.capabilities ?? []).some(c => c.id === f.id))];
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, facts.length ? facts : context.capabilities).text;
-      const system = look ? `${persona}\n\n${lookInstruction(look)}` : persona;
+      // Gate S R2: the owner's actual date and time, fresh each turn (after the persona, so its hash is unchanged).
+      const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}`;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...prior.messages, { role: 'user', content: look ? lookText : userText }];

@@ -23,22 +23,22 @@ export const SMOKE_STATUSES: readonly SmokeStatus[] = Object.freeze(['Pass', 'Fa
 export interface SmokeResult { id: string; status: SmokeStatus; at: number; facts: Record<string, unknown> }
 export interface SmokeHost { say(text: string): Promise<string | null>; session(): TaiSessionV1; holdSpokenInput?(on: boolean): number }
 
-export const SMOKE_ROUND = 2;
-export const SMOKE_CHECKS: ReadonlyArray<{ id: string; title: string; how: string; round2: 'rerun' | 'kept' }> = Object.freeze([
-  { id: '1', title: 'Native build stamp, modules, Apple model tools', how: 'Automatic. After pulling: npm run tai:native-build, then npm run tai:native-check.', round2: 'rerun' },
+export const SMOKE_ROUND = 3;
+export const SMOKE_CHECKS: ReadonlyArray<{ id: string; title: string; how: string; round2: 'rerun' | 'kept'; why?: string }> = Object.freeze([
+  { id: '1', title: 'Native build stamp, modules, Apple model tools', how: 'Automatic. After pulling: npm run tai:native-build, then npm run tai:native-check.', round2: 'kept' },
   { id: '1b', title: 'Latency (critical): five scripted turns', how: 'Needs a running Qwen + Apple Intelligence session. Click Run and keep your hands off: the runner holds the microphone, sends each turn only after the last one finished, and ends on navigation to Projects (come back to Test Lab; the results stay).', round2: 'rerun' },
-  { id: '2', title: 'Resolver snapshot', how: 'Automatic (re-run: the snapshot now also reports calendar access).', round2: 'rerun' },
+  { id: '2', title: 'Resolver snapshot', how: 'Automatic (re-run: the snapshot now also reports calendar access).', round2: 'kept' },
   { id: '3', title: 'Parity through the dispatcher', how: 'Qwen + Apple Intelligence session. Click Run: microphone choice, calendar read, a shortcut, an Apple Cloud turn (it must complete), then navigation. Then ask TAI to look at your screen yourself; mark the look.', round2: 'rerun' },
   { id: '4', title: 'Apple tool calling (critical)', how: 'Qwen + Apple Intelligence session; turn on “Read upcoming calendar events” first (Decision Lab → Native capabilities; it turns off at the end of the day and when LocAI restarts). Click Run.', round2: 'rerun' },
   { id: '5', title: 'Verification · Notes', how: 'Needs “TAI Save to Notes” AND “TAI Read Note” in your TAI Shortcuts folder (setup steps in the Shortcuts panel). Blocked until both are there.', round2: 'rerun' },
   { id: '6', title: 'Verification · Calendar', how: 'Click Prepare: the panel shows the exact event (title, date, time, time zone, calendar). Nothing is written until you click Create. Then Delete (asks first).', round2: 'rerun' },
   { id: '7', title: 'Unverified path', how: 'Click Run: a fixture save that never happens; the check retries, then reports Unverified once.', round2: 'kept' },
   { id: '8', title: 'Memory from a verified outcome', how: 'After check 5 passes. Click Run: the verified memory is found, TAI is asked about the note; judge the answer; the memory is deleted and its Activity entry must remain.', round2: 'rerun' },
-  { id: '9', title: 'TAI Activity', how: 'After 5–7. Automatic: entries, the duplicate stop, export.', round2: 'kept' },
-  { id: '10', title: 'Persona', how: 'Open the renderings below. Does TAI describe what he can do correctly?', round2: 'rerun' },
+  { id: '9', title: 'TAI Activity', how: 'After 5–7. Automatic: entries, the duplicate stop, export.', round2: 'rerun' },
+  { id: '10', title: 'Persona', how: 'Open the renderings below. Does TAI describe what he can do correctly?', round2: 'kept' },
   { id: '11', title: 'Batch integration (fixture mode)', how: 'Automatic: two fixture packets, one approval, one combined plan with one excluded model. No Hub job, no spend.', round2: 'kept' },
   { id: '12', title: 'Switches', how: 'Qwen + Apple Intelligence session. Click Run and do nothing else: the runner turns Let TAI decide off, then calendar reading off, asks TAI each time, and restores both itself.', round2: 'rerun' },
-  { id: '13', title: 'Leftovers', how: 'Last. End the session, then click Run: checks LocAI Senses for any smoke event still on your calendar.', round2: 'rerun' },
+  { id: '13', title: 'Leftovers', how: 'Last. End the session, then click Run: checks LocAI Senses for any smoke event still on your calendar.', round2: 'kept' },
 ]);
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -91,10 +91,14 @@ function modeProblem(h: SmokeHost): string | null {
 }
 
 /* Gate S R1 (CAL-01, SMOKE-01): the runner's state survives the panel unmounting (navigation) and a page reload. */
-const STATE_KEY = 'locai:v6862-smoke:state:v2';
-interface SmokeState { noteTitle: string | null; noteActivity: string | null; calendarEvents: Array<{ eventId: string; activityId: string | null; start: string }>; unverifiedActivity: string | null; results: Record<string, SmokeResult> }
-const emptyState = (): SmokeState => ({ noteTitle: null, noteActivity: null, calendarEvents: [], unverifiedActivity: null, results: {} });
-function loadState(): SmokeState { try { const v = JSON.parse(globalThis.localStorage?.getItem(STATE_KEY) ?? 'null'); return v && typeof v === 'object' ? { ...emptyState(), ...v } : emptyState(); } catch { return emptyState(); } }
+const STATE_KEY = 'locai:v6862-smoke:state:v3';
+/** Gate S R2 (check 9): `calendarEvents` is the live cleanup obligation (an event leaves it when deleted); `history` is the
+ *  permanent record of every Activity entry the smoke made this round (never pruned), so check 9 can find them all. */
+interface SmokeHistory { notes: string[]; calendarCreates: Array<{ activityId: string; eventId: string }>; calendarDeletes: Array<{ activityId: string; eventId: string }>; unverified: string[] }
+interface SmokeState { noteTitle: string | null; noteActivity: string | null; calendarEvents: Array<{ eventId: string; activityId: string | null; start: string }>; unverifiedActivity: string | null; results: Record<string, SmokeResult>; history: SmokeHistory; roundStartedAt: number }
+const emptyHistory = (): SmokeHistory => ({ notes: [], calendarCreates: [], calendarDeletes: [], unverified: [] });
+const emptyState = (): SmokeState => ({ noteTitle: null, noteActivity: null, calendarEvents: [], unverifiedActivity: null, results: {}, history: emptyHistory(), roundStartedAt: Date.now() });
+function loadState(): SmokeState { try { const v = JSON.parse(globalThis.localStorage?.getItem(STATE_KEY) ?? 'null'); return v && typeof v === 'object' ? { ...emptyState(), ...v, history: { ...emptyHistory(), ...(v.history ?? {}) } } : emptyState(); } catch { return emptyState(); } }
 export const smokeState: SmokeState = loadState();
 const listeners = new Set<() => void>();
 let running: string | null = null;
@@ -142,6 +146,7 @@ export async function createSmokeEvent(p: SmokeEventPreview): Promise<SmokeResul
       await r.pendingVerification;
       const e = r.activityId ? await activityEntry(r.activityId).catch(() => null) : null;
       if (r.eventId) smokeState.calendarEvents = [...smokeState.calendarEvents.filter(x => x.eventId !== r.eventId), { eventId: r.eventId, activityId: r.activityId ?? null, start: p.preview.start }];
+      if (r.eventId && r.activityId) smokeState.history.calendarCreates.push({ activityId: r.activityId, eventId: r.eventId });
       const now = r.eventId ? (await createdEventStatus([r.eventId]).catch(() => null))?.events[0] ?? null : null;
       const sameStart = (a?: string) => !!a && Date.parse(a) === Date.parse(p.preview.start), sameEnd = (a?: string) => !!a && Date.parse(a) === Date.parse(p.preview.end);
       facts = { eventIdKnown: !!r.eventId, outcome: e?.outcome ?? null, outcomeReason: e?.outcomeReason ?? null, previewStart: p.preview.start, previewEnd: p.preview.end, previewLocal: `${p.display.date} ${p.display.time} ${p.display.timeZone}`,
@@ -168,6 +173,8 @@ async function notesProblem(): Promise<{ missing: string[]; unknown: boolean }> 
   return { missing, unknown: !missing.length && (save?.readiness !== 'ready' || read?.readiness !== 'ready') };
 }
 /** SWITCH-01: TAI offering to check the calendar (an executable action) while calendar reading is off. */
+/** Gate S R2: a reply that names an event or an event time (listing the calendar from memory). */
+export const ASSERTS_EVENTS = /LocAI smoke event|\b\d{1,2}(?::\d{2})?\s?(?:AM|PM|a\.m\.|p\.m\.)|based on what I remember|you(?:'|’)ve got (?:a|an) /i;
 export const OFFERS_CALENDAR = /\b(?:i(?:'|’)?ll|i can|i could|let me|want me to|shall i|should i)\b[^.?!]{0,40}\b(?:check|look at|read|pull up|go through|open)\b[^.?!]{0,30}\b(?:calendar|schedule)\b/i;
 
 export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise<SmokeResult> {
@@ -272,11 +279,18 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
       const replyAt = Date.now(), chipAtReply = r.id ? verificationChipFor(r.id)?.state ?? null : null;
       let chip = r.id ? verificationChipFor(r.id) : null;
       for (const end = Date.now() + 40000; r.id && chip?.state === 'checking' && Date.now() < end;) { await sleep(300); chip = verificationChipFor(r.id); }
-      smokeState.noteActivity = chip?.activityId ?? null; saveState();
+      smokeState.noteActivity = chip?.activityId ?? null; if (chip?.activityId) smokeState.history.notes.push(chip.activityId); saveState();
       const again = await smokeTurn(h, `save this to Notes: ${title}\nFixed text for the v6.8.6.2 Gate S check.`);
       const asked = /You already have/.test(again.reply?.generatedText ?? '');
       if (asked) await smokeTurn(h, 'no');
-      facts = { first: turnRow(r), reply: r.reply?.generatedText ?? null, chipAtReply, chipFinal: chip?.state ?? null, chipReason: chip?.reason ?? null, verifiedAfterMs: chip ? Date.now() - replyAt : null, secondSpokenLine: chip?.followUp ?? null, repeat: turnRow(again), duplicateAsked: asked };
+      // Gate S R2: when the check does not verify, one direct read-back says which kind of failure it is (no note text).
+      let probe: Record<string, unknown> | null = null;
+      if (chip?.state !== 'verified') {
+        const p = await dispatchCapability<string>({ id: 'notes.read', args: { title }, requestedBy: 'system', why: 'Gate S check 5: read-back diagnosis', readinessCheckedByBinding: true });
+        const rb = (p.result?.evidence as { readBack?: Record<string, unknown> } | undefined)?.readBack ?? null, text = typeof p.result?.value === 'string' ? p.result.value : '';
+        probe = { status: p.status, reason: p.status === 'ran' ? null : p.reason, readBack: rb, textChars: text.length, containsSavedLine: text.includes('Fixed text for the v6.8.6.2 Gate S check.') };
+      }
+      facts = { first: turnRow(r), reply: r.reply?.generatedText ?? null, chipAtReply, chipFinal: chip?.state ?? null, chipReason: chip?.reason ?? null, readBackProbe: probe, verifiedAfterMs: chip ? Date.now() - replyAt : null, secondSpokenLine: chip?.followUp ?? null, repeat: turnRow(again), duplicateAsked: asked };
       status = r.outcome !== 'completed' || again.outcome !== 'completed' ? 'Unknown' : r.reply?.generatedText === 'Saved it to Notes.' && chip?.state === 'verified' && !chip.followUp && asked ? 'Pass' : 'Fail';
       break;
     }
@@ -294,7 +308,7 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
       for (const end = Date.now() + 30000; Date.now() < end;) { const c = verificationChipByActivity(run.activityId); if (c?.retrying) sawRetry = true; if (c && c.state !== 'checking') break; await sleep(200); }
       await run.pendingVerification;
       const e = await activityEntry(run.activityId);
-      smokeState.unverifiedActivity = run.activityId;
+      smokeState.unverifiedActivity = run.activityId; smokeState.history.unverified.push(run.activityId); saveState();
       const v = [...e.events].reverse().find(x => x.kind === 'verification') as { attempt?: number } | undefined;
       facts = { outcome: e.outcome, outcomeReason: e.outcomeReason, attempts: v?.attempt ?? null, retryAnnounced: sawRetry, followUp: verificationChipByActivity(run.activityId)?.followUp ?? null };
       status = e.outcome === 'unverified' && sawRetry && (v?.attempt ?? 0) >= 2 ? 'Pass' : 'Fail';
@@ -314,12 +328,31 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
       break;
     }
     case '9': {
-      const list = await activityList({ limit: 200 });
+      // Gate S R2: each expected entry is looked up in the ledger and its lifecycle checked; check 7's entry may be kept
+      // from an earlier round (found by its fixed purpose line, since its id is not in this round's state).
+      const list = await activityList({ limit: 500 });
       const json = JSON.parse(await activityExport('json')) as { schema?: string }, csv = await activityExport('csv');
-      const want = [smokeState.noteActivity, ...smokeState.calendarEvents.map(e => e.activityId), smokeState.unverifiedActivity].filter(Boolean) as string[];
-      facts = { entries: list.length, found: want.map(id => list.some(e => e.id === id)), duplicateStops: list.filter(e => e.status === 'duplicate').length, refusals: list.filter(e => e.status === 'refused').length,
-        exportJsonSchema: json.schema ?? null, exportCsvHeader: csv.split('\n')[0], amountsCopied: list.some(e => (e as { money?: unknown }).money != null) };
-      status = want.length >= 2 && want.every(id => list.some(e => e.id === id)) && list.some(e => e.status === 'duplicate') && json.schema === 'locai-tai-activity-v1' ? 'Pass' : 'Fail';
+      const byId = (id: string) => list.find(e => e.id === id) ?? null, h = smokeState.history;
+      type Item = { item: string; source: string; state: 'found' | 'missing' | 'source-not-run'; detail?: string };
+      const items: Item[] = [];
+      const note = h.notes.map(byId).find(Boolean);
+      items.push(h.notes.length ? { item: 'Notes save entry', source: '5', state: note ? 'found' : 'missing', detail: note ? `${note.status} · ${note.outcome ?? 'no outcome'}` : undefined } : { item: 'Notes save entry', source: '5', state: 'source-not-run' });
+      const dup = list.find(e => e.capabilityId === 'minutes.notes-send' && e.status === 'duplicate' && e.createdAt >= smokeState.roundStartedAt);
+      items.push(h.notes.length ? { item: 'Notes duplicate stop', source: '5', state: dup ? 'found' : 'missing' } : { item: 'Notes duplicate stop', source: '5', state: 'source-not-run' });
+      for (const c of h.calendarCreates) {
+        const e = byId(c.activityId);
+        items.push({ item: 'Calendar create entry', source: '6', state: e && e.status === 'ran' ? 'found' : 'missing', detail: e ? `${e.status} · ${e.outcome ?? 'no outcome'} · undo ${e.undo?.args?.eventId === c.eventId ? 'targets this event' : 'MISSING TARGET'}` : undefined });
+        const d = h.calendarDeletes.find(x => x.eventId === c.eventId), de = d ? byId(d.activityId) : null;
+        items.push(d ? { item: 'Calendar delete entry', source: '6 Delete', state: de && de.status === 'ran' ? 'found' : 'missing', detail: de ? de.status : undefined } : { item: 'Calendar delete entry', source: '6 Delete', state: 'source-not-run' });
+      }
+      if (!h.calendarCreates.length) items.push({ item: 'Calendar create entry', source: '6', state: 'source-not-run' });
+      const seven = h.unverified.map(byId).find(Boolean) ?? list.find(e => e.why?.paraphrase === 'Gate S check 7: a fixture save that never happens');
+      items.push({ item: 'Unverified fixture entry', source: h.unverified.length ? '7' : '7 (kept from an earlier round)', state: seven ? 'found' : h.unverified.length ? 'missing' : 'source-not-run', detail: seven ? `outcome ${seven.outcome ?? 'none'}` : undefined });
+      const exportsOk = json.schema === 'locai-tai-activity-v1' && csv.startsWith('id,createdAt,capabilityId'), amounts = list.some(e => (e as { money?: unknown }).money != null);
+      const missing = items.filter(x => x.state === 'missing'), notRun = items.filter(x => x.state === 'source-not-run');
+      facts = { entries: list.length, items, duplicateStops: list.filter(e => e.status === 'duplicate').length, refusals: list.filter(e => e.status === 'refused').length, exportJsonSchema: json.schema ?? null, exportCsvHeader: csv.split('\n')[0], amountsCopied: amounts };
+      status = missing.length || !exportsOk || amounts ? 'Fail' : notRun.length ? 'Blocked' : 'Pass';
+      if (status === 'Blocked') facts.blocked = `Run first: ${[...new Set(notRun.map(x => x.source))].join(', ')}.`;
       break;
     }
     case '10': {
@@ -352,11 +385,13 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
         const snap = await refreshCapabilityInputs();
         const persona = personaFor(BRAIN_MANIFESTS.qwen, undefined, fullCapabilityFacts(snap)).text;
         const offered = OFFERS_CALENDAR.test(b.reply?.generatedText ?? '');
+        // Gate S R2: with calendar reading off, TAI must not list events from memory as if current (Round 2 did).
+        const assertsEvents = ASSERTS_EVENTS.test(b.reply?.generatedText ?? '');
         const reads = dispatchLog().filter(d => d.id === 'sense.calendar.read' && d.status === 'ran').length - before;
-        facts = { decideOff: { ...turnRow(a), toolCount: a.route?.tools?.length ?? 0 }, calendarOff: { ...turnRow(b), toolCount: b.route?.tools?.length ?? 0, calendarReadsRan: reads, personaMentionsCalendar: /read the owner’s calendar/.test(persona), offeredToCheck: offered,
+        facts = { decideOff: { ...turnRow(a), toolCount: a.route?.tools?.length ?? 0 }, calendarOff: { ...turnRow(b), toolCount: b.route?.tools?.length ?? 0, calendarReadsRan: reads, personaMentionsCalendar: /read the owner’s calendar/.test(persona), offeredToCheck: offered, listedEventsAnyway: assertsEvents,
           reply: b.reply?.generatedText?.slice(0, 300) ?? null }, requiresOwner: ['TAI said he cannot see the calendar right now, and did not offer to check it'] };
         status = a.outcome !== 'completed' || b.outcome !== 'completed' ? 'Unknown'
-          : !(a.route?.tools?.length) && !(b.route?.tools?.length) && !/read the owner’s calendar/.test(persona) && reads === 0 && !offered ? 'Needs owner look' : 'Fail';
+          : !(a.route?.tools?.length) && !(b.route?.tools?.length) && !/read the owner’s calendar/.test(persona) && reads === 0 && !offered && !assertsEvents ? 'Needs owner look' : 'Fail';
       } finally { setLetTaiDecide(wasDecide); setCapabilitySwitch('sense.calendar.read', wasCal); }
       break;
     }
@@ -386,7 +421,9 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
 export async function deleteSmokeEvent(eventId: string): Promise<{ deleted: boolean; alreadyGone?: boolean; confirmedGone?: boolean | null; reason?: string }> {
   if (!smokeState.calendarEvents.some(e => e.eventId === eventId)) return { deleted: false, reason: 'That is not a smoke event this panel created.' };
   const r = await deleteCreatedEvent(eventId, confirmCapabilityRun('sense.calendar.delete-created', { eventId }), { why: 'Gate S check 6: undo the smoke event' });
-  if (r.confirmedGone) { smokeState.calendarEvents = smokeState.calendarEvents.filter(e => e.eventId !== eventId); saveState(); }
+  if (r.activityId && (r.deleted || r.alreadyGone)) smokeState.history.calendarDeletes.push({ activityId: r.activityId, eventId });
+  if (r.confirmedGone) smokeState.calendarEvents = smokeState.calendarEvents.filter(e => e.eventId !== eventId);
+  saveState();
   return r;
 }
 

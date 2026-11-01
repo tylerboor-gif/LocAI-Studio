@@ -179,7 +179,7 @@ try {
     st = await createdEventStatus([made.eventId!]);
     assert.deepEqual(st.events.map(e => [e.ours, e.exists]), [[true, true]], 'after a restart the event is still known as TAI’s');
     const del = await deleteCreatedEvent(made.eventId!, confirmCapabilityRun('sense.calendar.delete-created', { eventId: made.eventId! }));
-    assert.deepEqual(del, { deleted: true, confirmedGone: true }, 'deleted, and confirmed gone through createdStatus');
+    assert.deepEqual({ ...del, activityId: undefined }, { deleted: true, confirmedGone: true, activityId: undefined }, 'deleted, and confirmed gone through createdStatus'); assert.ok(del.activityId, 'R2: the delete names its Activity entry');
     // The owner deletes one in Calendar: LocAI sees it gone, and the undo says "already gone" (nothing deleted).
     const q = previewEvent({ title: 'R1 external event', start: new Date(day.getTime() + 3600000), end: new Date(day.getTime() + 4500000) });
     const other = await createConfirmedEvent(q);

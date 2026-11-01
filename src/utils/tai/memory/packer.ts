@@ -5,7 +5,9 @@ import type { MemoryHit } from '../contracts';
 import type { PersonaRendering } from '../contracts';
 
 export const MEMORY_BUDGETS: Readonly<Record<'compact' | 'full', { chars: number; items: number }>> = Object.freeze({ compact: { chars: 600, items: 5 }, full: { chars: 3000, items: 12 } });
-const HEADER = "What you remember about the owner (TAI's memory on this Mac; it may be out of date, and the owner can correct it):";
+// Gate S R2: memories describe the past; they are never the current calendar, notes or state (Round 2: Qwen, with calendar
+// reading off, recalled a deleted smoke event as if it were on the calendar).
+const HEADER = "What you remember about the owner (TAI's memory on this Mac): past notes that may be out of date, never the current state; only LocAI's reads this turn say what is there now:";
 
 export interface PackedMemory { text: string; ids: string[]; chars: number; basis: 'embedding' | 'keyword' | 'none' }
 export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'full', basis: 'embedding' | 'keyword' = 'keyword'): PackedMemory {

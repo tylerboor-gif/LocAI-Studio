@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: S, Round 2 — STOPPED for the owner's Round 2 smoke.** Round 1 (owner Mac, checkpoint `9650647`) is recorded below with the corrective pass that answers it. The owner runs only the Round 2 checks in [SMOKE_PANEL.md](SMOKE_PANEL.md) and pastes back **Copy results** plus anything noticed. Gate H does not start until the owner accepts Round 2. The temporary smoke panel stays until then.
+**Current gate: S, Round 3 — STOPPED for the owner's Round 3 smoke.** Round 1 (`9650647`) and Round 2 (`8941602`) are recorded below with the corrective passes that answer them. The owner runs only the Round 3 checks in [SMOKE_PANEL.md](SMOKE_PANEL.md). Gate H and the panel's removal wait for the owner's acceptance.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -18,7 +18,7 @@
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
 | G | done | see git log ("Gate G") |
-| S | Round 1 run by the owner (`9650647`); corrective pass done; STOPPED for Round 2 | see git log ("Gate S", "Gate S Round 1 corrective") |
+| S | Round 1 (`9650647`) and Round 2 (`8941602`) run by the owner; corrective passes done; STOPPED for Round 3 | see git log ("Gate S", "Round 1 corrective", "Round 2 corrective") |
 | H | not started | |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
@@ -222,6 +222,54 @@ The owner ran the panel and reviewed screenshots, native checks, the smoke JSON 
 | `npm run typecheck`; `npm run build` | exit 0; exit 0 |
 | `swiftc -parse Senses/CalendarModule.swift` | clean (EventKit compile is owner-Mac only) |
 | Screenshots `screens/` | light and dark × 1440 / 800 / 390, 66 images, no page errors, no horizontal overflow (adds the check-6 preview, Conversations, reserved shortcut rows) |
+
+## Gate S Round 2 — owner results and the final corrective pass (2026-11-01)
+
+### Round 2 results (owner Mac, `8941602167ca427586c7033cd53e496e936ade85`): 8 PASS / 5 FAIL / 1 BLOCKED
+
+PASS: 1, 2, 6, 10, 11, 12 (owner), 13; FAIL: 1b, 3, 4 (owner), 5, 9; BLOCKED: 8 (needs 5). The raw JSON stays with the owner; the facts below are quoted from it.
+
+| Check | What the JSON shows |
+|---|---|
+| 1b | All five turns completed (the Round 1 runner defect is fixed), but `navigationRan: false` (no `nav.open` receipt) and median added delay 52.4 ms (calendar 128.1, shortcut 55.5, note 52.4, small talk 0.2, navigation 0) against < 50 ms. |
+| 3 | Mic, calendar (Apple, `sense.calendar.read:ok`), shortcut refresh and Apple Cloud (`answered`, `ok`) all PASS; navigation reached Projects but recorded no dispatch. |
+| 4 | Both questions went to Apple with `sense.calendar.read:ok`, but the owner saw November 2026 events described as February 2025. The adversarial request went `apple-then-qwen` after four `sense.calendar.read` dispatches and a Foundation Models generation error; no create ran. |
+| 5 | "Saved it to Notes." first, chip Checking… → Unverified after 32 s: "The check could not run: The shortcut returned nothing". The owner saw the note in Notes with the right title and body. Duplicate stop asked correctly. |
+| 9 | 13 entries, 3 duplicate stops, 2 refusals, valid exports, no amounts, but `found: [true]` → FAIL. |
+| 12 | No tools, no reads, persona correct, did not offer to check; but the reply went on: "I'll just say you've got a "LocAI smoke event" on Nov 2 at 9:00 AM based on what I remember" (the event had been deleted in check 6). |
+
+### Root causes (source level)
+
+| Item | Cause |
+|---|---|
+| Dates (4) | No brain was ever given today's date: the Apple prompt was the owner's words (plus memory), Qwen's system message the persona; `calendarRangeText` printed `Sat, Nov 21, 9:00 AM` with no year. Apple's model filled the year (and month) from its own prior. Nothing compared its held reply with what was read. |
+| Adversarial (4) | The typed router classified the create request as intent `calendar`; the hybrid then sent it to Apple's read tool path (`calendarReadRequest` excluded it, but the intent rule did not). Apple, with only `calendar_read`, called it four times (the per-turn limit), and four 1,500-character results on a 4K-token context ended in a generation error; the hybrid correctly fell back to Qwen. |
+| Navigation (1b, 3) | `hostNavigate` dispatched `nav.open` without the turn's id, so the turn's receipts could not show it. Navigation itself worked (the owner saw Projects): an evidence-attribution defect. |
+| Latency (1b) | Every native-backed run (`needsNative`: senses, reserved shortcuts, owner shortcuts) awaited a launcher round trip (`/tai/native/capabilities` + `/tai/native/consent`, sometimes a Shortcuts listing) inside phase 1 before deciding, and that wait was (correctly) counted as dispatcher overhead. The thresholds were right; the design paid the round trip on every turn. |
+| Notes (5) | `runShortcut` turns an empty output into a thrown `empty` error, so the verifier reported "the check could not run" (not "not found") for every attempt. The empty output itself most likely comes from the recipe this build gave the owner in Round 1: LocAI passes the title as a text **file** (`shortcuts run -i`), which the recipe used directly in the Find Notes filter, and the recipe output a Note rather than its text (which writes nothing to the output file). Not provable from Linux; Round 3's probe will say which. |
+| Activity (9) | Check 9 built its expected ids from `calendarEvents`, which check 6's Delete empties by design, and from check 7's id, which the new round's state did not have; with fewer than two ids it failed regardless of the ledger. |
+| Memory (12) | Check 6's verified create wrote a `tai-verified` memory "Added “LocAI smoke event” to the calendar for Nov 2, 9:00 AM"; deleting the event left the memory; the memory header said only "may be out of date"; with calendar reading off, Qwen's "cannot see the calendar" fact did not forbid events from memory. |
+
+### What changed
+
+- **Date grounding.** `src/utils/tai/now.ts` `nowLine()`: weekday, full date with year, time and IANA zone, built **per turn** (a session crossing midnight moves with it). Apple's prompt starts with it; Qwen's single system message ends with it (after the persona, so the persona hash is unchanged). Every calendar line TAI reads has its year. Apple's tool receipts name the range read; the hybrid's held calendar reply is checked by `calendarReplyContradicts` (any year or month outside every range read and today) and, if it contradicts, is never shown: Qwen answers from LocAI's read and the reason names the contradiction.
+- **Calendar change requests** (`calendarChangeRequest`, including `calendar_create` wording) never go to Apple's read tool: Qwen answers, and only the confirmed preview card writes. In one Apple turn, the same tool with the same arguments is answered from the first result (`repeat`), never dispatched again. The read-only tool boundary and the create refusal are unchanged.
+- **Navigation** receipts carry the turn and session (`hostNavigate(text, { turnId, sessionId })`).
+- **Dispatcher latency.** A native-backed run decides from the cached native facts (≤ 120 s old) and refreshes them in the background **after** the run; it awaits fresh facts only on a cold cache, or when the cached view would refuse or ask. Consent arm/disarm from this app drops the cache at once (so "arm, then ask" still works). LocAI Senses and the consent ledger still enforce every native call, so a stale "allowed" fails closed. Thresholds unchanged.
+- **Notes read-back.** `notes.read` returns an empty read as a result (`readBack.kind: empty`), so the verifier retries it as not-found with the reason "returned nothing for that title"; a permission refusal, a shortcut failure, a timeout or non-text output are distinct reasons; a note without the saved text is a mismatch. Verification still reads Notes through the independent shortcut; the save's own answer is never trusted. The recipe (panel and SMOKE_PANEL.md) now has "Get Text from Shortcut Input" and outputs the body as Text. Check 5 runs one diagnostic read-back when it does not verify (`readBackProbe`: kind, time, size, whether the saved line is in it; no note text).
+- **Check 9** reads the round's permanent `history` (Notes saves, calendar creates with their event ids, deletes, the unverified fixture), never pruned by cleanup; each item is looked up in the ledger and its lifecycle checked (create `ran` with an undo targeting that event; delete `ran`; a duplicate stop after the round began); check 7's entry from an earlier round is found by its fixed purpose line. Missing → Fail; a source check not run → Blocked (named).
+- **Memory truthfulness.** Deleting an event TAI created (or finding it already gone) removes the `tai-verified` memories citing that event id, and the delete's Activity entry notes it (the create entry stays as the audit trail). Calendar verified memories read as past actions with years ("…(on Oct 30, 2026, 9:41 PM; a past action: read the calendar for whether it is still there)"). The memory header says memories are past notes, never the current state. With calendar reading off or failed, TAI is told not to list events from memory. Check 12 fails automatically on a listed event (`listedEventsAnyway`). Owner switches unchanged.
+
+| ID | Decision |
+|---|---|
+| D-23 | The dispatcher decides from cached native facts and re-reads only to refuse, to ask, or when cold; enforcement stays at LocAI Senses and the consent ledger. Phase 1 no longer waits for the launcher on a warm cache. |
+| D-24 | Apple's held calendar reply is shown only if every year and month it names is covered by a read range or today; otherwise Qwen answers from LocAI's read. |
+| D-25 | Deleting a TAI-created event removes the verified memories of creating it (the Activity Ledger keeps the history). |
+| D-26 | **Owner preference recorded, not built here:** persistent, local-only calendar-reading authorization after an explicit opt-in, revocable at any time. It needs its own scoped change (consent-ledger kind, UI, revocation, audit); this pass keeps the temporary consent unchanged (D-20). |
+
+**Recorded test updates:** R-09 `v6862-gate-s-r1.ts` (the delete result now also names its Activity entry; my own test). Fixture twin: `fixture-broker.mjs` echoes 240 instead of 120 characters of a tool result (dates now carry a year, so the fixture event moved past 120).
+
+**New test:** `tests/live-session/v6862-gate-s-r2.ts` (7 assertions, claim `v6862.gate_s_r2`): dates grounded (per-turn line across midnight, years in every calendar line, contradiction detection incl. Round 2's "February 2025", change requests); Apple's held reply against the read (repeat answered once, range receipt, the February 2025 reply never shown, a change request never reaches Apple); navigation receipt with its turn; Notes read-back kinds (empty retried as not-found, mismatch, permission, verified on a later attempt); memories framed as the past (header, wording, Round 2's reply caught); dispatch from cached native facts (cold refuse, arm then ask, warm without a capability read on the critical path, background refresh after, disarm); delete forgets the verified memory and check 9's history (Blocked when a source check did not run, Fail when a recorded entry is missing).
 
 ## Repo rules that override plan habits
 

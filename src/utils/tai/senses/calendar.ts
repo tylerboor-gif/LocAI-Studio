@@ -21,7 +21,9 @@ export async function upcomingEvents(opts: { days?: number; limit?: number; sign
   return { events: result.events, ms: receipt.ms };
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+// Gate S R2: every date TAI reads carries its year (Round 2: Apple described November 2026 events as February 2025).
+const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const dayWithYear = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
 /** Validate and describe an event before anything is written. */
 export function previewEvent(input: { title: string; start: Date | string; end: Date | string; notes?: string }): CalendarPreview {
   const title = input.title.trim(), start = new Date(input.start), end = new Date(input.end);
@@ -59,17 +61,17 @@ export async function createdEventStatus(eventIds?: string[], opts: { signal?: A
   const { result } = await nativeInvoke<{ events: CreatedEventStatus[]; defaultCalendar: string; timeZone: string }>('senses', 'calendar', 'createdStatus', eventIds ? { eventIds } : {}, { signal: opts.signal, deadlineMs: opts.deadlineMs ?? 8000 });
   return result;
 }
-export type DeleteOutcome = { deleted: boolean; alreadyGone?: boolean; confirmedGone?: boolean | null; reason?: string };
+export type DeleteOutcome = { deleted: boolean; alreadyGone?: boolean; confirmedGone?: boolean | null; reason?: string; activityId?: string };
 /** Delete one event TAI created (its undo). Always asks: the caller passes the owner's confirmation for this event.
  *  Gate S R1 (CAL-01): an event already removed elsewhere is reported as already gone (nothing deleted), and a delete is
  *  confirmed afterwards through createdStatus (`confirmedGone`; null when that check could not run). */
 export async function deleteCreatedEvent(eventId: string, confirmation: string, opts: { why?: string } = {}): Promise<DeleteOutcome> {
   const run = await dispatchCapability<{ deleted: boolean; alreadyGone?: boolean }>({ id: 'sense.calendar.delete-created', args: { eventId }, requestedBy: 'owner-intent', confirmation, why: opts.why ?? 'Undo an event TAI added', readinessCheckedByBinding: true });
-  if (run.status !== 'ran') return { deleted: false, reason: run.reason };
+  if (run.status !== 'ran') return { deleted: false, reason: run.reason, activityId: run.activityId };
   const v = run.result!.value;
   const after = await createdEventStatus([eventId]).then(r => r.events[0], () => null);
   const gone = after ? !(after.ours && after.exists) : null;
-  return { deleted: v.deleted, ...(v.alreadyGone ? { alreadyGone: true, reason: 'That event was already gone from your calendar; nothing was deleted.' } : {}), confirmedGone: gone };
+  return { deleted: v.deleted, ...(v.alreadyGone ? { alreadyGone: true, reason: 'That event was already gone from your calendar; nothing was deleted.' } : {}), confirmedGone: gone, activityId: run.activityId };
 }
 
 /* v6.8.6.2 Gate B — the calendar capabilities' bindings. */
@@ -107,18 +109,18 @@ function parseDay(v: string, now: Date, endOfDay = false): Date | null {
 export function calendarContextText(events: readonly CalendarEvent[], days: number): string {
   if (!events.length) return `The owner's calendar, read on this Mac just now: no events in the next ${days} days.`;
   return [`The owner's calendar, read on this Mac just now (next ${days} days, ${events.length} event${events.length === 1 ? '' : 's'}):`,
-    ...events.map(e => `- ${e.allDay ? `${new Date(e.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)].join('\n');
+    ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)].join('\n');
 }
 
 /** Calendar context for any range: what TAI may read, as plain lines, local time. The default range keeps the v6.8.5 text. */
 export function calendarRangeText(events: readonly CalendarEvent[], start: Date, end: Date, isDefault = false, limit = 1500): string {
   if (isDefault) return calendarContextText(events, DEFAULT_CALENDAR_DAYS).slice(0, limit);
-  const day = (d: Date) => d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+  const day = dayWithYear;
   const last = new Date(end.getTime() - 1);
   const span = day(start) === day(last) ? day(start) : `${day(start)} – ${day(last)}`;
   if (!events.length) return `The owner's calendar, read on this Mac just now: no events on ${span}.`;
   const lines = [`The owner's calendar, read on this Mac just now (${span}, ${events.length} event${events.length === 1 ? '' : 's'}):`,
-    ...events.map(e => `- ${e.allDay ? `${new Date(e.start).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)];
+    ...events.map(e => `- ${e.allDay ? `${dayWithYear(new Date(e.start))} (all day)` : `${when(e.start)} – ${new Date(e.end).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`}: ${e.title}${e.location ? ` (${e.location})` : ''}`)];
   let out = '';
   for (const l of lines) { if ((out + l).length + 1 > limit) { out += '- …more events not shown'; break; } out += (out ? '\n' : '') + l; }
   return out;

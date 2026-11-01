@@ -28,7 +28,7 @@ export function TaiSmokeV6862({ host }: { host: SmokeHost | null }) {
     </div>
     {notice && <p className="tai-fine" role="status">{notice}</p>}
     <ol className="tai-v6862-checks">{SMOKE_CHECKS.map(c => { const r = results[c.id]; return <li key={c.id} data-v6862-check={c.id} data-round2={c.round2}>
-      <div className="tai-v6862-check-head"><strong>{c.id}. {c.title}</strong><span className="tai-fine tai-v6862-round">{c.round2 === 'rerun' ? 're-run' : 'kept from round 1'}</span>
+      <div className="tai-v6862-check-head"><strong>{c.id}. {c.title}</strong><span className="tai-fine tai-v6862-round">{c.round2 === 'rerun' ? 're-run' : 'kept from an earlier round'}</span>
         <span className="tai-chip" data-state={chipState(r?.status)}>{busy === c.id ? 'Running…' : r?.status ?? 'Not run'}</span>
         {c.id === '6'
           ? <button type="button" className="locai-pill" disabled={!!busy} onClick={prepare}>Prepare</button>

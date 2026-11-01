@@ -20,7 +20,7 @@ const ORDER = ['sense.calendar.read', 'sense.spotlight.search', 'projects.files.
 export interface AppleToolField { name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[] }
 export interface AppleToolDecl { name: string; description: string; fields: AppleToolField[] }
 export interface AppleToolSet { decls: AppleToolDecl[]; byName: ReadonlyMap<string, string>; hash: string }
-export interface AppleToolReceipt { name: string; capability: string; ms: number; outcome: string; resultChars: number }
+export interface AppleToolReceipt { name: string; capability: string; ms: number; outcome: string; resultChars: number; /** Gate S R2: the day range a calendar read covered. */ range?: { start: string; end: string } }
 
 /** A Foundation Models tool name for a capability id: snake_case, ≤ 64. */
 export function appleToolName(id: string): string {
@@ -90,5 +90,6 @@ export async function answerAppleToolCall(tools: AppleToolSet, call: { callId: s
   const run = await dispatchCapability({ id, args, requestedBy: 'apple-tool-call', turnId: ctx.turnId, sessionId: ctx.sessionId, signal: ctx.signal, why: `Apple Intelligence asked for ${id}` });
   if (run.status !== 'ran') return { error: run.reason, receipt: receipt(run.status, 0) };
   const result = renderAppleToolResult(id, run.result!.value);
-  return { result, receipt: receipt('ok', result.length) };
+  const v = run.result!.value as { start?: unknown; end?: unknown };
+  return { result, receipt: { ...receipt('ok', result.length), ...(id === 'sense.calendar.read' && typeof v?.start === 'string' && typeof v?.end === 'string' ? { range: { start: v.start, end: v.end } } : {}) } };
 }

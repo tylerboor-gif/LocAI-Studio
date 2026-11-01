@@ -52,6 +52,8 @@ export function activityEntryFor(r: Phase2Record, key: string | null): ActivityE
 export interface Phase2Deps {
   /** Does the earlier run's result still exist? (true / false / null = could not tell). */
   stillExists?: (c: TaiCapability, activityId: string) => Promise<boolean | null>;
+  /** Gate S R2: remove the verified memories about an event TAI created once that event is deleted (ids removed). */
+  forgetEvent?: (eventId: string) => Promise<string[]>;
   append?: typeof activityAppend; event?: typeof activityEvent; duplicate?: typeof activityDuplicate;
   remember?: typeof putVerifiedMemory; sleep?: (ms: number) => Promise<void>;
 }
@@ -66,6 +68,15 @@ export async function calendarEventStillExists(c: TaiCapability, activityId: str
   const { createdEventStatus } = await import('../senses/calendar');
   const row = (await createdEventStatus([eventId], { deadlineMs: 2000 })).events[0];
   return row?.ours ? row.exists === true : null;
+}
+
+/** Production: delete the `tai-verified` memories that cite this event id (the delete itself was verified by LocAI Senses). */
+export async function forgetVerifiedEventMemories(eventId: string): Promise<string[]> {
+  const { memoryList, memoryRemove } = await import('../memory/client');
+  const hits = (await memoryList({ limit: 500 })).filter(m => m.source === 'tai-verified' && (m.sourceRefs ?? []).includes(`eventId:${eventId.slice(0, 80)}`));
+  const removed: string[] = [];
+  for (const m of hits) if (await memoryRemove(m.id).catch(() => false)) removed.push(m.id);
+  return removed;
 }
 
 let installed: (() => void) | null = null;
@@ -95,6 +106,13 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
     const turnId = r.request.turnId ?? null;
     // A failed act is already said in TAI's reply; its chip says Failed (no second line).
     if (r.status === 'failed' && turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state: 'failed', reason: r.error ?? r.reason, retrying: false, followUp: null });
+    // Gate S R2: an event TAI created was deleted (or was already gone): its verified memory no longer describes the
+    // calendar, so it is removed, and the delete's Activity entry says so (the create entry stays as the audit trail).
+    if (r.status === 'ran' && c.id === 'sense.calendar.delete-created' && (r.result?.evidence?.deleted || r.result?.evidence?.alreadyGone)) {
+      const eventId = String(r.request.args?.eventId ?? '');
+      const removed = eventId ? await (deps.forgetEvent ?? forgetVerifiedEventMemories)(eventId).catch(() => [] as string[]) : [];
+      if (removed.length && recorded) await event(r.activityId, 'note', { text: `Removed ${removed.length} verified memory of this event, because it was deleted.` }).catch(() => undefined);
+    }
     if (r.status !== 'ran') return;   // refusals, declines, duplicate stops and failures: recorded; nothing to verify
     const chip = (state: VerificationResult['outcome'] | 'checking', reason: string, retrying = false, followUp: string | null = null) => {
       if (turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state, reason, retrying, followUp });

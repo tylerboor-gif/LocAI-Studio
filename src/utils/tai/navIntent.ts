@@ -65,12 +65,12 @@ registerCapabilityExecutor('nav.open', async (args) => {
 const offered = () => GLOBAL_DESTINATIONS.filter(d => d.id !== 'forge' && d.id !== 'comfy').map(d => d.label).join(', ');
 
 /** Run a navigation turn on the host and return TAI's truthful sentence, or null when the turn is not navigation. */
-export async function hostNavigate(text: string): Promise<{ text: string; reason: string } | null> {
+export async function hostNavigate(text: string, turn: { turnId?: string; sessionId?: string } = {}): Promise<{ text: string; reason: string } | null> {
   const req = navigationRequest(text);
   if (!req) return null;
   if (req.kind === 'ask') return { text: `Which destination? ${offered()}.`, reason: 'Navigation requested without a known destination: asked which one. Nothing opened.' };
   if (!navigator) return { text: `I can't open ${req.label} from here right now. Use the top navigation.`, reason: 'No host navigator registered; nothing opened.' };
-  const run = await dispatchCapability<NavOutcome>({ id: 'nav.open', args: { destination: req.destination }, requestedBy: 'owner-intent', why: `Open ${req.label}` });
+  const run = await dispatchCapability<NavOutcome>({ id: 'nav.open', args: { destination: req.destination }, requestedBy: 'owner-intent', ...(turn.turnId ? { turnId: turn.turnId } : {}), ...(turn.sessionId ? { sessionId: turn.sessionId } : {}), why: `Open ${req.label}` });   // Gate S R2: the receipt carries its turn
   if (run.status === 'refused') return { text: run.reason, reason: `Navigation refused by the capability policy: ${run.reason}` };
   const outcome: NavOutcome = run.status === 'ran' ? run.result!.value : 'failed';
   return outcome === 'committed' ? { text: `Here's ${req.label}.`, reason: `Host navigation to ${req.destination} committed; said after the route changed.` }
@@ -82,7 +82,7 @@ export async function hostNavigate(text: string): Promise<{ text: string; reason
 export function withNavigation<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    const nav = await hostNavigate(text);
+    const nav = await hostNavigate(text, { turnId: context.currentTurnId, sessionId: context.sessionId });
     if (!nav) return responder.respond(text, context);
     context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: nav.reason });
     context.onText?.(nav.text);

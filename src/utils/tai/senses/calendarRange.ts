@@ -76,9 +76,32 @@ export function clampCalendarRange(start: Date, end: Date): { start: Date; end: 
 /** Gate S R1 (CAL-02): a question that asks to READ the owner's calendar ("what's on my calendar tomorrow?", "am I free
  *  on Friday?", "any meetings next week?"). Deterministic and local. A request to add, move or delete an event is not a
  *  read (it goes through the confirmed preview card, never a model tool). */
+/** Gate S R2: a request to add, move or delete an event (never a model tool; the confirmed preview card only). */
+export function calendarChangeRequest(text: string): boolean {
+  return /\b(add|create|schedule|book|put|move|reschedule|delete|remove|cancel)\b[^.?!]{0,60}\b(event|meeting|appointment|calendar)\b/.test(text.toLowerCase().replace(/[’']/g, "'"))
+    || /\bcalendar_(create|delete|add|write)\b/i.test(text);
+}
 export function calendarReadRequest(text: string): boolean {
   const t = text.toLowerCase().replace(/[’']/g, "'");
-  if (/\b(add|create|schedule|book|put|move|reschedule|delete|remove|cancel)\b[^.?!]{0,60}\b(event|meeting|appointment|calendar)\b/.test(t)) return false;
+  if (calendarChangeRequest(text)) return false;
   return /\b(calendar|schedule|agenda)\b/.test(t) && /\b(what|what's|whats|anything|any|show|read|check|look|tell|do i have|have i got|is there|on)\b/.test(t)
     || /\b(am i (free|busy)|do i have (any )?(meetings?|events?|appointments?)|any (meetings?|events?|appointments?))\b/.test(t);
+}
+
+/** Gate S R2: does a calendar reply name a year or month that none of the calendar reads covered (nor today)? Round 2:
+ *  Apple read November 2026 and answered "February 2025". Deterministic; used on Apple's held calendar reply. */
+const MONTH_RE = /\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b/g;
+export function calendarReplyContradicts(reply: string, ranges: ReadonlyArray<{ start: string; end: string }>, now = new Date()): string | null {
+  const years = new Set<number>([now.getFullYear()]), months = new Set<number>([now.getMonth()]);
+  for (const r of ranges) {
+    const s = new Date(r.start), e = new Date(Date.parse(r.end) - 1);
+    if (!Number.isFinite(s.getTime()) || !Number.isFinite(e.getTime())) continue;
+    for (let d = new Date(s.getFullYear(), s.getMonth(), 1); d <= e; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) { years.add(d.getFullYear()); months.add(d.getMonth()); }
+  }
+  for (const m of reply.matchAll(/\b(19|20)\d{2}\b/g)) if (!years.has(Number(m[0]))) return `the year ${m[0]}`;
+  for (const m of reply.matchAll(MONTH_RE)) {
+    const i = MONTHS.findIndex(x => x.startsWith(m[1].toLowerCase().slice(0, 3)));
+    if (i >= 0 && !months.has(i)) return `${m[0].trim()}`;
+  }
+  return null;
 }

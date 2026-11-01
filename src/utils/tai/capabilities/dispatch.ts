@@ -24,6 +24,7 @@ import { declaredCapability } from './declared';
 import { loadShortcutPrefs } from '../shortcutPrefs';
 import { loadCloudPrefs } from '../cloudPrefs';
 import { policyNeedsAsk, SPEND_REFUSAL, policyEffect } from './policy';
+import { setConsentChangeListener } from '../nativeClient';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
 export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled';
@@ -84,6 +85,11 @@ export const capabilityExecutorRegistered = (handler: string) => executors.has(h
 
 /* ── the snapshot the dispatcher reads (cached native inputs, live local prefs) ── */
 let cachedInputs: ResolverInputs | null = null;
+/** Cached native facts older than this are never decided on without a fresh read. */
+export const CACHE_MAX_AGE_MS = 120000;
+/** A consent change made from this app (arm/disarm) drops the cache at once. */
+export function invalidateCapabilityInputs(): void { cachedInputs = null; }
+setConsentChangeListener(invalidateCapabilityInputs);
 let refreshing: Promise<ResolverInputs> | null = null;
 let inputsOverride: (() => ResolverInputs) | null = null;
 /** Tests: the resolver inputs the dispatcher uses (no launcher). */
@@ -177,7 +183,9 @@ export async function dispatchCapability<T = unknown>(req: DispatchRequest): Pro
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
   let waited = 0, execMs = 0;
   const args = { ...(req.args ?? {}) };
+  let refreshAfter = false;
   const done = (status: DispatchStatus, reason: string, c: TaiCapability | null, extra: Partial<DispatchOutcome<T>> = {}, approval: Phase2Record['approval'] = null): DispatchOutcome<T> => {
+    if (refreshAfter) { refreshAfter = false; setTimeout(() => void refreshInputs().catch(() => undefined), 0); }
     const ms = Math.round(performance.now() - t0), overheadMs = Math.max(0, Math.round((performance.now() - t0 - waited - execMs) * 100) / 100);
     log.push({ at, id: req.id, requestedBy: req.requestedBy, status, overheadMs, ms, ...(req.turnId ? { turnId: req.turnId } : {}) }); if (log.length > 200) log.shift();
     let pending: Promise<unknown> | null = null;
@@ -194,8 +202,18 @@ export async function dispatchCapability<T = unknown>(req: DispatchRequest): Pro
   };
 
   // 1. resolve (fails closed)
-  const snap = needsNative(req.id) ? await dispatchSnapshot(req.id) : localSnapshot();
-  const c = snap.entries.find(e => e.id === req.id) ?? null;
+  // Gate S R2 (1b latency): a native-backed run decides from the cached native facts when it has them (the background
+  // refresh keeps them current; LocAI Senses and the consent ledger still enforce every native call, so a stale "allowed"
+  // fails closed there). Only when the cached view would refuse or ask, and on a cold cache, are fresh facts awaited, so
+  // "arm, then ask" still works. Before, every native-backed run waited for a launcher round trip on TAI's critical path.
+  const native = needsNative(req.id) && !inputsOverride;
+  const fromCache = native && cachedInputs != null && Date.now() - cachedInputs.asOf < CACHE_MAX_AGE_MS;
+  let snap = !native ? localSnapshot() : fromCache ? localSnapshot() : await dispatchSnapshot(req.id);
+  refreshAfter = fromCache;   // after the run, never competing with it
+  let c = snap.entries.find(e => e.id === req.id) ?? null;
+  if (fromCache && (!c || refusalFor(c, req, snap.letTaiDecide) || policyNeedsAsk(c.approval.policy))) {
+    snap = await dispatchSnapshot(req.id); c = snap.entries.find(e => e.id === req.id) ?? null;
+  }
   if (!c) return done('refused', `TAI has no capability called ${req.id}.`, null);
   if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
   // 2–3 readiness, switches, requester rules, refused policies

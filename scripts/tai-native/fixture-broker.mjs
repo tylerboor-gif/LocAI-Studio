@@ -496,7 +496,7 @@ const appleModel = {
       const results = [];
       for (const req of requests) { if (cancelledTools || call.done) return; results.push({ name: req.name, text: await callTool(req) }); }
       if (cancelledTools || call.done) return;
-      const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 120)}`).join(' | ')})` : '';
+      const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 240)}`).join(' | ')})` : '';
       words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}${toolNote}: ${asked.replace(/OVERFLOW/g, '').replace(/TOOLCALL:[a-z0-9_]+(\{[^}]*\})?/g, '').trim().slice(0, 80)}`.split(/\s+/);
       const step = behave.has('apple-slow') ? 60 : 3;
       const tick = () => {

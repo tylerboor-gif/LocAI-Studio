@@ -11,7 +11,7 @@ import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
-import { calendarReadRequest } from '../senses/calendarRange';
+import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts } from '../senses/calendarRange';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -86,7 +86,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           : calendarAsk
             ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question (LocAI rule).' }
             : await route(text, context, { appleReady });
-      const decision = decision0.intent === 'calendar' && decision0.answer === 'qwen' && appleTools.includes('calendar_read')
+      // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
+      // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
+      const change = decision0.intent === 'calendar' && calendarChangeRequest(text);
+      const decision = change ? { ...decision0, answer: 'qwen' as const, reason: `${decision0.reason} A calendar change request: Apple's calendar tool only reads, so Qwen answers; only the confirmed preview card writes.` }
+        : decision0.intent === 'calendar' && decision0.answer === 'qwen' && appleTools.includes('calendar_read')
         ? { ...decision0, answer: 'apple' as const, reason: `${decision0.reason} Calendar: Apple Intelligence reads it itself (calendar tool).` }
         // Gate S R1 (CAL-02): Apple without its calendar tool cannot read the calendar, so it never answers a calendar turn.
         : decision0.intent === 'calendar' && decision0.answer === 'apple' && !appleTools.includes('calendar_read')
@@ -106,15 +110,20 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // Gate S R1 (CAL-02): a calendar answer must come from a calendar read. Apple's reply is held (not streamed) until
         // its tool receipts show calendar_read answered ok; otherwise Qwen answers from LocAI's own governed read (or
         // says it could not read), so TAI never presents an unread calendar as fact.
-        let tools: Array<{ capability: string; outcome: string }> = [];
+        let tools: Array<{ capability: string; outcome: string; range?: { start: string; end: string } }> = [];
         try {
           const out = await apple.respond(text, { ...context, cloudAuto: undefined, onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
-          if (tools.some(t => t.capability === 'sense.calendar.read' && t.outcome === 'ok')) {
+          const reads = tools.filter(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
+          // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)
+          // is a contradiction, so the reply is not shown.
+          const wrong = reads.length ? calendarReplyContradicts(out, reads.flatMap(t => t.range ? [t.range] : [])) : null;
+          if (reads.length && wrong) escalationReason = `Apple's calendar answer named ${wrong}, which is not what LocAI read; Qwen answered from LocAI's read.`;
+          else if (reads.length) {
             context.onText?.(out);
             brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
             return out;
           }
-          escalationReason = tools.length ? `Apple's calendar tool call did not return events (${tools.map(t => t.outcome).join(', ')}); Qwen answered from LocAI's read.` : "Apple answered a calendar question without reading the calendar; Qwen answered from LocAI's read.";
+          else escalationReason = tools.length ? `Apple's calendar tool call did not return events (${tools.map(t => t.outcome).join(', ')}); Qwen answered from LocAI's read.` : "Apple answered a calendar question without reading the calendar; Qwen answered from LocAI's read.";
         } catch (e) {
           if (context.signal?.aborted) throw e;
           if (e instanceof AppleUnavailable) appleReady = false;

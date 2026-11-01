@@ -10,14 +10,15 @@ import { memoryPut } from '../memory/client';
 import type { TaiMemory } from '../contracts';
 import { loadShortcutPrefs, saveVerifiedMemorySwitch } from '../shortcutPrefs';
 
-const when = (ms: number) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+// Gate S R2: with the year, and calendar memories say they describe the past (Round 2: a deleted event was recalled as current).
+const when = (ms: number) => new Date(ms).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 /** The memory's sentence: what LocAI did, verified, in plain words. */
 export function verifiedMemoryText(r: Phase2Record): string {
   const a = r.request.args ?? {}, c = r.capability, at = when(r.at);
   const title = String(a.title ?? '').trim() || (typeof a.body === 'string' ? a.body.split('\n').map(l => l.replace(/^#+\s*/, '').trim()).find(Boolean) ?? '' : '');
   if (c.id === 'minutes.notes-send') return `Saved “${title.slice(0, 120)}” to Apple Notes on ${at}.`;
-  if (c.id === 'sense.calendar.create') return `Added “${title.slice(0, 120)}” to the calendar for ${when(Date.parse(String(a.start)))} (on ${at}).`;
+  if (c.id === 'sense.calendar.create') return `Added “${title.slice(0, 120)}” to the calendar for ${when(Date.parse(String(a.start)))} (on ${at}; a past action: read the calendar for whether it is still there).`;
   if (c.id === 'minutes.project-save') return `Saved the minutes of “${title.slice(0, 120)}” to the ${String(r.result?.evidence?.projectName ?? a.project ?? 'Meetings')} project on ${at}.`;
   return `${c.title} ran and was verified on ${at}.`;
 }

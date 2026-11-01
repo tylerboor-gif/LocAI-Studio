@@ -29,7 +29,9 @@ export const READ_NOTE_SHORTCUT = 'TAI Read Note';
 /** Gate S R1 (NOTES-01): the owner-built recipes, shown where a reserved Notes shortcut is missing. LocAI never builds them. */
 export const RESERVED_RECIPES: Readonly<Record<string, readonly string[]>> = Object.freeze({
   [NOTES_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Create Note with Shortcut Input.', 'Stop and Output “Saved”. Turn on Provide Output.']),
-  [READ_NOTE_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Find Notes where Name contains Shortcut Input, sorted by Last Modified Date, Latest First, Limit 1.', 'Get Body of Note (or the closest action your Shortcuts app offers).', 'Stop and Output the result. Turn on Provide Output.']),
+  // Gate S R2: LocAI passes the title as a text file (`shortcuts run -i`), so the shortcut turns it into Text first, and it
+  // outputs the body as Text (a Note object writes nothing to LocAI's output file).
+  [READ_NOTE_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Get Text from Shortcut Input.', 'Find Notes where Name contains Text (the result of the step above), sorted by Last Modified Date, Latest First, Limit 1.', 'Get Details of Notes: Body.', 'Get Text from Body.', 'Stop and Output Text. Turn on Provide Output.']),
 });
 export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT || name === READ_NOTE_SHORTCUT;
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */

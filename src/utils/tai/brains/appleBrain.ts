@@ -11,6 +11,7 @@ import type { TaiResponderContext } from '../responder';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens } from '../appleContext';
+import { nowLine } from '../now';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
 import { compactCapabilityFacts } from '../capabilities/personaFacts';
@@ -109,13 +110,18 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
       const tools = toolSet, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
+      // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
+      // dispatch). Round 2's adversarial turn read the calendar four times and overflowed the model's context.
+      const sameCall = new Map<string, Promise<{ result?: string; error?: string; receipt: AppleToolReceipt }>>();
       // v6.8.6.2 Gate D: the model asks (a toolCall chunk); the dispatcher answers; LocAI Senses resumes the model.
       const onTool = (c: { callId?: unknown; name?: unknown; arguments?: unknown }) => {
         const callId = String(c.callId ?? ''), name = String(c.name ?? '');
         answering.push((async () => {
           const over = toolReceipts.length >= APPLE_TOOL_LIMITS.maxCallsPerTurn;
-          const a = over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
-            : await answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal });
+          const key = `${name}|${JSON.stringify(c.arguments ?? null)}`, earlier = sameCall.get(key);
+          const a = earlier ? await earlier.then(x => ({ ...x, receipt: { ...x.receipt, ms: 0, outcome: x.receipt.outcome === 'ok' ? 'repeat' : x.receipt.outcome } }))
+            : over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
+            : await (() => { const p = answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal }); sameCall.set(key, p); return p; })();
           toolReceipts.push(a.receipt);
           await invoke('senses', 'appleModel', 'toolResult', { sessionId, callId, ...(a.result != null ? { result: a.result } : { error: a.error }) }, { deadlineMs: 5000, trace: false }).catch(() => undefined);   // late or ended: LocAI Senses already answered the model
         })());
@@ -123,7 +129,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try {
         const gen = opts.config?.();
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: context.memory?.compact.text ? `${context.memory.compact.text}\n\nThe owner says: ${userText}` : userText, stream: !!context.onText,
+          'senses', 'appleModel', 'respond', { sessionId, prompt: `${nowLine()}\n\n${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
         await Promise.allSettled(answering);

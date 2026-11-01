@@ -85,6 +85,14 @@ export function postcheckArgs(c: TaiCapability, actArgs: Record<string, unknown>
   return {};
 }
 
+/** Gate S R2: why a read-back did not match, by kind (never the text itself). */
+function notFoundReason(id: string, seen: unknown): string {
+  const rb = (seen as { readBack?: { kind?: string; outputBytes?: number } } | undefined)?.readBack, text = String((seen as { text?: unknown } | undefined)?.text ?? '');
+  if (id === 'notes.read' && rb?.kind === 'empty') return 'Not found: “TAI Read Note” returned nothing for that title';
+  if (id === 'notes.read' && text.trim()) return `Not found: “TAI Read Note” returned a note (${text.length} characters) without the saved text`;
+  return `Not found through ${id}`;
+}
+
 /** Run one verification after the act. Never throws. `sleep` is injectable for tests. */
 export async function verifyAfterAct(record: Phase2Record, opts: { sleep?: (ms: number) => Promise<void>; onAttempt?: (r: VerificationResult) => void } = {}): Promise<VerificationResult> {
   const c = record.capability, spec: VerificationSpec | null = c.verification;
@@ -107,7 +115,7 @@ export async function verifyAfterAct(record: Phase2Record, opts: { sleep?: (ms: 
     if (verdict === 'match') return { outcome: 'verified', reason: `Found through ${spec.postcheck.capabilityId}.`, attempts: attempt, evidenceRefs: refs, basis: 'deterministic' };
     last = verdict === 'conflict'
       ? { outcome: 'needs-owner-look', reason: 'Something close was found, but not exactly what was asked for.', attempts: attempt, evidenceRefs: refs, basis: 'deterministic' }
-      : { outcome: 'unverified', reason: `Not found through ${spec.postcheck.capabilityId}${attempt < times ? '; checking again' : ''}.`, attempts: attempt, evidenceRefs: refs, basis: 'deterministic' };
+      : { outcome: 'unverified', reason: `${notFoundReason(spec.postcheck.capabilityId, seen)}${attempt < times ? '; checking again' : ''}.`, attempts: attempt, evidenceRefs: refs, basis: 'deterministic' };
     opts.onAttempt?.(last);
     if (verdict === 'conflict') return last;
   }

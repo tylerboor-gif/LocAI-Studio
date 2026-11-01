@@ -28,3 +28,15 @@ Found by the owner's Round 1 on `9650647`. "Fixed (fixtures)" means fixed and pr
 | UX-02 | Installed, missing and reserved shortcuts not distinguished; pill spacing | Fixed (screenshots, mounted test). |
 | PERF-01 | Stall badge 3,292 ms, 17 stalls | Open. Attribution added (scripts, layout split, hidden page, TAI state, Copy stall report); no rendering change until a report shows the cause. |
 | BG-01 | Background Presence and calendar reads | No defect: optional, off by default, not needed for a calendar read; the switch now says so. |
+
+### Round 2 (`8941602`) additions
+
+| ID | Issue | Status |
+|---|---|---|
+| R2-DATES | Apple described November 2026 calendar reads as February 2025; adversarial create looped four reads into a generation error | Fixed (fixtures): per-turn date line for Apple and Qwen, years in every calendar line, held reply checked against the read, change requests off the read tool, repeated calls answered once. Round 3 check 4. |
+| R2-NOTES | "TAI Read Note" returned nothing; verifier said "could not run" | Fixed (fixtures): empty is retried as not-found; permission / failure / timeout / non-text / mismatch distinguished; recipe corrected; diagnostic probe. Owner rebuilds the shortcut; Round 3 checks 5, 8. |
+| R2-NAV | No `nav.open` receipt for a navigation that worked | Fixed: the receipt carries its turn. Round 3 checks 1b, 3. |
+| R2-LATENCY | Median dispatcher-added delay 52.4 ms (target < 50) | Fixed (fixtures): decisions from cached native facts; thresholds unchanged. Round 3 check 1b. |
+| R2-ACTIVITY | Check 9 failed on its own bookkeeping | Fixed: permanent round history, ledger lifecycle checks. Round 3 check 9. |
+| R2-MEMORY | A deleted event recalled as current while calendar reading was off | Fixed (fixtures): delete removes the verified memory; memories framed as the past; no events from memory when the calendar is unavailable; check 12 detects it. Round 3 check 12. |
+| OWNER-PREF-01 | Persistent, local-only calendar-reading authorization after explicit opt-in, revocable | Recorded for a separately scoped change (D-26); not built in v6.8.6.2 Gate S. |
