@@ -24,6 +24,7 @@ import { TaiAppearancePanel } from './TaiAppearancePanel';
 import { APP_VERSION } from '../types';
 import { TaiSessionUsage } from './TaiSessionUsage';
 import { TaiTranscriptHistory } from './TaiTranscriptHistory';
+import { setStallContext } from '../utils/perf/stallMonitor';
 import { subscribeGeminiLiveProfiles, geminiLiveProfilesVersion, readGeminiLiveProfiles } from '../utils/tai/geminiLiveProfiles';
 import { TaiRetrievalApprovals } from './TaiRetrievalApprovals';
 import { loadTaiBehavior, subscribeTaiBehavior, taiBehaviorVersion } from '../utils/tai/behaviorPrefs';
@@ -70,7 +71,13 @@ import { TaiVoiceEngines } from './TaiVoiceEngines';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
 import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
-import { configureScribe, useScribeState } from '../utils/tai/scribe/scribeSession';
+import { configureScribe, useScribeState, sayHostLine } from '../utils/tai/scribe/scribeSession';
+import { installCapabilityPhase2 } from '../utils/tai/capabilities/phase2';
+import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
+import { TaiVerificationChip } from './TaiVerificationChip';
+import { TaiCapabilitiesView } from './TaiCapabilitiesView';
+import { TaiActivityLedger } from './TaiActivityLedger';
+import '../utils/tai/capabilities/bindings';
 import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
 import { deliverMinutes, loadMinutes, loadMinutesIndex } from '../utils/tai/scribe/minutesDelivery';
@@ -240,6 +247,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* v6.8.5.1 #54/#60 — diagnostics live in TAI Tuning; the chosen Tuning area survives navigation. */
   const [rehearsalEl, setRehearsalEl] = useState<HTMLDivElement | null>(null);
   const [tuningArea, setTuningArea] = useState<TuningArea>('voice');
+  /* v6.8.6.2 Gates E/F — after each action: Activity Ledger, verification, the turn's chip, the one follow-up line (spoken
+     in a live voice session, shown in the turn's row always), verified-outcome memory. Installed once by the host. */
+  const [activityFocus, setActivityFocus] = useState<string | null>(null);
+  useEffect(() => installCapabilityPhase2(), []);
+  // v6.8.6.2 Gate S R1 (PERF-01): each recorded stall notes what TAI was doing (state only; no content).
+  useEffect(() => { setStallContext(() => { const s = controller.getSnapshot(); return `TAI ${s.mode ?? 'none'} · ${s.state}${s.activeResponseId ? ' · replying' : ''}`; }); return () => setStallContext(null); }, [controller]);
+  useEffect(() => onVerificationFollowUp(f => { const s = controller.getSnapshot(); if (f.sessionId && f.sessionId === s.sessionId && !ENDED.includes(s.state)) void sayHostLine(f.text); }), [controller]);
+  const openActivity = useCallback((id: string) => { setActivityFocus(id); setTuningArea('activity'); facts.requestView?.('tai-tuning'); }, [facts]);
   const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
 
   /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
@@ -439,6 +454,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onSay: text => void controller.say(text),
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
+          renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
         }}
       />
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}
@@ -446,6 +462,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
         voiceStudio={<TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionLive={!ENDED.includes(session.state)} onUse={id => { const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next); }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} />}
         personality={<TaiPersonalityPanel session={session} />}
+        capabilities={<TaiCapabilitiesView />}
+        activity={<TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         diagnostics={<>
           {/* v6.8.5.3 Gate E reissue (F): grouped cards in the established TAI Tuning card style; nothing on the background. */}

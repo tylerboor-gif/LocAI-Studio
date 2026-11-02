@@ -28,6 +28,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on; it turns off at the end of the day' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
+  // v6.8.6.2 Gate E: the undo of an event TAI created (never any other event), asked every time.
+  'calendar-delete': { kind: 'per-use',  label: 'Delete one event TAI created, after you confirm', how: 'Asked every time; only events TAI created' },
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
@@ -58,7 +60,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
     case 'language': return 'language';
-    case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : { refuse: `calendar has no governed operation ${op}.` };
+    // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
+    // cleanup check; no consent beyond macOS's permission, and no other event is read.
+    case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
     case 'spotlight': {
       if (op !== 'search') return { refuse: `spotlight has no governed operation ${op}.` };
@@ -131,9 +135,10 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const purposes = CONSENT_CAPABILITIES[cap].purposes;
       if (purposes && !purposes.includes(purpose)) return { error: `${CONSENT_CAPABILITIES[cap].label}: purpose must be ${purposes.join(' or ')}.` };
       if (cap === 'calendar-create' && !bind) return { error: 'A calendar event is created only from a confirmed preview.' };
+      if (cap === 'calendar-delete' && typeof bind?.eventId !== 'string') return { error: 'An event is deleted only when you confirm that one event.' };
       const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
       const expiresAt = now() + PER_USE_TTL_MS;
-      grants.set(ref, { capability: cap, purpose, binding: cap === 'calendar-create' ? calendarBinding(bind) : null, expiresAt });
+      grants.set(ref, { capability: cap, purpose, binding: cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
       log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
       return { ok: true, consentRef: ref, expiresAt };
     },
@@ -162,6 +167,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
       if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TAI cannot use the camera on his own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
+      if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
       const out = need === 'camera-smoke' || need === 'camera-look' ? { ...args, purpose: g.purpose } : args;

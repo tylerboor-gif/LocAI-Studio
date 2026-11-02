@@ -406,9 +406,41 @@ function fixtureDecision(prompt, fields) {
   return out;
 }
 const APPLE_GUARDRAIL_MODES = ['default', 'permissive-content-transformations'];
+// v6.8.6.2 Gate D — tool calls, mirroring AppleToolCalls.swift: ≤ 8 tools, descriptions ≤ 200, ≤ 4 calls per turn,
+// results ≤ 1,500 characters, per-call deadline (default 10 s, 500 ms–30 s), typed results, abort cancels pending.
+// The fixture "model" calls a tool when its prompt carries TOOLCALL:<name>{json} markers (adversarial and limit tests),
+// or, when calendar_read is declared, when the owner asks about the calendar (a YYYY-MM-DD in the prompt is passed).
+const TOOL_LIMITS = { maxTools: 8, maxDescriptionChars: 200, maxCallsPerTurn: 4, maxResultChars: 1500, defaultDeadlineMs: 10000 };
+const toolNameOk = (n) => typeof n === 'string' && /^[a-z][a-z0-9_]{0,63}$/.test(n);
+function toolDecls(raw) {
+  if (raw == null) return { decls: [] };
+  if (!Array.isArray(raw)) return { problem: 'tools must be a list.' };
+  if (raw.length > TOOL_LIMITS.maxTools) return { problem: `At most ${TOOL_LIMITS.maxTools} tools.` };
+  const seen = new Set();
+  for (const t of raw) {
+    if (!toolNameOk(t?.name) || seen.has(t.name)) return { problem: 'Every tool needs a unique snake_case name.' };
+    if (typeof t.description !== 'string' || !t.description || [...t.description].length > TOOL_LIMITS.maxDescriptionChars) return { problem: `Tool ${t.name}: a description of 1–200 characters.` };
+    seen.add(t.name);
+  }
+  return { decls: raw.map(t => ({ name: t.name, description: t.description, fields: t.fields ?? [] })) };
+}
+const typed = { unavailable: (r) => JSON.stringify({ status: 'unavailable', reason: r }), refused: (r) => JSON.stringify({ status: 'refused', reason: r }), cancelled: JSON.stringify({ status: 'cancelled' }),
+  limit: JSON.stringify({ status: 'unavailable', reason: `This turn already used its ${TOOL_LIMITS.maxCallsPerTurn} tool calls. Answer with what you have.` }) };
+const bound = (t) => [...t].length <= TOOL_LIMITS.maxResultChars ? t : [...t].slice(0, TOOL_LIMITS.maxResultChars - 1).join('') + '…';
+const pendingTools = new Map();   // callId → { sessionId, resolve, timer }
+let toolSeq = 0;
+function fixtureToolRequests(prompt, s) {
+  const out = [];
+  for (const m of prompt.matchAll(/TOOLCALL:([a-z][a-z0-9_]*)(\{[^}]*\})?/g)) { let args = {}; try { args = m[2] ? JSON.parse(m[2]) : {}; } catch { /* the model's own malformed args */ } out.push({ name: m[1], args }); }
+  if (!out.length && s.tools.some(t => t.name === 'calendar_read') && /\bcalendar\b|what'?s on\b|anything on\b|\bschedule\b/i.test(prompt)) {
+    const day = /\b(\d{4}-\d{2}-\d{2})\b/.exec(prompt)?.[1];
+    out.push({ name: 'calendar_read', args: day ? { start: day, end: day } : {} });
+  }
+  return out;
+}
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close'], readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
-  invoke(call) {
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  async invoke(call) {
     const a = call.args, r = appleState();
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
     if (call.op !== 'close' && r.state !== 'available') return call.fail('unavailable', `${r.state}: ${r.detail}`, 'unavailable');
@@ -419,11 +451,21 @@ const appleModel = {
       // it (behave apple-no-guardrail-modes) ignores the argument and echoes nothing, exactly like the old Swift module.
       const mode = a.guardrails ?? 'default';
       if (!behave.has('apple-no-guardrail-modes') && !APPLE_GUARDRAIL_MODES.includes(mode)) return call.fail('invalid', `Unknown guardrail mode ${mode}.`, 'invalid');
-      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive: !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations' });
-      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }) });
+      const declared = toolDecls(a.tools);
+      if (declared.problem) return call.fail('invalid', declared.problem, 'invalid');
+      const toolDeadlineMs = Math.max(500, Math.min(Number.isInteger(a.toolDeadlineMs) ? a.toolDeadlineMs : TOOL_LIMITS.defaultDeadlineMs, 30000));
+      appleSessions.set(a.sessionId, { instructions: a.instructions, turns: 0, overflowEvents: 0, prewarmed: false, permissive: !behave.has('apple-no-guardrail-modes') && mode === 'permissive-content-transformations', tools: declared.decls, toolDeadlineMs });
+      return call.finish({ opened: true, sessionId: a.sessionId, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: mode }), tools: declared.decls.map(t => t.name) });
     }
     if (call.op === 'prewarm') { const s = appleSessions.get(a.sessionId); if (s) s.prewarmed = true; return call.finish({ prewarmed: true }); }
-    if (call.op === 'close') { appleSessions.delete(a.sessionId); return call.finish({ closed: true }); }
+    if (call.op === 'close') { appleSessions.delete(a.sessionId); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } return call.finish({ closed: true }); }
+    if (call.op === 'toolResult') {
+      const p = pendingTools.get(a.callId);
+      if (!p || p.sessionId !== a.sessionId) return call.fail('unknown-call', `No tool call ${a.callId} is waiting (it ended, timed out or belongs to another session).`, 'invalid');
+      pendingTools.delete(a.callId); clearTimeout(p.timer);
+      p.resolve(typeof a.result === 'string' ? bound(a.result) : typed.refused(String(a.error ?? 'The tool could not run.').slice(0, 300)));
+      return call.finish({ accepted: true });
+    }
     if (call.op === 'respond') {
       const s = appleSessions.get(a.sessionId), prompt = String(a.prompt ?? '');
       if (!s || !prompt || prompt.length > 24000) return call.fail('invalid', 'respond needs an open sessionId and a prompt (≤ 24,000 characters).', 'invalid');
@@ -437,9 +479,26 @@ const appleModel = {
       const compacted = prompt.includes('OVERFLOW'); if (compacted) s.overflowEvents++;
       // M7: a prompt carrying TAI's memory block is answered "from memory" (the first remembered line), like a model reading it.
       const remembered = /What you remember about the owner[^\n]*\n- ([^\n]{1,160})/.exec(prompt)?.[1];
-      const asked = remembered ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
-      const words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}: ${asked.replace(/OVERFLOW/g, '').trim().slice(0, 80)}`.split(/\s+/);
-      const started = now(); let i = 0, first = null, sent = '', t = null;
+      // v6.8.6.2 Gate S R2: the prompt starts with the owner's date line, then memory, then "The owner says: …".
+      const asked = /The owner says: /.test(prompt) ? prompt.replace(/^[\s\S]*The owner says: /, '') : prompt;
+      const started = now(); let i = 0, first = null, sent = '', t = null, words = [], cancelledTools = false;
+      // v6.8.6.2: tool calls happen before the reply (as Apple's model calls tools mid-generation), one at a time.
+      const requests = s.tools?.length ? fixtureToolRequests(prompt, s) : [];
+      const used = [];
+      const callTool = (req) => new Promise(resolve => {
+        if (used.length >= TOOL_LIMITS.maxCallsPerTurn) return resolve(typed.limit);
+        const callId = `tc-${++toolSeq}`;
+        used.push(req.name);
+        const timer = setTimeout(() => { pendingTools.delete(callId); resolve(typed.unavailable('The tool did not answer in time.')); }, s.toolDeadlineMs);
+        pendingTools.set(callId, { sessionId: a.sessionId, resolve, timer });
+        call.chunk({ type: 'toolCall', callId, name: req.name, arguments: req.args });
+      });
+      call.onCancel = () => { cancelledTools = true; clearTimeout(t); for (const [id, p] of pendingTools) if (p.sessionId === a.sessionId) { clearTimeout(p.timer); pendingTools.delete(id); p.resolve(typed.cancelled); } };
+      const results = [];
+      for (const req of requests) { if (cancelledTools || call.done) return; results.push({ name: req.name, text: await callTool(req) }); }
+      if (cancelledTools || call.done) return;
+      const toolNote = results.length ? ` (tools: ${results.map(r => `${r.name} → ${r.text.slice(0, 240)}`).join(' | ')})` : '';
+      words = `Apple fixture reply${remembered ? ` (remembering: ${remembered})` : ''}${toolNote}: ${asked.replace(/OVERFLOW/g, '').replace(/TOOLCALL:[a-z0-9_]+(\{[^}]*\})?/g, '').trim().slice(0, 80)}`.split(/\s+/);
       const step = behave.has('apple-slow') ? 60 : 3;
       const tick = () => {
         if (call.done) return;
@@ -447,7 +506,7 @@ const appleModel = {
         s.turns++;
         call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
-      t = setTimeout(tick, step); call.onCancel = () => clearTimeout(t); return;
+      t = setTimeout(tick, step); return;
     }
     if (call.op === 'decide') {
       const schema = a.schema, prompt = String(a.prompt ?? '');
@@ -493,7 +552,7 @@ sock.on('data', (d) => {
       if (calls.size >= 32) { call.fail('busy', 'Too many calls in flight.', 'refused'); continue; }
       const m = modules.find(x => x.manifest().id === f.module);
       if (!m) { call.fail('unknown-module', `No module ${f.module} in ${app}.`, 'unavailable'); continue; }
-      calls.set(call.id, call); m.invoke(call);
+      calls.set(call.id, call); const ran = m.invoke(call); if (ran && typeof ran.catch === 'function') ran.catch(e => call.fail('error', String(e?.message ?? e).slice(0, 400), 'error'));   // an async module (appleModel tools) fails its call, never the broker
     } else if (f.t === 'cancel') calls.get(f.id)?.cancel(f.reason ?? 'cancel');
     else if (f.t === 'shutdown') exitSoon('shutdown');
     else if (f.t === 'error' && (f.code === 'version-mismatch' || f.code === 'unauthorized')) exitSoon(f.code);

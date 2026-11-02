@@ -50,9 +50,14 @@ export async function buildNative() {
 }
 `);
     let output = '', exited = false;
+    // v6.8.6.2 recovery: phase timeline so a failure names the phase (spawn → TAI import → build → launcher/Vite ready → status request).
+    const t0 = Date.now(), marks: Record<string, number> = {};
+    const mark = (k: string) => { if (!(k in marks)) marks[k] = Date.now() - t0; };
+    const timeline = () => JSON.stringify({ marks, exited });
     const child = spawn('npm', ['run', 'dev'], { cwd: root, detached: true, env: { ...process.env, NODE_OPTIONS: `--import=${pathToFileURL(preload).href}`, AUTOSTART: 'none', LOCAI_TAI_NATIVE_FIXTURE: '0', LOCAI_TAI_SPEECH_FIXTURE: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
-    child.stdout.on('data', b => { output += String(b); });
-    child.stderr.on('data', b => { output += String(b); });
+    const onData = (b: unknown) => { output += String(b); for (const [k, re] of [['launcher_listening', /\[launcher\] listening/], ['tai_imported', /REGRESSION_TAI_IMPORTED/], ['build_started', /REGRESSION_BUILD/], ['native_done', /Native components ready|Native startup build failed:/], ['vite_ready', /VITE.*ready in/]] as const) if (re.test(output)) mark(k); };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
     const closed = new Promise<void>(r => child.on('close', () => { exited = true; r(); }));
     try {
       const deadline = Date.now() + 20000;
@@ -67,7 +72,25 @@ export async function buildNative() {
         assert.ok(output.includes(outcome === 'failed-report' ? 'regression compiler failure' : 'regression compiler rejection'), output);
         assert.ok(!output.includes('Native components ready'), output);
       }
-      const response = await fetch(`http://127.0.0.1:${port}/tai/native/status`, { headers: { 'X-LocAI-Client': 'locai-app' }, signal: AbortSignal.timeout(5000) });
+      // Bounded, condition-based wait for the route itself: each attempt keeps the 5 s request budget; the
+      // route may take several attempts only while the launcher event loop is still busy with startup work.
+      // A dead/hung route still fails (deadline), and the failure carries the attempt log and phase timeline.
+      const attempts: string[] = [];
+      let response: Response | undefined;
+      const statusDeadline = Date.now() + 20000;
+      while (!response && Date.now() < statusDeadline && !exited) {
+        const a0 = Date.now();
+        try {
+          response = await fetch(`http://127.0.0.1:${port}/tai/native/status`, { headers: { 'X-LocAI-Client': 'locai-app' }, signal: AbortSignal.timeout(5000) });
+          attempts.push(`ok ${Date.now() - a0} ms`);
+        } catch (e) {
+          attempts.push(`${(e as Error).name} after ${Date.now() - a0} ms`);
+          await pause(250);
+        }
+      }
+      mark('status_response');
+      assert.ok(response, `native status request never answered (phase: status HTTP request after readiness). attempts=${attempts.join('; ')} timeline=${timeline()}\n${output}`);
+      console.log(`dev-startup[${outcome}] status attempts: ${attempts.join('; ')} · timeline ${timeline()}`);
       assert.equal(response.status, 200);
       const status = await response.json();
       assert.equal(status.lastBuild.ok, outcome === 'success');

@@ -9,6 +9,8 @@
 import { GLOBAL_DESTINATIONS, type GlobalDestinationId } from '../../globalNavigation';
 import { unquoted } from './senses/look';
 import type { TaiResponder, TaiResponderContext } from './responder';
+import { dispatchCapability, registerCapabilityExecutor } from './capabilities/dispatch';
+import { setCapabilityNavigatorProbe } from './capabilities/resolve';
 
 export type NavRequest = { kind: 'go'; destination: GlobalDestinationId; label: string } | { kind: 'ask' };
 
@@ -49,17 +51,28 @@ type Navigator = (destination: GlobalDestinationId) => Promise<NavOutcome>;
 let navigator: Navigator | null = null;
 export function setTaiNavigator(fn: Navigator | null): () => void { navigator = fn; return () => { if (navigator === fn) navigator = null; }; }
 export const taiCanNavigate = () => !!navigator;
+setCapabilityNavigatorProbe(taiCanNavigate);
+
+/* v6.8.6.2 Gate B — the destination change runs through the governed dispatcher as capability `nav.open` (a host rule:
+   read-class, nothing leaves the Mac, never model-callable). The recognizer above and every sentence below are unchanged. */
+registerCapabilityExecutor('nav.open', async (args) => {
+  if (!navigator) return { value: 'failed' as NavOutcome };
+  let outcome: NavOutcome = 'failed';
+  try { outcome = await navigator(args.destination as GlobalDestinationId); } catch { outcome = 'failed'; }
+  return { value: outcome, evidence: { destination: String(args.destination), outcome } };
+});
 
 const offered = () => GLOBAL_DESTINATIONS.filter(d => d.id !== 'forge' && d.id !== 'comfy').map(d => d.label).join(', ');
 
 /** Run a navigation turn on the host and return TAI's truthful sentence, or null when the turn is not navigation. */
-export async function hostNavigate(text: string): Promise<{ text: string; reason: string } | null> {
+export async function hostNavigate(text: string, turn: { turnId?: string; sessionId?: string } = {}): Promise<{ text: string; reason: string } | null> {
   const req = navigationRequest(text);
   if (!req) return null;
   if (req.kind === 'ask') return { text: `Which destination? ${offered()}.`, reason: 'Navigation requested without a known destination: asked which one. Nothing opened.' };
   if (!navigator) return { text: `I can't open ${req.label} from here right now. Use the top navigation.`, reason: 'No host navigator registered; nothing opened.' };
-  let outcome: NavOutcome = 'failed';
-  try { outcome = await navigator(req.destination); } catch { outcome = 'failed'; }
+  const run = await dispatchCapability<NavOutcome>({ id: 'nav.open', args: { destination: req.destination }, requestedBy: 'owner-intent', ...(turn.turnId ? { turnId: turn.turnId } : {}), ...(turn.sessionId ? { sessionId: turn.sessionId } : {}), why: `Open ${req.label}` });   // Gate S R2: the receipt carries its turn
+  if (run.status === 'refused') return { text: run.reason, reason: `Navigation refused by the capability policy: ${run.reason}` };
+  const outcome: NavOutcome = run.status === 'ran' ? run.result!.value : 'failed';
   return outcome === 'committed' ? { text: `Here's ${req.label}.`, reason: `Host navigation to ${req.destination} committed; said after the route changed.` }
     : outcome === 'already' ? { text: `You're already in ${req.label}.`, reason: `Already at ${req.destination}; nothing changed.` }
     : { text: `I couldn't open ${req.label}. You're still where you were.`, reason: `Host navigation to ${req.destination} did not commit; no arrival claimed.` };
@@ -69,7 +82,7 @@ export async function hostNavigate(text: string): Promise<{ text: string; reason
 export function withNavigation<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    const nav = await hostNavigate(text);
+    const nav = await hostNavigate(text, { turnId: context.currentTurnId, sessionId: context.sessionId });
     if (!nav) return responder.respond(text, context);
     context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: nav.reason });
     context.onText?.(nav.text);

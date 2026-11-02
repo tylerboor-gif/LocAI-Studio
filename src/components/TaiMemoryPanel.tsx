@@ -56,16 +56,16 @@ export function TaiMemoryPanel() {
             ? <><textarea aria-label="Correct this memory" value={editing.text} onChange={e => setEditing({ id: m.id, text: e.target.value })} rows={2} />
                 <button type="button" className="tai-pill" onClick={() => void act(async () => { await memoryUpdate(m.id, { text: editing.text }); setEditing(null); }, 'Corrected.')}>Save</button>
                 <button type="button" className="tai-pill" onClick={() => setEditing(null)}>Cancel</button></>
-            : <><span>{m.text}</span> <span className="tai-fine">{m.source === 'tai-learned' ? 'TAI learned' : m.source === 'imported' ? 'imported' : 'you added'}</span>
-                <button type="button" className="tai-pill" onClick={() => setEditing({ id: m.id, text: m.text })}>Correct</button>
-                <button type="button" className="tai-pill" onClick={() => void act(() => memoryRemove(m.id), 'Deleted. The text is gone from TAI memory.')}>Delete</button></>}
+            : <><span>{m.text}</span> {m.source === 'tai-verified' ? <span className="tai-chip" data-state="ready" data-tai-memory-verified title="Written by LocAI after it checked the action really happened">Verified</span> : <span className="tai-fine">{m.source === 'tai-learned' ? 'TAI learned' : m.source === 'imported' ? 'imported' : 'you added'}</span>}
+                {m.source !== 'tai-verified' && <button type="button" className="tai-pill" onClick={() => setEditing({ id: m.id, text: m.text })}>Correct</button>}
+                <button type="button" className="tai-pill" onClick={() => void act(() => memoryRemove(m.id), m.source === 'tai-verified' ? 'Deleted from TAI memory. The action stays in TAI Activity (the audit trail is kept).' : 'Deleted. The text is gone from TAI memory.')}>Delete</button></>}
         </li>)}
         {!shown.length && <li><span>{found ? 'Nothing matched.' : 'TAI remembers nothing yet. Say "remember that…" in a session, or add one here.'}</span></li>}
       </ol>
       <div className="tn-row"><input aria-label="Add a memory" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Something TAI should remember" />
         <button type="button" className="btn btn-ghost" disabled={!draft.trim()} onClick={() => void act(async () => { await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); }, 'Added.')}>Add</button></div>
       <details data-tai-learned><summary>TAI learned ({log.filter(l => l.action === 'learned').length} recent)</summary>
-        <ol className="tn-list">{log.map(l => <li key={l.id}><strong>{ACTION[l.action]}</strong> <span>{l.action === 'corrected' ? `${l.before ?? ''} → ${l.after ?? ''}` : l.after ?? (l.action === 'deleted' ? '(text removed)' : '')}</span> <time>{new Date(l.at).toLocaleString()}</time></li>)}
+        <ol className="tn-list">{log.map(l => <li key={l.id}><strong>{ACTION[l.action]}</strong>{l.by === 'verifier' && <span className="tai-chip" data-state="ready" data-tai-learned-verified>Verified</span>} <span>{l.action === 'corrected' ? `${l.before ?? ''} → ${l.after ?? ''}` : l.after ?? (l.action === 'deleted' ? '(text removed)' : '')}</span> <time>{new Date(l.at).toLocaleString()}</time></li>)}
           {!log.length && <li><span>Nothing learned yet.</span></li>}</ol>
       </details>
       <details data-memory-import><summary>Browser copy (read-only rollback view)</summary>

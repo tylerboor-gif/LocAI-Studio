@@ -1,7 +1,7 @@
 // ── TaiNativeRail.tsx (v6.8.5 M1) — Test Lab rail: speed, native apps, acceptance ──
 // Plain-language status for the owner. Everything here reads the launcher; nothing calls native code directly.
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls } from '../utils/perf/stallMonitor';
+import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls, stallReport } from '../utils/perf/stallMonitor';
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
 import { getAppleActivity, subscribeAppleActivity } from '../utils/tai/telemetry/appleActivity';
 import { TaiActivityPanel } from './TaiActivityPanel';
@@ -17,7 +17,7 @@ export function StallBadge() {
   const s = useSyncExternalStore(subscribeStalls, getStallSnapshot);
   if (!s.badge) return null;
   return (
-    <button type="button" className="tn-badge" data-stall-badge title={`Worst: ${s.worstMs} ms · ${s.badge.attribution}. Click to clear.`} onClick={clearStallBadge}>
+    <button type="button" className="tn-badge" data-stall-badge title={`Worst: ${s.worstMs} ms · ${s.badge.attribution}${s.badge.detail?.pageHidden ? ' (the page was hidden during it)' : ''}. Details: TAI Tuning → Diagnostics → Speed. Click to clear.`} onClick={clearStallBadge}>
       Stall {s.badge.durationMs} ms{s.overBadgeCount > 1 ? ` · ${s.overBadgeCount}` : ''}
     </button>
   );
@@ -33,7 +33,9 @@ export function StallPanel() {
           : s.supported.longTask || s.supported.longAnimationFrame ? 'Not watching yet.' : 'This browser does not report main-thread stalls, so none can be shown. Use Chrome for this panel.'}
       </p>
       <p className="tn-stat">{s.stalls.length} stall{s.stalls.length === 1 ? '' : 's'} recorded · worst {s.worstMs} ms</p>
-      {recent.length > 0 && <ol className="tn-list">{recent.map(st => <li key={`${st.at}-${st.durationMs}`} className={st.durationMs >= 250 ? 'is-bad' : ''}><strong>{st.durationMs} ms</strong> <span>{st.attribution}</span> <time>{new Date(st.at).toLocaleTimeString()}</time></li>)}</ol>}
+      {recent.length > 0 && <ol className="tn-list">{recent.map(st => <li key={`${st.at}-${st.durationMs}`} className={st.durationMs >= 250 ? 'is-bad' : ''} data-stall-hidden={st.detail?.pageHidden ? 'true' : undefined}><strong>{st.durationMs} ms</strong> <span>{st.attribution}</span> <time>{new Date(st.at).toLocaleTimeString()}</time>
+        {st.detail && <small className="tai-fine">{[st.detail.pageHidden ? 'page was hidden (not visible jank)' : null, st.detail.scriptMs != null ? `scripts ${st.detail.scriptMs} ms` : null, st.detail.layoutMs != null ? `style/layout ${st.detail.layoutMs} ms` : null, st.detail.forcedLayoutMs ? `forced layout ${st.detail.forcedLayoutMs} ms` : null, st.detail.context].filter(Boolean).join(' · ')}</small>}</li>)}</ol>}
+      {s.stalls.length > 0 && <button type="button" className="locai-pill tai-pill-tertiary" data-stall-copy onClick={() => void navigator.clipboard?.writeText(stallReport()).catch(() => undefined)}>Copy stall report</button>}
     </div>
   );
 }

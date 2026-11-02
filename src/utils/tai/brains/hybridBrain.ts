@@ -11,6 +11,7 @@ import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
+import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts } from '../senses/calendarRange';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -70,11 +71,39 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
       // v6.8.5.2: so does the answer to "Screen or camera?" (the Qwen responder owns that host question).
-      const decision = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
+      // v6.8.6.2 Gate D: with "Let TAI decide" on, Apple's session declares read tools (calendar, Spotlight, Projects…);
+      // a calendar or file-finding turn then goes to Apple, which looks it up itself through LocAI's dispatcher.
+      // Gate S R1 (CAL-02): the tools the current snapshot offers (not the set frozen when Apple's session opened), and a
+      // deterministic rule for calendar questions (the typed router and the keyword fallback could miss them).
+      const appleTools = appleReady ? (apple.offeredToolNames?.() ?? apple.toolNames?.() ?? []) : [];
+      const calendarAsk = calendarReadRequest(text);
+      // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
+      // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
+      const blocked = calendarAsk && opts.senses?.calendarBlocked ? await opts.senses.calendarBlocked().catch(() => null) : null;
+      if (blocked) {
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'calendar', reason: 'A calendar question while calendar reading is unavailable: LocAI answered; no model, no memory, no history.' });
+        context.onText?.(blocked);
+        return blocked;
+      }
+      const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
-          ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
-          : await route(text, context, { appleReady });
+          ? appleTools.includes('spotlight_search')
+            ? { decisionId: `files-${Date.now().toString(36)}`, answer: 'apple' as const, tier: 'rules' as const, intent: 'file-search', reason: 'Finding files: Apple Intelligence searches your chosen folders itself (Spotlight tool, names only).' }
+            : { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
+          : calendarAsk
+            ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question (LocAI rule).' }
+            : await route(text, context, { appleReady });
+      // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
+      // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
+      const change = decision0.intent === 'calendar' && calendarChangeRequest(text);
+      const decision = change ? { ...decision0, answer: 'qwen' as const, reason: `${decision0.reason} A calendar change request: Apple's calendar tool only reads, so Qwen answers; only the confirmed preview card writes.` }
+        : decision0.intent === 'calendar' && decision0.answer === 'qwen' && appleTools.includes('calendar_read')
+        ? { ...decision0, answer: 'apple' as const, reason: `${decision0.reason} Calendar: Apple Intelligence reads it itself (calendar tool).` }
+        // Gate S R1 (CAL-02): Apple without its calendar tool cannot read the calendar, so it never answers a calendar turn.
+        : decision0.intent === 'calendar' && decision0.answer === 'apple' && !appleTools.includes('calendar_read')
+          ? { ...decision0, answer: 'qwen' as const, reason: `${decision0.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
+          : decision0;
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
@@ -85,7 +114,30 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return cloud; }
       }
       let escalationReason: string | undefined;
-      if (decision.answer === 'apple' && appleReady) {
+      if (decision.answer === 'apple' && appleReady && decision.intent === 'calendar' && appleTools.includes('calendar_read')) {
+        // Gate S R1 (CAL-02): a calendar answer must come from a calendar read. Apple's reply is held (not streamed) until
+        // its tool receipts show calendar_read answered ok; otherwise Qwen answers from LocAI's own governed read (or
+        // says it could not read), so TAI never presents an unread calendar as fact.
+        let tools: Array<{ capability: string; outcome: string; range?: { start: string; end: string } }> = [];
+        try {
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined, onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
+          const reads = tools.filter(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
+          // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)
+          // is a contradiction, so the reply is not shown.
+          const wrong = reads.length ? calendarReplyContradicts(out, reads.flatMap(t => t.range ? [t.range] : [])) : null;
+          if (reads.length && wrong) escalationReason = `Apple's calendar answer named ${wrong}, which is not what LocAI read; Qwen answered from LocAI's read.`;
+          else if (reads.length) {
+            context.onText?.(out);
+            brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
+            return out;
+          }
+          else escalationReason = tools.length ? `Apple's calendar tool call did not return events (${tools.map(t => t.outcome).join(', ')}); Qwen answered from LocAI's read.` : "Apple answered a calendar question without reading the calendar; Qwen answered from LocAI's read.";
+        } catch (e) {
+          if (context.signal?.aborted) throw e;
+          if (e instanceof AppleUnavailable) appleReady = false;
+          escalationReason = `Apple failed on a calendar question (${String((e as Error).message ?? e).slice(0, 120)}); Qwen answered.`;
+        }
+      } else if (decision.answer === 'apple' && appleReady) {
         try {
           const out = await apple.respond(text, { ...context, cloudAuto: undefined });
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
@@ -97,7 +149,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(decision.intent, context)));
+      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
@@ -105,10 +157,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     },
   };
   /** v6.8.5 M6: native senses for this turn (calendar facts and events, only when armed and granted). Never fails the turn. */
-  async function senseTurn(intent: string | undefined, context: TaiResponderContext): Promise<SenseTurn> {
+  async function senseTurn(intent: string | undefined, context: TaiResponderContext, text?: string): Promise<SenseTurn> {
     if (!opts.senses) return { facts: [] };
     try {
-      const s = await opts.senses.forTurn(intent, context.signal);
+      const s = await opts.senses.forTurn(intent, context.signal, text);
       if (s.context) context.onRoute?.({ answeredBy: 'qwen', senses: [{ kind: s.context.kind, count: s.context.count, ms: s.context.ms }] });
       return s;
     } catch (e) { if (context.signal?.aborted) throw e; return { facts: [] }; }

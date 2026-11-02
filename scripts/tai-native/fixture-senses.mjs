@@ -27,7 +27,7 @@ const CAMERA_SMOKE_PURPOSE = 'owner-smoke';
 const CAMERA_LOOK_PURPOSE = 'owner-look';
 const LOOK_FIXTURES = join(dirname(fileURLToPath(import.meta.url)), 'fixture-look');
 
-export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now() } = {}) {
+export function createSensesTwins({ behave = new Set(), socketPath = '', now = () => Date.now(), calendarDir = socketPath ? dirname(socketPath) : '' } = {}) {
   const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
   const camera = behave.has('no-camera') ? [] : [{ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)', kind: 'built-in' },
     // v6.8.6 Gate F: an iPhone near the Mac (Continuity Camera and Desk View) and, with iPhone Mirroring open, its window.
@@ -145,14 +145,26 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  let calendarPermission = behave.has('calendar-denied') ? 'denied' : 'not-requested';
-  const created = [];
+
+  // Gate S R1 (CAL-01): like the Swift module, the ids TAI created persist (calendar-created.json) so the undo survives a
+  // Senses restart; the twin's "calendar" (calendar-store.json) persists too, as a real calendar would. Tests delete an
+  // event from the store file to simulate the owner deleting it in Calendar.
+  const storeFile = calendarDir ? join(calendarDir, 'calendar-store.json') : '', idsFile = calendarDir ? join(calendarDir, 'calendar-created.json') : '';
+  const readJson = (f, d) => { try { return f && existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : d; } catch { return d; } };
+  const created = readJson(storeFile, []);
+  const createdIds = readJson(idsFile, {});
+  const persist = () => { if (storeFile) writeFileSync(storeFile, JSON.stringify(created)); if (idsFile) writeFileSync(idsFile, JSON.stringify(createdIds), { mode: 0o600 }); };
+  // macOS's calendar permission persists across LocAI Senses restarts and rebuilds (it is not LocAI's temporary consent).
+  const permFile = calendarDir ? join(calendarDir, 'calendar-permission.json') : '';
+  let calendarPermission = behave.has('calendar-denied') ? 'denied' : readJson(permFile, { permission: 'not-requested' }).permission;
+  const reload = () => { if (storeFile) { created.length = 0; created.push(...readJson(storeFile, [])); } };
   const iso = (ms) => new Date(ms).toISOString();
   const calendar = {
-    manifest: () => ({ id: 'calendar', version: '1', operations: ['requestAccess', 'upcoming', 'create'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
+    manifest: () => ({ id: 'calendar', version: '3', operations: ['requestAccess', 'upcoming', 'create', 'deleteCreated', 'createdStatus'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
     invoke(call) {
       const a = call.args;
-      if (call.op === 'requestAccess') { if (calendarPermission === 'not-requested') calendarPermission = 'granted'; return call.finish({ permission: calendarPermission, fixture: true }); }
+      reload();
+      if (call.op === 'requestAccess') { if (calendarPermission === 'not-requested') { calendarPermission = 'granted'; if (permFile) writeFileSync(permFile, JSON.stringify({ permission: calendarPermission })); } return call.finish({ permission: calendarPermission, fixture: true }); }
       if (call.op === 'upcoming') {
         if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
         const t = Math.floor(now() / 3600000) * 3600000 + 3600000;
@@ -160,6 +172,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
           { title: 'Vocal session', start: iso(t + 26 * 3600000), end: iso(t + 29 * 3600000), allDay: false, calendar: 'Studio', location: '' },
           { title: 'Invoice day', start: iso(t + 72 * 3600000), end: iso(t + 73 * 3600000), allDay: true, calendar: 'Home', location: '' }, ...created];
         const days = Math.max(1, Math.min(Number(a.days) || 7, 31)), limit = Math.max(1, Math.min(Number(a.limit) || 10, 50));
+        // v6.8.6.2: an optional start/end range (at most 90 days); without one, the v6.8.5 "next N days from now".
+        if (a.start != null || a.end != null) {
+          const s = Date.parse(a.start), e = Date.parse(a.end);
+          if (!Number.isFinite(s) || !Number.isFinite(e) || !(e > s) || e - s > 90 * 86400000) return call.fail('invalid', 'upcoming needs a start before its end, at most 90 days apart (ISO 8601).', 'invalid');
+          const far = [{ title: 'Chicago trip', start: iso(t + 20 * 86400000), end: iso(t + 20 * 86400000 + 7200000), allDay: false, calendar: 'Travel', location: "O'Hare" }];
+          return call.finish({ events: [...base, ...far].filter(x => Date.parse(x.end) > s && Date.parse(x.start) < e).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), start: iso(s), end: iso(e), fixture: true });
+        }
         return call.finish({ events: base.filter(e => Date.parse(e.start) <= now() + days * 86400000).sort((x, y) => Date.parse(x.start) - Date.parse(y.start)).slice(0, limit), days, fixture: true });
       }
       if (call.op === 'create') {
@@ -167,8 +186,31 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (typeof a.consentRef !== 'string') return call.fail('consent', "Creating an event needs the owner's confirmation.", 'refused');
         const s = Date.parse(a.start), e = Date.parse(a.end);
         if (typeof a.title !== 'string' || !a.title || a.title.length > 200 || !(e > s)) return call.fail('invalid', 'create needs a title and a start before its end (ISO 8601).', 'invalid');
-        created.push({ title: a.title, start: iso(s), end: iso(e), allDay: false, calendar: 'Studio', location: '' });
-        return call.finish({ created: true, calendar: 'Studio', fixture: true });
+        const eventId = `fixture-event-${randomBytes(4).toString('hex')}-${s}`;
+        created.push({ title: a.title, start: iso(s), end: iso(e), allDay: false, calendar: 'Studio', location: '', eventId });
+        createdIds[eventId] = { start: iso(s), end: iso(e), createdAt: iso(now()) }; persist();
+        return call.finish({ created: true, calendar: 'Studio', eventId, start: iso(s), end: iso(e), timeZone: 'America/New_York', fixture: true });
+      }
+      if (call.op === 'deleteCreated') {
+        if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
+        if (typeof a.consentRef !== 'string') return call.fail('consent', 'Deleting an event needs the owner’s confirmation.', 'refused');
+        if (!createdIds[a.eventId]) return call.fail('not-found', 'That event is not one TAI created, so it was not touched.', 'invalid');
+        const i = created.findIndex(x => x.eventId === a.eventId);
+        delete createdIds[a.eventId];
+        if (i < 0) { persist(); return call.finish({ deleted: false, alreadyGone: true, fixture: true }); }
+        created.splice(i, 1); persist();
+        return call.finish({ deleted: true, stillThere: false, fixture: true });
+      }
+      if (call.op === 'createdStatus') {
+        if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
+        const asked = Array.isArray(a.eventIds) ? a.eventIds.slice(0, 50).map(String) : Object.keys(createdIds);
+        const events = asked.map(id => {
+          const saved = createdIds[id];
+          if (!saved) return { eventId: id, ours: false };
+          const e = created.find(x => x.eventId === id);
+          return e ? { eventId: id, ours: true, exists: true, start: e.start, end: e.end, savedStart: saved.start, savedEnd: saved.end, timeZone: 'America/New_York' } : { eventId: id, ours: true, exists: false, savedStart: saved.start, savedEnd: saved.end };
+        });
+        return call.finish({ events, defaultCalendar: 'Studio', timeZone: 'America/New_York', fixture: true });
       }
       call.fail('unknown-op', `calendar has no operation ${call.op}.`, 'invalid');
     },
@@ -271,7 +313,9 @@ export function createShortcutsTwin({ behave = new Set(), exchangeDir = '' } = {
   const L = { ...SHORTCUTS_LIMITS, ...(behave.has('shortcuts-hb-fast') ? { heartbeatMs: 100, killGraceMs: 300 } : {}) };
   const lane = behave.has('cloud-slow') ? 'slow' : behave.has('cloud-fail') ? 'fail' : behave.has('cloud-empty') ? 'empty' : behave.has('cloud-hang') ? 'hang' : behave.has('cloud-rtf') ? 'rtf' : 'ok';
   const env = { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_FAKE_SHORTCUTS_LANE: lane, LOCAI_FAKE_SHORTCUTS_SLOW_MS: behave.has('shortcuts-hb-fast') ? '600' : '3000',
-    ...(behave.has('shortcuts-no-folder') ? { LOCAI_FAKE_SHORTCUTS_NO_FOLDER: '1' } : {}), ...(behave.has('notes-shortcut') ? { LOCAI_FAKE_SHORTCUTS_NOTES: '1' } : {}) };
+    ...(behave.has('shortcuts-no-folder') ? { LOCAI_FAKE_SHORTCUTS_NO_FOLDER: '1' } : {}), ...(behave.has('notes-shortcut') ? { LOCAI_FAKE_SHORTCUTS_NOTES: '1' } : {}),
+    // v6.8.6.2: the owner's "TAI Read Note" verifier, and saves that never land (the unverified path).
+    ...(behave.has('read-note-shortcut') ? { LOCAI_FAKE_SHORTCUTS_READ_NOTE: '1', TMPDIR: process.env.TMPDIR ?? '/tmp' } : {}), ...(behave.has('notes-lost') ? { LOCAI_FAKE_SHORTCUTS_NOTES_LOST: '1' } : {}) };
   const present = !behave.has('shortcuts-cli-missing');
   let active = null, lastFolderMissing = null, deferred = null;
   const bound = (s) => s.length > L.stderrLimit ? `${s.slice(0, L.stderrLimit)}…` : s;

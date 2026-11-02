@@ -25,6 +25,10 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.6.2',date:'Oct 31, 2026',label:'Capability Contract, Verification, Activity Ledger & Batch Integration · Development build · Scoped owner-smoke acceptance pending · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
+    {type:'✨',text:'New Models can integrate several models at once: tick them, press Learn & Integrate selected, approve one batch card (each model keeps its own packet and $1 job), and get one combined integration plan with an Excluded section, ready for Self-Build. Nothing is applied automatically.'},
+    {type:'⚠️',text:'Built on the owner-accepted v6.8.6.1 development baseline (with exceptions). The rest of v6.8.6.2 is in progress; owner-Mac smoke and independent qualification have not run. The candidate is NOT RELEASED.'},
+  ]},
   {version:'v6.8.6.1',date:'Oct 30, 2026',label:'Scribe Mode, Minutes & TAI Voice Pilot · Scoped owner-smoke acceptance · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
     {type:'✨',text:'Say “TAI, take minutes”: TAI listens without talking, shows a calm scribing state and a TRANSCRIBING row, and on “TAI, that’s a wrap” writes timestamped minutes (decisions, action items with owners only when named aloud, open questions). The minutes are saved to a LocAI Project, one tap from Apple Notes or Markdown, and the full transcript stays in TAI’s own storage for 30 days by default.'},
     {type:'✨',text:'TAI can speak in a voice you design or import: a local Qwen3-TTS pilot, managed from the voice studio in Voice Calibration (presets, design, clone and lock), with Apple / Qwen3-TTS / Both in the voice menu. Barge-in keeps working, and Apple speaks instantly if Qwen3-TTS is slow or fails.'},

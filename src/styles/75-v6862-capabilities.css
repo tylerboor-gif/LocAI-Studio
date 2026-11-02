@@ -1,0 +1,91 @@
+/* v6.8.6.2 Track M — capability surfaces: shortcut tool cards, the turn verification chip, TAI Activity, What TAI can do.
+   Existing tokens, pills and chips only; glass with discipline (no large opaque panels, no card-in-card); every label lives
+   inside its owning row, chip or card; pill labels never wrap. */
+
+/* ── shortcut tool cards (Gate C) ── */
+.tai-toolcard{flex:1 1 100%;display:grid;gap:8px;min-width:0;padding:8px 0 2px;border-top:1px solid var(--border)}
+.tai-toolcard-q{display:grid;gap:4px;min-width:0}
+.tai-toolcard-q .locai-pill-group{display:flex;flex-wrap:wrap;gap:4px}
+.tai-toolcard-q .locai-pill.on{border-color:var(--accent);color:var(--text)}
+.tai-toolcard-label{font-size:11px;font-weight:600;color:var(--text-dim,var(--text));text-wrap:balance}
+.tai-toolcard-field{display:grid;gap:4px;min-width:0}
+.tai-toolcard-field input,.tai-toolcard-field select{font:inherit;font-size:12px;min-width:0;max-width:100%;padding:5px 8px;border:1px solid var(--border);border-radius:8px;background:color-mix(in srgb,var(--bg-panel) 55%,transparent);color:var(--text)}
+.tai-toolcard-note{margin:0;font-size:11px;text-wrap:pretty;color:var(--text-dim,var(--text))}
+.tai-toolcard-actions{display:flex;flex-wrap:wrap;gap:6px}
+.tai-toolcard-chip{cursor:pointer;white-space:nowrap;font:inherit;font-size:11px}
+.tai-toolcard-chip[data-effect="send"],.tai-toolcard-chip[data-effect="delete"]{border-color:color-mix(in srgb,var(--warn,#c80) 60%,var(--border))}
+.tai-toolcard-chip[data-effect="spend"]{opacity:.8;text-decoration:line-through;text-decoration-thickness:1px}
+@media (prefers-reduced-motion: reduce){.tai-toolcard *{transition:none!important}}
+
+/* ── the turn's verification chip (Gate E) — inside the turn row; no new TAI visual state ── */
+.tai-verify{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;min-width:0}
+.tai-verify-chip{font:inherit;font-size:11px;white-space:nowrap;cursor:pointer}
+.tai-verify-chip:disabled{cursor:default}
+.tai-verify-chip[data-state="checking"]{opacity:.85}
+.tai-verify-line{font-size:12px;text-wrap:pretty;min-width:0;color:var(--text-dim,var(--text))}
+
+/* ── TAI Activity (Gate F) ── */
+.tai-activity{display:grid;gap:10px;min-width:0}
+.tai-activity-head,.tai-capabilities-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.tai-activity-head h3,.tai-capabilities-head h3{margin:0 auto 0 0;font-size:14px}
+.tai-activity-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.tai-activity-actions{display:flex;flex-wrap:wrap;gap:6px;margin-left:auto}
+.tai-activity-confirm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;text-wrap:pretty;padding:6px 8px;border:1px solid var(--border);border-radius:10px;background:color-mix(in srgb,var(--bg-panel) 40%,transparent)}
+.tai-activity-day{display:grid;gap:4px}
+.tai-activity-day h4{margin:4px 0 0;font-size:12px;color:var(--text-dim,var(--text))}
+.tai-activity-list,.tai-capabilities-list{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.tai-activity-row{border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);min-width:0}
+.tai-activity-summary{all:unset;box-sizing:border-box;display:flex;flex-wrap:wrap;align-items:center;gap:6px;width:100%;padding:6px 2px;cursor:pointer;min-width:0}
+.tai-activity-summary:focus-visible{outline:2px solid color-mix(in srgb,var(--accent) 70%,transparent);outline-offset:1px;border-radius:6px}
+.tai-activity-title,.tai-capability-title{flex:1 1 160px;min-width:0;font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tai-activity-time{font-size:11px;white-space:nowrap;color:var(--text-dim,var(--text))}
+.tai-activity-detail{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 10px;margin:0 0 8px;padding:0 2px;font-size:12px}
+.tai-activity-detail dt{font-weight:600;color:var(--text-dim,var(--text))}
+.tai-activity-detail dd{margin:0;min-width:0;overflow-wrap:anywhere;text-wrap:pretty}
+@media (max-width:520px){.tai-activity-detail{grid-template-columns:minmax(0,1fr)}.tai-activity-actions{margin-left:0}}
+
+/* ── What TAI can do (Gate H0) ── */
+.tai-capabilities{display:grid;gap:10px;min-width:0}
+.tai-capabilities-decide{align-items:flex-start}
+.tai-capabilities-group{display:grid;gap:4px}
+.tai-capabilities-group h4{margin:6px 0 0;font-size:12px;color:var(--text-dim,var(--text))}
+.tai-capability-row{display:grid;gap:2px;padding:6px 0;border-bottom:1px solid color-mix(in srgb,var(--border) 70%,transparent);min-width:0}
+.tai-capability-row[data-enabled="off"] .tai-capability-title{opacity:.6}
+.tai-capability-main{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
+.tai-capability-switch{margin-left:auto}
+.tai-capability-facts{margin:0;font-size:11px;text-wrap:pretty;color:var(--text-dim,var(--text));overflow-wrap:anywhere}
+.tai-capabilities .tai-chip,.tai-activity .tai-chip{white-space:nowrap}
+
+
+/* Narrow windows: the same rule the v6.8.6.1 voice studio uses — while "What TAI can do" or "TAI Activity" is open below
+   600px, the navigation column steps aside so the rows get the window's width (TAI Companion restores it). */
+@media (max-width: 600px) {
+  .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) { --sidebar-w: 0px; }
+  .app-shell:has(:is([data-tai-capabilities],[data-tai-activity])) > .sidebar { visibility: hidden; padding: 0; border: 0; }
+}
+
+/* v6.8.6.2 Gate S R1 — UX-01: Conversations (retention/history) in the same translucent card language as the rail's other
+   sections (Shortcuts, Activity); every control is unchanged. */
+[data-tai-history-fold]>.tai-history{gap:8px;padding:10px;border:1px solid color-mix(in srgb,var(--border) 80%,transparent);border-radius:12px;
+  background:color-mix(in srgb,var(--bg2) 62%,transparent);backdrop-filter:blur(18px) saturate(1.1);-webkit-backdrop-filter:blur(18px) saturate(1.1)}
+[data-tai-history-fold] .tai-history-heading{display:flex;align-items:baseline;gap:8px;min-width:0}
+[data-tai-history-fold] .tai-history-heading strong{font-size:13px;margin-right:auto}
+[data-tai-history-fold] .tai-history-list li{padding:6px;border-radius:10px;background:color-mix(in srgb,var(--bg-panel,var(--bg2)) 40%,transparent);border:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
+[data-tai-history-fold] .tai-history-list .tai-history-view{background:transparent;border-color:transparent}
+[data-tai-history-fold] .tai-history>details{padding:8px 10px;border:1px solid color-mix(in srgb,var(--border) 60%,transparent);border-radius:10px;background:color-mix(in srgb,var(--bg2) 40%,transparent)}
+[data-tai-history-fold] .tai-history>details>summary{cursor:pointer;font-weight:600;font-size:12px}
+[data-tai-history-fold] .tai-history label{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;font-size:12px}
+
+/* UX-02: reserved shortcuts line up as name · role · status, and say Installed / Missing / Not checked. */
+.tai-shortcut-reserved{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name chip" "role role" "recipe recipe";column-gap:8px;row-gap:2px;align-items:center;padding:6px 8px;border-radius:10px;border:1px solid color-mix(in srgb,var(--border) 55%,transparent)}
+.tai-shortcut-reserved>.tai-shortcut-name{grid-area:name;flex:none}
+.tai-shortcut-reserved>.tai-shortcut-role{grid-area:role;margin:0;color:var(--text-dim)}
+.tai-shortcut-reserved>.tai-chip{grid-area:chip;justify-self:end;white-space:nowrap}
+.tai-shortcut-reserved>.tai-shortcut-recipe{grid-area:recipe;margin-top:4px}
+.tai-shortcut-reserved[data-present=false]{border-color:color-mix(in srgb,var(--warn,#c80) 45%,var(--border))}
+.tai-shortcut-recipe>summary{cursor:pointer;font-size:12px;font-weight:600}
+.tai-shortcut-recipe ol{margin:4px 0;padding-left:18px;display:grid;gap:2px}
+.tai-shortcut-recipe p{margin:4px 0;text-wrap:pretty}
+.tai-chip[data-state=missing]{color:var(--warn,#c80);border-color:color-mix(in srgb,var(--warn,#c80) 50%,transparent)}
+.tai-shortcut-row>.tai-chip{white-space:nowrap}
+

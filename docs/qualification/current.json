@@ -1,21 +1,20 @@
 {
   "schema": 1,
-  "version": "6.8.6.1",
+  "version": "6.8.6.2",
   "standing_decisions": "docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md",
   "current_work": {
-    "branch": "integration/v6.8.6.1-modernized-qualification",
+    "branch": "claude/v6.8.6.2-surgical-recovery",
+    "logical_branch": "feat/v6.8.6.2-capability-contract",
     "status": "IN_PROGRESS_NOT_QUALIFIED",
-    "source_identity": "Integrated frozen tested product source fadaa7ca5d893691079a5f3b837cafdf7e8839b5; source tree 9dc807140078d63057c4069a7be82946a5ebab1d; workflow trigger e3c447b8af94c428fbfe3779670ef426f117c1eb is not the tested source.",
+    "source_identity": "Frozen v6.8.6.2 product source F d546d0785497c2d4c81a60356770d3e60a8b28fb, qualified via docs-only checkout R 5cfa60e9ee3ae731b8f56e3f17190e27e63839fb. Corrective test-harness checkpoint 08401f858ae2cab4c6f1b0e31a00724bb7222e8e; PR #82 carries a subsequent docs-only recovery report (f379409570ed0d97f5ab11ce04b3d9397850cc88). Product code unchanged during surgical recovery.",
     "release_designation": "NOT_RELEASED",
-    "voice_qualification": "BLOCKED_ENVIRONMENT_GRID_NOT_RUN",
-    "modernization_qualification": "PASS_344_OF_344_AT_28372912022cad479ddaf0442d1d07098073dc13",
-    "owner_mac": "FOUR_V6861_CHECKS_PENDING",
-    "integration_qualifier": "FAIL_361_EXECUTED_354_PASS_7_FAILED_0_UNKNOWN_0_NOT_RUN_0_REUSED",
-    "qualification_report": "docs/qualification/v6.8.6.1/INTEGRATED_FULL_GRID_2026-10-31.md",
-    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS_FOR_MAIN_PROMOTION",
-    "development_baseline_acceptance": "docs/build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
-    "development_baseline_source": "d7aad8587e79370e875d2a41d5abbb018b4b778b",
-    "status_explanation": "The independent FULL release-grid qualification is still FAIL on earlier source; separately, the owner accepted the corrected development baseline with explicit test exceptions for continuing v6.8.6.2 development. Not production release."
+    "qualification": "ORIGINAL_FULL_GRID_FAIL_373_OF_375_TARGETED_RECOVERY_2_OF_2_PASS_NOT_FULLY_QUALIFIED",
+    "owner_mac": "V6862_GATE_S_ACCEPTED_ROUND_5_KNOWN_DATE_ISSUE_DEFERRED_AND_FOUR_V6861_CHECKS_PENDING",
+    "development_baseline_status": "OWNER_REVIEW_PENDING_WITH_EXCEPTIONS",
+    "development_baseline_acceptance": "PENDING_OWNER_ACCEPTANCE_PR_82",
+    "progress": "docs/build-contract/v6.8.6.2/PROGRESS.md",
+    "status_explanation": "Gate S accepted by owner (Round 5); Gate H closure complete. Independent GitHub full grid #41471731249 executed 375 files with 373 PASS and 2 FAIL (no reuse/skips/unknown); historical FAIL preserved. Surgical test-harness correction at 08401f8 passed both affected files freshly, individually with no cache/reuse, and typecheck in focused CI #41479567484. No new full-grid PASS is claimed. PR #82 is pending owner acceptance as a development baseline with documented exceptions; not merged, fully qualified, tagged or released. KNOWN-DATE-01 remains owner-deferred and real Shortcut, paid Batch, day-use and native smoke obligations remain open.",
+    "development_baseline_review": "docs/build-contract/v6.8.6.2/RECOVERY_REPORT.md"
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
@@ -109,5 +108,56 @@
     "future_qa": "https://github.com/tylerboor-gif/LocAI-Studio/issues/26#issuecomment-6545075568",
     "promotion_pr": "https://github.com/tylerboor-gif/LocAI-Studio/pull/81",
     "production_release": "NOT_AUTHORIZED"
+  },
+  "previous_work_v6861": {
+    "branch": "integration/v6.8.6.1-modernized-qualification",
+    "status": "IN_PROGRESS_NOT_QUALIFIED",
+    "source_identity": "Integrated frozen tested product source fadaa7ca5d893691079a5f3b837cafdf7e8839b5; source tree 9dc807140078d63057c4069a7be82946a5ebab1d; workflow trigger e3c447b8af94c428fbfe3779670ef426f117c1eb is not the tested source.",
+    "release_designation": "NOT_RELEASED",
+    "voice_qualification": "BLOCKED_ENVIRONMENT_GRID_NOT_RUN",
+    "modernization_qualification": "PASS_344_OF_344_AT_28372912022cad479ddaf0442d1d07098073dc13",
+    "owner_mac": "FOUR_V6861_CHECKS_PENDING",
+    "integration_qualifier": "FAIL_361_EXECUTED_354_PASS_7_FAILED_0_UNKNOWN_0_NOT_RUN_0_REUSED",
+    "qualification_report": "docs/qualification/v6.8.6.1/INTEGRATED_FULL_GRID_2026-10-31.md",
+    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS_FOR_MAIN_PROMOTION",
+    "development_baseline_acceptance": "docs/build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
+    "development_baseline_source": "d7aad8587e79370e875d2a41d5abbb018b4b778b",
+    "status_explanation": "The independent FULL release-grid qualification is still FAIL on earlier source; separately, the owner accepted the corrected development baseline with explicit test exceptions for continuing v6.8.6.2 development. Not production release."
+  },
+  "v6862_qualification": {
+    "disposition": "FULL_GRID_FAIL_TARGETED_RECOVERY_PASS_OWNER_EXCEPTION_REVIEW_PENDING",
+    "original_full_grid": {
+      "source_commit": "d546d0785497c2d4c81a60356770d3e60a8b28fb",
+      "qualifier_record_commit": "5cfa60e9ee3ae731b8f56e3f17190e27e63839fb",
+      "run_id": 41471731249,
+      "run_url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41471731249",
+      "counts": {
+        "executed": 375,
+        "pass": 373,
+        "fail": 2,
+        "unknown": 0,
+        "not_run": 0,
+        "reused": 0,
+        "skipped": 0
+      },
+      "status": "FAIL",
+      "scope": "historical_source_only_not_reearned_on_corrective_commit"
+    },
+    "targeted_recovery": {
+      "corrective_source_commit": "08401f858ae2cab4c6f1b0e31a00724bb7222e8e",
+      "run_id": 41479567484,
+      "run_url": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41479567484",
+      "typecheck": "PASS",
+      "test_files_executed": 2,
+      "test_files_passed": 2,
+      "cache_reuse": 0,
+      "status": "PASS_FOCUSED_ONLY",
+      "scope": "test harness files only; no changes to product source"
+    },
+    "recovery_report": "docs/build-contract/v6.8.6.2/RECOVERY_REPORT.md",
+    "promotion_pr": "https://github.com/tylerboor-gif/LocAI-Studio/pull/82",
+    "development_baseline": "PENDING_OWNER_DECISION_WITH_DOCUMENTED_QUALIFICATION_EXCEPTION",
+    "release_designation": "NOT_RELEASED",
+    "known_open_items": "KNOWN-DATE-01 (owner-deferred); real Shortcut, paid Batch, day-use, and native smoke pending. dev-startup original timeout root cause unproven."
   }
 }

@@ -106,8 +106,11 @@ export interface NativeConsentCapability {
   byDefault: boolean; scopes: string[] | null; pendingGrants: number; lastUse: { at: number; action: string; reason: string | null } | null;
 }
 export const nativeConsent = () => getJson<{ capabilities: NativeConsentCapability[]; log: Array<Record<string, unknown>> }>('/tai/native/consent');
-export const nativeConsentArm = (capability: string, opts: { minutes?: number; scopes?: string[] } = {}) => postJson<{ ok: true; expiresAt: number }>('/tai/native/consent/arm', { capability, ...opts });
-export const nativeConsentDisarm = (capability: string) => postJson<{ ok: true; wasArmed: boolean }>('/tai/native/consent/disarm', { capability });
+/** Gate S R2: a consent change made here drops the dispatcher's cached native facts (set by capabilities/dispatch.ts). */
+let onConsentChanged: () => void = () => undefined;
+export function setConsentChangeListener(f: () => void): void { onConsentChanged = f; }
+export const nativeConsentArm = (capability: string, opts: { minutes?: number; scopes?: string[] } = {}) => postJson<{ ok: true; expiresAt: number }>('/tai/native/consent/arm', { capability, ...opts }).finally(() => onConsentChanged());
+export const nativeConsentDisarm = (capability: string) => postJson<{ ok: true; wasArmed: boolean }>('/tai/native/consent/disarm', { capability }).finally(() => onConsentChanged());
 /** One grant for one call, created by an explicit owner action; expires after two minutes. */
 export const nativeConsentGrant = (capability: string, opts: { purpose?: string; bind?: Record<string, unknown> } = {}) => postJson<{ ok: true; consentRef: string; expiresAt: number }>('/tai/native/consent/grant', { capability, ...opts });
 /** A dropped image into the launcher's 0700 exchange directory; LocAI Senses reads it once and deletes it. */

@@ -21,6 +21,7 @@ import { lookRequest } from '../senses/look';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
 import type { Brain } from '../contracts';
+import { dispatchCapability } from '../capabilities/dispatch';
 
 export const LANE_LABEL: Readonly<Record<CloudLane, string>> = Object.freeze({ 'apple-cloud': 'Apple Cloud', macgpt: 'MacGPT' });
 export const LANE_DESTINATION: Readonly<Record<CloudLane, NonNullable<TaiCloudRoute['destination']>>> = Object.freeze({ 'apple-cloud': 'apple-private-cloud-compute', macgpt: 'openai-via-apple' });
@@ -76,6 +77,21 @@ export async function laneReadiness(lane: CloudLane, deps: CloudLaneDeps = {}): 
 /** One lane run for one turn. Reports live state and the receipt through context.onRoute; resolves the answer text
  *  (already delivered through onText, after any bridge line), or rejects CloudLaneError after recording the failure. */
 export async function runCloudLane(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
+  // v6.8.6.2 Gate B — every lane run (explicit, automatic, selected MacGPT, recipe) is capability `cloud.apple-cloud` /
+  // `cloud.macgpt` through the governed dispatcher. The lane's own readiness check, data policy, receipts and failure
+  // sentences are unchanged (the binding checks readiness itself and records the failure, as in v6.8.6).
+  const run = await dispatchCapability<string>({ id: lane === 'apple-cloud' ? 'cloud.apple-cloud' : 'cloud.macgpt', args: { trigger: opts.trigger }, requestedBy: opts.trigger === 'auto' ? 'system' : 'owner-intent',
+    turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: `${LANE_LABEL[lane]} (${opts.trigger})`, readinessCheckedByBinding: true,
+    exec: async () => ({ value: await runCloudLaneNow(lane, text, context, opts) }) });
+  if (run.status === 'ran') return run.result!.value;
+  if (run.error) throw run.error;
+  const reason = run.reason, startedAt = (opts.deps?.now ?? Date.now)();
+  const failed: TaiCloudRoute = { lane, shortcut: LANE_SHORTCUTS[lane], state: run.status === 'cancelled' ? 'cancelled' : 'failed', trigger: opts.trigger, startedAt, destination: LANE_DESTINATION[lane], leftThisMac: false, outcome: 'not-approved', reason, ms: 0 };
+  context.onRoute?.({ answeredBy: 'cloud', cloud: failed, escalationReason: `escalation-failed: ${reason}` });
+  throw new CloudLaneError(lane, 'not-approved', reason, failed);
+}
+
+async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
   const deps = opts.deps ?? {}, now = deps.now ?? Date.now, prefs = (deps.prefs ?? loadCloudPrefs)();
   const name = LANE_SHORTCUTS[lane], startedAt = now();
   const base: TaiCloudRoute = { lane, shortcut: name, state: 'running', trigger: opts.trigger, startedAt, destination: LANE_DESTINATION[lane], leftThisMac: true };

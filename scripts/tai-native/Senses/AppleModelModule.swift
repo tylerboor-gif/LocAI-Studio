@@ -6,6 +6,11 @@
 // Apple's model reports no confidence and (on Tahoe) no token count: estimates are labelled as estimates.
 //
 // Every API marked VERIFY sits in one small adapter function below, so a compile error is a one-function fix.
+//
+// v6.8.6.2 Gate D — tools. `open` may declare up to 8 read-only tools (built by LocAI's capability resolver). Each is a
+// Foundation Models `Tool` whose `call` asks AppleToolBroker (AppleToolCalls.swift, Foundation only): one `stream`
+// chunk { type: "toolCall", callId, name, arguments } on the active `respond` call, then it AWAITS the `toolResult` op
+// from TypeScript, where LocAI's dispatcher decides and runs the capability. Nothing executes in Swift.
 
 import Foundation
 import FoundationModels
@@ -33,11 +38,49 @@ let appleGuardrailModes = ["default", "permissive-content-transformations"]
 
 /// VERIFY on the owner's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
 /// (Apple, "Improving the safety of generative model output").
-func appleMakeSession(instructions: String, permissive: Bool = false) -> LanguageModelSession {
+func appleMakeSession(instructions: String, permissive: Bool = false, tools: [any Tool] = []) -> LanguageModelSession {
     if permissive {
-        return LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), instructions: instructions)
+        return LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), tools: tools, instructions: instructions)
     }
-    return LanguageModelSession(instructions: instructions)
+    if tools.isEmpty { return LanguageModelSession(instructions: instructions) }
+    return LanguageModelSession(tools: tools, instructions: instructions)
+}
+
+/// v6.8.6.2 Gate D — where a tool's chunk goes: the session's active `respond` call (set at each turn).
+final class AppleToolSink: @unchecked Sendable { var call: BrokerCall? }
+
+/// VERIFY on the owner's SDK 26.5: the `Tool` protocol shape (name, description, parameters: GenerationSchema,
+/// Arguments = GeneratedContent, async `call` returning a PromptRepresentable String) and `GeneratedContent.jsonString`.
+/// If the SDK differs, this adapter changes; execution never moves into Swift (escalate instead).
+struct AppleDynamicTool: Tool {
+    let name: String
+    let description: String
+    let parameters: GenerationSchema
+    let sessionId: String
+    let broker: AppleToolBroker
+    let sink: AppleToolSink
+    func call(arguments: GeneratedContent) async throws -> String {
+        let json = arguments.jsonString
+        let args: Any = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) ?? json
+        let sink = self.sink
+        return await broker.call(session: sessionId, name: name, arguments: args) { _, payload in
+            DispatchQueue.main.async { sink.call?.chunk(payload) }
+        }
+    }
+}
+
+/// The dynamic argument schema of one declared tool (VERIFY with DynamicGenerationSchema, as appleSchema below).
+func appleToolSchema(_ d: AppleToolDecl) throws -> GenerationSchema {
+    let props: [DynamicGenerationSchema.Property] = d.fields.map { f in
+        let schema: DynamicGenerationSchema
+        switch f.kind {
+        case "enum": schema = DynamicGenerationSchema(name: "\(d.name)_\(f.name)", anyOf: f.choices)
+        case "boolean": schema = DynamicGenerationSchema(type: Bool.self)
+        default: schema = DynamicGenerationSchema(type: String.self)
+        }
+        return DynamicGenerationSchema.Property(name: f.name, description: f.description.isEmpty ? nil : f.description, schema: schema, isOptional: true)
+    }
+    return try GenerationSchema(root: DynamicGenerationSchema(name: "\(d.name)_args", properties: props), dependencies: [])
 }
 
 /// v6.8.5.2 — bounds for the owner's generation settings; anything else is refused, never clamped.
@@ -127,12 +170,19 @@ final class AppleConversation {
     var session: LanguageModelSession
     let instructions: String
     let permissive: Bool
+    /// v6.8.6.2 — the declared tools (kept across compaction) and where their chunks go.
+    var tools: [any Tool] = []
+    var toolNames: [String] = []
+    let sink = AppleToolSink()
     var turns: [(role: String, text: String)] = []
     var turnCount = 0
     var overflowEvents = 0
     var summary: String?
     var prewarmed = false
-    init(instructions: String, permissive: Bool = false) { self.instructions = instructions; self.permissive = permissive; self.session = appleMakeSession(instructions: instructions, permissive: permissive) }
+    init(instructions: String, permissive: Bool = false, tools: [any Tool] = [], toolNames: [String] = []) {
+        self.instructions = instructions; self.permissive = permissive; self.tools = tools; self.toolNames = toolNames
+        self.session = appleMakeSession(instructions: instructions, permissive: permissive, tools: tools)
+    }
 }
 
 final class AppleModelModule: BrokerModule, @unchecked Sendable {
@@ -140,6 +190,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
     let version = "1"
     private var conversations: [String: AppleConversation] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
+    let toolBroker = AppleToolBroker()
     static let maxConversations = 4
     static let maxPromptChars = 24_000
     static let maxInstructionChars = 8_000
@@ -148,7 +199,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let r = appleModelReadiness()
         let context = appleRuntimeContextSize()
         return ["id": id, "version": version,
-                "operations": ["availability", "open", "prewarm", "respond", "decide", "close"],
+                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult"],
+                "tools": ["supported": true, "maxTools": AppleToolLimits.maxTools, "maxDescriptionChars": AppleToolLimits.maxDescriptionChars,
+                          "maxCallsPerTurn": AppleToolLimits.maxCallsPerTurn, "maxResultChars": AppleToolLimits.maxResultChars, "defaultDeadlineMs": AppleToolLimits.defaultDeadlineMs],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
                 "permission": "not-required", "osGating": ["minimum": "26.0"], "guardrailModes": appleGuardrailModes,
                 "model": ["identity": "apple-on-device", "version": "macos-\(brokerOSBuild())",
@@ -179,8 +232,18 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             let mode = (a["guardrails"] as? String) ?? "default"
             guard appleGuardrailModes.contains(mode) else { call.fail("invalid", "Unknown guardrail mode \(mode).", .invalid); return }
-            conversations[sid] = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations")
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode])
+            let declared = appleToolDecls(a["tools"])
+            if let problem = declared.problem { call.fail("invalid", problem, .invalid); return }
+            let conv = AppleConversation(instructions: instr, permissive: mode == "permissive-content-transformations", toolNames: declared.decls.map { $0.name })
+            if !declared.decls.isEmpty {
+                // Each tool posts its chunk to this conversation's sink (the active respond call).
+                do { conv.tools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
+                catch { call.fail("invalid", "A tool schema could not be built: \(error)", .invalid); return }
+                conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools)
+            }
+            toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
+            conversations[sid] = conv
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
@@ -190,8 +253,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             call.finish(["prewarmed": true])
         case "close":
-            if let sid = a["sessionId"] as? String { conversations[sid] = nil }
+            if let sid = a["sessionId"] as? String { conversations[sid] = nil; toolBroker.forget(sid) }
             call.finish(["closed": true])
+        case "toolResult":
+            // v6.8.6.2 Gate D — TypeScript's answer to one toolCall chunk (the dispatcher's result or refusal).
+            guard let sid = a["sessionId"] as? String, let callId = a["callId"] as? String else { call.fail("invalid", "toolResult needs sessionId and callId.", .invalid); return }
+            let ok = toolBroker.resolve(session: sid, callId: callId, result: a["result"] as? String, error: a["error"] as? String)
+            if ok { call.finish(["accepted": true]) } else { call.fail("unknown-call", "No tool call \(callId) is waiting (it ended, timed out or belongs to another session).", .invalid) }
         case "respond":
             if refuseUnlessReady(call) { return }
             guard let sid = a["sessionId"] as? String, let conv = conversations[sid], let prompt = a["prompt"] as? String, !prompt.isEmpty, prompt.count <= AppleModelModule.maxPromptChars else {
@@ -201,8 +269,12 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
             let stream = (a["stream"] as? Bool) ?? true
             let started = brokerNowMs()
+            conv.sink.call = call
+            toolBroker.beginTurn(sid)
+            let broker = toolBroker
             let task = Task { @MainActor [weak self] in
                 guard let self else { return }
+                defer { broker.endTurn(sid); if conv.sink.call === call { conv.sink.call = nil } }
                 let state = AppleStreamState()
                 let emitSnapshot: (String) -> Void = { text in
                     if state.firstAt == nil && !text.isEmpty { state.firstAt = brokerNowMs() }
@@ -247,7 +319,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 self.tasks[call.id] = nil
             }
             tasks[call.id] = task
-            call.onCancel = { task.cancel() }
+            call.onCancel = { task.cancel(); broker.endTurn(sid) }
         case "decide":
             if refuseUnlessReady(call) { return }
             guard let prompt = a["prompt"] as? String, !prompt.isEmpty, prompt.count <= AppleModelModule.maxPromptChars,
@@ -292,12 +364,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let summarizer = appleMakeSession(instructions: "Summarize conversations faithfully and briefly. Keep facts the owner stated, open questions and decisions. No commentary.")
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
-        conv.session = appleMakeSession(instructions: "\(conv.instructions)\n\nEarlier in this conversation (summary): \(summary)", permissive: conv.permissive)
+        conv.session = appleMakeSession(instructions: "\(conv.instructions)\n\nEarlier in this conversation (summary): \(summary)", permissive: conv.permissive, tools: conv.tools)
         conv.turns = []
     }
 
     func shutdown() {
         for t in tasks.values { t.cancel() }
+        for sid in conversations.keys { toolBroker.forget(sid) }
         tasks = [:]; conversations = [:]
     }
 }

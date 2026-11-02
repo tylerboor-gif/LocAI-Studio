@@ -1,0 +1,189 @@
+// ── scripts/tai-store/activity.mjs (v6.8.6.2 Gate F) — the TAI Activity Ledger, launcher-side ──
+//
+// `.locai/tai/activity/activity.sqlite` (node:sqlite) + an append-only JSONL journal, the memory.mjs pattern. It records
+// what TAI DID: every create, send and delete a capability ran, every refusal of those (spend included) and every
+// duplicate-guard stop. Reads are not recorded here; they stay on the turn receipt. It is NOT the Global Ledger: model
+// costs live there, and an entry only LINKS to Global Ledger receipts (`globalLedgerRefs`); amounts are never copied
+// (`money` is reserved and null in this build).
+//
+// Append-only: an entry is never edited. A later fact (a verification outcome, a retry, an undo) is an appended event,
+// folded into the entry's current view. Deleting entries is an explicit owner action (or the owner's retention setting);
+// the journal then records the deletion without the entry's text.
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { openStore } from './sqlite.mjs';
+import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+
+export const ACTIVITY_EFFECTS = Object.freeze(['create', 'send', 'delete', 'spend', 'unknown']);
+export const ACTIVITY_STATUSES = Object.freeze(['ran', 'failed', 'refused', 'declined', 'duplicate', 'cancelled']);
+export const VERIFICATION_OUTCOMES = Object.freeze(['checking', 'verified', 'unverified', 'failed', 'needs-owner-look']);
+export const RETENTION_CHOICES = Object.freeze({ '90-days': 90, '1-year': 365, forever: null });
+const MAX_ENTRIES = 50000, MAX_TEXT = 600;
+
+const MIGRATIONS = [
+  (db) => db.exec(`
+    CREATE TABLE entries (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, capability_id TEXT NOT NULL, title TEXT NOT NULL, method TEXT NOT NULL, effect TEXT NOT NULL,
+      status TEXT NOT NULL, reason TEXT NOT NULL, record TEXT NOT NULL, duplicate_key TEXT);
+    CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, entry_id TEXT NOT NULL, at INTEGER NOT NULL, kind TEXT NOT NULL, data TEXT NOT NULL);
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE INDEX entries_time ON entries(created_at);
+    CREATE INDEX entries_dup ON entries(capability_id, duplicate_key, created_at);
+    CREATE INDEX events_entry ON events(entry_id, seq);`),
+];
+
+const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });
+const str = (v, n = MAX_TEXT) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, n);
+const sha = (s) => createHash('sha256').update(s).digest('hex');
+
+/** Free-text fields an entry may carry; everything else is a fixed label from a declared set. */
+function validateEntry(e) {
+  if (!e || typeof e !== 'object') throw invalid('An activity entry is an object.');
+  if (typeof e.id !== 'string' || !/^act-[a-z0-9-]{4,80}$/.test(e.id)) throw invalid('An activity entry needs an act-… id.');
+  if (typeof e.capabilityId !== 'string' || !e.capabilityId || e.capabilityId.length > 300) throw invalid('An activity entry needs its capability id.');
+  if (!ACTIVITY_EFFECTS.includes(e.effect)) throw invalid(`effect must be one of ${ACTIVITY_EFFECTS.join(', ')}.`);
+  if (!ACTIVITY_STATUSES.includes(e.status)) throw invalid(`status must be one of ${ACTIVITY_STATUSES.join(', ')}.`);
+  if (e.money != null) throw invalid('money is reserved: no amounts in this build.');
+  const refs = Array.isArray(e.globalLedgerRefs) ? e.globalLedgerRefs.filter(r => typeof r === 'string' && r.length <= 120).slice(0, 20) : [];
+  if (refs.some(r => /\$|\d+\.\d{2}\b/.test(r))) throw invalid('globalLedgerRefs are receipt ids, never amounts.');
+  return {
+    id: e.id, createdAt: Number.isFinite(e.createdAt) ? Math.round(e.createdAt) : null,
+    capabilityId: e.capabilityId, title: str(e.title, 200), method: str(e.method, 40), effect: e.effect, status: e.status, reason: str(e.reason, 400),
+    why: { turnId: e.why?.turnId ? str(e.why.turnId, 120) : null, sessionId: e.why?.sessionId ? str(e.why.sessionId, 120) : null, paraphrase: str(e.why?.paraphrase, 200), requestedBy: str(e.why?.requestedBy, 40) },
+    where: { app: e.where?.app ? str(e.where.app, 40) : null, shortcut: e.where?.shortcut ? str(e.where.shortcut, 255) : null, module: e.where?.module ? str(e.where.module, 60) : null, merchant: null },
+    approval: e.approval ? { policy: str(e.approval.policy, 20), by: str(e.approval.by, 80), at: Number.isFinite(e.approval.at) ? e.approval.at : null, what: str(e.approval.what, 300) } : null,
+    inputs: str(e.inputs, 400),
+    verification: { spec: e.verification?.spec ? str(e.verification.spec, 200) : null, channel: e.verification?.channel ? str(e.verification.channel, 20) : null },
+    duplicateKey: e.duplicateKey ? str(e.duplicateKey, 80) : null,
+    undo: e.undo ? { kind: str(e.undo.kind, 20), capabilityId: e.undo.capabilityId ? str(e.undo.capabilityId, 200) : null, instructions: e.undo.instructions ? str(e.undo.instructions, 300) : null, args: e.undo.args && typeof e.undo.args === 'object' ? JSON.parse(JSON.stringify(e.undo.args).slice(0, 600)) : null } : null,
+    evidence: e.evidence && typeof e.evidence === 'object' ? JSON.parse(JSON.stringify(e.evidence).slice(0, 2000)) : null,
+    money: null, globalLedgerRefs: refs,
+  };
+}
+
+export function createActivityStore({ dir, now = () => Date.now() }) {
+  const store = openStore(dir, 'activity', MIGRATIONS);
+  const { db } = store;
+  const journal = (op, data) => store.jsonl({ at: now(), op, ...data });
+  const setting = (k, d) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? JSON.parse(r.value) : d; };
+  const setSetting = (k, v) => db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, JSON.stringify(v));
+
+  /** The entry's current view: the record plus its folded events (latest verification wins; history kept). */
+  function fold(r) {
+    if (!r) return null;
+    const record = JSON.parse(r.record);
+    const events = db.prepare('SELECT seq, at, kind, data FROM events WHERE entry_id = ? ORDER BY seq').all(r.id).map(e => ({ seq: e.seq, at: e.at, kind: e.kind, ...JSON.parse(e.data) }));
+    const v = [...events].reverse().find(e => e.kind === 'verification');
+    const outcome = r.status !== 'ran' ? null : v?.outcome ?? 'checking';
+    return { ...record, createdAt: r.created_at, status: r.status, reason: r.reason, outcome, outcomeReason: v?.reason ?? null, evidenceRefs: v?.evidenceRefs ?? [], events };
+  }
+
+  function append(raw) {
+    const e = validateEntry(raw);
+    if (db.prepare('SELECT 1 FROM entries WHERE id = ?').get(e.id)) throw invalid('That activity entry already exists; entries are never edited.');
+    const at = e.createdAt ?? now();
+    db.prepare('INSERT INTO entries (id, created_at, capability_id, title, method, effect, status, reason, record, duplicate_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(e.id, at, e.capabilityId, e.title, e.method, e.effect, e.status, e.reason, JSON.stringify(e), e.duplicateKey);
+    journal('append', { entry: { ...e, createdAt: at } });
+    const count = db.prepare('SELECT COUNT(*) AS n FROM entries').get().n;
+    if (count > MAX_ENTRIES) prune({ keep: MAX_ENTRIES });
+    return fold(db.prepare('SELECT * FROM entries WHERE id = ?').get(e.id));
+  }
+
+  /** Append one event (a verification outcome, an undo, a note). The entry itself never changes. */
+  function event(entryId, kind, data = {}) {
+    if (!db.prepare('SELECT 1 FROM entries WHERE id = ?').get(entryId)) throw invalid('No such activity entry.');
+    if (!['verification', 'undo', 'note'].includes(kind)) throw invalid('Event kind must be verification, undo or note.');
+    const clean = kind === 'verification'
+      ? (() => { if (!VERIFICATION_OUTCOMES.includes(data.outcome)) throw invalid(`outcome must be one of ${VERIFICATION_OUTCOMES.join(', ')}.`); return { outcome: data.outcome, reason: str(data.reason, 300), evidenceRefs: Array.isArray(data.evidenceRefs) ? data.evidenceRefs.map(x => str(x, 200)).slice(0, 10) : [], attempt: Number.isInteger(data.attempt) ? data.attempt : null, basis: data.basis === 'model-judged' ? 'model-judged' : 'deterministic' }; })()
+      : { text: str(data.text, 300), ...(data.memoryId ? { memoryId: str(data.memoryId, 80) } : {}) };
+    const at = now();
+    db.prepare('INSERT INTO events (entry_id, at, kind, data) VALUES (?, ?, ?, ?)').run(entryId, at, kind, JSON.stringify(clean));
+    journal('event', { entryId, kind, data: clean });
+    return fold(db.prepare('SELECT * FROM entries WHERE id = ?').get(entryId));
+  }
+
+  const get = (id) => fold(db.prepare('SELECT * FROM entries WHERE id = ?').get(String(id)));
+  function list({ limit = 200, effect = null, outcome = null, since = null } = {}) {
+    retain();
+    const rows = db.prepare(`SELECT * FROM entries WHERE (? IS NULL OR effect = ?) AND (? IS NULL OR created_at >= ?) ORDER BY created_at DESC, id DESC LIMIT ?`)
+      .all(effect, effect, since, since, Math.max(1, Math.min(Number(limit) || 200, 2000)));
+    const out = rows.map(fold);
+    return outcome ? out.filter(e => (e.outcome ?? e.status) === outcome) : out;
+  }
+
+  /** The duplicate guard's local lookup: the newest entry that RAN with the same capability and key inside the window,
+   *  whose current outcome is verified, unverified or still being checked (a failed one does not block a retry). */
+  function duplicate(capabilityId, key, windowMs) {
+    if (!key) return null;
+    const since = now() - Math.max(0, Math.min(Number(windowMs) || 0, 400 * 86400000));
+    const rows = db.prepare("SELECT * FROM entries WHERE capability_id = ? AND duplicate_key = ? AND status = 'ran' AND created_at >= ? ORDER BY created_at DESC LIMIT 5").all(String(capabilityId), String(key), since);
+    for (const r of rows) { const e = fold(r); if (['verified', 'unverified', 'checking', 'needs-owner-look'].includes(e.outcome)) return { id: e.id, at: e.createdAt, title: e.title, outcome: e.outcome }; }
+    return null;
+  }
+
+  /** Is this entry's current outcome verified? (the memory store's guard for tai-verified memories) */
+  const isVerified = (id) => get(id)?.outcome === 'verified';
+
+  function retention() { return setting('retention', 'forever'); }
+  function setRetention(choice) {
+    if (!Object.prototype.hasOwnProperty.call(RETENTION_CHOICES, choice)) throw invalid('Retention is 90-days, 1-year or forever.');
+    setSetting('retention', choice); journal('retention', { choice }); retain(); return { retention: choice };
+  }
+  function retain() {
+    const days = RETENTION_CHOICES[retention()];
+    if (days == null) return 0;
+    return prune({ olderThan: now() - days * 86400000, reason: `retention ${retention()}` });
+  }
+  function prune({ olderThan = null, keep = null, ids = null, reason = 'owner' } = {}) {
+    let victims = [];
+    if (Array.isArray(ids)) victims = ids.map(String).filter(id => db.prepare('SELECT 1 FROM entries WHERE id = ?').get(id));
+    else if (olderThan != null) victims = db.prepare('SELECT id FROM entries WHERE created_at < ?').all(olderThan).map(r => r.id);
+    else if (keep != null) victims = db.prepare('SELECT id FROM entries ORDER BY created_at DESC LIMIT -1 OFFSET ?').all(keep).map(r => r.id);
+    for (const id of victims) { db.prepare('DELETE FROM events WHERE entry_id = ?').run(id); db.prepare('DELETE FROM entries WHERE id = ?').run(id); }
+    if (victims.length) journal('delete', { count: victims.length, idsHash: sha(victims.join(',')).slice(0, 16), reason });
+    return victims.length;
+  }
+  /** Explicit owner deletion (the UI confirms first). */
+  const remove = (ids) => ({ deleted: prune({ ids: Array.isArray(ids) ? ids.slice(0, 5000) : [], reason: 'owner' }) });
+
+  const CSV_COLUMNS = ['id', 'createdAt', 'capabilityId', 'title', 'effect', 'status', 'outcome', 'why', 'approval', 'inputs', 'undo', 'globalLedgerRefs'];
+  const csvCell = (v) => { const s = v == null ? '' : typeof v === 'string' ? v : JSON.stringify(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  function exportAll(format = 'json') {
+    const entries = list({ limit: 2000 });
+    if (format === 'csv') return [CSV_COLUMNS.join(','), ...entries.map(e => CSV_COLUMNS.map(c => csvCell(c === 'createdAt' ? new Date(e.createdAt).toISOString() : c === 'why' ? e.why?.paraphrase : c === 'approval' ? (e.approval ? `${e.approval.policy} · ${e.approval.by}` : '') : c === 'undo' ? (e.undo?.kind ?? '') : c === 'globalLedgerRefs' ? (e.globalLedgerRefs ?? []).join(' ') : e[c])).join(','))].join('\n') + '\n';
+    return { schema: 'locai-tai-activity-v1', exportedAt: now(), retention: retention(), note: 'TAI’s actions. Model costs are in the Global Ledger; entries link to its receipts and never copy amounts.', entries };
+  }
+  function status() {
+    const n = db.prepare('SELECT COUNT(*) AS n FROM entries').get().n;
+    const byEffect = Object.fromEntries(db.prepare('SELECT effect, COUNT(*) AS n FROM entries GROUP BY effect').all().map(r => [r.effect, r.n]));
+    return { entries: n, byEffect, retention: retention(), path: store.path, journal: store.jsonlPath };
+  }
+
+  async function handle(url, req, json) {
+    const isGet = req.method === 'GET';
+    const g = guardRequest(req, { mutating: !isGet });
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    const p = url.pathname.slice('/tai/activity/'.length);
+    try {
+      if (isGet) {
+        if (p === 'status') { json(200, status()); return true; }
+        if (p === 'list') { json(200, { entries: list({ limit: url.searchParams.get('limit'), effect: url.searchParams.get('effect'), outcome: url.searchParams.get('outcome') }) }); return true; }
+        if (p === 'entry') { const e = get(url.searchParams.get('id') ?? ''); json(e ? 200 : 404, e ? { entry: e } : { error: 'No such activity entry.' }); return true; }
+        if (p === 'export') { const f = url.searchParams.get('format') === 'csv' ? 'csv' : 'json'; json(200, f === 'csv' ? { csv: exportAll('csv') } : exportAll('json')); return true; }
+        json(404, { error: 'unknown activity route' }); return true;
+      }
+      const { body, error } = await readBoundedJson(req, 256 * 1024);
+      if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+      if (p === 'append') { json(200, { entry: append(body?.entry) }); return true; }
+      if (p === 'event') { json(200, { entry: event(String(body?.entryId ?? ''), String(body?.kind ?? ''), body?.data ?? {}) }); return true; }
+      if (p === 'duplicate') { json(200, { match: duplicate(body?.capabilityId, body?.key, body?.windowMs) }); return true; }
+      if (p === 'retention') { json(200, setRetention(String(body?.retention ?? ''))); return true; }
+      if (p === 'delete') { json(200, remove(body?.ids)); return true; }
+      json(404, { error: 'unknown activity route' }); return true;
+    } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
+  }
+
+  return { handle, append, event, get, list, duplicate, isVerified, retention, setRetention, remove, exportAll, status, close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+}
+
+export const activityDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'activity');

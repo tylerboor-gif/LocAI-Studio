@@ -1,0 +1,262 @@
+// ── capabilities/dispatch.ts (v6.8.6.2 Gate B) — the ONE governed dispatcher for every TAI capability ──────────────────
+//
+// Models request; LocAI executes. A model (Apple's tool call, the conductor's retrieval, a cloud lane) or an owner intent
+// may ask for a capability; only `dispatchCapability` runs it, and only after these checks, in this order:
+//
+//   Phase 1 — before the reply, on TAI's critical path (local, code-only, model-free; target < 20 ms added overhead):
+//     1. resolve the capability (an unknown id fails closed)
+//     2. readiness and the capability's switches (§4.2.1; a switched-off capability is neither used nor offered)
+//     3. the effect-class policy and approval, through the caller's EXISTING approval flow (card, Ask-first answer,
+//        preview confirmation). send/delete ask every run; spend never runs
+//     4. the local duplicate guard (Gate E: Activity Ledger lookup only)
+//     5. execute through the binding
+//     6. return the result, so TAI can speak
+//   Phase 2 — after the reply, in the background (`pendingVerification`): verification postcheck, the Activity Ledger
+//     entry (create/send/delete and their refusals), the verified-outcome memory, the turn's verification chip.
+//     Phase 2 never blocks the next turn; cancelling a turn cancels phase 1 only; an action that ran is always recorded.
+//
+// One run per capability id at a time (unless the record allows more). A requester of 'apple-tool-call' may only reach
+// capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TAI decide" is on —
+// whatever the model names.
+import type { TaiCapability } from '../contracts';
+import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, type CapabilitySnapshot, type ResolverInputs } from './resolve';
+import { declaredCapability } from './declared';
+import { loadShortcutPrefs } from '../shortcutPrefs';
+import { loadCloudPrefs } from '../cloudPrefs';
+import { policyNeedsAsk, SPEND_REFUSAL, policyEffect } from './policy';
+import { setConsentChangeListener } from '../nativeClient';
+
+export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
+export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled';
+
+export interface ExecContext { capability: TaiCapability; request: DispatchRequest; signal?: AbortSignal }
+/** What a binding returns. `evidence` is what verification and the Activity Ledger may read (bounded, no secrets). */
+export interface ExecResult<T = unknown> { value: T; evidence?: Record<string, unknown> }
+export type Executor<T = unknown> = (args: Record<string, unknown>, ctx: ExecContext) => Promise<ExecResult<T>>;
+
+export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string }
+export interface DispatchRequest {
+  id: string;
+  args?: Record<string, unknown>;
+  requestedBy: RequestedBy;
+  turnId?: string;
+  sessionId?: string;
+  signal?: AbortSignal;
+  /** A short paraphrase of the owner's request (never raw transcript text beyond the turn reference). */
+  why?: string;
+  /** The caller's existing approval flow (a tool card, the calendar preview…), used when the policy asks. */
+  approve?: (capability: TaiCapability, args: Record<string, unknown>) => Promise<ApprovalAnswer>;
+  /** The caller's existing flow asks even when the policy would not (stricter only; kept for behavior parity). */
+  callerAlwaysAsks?: boolean;
+  /** A single-use confirmation the owner gave for exactly this run (confirmCapabilityRun). */
+  confirmation?: string;
+  /** The binding's implementation, injected by the module that owns it (tests use this). Never accepted from a model. */
+  exec?: Executor;
+  /** Skip the duplicate guard: the owner just answered "do it again" for this exact run. */
+  duplicateConfirmed?: boolean;
+  /** The binding performs its own authoritative readiness check and records its failure receipt (the cloud lanes, as
+   *  in v6.8.6). The dispatcher then does not refuse on cached readiness. Never accepted from a model. */
+  readinessCheckedByBinding?: boolean;
+}
+
+export interface Phase2Record { capability: TaiCapability; request: DispatchRequest; status: DispatchStatus; reason: string; result?: ExecResult; error?: string; at: number; ms: number; approval: { policy: string; by: string; at: number } | null; activityId: string }
+export interface DispatchOutcome<T = unknown> {
+  status: DispatchStatus;
+  /** Plain words, for the caller to say or record. */
+  reason: string;
+  capability: TaiCapability | null;
+  result?: ExecResult<T>;
+  error?: unknown;
+  /** Phase-1 time added by the dispatcher (excludes the owner's approval wait and the binding itself). */
+  overheadMs: number;
+  ms: number;
+  /** Resolves when phase 2 (verification, Activity Ledger, memory) has finished for this run; null when none applies. */
+  pendingVerification: Promise<unknown> | null;
+  activityId: string;
+  /** The duplicate guard's match, when it stopped the run. */
+  duplicate?: DuplicateHit;
+}
+
+/* ── bindings ── */
+const executors = new Map<string, Executor>();
+/** A module registers the implementation of its binding (`binding.handler`). */
+export function registerCapabilityExecutor(handler: string, fn: Executor): void { executors.set(handler, fn); }
+export const capabilityExecutorRegistered = (handler: string) => executors.has(handler);
+
+/* ── the snapshot the dispatcher reads (cached native inputs, live local prefs) ── */
+let cachedInputs: ResolverInputs | null = null;
+/** Cached native facts older than this are never decided on without a fresh read. */
+export const CACHE_MAX_AGE_MS = 120000;
+/** A consent change made from this app (arm/disarm) drops the cache at once. */
+export function invalidateCapabilityInputs(): void { cachedInputs = null; }
+setConsentChangeListener(invalidateCapabilityInputs);
+let refreshing: Promise<ResolverInputs> | null = null;
+let inputsOverride: (() => ResolverInputs) | null = null;
+/** Tests: the resolver inputs the dispatcher uses (no launcher). */
+export function setDispatchInputsForTests(f: (() => ResolverInputs) | null): void { inputsOverride = f; cachedInputs = null; }
+async function refreshInputs(): Promise<ResolverInputs> {
+  refreshing ??= loadCapabilityInputs().then(i => { cachedInputs = i; return i; }).finally(() => { refreshing = null; });
+  return refreshing;
+}
+const needsNative = (id: string | undefined) => {
+  if (!id || id.startsWith('shortcut:')) return true;
+  const d = declaredCapability(id);
+  return !d || (d.readinessFrom.kind !== 'always' && d.readinessFrom.kind !== 'host' && d.readinessFrom.kind !== 'not-in-this-build') || d.consentFrom.kind === 'ledger';
+};
+const RESERVED_UNKNOWN = { 'TAI Save to Notes': null, 'TAI Read Note': null, 'TAI Cloud': null, 'TAI ChatGPT': null };
+/** Cached native inputs + live local prefs (shortcut approvals, switches, cloud settings, the navigator). */
+const localInputs = (): ResolverInputs => ({ ...(cachedInputs ?? { native: null, consent: null, reserved: RESERVED_UNKNOWN }), shortcuts: loadShortcutPrefs(), cloud: loadCloudPrefs(), navigator: navigatorAvailable(), asOf: Date.now() });
+/** The snapshot for a capability that needs no fresh native facts: synchronous (an approval card is raised in the
+ *  same tick as before migration) and launcher-free. */
+function localSnapshot(): CapabilitySnapshot {
+  if (inputsOverride) return resolveTaiCapabilities(inputsOverride());
+  // No launcher call here: a host rule or LocAI-only capability never depends on (or triggers) native reads.
+  return resolveTaiCapabilities(localInputs());
+}
+/** The snapshot as the dispatcher sees it right now, without waiting: cached native facts, live local switches. */
+export const currentCapabilitySnapshot = (): CapabilitySnapshot => localSnapshot();
+/** Refresh the cached native facts (manifests, consent, reserved shortcuts) off the critical path. */
+export async function refreshCapabilityInputs(): Promise<CapabilitySnapshot> { if (!inputsOverride) await refreshInputs().catch(() => undefined); return localSnapshot(); }
+/** The live snapshot the dispatcher would use now. A native-backed capability (senses, shortcuts, lanes, ledger consent)
+ *  reads the launcher's manifests and consent fresh for this run, exactly as the v6.8.5 calendar path did each turn;
+ *  host rules and LocAI's own capabilities never wait on the launcher. */
+export async function dispatchSnapshot(id?: string): Promise<CapabilitySnapshot> {
+  if (inputsOverride) return resolveTaiCapabilities(inputsOverride());
+  if (needsNative(id)) { await refreshInputs().catch(() => undefined); return resolveTaiCapabilities(localInputs()); }
+  return localSnapshot();
+}
+
+/* ── single-use owner confirmations (like Ask-first shortcuts): bound to one capability and one exact argument set ── */
+const confirmations = new Map<string, { id: string; argsKey: string; expiresAt: number }>();
+const argsKey = (a: Record<string, unknown> = {}) => JSON.stringify(Object.keys(a).sort().map(k => [k, a[k]]));
+/** Called only by deterministic owner-confirmation paths (a tap, the owner's "yes", a confirmed preview). */
+export function confirmCapabilityRun(id: string, args: Record<string, unknown> = {}, now = Date.now()): string {
+  const token = `cap-${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  confirmations.set(token, { id, argsKey: argsKey(args), expiresAt: now + 120000 });
+  return token;
+}
+function takeConfirmation(token: string | undefined, id: string, args: Record<string, unknown>): boolean {
+  const c = token ? confirmations.get(token) : undefined;
+  if (!c) return false;
+  confirmations.delete(token!);
+  return c.id === id && c.argsKey === argsKey(args) && c.expiresAt > Date.now();
+}
+
+/* ── hooks for later gates ── */
+export type DuplicateHit = { at: number; title: string; stillExists?: boolean | null };
+export type DuplicateGuard = (capability: TaiCapability, args: Record<string, unknown>) => Promise<DuplicateHit | null> | DuplicateHit | null;
+let duplicateGuard: DuplicateGuard | null = null;
+export function setDuplicateGuard(g: DuplicateGuard | null): void { duplicateGuard = g; }
+type Phase2 = (r: Phase2Record) => Promise<unknown> | unknown;
+const phase2 = new Set<Phase2>();
+/** Register phase-2 work (verification, Activity Ledger, memory). Runs after the reply, never blocking it. */
+export function onCapabilityPhase2(f: Phase2): () => void { phase2.add(f); return () => { phase2.delete(f); }; }
+
+/* ── observation (smoke panel, tests) ── */
+export interface DispatchLogEntry { at: number; id: string; requestedBy: RequestedBy; status: DispatchStatus; overheadMs: number; ms: number; turnId?: string }
+const log: DispatchLogEntry[] = [];
+export const dispatchLog = (): readonly DispatchLogEntry[] => log;
+export function resetDispatcherForTests(): void { log.length = 0; confirmations.clear(); running.clear(); cachedInputs = null; duplicateGuard = null; phase2.clear(); }
+
+/* ── one run per capability id ── */
+const running = new Map<string, Promise<unknown>>();
+
+let seq = 0;
+const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
+  if (!c.enabled) return `${c.title} is switched off in What TAI can do.`;
+  if (policyEffect(c.effect) === 'spend' || c.method === 'hub-escalation') return SPEND_REFUSAL;
+  if (req.requestedBy === 'apple-tool-call') {
+    if (req.exec || req.readinessCheckedByBinding) return 'A model cannot supply an implementation or skip readiness.';
+    if (!letTaiDecide) return 'Let TAI decide is off: TAI acts only on your explicit requests.';
+    if (!c.modelCallable || c.effect !== 'read') return `${c.title} is not something TAI’s model may call. Only you can ask for it.`;
+    if (c.readiness !== 'ready') return `${c.title} is not ready${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
+    if (c.approval.policy !== 'auto') return `${c.title} needs your approval, so TAI’s model cannot call it.`;
+  }
+  if (!req.readinessCheckedByBinding && (c.readiness === 'unavailable' || c.readiness === 'not-set-up' || c.readiness === 'not-ready')) return `${c.title} is not available${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
+  if (c.approval.policy === 'refused') return `${c.title} can’t run: ${c.approval.source}.`;
+  return null;
+}
+
+export async function dispatchCapability<T = unknown>(req: DispatchRequest): Promise<DispatchOutcome<T>> {
+  const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
+  let waited = 0, execMs = 0;
+  const args = { ...(req.args ?? {}) };
+  let refreshAfter = false;
+  const done = (status: DispatchStatus, reason: string, c: TaiCapability | null, extra: Partial<DispatchOutcome<T>> = {}, approval: Phase2Record['approval'] = null): DispatchOutcome<T> => {
+    if (refreshAfter) { refreshAfter = false; setTimeout(() => void refreshInputs().catch(() => undefined), 0); }
+    const ms = Math.round(performance.now() - t0), overheadMs = Math.max(0, Math.round((performance.now() - t0 - waited - execMs) * 100) / 100);
+    log.push({ at, id: req.id, requestedBy: req.requestedBy, status, overheadMs, ms, ...(req.turnId ? { turnId: req.turnId } : {}) }); if (log.length > 200) log.shift();
+    let pending: Promise<unknown> | null = null;
+    // Phase 2: an action that changes something is always recorded (also its refusal or duplicate stop); reads are
+    // recorded on the turn receipt by the caller. Verification and memory run only after a run.
+    const recordable = c && policyEffect(c.effect) !== 'read' && phase2.size > 0;
+    const runsVerification = c && status === 'ran' && phase2.size > 0;
+    if (recordable || runsVerification) {
+      const record: Phase2Record = { capability: c!, request: { ...req, signal: undefined, exec: undefined, approve: undefined, args }, status, reason, ...(extra.result ? { result: extra.result as ExecResult } : {}),
+        ...(extra.error ? { error: String((extra.error as Error)?.message ?? extra.error).slice(0, 400) } : {}), at, ms, approval, activityId };
+      pending = new Promise(resolve => setTimeout(resolve, 0)).then(() => Promise.allSettled([...phase2].map(f => Promise.resolve().then(() => f(record)))));
+    }
+    return { status, reason, capability: c, overheadMs, ms, pendingVerification: pending, activityId, ...extra };
+  };
+
+  // 1. resolve (fails closed)
+  // Gate S R2 (1b latency): a native-backed run decides from the cached native facts when it has them (the background
+  // refresh keeps them current; LocAI Senses and the consent ledger still enforce every native call, so a stale "allowed"
+  // fails closed there). Only when the cached view would refuse or ask, and on a cold cache, are fresh facts awaited, so
+  // "arm, then ask" still works. Before, every native-backed run waited for a launcher round trip on TAI's critical path.
+  const native = needsNative(req.id) && !inputsOverride;
+  const fromCache = native && cachedInputs != null && Date.now() - cachedInputs.asOf < CACHE_MAX_AGE_MS;
+  let snap = !native ? localSnapshot() : fromCache ? localSnapshot() : await dispatchSnapshot(req.id);
+  refreshAfter = fromCache;   // after the run, never competing with it
+  let c = snap.entries.find(e => e.id === req.id) ?? null;
+  if (fromCache && (!c || refusalFor(c, req, snap.letTaiDecide) || policyNeedsAsk(c.approval.policy))) {
+    snap = await dispatchSnapshot(req.id); c = snap.entries.find(e => e.id === req.id) ?? null;
+  }
+  if (!c) return done('refused', `TAI has no capability called ${req.id}.`, null);
+  if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
+  // 2–3 readiness, switches, requester rules, refused policies
+  const refused = refusalFor(c, req, snap.letTaiDecide);
+  if (refused) return done('refused', refused, c);
+  // 3. approval
+  let approval: Phase2Record['approval'] = { policy: c.approval.policy, by: 'policy', at: Date.now() };
+  const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true;
+  if (mustAsk) {
+    if (takeConfirmation(req.confirmation, c.id, args)) approval = { policy: c.approval.policy, by: 'owner confirmation', at: Date.now() };
+    else if (req.approve) {
+      const w = performance.now();
+      let answer: ApprovalAnswer;
+      try { answer = await req.approve(c, args); } finally { waited += performance.now() - w; }
+      if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
+      if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by ?? 'owner', at: Date.now() });
+      if (answer.args) Object.assign(args, answer.args);
+      approval = { policy: c.approval.policy, by: answer.by ?? 'owner', at: Date.now() };
+    } else return done('refused', `${c.title} needs your confirmation first.`, c);
+  }
+  // 4. local duplicate guard (create/send/delete with a duplicate key)
+  if (duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed) {
+    const hit = await duplicateGuard(c, args);
+    if (hit) return done('duplicate', `You already have ${hit.title} from ${new Date(hit.at).toLocaleString()}. Do it again?`, c, { duplicate: hit }, approval);
+  }
+  // 5. execute through the binding, one run per id
+  const exec = req.exec ?? (c.binding.handler ? executors.get(c.binding.handler) : undefined);
+  if (!exec) return done('refused', `${c.title} has no implementation in this build.`, c);
+  const prior = running.get(c.id);
+  const w = performance.now();
+  if (prior) await prior.catch(() => undefined);
+  waited += performance.now() - w;
+  if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
+  const e0 = performance.now();
+  const run = exec(args, { capability: c, request: req, signal: req.signal });
+  running.set(c.id, run);
+  try {
+    const result = await run as ExecResult<T>;
+    execMs = performance.now() - e0;
+    return done('ran', `${c.title} ran.`, c, { result }, approval);
+  } catch (e) {
+    execMs = performance.now() - e0;
+    if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, { error: e }, approval);
+    return done('failed', String((e as Error)?.message ?? e).slice(0, 400), c, { error: e }, approval);
+  } finally { if (running.get(c.id) === run) running.delete(c.id); }
+}

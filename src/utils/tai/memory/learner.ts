@@ -5,6 +5,7 @@
 // memory appears in the "TAI learned" log, where the owner corrects or deletes it.
 import type { TaiMemory } from '../contracts';
 import { memoryPut } from './client';
+import { dispatchCapability } from '../capabilities/dispatch';
 
 export interface LearnedCandidate { text: string; kind: TaiMemory['kind'] }
 
@@ -25,6 +26,10 @@ export function learnFromOwnerText(raw: string): LearnedCandidate | null {
 export async function learnFromTurn(turnId: string, text: string): Promise<TaiMemory | null> {
   const c = learnFromOwnerText(text);
   if (!c) return null;
-  const r = await memoryPut({ text: c.text, kind: c.kind, source: 'tai-learned', sourceRefs: [`turn:${turnId}`] }, { by: 'tai', turnRef: turnId });
+  // v6.8.6.2 Gate B — an explicit "remember …" is capability `memory.remember` (create, Run freely: the v6.8.5 behavior).
+  const run = await dispatchCapability<{ memory: TaiMemory; duplicate: boolean }>({ id: 'memory.remember', args: { text: c.text, kind: c.kind }, requestedBy: 'owner-intent', turnId, why: 'Remember what you asked',
+    exec: async () => { const r = await memoryPut({ text: c.text, kind: c.kind, source: 'tai-learned', sourceRefs: [`turn:${turnId}`] }, { by: 'tai', turnRef: turnId }); return { value: r, evidence: { memoryId: r.memory.id, duplicate: r.duplicate } }; } });
+  if (run.status !== 'ran') { if (run.error) throw run.error; return null; }
+  const r = run.result!.value;
   return r.duplicate ? null : r.memory;
 }

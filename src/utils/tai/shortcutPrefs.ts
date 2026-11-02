@@ -4,8 +4,42 @@
  *  The run path (senses/shortcuts.ts `runShortcut`) reads these at the moment of execution: hiding a control is not
  *  the enforcement. */
 export type ShortcutApproval = 'ask' | 'free';
-export interface KnownShortcut { name: string; approval: ShortcutApproval | null; firstSeenAt: number; lastSeenAt: number; missing: boolean }
-export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; listedAt: number | null; folderMissing: boolean | null }
+export interface KnownShortcut { name: string; approval: ShortcutApproval | null; firstSeenAt: number; lastSeenAt: number; missing: boolean;
+  /** v6.8.6.2 — the owner's on/off switch for this shortcut as a TAI capability (absent = on). */
+  enabled?: boolean;
+  /** v6.8.6.2 Gate C — the tool card: the owner's three answers (and optional description / verify-with). Absent on
+   *  shortcuts approved before v6.8.6.2: their effect is unknown, treated as send (asks every time). */
+  card?: ShortcutToolCard }
+/** v6.8.6.2 Gate C — what a shortcut takes in, gives back and does to the world, in the owner's words. Never read from
+ *  the shortcut itself (its contents are never read). */
+export interface ShortcutToolCard {
+  input: 'none' | 'text' | 'file' | 'other'; inputFileType?: string;
+  output: 'text' | 'file' | 'nothing' | 'not-sure';
+  effect: 'read' | 'create' | 'send' | 'delete' | 'spend';
+  /** One line, used as the model-facing tool description (≤ 200 characters). */
+  description?: string;
+  /** Another approved read shortcut that checks this one's result, and the simple expectation it must meet. */
+  verifyWith?: { shortcut: string; expect: 'contains-input' | 'equals-input' | 'non-empty' };
+  at: number;
+}
+const CARD_INPUTS = ['none', 'text', 'file', 'other'], CARD_OUTPUTS = ['text', 'file', 'nothing', 'not-sure'], CARD_EFFECTS = ['read', 'create', 'send', 'delete', 'spend'];
+export function validToolCard(c: unknown): c is ShortcutToolCard {
+  const k = c as ShortcutToolCard;
+  return !!k && CARD_INPUTS.includes(k.input) && CARD_OUTPUTS.includes(k.output) && CARD_EFFECTS.includes(k.effect) && Number.isFinite(k.at)
+    && (k.description === undefined || (typeof k.description === 'string' && k.description.length <= 200))
+    && (k.inputFileType === undefined || (typeof k.inputFileType === 'string' && k.inputFileType.length <= 40))
+    && (k.verifyWith === undefined || (typeof k.verifyWith?.shortcut === 'string' && ['contains-input', 'equals-input', 'non-empty'].includes(k.verifyWith.expect)));
+}
+export interface ShortcutPrefsDoc { version: 1; shortcuts: KnownShortcut[]; listedAt: number | null; folderMissing: boolean | null;
+  /** v6.8.6.2 Gate A — the capability switches (§4.2.1), kept with TAI's existing action approvals (additive; no new
+   *  store). `letTaiDecide` (default on) lets the Apple model call read capabilities itself; `capabilitiesOff` lists the
+   *  code-declared capability ids the owner switched off. A shortcut's own switch is `enabled` on its row. */
+  letTaiDecide?: boolean; capabilitiesOff?: string[];
+  /** v6.8.6.2 Gate E — capabilities whose verified outcomes the owner does not want remembered. */
+  verifiedMemoryOff?: string[];
+  /** v6.8.6.2 Gate S R1 (NOTES-01) — whether each reserved shortcut (TAI Save to Notes, TAI Read Note, TAI Cloud, TAI
+   *  ChatGPT) was in the TAI folder at the last listing. Absent: not checked yet (shown as such, never as installed). */
+  reservedPresent?: Record<string, boolean> }
 
 const KEY = 'locai:tai:shortcuts:v1';
 const MAX = 200;
@@ -19,13 +53,19 @@ const valid = (s: unknown): s is KnownShortcut => {
   return !!k && typeof k.name === 'string' && k.name.length >= 1 && k.name.length <= 255 && (k.approval === null || k.approval === 'ask' || k.approval === 'free')
     && Number.isFinite(k.firstSeenAt) && Number.isFinite(k.lastSeenAt) && typeof k.missing === 'boolean';
 };
+/** A row as stored: an invalid card is dropped (the shortcut falls back to "no card"), never trusted. */
+const tidyRow = (k: KnownShortcut): KnownShortcut => (k.card !== undefined && !validToolCard(k.card) ? (({ card: _c, ...rest }) => rest)(k) : k);
 
 export function loadShortcutPrefs(): ShortcutPrefsDoc {
   if (memory) return memory;
   try {
     const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null');
     memory = v && v.version === 1 && Array.isArray(v.shortcuts)
-      ? { version: 1, shortcuts: v.shortcuts.filter(valid).slice(0, MAX), listedAt: Number.isFinite(v.listedAt) ? v.listedAt : null, folderMissing: typeof v.folderMissing === 'boolean' ? v.folderMissing : null }
+      ? { version: 1, shortcuts: v.shortcuts.filter(valid).map(tidyRow).slice(0, MAX), listedAt: Number.isFinite(v.listedAt) ? v.listedAt : null, folderMissing: typeof v.folderMissing === 'boolean' ? v.folderMissing : null,
+          ...(typeof v.letTaiDecide === 'boolean' ? { letTaiDecide: v.letTaiDecide } : {}),
+          ...(Array.isArray(v.capabilitiesOff) ? { capabilitiesOff: v.capabilitiesOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}),
+          ...(v.reservedPresent && typeof v.reservedPresent === 'object' ? { reservedPresent: Object.fromEntries(Object.entries(v.reservedPresent as Record<string, unknown>).filter(([k, x]) => k.length <= 100 && typeof x === 'boolean').slice(0, 10)) as Record<string, boolean> } : {}),
+          ...(Array.isArray(v.verifiedMemoryOff) ? { verifiedMemoryOff: v.verifiedMemoryOff.filter((x: unknown) => typeof x === 'string' && x.length <= 200).slice(0, 200) } : {}) }
       : empty();
   } catch { memory = empty(); }
   return memory;
@@ -48,11 +88,12 @@ export function shortcutApproval(name: string): ShortcutApproval | null {
 
 /** Record a folder listing: new names are discovered unapproved; names no longer listed are Missing (kept until the
  *  owner removes them or they return). Lane shortcuts are excluded by the caller. */
-export function recordShortcutListing(names: readonly string[], folderMissing: boolean, at = Date.now()): ShortcutPrefsDoc {
-  const doc = loadShortcutPrefs(), seen = new Set(names);
+export function recordShortcutListing(names: readonly string[], folderMissing: boolean, at = Date.now(), reservedPresent?: Record<string, boolean>): ShortcutPrefsDoc {
+  const doc0 = loadShortcutPrefs(), seen = new Set(names);
+  const doc = reservedPresent ? { ...doc0, reservedPresent } : doc0;
   const kept = doc.shortcuts.map(s => seen.has(s.name) ? { ...s, missing: false, lastSeenAt: at } : { ...s, missing: true });
   const fresh = names.filter(n => !doc.shortcuts.some(s => s.name === n)).map(name => ({ name, approval: null, firstSeenAt: at, lastSeenAt: at, missing: false }));
-  const next: ShortcutPrefsDoc = { version: 1, shortcuts: [...kept, ...fresh].slice(0, MAX), listedAt: at, folderMissing };
+  const next: ShortcutPrefsDoc = { ...doc, version: 1, shortcuts: [...kept, ...fresh].slice(0, MAX), listedAt: at, folderMissing };
   save(next);
   return next;
 }
@@ -65,4 +106,43 @@ export function setShortcutApproval(name: string, approval: ShortcutApproval | n
 export function removeShortcut(name: string): void {
   const doc = loadShortcutPrefs();
   save({ ...doc, shortcuts: doc.shortcuts.filter(s => s.name !== name) });
+}
+
+/* ── v6.8.6.2 Gate A — capability switches ── */
+/** "Let TAI decide" (default on): the Apple model may call read capabilities itself. Off: its tool list is empty. */
+export const letTaiDecide = () => loadShortcutPrefs().letTaiDecide !== false;
+export function setLetTaiDecide(on: boolean): void { save({ ...loadShortcutPrefs(), letTaiDecide: on }); }
+/** A code-declared capability's switch (absent from the off list = on). */
+export const capabilitySwitchOn = (id: string) => !(loadShortcutPrefs().capabilitiesOff ?? []).includes(id);
+export function setCapabilitySwitch(id: string, on: boolean): void {
+  const doc = loadShortcutPrefs(), off = new Set(doc.capabilitiesOff ?? []);
+  if (on) off.delete(id); else off.add(id);
+  save({ ...doc, capabilitiesOff: [...off].slice(0, 200) });
+}
+/** A shortcut's own switch (absent = on). */
+export const shortcutSwitchOn = (name: string) => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.enabled !== false;
+export function setShortcutSwitch(name: string, on: boolean): void {
+  const doc = loadShortcutPrefs();
+  if (!doc.shortcuts.some(s => s.name === name)) return;
+  save({ ...doc, shortcuts: doc.shortcuts.map(s => s.name === name ? { ...s, enabled: on } : s) });
+}
+
+/* ── v6.8.6.2 Gate C — tool cards (same store and keying by exact name: a rename is a new, unapproved shortcut) ── */
+export const shortcutToolCard = (name: string): ShortcutToolCard | null => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.card ?? null;
+export function setShortcutToolCard(name: string, card: Omit<ShortcutToolCard, 'at'> | null, at = Date.now()): boolean {
+  const doc = loadShortcutPrefs();
+  if (!doc.shortcuts.some(s => s.name === name)) return false;
+  const clean = card ? Object.fromEntries(Object.entries(card).filter(([, v]) => v !== undefined && v !== '')) as Omit<ShortcutToolCard, 'at'> : null;
+  const next = clean ? { ...clean, ...(clean.description ? { description: clean.description.trim().slice(0, 200) } : {}), at } : null;
+  if (next && !validToolCard(next)) return false;
+  save({ ...doc, shortcuts: doc.shortcuts.map(s => s.name !== name ? s : next ? { ...s, card: next } : (({ card: _c, ...rest }) => rest)(s)) });
+  return true;
+}
+/** Tests only: drop the in-memory copy so the next read comes from storage. */
+export function reloadShortcutPrefsForTests() { memory = null; }
+/** v6.8.6.2 Gate E — remember verified outcomes of this capability (default on for create/send). */
+export function saveVerifiedMemorySwitch(id: string, on: boolean): void {
+  const doc = loadShortcutPrefs(), off = new Set(doc.verifiedMemoryOff ?? []);
+  if (on) off.delete(id); else off.add(id);
+  save({ ...doc, verifiedMemoryOff: [...off].slice(0, 200) });
 }

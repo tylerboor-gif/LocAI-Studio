@@ -10,6 +10,9 @@
  * stop, cancel and status phrases act. Segments go to TAI's own storage (taiLibrary) as they arrive, and to the minutes
  * pipeline. Transcript text is never logged or sent to telemetry.
  */
+import { dispatchCapability } from '../capabilities/dispatch';
+import { notesSaveRequest } from '../senses/notes';
+import { confirmsRun, declinesRun } from '../shortcutIntents';
 import { useSyncExternalStore } from 'react';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { launcherSpeechBridge, type HelperEvent, type SpeechBridge } from '../appleSpeechAdapter';
@@ -88,6 +91,13 @@ export function resetScribeForTests() {
 }
 
 /** A voice session's adapter offers itself as the scribe transport for as long as it is connected. */
+/** v6.8.6.2 Gate E — speak one short host line through the live voice session (the one verification follow-up). Nothing is
+ *  spoken while scribing or without a live voice session (a text session shows the line in the turn's row only). */
+export async function sayHostLine(text: string): Promise<boolean> {
+  const t = attached;
+  if (!t?.say || scribing()) return false;
+  try { await t.say(text); return true; } catch { return false; }
+}
 export function attachScribeTransport(t: ScribeTransport): () => void {
   attached = t;
   return () => { if (attached === t) attached = null; if (transport === t && scribing()) set({ error: 'The voice session ended while taking minutes.' }); };
@@ -244,6 +254,17 @@ let finishing: string | null = null;
 /** A test capture (the smoke panel's power check): however it ends, nothing is kept and no minutes are written. */
 let discardAtEnd = false;
 const HOLD = 'I’m taking minutes right now, so I’m only listening. Say “TAI, that’s a wrap” when you’re done.';
+/** v6.8.6.2 — a Notes save the duplicate guard stopped, waiting for the owner's "yes" (one session, two minutes). */
+const pendingNoteAgain = new Map<string, { body: string; title: string; expiresAt: number }>();
+async function saveNote(body: string, title: string, context: TaiResponderContext, again: boolean): Promise<string> {
+  const host = (reply: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason }); context.onText?.(reply); return reply; };
+  const run = await dispatchCapability({ id: 'minutes.notes-send', args: { body, title }, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal,
+    why: `Save “${title.slice(0, 80)}” to Notes`, ...(again ? { duplicateConfirmed: true } : {}) });
+  if (run.status === 'ran') return host('Saved it to Notes.', 'Saved a note to Apple Notes (owner request); verification follows after the reply.');
+  if (run.status === 'duplicate') { pendingNoteAgain.set(context.sessionId ?? '', { body, title, expiresAt: clock() + 120000 }); return host(run.reason, 'Duplicate guard: the same note was saved recently; asked before saving again.'); }
+  if (run.status === 'failed') return host(`Notes didn’t take it: ${String((run.error as Error)?.message ?? run.reason).slice(0, 160)}`, 'Notes save failed.');
+  return host(run.reason, `Notes save not run: ${run.status}.`);
+}
 /** Wrap a TAI responder: "take minutes" starts scribe mode (a host action), and while scribing nothing reaches a brain. */
 export function withScribe<T extends TaiResponder>(responder: T, deps: { start?: typeof startScribe } = {}): T {
   const wrapped = Object.create(responder) as T;
@@ -261,11 +282,25 @@ export function withScribe<T extends TaiResponder>(responder: T, deps: { start?:
       const r = await sendLatestMinutesToNotes();
       return host(context, r.text, `Send minutes to Apple Notes (owner request): ${r.outcome}.`);
     }
+    // v6.8.6.2 Gate E — "save this to Notes: …": capability `minutes.notes-send` through the dispatcher. The reply says
+    // what was DONE ("Saved it to Notes."); "TAI Read Note" verifies it after the reply (the turn's chip). A repeat within
+    // ten minutes asks "Do it again?" (the duplicate guard); only the owner's yes saves it again.
+    const key = context.sessionId ?? '', again = pendingNoteAgain.get(key);
+    if (again) {
+      pendingNoteAgain.delete(key);
+      if (again.expiresAt > clock() && confirmsRun(text)) return saveNote(again.body, again.title, context, true);
+      if (again.expiresAt > clock() && declinesRun(text)) return host(context, 'Okay, I won’t save it again.', 'The owner declined a repeat Notes save.');
+    }
+    const note = notesSaveRequest(text);
+    if (note) return saveNote(note.body, note.title, context, false);
     const req = scribeStartRequest(text);
     if (!req) return responder.respond(text, context);
     const reply = 'Taking minutes. Say “TAI, that’s a wrap” when you’re done.';
     host(context, reply, 'Start taking minutes (host rule).');
-    void (deps.start ?? startScribe)({ title: req.title, origin: context.origin === 'typed' ? 'typed' : 'voice' });
+    // v6.8.6.2 Gate B — scribe mode starts as capability `scribe.start` through the governed dispatcher (create, Run
+    // freely: the v6.8.6.1 behavior). The phrase, the reply and its timing are unchanged.
+    void dispatchCapability({ id: 'scribe.start', args: { title: req.title ?? '' }, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, why: 'Take minutes',
+      exec: async () => ({ value: await (deps.start ?? startScribe)({ title: req.title, origin: context.origin === 'typed' ? 'typed' : 'voice' }) }) });
     return reply;
   };
   return wrapped;

@@ -12,6 +12,7 @@ import { DEFAULT_FAST_SET, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, v
 import { queueDecisionRecord, routingRules, type RoutingRules } from '../telemetry/client';
 import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
+import { calendarReadRequest } from '../senses/calendarRange';
 
 export interface DecideResult { values: Record<string, unknown>; ms: number }
 export type Decide = (prompt: string, signal?: AbortSignal) => Promise<DecideResult>;
@@ -24,6 +25,7 @@ export const appleDecide: Decide = async (prompt, signal) => {
 /** The pre-v6.8.5 keyword rules (qwenConductor), now only the fallback tier. */
 export function keywordIntent(text: string): Intent {
   if (/\b(weather|temperature|forecast)\b/i.test(text)) return 'weather';
+  if (calendarReadRequest(text)) return 'calendar';   // Gate S R1 (CAL-02)
   if (/\b(which|best|recommend\w*)\b.*\bmodel\b|\bmodel advice\b/i.test(text)) return 'model-advice';
   return 'unknown';
 }

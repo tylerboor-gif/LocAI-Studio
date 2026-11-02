@@ -4,6 +4,15 @@
 // applies the next time the microphone starts and never changes the macOS system input setting.
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { loadMicPrefs, chooseMic, listMicInputs, type MicInput } from './micPrefs';
+import { dispatchCapability, registerCapabilityExecutor } from './capabilities/dispatch';
+
+/* v6.8.6.2 Gate B — the choice is applied by the governed dispatcher as capability `mic.choose` (create-class host rule,
+   Run freely by default: the v6.8.6 behavior). Recognition and the spoken sentences are unchanged. */
+registerCapabilityExecutor('mic.choose', async (args) => {
+  const uid = typeof args.uid === 'string' && args.uid ? args.uid : null;
+  chooseMic(uid, uid ? String(args.name ?? '') : null);
+  return { value: uid, evidence: { uid: uid ?? 'system-default' } };
+});
 
 export type MicChoice = { uid: null } | { uid: string; name: string } | { ambiguous: string[] } | { none: string };
 const REQUEST = /^\s*(?:(?:hey|ok(?:ay)?)\s+)?(?:tai[\s,.:!-]+)?(?:please\s+)?(?:(?:can|could)\s+you\s+)?(?:use|switch to|change to|listen (?:through|with|on))\s+(?:my\s+|the\s+|your\s+)?(.{1,60}?)\s+(?:mic|microphone)\b[\s.!?]*$/i;
@@ -33,8 +42,13 @@ export function withMicChoice<T extends TaiResponder>(responder: T, deps: { list
     try { inputs = (await (deps.list ?? listMicInputs)()).inputs; } catch { /* the last listing stands */ }
     const c = micChoiceRequest(text, inputs);
     if (!c) return responder.respond(text, context);
-    const reply = 'none' in c ? c.none : 'ambiguous' in c ? `Which one: ${c.ambiguous.join(', or ')}?`
-      : (chooseMic(c.uid, c.uid ? c.name : null), `Okay, I’ll use ${c.uid ? c.name : 'the system default microphone'} from the next time the mic starts. Your Mac’s own input setting stays as it is.`);
+    let reply: string;
+    if ('none' in c) reply = c.none;
+    else if ('ambiguous' in c) reply = `Which one: ${c.ambiguous.join(', or ')}?`;
+    else {
+      const run = await dispatchCapability({ id: 'mic.choose', args: { uid: c.uid ?? '', name: c.uid ? c.name : '' }, requestedBy: 'owner-intent', turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: 'Choose a microphone' });
+      reply = run.status === 'ran' ? `Okay, I’ll use ${c.uid ? c.name : 'the system default microphone'} from the next time the mic starts. Your Mac’s own input setting stays as it is.` : run.reason;
+    }
     context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'Microphone choice (host rule).' });
     context.onText?.(reply);
     return reply;

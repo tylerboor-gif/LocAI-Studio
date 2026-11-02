@@ -23,14 +23,24 @@ export const isLaneShortcut = (name: string) => (Object.values(LANE_SHORTCUTS) a
 /** v6.8.6.1 Gate D — the owner's Notes shortcut: a reserved lane like "TAI Cloud". It copies minutes into Apple Notes,
  *  runs only on the owner's tap, explicit request or auto-send setting, and is never offered among general approvals. */
 export const NOTES_SHORTCUT = 'TAI Save to Notes';
-export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT;
+/** v6.8.6.2 Gate E — the owner's reserved verifier: returns the body of the newest note whose title contains its input.
+ *  Run only by verification (and the smoke panel), never offered among general approvals. */
+export const READ_NOTE_SHORTCUT = 'TAI Read Note';
+/** Gate S R1 (NOTES-01): the owner-built recipes, shown where a reserved Notes shortcut is missing. LocAI never builds them. */
+export const RESERVED_RECIPES: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  [NOTES_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Create Note with Shortcut Input.', 'Stop and Output “Saved”. Turn on Provide Output.']),
+  // Gate S R2: LocAI passes the title as a text file (`shortcuts run -i`), so the shortcut turns it into Text first, and it
+  // outputs the body as Text (a Note object writes nothing to LocAI's output file).
+  [READ_NOTE_SHORTCUT]: Object.freeze(['Receive Text from Nowhere → If there’s no input: Stop and Respond.', 'Get Text from Shortcut Input.', 'Find Notes where Name contains Text (the result of the step above), sorted by Last Modified Date, Latest First, Limit 1.', 'Get Details of Notes: Body.', 'Get Text from Body.', 'Stop and Output Text. Turn on Provide Output.']),
+});
+export const isReservedShortcut = (name: string) => isLaneShortcut(name) || name === NOTES_SHORTCUT || name === READ_NOTE_SHORTCUT;
 /** A name that can never exist in the folder: the Gate S failure-handling check runs it to see the typed failure. */
 export const SMOKE_MISSING_SHORTCUT = 'LocAI smoke · no such shortcut';
 export const SHORTCUT_LIMITS = Object.freeze({ maxInputChars: 24000, defaultDeadlineMs: 120000, maxDeadlineMs: 300000, watchdogMs: 5000, stderrChars: 4096 });
 
 export type ShortcutOutcome = 'ok' | 'non-text' | 'empty' | 'non-utf8' | 'nonzero-exit' | 'timed-out' | 'cancelled' | 'launch-failed' | 'busy' | 'invalid'
   | 'runner-lost' | 'unavailable' | 'not-approved';
-export type ShortcutAuthorization = { kind: 'lane'; lane: ShortcutLane } | { kind: 'owner'; confirmation?: string } | { kind: 'smoke-missing' } | { kind: 'notes' };
+export type ShortcutAuthorization = { kind: 'lane'; lane: ShortcutLane } | { kind: 'owner'; confirmation?: string } | { kind: 'smoke-missing' } | { kind: 'notes' } | { kind: 'read-note' };
 
 export interface ShortcutRunResult {
   name: string; outcome: ShortcutOutcome; text: string | null; exitCode: number | null; ms: number; outputBytes: number;
@@ -71,6 +81,8 @@ export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date
   if (auth.kind === 'lane') return LANE_SHORTCUTS[auth.lane] === name ? null : 'A cloud lane runs only its own reserved shortcut.';
   if (auth.kind === 'smoke-missing') return name === SMOKE_MISSING_SHORTCUT ? null : 'The smoke check runs only its nonexistent name.';
   if (auth.kind === 'notes') return name === NOTES_SHORTCUT ? null : 'The Notes lane runs only “TAI Save to Notes”.';
+  if (auth.kind === 'read-note') return name === READ_NOTE_SHORTCUT ? null : 'The note verifier runs only “TAI Read Note”.';
+  if (name === READ_NOTE_SHORTCUT) return '“TAI Read Note” is TAI’s note verifier; it runs only to check a saved note.';
   if (isLaneShortcut(name)) return 'TAI Cloud and TAI ChatGPT are TAI’s brains, not tools.';
   if (name === NOTES_SHORTCUT) return '“TAI Save to Notes” is TAI’s minutes lane; it runs from a minutes card, not as a tool.';
   const approval = shortcutApproval(name);

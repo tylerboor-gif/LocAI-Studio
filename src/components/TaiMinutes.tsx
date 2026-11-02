@@ -117,7 +117,9 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
   useEffect(() => { void notesReadiness().then(setNotes); }, []);
   if (!m) return <div className="taui-minutes-card" data-minutes-card={record.id} aria-busy="true"><p className="tai-fine">Loading minutes…</p></div>;
   const copy = async () => { setBusy('copy'); try { await navigator.clipboard.writeText(minutesMarkdown(m)); setNote('Copied as Markdown.'); } catch { setNote('Copy failed; use Export .md.'); } finally { setBusy(''); } };
-  const send = async () => { setBusy('notes'); const r = await sendMinutesToNotes(m.id); setNote(r.text); setBusy(''); if (r.outcome === 'missing') setNotes({ ready: false, reason: `Set up “${NOTES_SHORTCUT}” to enable` }); };
+  // v6.8.6.2: a repeat within ten minutes is stopped by the duplicate guard, which asks; "Send again" is the owner's yes.
+  const [again, setAgain] = useState(false);
+  const send = async (repeat = false) => { setBusy('notes'); const r = await sendMinutesToNotes(m.id, { again: repeat }); setNote(r.text); setBusy(''); setAgain(r.outcome === 'duplicate'); if (r.outcome === 'missing') setNotes({ ready: false, reason: `Set up “${NOTES_SHORTCUT}” to enable` }); };
   const move = async () => { if (!dest.trim()) return; setBusy('move'); const r = await moveMinutes(m.id, dest.trim()); setBusy(''); setMoving(false); setNote(r ? `Moved to ${r.projectName}.` : 'Could not move the minutes.'); };
   const notesDisabled = !notes?.ready || busy !== '';
   return (
@@ -135,6 +137,7 @@ export function MinutesCard({ record, minutes: injected, onOpen }: { record: Min
         <button type="button" className="locai-pill" onClick={() => void copy()} disabled={busy !== ''}>Copy</button>
         <button type="button" className="locai-pill" onClick={() => void send()} disabled={notesDisabled} title={notes?.ready ? 'Copy these minutes into Apple Notes (your “TAI Save to Notes” shortcut)' : notes?.reason ?? 'Checking Shortcuts…'} data-notes-state={notes ? (notes.ready ? 'ready' : 'missing') : 'checking'}>
           {busy === 'notes' ? 'Sending…' : notes && !notes.ready ? `Set up “${NOTES_SHORTCUT}” to enable` : 'Send to Apple Notes'}</button>
+        {again && <button type="button" className="locai-pill" data-notes-again onClick={() => void send(true)} disabled={busy !== ''} title="These minutes were sent a moment ago; send them again anyway">Send again</button>}
         <button type="button" className="locai-pill" onClick={() => exportMinutesMarkdown(m)}>Export .md</button>
       </div>
       <div className="taui-minutes-meta">

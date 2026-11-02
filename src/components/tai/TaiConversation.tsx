@@ -81,6 +81,8 @@ export interface TaiConversationProps {
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */
   renderVisionEvidence?: (session: TaiSessionV1, responseId: string, onClose: () => void) => ReactNode;
+  /** v6.8.6.2 Gate E — the host's verification chip for the owner turn this reply answers (inside the turn's own row). */
+  renderTurnChip?: (userTurnId: string) => ReactNode;
   behaviorEditor?: ReactNode;
   /** v6.8.5.2 — curated model cards (replaces the session dropdown) and the host's settings panel for one mode. */
   cards?: TaiModelCardView[];
@@ -401,7 +403,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const lastReply = [...s.turns].reverse().find(t => t.role === 'assistant'), lastReplyId = lastReply?.role === 'assistant' ? lastReply.responseId : null;
   const pendingShortcut = live && p.shortcutAsk ? p.shortcutAsk(s.sessionId) : null;
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
-  const turnExtras = (id: string) => { const turn = s.turns.find(t => t.id === id); if (turn?.role !== 'assistant') return null; return <>
+  const turnExtras = (id: string) => { const i = s.turns.findIndex(t => t.id === id), turn = s.turns[i]; if (turn?.role !== 'assistant') return null;
+    const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
+    {asked && p.renderTurnChip?.(asked.id)}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
     {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
       {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>

@@ -1,0 +1,162 @@
+// ── capabilities/declared.ts (v6.8.6.2 Gate A) — TAI's code-declared capabilities ─────────────────────────────────────
+//
+// One record per thing TAI can do that LocAI's own code provides. These records describe ACTIONS only. They hold no
+// model facts and no prices: a cloud lane's facts are a reference into brains/manifests.ts, a native sense's readiness
+// comes live from its broker manifest, and its consent from the launcher's ledger. The resolver (resolve.ts) turns each
+// record into a TaiCapability with readiness, approval and switch state filled in. Owner shortcuts are added there
+// from the shortcut approvals (and, from Gate C, their tool cards).
+import type { DuplicateKeySpec, TaiCapability, VerificationSpec } from '../contracts';
+
+export type ReadinessSource =
+  | { kind: 'always' }
+  | { kind: 'native'; app: 'senses' | 'voice'; module: string; permissionKey?: string }
+  | { kind: 'reserved-shortcut'; name: string }
+  | { kind: 'lane'; lane: 'apple-cloud' | 'macgpt' }
+  | { kind: 'host'; check: 'navigator' }
+  | { kind: 'not-in-this-build'; reason: string };
+
+export type ConsentSource =
+  | { kind: 'none-needed' }
+  | { kind: 'ledger'; id: string; needsScopes?: boolean; card?: string }
+  | { kind: 'card'; card: string }
+  | { kind: 'cloud-pref'; key: 'appleCloud' }
+  | { kind: 'owner-phrase' };
+
+export interface DeclaredCapability extends Omit<TaiCapability, 'readiness' | 'readinessReason' | 'approval' | 'enabled' | 'sources'> {
+  readinessFrom: ReadinessSource;
+  consentFrom: ConsentSource;
+  /** create: the default when the owner has not chosen (the v6.8.6.1 behavior, so migration keeps parity). */
+  defaultChoice?: 'free' | 'ask';
+  /** Where the owner's on/off switch lives (§4.2.1). */
+  switchFrom: 'capability' | 'cloud-pref' | 'not-switchable';
+}
+
+const DAY = 86400000;
+const code = { declaredBy: 'code' as const, version: '6.8.6.2' };
+
+export const CALENDAR_RANGE_MAX_DAYS = 90;
+
+const calendarCreateVerify: VerificationSpec = {
+  postcheck: { capabilityId: 'sense.calendar.read', expect: { kind: 'all', of: [
+    { kind: 'text-match', field: 'events[].title', expectedArg: 'title', mode: 'normalized' },
+    { kind: 'time-window', field: 'events[].start', startArg: 'start', toleranceMs: 60000 },
+  ] }, retry: { afterMs: 3000, times: 2 } },
+  channel: 'independent',
+};
+const notesVerify: VerificationSpec = {
+  postcheck: { capabilityId: 'notes.read', expect: { kind: 'text-match', field: 'text', expectedArg: 'body', mode: 'contains' }, retry: { afterMs: 4000, times: 2 } },
+  channel: 'independent',
+};
+const projectSaveVerify: VerificationSpec = {
+  postcheck: { capabilityId: 'projects.file.read', expect: { kind: 'text-match', field: 'text', expectedArg: 'text', mode: 'exact' } },
+  channel: 'independent',
+};
+const titleStart: DuplicateKeySpec = { fields: ['title', 'start'], windowMs: DAY, normalize: 'casefold-trim' };
+
+export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freeze([
+  // ── host rules (deterministic, the model never runs them) ──
+  { id: 'nav.open', title: 'Open a LocAI destination', description: 'Opens Projects, Gallery, Hub or another LocAI destination when the owner asks.', method: 'host-rule',
+    binding: { handler: 'nav.open' }, inputs: { type: 'object', fields: [{ name: 'destination', kind: 'string', required: true, description: 'Destination id.' }] }, outputs: { type: 'text', maxChars: 200 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'host', check: 'navigator' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'capability' },
+  { id: 'mic.choose', title: 'Choose TAI’s microphone', description: 'Uses the microphone the owner names from the next time the mic starts. The Mac’s own input setting is not changed.', method: 'host-rule',
+    binding: { handler: 'mic.choose' }, inputs: { type: 'object', fields: [{ name: 'uid', kind: 'string', required: false, description: 'Input uid, or empty for the system default.' }] }, outputs: { type: 'text', maxChars: 300 },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Say “use the default mic”.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'capability' },
+  { id: 'shortcuts.refresh', title: 'Check for new shortcuts', description: 'Lists the shortcuts in your TAI folder. New ones start unapproved.', method: 'host-rule',
+    binding: { app: 'senses', module: 'shortcuts', op: 'list', handler: 'shortcuts.refresh' }, inputs: { type: 'none' }, outputs: { type: 'text', maxChars: 600 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'shortcuts' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
+  // ── scribe and minutes (v6.8.6.1) ──
+  { id: 'scribe.start', title: 'Take minutes', description: 'Starts scribe mode: TAI listens without talking until the owner says “that’s a wrap”.', method: 'host-rule',
+    binding: { handler: 'scribe.start' }, inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: false, description: 'Meeting title.', maxChars: 120 }] }, outputs: { type: 'text', maxChars: 300 },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Say “cancel minutes”, then “yes, discard”.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'capability' },
+  { id: 'minutes.project-save', title: 'Save minutes to a Project', description: 'Saves the meeting’s minutes as a Markdown file in a LocAI Project.', method: 'host-rule',
+    binding: { handler: 'minutes.project-save' }, inputs: { type: 'object', fields: [{ name: 'project', kind: 'string', required: true, description: 'Project name.' }] }, outputs: { type: 'object', fields: [{ name: 'fileId', kind: 'string', required: true, description: 'Project file id.' }] },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: projectSaveVerify, undo: { kind: 'manual', instructions: 'Remove the file from the Project.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'not-switchable' },
+  { id: 'minutes.notes-send', title: 'Save to Apple Notes', description: 'Copies text into Apple Notes through your “TAI Save to Notes” shortcut.', method: 'shortcut',
+    binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Save to Notes', handler: 'minutes.notes-send' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'unknown', note: 'The shortcut decides.' },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: notesVerify,
+    duplicateKey: { fields: ['body'], windowMs: 10 * 60000, normalize: 'casefold-trim' }, undo: { kind: 'manual', instructions: 'Delete the note in Notes.' }, provenance: code,
+    readinessFrom: { kind: 'reserved-shortcut', name: 'TAI Save to Notes' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'capability' },
+  { id: 'notes.read', title: 'Read a note', description: 'Reads the newest Apple Note whose title matches, through your “TAI Read Note” shortcut.', method: 'shortcut',
+    binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Read Note', handler: 'notes.read' }, inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: true, description: 'Words in the note’s title.', maxChars: 200 }] }, outputs: { type: 'text', maxChars: 24000 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'reserved-shortcut', name: 'TAI Read Note' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
+  { id: 'projects.file.read', title: 'Read a Project file', description: 'Reads one file back from a LocAI Project.', method: 'host-rule',
+    binding: { handler: 'projects.file.read' }, inputs: { type: 'object', fields: [{ name: 'fileId', kind: 'string', required: true, description: 'Project file id.' }] }, outputs: { type: 'text', maxChars: 200000 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
+  { id: 'projects.files.list', title: 'Look in a Project', description: 'Lists the files saved in one of your LocAI Projects, newest first (names and dates).', method: 'host-rule',
+    binding: { handler: 'projects.files.list' }, inputs: { type: 'object', fields: [{ name: 'project', kind: 'string', required: true, description: 'The project name, for example Meetings.', maxChars: 120 }] }, outputs: { type: 'text', maxChars: 1500 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'capability' },
+  // ── native senses (LocAI Senses.app) ──
+  { id: 'sense.calendar.read', title: 'Read your calendar', description: 'Reads your calendar events between two dates (up to 90 days), on this Mac.', method: 'native-sense',
+    binding: { app: 'senses', module: 'calendar', op: 'upcoming', handler: 'sense.calendar.read' },
+    inputs: { type: 'object', fields: [{ name: 'start', kind: 'date', required: false, description: 'First day, YYYY-MM-DD. Default today.' }, { name: 'end', kind: 'date', required: false, description: 'Last day, YYYY-MM-DD. Default 7 days after the start.' }] },
+    outputs: { type: 'text', maxChars: 1500 }, effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'calendar', permissionKey: 'calendar' }, consentFrom: { kind: 'ledger', id: 'calendar-read' }, switchFrom: 'capability' },
+  { id: 'sense.calendar.create', title: 'Add a calendar event', description: 'Adds one event after you confirm its preview card.', method: 'native-sense',
+    binding: { app: 'senses', module: 'calendar', op: 'create', handler: 'sense.calendar.create' },
+    inputs: { type: 'object', fields: [{ name: 'title', kind: 'string', required: true, description: 'Event title.', maxChars: 200 }, { name: 'start', kind: 'date', required: true, description: 'Start, ISO 8601.' }, { name: 'end', kind: 'date', required: true, description: 'End, ISO 8601.' }] },
+    outputs: { type: 'object', fields: [{ name: 'eventId', kind: 'string', required: false, description: 'The created event.' }] }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' },
+    modelCallable: false, verification: calendarCreateVerify, duplicateKey: titleStart, undo: { kind: 'capability', capabilityId: 'sense.calendar.delete-created' }, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'calendar', permissionKey: 'calendar' }, consentFrom: { kind: 'card', card: 'the calendar preview card (per-use grant bound to the previewed fields)' }, defaultChoice: 'ask', switchFrom: 'capability' },
+  { id: 'sense.calendar.delete-created', title: 'Delete an event TAI added', description: 'Deletes one event that TAI created, after you confirm.', method: 'native-sense',
+    binding: { app: 'senses', module: 'calendar', op: 'deleteCreated', handler: 'sense.calendar.delete-created' }, inputs: { type: 'object', fields: [{ name: 'eventId', kind: 'string', required: true, description: 'An event TAI created.' }] }, outputs: { type: 'none' },
+    effect: 'delete', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'calendar', permissionKey: 'calendar' }, consentFrom: { kind: 'card', card: 'a per-use grant bound to that event' }, switchFrom: 'not-switchable' },
+  { id: 'sense.spotlight.search', title: 'Find files', description: 'Finds files by name in the folders you chose (names and details only; contents are never read).', method: 'native-sense',
+    binding: { app: 'senses', module: 'spotlight', op: 'search', handler: 'sense.spotlight.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'Words in the file name.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 1500 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: true, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'spotlight' }, consentFrom: { kind: 'ledger', id: 'spotlight', needsScopes: true }, switchFrom: 'capability' },
+  { id: 'sense.look', title: 'Look at your screen or camera', description: 'One capture you asked for and confirmed, read on this Mac and discarded after TAI answers.', method: 'native-sense',
+    binding: { app: 'senses', module: 'imageSource', op: 'look', handler: 'sense.look' }, inputs: { type: 'object', fields: [{ name: 'source', kind: 'enum', required: true, description: 'screen or camera', choices: ['screen', 'camera'] }] }, outputs: { type: 'file', mime: 'image/jpeg' },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'imageSource' }, consentFrom: { kind: 'card', card: 'the look confirmation (asked every time)' }, switchFrom: 'capability' },
+  { id: 'sense.language', title: 'Recognise language and names', description: 'Recognises language and names in text TAI already has (memory and routing).', method: 'native-sense',
+    binding: { app: 'senses', module: 'language', op: 'entities', handler: 'sense.language' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Used inside memory and routing.' },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'language' }, consentFrom: { kind: 'ledger', id: 'language' }, switchFrom: 'not-switchable' },
+  // ── the Qwen conductor's app-directed retrieval (each keeps its approval card) ──
+  { id: 'retrieval.weather', title: 'Current weather', description: 'Current conditions for coordinates you approve, from a free non-commercial weather service.', method: 'conductor-retrieval',
+    binding: { handler: 'retrieval.weather' }, inputs: { type: 'object', fields: [{ name: 'latitude', kind: 'number', required: true, description: 'Latitude.' }, { name: 'longitude', kind: 'number', required: true, description: 'Longitude.' }] }, outputs: { type: 'text', maxChars: 1500 },
+    effect: 'read', residency: 'network-service', egress: 'The coordinates you approve go to the weather service; nothing else from this conversation.', cost: { basis: 'free', ref: 'freeWeather.ts WEATHER_DISCLOSURE' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the weather approval card' }, switchFrom: 'capability' },
+  { id: 'retrieval.locai-source', title: 'Read LocAI’s own source', description: 'Searches, lists or reads LocAI’s source code on this Mac, read only.', method: 'conductor-retrieval',
+    binding: { handler: 'retrieval.locai-source' }, inputs: { type: 'object', fields: [{ name: 'tool', kind: 'enum', required: true, description: 'search, list or read', choices: ['locai_source_search', 'locai_source_list', 'locai_source_read'] }] }, outputs: { type: 'text', maxChars: 20000 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the source-inspection approval card' }, switchFrom: 'capability' },
+  { id: 'retrieval.governor-advice', title: 'Model advice from the Governor', description: 'An advisory model recommendation from LocAI’s evidence, after you approve the evidence preview. Nothing is started.', method: 'conductor-retrieval',
+    binding: { handler: 'retrieval.governor-advice' }, inputs: { type: 'unknown', note: 'A frozen evidence preview.' }, outputs: { type: 'text', maxChars: 4000 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability' },
+  // ── memory ──
+  { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TAI knows about you for this turn, from TAI’s one memory on this Mac.', method: 'memory',
+    binding: { handler: 'memory.recall' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Packed into the brain’s prompt.' },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
+  { id: 'memory.remember', title: 'Remember something', description: 'Saves what you ask TAI to remember to his one memory on this Mac.', method: 'memory',
+    binding: { handler: 'memory.remember' }, inputs: { type: 'text', maxChars: 2000 }, outputs: { type: 'none' },
+    effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, undo: { kind: 'manual', instructions: 'Delete it in TAI memory.' }, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'owner-phrase' }, defaultChoice: 'free', switchFrom: 'not-switchable' },
+  // ── cloud lanes (brains, not tools: never offered to a model, never in tool cards) ──
+  { id: 'cloud.apple-cloud', title: 'Think harder with Apple Cloud', description: 'Sends one turn to Apple Private Cloud Compute through your “TAI Cloud” shortcut.', method: 'cloud-lane',
+    binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI Cloud', lane: 'apple-cloud', handler: 'cloud.lane' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'text', maxChars: 24000 },
+    effect: 'read', residency: 'apple-cloud', egress: 'This turn’s text (and memory, per the lane’s data policy) goes to Apple Private Cloud Compute.', cost: { basis: 'quota-metered', ref: 'brain:apple-cloud' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'lane', lane: 'apple-cloud' }, consentFrom: { kind: 'cloud-pref', key: 'appleCloud' }, switchFrom: 'cloud-pref' },
+  { id: 'cloud.macgpt', title: 'Ask ChatGPT (MacGPT)', description: 'Sends one turn to ChatGPT through Apple’s ChatGPT integration (your “TAI ChatGPT” shortcut).', method: 'cloud-lane',
+    binding: { app: 'senses', module: 'shortcuts', op: 'run', shortcutName: 'TAI ChatGPT', lane: 'macgpt', handler: 'cloud.lane' }, inputs: { type: 'text', maxChars: 24000 }, outputs: { type: 'text', maxChars: 24000 },
+    effect: 'read', residency: 'third-party-cloud-via-apple', egress: 'This turn’s text goes to OpenAI through Apple’s ChatGPT integration (memory and what TAI has seen only if you allow it).', cost: { basis: 'quota-metered', ref: 'brain:macgpt' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'lane', lane: 'macgpt' }, consentFrom: { kind: 'owner-phrase' }, switchFrom: 'not-switchable' },
+  // ── declared, not executable in 6.8.6.2 ──
+  { id: 'hub.escalate', title: 'Hand a mission to the Hub', description: 'Send a task to the Hub with its cost and egress disclosed. Arrives in a later build.', method: 'hub-escalation',
+    binding: {}, inputs: { type: 'unknown' }, outputs: { type: 'unknown' }, effect: 'spend', residency: 'provider-cloud', egress: 'Depends on the mission’s models (disclosed before anything runs).', cost: { basis: 'billed', ref: 'Global Ledger' },
+    modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'not-in-this-build', reason: 'Hub missions from TAI arrive in a later build.' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
+]);
+
+export const declaredCapability = (id: string) => DECLARED_CAPABILITIES.find(c => c.id === id);
