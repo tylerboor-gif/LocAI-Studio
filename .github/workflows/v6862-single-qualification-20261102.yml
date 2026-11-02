@@ -1,0 +1,183 @@
+# Owner-authorized one-time independent qualification of frozen LocAI v6.8.6.2.
+# This trigger branch contains ONLY this workflow. The checkout is pinned to R;
+# R's parent is F, the Gate H product-source freeze. No code writes, merges, or reruns.
+name: v6.8.6.2 single independent release qualification
+on:
+  push:
+    branches:
+      - ci/v6862-single-qualification-20261102
+    paths:
+      - .github/workflows/v6862-single-qualification-20261102.yml
+permissions:
+  contents: read
+concurrency:
+  group: v6862-one-time-qualification-20261102
+  cancel-in-progress: false
+jobs:
+  independent-qualification:
+    if: "${{ github.event.head_commit.message == 'ci: execute owner-authorized one-time v6.8.6.2 qualification' }}"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      SOURCE_R: 5cfa60e9ee3ae731b8f56e3f17190e27e63839fb
+      SOURCE_F: d546d0785497c2d4c81a60356770d3e60a8b28fb
+      EXPECTED_TREE_F: 736dc8333f0cd9a635d110f3fd256862fa9626ae
+      EXPECTED_FINGERPRINT: f1f97a0d75c06a921b767139651442837cf28a674b5a31c6754c4b6bc2fc5e9f
+      EXPECTED_TESTS: '375'
+    steps:
+      - name: Checkout exact immutable record R
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 5cfa60e9ee3ae731b8f56e3f17190e27e63839fb
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Configure pinned Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.22.0'
+      - name: Assert source identity and protect the final freeze
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/v6862-qualification"
+          mkdir -p "$EVIDENCE"
+          test "$(git rev-parse HEAD)" = "$SOURCE_R"
+          test "$(git rev-parse HEAD^)" = "$SOURCE_F"
+          test "$(git rev-parse HEAD^^{tree})" = "$EXPECTED_TREE_F"
+          test -z "$(git status --porcelain)"
+          python3 - <<'PY'
+          import os, subprocess, hashlib, pathlib, json
+          def git(*args):
+              return subprocess.check_output(['git',*args]).decode().strip()
+          r, f = os.environ['SOURCE_R'], os.environ['SOURCE_F']
+          diff = set(git('diff','--name-only',f,r).splitlines())
+          permitted = {'docs/build-contract/v6.8.6.2/HANDOFF.md','docs/build-contract/v6.8.6.2/PROGRESS.md'}
+          assert diff == permitted, ('RECORD_COMMIT_MODIFIED_UNEXPECTED_PATHS', diff)
+          args=['src','tests','scripts','server','migrations','public','package.json','package-lock.json','index.html','vite.config.ts','tsconfig.json','tsconfig.app.json','tsconfig.node.json','eslint.config.mjs','node-shims.d.ts']
+          def fingerprint(commit):
+              raw=subprocess.check_output(['git','ls-tree','-r',commit,'--',*args])
+              return hashlib.sha256(raw).hexdigest()
+          fr,ff=fingerprint(r),fingerprint(f)
+          assert fr==ff==os.environ['EXPECTED_FINGERPRINT'], ('PRODUCT_SOURCE_FINGERPRINT',fr,ff)
+          out=pathlib.Path(os.environ['RUNNER_TEMP'])/'v6862-qualification'
+          (out/'identity.json').write_text(json.dumps({'record_commit_R':r,'source_commit_F':f,'tree_F':git('rev-parse',f+'^{tree}'),'fingerprint_R_and_F':fr,'workflow_trigger_commit':os.environ['GITHUB_SHA'],'checkout_clean':True,'full_grid_started':False,'public_release':False},indent=2)+'\n')
+          print('FROZEN SOURCE VERIFIED',r,f,fr)
+          PY
+          node --version | tee "$EVIDENCE/node-version.txt"
+          npm --version | tee "$EVIDENCE/npm-version.txt"
+          uname -a | tee "$EVIDENCE/host.txt"
+          python3 --version | tee "$EVIDENCE/python-version.txt"
+      - name: Obtain and cryptographically verify pinned Swift 6.2 Linux toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/v6862-qualification"
+          SWIFT_DIR="$RUNNER_TEMP/v6862-swift"
+          mkdir -p "$SWIFT_DIR/gnupg"
+          chmod 700 "$SWIFT_DIR/gnupg"
+          BASE="https://download.swift.org/swift-6.2-release/ubuntu2404/swift-6.2-RELEASE/swift-6.2-RELEASE-ubuntu24.04.tar.gz"
+          curl -fL --retry 3 --retry-delay 5 "$BASE" -o "$SWIFT_DIR/swift.tar.gz"
+          curl -fL --retry 3 --retry-delay 5 "$BASE.sig" -o "$SWIFT_DIR/swift.tar.gz.sig"
+          curl -fL --retry 3 --retry-delay 5 "https://swift.org/keys/release-key-swift-6.x.asc" -o "$SWIFT_DIR/key.asc"
+          echo "8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077  $SWIFT_DIR/swift.tar.gz" | sha256sum -c - | tee "$EVIDENCE/swift-sha256.txt"
+          gpg --homedir "$SWIFT_DIR/gnupg" --batch --import "$SWIFT_DIR/key.asc" 2>&1 | tee "$EVIDENCE/swift-key-import.log"
+          gpg --homedir "$SWIFT_DIR/gnupg" --batch --status-fd 1 --verify "$SWIFT_DIR/swift.tar.gz.sig" "$SWIFT_DIR/swift.tar.gz" 2>&1 | tee "$EVIDENCE/swift-signature.log"
+          grep -q 'VALIDSIG 52BB7E3DE28A71BE22EC05FFEF80A866B47A981F' "$EVIDENCE/swift-signature.log"
+          tar -xzf "$SWIFT_DIR/swift.tar.gz" -C "$SWIFT_DIR"
+          TOOL="$SWIFT_DIR/swift-6.2-RELEASE-ubuntu24.04/usr/bin/swiftc"
+          "$TOOL" --version | tee "$EVIDENCE/swift-version.txt"
+          grep -q 'Swift version 6.2 (swift-6.2-RELEASE)' "$EVIDENCE/swift-version.txt"
+          echo "LOCAI_SWIFTC=$TOOL" >> "$GITHUB_ENV"
+      - name: Install locked dependencies with native postinstall enabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/v6862-qualification"
+          # GitHub-hosted runner uses its own trusted CA and has no /root/.ccr proxy CA.
+          # Unlike the legacy v6.8.6.1 workflow, this does NOT use --ignore-scripts.
+          npm ci --no-audit --no-fund 2>&1 | tee "$EVIDENCE/npm-ci.log"
+          node -e "require('onnxruntime-node'); console.log('onnxruntime-node native module loads')" | tee "$EVIDENCE/onnx-load.txt"
+      - name: Install required Python image-test fixture dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/v6862-python"
+          "$RUNNER_TEMP/v6862-python/bin/python" -m pip install 'Pillow==11.3.0'
+          "$RUNNER_TEMP/v6862-python/bin/python" -c 'import PIL; print(PIL.__version__)'
+          echo "$RUNNER_TEMP/v6862-python/bin" >> "$GITHUB_PATH"
+      - name: Qualification prerequisite checks — version, authority, native, typecheck, build
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/v6862-qualification"
+          (
+            node scripts/check-version.mjs
+            python3 scripts/check-current-authority.py
+            node scripts/preflight.mjs --native
+            npm run typecheck
+            npm run build
+          ) 2>&1 | tee "$EVIDENCE/prerequisites.log"
+          test -z "$(git status --porcelain)"
+      - name: Execute single full release grid (all suites, no cache and no reuse)
+        shell: bash
+        run: |
+          set -euo pipefail
+          EVIDENCE="$RUNNER_TEMP/v6862-qualification"
+          echo 'FULL GRID INVOCATION: release 6.8.6.2 --full --no-cache --report' | tee "$EVIDENCE/grid-invocation.txt"
+          node scripts/run-suites.mjs --release 6.8.6.2 --full --no-cache --report --report-dir "$EVIDENCE/report" 2>&1 | tee "$EVIDENCE/grid.log"
+      - name: Independently verify complete, fresh, exactly frozen-grid evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, json
+          e=pathlib.Path(os.environ['RUNNER_TEMP'])/'v6862-qualification'
+          s=json.loads((e/'report/summary.json').read_text())
+          rows=json.loads((e/'report/timing.json').read_text())
+          c=s['counts']
+          expected=int(os.environ['EXPECTED_TESTS'])
+          assert s['complete'] is True, ('GRID_INCOMPLETE',s.get('stopReason'))
+          assert s['dirty'] is False, 'GRID_DIRTY'
+          assert s['commit']==os.environ['SOURCE_R'], ('WRONG_CHECKOUT',s.get('commit'))
+          assert s['mode']['noCache'] is True, 'CACHE_ENABLED'
+          assert len(rows)==expected==c['EXECUTED']==c['PASSED'], ('INCOMPLETE_COVERAGE',len(rows),c)
+          assert len({r['file'] for r in rows})==expected, 'DUPLICATE_TEST_OR_MISSING_TEST'
+          assert all(r['status']=='PASS' for r in rows), 'UNQUALIFIED_RESULT'
+          assert all(c.get(k,0)==0 for k in ['FAILED','UNKNOWN','NOT_RUN','REUSED','SKIPPED','ANALYZED']), ('INCOMPLETE_OR_REUSED',c)
+          assert (e/'report/done.json').exists(), 'MISSING_DONE_RECEIPT'
+          (e/'verified-verdict.json').write_text(json.dumps({'disposition':'AUTOMATED_GRID_PASS_NOT_RELEASE','source_commit_F':os.environ['SOURCE_F'],'checkout_commit_R':os.environ['SOURCE_R'],'counts':c,'model_execution_cost':'NONE','owner_mac':'ACCEPTED_PRIOR_SMOKE','known_date_issue':'DEFERRED_NOT_RESOLVED','public_release':False},indent=2)+'\n')
+          print('QUALIFICATION AUTOMATED GRID PASS',c)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('### v6.8.6.2 frozen-source automated grid: all '+str(expected)+' executed PASS, no reuse.\n\nNot a public release. KNOWN-DATE-01 remains open; other owner-only checks remain separately tracked.\n')
+          PY
+      - name: Preserve run outcome summary, including incomplete/blocked runs
+        if: "${{ always() }}"
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/v6862-qualification"
+          python3 - <<'PY'
+          import os,json,pathlib
+          e=pathlib.Path(os.environ['RUNNER_TEMP'])/'v6862-qualification'
+          result={'source_F':os.environ['SOURCE_F'],'checkout_R':os.environ['SOURCE_R'],'grid_receipt':'NOT_RUN','outcome':'UNKNOWN_OR_BLOCKED'}
+          p=e/'report/summary.json'
+          if p.exists():
+              try:
+                  s=json.loads(p.read_text())
+                  result.update(grid_receipt='PRESENT',counts=s.get('counts'),complete=s.get('complete'),stopReason=s.get('stopReason'),source=s.get('commit'))
+              except Exception as exc:
+                  result['read_error']=str(exc)
+          if (e/'verified-verdict.json').exists():
+              result['outcome']='VERIFIED_AUTOMATED_GRID_PASS'
+          (e/'run-disposition.json').write_text(json.dumps(result,indent=2)+'\n')
+          print(json.dumps(result,indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write('\n**Evidence:** download the v6862 frozen qualification artifact. Missing receipt means NOT RUN, never PASS.\n')
+          PY
+      - name: Preserve all evidence including errors (no rerun)
+        if: "${{ always() }}"
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: v6862-single-qualification-${{ github.run_id }}
+          path: "${{ runner.temp }}/v6862-qualification"
+          retention-days: 90
+          if-no-files-found: error
