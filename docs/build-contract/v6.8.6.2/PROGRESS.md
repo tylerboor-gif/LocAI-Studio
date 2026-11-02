@@ -444,7 +444,7 @@ Deviation from the HANDOFF wording (recorded): the closeout test checks that any
 | `node scripts/preflight.mjs --native` | 0 | PREFLIGHT_METADATA_PASS, 375 tests; 8/8 Linux Swift simulations SCRIPTED_PASS | metadata + portable simulations |
 | `node scripts/check-version.mjs` | 0 | `6.8.6.2 ✓` | |
 | `python3 scripts/check-current-authority.py` | 0 | AUTHORITY_PASS | authority |
-| `run-suites --suite bench-integrity` | see HANDOFF.md | run on the committed freeze | integrity |
+| `run-suites --suite bench-integrity` | 0 | 19/19 PASS on the committed Gate H final source `d546d07` | integrity |
 
 Not run, by the instruction: the release grid, `npm test`, `npm run test:all`, a full Gate S sweep, paid providers, the owner's Mac. Nothing here claims owner-Mac behavior; the Mac evidence is the owner's Rounds 1–5.
 

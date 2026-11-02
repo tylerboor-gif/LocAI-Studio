@@ -9,9 +9,9 @@
 | Branch | `claude/charming-lamport-pm1y90` (logical `feat/v6.8.6.2-capability-contract`); no rebase, no force-push |
 | Development baseline | `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I) |
 | Owner-tested sources | Round 1 `9650647`, Round 2 `8941602`, Round 3 `f31b1056c0036b5cbb96909cb355121f904bfa7a`, Round 4 `9fea99535f2658a5fa01390babfd378e31c4fcc0`, Round 5 `b5190792368e40df6b458bc0ea2b3b1696e4bdd7` (the final corrective source, which still contained the temporary panel) |
-| **Gate H final source (F)** (the code to qualify) | recorded below by the record commit that follows the freeze |
-| Gate H tree | recorded below |
-| Product/test source fingerprint | recorded below |
+| **Gate H final source (F)** (the code to qualify) | `d546d0785497c2d4c81a60356770d3e60a8b28fb` |
+| Gate H tree | `736dc8333f0cd9a635d110f3fd256862fa9626ae` |
+| Product/test source fingerprint | `f1f97a0d75c06a921b767139651442837cf28a674b5a31c6754c4b6bc2fc5e9f` (1,436 blobs) |
 | **Qualifier checkout (R)** | the branch head, which is the single docs-only **record commit** right after F. `git rev-parse HEAD^` on it prints F; `git diff --stat F HEAD` lists only `docs/build-contract/v6.8.6.2/HANDOFF.md` and `PROGRESS.md`; the fingerprint of R equals F's. The qualifier cites **both**: F as the source identity and R as the checkout. If the branch head is anything else, STOP. |
 | Version | 6.8.6.2 (since Gate 0); manifest: all permanent suites + v6.8.6.1 regressions + Track I + every v6.8.6.2 test (now including `v6862-closeout.ts`) |
 
@@ -20,6 +20,8 @@ The fingerprint is reproducible on any commit:
 ```
 git ls-tree -r HEAD -- src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts | sha256sum
 ```
+
+Bench-integrity on F (committed): 19/19 PASS. Typecheck, build, preflight `--native` (375 tests; 8/8 simulations), version check and authority check pass; the 131 dependency-selected tests pass (one `plan-intent` failure before the claim row existed, then PASS). Details: PROGRESS.md, "Gate H validation".
 
 **Superseded identities, kept in history and not to be qualified:** `9fea995` (Round 4 source) and `b519079` (Round 5 source): both still contain the temporary smoke panel.
 
