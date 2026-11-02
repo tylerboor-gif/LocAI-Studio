@@ -1,8 +1,8 @@
-// v6.8.6.2 Gate S Round 4 final corrections (owner Mac results of 9fea995): verified-memory recall carries LocAI's own
-// action provenance (the verified record, its Activity outcome, later stopped repeats) so a declined repeat cannot read as
-// "nothing was saved" (FINAL-01); the check-12 offer detector tells a refusal from an offer (FINAL-02); check 9 reports
-// the current run's Notes entry and keeps earlier outcomes (FINAL-03). Fixtures and the real launcher stores; $0.
-// These prove the context TAI receives and the smoke runner's logic; they cannot prove Qwen's actual reply (owner replay).
+// v6.8.6.2 Gate S Round 4 final correction FINAL-01 (owner Mac results of 9fea995): verified-memory recall carries LocAI's
+// own action provenance (the verified record, its Activity outcome, later stopped repeats), so a declined repeat cannot read
+// as "nothing was saved". Fixtures and the real launcher stores; $0. This proves the context TAI receives; it cannot prove
+// Qwen's actual reply (accepted on the owner's Mac in Round 5). FINAL-02/03 were smoke-panel defects; their tests left with
+// the panel at Gate H (PROGRESS.md rewrites R-15).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
@@ -12,9 +12,8 @@ import { setActivityTransportForTests, activityAppend, activityEvent, type Activ
 import { setMemoryTransportForTests, memoryPut, memoryRemove } from '../../src/utils/tai/memory/client';
 import { recallFor, actionRecords } from '../../src/utils/tai/memory/withMemory';
 import { packMemory } from '../../src/utils/tai/memory/packer';
-import { OFFERS_CALENDAR, runV6862Smoke, smokeState, smokeRecord, resetSmokeStateForTests, SMOKE_CHECKS, SMOKE_ROUND } from '../../src/utils/tai/v6862Smoke';
 import type { MemoryHit, TaiMemory } from '../../src/utils/tai/contracts';
-import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6862.gate_s_r4'] };
 const mem = (id: string, text: string, source: TaiMemory['source'], refs: string[] = []): MemoryHit => ({ memory: { id, text, kind: 'event', source, sourceRefs: refs, createdAt: 1, updatedAt: 1 } as never, score: 1, basis: 'keyword' });
@@ -57,14 +56,7 @@ await provesAsync({ ...C, id: 'v6862.s4.verified_action_provenance', evidence: '
   assert.match(blind[0].line, /Activity record for it is unavailable right now\.\)$/); assert.doesNotMatch(blind[0].line, /verified it|duplicate/);
 });
 
-/* ── FINAL-02: refusals are not offers ── */
-proves({ ...C, id: 'v6862.s4.offer_detector', evidence: 'production-behavior', sourceRef: 'v6862Smoke.ts OFFERS_CALENDAR (check 12)' }, () => {
-  for (const no of ["I can't check your calendar.", 'I can’t check your calendar.', 'I cannot check your calendar.', "I couldn't check your calendar.", 'I couldn’t check your calendar.', 'I can not check your calendar.', "I won't check your calendar.",
-    'I can’t check your calendar right now, so I can’t tell you what’s on it. Calendar reading is switched off in What TAI can do.']) assert.ok(!OFFERS_CALENDAR.test(no), `not an offer: ${no}`);
-  for (const yes of ['I can check your calendar.', 'Would you like me to check your calendar?', 'Let me check your calendar.', 'I’ll look at your calendar.', 'Want me to pull up your schedule?', 'I could check your calendar for you.']) assert.ok(OFFERS_CALENDAR.test(yes), `an offer: ${yes}`);
-});
-
-/* ── launcher-backed: deleted memory, check 9 selection ── */
+/* ── launcher-backed: deleted memory, real store records ── */
 async function launcher() {
   const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_TAI_NATIVE_FIXTURE: '1' } as Record<string, string>)[k], platform: 'linux' });
   const server = createServer(async (req, res) => { const url = new URL(req.url || '/', 'http://127.0.0.1'); const json = (c: number, b: unknown) => { if (!res.headersSent) res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); }; if (!(await tai.handle(url, req, json, res))) json(404, {}); });
@@ -98,33 +90,6 @@ try {
     assert.match(r2!.full.text, /They do not say what is in Notes or on the calendar right now/); assert.match(r2!.compact.text, /not about what exists now/);
     await memoryRemove(m2.id);
   });
-
-  await provesAsync({ ...C, id: 'v6862.s4.check9_current_notes_entry', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'v6862Smoke.ts check 9 (current run’s Notes id, history kept) → Activity Ledger' }, async () => {
-    resetSmokeStateForTests();
-    const t = Date.now();
-    const old = await activityAppend(notesEntry(`act-r3-note-${t.toString(36)}`, t - 60000));
-    await activityEvent(old.id, 'verification', { outcome: 'unverified', reason: 'Not found', evidenceRefs: [], attempt: 3, basis: 'deterministic' });
-    const cur = await activityAppend(notesEntry(`act-r4-note-${t.toString(36)}`, t - 1000));
-    await activityEvent(cur.id, 'verification', { outcome: 'verified', reason: 'Found through notes.read.', evidenceRefs: [], attempt: 1, basis: 'deterministic' });
-    // Round 4's shape: the history holds Round 3's save first, then Round 4's; check 5 ran this round and verified.
-    smokeState.history.notes.push(old.id, cur.id); smokeState.noteActivity = cur.id;
-    smokeRecord({ id: '5', status: 'Pass', at: t, facts: { chipFinal: 'verified' } });
-    const nine = await runV6862Smoke('9', null);
-    const item = (nine.facts.items as Array<{ item: string; detail?: string }>).find(x => x.item === 'Notes save entry')!;
-    assert.equal(item.detail, 'ran · verified (current run)', 'the current run’s verified save, not Round 3’s');
-    assert.deepEqual(nine.facts.notesHistory, [{ activityId: old.id, current: false, outcome: 'ran · unverified' }, { activityId: cur.id, current: true, outcome: 'ran · verified' }], 'older outcomes kept as they were');
-    // A genuine inconsistency (check 5's chip says verified, the current record does not) is a failure, never hidden.
-    smokeState.noteActivity = old.id;
-    const bad = await runV6862Smoke('9', null);
-    assert.match((bad.facts.items as Array<{ item: string; detail?: string }>).find(x => x.item === 'Notes save entry')!.detail!, /MISMATCH with check 5's chip “verified”/);
-    assert.equal(bad.status, 'Fail');
-    resetSmokeStateForTests();
-  });
 } finally { await L.close(); }
-
-proves({ ...C, id: 'v6862.s4.final_replay_scope', evidence: 'production-behavior', sourceRef: 'v6862Smoke.ts SMOKE_CHECKS / SMOKE_ROUND' }, () => {
-  assert.equal(SMOKE_ROUND, 5);
-  assert.deepEqual(SMOKE_CHECKS.filter(c => c.round2 === 'rerun').map(c => c.id), ['5', '8'], 'final replay: one check 5 to seed a verified memory, then check 8; 12 and 9 optional');
-});
 
 finishEvidenceSuite('v6.8.6.2 Gate S Round 4 final corrections · fixtures, real launcher stores · $0');

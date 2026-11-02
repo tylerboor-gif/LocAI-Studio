@@ -56,11 +56,6 @@
 .tai-capability-facts{margin:0;font-size:11px;text-wrap:pretty;color:var(--text-dim,var(--text));overflow-wrap:anywhere}
 .tai-capabilities .tai-chip,.tai-activity .tai-chip{white-space:nowrap}
 
-/* TEMPORARY Gate S — the v6.8.6.2 smoke panel (removed at Gate H). */
-.tai-v6862-smoke{display:grid;gap:8px;min-width:0}
-.tai-v6862-checks{margin:0;padding-left:18px;display:grid;gap:10px}
-.tai-v6862-check-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.tai-v6862-checks pre{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* Narrow windows: the same rule the v6.8.6.1 voice studio uses — while "What TAI can do" or "TAI Activity" is open below
    600px, the navigation column steps aside so the rows get the window's width (TAI Companion restores it). */
@@ -94,8 +89,3 @@
 .tai-chip[data-state=missing]{color:var(--warn,#c80);border-color:color-mix(in srgb,var(--warn,#c80) 50%,transparent)}
 .tai-shortcut-row>.tai-chip{white-space:nowrap}
 
-/* Gate S R1 smoke panel (temporary): the event preview and the Blocked state. */
-.tai-v6862-preview{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 10px;margin:0 0 6px;font-size:12px}
-.tai-v6862-preview dt{color:var(--text-dim)}.tai-v6862-preview dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-.tai-chip[data-state=blocked]{color:var(--warn,#c80)}
-.tai-v6862-round{white-space:nowrap}

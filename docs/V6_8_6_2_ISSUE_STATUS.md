@@ -61,3 +61,14 @@ Found by the owner's Round 1 on `9650647`. "Fixed (fixtures)" means fixed and pr
 | FINAL-01 | Check 8: TAI denied a verified save after a declined duplicate | Fixed (provenance: verified action records with Activity outcome and stopped repeats; fixtures and real stores). **OWNER-MAC PENDING**: final replay of check 8. |
 | FINAL-02 | Check 12 automated FAIL: the offer detector read "I can’t check…" as an offer | Fixed (smoke-runner defect); focused tests. Product behavior was correct. |
 | FINAL-03 | Check 9 displayed Round 3's unverified Notes entry instead of Round 4's verified one | Fixed (smoke-runner defect); history kept with true outcomes; focused tests. |
+
+### Round 5 (`b519079`), Gate S acceptance and Gate H
+
+| ID | Issue | Status |
+|---|---|---|
+| FINAL-01 | TAI denied a verified save after a declined duplicate | **Owner-verified** (Round 5 check 8: "Yes, I saved it earlier today at 9:17 AM. I verified it landed in Notes."). Closed. |
+| FINAL-02 | Check 12 offer detector read a refusal as an offer | Confirmed on the Mac (Round 5 check 12: `offeredToCheck: false`). The detector was panel code and left with the panel. Closed. |
+| FINAL-03 | Check 9 displayed an older Notes entry | A panel display defect; the fix was proven by focused tests but not replayed on the Mac (optional). The panel and its tests are removed; the ledger itself was correct in Rounds 1 and 4. Closed as a panel defect. |
+| Gate S | Smoke acceptance | **Accepted by the owner** after Round 5. |
+| Gate H | Closeout | **Done**: panel removed, Round 5 results committed, final source frozen. |
+| **KNOWN-DATE-01** | A one-day relative-date error observed by the owner in TAI's calendar answers | **OPEN. Deferred by the owner. Not resolved, not claimed resolved.** The builder has only the owner's description (the Round 5 JSON holds no reply text); cause and relation to CORR-04 are not established. No production date handling changed at closeout. |

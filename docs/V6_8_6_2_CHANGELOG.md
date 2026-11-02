@@ -1,6 +1,6 @@
 # LocAI 6.8.6.2 — Capability Contract, Verification, Activity Ledger & Batch Model Integration
 
-**Development candidate, NOT QUALIFIED / NOT RELEASED.** Built on the owner-accepted v6.8.6.1 development baseline (with exceptions). Owner-Mac smoke: four rounds done; a final replay of check 8 (after one check 5 to seed it) pending. Independent qualification has not started.
+**Development candidate, NOT QUALIFIED / NOT RELEASED.** Built on the owner-accepted v6.8.6.1 development baseline (with exceptions). Owner-Mac smoke (Gate S): five rounds done and **accepted by the owner**; the temporary smoke panel is removed (Gate H). **Independent qualification has not started.** One known issue is open and deferred (see below).
 
 ## In plain English
 
@@ -39,10 +39,10 @@
 ## Status and follow-ups
 
 - **Owner-Mac:**
-  - Rounds 1–4 (`9650647`, `8941602`, `f31b105`, `9fea995`) are recorded in `build-contract/v6.8.6.2/PROGRESS.md`.
-  - The final replay (check 5 to seed, then check 8) is pending ([SMOKE_PANEL.md](build-contract/v6.8.6.2/SMOKE_PANEL.md)); after it, the temporary smoke panel is removed (Gate H step 0).
-  - The day-use acceptance is in [OWNER_MAC_SMOKE.md](build-contract/v6.8.6.2/OWNER_MAC_SMOKE.md).
-- **Qualification:** NOT STARTED. Runbook: [QUALIFIER_RUNBOOK.md](build-contract/v6.8.6.2/QUALIFIER_RUNBOOK.md).
+  - Rounds 1–5 (`9650647`, `8941602`, `f31b105`, `9fea995`, `b519079`) are recorded in `build-contract/v6.8.6.2/PROGRESS.md`; Round 5's JSON is committed at `build-contract/v6.8.6.2/smoke/round-5-b519079.json`.
+  - The day-use acceptance is in [OWNER_MAC_SMOKE.md](build-contract/v6.8.6.2/OWNER_MAC_SMOKE.md) (not required for qualification to start).
+- **Qualification:** NOT STARTED. Runbook: [QUALIFIER_RUNBOOK.md](build-contract/v6.8.6.2/QUALIFIER_RUNBOOK.md); checkout identity: [HANDOFF.md](build-contract/v6.8.6.2/HANDOFF.md).
+- **Known issue, deferred by the owner (KNOWN-DATE-01):** the owner observed a one-day relative-date error in TAI's calendar answers. It is open, not resolved, and no production date handling changed at closeout.
 - **Follow-ups, not in this build:**
   - slow turns (55–70 s) and separate speaking-cadence and response-length controls (PERF-02);
   - main-thread stall attribution data (PERF-01);

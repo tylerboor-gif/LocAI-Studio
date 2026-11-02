@@ -25,7 +25,6 @@ import type { AppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { setCapabilitySwitch, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
-import { SMOKE_CHECKS, SMOKE_ROUND, ASSERTS_EVENTS } from '../../src/utils/tai/v6862Smoke';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6862.gate_s_r3'] };
@@ -149,7 +148,7 @@ try {
     const reply = await brain.respond("What's on my calendar tomorrow?", { turnIndex: 1, currentTurnId: 'r3-12', onText: t => texts.push(t), onRoute: r => routes.push(r) });
     assert.equal(seen.length, 0, 'no model answered, so nothing could be listed from memory or history');
     assert.match(reply, /^I can’t check your calendar right now, so I can’t tell you what’s on it\. Calendar reading is switched off in What TAI can do\.$/);
-    assert.ok(!ASSERTS_EVENTS.test(reply), 'no event named'); assert.deepEqual(texts, [reply]);
+    assert.doesNotMatch(reply, /smoke event|\b\d{1,2}(?::\d{2})?\s?(?:AM|PM)\b/i, 'no event named'); assert.deepEqual(texts, [reply]);
     assert.equal(routes.find(r => r.tier === 'rules')?.answeredBy, 'none');
     setCapabilitySwitch('sense.calendar.read', true);
     // Consent off (macOS still allows it): LocAI's sentence says so, still no model.
@@ -184,10 +183,5 @@ try {
     off();
   });
 } finally { await L.close(); }
-
-proves({ ...C, id: 'v6862.s3.round4_scope', evidence: 'production-behavior', sourceRef: 'v6862Smoke.ts SMOKE_CHECKS / SMOKE_ROUND' }, () => {
-  // Gate S R4 (R-14): the panel moved on to its final replay (Round 5: 5 then 8); asserted in v6862-gate-s-r4.ts.
-  assert.ok(SMOKE_ROUND >= 4); assert.ok(SMOKE_CHECKS.every(c => c.round2 === 'rerun' || c.round2 === 'kept'));
-});
 
 finishEvidenceSuite('v6.8.6.2 Gate S Round 3 corrections · fixture twins, launcher routes, temp stores · $0');

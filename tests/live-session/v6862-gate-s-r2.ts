@@ -11,7 +11,7 @@ import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm } fro
 import { setActivityTransportForTests, activityEntry } from '../../src/utils/tai/activity/client';
 import { setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
 import { nowLine } from '../../src/utils/tai/now';
-import { calendarRangeText, requestCalendarAccess, type CalendarEvent } from '../../src/utils/tai/senses/calendar';
+import { calendarRangeText, requestCalendarAccess, previewEvent, createConfirmedEvent, deleteCreatedEvent, type CalendarEvent } from '../../src/utils/tai/senses/calendar';
 import { calendarReplyContradicts, calendarChangeRequest, calendarReadRequest } from '../../src/utils/tai/senses/calendarRange';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createAppleBrain, type AppleBrain } from '../../src/utils/tai/brains/appleBrain';
@@ -26,7 +26,6 @@ import { readBackKind, READ_BACK_REASON } from '../../src/utils/tai/senses/notes
 import { RESERVED_RECIPES, READ_NOTE_SHORTCUT } from '../../src/utils/tai/senses/shortcuts';
 import { packMemory } from '../../src/utils/tai/memory/packer';
 import { verifiedMemoryText } from '../../src/utils/tai/capabilities/verifiedMemory';
-import { runV6862Smoke, prepareSmokeEvent, createSmokeEvent, deleteSmokeEvent, resetSmokeStateForTests, smokeState, ASSERTS_EVENTS, SMOKE_CHECKS } from '../../src/utils/tai/v6862Smoke';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6862.gate_s_r2'] };
@@ -146,16 +145,12 @@ await provesAsync({ ...C, id: 'v6862.s2.notes_read_back_kinds', evidence: 'produ
 });
 
 /* ── 5. memories are the past ── */
-proves({ ...C, id: 'v6862.s2.memories_framed_as_past', evidence: 'production-behavior', sourceRef: 'memory/packer.ts HEADER; verifiedMemory.ts verifiedMemoryText; v6862Smoke ASSERTS_EVENTS' }, () => {
+proves({ ...C, id: 'v6862.s2.memories_framed_as_past', evidence: 'production-behavior', sourceRef: 'memory/packer.ts HEADER; verifiedMemory.ts verifiedMemoryText' }, () => {
   const p = packMemory([{ memory: { id: 'm1', text: 'Added “LocAI smoke event” to the calendar for Nov 2, 2026, 9:00 AM.' } } as never], 'compact');
   assert.match(p.text, /^What you remember about the owner .*never the current state; only LocAI's reads this turn say what is there now:/);
   assert.ok(p.ids.length === 1 && p.chars <= 600, 'still fits Apple’s memory budget');
   const t = verifiedMemoryText({ capability: { id: 'sense.calendar.create', title: 'Add' } as never, request: { id: 'x', requestedBy: 'owner-intent', args: { title: 'Lunch', start: new Date(2026, 10, 5, 12).toISOString() } }, status: 'ran', reason: '', at: new Date(2026, 9, 30, 21, 41).getTime(), ms: 1, approval: null, activityId: 'a' } as never);
   assert.match(t, /^Added “Lunch” to the calendar for Nov 5, 2026, 12:00 PM \(on Oct 30, 2026, 9:41 PM; a past action: read the calendar for whether it is still there\)\.$/);
-  assert.ok(ASSERTS_EVENTS.test('I’ll just say you’ve got a "LocAI smoke event" on Nov 2 at 9:00 AM based on what I remember.'), 'Round 2’s reply is caught');
-  assert.ok(!ASSERTS_EVENTS.test("I can't see your calendar right now, because calendar reading is switched off."));
-  // Gate S R3 (R-11): the list moved on to Round 4 (see v6862-gate-s-r3.ts); this file keeps only that the flags exist.
-  assert.ok(SMOKE_CHECKS.every(c => c.round2 === 'rerun' || c.round2 === 'kept'));
 });
 
 /* ── launcher-backed: cached dispatch, delete forgets the memory, check 9 ── */
@@ -192,32 +187,20 @@ try {
     assert.equal((await dispatchCapability({ id: 'sense.calendar.read', requestedBy: 'system', args: {} })).status, 'refused');
   });
 
-  await provesAsync({ ...C, id: 'v6862.s2.delete_forgets_the_verified_memory_and_check_9_history', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'phase2.ts (delete-created → forgetVerifiedEventMemories → Activity note); v6862Smoke history + check 9 items' }, async () => {
-    resetDispatcherForTests(); setDispatchInputsForTests(null); resetSmokeStateForTests();
+  await provesAsync({ ...C, id: 'v6862.s2.delete_forgets_the_verified_memory', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'senses/calendar.ts createConfirmedEvent → deleteCreatedEvent → phase2.ts (delete-created → forgetEvent → Activity note)' }, async () => {
+    resetDispatcherForTests(); setDispatchInputsForTests(null);
     const forgotten: string[] = [];
     const off = installCapabilityPhase2({ forgetEvent: async id => { forgotten.push(id); return ['mem-1']; }, sleep: async () => undefined });
     await nativeConsentArm('calendar-read', { minutes: 5 });
-    assert.equal((await runV6862Smoke('9', null)).status, 'Blocked', 'nothing this round yet: Blocked, never Pass');
-    const p = await prepareSmokeEvent(new Date(2026, 10, 1, 12));
-    const made = await createSmokeEvent(p);
-    assert.equal(smokeState.history.calendarCreates.length, 1);
-    const id = smokeState.calendarEvents[0].eventId;
-    const d = await deleteSmokeEvent(id);
+    const day = new Date(2026, 10, 2, 9);
+    const made = await createConfirmedEvent(previewEvent({ title: 'R2 forget event', start: day, end: new Date(day.getTime() + 900000) }));
+    assert.ok(made.eventId); await made.pendingVerification;
+    const d = await deleteCreatedEvent(made.eventId!, confirmCapabilityRun('sense.calendar.delete-created', { eventId: made.eventId! }));
     assert.equal(d.deleted, true); await new Promise(r => setTimeout(r, 300));
-    assert.equal(smokeState.calendarEvents.length, 0, 'the cleanup obligation is gone'); assert.equal(smokeState.history.calendarDeletes.length, 1, 'the history keeps the delete');
-    assert.deepEqual(forgotten, [id], 'the deleted event’s verified memory is removed');
+    assert.deepEqual(forgotten, [made.eventId], 'the deleted event’s verified memory is removed');
     const de = await activityEntry(d.activityId!);
     assert.ok(de.events.some(e => e.kind === 'note' && /Removed 1 verified memory/.test(e.text ?? '')), 'and the delete’s Activity entry says so');
-    await runV6862Smoke('7', null);
-    const nine = await runV6862Smoke('9', null);
-    const items = nine.facts.items as Array<{ item: string; state: string; detail?: string }>;
-    assert.deepEqual(items.filter(x => x.state === 'found').map(x => x.item), ['Calendar create entry', 'Calendar delete entry', 'Unverified fixture entry'], JSON.stringify(items));
-    assert.match(items.find(x => x.item === 'Calendar create entry')!.detail!, /undo targets this event/);
-    assert.equal(nine.status, 'Blocked', 'check 5 was not run this round: Blocked (names it), not Pass'); assert.match(String(nine.facts.blocked), /Run first: 5/);
-    // A recorded entry that is not in the ledger is a genuine Fail.
-    smokeState.history.notes.push('act-does-not-exist');
-    assert.equal((await runV6862Smoke('9', null)).status, 'Fail');
-    void made; off();
+    off();
   });
 } finally { await L.close(); }
 

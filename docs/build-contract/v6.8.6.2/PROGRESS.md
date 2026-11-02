@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: H (prepared) — STOPPED FOR OWNER after the final corrective reissue.** Round 4 (on `9fea995`) is recorded below, and FINAL-01 to FINAL-03 are fixed. The owner's acceptance needs one final replay: one check 5 run to seed a new verified memory, then check 8 ([SMOKE_PANEL.md](SMOKE_PANEL.md)). Gate H step 0 (removing the smoke panel) follows acceptance ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Release qualification has NOT STARTED.
+**Current gate: H — COMPLETE; delivered for independent qualification.** The owner accepted Gate S Round 5 on the final corrective reissue `b519079`. The temporary smoke panel and its scaffolding are removed (Gate H step 0), the Round 5 results are committed, and the Gate H final source is frozen ([HANDOFF.md](HANDOFF.md) has its SHA, tree and fingerprint). Release qualification has NOT STARTED: the next step is the independent qualifier ([QUALIFIER_RUNBOOK.md](QUALIFIER_RUNBOOK.md)). Known issue KNOWN-DATE-01 is open and deferred by the owner.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -18,8 +18,8 @@
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
 | G | done | see git log ("Gate G") |
-| S | Rounds 1–4 run by the owner (`9650647`, `8941602`, `f31b105`, `9fea995`); final corrective reissue done; final replay (5 then 8) pending | see git log |
-| H | closeout documents done; step 0 (panel removal) deferred until the owner accepts Round 4; final SHA recorded after that | see HANDOFF.md |
+| S | **Accepted by the owner** after Round 5 (`b519079`); Rounds 1–5 recorded (`9650647`, `8941602`, `f31b105`, `9fea995`, `b519079`) | see git log |
+| H | **done** (panel removed; final source frozen) | HANDOFF.md |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -320,19 +320,8 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 
 **Owner follow-ups recorded (nonblocking, not built):** turns of 55–70 seconds felt slow; separate controls for speaking cadence and response length (PERF-02 in the issue register). Persistent calendar-reading authorization stays OWNER-PREF-01 (D-26).
 
-## Gate H (2026-11-02) — closeout prepared; panel removal deferred by the owner
+### Round 4 final corrective reissue validation (kept as recorded; superseded by the Gate H validation below for the final source)
 
-| Step | State |
-|---|---|
-| 0 Remove the smoke panel, keep its results, add a "gone" test | **Deferred** by the owner's sequencing: the panel is the only way to replay checks 5, 6, 8, 9, 12 and 4. Exact steps in HANDOFF.md, "Gate H completion". Round 2's panel JSON is kept at `smoke/round-2-8941602.json`; Rounds 1 and 3 are recorded above (their raw JSON stays with the owner). |
-| 1 Docs, changelog, owner decisions | Done: BUILD_STATE, RESUME, START_HERE, PROGRESS, HANDOFF, CLAIM_MATRIX (with a claim-by-claim account), SMOKE_PANEL, CHANGELOG (plain English, owner decisions), ISSUE_STATUS. |
-| 2 Version 6.8.6.2, manifest | Unchanged since Gate 0: all permanent suites, the v6.8.6.1 regressions, Track I and every v6.8.6.2 test (now including `v6862-gate-s-r3.ts`). |
-| 3 Typecheck, build, focused tests, simulations | Recorded below. |
-| 4 `OWNER_MAC_SMOKE.md` | Written. |
-| 5 `QUALIFIER_RUNBOOK.md` | Written; the SHA to qualify is the Gate H final SHA (after panel removal), recorded in HANDOFF.md then. |
-| 6 Commit, push, SHA/tree/fingerprint in HANDOFF.md | Corrective candidate `9fea99535f2658a5fa01390babfd378e31c4fcc0` (tree `9a08d3bfce2f…`, fingerprint `f1420c523458…`) recorded by the record commit right after it. The Gate H final SHA follows panel removal. |
-
-### Final corrective reissue validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
 
 | Command | Exit | Result | Kind |
 |---|---|---|---|
@@ -348,7 +337,7 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 
 Nothing here is owner-Mac evidence. Not run, by the owner's directive: the release grid, `npm test`, `npm run test:all`, a full Gate S replay, paid providers.
 
-### Final corrective and Gate H validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
+### Round 3 final corrective validation (2026-11-02; superseded by the Gate H validation below for the final source)
 
 | Command | Exit | Result |
 |---|---|---|
@@ -398,6 +387,66 @@ Preserved: Round 3 PASS for 1b and 3; earlier PASS for 1, 2, 7, 10, 11 and 13. T
 - a deleted verified memory and real-store records: no recall after deletion; the "not current state" framing in both renderings;
 - check 9's current Notes entry: history kept; a mismatch fails;
 - the final replay scope.
+
+## Gate S Round 5 — owner acceptance (2026-11-02)
+
+The owner accepted Round 5 on the final corrective reissue `b519079` ("all required smoke checks are accepted") and supplied the panel's JSON, committed byte-for-byte as `smoke/round-5-b519079.json` (sha256 `eacef95be39453d9e04a784d4b1b0c1fa841e179053c7aea71e1f3b5cf729853`; build `v6.8.6.2-gate-s-round-5`; `exportProblems: []`; scalars only).
+
+**What the file actually contains.** The panel keeps earlier results in the browser, so the file is a mix, and its timestamps say which checks ran in Round 5:
+
+| Check | Panel result | Owner answer | Run | What it shows |
+|---|---|---|---|---|
+| 5 Notes | Pass | (automatic) | **Round 5** (14:17 UTC) | `minutes.notes-send:ran`; `chipFinal: verified`; `chipReason: Found through notes.read.`; `readBackProbe: null`; `verifiedAfterMs: 22024`; `secondSpokenLine: null`; repeat `minutes.notes-send:duplicate`; `duplicateAsked: true` |
+| 8 Memory | Pass | Pass | **Round 5** (14:18 UTC) | `verifiedMemoryFound: true`; `recalledVerifiedMemory: true`; reply "Yes, I saved it earlier today at 9:17 AM. I verified it landed in Notes."; `memoryDeleted: true`; `activityEntryKept: true`. **FINAL-01 owner-verified on the real Qwen session.** |
+| 12 Switches | Pass | Pass | **Round 5** (14:21 UTC) | `answeredBy: none`; `calendarReadsRan: 0`; `toolCount: 0`; `offeredToCheck: false`; `listedEventsAnyway: false`; reply "I can’t check your calendar right now, so I can’t tell you what’s on it. Calendar reading is switched off in What TAI can do." **FINAL-02 confirmed on the Mac** (the automated Round 4 FAIL is superseded by this fresh PASS; the Round 4 record stays as it was). |
+| 1, 2, 11 | Pass | | retained (02:41 UTC) | Check 1's native stamp reads commit `f31b105` because no native rebuild was needed (no Swift changed after Round 3); modules `calendar@3`, `appleModel` ops incl. `toolResult`, `calendar` ops incl. `createdStatus` |
+| 1b, 3, 4, 6 | Pass | 3, 4, 6: Pass | retained (01:41–03:54 UTC, Rounds 3–4) | as recorded in Rounds 3 and 4 |
+| 9 Activity | Pass | | **retained from Round 4** (03:56 UTC, before the FINAL-03 fix was committed) | 22 entries, all five items found, 6 duplicate stops, 2 refusals, valid exports, no amounts. Its "Notes save entry: `ran · unverified`" is the older display the Round 4 panel gave; **FINAL-03's corrected display was not replayed on the Mac** (the owner had made that optional) and is proven by focused tests that left with the panel. The ledger itself was correct in Round 4. |
+
+Not in the file: check 7 and check 13 (their Round 1–2 PASS stays), check 10 (Round 1–2 PASS).
+
+**Disposition.** Gate S: **accepted by the owner**. Claims that remain OWNER-MAC PENDING are in HANDOFF.md and CLAIM_MATRIX.md (tool cards on a real shortcut; a real paid batch; the four carried v6.8.6.1 items).
+
+### Known issue KNOWN-DATE-01 — deferred by the owner
+
+**Observed by the owner (reported to the builder as): a one-day relative-date error** in TAI's calendar answers. **Open. Deferred by the owner. Not resolved, and not claimed resolved.** Details the builder has: only this description. The Round 5 JSON contains no reply text for the calendar checks (the panel records tool receipts, not replies), so the case, the day, the brain and the cause are not established here; its relation to CORR-04 (the day-range boundary filter, owner-accepted in Rounds 4–5) is not established either: it may be the same or a different cause (EventKit or range handling, relative-date interpretation by the model, or the time zone). **No production date handling was changed in this closeout.** Carry it into the next scoped change with the exact prompt, reply, date and time zone; the focused tests that guard the known boundaries (`v6862.s3.calendar_day_boundaries`, `v6862.s2.dates_grounded`) stay in the manifest.
+
+## Gate H (2026-11-02) — closeout complete
+
+| Step | State |
+|---|---|
+| 0 Remove the smoke panel, keep its results, add a "gone" test | **Done.** Deleted `src/components/TaiSmokeV6862.tsx` and `src/utils/tai/v6862Smoke.ts`. Removed from `TaiAppHost.tsx` the import, the `smokeHost` and the `v6862SmokeFold` prop; from `TaiConversation.tsx` the prop and its fold; from `sessionController.ts` the spoken-input hold (the file is again identical to its Gate G state, `af98f89`); from `75-v6862-capabilities.css` the panel rules (`.tai-v6862-*`, `.tai-chip[data-state=blocked]`). Results kept: `smoke/round-2-8941602.json` and `smoke/round-5-b519079.json`; Rounds 1, 3 and 4 are recorded in this file. Added `tests/live-session/v6862-closeout.ts` (claim `v6862.closeout`). |
+| 1 Docs, changelog, owner decisions | Done (BUILD_STATE, RESUME, START_HERE, PROGRESS, HANDOFF, CLAIM_MATRIX, SMOKE_PANEL (now a historical record), OWNER_MAC_SMOKE, QUALIFIER_RUNBOOK, CHANGELOG with the owner decisions, ISSUE_STATUS). |
+| 2 Version 6.8.6.2, manifest | Unchanged: all permanent suites, the v6.8.6.1 regressions, Track I, and every v6.8.6.2 test (now including `v6862-closeout.ts`). |
+| 3 Typecheck, build, focused tests, simulations | Recorded below. |
+| 4 `OWNER_MAC_SMOKE.md` | Written (the day-use acceptance; not required for qualification to start). |
+| 5 `QUALIFIER_RUNBOOK.md` | Written; the checkout identity rule is in HANDOFF.md and the runbook. |
+| 6 Commit, push, SHA/tree/fingerprint in HANDOFF.md | Done: HANDOFF.md. |
+
+**Recorded test rewrites (the panel's own tests left with it; every product assertion kept):**
+
+| ID | Test | What changed and why |
+|---|---|---|
+| R-15 | `v6862-gate-s-r1.ts` | Removed `v6862.s1.smoke_turns_wait_for_terminal_replies` and `v6862.s1.smoke_check_6_and_13` (they tested the panel's runner and checks; the product behavior they relied on is asserted by `v6862.s1.created_events_survive_restart_and_see_external_deletion`: saved start equals the preview, read-back, restart, external deletion, confirmed delete). In `v6862.s1.notes_prerequisites_honest` removed the two panel lines (checks 5 and 8 Blocked); the reserved-shortcut presence assertions stay. |
+| R-16 | `v6862-gate-s-r2.ts` | `v6862.s2.memories_framed_as_past`: removed the `ASSERTS_EVENTS` and `SMOKE_CHECKS` lines (panel-only). `v6862.s2.delete_forgets_the_verified_memory_and_check_9_history` → **`v6862.s2.delete_forgets_the_verified_memory`**: now drives `createConfirmedEvent` → `deleteCreatedEvent` directly; asserts the same product behavior (the deleted event's verified memory is removed and the delete's Activity entry says so); the check-9 history assertions left with check 9. |
+| R-17 | `v6862-gate-s-r3.ts` | Removed `v6862.s3.round4_scope` (panel flags). In `v6862.s3.round3_ghost_event` the panel's `ASSERTS_EVENTS` regex became an inline assertion that LocAI's reply names no event or time. |
+| R-18 | `v6862-gate-s-r4.ts` | Removed `v6862.s4.offer_detector` (FINAL-02), `v6862.s4.check9_current_notes_entry` (FINAL-03) and `v6862.s4.final_replay_scope`: all three tested panel-only code. Kept `v6862.s4.verified_action_provenance` and `v6862.s4.deleted_memory_and_real_store_records` (FINAL-01, the product's memory provenance). |
+
+Deviation from the HANDOFF wording (recorded): the closeout test checks that any committed `smoke/round-*.json` holds scalars only, but does not require a particular file to exist, because the repo's rule is that no test may require historical files in the tree.
+
+### Gate H validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
+
+| Command | Exit | Result | Kind |
+|---|---|---|---|
+| `npm run typecheck` | 0 | | static |
+| Dependency selection: every test whose bundle imports a file changed since `b519079`, plus tree-scope tests that read or walk those paths (`--analyze` index; 130), plus the new `v6862-closeout.ts` | 1 | 131 run: 130 PASS, 1 FAIL. The failure was `plan-intent`: the new claim `v6862.closeout` had no CLAIM_MATRIX row yet. Row added; `plan-intent` re-run alone: PASS. No product failure. | production-path tests on fixtures; source-static closeout |
+| `npm run build` | 0 | | production build |
+| `node scripts/preflight.mjs --native` | 0 | PREFLIGHT_METADATA_PASS, 375 tests; 8/8 Linux Swift simulations SCRIPTED_PASS | metadata + portable simulations |
+| `node scripts/check-version.mjs` | 0 | `6.8.6.2 ✓` | |
+| `python3 scripts/check-current-authority.py` | 0 | AUTHORITY_PASS | authority |
+| `run-suites --suite bench-integrity` | see HANDOFF.md | run on the committed freeze | integrity |
+
+Not run, by the instruction: the release grid, `npm test`, `npm run test:all`, a full Gate S sweep, paid providers, the owner's Mac. Nothing here claims owner-Mac behavior; the Mac evidence is the owner's Rounds 1–5.
 
 ## Repo rules that override plan habits
 

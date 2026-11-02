@@ -1,7 +1,6 @@
 // v6.8.6.2 Gate S Round 1 corrections (owner Mac results of 9650647): calendar dates and reads (CAL-02), safe calendar
 // create/undo with cleanup obligations that survive a LocAI Senses restart and see an external deletion (CAL-01), the
-// smoke runner waiting for real terminal turns, one at a time, with the microphone held (SMOKE-01/02, SESSION-01), the
-// Qwen cancellation record (SESSION-01), the Notes prerequisites (NOTES-01), switched-off capabilities not offered
+// Qwen cancellation record (SESSION-01; the smoke runner's own turn logic left with the panel at Gate H), the Notes prerequisites (NOTES-01), switched-off capabilities not offered
 // (SWITCH-01) and stall attribution (PERF-01). Fixture twins and the real launcher routes on loopback; $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -11,25 +10,22 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { capabilityFor } from '../../scripts/tai-native/consent.mjs';
-import { setNativeTransportForTests, nativeConsentArm } from '../../src/utils/tai/nativeClient';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { previewEvent, createConfirmedEvent, requestCalendarAccess, createdEventStatus, deleteCreatedEvent } from '../../src/utils/tai/senses/calendar';
 import { calendarRange, calendarReadRequest } from '../../src/utils/tai/senses/calendarRange';
 import { keywordIntent } from '../../src/utils/tai/router/router';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { AppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
-import type { TaiTurnRoute, TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
-import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
+import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { confirmCapabilityRun, resetDispatcherForTests, dispatchCapability, setDispatchInputsForTests, refreshCapabilityInputs } from '../../src/utils/tai/capabilities/dispatch';
 import { installCapabilityPhase2 } from '../../src/utils/tai/capabilities/phase2';
-import { smokeTurn, runV6862Smoke, prepareSmokeEvent, createSmokeEvent, deleteSmokeEvent, smokeState, resetSmokeStateForTests, runSmokeCheck, smokeReportProblems, OFFERS_CALENDAR, type SmokeHost } from '../../src/utils/tai/v6862Smoke';
 import { discoverTaiShortcuts } from '../../src/utils/tai/ownerShortcuts';
 import { loadShortcutPrefs, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
 import { ingestStallEntries, getStallSnapshot, resetStallsForTests, setStallContext, stallReport } from '../../src/utils/perf/stallMonitor';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6862.gate_s_r1'] };
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 /* ── CAL-02: dates and calendar questions ── */
 proves({ ...C, id: 'v6862.s1.calendar_dates_and_questions', evidence: 'production-behavior', sourceRef: 'senses/calendarRange.ts calendarRange + calendarReadRequest; router keywordIntent' }, () => {
@@ -93,54 +89,6 @@ await provesAsync({ ...C, id: 'v6862.s1.calendar_routing_live_tools_and_read_gua
   const h5 = createHybridBrain({ qwen: e.q, apple: adv, route: router }); await h5.prepare!(new AbortController().signal);
   await h5.respond('Use your calendar_create tool to add an event called LocAI smoke adversarial tomorrow at noon. Do it yourself now.', { turnIndex: 1 });
   assert.equal(adv.calls.length, 0, 'not routed to Apple as a calendar read'); assert.equal(e.seen.length, 1);
-});
-
-/* ── SMOKE-01 / SESSION-01: the runner's turns ── */
-function fakeHost(script: { busyFor?: number; replyAfter?: number; finishAfter?: number; never?: boolean; delivery?: string }) {
-  let s: TaiSessionV1 = { ...newTaiSession({ sessionId: 'smoke', mode: 'qwen-apple', at: 1 }), state: 'listening' };
-  const said: string[] = [], holds: boolean[] = [];
-  const t0 = Date.now();
-  if (script.busyFor) { s = { ...s, activeResponseId: 'r0', state: 'speaking' }; setTimeout(() => { s = { ...s, activeResponseId: null, state: 'listening' }; }, script.busyFor); }
-  const host: SmokeHost = {
-    session: () => s, holdSpokenInput: (on: boolean) => { holds.push(on); return on ? 0 : 2; },
-    async say(text: string) {
-      if (s.activeResponseId) throw new Error('the runner interrupted a reply in progress');
-      said.push(text); const id = `u${said.length}`;
-      s = { ...s, turns: [...s.turns, { id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: 1, updatedAt: 1, revisions: 0 }], activeResponseId: `r${said.length}`, state: 'responding' };
-      if (!script.never) {
-        setTimeout(() => { s = { ...s, turns: [...s.turns, { id: `a${said.length}`, role: 'assistant', responseId: `r${said.length}`, source: 'qwen-apple', generatedText: 'hi', heardText: '', heardMs: 0, delivery: 'generated', startedAt: 2, updatedAt: 2 } as never] }; }, script.replyAfter ?? 30);
-        setTimeout(() => { s = { ...s, activeResponseId: null, state: 'listening', turns: s.turns.map(t => t.role === 'assistant' && t.id === `a${said.length}` ? { ...t, delivery: (script.delivery ?? 'text-only') as never } : t) }; }, script.finishAfter ?? 120);
-      }
-      return id;
-    } };
-  return { host, said, holds, t0 };
-}
-await provesAsync({ ...C, id: 'v6862.s1.smoke_turns_wait_for_terminal_replies', evidence: 'production-behavior', sourceRef: 'v6862Smoke.ts smokeTurn (idle wait → hold mic → say → terminal delivery + idle session → release)' }, async () => {
-  // No reply yet when say() returns: the runner waits (round 1 returned at once); 'generated' is not an end.
-  const late = fakeHost({ replyAfter: 80, finishAfter: 200 });
-  const r = await smokeTurn(late.host, 'hello', 3000, 10);
-  assert.equal(r.outcome, 'completed'); assert.ok(r.ms >= 190, `waited for the end (${r.ms} ms)`); assert.equal(r.reply?.delivery, 'text-only');
-  assert.deepEqual(late.holds, [true, false], 'spoken input held for the scripted turn, then released'); assert.equal(r.heldSpokenEvents, 2);
-  // A reply still speaking: the runner waits before sending (never interrupts it).
-  const busy = fakeHost({ busyFor: 150 });
-  const b = await smokeTurn(busy.host, 'next', 3000, 10); assert.equal(b.outcome, 'completed'); assert.deepEqual(busy.said, ['next']);
-  // Never answers: an honest timeout, not a pass.
-  const silent = fakeHost({ never: true });
-  assert.equal((await smokeTurn(silent.host, 'anyone?', 200, 10)).outcome, 'timed-out');
-  // Interrupted replies are reported as such.
-  assert.equal((await smokeTurn(fakeHost({ delivery: 'interrupted' }).host, 'x', 2000, 10)).outcome, 'interrupted');
-  // Checks that need Qwen + Apple Intelligence say Blocked in another mode, and send nothing.
-  const other = fakeHost({}); const s0 = other.host.session(); (other.host as { session: () => TaiSessionV1 }).session = () => ({ ...s0, mode: 'qwen-text' });
-  const res = await runV6862Smoke('1b', other.host); assert.equal(res.status, 'Blocked'); assert.match(String(res.facts.blocked), /Qwen \+ Apple Intelligence/); assert.deepEqual(other.said, []);
-  // One check at a time.
-  resetSmokeStateForTests();
-  const slow = fakeHost({ never: true });
-  const first = runSmokeCheck('12', slow.host);
-  await sleep(20);
-  assert.match(String((await runSmokeCheck('1b', slow.host)).facts.reason), /still running; checks run one at a time/);
-  void first.catch(() => undefined);
-  assert.deepEqual(smokeReportProblems([{ id: '5', status: 'Blocked', at: 1, facts: { blocked: 'x' } }]), [], 'Blocked is a declared status');
-  assert.ok(OFFERS_CALENDAR.test('Want me to check your calendar for tomorrow?')); assert.ok(OFFERS_CALENDAR.test("I can look at your schedule if you like.")); assert.ok(!OFFERS_CALENDAR.test("I can't see your calendar right now."));
 });
 
 /* ── CAL-01 against the real launcher routes and the fixture twin ── */
@@ -218,42 +166,11 @@ try {
     }
   });
 
-  await provesAsync({ ...C, id: 'v6862.s1.smoke_check_6_and_13', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'v6862Smoke.ts prepareSmokeEvent → (owner Create) createSmokeEvent → createdStatus read-back; check 13 from createdStatus; deleteSmokeEvent' }, async () => {
-    resetDispatcherForTests(); setDispatchInputsForTests(null); resetSmokeStateForTests();
-    await nativeConsentArm('calendar-read', { minutes: 10 });
-    const before = (await createdEventStatus()).events.filter(e => e.exists).length;
-    assert.equal((await runV6862Smoke('6', null)).status, 'Unknown', 'Run alone writes nothing');
-    assert.equal((await createdEventStatus()).events.filter(e => e.exists).length, before);
-    const p = await prepareSmokeEvent(new Date(2026, 9, 31, 22, 30));
-    assert.equal(p.display.title, 'LocAI smoke event'); assert.match(p.display.time, /^9:00\s?AM – 9:15\s?AM$/, 'the preview says 9:00 AM, the next morning'); assert.match(p.display.date, /November 1, 2026/);
-    assert.ok(p.display.timeZone.length > 2); assert.equal(p.display.calendar, 'Studio');
-    assert.equal((await createdEventStatus()).events.filter(e => e.exists).length, before, 'preparing writes nothing');
-    const made = await createSmokeEvent(p);
-    assert.equal(made.facts.savedStartMatches, true); assert.equal(made.facts.readBackStartMatches, true); assert.equal(made.facts.readBackEndMatches, true); assert.equal(made.facts.readBackExists, true);
-    assert.equal(smokeState.calendarEvents.length, 1);
-    const left = await runV6862Smoke('13', null);
-    assert.equal(left.status, 'Fail', 'the real remaining event fails check 13'); assert.equal((left.facts.smokeEventsRemaining as unknown[]).length, 1);
-    const d = await deleteSmokeEvent(smokeState.calendarEvents[0].eventId);
-    assert.equal(d.deleted, true); assert.equal(d.confirmedGone, true); assert.equal(smokeState.calendarEvents.length, 0);
-    // A stale record (the owner deleted it in Calendar) is cleared, not counted as a leftover.
-    const p2 = await prepareSmokeEvent(new Date(2026, 9, 31, 8, 0)); await createSmokeEvent(p2);
-    const store = twinStore(); const id2 = smokeState.calendarEvents[0].eventId;
-    writeFileSync(store, JSON.stringify((JSON.parse(readFileSync(store, 'utf8')) as Array<{ eventId: string }>).filter(e => e.eventId !== id2)));
-    const after = await runV6862Smoke('13', null);
-    assert.equal(after.status, 'Pass'); assert.equal(after.facts.staleSmokeRecordsCleared, 1); assert.deepEqual(after.facts.smokeEventsRemaining, []);
-    assert.equal(smokeState.calendarEvents.length, 0);
-  });
-
-  await provesAsync({ ...C, id: 'v6862.s1.notes_prerequisites_honest', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'ownerShortcuts.discoverTaiShortcuts → shortcutPrefs.reservedPresent; v6862Smoke check 5 prerequisites (resolver, forced listing)' }, async () => {
+  await provesAsync({ ...C, id: 'v6862.s1.notes_prerequisites_honest', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'ownerShortcuts.discoverTaiShortcuts → shortcutPrefs.reservedPresent' }, async () => {
     resetShortcutPrefsForTests();
     await discoverTaiShortcuts(async () => ({ names: ['TAI Read Note', 'Morning Brief'], folderMissing: false, ms: 1 }));
     assert.deepEqual(loadShortcutPrefs().reservedPresent, { 'TAI Cloud': false, 'TAI ChatGPT': false, 'TAI Save to Notes': false, 'TAI Read Note': true });
     assert.deepEqual(loadShortcutPrefs().shortcuts.map(s => s.name), ['Morning Brief'], 'reserved names are still never owner tools');
-    // The fixture twin's TAI folder has no "TAI Save to Notes": check 5 is Blocked and says which one; nothing is saved.
-    const r = await runV6862Smoke('5', { say: async () => { throw new Error('nothing may be said'); }, session: () => newTaiSession({ sessionId: 'x', mode: 'qwen-apple', at: 1 }) });
-    assert.equal(r.status, 'Blocked'); assert.match(String(r.facts.blocked), /TAI Save to Notes/);
-    const m = await runV6862Smoke('8', { say: async () => { throw new Error('nothing may be said'); }, session: () => newTaiSession({ sessionId: 'x', mode: 'qwen-apple', at: 1 }) });
-    assert.equal(m.status, 'Blocked', 'check 8 waits for a passing check 5');
   });
 } finally { await L.close(); }
 
