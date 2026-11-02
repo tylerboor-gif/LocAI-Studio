@@ -121,7 +121,10 @@ export interface TaiCapability {
   /** Where each derived field came from (resolver snapshot provenance). */
   sources?: Partial<Record<'readiness' | 'approval' | 'cost' | 'enabled' | 'model', string>>;
   /** v6.8.6.2 Gate S R1 (CAL-02): for a capability behind LocAI's consent ledger, the two separate permissions. macOS's
-   *  permission persists across rebuilds and restarts; LocAI's standing consent is temporary (it ends at its expiry, at
-   *  the end of the day and when LocAI closes) and is never turned into a permanent one. */
-  access?: { platform: string | null; localConsent: 'on' | 'off' | 'unknown'; localExpiresAt: number | null; localKind: 'temporary' | 'per-use' | 'not-needed' };
+   *  permission persists across rebuilds and restarts. LocAI's consent is either temporary (it ends at its expiry, at the
+   *  end of the day and when LocAI closes) or, for read senses since v6.8.6.3, standing: on until the owner turns it off,
+   *  and only after the owner chose that (never converted automatically). */
+  access?: { platform: string | null; localConsent: 'on' | 'off' | 'unknown'; localExpiresAt: number | null; localKind: 'temporary' | 'standing' | 'per-use' | 'not-needed';
+    /** v6.8.6.3 Gate B: a read sense may stay on until the owner turns it off (`standing`); since when, last used. */
+    canStand?: boolean; localSince?: number | null; lastUsedAt?: number | null };
 }

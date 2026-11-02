@@ -221,6 +221,11 @@ export interface TaiTurnRoute {
     reused?: boolean; awaited?: boolean; uncoveredTurns?: number; summaryMs?: number }>;
   /** v6.8.5 M6 — native senses read for this turn (counts only; the content went to the brain, not this record). */
   senses?: Array<{ kind: 'calendar'; count: number; ms: number }>;
+  /** v6.8.6.3 Gate B (§4.2): how a read reached the brain: LocAI read it before the model ran (host-first), or the
+   *  model asked for it through its tool (model-tool). */
+  read?: 'host-first' | 'model-tool';
+  /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
+  dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
   memory?: { recalled: number; basis: 'embedding' | 'keyword'; ms: number;
     /** v6.8.5.3 Gate E reissue (2.4) — WHICH memories were recalled, by their store ids only (never text), so a look

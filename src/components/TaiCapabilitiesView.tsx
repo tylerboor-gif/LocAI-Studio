@@ -13,6 +13,7 @@ import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai
 import { appleToolEligible } from '../utils/tai/capabilities/appleTools';
 import { setCapabilitySwitch, setLetTaiDecide, setShortcutSwitch, subscribeShortcutPrefs, shortcutPrefsRevision } from '../utils/tai/shortcutPrefs';
 import { saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision, loadCloudPrefs, CLOUD_PREF_DEFAULTS } from '../utils/tai/cloudPrefs';
+import { nativeConsentDisarm } from '../utils/tai/nativeClient';
 import type { CapabilitySnapshot } from '../utils/tai/capabilities/resolve';
 
 const METHOD_LABEL: Record<TaiCapability['method'], string> = {
@@ -75,6 +76,7 @@ export function TaiCapabilitiesView() {
             : <span className="tai-chip is-passive" title="LocAI needs this one; it has no switch">Always on</span>}
         </div>
         <p className="tai-capability-facts">{where(c)} · {COST[c.cost.basis]}{c.verification ? ` · checked afterwards through ${c.verification.postcheck.capabilityId}` : ''}{c.approval.policy === 'refused' || c.readiness !== 'ready' ? ` · ${c.readiness !== 'ready' && c.readinessReason ? c.readinessReason : why(c.approval.source)}` : ''}</p>
+        {c.access && <ConsentLine c={c} onChanged={() => void refresh()} />}
       </li>; })}</ul>
     </div>)}
   </section>;
@@ -100,3 +102,17 @@ export function ZeroEgressControls() {
     </label>
   </>;
 }
+
+/** v6.8.6.3 Gate B: a sense's two permissions, always visible: macOS's and LocAI's (standing, for today or off), since
+ *  when and when it was last used, with one-tap Turn off. Turning a read sense on lives in Native capabilities. */
+const when = (t?: number | null) => t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : null;
+function ConsentLine({ c, onChanged }: { c: TaiCapability; onChanged: () => void }) {
+  const a = c.access!;
+  const local = a.localConsent === 'unknown' ? 'unknown' : a.localConsent === 'off' ? 'off' : a.localKind === 'standing' ? `on until you turn it off${a.localSince ? ` · since ${when(a.localSince)}` : ''}` : a.localKind === 'per-use' ? 'asked each time' : `on for today${a.localExpiresAt ? ` (until ${new Date(a.localExpiresAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })})` : ''}`;
+  const id = c.id === 'sense.calendar.read' ? 'calendar-read' : c.id === 'sense.spotlight.search' ? 'spotlight' : null;
+  return <p className="tai-capability-facts tai-capability-consent" data-tai-capability-consent={a.localKind} data-consent-on={a.localConsent}>
+    <span>macOS: {a.platform ?? 'not asked'} · LocAI: {local}{a.canStand ? ` · last used ${when(a.lastUsedAt) ?? 'not yet'}` : ''}</span>
+    {id && a.localConsent === 'on' && <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void nativeConsentDisarm(id).finally(onChanged)} data-tai-consent-revoke={id}>Turn off</button>}
+  </p>;
+}
+

@@ -158,7 +158,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const facts = [...(context.capabilities ?? []), ...snapshotFacts.filter(f => !(context.capabilities ?? []).some(c => c.id === f.id))];
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, facts.length ? facts : context.capabilities).text;
       // Gate S R2: the owner's actual date and time, fresh each turn (after the persona, so its hash is unchanged).
-      const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}`;
+      // v6.8.6.3 Gate B: what LocAI read for this turn before the model ran (host-first), after the date line.
+      const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}${context.hostRead ? `\n\n${context.hostRead}` : ''}`;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...prior.messages, { role: 'user', content: look ? lookText : userText }];

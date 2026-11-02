@@ -4,6 +4,7 @@ import { asQwenBrain } from './brains/qwenBrain';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { brainForMode } from './brains/manifests';
 import { createSenseContext, type HybridSenses } from './senses/senseContext';
+import { withHostFirstReads } from './senses/hostFirst';
 import { withMemory } from './memory/withMemory';
 import { withNavigation } from './navIntent';
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
@@ -83,7 +84,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
     'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true })))))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple, tools: true }), { voice: true })))))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true })))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
     'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true })))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.

@@ -89,14 +89,17 @@ function accessOf(d: DeclaredCapability, inp: ResolverInputs): TaiCapability['ac
   if (d.consentFrom.kind !== 'ledger' || d.readinessFrom.kind !== 'native') return undefined;
   const r = d.readinessFrom, m = inp.native?.apps[r.app]?.modules.find(x => x.id === r.module);
   const row = inp.consent?.capabilities.find(x => x.id === (d.consentFrom as { id: string }).id);
-  return { platform: m && r.permissionKey ? permissionOf(m, r.permissionKey) : null, localConsent: !inp.consent ? 'unknown' : row?.armed ? 'on' : 'off', localExpiresAt: row?.armed ? row.expiresAt ?? null : null, localKind: row?.kind === 'per-use' ? 'per-use' : 'temporary' };
+  const standing = !!(row as { standing?: boolean } | undefined)?.standing && !!row?.armed;
+  return { platform: m && r.permissionKey ? permissionOf(m, r.permissionKey) : null, localConsent: !inp.consent ? 'unknown' : row?.armed ? 'on' : 'off', localExpiresAt: row?.armed ? row.expiresAt ?? null : null,
+    localKind: row?.kind === 'per-use' ? 'per-use' : standing ? 'standing' : 'temporary',
+    canStand: !!(row as { canStand?: boolean } | undefined)?.canStand, localSince: row?.armed ? (row as { armedAt?: number | null }).armedAt ?? null : null, lastUsedAt: (row as { lastUsedAt?: number | null } | undefined)?.lastUsedAt ?? null };
 }
 /** Plain words for a ledger-backed read that macOS allows but LocAI's temporary consent does not (CAL-02). */
 export function consentOffReason(c: Pick<TaiCapability, 'title' | 'access'>): string | null {
   const a = c.access;
   if (!a || a.localConsent === 'on') return null;
   return a.localConsent === 'unknown' ? `${c.title}: LocAI could not read its consent ledger.`
-    : `${c.title} is off in LocAI${a.platform === 'granted' ? ' (macOS still allows it; that permission lasts)' : ''}. LocAI’s own permission is temporary: it ends at the end of the day and when LocAI restarts. Turn it on again in Test Lab → Decision Lab → Native capabilities.`;
+    : `${c.title} is off in LocAI${a.platform === 'granted' ? ' (macOS still allows it; that permission lasts)' : ''}. Turn it on in Test Lab → Decision Lab → Native capabilities${a.canStand ? ': for today, or until you turn it off' : ''}.`;
 }
 
 function consentOf(d: DeclaredCapability, inp: ResolverInputs): { inPlace: boolean; card?: string; source: string } {

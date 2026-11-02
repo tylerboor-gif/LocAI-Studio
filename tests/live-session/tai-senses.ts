@@ -260,9 +260,12 @@ try {
     // v6.8.6.2 (PROGRESS R-03): a calendar read now covers the days the owner names ("tomorrow" is one day); with no day
     // named it is the v6.8.5 window (today and the next 6 days), which this check keeps. Named days: v6862-dispatch.ts.
     await hybrid.respond("what's coming up on my calendar?", { turnIndex: 2, onRoute: r => routes.push(r) });
-    assert.deepEqual(seen[0].capabilities?.map(f => f.id), ['calendar-read']);
-    const ctx = (seen[0].history ?? []).find(t => t.id === 'sense-calendar');
-    assert.ok(ctx && ctx.role === 'user' && /Mix review with Sam/.test(ctx.text), 'the events reach Qwen as context');
+    // v6.8.6.3 Gate B (PROGRESS R-06): a calendar question LocAI recognizes is read by the host first; the read reaches the
+    // brain as `hostRead` (the exact days read, with how to use them) instead of a history turn. Apple is not ready here,
+    // so Qwen answers from that read.
+    assert.ok(/Mix review with Sam/.test(seen[0].hostRead ?? ''), 'the events reach Qwen as the host read');
+    assert.ok(!(seen[0].history ?? []).some(t => t.id === 'sense-calendar'), 'not twice');
+    assert.equal(routes.find(r => r.read)?.read, 'host-first');
     const sense = routes.find(r => r.senses)?.senses?.[0];
     assert.equal(sense?.kind, 'calendar'); assert.ok((sense?.count ?? 0) >= 1); assert.ok(!JSON.stringify(routes).includes('Mix review'), 'the route record keeps counts only');
     const hybridNotCal = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'senses2' }), senses: createSenseContext(), route: async () => ({ decisionId: 'd2', answer: 'qwen', tier: 'rules', reason: 't', intent: 'math' }) });

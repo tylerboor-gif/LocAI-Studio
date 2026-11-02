@@ -3,7 +3,7 @@
 // smoke, recent receipts, and a smoke button. Reads once when opened and on Refresh; no polling. The camera card shows
 // its status only; its smoke runs from Test Lab → Acceptance.
 import { useCallback, useEffect, useState } from 'react';
-import { nativeConsentArm, nativeConsentDisarm, nativeReceipts, type NativeReceipt } from '../utils/tai/nativeClient';
+import { nativeConsentArm, nativeConsentDisarm, nativeConsentKeepOn, nativeReceipts, type NativeReceipt } from '../utils/tai/nativeClient';
 import { senseStates, type SenseState } from '../utils/tai/senses/capabilities';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from '../utils/tai/senses/smoke';
 import { requestCalendarAccess } from '../utils/tai/senses/calendar';
@@ -15,6 +15,10 @@ const SMOKES: Record<string, () => Promise<SmokeOutcome> | SmokeOutcome> = {
   'calendar-read': smokeCalendarRead, 'calendar-create': () => smokeCalendarPreview(), spotlight: smokeSpotlight,
 };
 const until = (t: number | null) => (t ? `on until ${new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}` : 'on');
+const since = (t?: number | null) => (t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'unknown');
+/** v6.8.6.3 Gate B: a read sense's LocAI consent in plain words: standing (until you turn it off), for today, or off. */
+const consentWords = (l: { armed: boolean | null; expiresAt: number | null; standing?: boolean; armedAt?: number | null }) =>
+  l.standing ? `on until you turn it off · since ${since(l.armedAt)}` : l.armed ? `${until(l.expiresAt)} (for today)` : 'off';
 const readinessText = (s: SenseState) => s.readiness.startsWith('app-') ? `LocAI Senses is ${s.readiness.slice(4)}` : s.readiness === 'built-not-enabled' ? 'Built, not enabled for TAI' : s.readiness;
 
 export function NativeCapabilitiesLab() {
@@ -64,15 +68,27 @@ export function NativeCapabilitiesLab() {
               <dl>
                 <dt>Ready</dt><dd>{readinessText(s)}</dd>
                 <dt>macOS permission</dt><dd>{s.permission}</dd>
-                <dt>LocAI consent</dt><dd data-consent={s.consent}>{s.policyBlocked ? 'Not available to TAI' : ledger?.kind === 'per-use' ? 'Asked each time' : ledger?.armed ? until(ledger.expiresAt) : 'off'}</dd>
+                <dt>LocAI consent</dt><dd data-consent={s.consent} data-consent-standing={ledger?.standing ? 'standing' : ledger?.armed ? 'today' : 'off'}>{s.policyBlocked ? 'Not available to TAI' : ledger?.kind === 'per-use' ? 'Asked each time' : ledger ? consentWords(ledger) : 'off'}</dd>
+                {ledger?.canStand && <><dt>Last used</dt><dd data-consent-last-used>{ledger.lastUsedAt ? since(ledger.lastUsedAt) : 'not yet'}</dd></>}
                 {ledger?.lastUse && <><dt>Last decision</dt><dd>{ledger.lastUse.action}{ledger.lastUse.reason ? ` (${ledger.lastUse.reason})` : ''} · {new Date(ledger.lastUse.at).toLocaleTimeString()}</dd></>}
               </dl>
               {ledger?.kind === 'standing' && !s.policyBlocked && (ledger.armed
-                ? <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentDisarm(ledger.id))}>Turn off</button>
+                ? <div className="ncl-consent-actions">
+                    {/* v6.8.6.3 Gate B: one tap turns it off; a read sense on for today stays temporary until you tap Keep this on. */}
+                    <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentDisarm(ledger.id))} data-consent-revoke={ledger.id}>Turn off</button>
+                    {ledger.canStand && !ledger.standing && <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentKeepOn(ledger.id))} data-consent-keep-on={ledger.id}>Keep this on</button>}
+                  </div>
                 : s.id === 'spotlight'
                   ? <div className="ncl-folders"><label>Folders TAI may search (one per line)<textarea rows={2} value={folders} onChange={e => setFolders(e.target.value)} placeholder="/Users/you/Music/Projects" /></label>
-                      <button type="button" className="tai-pill" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean) }))}>Turn on for today</button></div>
-                  : <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentArm(ledger.id))}>Turn on for today</button>)}
+                      <div className="ncl-consent-actions">
+                        <button type="button" className="tai-pill" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean), standing: true }))} data-consent-standing-on="spotlight">Keep on until I turn it off</button>
+                        <button type="button" className="tai-pill tai-pill-tertiary" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean) }))}>Turn on for today</button>
+                      </div></div>
+                  : <div className="ncl-consent-actions">
+                      {ledger.canStand && <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentArm(ledger.id, { standing: true }))} data-consent-standing-on={ledger.id}>Keep on until I turn it off</button>}
+                      <button type="button" className={`tai-pill${ledger.canStand ? ' tai-pill-tertiary' : ''}`} onClick={() => void act(() => nativeConsentArm(ledger.id))}>Turn on for today</button>
+                    </div>)}
+              {ledger?.canStand && <p className="ncl-fine">Reading only. Kept on this Mac; LocAI never turns it on by itself. Adding, sending and deleting still ask each time.</p>}
               {s.id === 'calendar-read' && s.permission !== 'granted' && s.appState === 'ready' && <button type="button" className="tai-pill" onClick={() => void act(requestCalendarAccess)}>Ask macOS for calendar access</button>}
               {ledger?.scopes && <p className="ncl-fine">{ledger.scopes.length} folder{ledger.scopes.length === 1 ? '' : 's'} chosen</p>}
               {SMOKES[s.id] && <button type="button" className="btn btn-ghost" disabled={!!out && 'running' in out} onClick={() => void run(s.id)}>{out && 'running' in out ? 'Running…' : 'Run smoke'}</button>}

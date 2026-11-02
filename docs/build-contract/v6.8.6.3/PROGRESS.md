@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: A (Stage 1).** Gate 0 is done; Gate A is done (§3.4, §3.3, §3.1, §3.2/§3.2b, §3.5). Next step: Gate B (standing read consents, host-first reads, A05 date guard and the KNOWN-DATE-01 fixtures); then the Stage 1 smoke panel and STOP.
+**Current gate: S (Stage 1).** Gates 0, A and B are done. Next step: the Stage 1 smoke panel (restored from v6.8.6.2, sections A, A2, A3, A4, B), dry-run against fixtures, then STOP for the owner.
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | 0 | 1 | done | see git log ("Gate 0") |
 | A | 1 | done | see git log ("Gate A") |
-| B | 1 | pending | |
+| B | 1 | done | see git log ("Gate B") |
 | S (A, A2, A3, A4, B) | 1 | pending | |
 | C, D | 2 | not started | |
 | F, G | 3 | not started | |
@@ -154,4 +154,56 @@ Designed from the code and the pinned mlx-vlm 0.7.8 source (read from the wheel)
 | R-05 | `live-session/tai-telemetry-router.tsx` `v685.m5.router_typed_fallback_invalid_guardrail_pins`, `v685.m5.hybrid_session_routes_records_and_stays_on_launcher` | §3.5: a bare arithmetic question ("what is 17 times 23") now takes the deterministic fast path. The typed-router assertions use the same question with words around it ("quick one: …"), so the Apple decision is still proved. A new assertion covers the fast path, and the decision-record count goes from 8 to 9. Every product assertion is kept. |
 
 **New prompts:** none. "TAI's voice is warming up" and "Text only · voice not ready" are state chips, not questions.
+
+## Gate B: standing read consents, host-first reads, A05 date guard (2026-11-02)
+
+**§4.1 Standing read consents (OWNER-PREF-01 / D-26, taken as written).**
+- `scripts/tai-native/consent.mjs`:
+  - `STANDING_READS` is `calendar-read` and `spotlight`.
+  - `arm(cap, { standing: true })` keeps a read sense on until the owner turns it off. It is saved locally in `.locai/tai/consent/standing.json` (since when, chosen folders, last used; nothing read, written atomically) and loaded at start.
+  - `disarmAll` (LocAI closing) keeps standing consents. `disarm` removes them at once.
+  - `keepOn(cap)` is the owner's "Keep this on" for a sense on for today; it keeps the original since-when and folders. A temporary arm never converts on its own.
+  - Non-read senses and per-use grants cannot stay on.
+  - A damaged file turns nothing on, and the reason is reported (`standingError`, also on `GET /tai/native/consent`).
+  - New route: `POST /tai/native/consent/keep-on`.
+  - Persistence follows the ledger's `write` flag, so fixture mode never writes.
+- **Shown everywhere a sense is listed:**
+  - Native capabilities (Decision Lab; it moves to Test Lab in Stage 2): macOS permission, LocAI consent (on until you turn it off · since …, on until … (for today), or off) and last used. Controls: "Keep on until I turn it off", "Turn on for today", "Keep this on" (temporary only) and one-tap "Turn off".
+  - "What TAI can do": macOS, LocAI, since, last used and "Turn off" on each ledger-backed row.
+  - The resolver's `access` gained `standing`, `canStand`, `localSince` and `lastUsedAt`. The consent-off sentence no longer says the consent is always temporary.
+
+**§4.2 Host-first reads** (new `senses/hostFirst.ts`).
+- A calendar question LocAI recognizes (`calendarReadRequest`, and not a change request) is read by the host through the dispatcher, for exactly the days named, before any model runs.
+- The brain receives `context.hostRead`: the read, its exact days, and "answer only from this read". Apple's prompt and Qwen's system message carry it after the date line.
+- **Hybrid:** Apple answers and **streams**, so D-19's held reply no longer applies to these turns. If Apple fails or is unavailable, Qwen answers from the same read (one read).
+- **Apple Intelligence alone** is wrapped with `withHostFirstReads`, so a recognized question gets the same host-first read. With reading off, it now gets LocAI's own sentence (the CORR-03 rule) instead of a model answer.
+- **Qwen alone** (`qwen-local`, the v6.8.5 control pipeline) is unchanged: it never read the calendar.
+- **Unrecognized phrasings** keep the model-tool path (Apple tool calling, owner-proven in v6.8.6.2 check 4).
+- Receipts: `route.read` is `host-first` or `model-tool`.
+
+**A05 date guard and KNOWN-DATE-01** (new `senses/calendarReplyGuard.ts`).
+- Every sentence of a host-first answer is checked before it is shown or spoken:
+  - every weekday against the days read;
+  - every date (November 3, Nov 3, 11/3, the 3rd) against the days read;
+  - a weekday written with a date must be that date's weekday;
+  - today, tomorrow and yesterday must be days that were read;
+  - an event the read returned may only be put on its own day.
+- On a mismatch the rest of the reply is replaced by LocAI's own sentence built from the read ("Here is what your calendar actually shows for …"), and it is recorded on `route.dateGuard` (sentences checked, interval, the problem, the sentence, `corrected`).
+- Day intervals are local calendar days, so they are safe across DST.
+- **Fixtures (America/New_York):**
+  - "tomorrow", "Monday", "next Monday" and "in 3 days" just before and after midnight, on the November DST-end day and on the March DST-start day;
+  - "tomorrow" excludes the next day both in the read (an all-day event starting at the range end) and in the reply (the Round 4 Election Day shape).
+- **KNOWN-DATE-01: possibly addressed.** It is not claimed fixed; the owner confirms it on the Mac. Smoke section B captures TAI's reply text for the calendar checks, at the owner's request.
+
+**Tests:** `tests/live-session/v6863-reads.ts` (9 assertions; claims `v6863.standing_consents`, `v6863.host_first_reads`, `v6863.date_guard`).
+
+**Sweep:** 179 dependency-selected files, 178 PASS. The one failing file (two assertions, the second a cascade because the first stopped before its `disarm`) is R-06 below and passes after the rewrite. Typecheck exit 0; preflight PASS (380).
+
+**Rewritten test:**
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-06 | `live-session/tai-senses.ts` `v685.m6.hybrid_reads_calendar_only_when_armed` | §4.2: a recognized calendar question reaches the brain host-first, as `context.hostRead`, instead of as a `sense-calendar` history turn. The assertions now check that the events reach Qwen through `hostRead`, are not also in history, and that the route says `host-first`. The "off", counts-only and calendar-turns-only assertions are kept. |
+
+**New prompts:** none. "Keep this on" and "Keep on until I turn it off" are buttons the owner taps; nothing asks.
 

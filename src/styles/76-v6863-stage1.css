@@ -19,3 +19,5 @@
 .tai-reliability-table table{border-collapse:collapse;font-size:12px;min-width:560px}
 .tai-reliability-table th,.tai-reliability-table td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
 @media (max-width:480px){.tai-reliability-facts{grid-template-columns:1fr}.tai-reliability-facts dd{margin-bottom:6px}}
+.ncl-consent-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tai-capability-consent{display:flex;flex-wrap:wrap;align-items:center;gap:6px}

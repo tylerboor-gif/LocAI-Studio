@@ -12,6 +12,7 @@ import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
 import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts } from '../senses/calendarRange';
+import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -88,6 +89,40 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         context.onText?.(blocked);
         return blocked;
       }
+      // v6.8.6.3 Gate B (§4.2): a calendar question LocAI recognizes is read by the HOST first (governed dispatcher, the
+      // exact days named), then answered from that read: Apple streams it (no held reply), Qwen if Apple is unavailable or
+      // fails. Every sentence passes the date guard (A05). Unrecognized phrasings keep the model-tool path below.
+      if (calendarAsk && !calendarChangeRequest(text) && opts.senses) {
+        const hr = await hostReadCalendar(text, { ...opts.senses, calendarBlocked: undefined }, context.signal);
+        if (hr.kind === 'read') {
+          const useApple = appleReady, decisionId = `cal-${Date.now().toString(36)}`;
+          const decision: RouteDecision = { decisionId, answer: useApple ? 'apple' : 'qwen', tier: 'rules', intent: 'calendar',
+            reason: useApple ? 'A calendar question: LocAI read the calendar first (host-first); Apple Intelligence answers from that read.' : 'A calendar question: LocAI read the calendar first (host-first); Qwen answers from that read.' };
+          brain.onEvent?.({ type: 'routed', decision });
+          const { answer: _a, ...facts } = decision;
+          if (useApple) {
+            try {
+              const out = await answerFromHostRead(apple, text, { ...context, cloudAuto: undefined }, hr.read, { ...facts, answeredBy: 'apple' });
+              brain.onEvent?.({ type: 'answered', decisionId, by: 'apple' });
+              return out;
+            } catch (e) {
+              if (context.signal?.aborted) throw e;
+              if (e instanceof AppleUnavailable) appleReady = false;
+              const escalationReason = `Apple failed on a calendar question (${String((e as Error).message ?? e).slice(0, 120)}); Qwen answered from LocAI's read.`;
+              const out = await answerFromHostRead(qwen, text, await assisted({ ...context, cloudAuto: undefined }), hr.read, { ...facts, answeredBy: 'apple-then-qwen', escalationReason });
+              brain.onEvent?.({ type: 'answered', decisionId, by: 'apple-then-qwen', escalationReason });
+              return out;
+            }
+          }
+          const out = await answerFromHostRead(qwen, text, await assisted({ ...context, cloudAuto: undefined }), hr.read, { ...facts, answeredBy: 'qwen' });
+          brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
+          return out;
+        }
+        if (hr.kind === 'failed') {
+          context.onRoute?.({ answeredBy: 'qwen', tier: 'rules', intent: 'calendar', read: 'host-first', reason: `The calendar read failed (${hr.reason.slice(0, 120)}); Qwen says so.` });
+          return qwen.respond(text, { ...context, cloudAuto: undefined, hostRead: HOST_READ_FAILED });
+        }
+      }
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
@@ -125,6 +160,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         try {
           const out = await apple.respond(text, { ...context, cloudAuto: undefined, onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
           const reads = tools.filter(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
+          if (reads.length) context.onRoute?.({ answeredBy: 'apple', read: 'model-tool' });   // v6.8.6.3: receipts say how the read happened
           // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)
           // is a contradiction, so the reply is not shown.
           const wrong = reads.length ? calendarReplyContradicts(out, reads.flatMap(t => t.range ? [t.range] : [])) : null;

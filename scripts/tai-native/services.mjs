@@ -12,6 +12,8 @@
 //   GET  /tai/native/consent         M6 consent ledger: every governed capability, armed or not, recent decisions
 //   POST /tai/native/consent/arm     {capability, minutes?, scopes?}   standing consent (default: until end of today)
 //   POST /tai/native/consent/disarm  {capability}
+//   POST /tai/native/consent/keep-on {capability}   v6.8.6.3: a read sense on temporarily stays on until the owner turns it off
+//   (arm with {standing: true} switches a read sense on until the owner turns it off; kept across restarts, local only)
 //   POST /tai/native/consent/grant   {capability, purpose?, bind?}     one call, two minutes, bound to what was approved
 //   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
 //   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
@@ -125,7 +127,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
     if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
-    if (url.pathname === '/tai/native/consent' && req.method === 'GET') { json(200, { capabilities: consent.state(), log: consent.log() }); return true; }
+    if (url.pathname === '/tai/native/consent' && req.method === 'GET') { json(200, { capabilities: consent.state(), log: consent.log(), ...(consent.standingError() ? { standingError: consent.standingError() } : {}) }); return true; }
     if (url.pathname === '/tai/native/exchange') {
       const { body: up, error: upErr } = await readBoundedJson(req, 46 * 1024 * 1024);
       if (upErr) { json(413, { error: 'The image is too large (32 MB at most).' }); return true; }
@@ -159,7 +161,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname.startsWith('/tai/native/consent/')) {
       const cap = String(body?.capability ?? '');
-      const r = url.pathname.endsWith('/arm') ? consent.arm(cap, { minutes: Number(body?.minutes), scopes: body?.scopes })
+      const r = url.pathname.endsWith('/arm') ? consent.arm(cap, { minutes: Number(body?.minutes), scopes: body?.scopes, standing: body?.standing === true })
+        : url.pathname.endsWith('/keep-on') ? consent.keepOn(cap)
         : url.pathname.endsWith('/disarm') ? consent.disarm(cap)
         : url.pathname.endsWith('/grant') ? consent.grant(cap, { purpose: typeof body?.purpose === 'string' ? body.purpose : null, bind: body?.bind && typeof body.bind === 'object' ? body.bind : null })
         : { error: 'unknown consent route' };

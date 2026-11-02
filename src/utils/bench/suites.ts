@@ -176,6 +176,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6863-qwen-cancel.ts',
       'tests/live-session/v6863-voice.ts',
       'tests/live-session/v6863-latency.ts',
+      'tests/live-session/v6863-reads.ts',
     ],
   },
   {
