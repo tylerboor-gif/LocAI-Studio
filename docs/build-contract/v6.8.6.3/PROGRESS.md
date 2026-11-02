@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: A (Stage 1).** Gate 0 is done. Next step: Gate A §3.4 (A01, A03, A04), then §3.1, §3.3, §3.2/§3.2b and §3.5; then Gate B; then the Stage 1 smoke panel and STOP.
+**Current gate: A (Stage 1).** Gate 0 is done; Gate A §3.4 (A01, A03, A04) and §3.3 are done. Next step: §3.1 (Qwen cancellation), §3.2/§3.2b (voice) and §3.5 (latency); then Gate B; then the Stage 1 smoke panel and STOP.
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -43,3 +43,34 @@
 
 - Records filled from the repo; UNKNOWN where the repo has nothing (Qwen cancellation exports, the audit's final report).
 - Validation on the Gate 0 commit: see the commit message (preflight, typecheck, version, authority).
+
+## Gate A, part 1: §3.4 audit hardening and §3.3 `configure` (2026-11-02)
+
+- **A01** `capabilities/dispatch.ts`: `enterQueue` chains runs per capability id, so exactly one runs at a time, in arrival order. The owner's approval is asked **before** a run joins the queue, so an open card never blocks other runs. A run that waited re-checks readiness, switches, requester rules and policy (`snapshotFor` + `refusalFor`). A run that did not need approval but now would is refused, not run. The duplicate guard moved **after** the wait, immediately before execution. A waiter cancelled while queued leaves at once.
+- **A03** new `capabilities/pendingActivity.ts` (browser storage, synchronous) with the dispatcher's `setPendingJournal` hook, installed by `phase2.ts`:
+  - Every recordable action is journaled before it executes and completed when it ends.
+  - When phase 2 records it, the journal entry is cleared ("already exists" counts as recorded).
+  - Three failed appends leave it "unrecorded": the turn shows a "Not recorded yet" chip (`TaiVerificationChip`) and TAI Activity a banner with "Try again now" (`TaiActivityLedger`).
+  - Recovery runs at host start, then every minute while anything is pending, and whenever TAI Activity is opened. It records and never re-executes. A run still marked running from an earlier page is recorded with the new ledger status `interrupted` (`activity.mjs`, `activity/client.ts`).
+  - If browser storage refuses the journal, the banner says the records are kept only until LocAI closes.
+- **A04** `cloudPrefs.ts`:
+  - Never saved: the defaults. Saved: kept. Unreadable or corrupt: every cloud lane is off, with an `unreadable` reason and a banner with "Keep cloud off" or "Use the defaults" (`ZeroEgressControls` in What TAI can do).
+  - **Zero-egress** (`zeroEgress`) is enforced at the dispatcher, which refuses any capability whose residency is not this Mac (cloud lanes, weather), and in `withCloudLanes` and `createMacGptBrain` (local answer, receipt reason). Cloud voice sessions do not connect: the controller takes an injected `egressBlocked` check from `host.ts`, so the controller still reads no settings itself.
+- **§3.3** `configure` was added to `CapabilityEffect` and `EFFECT_POLICY` (free). New `recordsActivity()` skips read and configure in the dispatcher and phase 2. `mic.choose` was reclassified. "What TAI can do" labels it "Changes a setting".
+- Test: `tests/live-session/v6863-hardening.ts` (9 assertions; claims `v6863.a01_dispatcher_queue`, `v6863.a03_activity_guarantee`, `v6863.a04_cloud_fail_closed`, `v6863.configure_effect`), registered in the 6.8.6.3 manifest, `SUITE_INTENT` and [CLAIM_MATRIX.md](CLAIM_MATRIX.md).
+
+**Dependency-aware sweep.** Tests were selected from the runner's dependency index: every test whose bundle includes a changed code path. The runner's own `--changed-since` cannot be used here, because it fails closed to every test when `package-lock.json` (the version bump), `suites.ts` or any new doc or CSS file changes. Documentation, CSS and the manifest registration were excluded from selection on purpose; the handoff and manifest tests were run separately.
+- First run: 165 files, **160 PASS, 5 FAIL**. Two failures were behavior changes this gate makes on purpose (rewrites below). One was the controller importing a settings module (fixed by injection). One was the `zeroEgress` field in the defaults. One was the new claims not yet registered in `plan-intent`.
+- After the fixes, the 5 files plus `v6863-hardening.ts` and `owner-plan-authority` pass, and the 51 tests depending on `host.ts` and `sessionController.ts` (changed during the sweep) pass 51/51.
+- Typecheck exit 0; preflight PASS (376).
+
+**Rewritten tests (each recorded):**
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-01 | `storage-integrity/v6862-activity-ledger.ts` `v6862.f.every_effect_path_recorded` | §3.3: `mic.choose` is `configure` and is no longer recorded. The test now asserts it is absent, and its "why / approval / honestly unverified" assertions move to `scribe.start` (a create with no verifier). Every product assertion is kept. |
+| R-02 | `live-session/v686-cloud-lanes.ts` `v686.b.manifests_and_selection` | A04: the cloud settings record gained `zeroEgress` (off by default). The three lane defaults it checks are unchanged. |
+| R-03 | `bench-integrity/plan-intent.ts` | Additive: reads `v6.8.6.3/CLAIM_MATRIX.md`, the same rule as for v6.8.6.2. |
+| R-04 | `live-session/v6862-verification.ts` `v6862.e.failed_conflict_and_no_verifier` | Same reason as R-01: the "no verifier" case uses `scribe.start`, plus a new assertion that `mic.choose` leaves no Activity entry and no chip. |
+
+**New prompts:** none. A04's banner and the "Not recorded yet" chip are state, not prompts.

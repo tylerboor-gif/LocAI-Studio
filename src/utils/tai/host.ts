@@ -1,3 +1,4 @@
+import { loadCloudPrefs } from './cloudPrefs';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
@@ -43,6 +44,8 @@ export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-i
 export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
 export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 
+/** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
+const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TAI can do to use it.' : null;
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
   /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
    *  ones (Apple guardrails, Gemini activity detection) are read when a session's adapter is created, i.e. at Start. */
@@ -97,7 +100,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
-  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, observe: (e, s) => {
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });

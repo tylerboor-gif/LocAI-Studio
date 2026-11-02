@@ -147,7 +147,15 @@ export const verificationChipsRevision = () => chipRevision;
 export const verificationChipFor = (turnId: string | undefined | null) => turnId ? chips.get(turnId) ?? null : null;
 export const verificationChipByActivity = (activityId: string) => [...chips.values()].find(c => c.activityId === activityId) ?? null;
 export function setVerificationChip(chip: VerificationChip): void { chips.set(chip.turnId, chip); if (chips.size > 300) chips.delete(chips.keys().next().value!); changed(); }
-export function resetVerificationForTests(): void { chips.clear(); followUpListeners.clear(); changed(); }
+export function resetVerificationForTests(): void { chips.clear(); recordingIssues.clear(); followUpListeners.clear(); changed(); }
+
+/* v6.8.6.3 Gate A (A03): an action that ran but is not yet in TAI Activity shows a second chip on its turn until recovery
+   records it. Never silent. */
+export interface RecordingIssue { turnId: string; activityId: string; title: string; reason: string }
+const recordingIssues = new Map<string, RecordingIssue>();
+export const recordingIssueFor = (turnId: string | undefined | null) => turnId ? recordingIssues.get(turnId) ?? null : null;
+export function setRecordingIssue(i: RecordingIssue): void { recordingIssues.set(i.turnId, i); if (recordingIssues.size > 300) recordingIssues.delete(recordingIssues.keys().next().value!); changed(); }
+export function clearRecordingIssue(activityId: string): void { for (const [k, v] of recordingIssues) if (v.activityId === activityId) { recordingIssues.delete(k); changed(); } }
 
 /** The one line TAI says when an outcome is not Verified (never for Verified). Plain, about the act. */
 export function followUpLine(c: Pick<TaiCapability, 'id' | 'title'>, outcome: VerificationOutcome): string | null {

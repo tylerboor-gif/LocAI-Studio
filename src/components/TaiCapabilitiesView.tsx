@@ -12,14 +12,14 @@ import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
 import { appleToolEligible } from '../utils/tai/capabilities/appleTools';
 import { setCapabilitySwitch, setLetTaiDecide, setShortcutSwitch, subscribeShortcutPrefs, shortcutPrefsRevision } from '../utils/tai/shortcutPrefs';
-import { saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
+import { saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision, loadCloudPrefs, CLOUD_PREF_DEFAULTS } from '../utils/tai/cloudPrefs';
 import type { CapabilitySnapshot } from '../utils/tai/capabilities/resolve';
 
 const METHOD_LABEL: Record<TaiCapability['method'], string> = {
   'native-sense': 'Senses on this Mac', shortcut: 'Shortcuts', 'host-rule': 'LocAI itself', 'conductor-retrieval': 'Look-ups with your approval', memory: 'Memory', 'cloud-lane': 'Cloud brains', 'hub-escalation': 'Later builds',
 };
 const METHOD_ORDER: TaiCapability['method'][] = ['native-sense', 'host-rule', 'shortcut', 'conductor-retrieval', 'memory', 'cloud-lane', 'hub-escalation'];
-const EFFECT: Record<string, string> = { read: 'Looks up', create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
+const EFFECT: Record<string, string> = { read: 'Looks up', configure: 'Changes a setting', create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
 const POLICY: Record<string, string> = { auto: 'Runs on its own', free: 'Runs freely', ask: 'Asks first', 'always-ask': 'Asks every time', refused: 'Cannot run' };
 const READINESS: Record<string, string> = { ready: 'Ready', 'not-ready': 'Not ready', unavailable: 'Unavailable', 'not-set-up': 'Not set up', unknown: 'Unknown' };
 const COST: Record<string, string> = { free: '$0', 'quota-metered': '$0 to LocAI · daily limit applies', billed: 'Billed', unknown: 'Cost unknown' };
@@ -59,6 +59,7 @@ export function TaiCapabilitiesView() {
       <span><strong>Let TAI decide <span className="tn-switch-state" data-switch-state>{snap.letTaiDecide ? 'On' : 'Off'}</span></strong>
         <small>{snap.letTaiDecide ? 'Apple Intelligence may look things up itself (calendar, files, projects, read-only shortcuts). Creating follows your Ask first / Run freely choices; sending and deleting always ask; nothing can spend.' : 'TAI acts only when you ask for something explicitly. Apple Intelligence gets no tools.'}</small></span>
     </label>
+    <ZeroEgressControls />
     {groups.map(([m, list]) => <div key={m} className="tai-capabilities-group" data-tai-capability-group={m}>
       <h4>{METHOD_LABEL[m]}</h4>
       <ul className="tai-capabilities-list">{list.map(c => { const k = switchKind(c), callable = appleToolEligible(c) && snap.letTaiDecide; return <li key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={c.enabled ? 'on' : 'off'}>
@@ -77,4 +78,25 @@ export function TaiCapabilitiesView() {
       </li>; })}</ul>
     </div>)}
   </section>;
+}
+
+/** v6.8.6.3 Gate A (A04): the Zero-egress switch, and the banner when TAI's cloud settings could not be read. */
+export function ZeroEgressControls() {
+  useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision);
+  const p = loadCloudPrefs();
+  return <>
+    {p.unreadable && <div className="tai-cloud-unreadable" role="alert" data-tai-cloud-unreadable>
+      <p className="tai-fine">{p.unreadable} Until you choose, no cloud lane runs: Apple Cloud and MacGPT are off and nothing escalates.</p>
+      <div className="tai-cloud-unreadable-actions">
+        <button type="button" className="locai-pill" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: false })} data-tai-cloud-resolve="off">Keep cloud off</button>
+        <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS })} data-tai-cloud-resolve="defaults">Use the defaults</button>
+      </div>
+    </div>}
+    <label className="gp-switch tn-switch tai-capabilities-decide" data-switch-on={p.zeroEgress} data-tai-zero-egress={p.zeroEgress ? 'on' : 'off'}>
+      <input type="checkbox" role="switch" aria-label="Zero-egress" checked={p.zeroEgress} onChange={e => saveCloudPrefs({ zeroEgress: e.target.checked })} />
+      <span className="gp-switch-track" aria-hidden />
+      <span><strong>Zero-egress <span className="tn-switch-state" data-switch-state>{p.zeroEgress ? 'On' : 'Off'}</span></strong>
+        <small>{p.zeroEgress ? 'Nothing TAI does leaves this Mac: no Apple Cloud, no MacGPT, no weather look-ups, and cloud voice sessions do not connect. Your other cloud settings are kept for when you turn this off.' : 'Off: your cloud settings below decide (Apple Cloud, MacGPT and approved look-ups).'}</small></span>
+    </label>
+  </>;
 }

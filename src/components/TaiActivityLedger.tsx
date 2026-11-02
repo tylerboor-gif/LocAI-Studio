@@ -5,8 +5,10 @@
  * Model costs are in the Global Ledger; an entry links to its receipts and never copies amounts. Entries are never edited;
  * deleting them is an explicit owner action with a confirmation. Retention: forever by default (90 days · 1 year · forever).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { activityAppend, activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
+import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
+import { clearRecordingIssue } from '../utils/tai/capabilities/verify';
 import { deleteCreatedEvent } from '../utils/tai/senses/calendar';
 import { confirmCapabilityRun } from '../utils/tai/capabilities/dispatch';
 
@@ -14,6 +16,7 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
   verified: { label: 'Verified', state: 'ready' }, unverified: { label: 'Unverified', state: 'unknown' }, failed: { label: 'Failed', state: 'failed' },
   'needs-owner-look': { label: 'Needs your look', state: 'ask' }, checking: { label: 'Checking…', state: 'checking' },
   refused: { label: 'Refused', state: 'missing' }, duplicate: { label: 'Stopped as duplicate', state: 'ask' }, declined: { label: 'Declined', state: 'missing' }, cancelled: { label: 'Cancelled', state: 'missing' },
+  interrupted: { label: 'Interrupted · check it', state: 'ask' },
 };
 export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
 const outcomeKey = (e: ActivityEntry) => e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
@@ -35,7 +38,16 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     try { const [list, st] = await Promise.all([activityList({ limit: 500 }), activityStatus()]); setEntries(list); setRetention(st.retention); setError(''); }
     catch (e) { setError(`TAI Activity is not reachable: ${String((e as Error).message ?? e).slice(0, 160)}`); setEntries([]); }
   }, []);
-  useEffect(() => { void load(); }, [load]);
+  // v6.8.6.3 Gate A (A03): actions that ran but are not in this list yet. Opening TAI Activity retries them (records only).
+  useSyncExternalStore(subscribePendingActivity, pendingActivityRevision, pendingActivityRevision);
+  const pending = pendingSummary();
+  const [recovering, setRecovering] = useState(false);
+  const recover = useCallback(async () => {
+    setRecovering(true);
+    try { const ids = await recoverPendingActivity(activityAppend, r => clearRecordingIssue(r.activityId)); if (ids.length) void load(); }
+    finally { setRecovering(false); }
+  }, [load]);
+  useEffect(() => { void load(); if (pendingSummary().unrecorded > 0) void recover(); }, [load, recover]);
   useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
   const shown = useMemo(() => (entries ?? []).filter(e => (!effect || e.effect === effect) && (!outcome || outcomeKey(e) === outcome)), [entries, effect, outcome]);
   const days = useMemo(() => { const m = new Map<string, ActivityEntry[]>(); for (const e of shown) { const k = dayKey(e.createdAt); m.set(k, [...(m.get(k) ?? []), e]); } return [...m.entries()]; }, [shown]);
@@ -68,6 +80,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
       <span>Delete {confirmDelete.length} {confirmDelete.length === 1 ? 'entry' : 'entries'} from TAI Activity? This cannot be undone. Memories and Global Ledger receipts are not affected.</span>
       <button type="button" className="locai-pill tai-pill-danger" onClick={async () => { await activityDelete(confirmDelete); setConfirmDelete(null); void load(); }}>Delete</button>
       <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setConfirmDelete(null)}>Keep</button>
+    </div>}
+    {(pending.unrecorded > 0 || pending.storageError) && <div className="tai-activity-banner" role="alert" data-tai-activity-unrecorded={pending.unrecorded}>
+      <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TAI ran is' : 'actions TAI ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>
+      {pending.unrecorded > 0 && <button type="button" className="locai-pill" disabled={recovering} onClick={() => void recover()} data-tai-activity-recover>{recovering ? 'Adding…' : 'Try again now'}</button>}
     </div>}
     {error && <p className="tai-fine" role="status">{error}</p>}
     {note && <p className="tai-fine" role="status">{note}</p>}

@@ -1,0 +1,7 @@
+/* v6.8.6.3 Stage 1 — TAI Activity recording banner (A03), voice warming chip and speed slider (§3.2b),
+   cloud-settings banner and Zero-egress (A04), standing read consents (Gate B). Tokens only; both themes. */
+.tai-activity-banner{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--amber,#c98a1b) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--amber,#c98a1b) 8%,transparent)}
+.tai-activity-banner p{margin:0;flex:1 1 240px;text-wrap:pretty}
+.tai-cloud-unreadable{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--amber,#c98a1b) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--amber,#c98a1b) 8%,transparent)}
+.tai-cloud-unreadable p{margin:0;flex:1 1 240px;text-wrap:pretty}
+.tai-cloud-unreadable-actions{display:flex;flex-wrap:wrap;gap:6px}

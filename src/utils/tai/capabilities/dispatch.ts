@@ -15,15 +15,19 @@
 //     entry (create/send/delete and their refusals), the verified-outcome memory, the turn's verification chip.
 //     Phase 2 never blocks the next turn; cancelling a turn cancels phase 1 only; an action that ran is always recorded.
 //
-// One run per capability id at a time (unless the record allows more). A requester of 'apple-tool-call' may only reach
+// One run per capability id at a time: a properly chained queue per id (v6.8.6.3 Gate A, audit A01). A run that had to
+// wait behind another run of the same capability re-checks readiness, switches, requester rules and the policy, and the
+// duplicate guard always runs after the wait, immediately before execution (so a duplicate queued behind its original is
+// stopped). A recordable action (create/send/delete/unknown) is written to the durable pending-action journal before it
+// executes and completed afterwards (audit A03, phase2.ts). A requester of 'apple-tool-call' may only reach
 // capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TAI decide" is on —
 // whatever the model names.
 import type { TaiCapability } from '../contracts';
 import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, type CapabilitySnapshot, type ResolverInputs } from './resolve';
 import { declaredCapability } from './declared';
 import { loadShortcutPrefs } from '../shortcutPrefs';
-import { loadCloudPrefs } from '../cloudPrefs';
-import { policyNeedsAsk, SPEND_REFUSAL, policyEffect } from './policy';
+import { loadCloudPrefs, cloudBlockedReason } from '../cloudPrefs';
+import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './policy';
 import { setConsentChangeListener } from '../nativeClient';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
@@ -152,14 +156,37 @@ const phase2 = new Set<Phase2>();
 /** Register phase-2 work (verification, Activity Ledger, memory). Runs after the reply, never blocking it. */
 export function onCapabilityPhase2(f: Phase2): () => void { phase2.add(f); return () => { phase2.delete(f); }; }
 
+/* ── v6.8.6.3 Gate A (A03): the durable pending-action journal, installed by phase2.ts. `begin` is written before a
+   recordable action executes; `complete` replaces it with the final record when the run ends (phase 2 then records it
+   in the Activity Ledger and clears it). The dispatcher never depends on the journal working: a failing journal is the
+   journal's problem to surface, never a reason to run or not run an action. ── */
+export interface PendingJournal { begin(r: Phase2Record): void; complete(r: Phase2Record): void }
+let journal: PendingJournal | null = null;
+export function setPendingJournal(j: PendingJournal | null): void { journal = j; }
+const journalSafely = (f: () => void) => { try { f(); } catch { /* the journal reports its own failures */ } };
+
 /* ── observation (smoke panel, tests) ── */
-export interface DispatchLogEntry { at: number; id: string; requestedBy: RequestedBy; status: DispatchStatus; overheadMs: number; ms: number; turnId?: string }
+export interface DispatchLogEntry { at: number; id: string; requestedBy: RequestedBy; status: DispatchStatus; overheadMs: number; ms: number; turnId?: string; queuedMs?: number }
 const log: DispatchLogEntry[] = [];
 export const dispatchLog = (): readonly DispatchLogEntry[] => log;
-export function resetDispatcherForTests(): void { log.length = 0; confirmations.clear(); running.clear(); cachedInputs = null; duplicateGuard = null; phase2.clear(); }
+export function resetDispatcherForTests(): void { log.length = 0; confirmations.clear(); tails.clear(); cachedInputs = null; duplicateGuard = null; phase2.clear(); journal = null; }
 
-/* ── one run per capability id ── */
-const running = new Map<string, Promise<unknown>>();
+/* ── one run per capability id: a chained queue (A01). Each run appends itself to the id's chain and waits for every run
+   ahead of it, so exactly one executes at a time and they execute in arrival order. A waiter that is cancelled leaves at
+   once; the runs behind it still wait for the runs ahead of it (the chain includes them). ── */
+const tails = new Map<string, Promise<void>>();
+interface QueueSlot { ahead: Promise<void> | null; release: () => void }
+function enterQueue(id: string): QueueSlot {
+  const ahead = tails.get(id) ?? null;
+  let open!: () => void;
+  const mine = new Promise<void>(r => { open = r; });
+  const tail = (ahead ?? Promise.resolve()).then(() => mine);
+  tails.set(id, tail);
+  let released = false;
+  return { ahead, release: () => { if (released) return; released = true; open(); void tail.then(() => { if (tails.get(id) === tail) tails.delete(id); }); } };
+}
+/** Tests and the smoke panel: how many runs of this id are executing or waiting (0 when idle). */
+export const capabilityQueueBusy = (id: string) => tails.has(id);
 
 let seq = 0;
 const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -167,6 +194,13 @@ const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString
 function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
   if (!c.enabled) return `${c.title} is switched off in What TAI can do.`;
   if (policyEffect(c.effect) === 'spend' || c.method === 'hub-escalation') return SPEND_REFUSAL;
+  // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac; unreadable cloud settings
+  // refuse every cloud lane. Checked here, at the one execution point, whatever asked.
+  if (c.residency !== 'this-mac' || c.method === 'cloud-lane') {
+    const prefs = loadCloudPrefs();
+    if (prefs.zeroEgress) return `${c.title} can’t run: Zero-egress is on, so nothing leaves this Mac.`;
+    if (c.method === 'cloud-lane' && prefs.unreadable) return `${c.title} can’t run: ${cloudBlockedReason(prefs)}`;
+  }
   if (req.requestedBy === 'apple-tool-call') {
     if (req.exec || req.readinessCheckedByBinding) return 'A model cannot supply an implementation or skip readiness.';
     if (!letTaiDecide) return 'Let TAI decide is off: TAI acts only on your explicit requests.';
@@ -181,21 +215,22 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
 
 export async function dispatchCapability<T = unknown>(req: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
-  let waited = 0, execMs = 0;
+  let waited = 0, execMs = 0, queuedMs = 0, journaled = false;
   const args = { ...(req.args ?? {}) };
   let refreshAfter = false;
   const done = (status: DispatchStatus, reason: string, c: TaiCapability | null, extra: Partial<DispatchOutcome<T>> = {}, approval: Phase2Record['approval'] = null): DispatchOutcome<T> => {
     if (refreshAfter) { refreshAfter = false; setTimeout(() => void refreshInputs().catch(() => undefined), 0); }
     const ms = Math.round(performance.now() - t0), overheadMs = Math.max(0, Math.round((performance.now() - t0 - waited - execMs) * 100) / 100);
-    log.push({ at, id: req.id, requestedBy: req.requestedBy, status, overheadMs, ms, ...(req.turnId ? { turnId: req.turnId } : {}) }); if (log.length > 200) log.shift();
+    log.push({ at, id: req.id, requestedBy: req.requestedBy, status, overheadMs, ms, ...(req.turnId ? { turnId: req.turnId } : {}), ...(queuedMs ? { queuedMs: Math.round(queuedMs) } : {}) }); if (log.length > 200) log.shift();
     let pending: Promise<unknown> | null = null;
     // Phase 2: an action that changes something is always recorded (also its refusal or duplicate stop); reads are
     // recorded on the turn receipt by the caller. Verification and memory run only after a run.
-    const recordable = c && policyEffect(c.effect) !== 'read' && phase2.size > 0;
+    const recordable = c && recordsActivity(c.effect) && phase2.size > 0;
     const runsVerification = c && status === 'ran' && phase2.size > 0;
     if (recordable || runsVerification) {
       const record: Phase2Record = { capability: c!, request: { ...req, signal: undefined, exec: undefined, approve: undefined, args }, status, reason, ...(extra.result ? { result: extra.result as ExecResult } : {}),
         ...(extra.error ? { error: String((extra.error as Error)?.message ?? extra.error).slice(0, 400) } : {}), at, ms, approval, activityId };
+      if (journaled) journalSafely(() => journal?.complete(record));
       pending = new Promise(resolve => setTimeout(resolve, 0)).then(() => Promise.allSettled([...phase2].map(f => Promise.resolve().then(() => f(record)))));
     }
     return { status, reason, capability: c, overheadMs, ms, pendingVerification: pending, activityId, ...extra };
@@ -234,29 +269,58 @@ export async function dispatchCapability<T = unknown>(req: DispatchRequest): Pro
       approval = { policy: c.approval.policy, by: answer.by ?? 'owner', at: Date.now() };
     } else return done('refused', `${c.title} needs your confirmation first.`, c);
   }
-  // 4. local duplicate guard (create/send/delete with a duplicate key)
-  if (duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed) {
-    const hit = await duplicateGuard(c, args);
-    if (hit) return done('duplicate', `You already have ${hit.title} from ${new Date(hit.at).toLocaleString()}. Do it again?`, c, { duplicate: hit }, approval);
-  }
-  // 5. execute through the binding, one run per id
+  // 4. one run per id (A01): wait behind every earlier run of this capability, in order. The owner's approval was asked
+  //    before joining the queue, so an open card never blocks other runs.
   const exec = req.exec ?? (c.binding.handler ? executors.get(c.binding.handler) : undefined);
   if (!exec) return done('refused', `${c.title} has no implementation in this build.`, c);
-  const prior = running.get(c.id);
-  const w = performance.now();
-  if (prior) await prior.catch(() => undefined);
-  waited += performance.now() - w;
-  if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
-  const e0 = performance.now();
-  const run = exec(args, { capability: c, request: req, signal: req.signal });
-  running.set(c.id, run);
+  const slot = enterQueue(c.id);
   try {
-    const result = await run as ExecResult<T>;
-    execMs = performance.now() - e0;
-    return done('ran', `${c.title} ran.`, c, { result }, approval);
-  } catch (e) {
-    execMs = performance.now() - e0;
-    if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, { error: e }, approval);
-    return done('failed', String((e as Error)?.message ?? e).slice(0, 400), c, { error: e }, approval);
-  } finally { if (running.get(c.id) === run) running.delete(c.id); }
+    if (slot.ahead) {
+      const w = performance.now();
+      const aborted = req.signal ? new Promise<void>(r => { if (req.signal!.aborted) r(); else req.signal!.addEventListener('abort', () => r(), { once: true }); }) : null;
+      await (aborted ? Promise.race([slot.ahead, aborted]) : slot.ahead);
+      queuedMs = performance.now() - w; waited += queuedMs;
+      if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
+      // The world may have changed while this run waited: re-check readiness, switches, requester rules and policy.
+      const snap2 = await snapshotFor(req.id);
+      const c2 = snap2.entries.find(e => e.id === req.id) ?? null;
+      if (!c2) return done('refused', `TAI has no capability called ${req.id}.`, c, {}, approval);
+      const refused2 = refusalFor(c2, req, snap2.letTaiDecide);
+      if (refused2) return done('refused', refused2, c2, {}, approval);
+      if (!mustAsk && policyNeedsAsk(c2.approval.policy)) return done('refused', `${c2.title} now needs your confirmation first.`, c2, {}, approval);
+      c = c2;
+    }
+    // 5. local duplicate guard (create/send/delete with a duplicate key), immediately before execution, so a duplicate
+    //    queued behind its original sees the original's record.
+    if (duplicateGuard && c.duplicateKey && policyEffect(c.effect) !== 'read' && !req.duplicateConfirmed) {
+      const hit = await duplicateGuard(c, args);
+      if (hit) return done('duplicate', `You already have ${hit.title} from ${new Date(hit.at).toLocaleString()}. Do it again?`, c, { duplicate: hit }, approval);
+    }
+    if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
+    // 6. execute through the binding. A recordable action is journaled first (A03): if LocAI stops mid-action, the
+    //    journal still knows it started, and recovery records it as interrupted (never re-runs it).
+    if (recordsActivity(c.effect) && phase2.size > 0 && journal) {
+      const cap = c;
+      journalSafely(() => journal?.begin({ capability: cap, request: { ...req, signal: undefined, exec: undefined, approve: undefined, args }, status: 'ran', reason: 'started', at, ms: 0, approval, activityId }));
+      journaled = true;
+    }
+    const e0 = performance.now();
+    try {
+      const result = await exec(args, { capability: c, request: req, signal: req.signal }) as ExecResult<T>;
+      execMs = performance.now() - e0;
+      return done('ran', `${c.title} ran.`, c, { result }, approval);
+    } catch (e) {
+      execMs = performance.now() - e0;
+      if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, { error: e }, approval);
+      return done('failed', String((e as Error)?.message ?? e).slice(0, 400), c, { error: e }, approval);
+    }
+  } finally { slot.release(); }
+}
+
+/** The snapshot a run decides on: cached native facts while fresh (the background refresh keeps them current), else a
+ *  fresh read; host rules and LocAI's own capabilities never wait on the launcher. */
+async function snapshotFor(id: string): Promise<CapabilitySnapshot> {
+  if (inputsOverride || !needsNative(id)) return localSnapshot();
+  const fresh = cachedInputs != null && Date.now() - cachedInputs.asOf < CACHE_MAX_AGE_MS;
+  return fresh ? localSnapshot() : dispatchSnapshot(id);
 }

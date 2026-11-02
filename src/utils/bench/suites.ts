@@ -171,6 +171,8 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     newRegressions: [
       ...V6861_REGRESSIONS,
       ...V6862_REGRESSIONS,
+      // v6.8.6.3 Stage 1
+      'tests/live-session/v6863-hardening.ts',
     ],
   },
   {

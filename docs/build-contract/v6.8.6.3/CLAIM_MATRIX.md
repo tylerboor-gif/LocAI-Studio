@@ -1,0 +1,10 @@
+# v6.8.6.3 — claim matrix
+
+Each claim → its focused tests (fixtures, $0) → its owner evidence or what is pending. Claims are added as each gate lands.
+
+| Claim | What it means | Focused tests | Owner-Mac |
+|---|---|---|---|
+| `v6863.a01_dispatcher_queue` | Audit A01: a properly chained queue per capability id. Exactly one run executes at a time, in arrival order. A run that waited re-checks readiness, switches, requester rules and policy. The duplicate guard runs after the wait, immediately before execution, so a duplicate queued behind its original is stopped. A cancelled waiter leaves at once. | `live-session/v6863-hardening.ts` (3 assertions) | Smoke A2 (three-waiter concurrency, run on the Mac) PENDING |
+| `v6863.a03_activity_guarantee` | Audit A03: every recordable action is journaled durably before it executes and completed afterwards. Three failed appends leave it "unrecorded", with a "Not recorded yet" turn chip and a TAI Activity banner. Recovery records it once and never re-executes it. A run left running by a closed page is recorded as `interrupted`. "Already exists" counts as recorded. | `live-session/v6863-hardening.ts` (2 assertions) | Smoke A2 (recording-failure recovery) PENDING |
+| `v6863.a04_cloud_fail_closed` | Audit A04: settings never saved keep the defaults, and a saved choice is kept. Unreadable or corrupt settings (storage throws, not JSON, not an object, a field of the wrong type) turn every cloud lane off, with a banner and two explicit choices. Zero-egress refuses every capability whose residency is not this Mac and every cloud lane under any prompt, and stops cloud voice sessions from connecting. | `live-session/v6863-hardening.ts` (3 assertions) | Smoke A2 (corrupt settings → zero cloud requests; Zero-egress) PENDING |
+| `v6863.configure_effect` | §3.3: the `configure` effect class changes LocAI's own settings only. It is free, not recorded in TAI Activity, not journaled, not verified and has no chip. `mic.choose` is reclassified to it. | `live-session/v6863-hardening.ts` (1 assertion) | Smoke A (mic choice absent from Activity) PENDING |
