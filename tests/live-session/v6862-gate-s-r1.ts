@@ -20,7 +20,7 @@ import type { AppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute, TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
-import { confirmCapabilityRun, resetDispatcherForTests, dispatchCapability, setDispatchInputsForTests } from '../../src/utils/tai/capabilities/dispatch';
+import { confirmCapabilityRun, resetDispatcherForTests, dispatchCapability, setDispatchInputsForTests, refreshCapabilityInputs } from '../../src/utils/tai/capabilities/dispatch';
 import { installCapabilityPhase2 } from '../../src/utils/tai/capabilities/phase2';
 import { smokeTurn, runV6862Smoke, prepareSmokeEvent, createSmokeEvent, deleteSmokeEvent, smokeState, resetSmokeStateForTests, runSmokeCheck, smokeReportProblems, OFFERS_CALENDAR, type SmokeHost } from '../../src/utils/tai/v6862Smoke';
 import { discoverTaiShortcuts } from '../../src/utils/tai/ownerShortcuts';
@@ -175,6 +175,9 @@ try {
     let st = await createdEventStatus([made.eventId!]);
     assert.deepEqual(st.events.map(e => [e.ours, e.exists, e.start]), [[true, true, p.start]]); assert.equal(st.defaultCalendar, 'Studio');
     // LocAI Senses restarts: the undo still recognises TAI's own event.
+    // Gate S R3 (R-13): let the dispatcher's background refresh (Round 2, after each run) finish before the restart, so the
+    // restart does not cut an unrelated call in flight (an intermittent harness race seen once in the Round 3 sweep).
+    await refreshCapabilityInputs(); await new Promise(r => setTimeout(r, 50));
     await L.tai.native.supervisor.stop('senses');
     st = await createdEventStatus([made.eventId!]);
     assert.deepEqual(st.events.map(e => [e.ours, e.exists]), [[true, true]], 'after a restart the event is still known as TAI’s');

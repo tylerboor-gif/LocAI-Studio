@@ -11,7 +11,10 @@ import { consentOffReason } from '../capabilities/resolve';
 import { calendarRangeText, type CalendarEvent } from './calendar';
 
 export interface SenseTurn { facts: CapabilityFact[]; context?: { kind: 'calendar'; text: string; count: number; ms: number } }
-export interface HybridSenses { forTurn(intent: string | undefined, signal?: AbortSignal, text?: string): Promise<SenseTurn> }
+export interface HybridSenses { forTurn(intent: string | undefined, signal?: AbortSignal, text?: string): Promise<SenseTurn>;
+  /** Gate S R3 (CORR-03): when calendar reading is unavailable, the host's sentence for a calendar question (no model
+   *  answers it, so nothing can be listed from memory or history); null when the calendar can be read. */
+  calendarBlocked?(): Promise<string | null> }
 
 /** Is the calendar read capability usable now (ready, consent in place, switched on)? */
 export async function calendarReadUsable(): Promise<boolean> {
@@ -28,6 +31,12 @@ export const CALENDAR_NOT_READ = Object.freeze({
 
 export function createSenseContext(): HybridSenses {
   return {
+    async calendarBlocked() {
+      const c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;
+      if (c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto') return null;
+      const why = !c ? 'LocAI could not check whether calendar reading is available.' : !c.enabled ? 'Calendar reading is switched off in What TAI can do.' : consentOffReason(c) ?? `Calendar reading is ${c.readiness}${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
+      return `I can’t check your calendar right now, so I can’t tell you what’s on it. ${why}`;
+    },
     async forTurn(intent, signal, text) {
       const asked = intent === 'calendar' || calendarReadRequest(text ?? '');
       const c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;

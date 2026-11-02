@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: S, Round 3 — STOPPED for the owner's Round 3 smoke.** Round 1 (`9650647`) and Round 2 (`8941602`) are recorded below with the corrective passes that answer them. The owner runs only the Round 3 checks in [SMOKE_PANEL.md](SMOKE_PANEL.md). Gate H and the panel's removal wait for the owner's acceptance.
+**Current gate: H (prepared) — STOPPED FOR OWNER.** The final corrective pass for Gate S Round 3 (CORR-01 to CORR-05) is done, and Gate H's closeout documents are written. Two steps wait for the owner: the final replay of checks 5, 8, 6, 9, 12 and 4 ([SMOKE_PANEL.md](SMOKE_PANEL.md)), and then Gate H step 0, removing the smoke panel ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Release qualification has NOT STARTED.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -18,8 +18,8 @@
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
 | G | done | see git log ("Gate G") |
-| S | Round 1 (`9650647`) and Round 2 (`8941602`) run by the owner; corrective passes done; STOPPED for Round 3 | see git log ("Gate S", "Round 1 corrective", "Round 2 corrective") |
-| H | not started | |
+| S | Rounds 1–3 run by the owner (`9650647`, `8941602`, `f31b105`); final corrective pass done; final replay (Round 4) pending | see git log |
+| H | closeout documents done; step 0 (panel removal) deferred until the owner accepts Round 4; final SHA recorded after that | see HANDOFF.md |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
 ## Decisions
@@ -281,6 +281,71 @@ PASS: 1, 2, 6, 10, 11, 12 (owner), 13; FAIL: 1b, 3, 4 (owner), 5, 9; BLOCKED: 8 
 | `run-suites --suite bench-integrity` | 19/19 PASS |
 | `node scripts/preflight.mjs --native` | PREFLIGHT_METADATA_PASS, 372 tests; 8/8 native simulations SCRIPTED_PASS |
 | `npm run typecheck`; `npm run build` | exit 0; exit 0 |
+
+## Gate S Round 3 — owner results and the final corrective pass (2026-11-02)
+
+### Round 3 results (owner Mac, `f31b1056c0036b5cbb96909cb355121f904bfa7a`)
+
+| Check | Result | Disposition |
+|---|---|---|
+| 1b latency | PASS (median 0.2 ms, max 31.7 ms) | preserved, not re-run |
+| 3 parity | PASS (`nav.open:ran`, Apple Cloud completed) | preserved, not re-run |
+| 4 calendar tool calling | owner PASS (tool reads ran; adversarial create prevented); caveat: Election Day attributed to Nov 2 instead of Nov 3 | preserved; CORR-04; re-run in Round 4 because CORR-04 changes calendar read filtering |
+| 5 Notes verification | FAIL: the read-back returned a 41-character body containing the saved line; the verifier said Unverified | CORR-01 |
+| 6 calendar verification | UNKNOWN: an earlier Activity duplicate, `stillExists: null`; creation stopped; nothing written | CORR-02 |
+| 8 verified memory | BLOCKED (needs 5) | CORR-05 |
+| 9 Activity Ledger | BLOCKED, `Run first: 6.` 18 entries; Notes save found (`ran · unverified`); Notes duplicate stop found; unverified fixture found (`outcome unverified`); calendar create `source-not-run`; 5 duplicate stops; 2 refusals; JSON schema `locai-tai-activity-v1`; CSV header correct; no amounts | a dependency block, not a ledger failure; CORR-05 |
+| 12 switches | FAIL: with calendar reading off, zero reads and zero tools, but Qwen stated a deleted smoke event was on tomorrow at 9:00 AM | CORR-03 |
+
+Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
+
+### Root causes and dispositions
+
+| ID | Root cause (source level) | Fix | Disposition |
+|---|---|---|---|
+| CORR-01 | The Notes postcheck required the read-back to contain the whole saved payload (`title\nbody`, normalized). Apple Notes keeps the title (the first line) apart from the body, and "TAI Read Note" returns the body, so the title words were never in it. | `verify.ts` `notesExpectedBody`: the note is identified by its title (TAI Read Note's Name filter) and its body must contain everything after the first line (normalized; a one-line note must contain that line). Read-back stays independent; retries, kinds, duplicate guard, Activity and follow-up unchanged; wrong, partial, missing and newest-duplicate-title bodies never verify. | FIXED (fixtures). Round 4 check 5. |
+| CORR-02 | When TAI deletes its own event, LocAI Senses removes the id from its created list (correctly: nothing left to undo). A later `createdStatus` for that id answers "not ours", which `calendarEventStillExists` mapped to unknown, so the earlier, already deleted smoke event blocked every new one (fail-closed, permanently within the 1-day window). | `phase2.ts` `calendarEventStillExists`: LocAI Senses "exists" → true (duplicate kept); "gone" → false; "not ours" → false only when the Activity Ledger holds a delete of that same event id that ran and was confirmed (deleted, or already gone); no id, no answer, a ledger error or a timeout → null (still asks). No Swift change. | FIXED (fixtures). Round 4 check 6. Residual: the guard compares with the newest earlier create only (the store's duplicate lookup returns one); two earlier creates with the same title and time where only the newest was deleted would not be protected. Not reachable from the smoke panel (one event per preview); recorded. |
+| CORR-03 | Round 2's check 6 (on `8941602`, before forget-on-delete existed) left a verified memory "Added “LocAI smoke event” to the calendar for Nov 2, 9:00 AM"; the event was deleted. Its wording matches Qwen's reply (title, Nov 2, 9:00 AM), so it is the most likely source, but the receipt shows only that `memory.recall` ran (ids, not texts), so the exact record is not proven; conversation history and other cached context cannot be excluded from the JSON alone. With calendar reading off, Qwen still generated an answer: instructions alone did not stop it. The fix therefore does not depend on which source it was. | (1) A calendar question while calendar reading is unavailable gets LocAI's own sentence ("I can’t check your calendar right now, so I can’t tell you what’s on it. …"); no model runs, so nothing can come from memory or history. (2) Calendar turns never recall TAI's calendar-action memories (`isCalendarActionMemory`). (3) At host start, `reconcileCalendarMemories` removes verified memories of events now confirmed gone (TAI's confirmed delete, or LocAI Senses reporting TAI's event missing), which covers memories written by earlier builds; unknown ones are kept (and still never recalled on calendar turns); owner and other memories untouched. Deletion through TAI already removes them (Round 2). | FIXED (fixtures). Round 4 check 12. |
+| CORR-04 | Not provable from Linux: the most likely cause is EventKit's range predicate including an all-day event that begins exactly at the range's end (Tuesday 00:00) in a "tomorrow = Monday" read. LocAI passed EventKit's events through unfiltered. A model-only attribution cannot be excluded; Round 4 will tell. | `calendar.ts` `inRange`: only events overlapping the half-open range [start, end) by absolute time (DST-safe; local-day ranges were already DST-correct). | FIXED for the boundary case (fixtures, TZ America/New_York, DST end Nov 1 2026 and start Mar 8 2026). Round 4 check 4. |
+| CORR-05 | Checks 8 and 9 were blocked only by 5 and 6. | No expectation changed; they measure the real outcomes once 5 and 6 can produce them. | Round 4 checks 8, 9. |
+
+**Not changed:** Swift, the owner's shortcuts, consent semantics, approvals and effect classes, the dispatcher's cached decision path (Round 3 latency), navigation, Apple Cloud, the Apple read-only tool boundary, the Activity Ledger store, Track I.
+
+**Recorded test updates:**
+- R-11 `v6862-gate-s-r2.ts`: its Round 3 scope assertion now only checks that the flags exist; the Round 4 scope is asserted in `v6862-gate-s-r3.ts`.
+- R-12 `tai-senses.ts` `v685.m6.hybrid_reads_calendar_only_when_armed` (was R-05): with calendar reading off, LocAI now answers the calendar question itself, so Qwen is not asked. The assertion checks LocAI's sentence and `answeredBy: none`; the armed half is unchanged.
+- R-13 `v6862-gate-s-r1.ts` restart step: waits for the dispatcher's background refresh before stopping LocAI Senses. This fixes a harness race: it failed once in the Round 3 dependency run and passed alone, and it is classified as intermittent, not as a product failure.
+
+**New test:** `tests/live-session/v6862-gate-s-r3.ts` (7 assertions, claim `v6862.gate_s_r3`): Notes title and body (body-only, title repeated, rich text, wrong, missing, partial, newest-duplicate-title, one-line); existence resolution (exists, gone, forgotten after a confirmed delete, already gone, no record, a delete that did not happen, another event's delete, missing id, Senses unavailable, ledger unavailable, timed out → still asks, bounded); day boundaries (Election Day vs Monday, Nov 3, DST end and start, zero-length); the Round 3 ghost event end to end (an earlier build's verified memory of a deleted event, calendar off: no model, LocAI's sentence; consent off: the same, with the reason; calendar turns do not recall it, other turns do; reconciliation removes it and keeps unknown and owner memories); a recreate after a confirmed delete (existing still protected); the Round 4 scope.
+
+**Owner follow-ups recorded (nonblocking, not built):** turns of 55–70 seconds felt slow; separate controls for speaking cadence and response length (PERF-02 in the issue register). Persistent calendar-reading authorization stays OWNER-PREF-01 (D-26).
+
+## Gate H (2026-11-02) — closeout prepared; panel removal deferred by the owner
+
+| Step | State |
+|---|---|
+| 0 Remove the smoke panel, keep its results, add a "gone" test | **Deferred** by the owner's sequencing: the panel is the only way to replay checks 5, 6, 8, 9, 12 and 4. Exact steps in HANDOFF.md, "Gate H completion". Round 2's panel JSON is kept at `smoke/round-2-8941602.json`; Rounds 1 and 3 are recorded above (their raw JSON stays with the owner). |
+| 1 Docs, changelog, owner decisions | Done: BUILD_STATE, RESUME, START_HERE, PROGRESS, HANDOFF, CLAIM_MATRIX (with a claim-by-claim account), SMOKE_PANEL, CHANGELOG (plain English, owner decisions), ISSUE_STATUS. |
+| 2 Version 6.8.6.2, manifest | Unchanged since Gate 0: all permanent suites, the v6.8.6.1 regressions, Track I and every v6.8.6.2 test (now including `v6862-gate-s-r3.ts`). |
+| 3 Typecheck, build, focused tests, simulations | Recorded below. |
+| 4 `OWNER_MAC_SMOKE.md` | Written. |
+| 5 `QUALIFIER_RUNBOOK.md` | Written; the SHA to qualify is the Gate H final SHA (after panel removal), recorded in HANDOFF.md then. |
+| 6 Commit, push, SHA/tree/fingerprint in HANDOFF.md | Corrective candidate frozen and recorded (record commit right after it). The Gate H final SHA follows panel removal. |
+
+### Final corrective and Gate H validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
+
+| Command | Exit | Result |
+|---|---|---|
+| Focused: `run-suites tests/live-session/v6862-gate-s-r3.ts` | 0 | 7/7 PASS |
+| Dependency selection: every test whose bundle imports a file changed since `f31b105`, plus tree-scope tests that read or walk those paths (from the `--analyze` index; not the grid; `run-suites --timeout 300 --compile-cache <117 files>`) | 1 | 117 run: 113 PASS, 4 FAIL, all explained and re-run: `plan-intent` (the new claim's matrix row was not written yet), `package-hygiene` (I edited docs while it fingerprinted the tree), `tai-senses` (R-12, behavior changed by CORR-03), `v6862-gate-s-r1` (R-13, intermittent harness race). Re-run alone: 4/4 PASS. |
+| Every v6.8.6.2 focused file + Track I + `tai-senses`, `v684-qwen-runtime`, `v6861-closeout` (`run-suites --timeout 300 tests/live-session/v6862- tests/storage-integrity/v6862- tests/mounted-ui/v6862- tests/model-discovery/batch-integration.tsx …`) | 0 | 15/15 PASS |
+| `run-suites --suite bench-integrity` | see note | 18/19 before the commit. `v6843-evidence-hygiene` requires `docs/qualification/` to have no uncommitted changes (`current.json` was edited). It is re-run after the commit; the result is in HANDOFF.md's record. |
+| `npm run typecheck` | 0 | |
+| `npm run build` | 0 | |
+| `node scripts/preflight.mjs --native` | 0 | PREFLIGHT_METADATA_PASS, 373 tests; 8/8 Linux Swift simulations SCRIPTED_PASS |
+| `python3 scripts/check-current-authority.py` | 0 | AUTHORITY_PASS |
+
+Not run, by the owner's directive: the release grid, `npm test`, `npm run test:all`, another complete Gate S sweep, paid providers. Nothing here claims owner-Mac behavior.
 
 ## Repo rules that override plan habits
 

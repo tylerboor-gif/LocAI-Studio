@@ -85,6 +85,19 @@ export function postcheckArgs(c: TaiCapability, actArgs: Record<string, unknown>
   return {};
 }
 
+/** v6.8.6.2 Gate S R3 (CORR-01): Apple Notes keeps a note's title (the payload's first line) apart from its body.
+ *  "TAI Read Note" finds the note by that title and returns its body, which may or may not repeat the title line. So the
+ *  body must contain everything after the first line (normalized); a one-line note must contain that line. The title
+ *  match is the note's identity, the rest is its content: a wrong or partial body never verifies. */
+export function notesExpectedBody(payload: unknown): string {
+  const lines = String(payload ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const rest = lines.slice(1).join('\n').trim();
+  return rest || lines[0].trim();
+}
+function expectationArgs(c: TaiCapability, actArgs: Record<string, unknown>): Record<string, unknown> {
+  return c.verification?.postcheck.capabilityId === 'notes.read' ? { body: notesExpectedBody(actArgs.body ?? actArgs.input) } : {};
+}
+
 /** Gate S R2: why a read-back did not match, by kind (never the text itself). */
 function notFoundReason(id: string, seen: unknown): string {
   const rb = (seen as { readBack?: { kind?: string; outputBytes?: number } } | undefined)?.readBack, text = String((seen as { text?: unknown } | undefined)?.text ?? '');
@@ -102,7 +115,7 @@ export async function verifyAfterAct(record: Phase2Record, opts: { sleep?: (ms: 
   const actArgs = record.request.args ?? {}, evidence = record.result?.evidence;
   const args = postcheckArgs(c, actArgs, evidence);
   // The predicate compares against the act's own arguments (what was asked for), plus the act's result for ids.
-  const expectArgs = { ...actArgs, ...(evidence ?? {}) };
+  const expectArgs = { ...actArgs, ...(evidence ?? {}), ...expectationArgs(c, actArgs) };
   const times = 1 + (spec.postcheck.retry?.times ?? 0);
   let last: VerificationResult = { outcome: 'unverified', reason: 'Not checked yet.', attempts: 0, evidenceRefs: [], basis: 'deterministic' };
   for (let attempt = 1; attempt <= times; attempt++) {

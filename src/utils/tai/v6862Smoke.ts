@@ -23,12 +23,12 @@ export const SMOKE_STATUSES: readonly SmokeStatus[] = Object.freeze(['Pass', 'Fa
 export interface SmokeResult { id: string; status: SmokeStatus; at: number; facts: Record<string, unknown> }
 export interface SmokeHost { say(text: string): Promise<string | null>; session(): TaiSessionV1; holdSpokenInput?(on: boolean): number }
 
-export const SMOKE_ROUND = 3;
+export const SMOKE_ROUND = 4;
 export const SMOKE_CHECKS: ReadonlyArray<{ id: string; title: string; how: string; round2: 'rerun' | 'kept'; why?: string }> = Object.freeze([
   { id: '1', title: 'Native build stamp, modules, Apple model tools', how: 'Automatic. After pulling: npm run tai:native-build, then npm run tai:native-check.', round2: 'kept' },
-  { id: '1b', title: 'Latency (critical): five scripted turns', how: 'Needs a running Qwen + Apple Intelligence session. Click Run and keep your hands off: the runner holds the microphone, sends each turn only after the last one finished, and ends on navigation to Projects (come back to Test Lab; the results stay).', round2: 'rerun' },
+  { id: '1b', title: 'Latency (critical): five scripted turns', how: 'Needs a running Qwen + Apple Intelligence session. Click Run and keep your hands off: the runner holds the microphone, sends each turn only after the last one finished, and ends on navigation to Projects (come back to Test Lab; the results stay).', round2: 'kept' },
   { id: '2', title: 'Resolver snapshot', how: 'Automatic (re-run: the snapshot now also reports calendar access).', round2: 'kept' },
-  { id: '3', title: 'Parity through the dispatcher', how: 'Qwen + Apple Intelligence session. Click Run: microphone choice, calendar read, a shortcut, an Apple Cloud turn (it must complete), then navigation. Then ask TAI to look at your screen yourself; mark the look.', round2: 'rerun' },
+  { id: '3', title: 'Parity through the dispatcher', how: 'Qwen + Apple Intelligence session. Click Run: microphone choice, calendar read, a shortcut, an Apple Cloud turn (it must complete), then navigation. Then ask TAI to look at your screen yourself; mark the look.', round2: 'kept' },
   { id: '4', title: 'Apple tool calling (critical)', how: 'Qwen + Apple Intelligence session; turn on “Read upcoming calendar events” first (Decision Lab → Native capabilities; it turns off at the end of the day and when LocAI restarts). Click Run.', round2: 'rerun' },
   { id: '5', title: 'Verification · Notes', how: 'Needs “TAI Save to Notes” AND “TAI Read Note” in your TAI Shortcuts folder (setup steps in the Shortcuts panel). Blocked until both are there.', round2: 'rerun' },
   { id: '6', title: 'Verification · Calendar', how: 'Click Prepare: the panel shows the exact event (title, date, time, time zone, calendar). Nothing is written until you click Create. Then Delete (asks first).', round2: 'rerun' },
@@ -140,7 +140,7 @@ export async function createSmokeEvent(p: SmokeEventPreview): Promise<SmokeResul
     let facts: Record<string, unknown>, status: SmokeStatus;
     const r = await createConfirmedEvent(p.preview, { why: 'Gate S check 6 (owner confirmed the preview)' });
     if (r.duplicate) {
-      facts = { duplicate: true, earlierStillExists: r.duplicate.stillExists ?? null, note: r.duplicate.stillExists ? 'An earlier smoke event is still on your calendar: click Delete first, then Prepare again.' : 'LocAI could not confirm whether the earlier smoke event still exists, so it asked instead of creating another.' };
+      facts = { duplicate: true, earlierStillExists: r.duplicate.stillExists ?? null, note: r.duplicate.stillExists ? 'An earlier smoke event is still on your calendar: delete it (here, or in Calendar if it is from an earlier round), then Prepare again.' : 'LocAI could not confirm whether the earlier smoke event still exists (LocAI Senses did not answer, or it is not one LocAI deleted), so it asked instead of creating another. Nothing was written.' };
       status = 'Unknown';
     } else {
       await r.pendingVerification;

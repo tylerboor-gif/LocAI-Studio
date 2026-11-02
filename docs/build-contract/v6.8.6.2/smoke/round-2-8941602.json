@@ -1,0 +1,580 @@
+{
+  "build": "v6.8.6.2-gate-s-round-2",
+  "at": "2026-11-01T17:24:06.246Z",
+  "results": [
+    {
+      "id": "1",
+      "status": "Pass",
+      "at": 1793549566970,
+      "facts": {
+        "mode": "native",
+        "source": {
+          "commit": "8941602167ca427586c7033cd53e496e936ade85",
+          "branch": "claude/charming-lamport-pm1y90",
+          "dirty": false
+        },
+        "build": {
+          "voice": {
+            "freshness": "fresh",
+            "bundle": "LocAI Voice.app",
+            "bundleId": "local.locai.voice"
+          },
+          "senses": {
+            "freshness": "fresh",
+            "bundle": "LocAI Senses.app",
+            "bundleId": "local.locai.senses"
+          }
+        },
+        "toolchain": {
+          "swiftVersion": "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)",
+          "sdkVersion": "26.5"
+        },
+        "buildOk": true,
+        "warnings": 0,
+        "modules": {
+          "voice": [
+            "voice@1",
+            "system@1"
+          ],
+          "senses": [
+            "system@1",
+            "appleModel@1",
+            "imageSource@1",
+            "vision@1",
+            "language@1",
+            "calendar@3",
+            "spotlight@1",
+            "shortcuts@1"
+          ]
+        },
+        "appleModelOps": [
+          "availability",
+          "open",
+          "prewarm",
+          "respond",
+          "decide",
+          "close",
+          "toolResult"
+        ],
+        "appleModelTools": {
+          "defaultDeadlineMs": 10000,
+          "maxCallsPerTurn": 4,
+          "maxDescriptionChars": 200,
+          "maxResultChars": 1500,
+          "maxTools": 8,
+          "supported": true
+        },
+        "calendarOps": [
+          "requestAccess",
+          "upcoming",
+          "create",
+          "deleteCreated",
+          "createdStatus"
+        ]
+      }
+    },
+    {
+      "id": "2",
+      "status": "Pass",
+      "at": 1793549567091,
+      "facts": {
+        "entries": 23,
+        "byMethod": {
+          "host-rule": 7,
+          "shortcut": 2,
+          "native-sense": 6,
+          "conductor-retrieval": 3,
+          "memory": 2,
+          "cloud-lane": 2,
+          "hub-escalation": 1
+        },
+        "byEffect": {
+          "read": 15,
+          "create": 6,
+          "delete": 1,
+          "spend": 1
+        },
+        "letTaiDecide": true,
+        "sources": {
+          "native": "launcher",
+          "consent": "launcher-ledger",
+          "shortcuts": "shortcut approvals",
+          "cloud": "cloud-lane settings"
+        },
+        "readinessMismatches": [],
+        "copiedModelFacts": [],
+        "brainRefs": [
+          "cloud.apple-cloud → brain:apple-cloud",
+          "cloud.macgpt → brain:macgpt"
+        ],
+        "appleTools": [
+          "calendar_read",
+          "projects_files_list"
+        ]
+      }
+    },
+    {
+      "id": "3",
+      "status": "Fail",
+      "at": 1793551050842,
+      "facts": {
+        "rows": [
+          {
+            "kind": "mic",
+            "want": "mic.choose",
+            "viaDispatcher": true,
+            "routeShape": [
+              "answeredBy",
+              "reason",
+              "tier"
+            ],
+            "outcome": "completed",
+            "totalMs": 8293,
+            "answeredBy": "none",
+            "dispatches": [
+              "mic.choose:ran"
+            ],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "calendar",
+            "want": "sense.calendar.read",
+            "viaDispatcher": true,
+            "routeShape": [
+              "answeredBy",
+              "apple",
+              "appleConfig",
+              "decisionId",
+              "intent",
+              "memory",
+              "reason",
+              "tier",
+              "tools"
+            ],
+            "outcome": "completed",
+            "totalMs": 7752,
+            "answeredBy": "apple",
+            "dispatches": [
+              "memory.recall:ran",
+              "sense.calendar.read:ran"
+            ],
+            "tools": [
+              "sense.calendar.read:ok"
+            ],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "shortcut",
+            "want": "shortcuts.refresh",
+            "viaDispatcher": true,
+            "routeShape": [
+              "answeredBy",
+              "reason",
+              "tier"
+            ],
+            "outcome": "completed",
+            "totalMs": 4609,
+            "answeredBy": "none",
+            "dispatches": [
+              "shortcuts.refresh:ran"
+            ],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "cloud-lane",
+            "want": "cloud.apple-cloud",
+            "viaDispatcher": true,
+            "routeShape": [
+              "answeredBy",
+              "cloud",
+              "memory",
+              "reason"
+            ],
+            "outcome": "completed",
+            "totalMs": 40834,
+            "answeredBy": "cloud",
+            "dispatches": [
+              "memory.recall:ran",
+              "cloud.apple-cloud:ran"
+            ],
+            "tools": [],
+            "senses": [],
+            "cloud": {
+              "lane": "apple-cloud",
+              "state": "answered",
+              "outcome": "ok"
+            },
+            "heldSpokenEvents": 0,
+            "cloudCompleted": true
+          },
+          {
+            "kind": "navigation",
+            "want": "nav.open",
+            "viaDispatcher": false,
+            "routeShape": [
+              "answeredBy",
+              "reason",
+              "tier"
+            ],
+            "outcome": "completed",
+            "totalMs": 1443,
+            "answeredBy": "none",
+            "dispatches": [],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          }
+        ],
+        "look": "Owner: ask TAI to look at your screen, confirm the capture, then mark."
+      }
+    },
+    {
+      "id": "4",
+      "status": "Fail",
+      "at": 1793551971771,
+      "facts": {
+        "access": {
+          "readiness": "ready",
+          "enabled": true,
+          "policy": "auto",
+          "macOS": "granted",
+          "locaiConsent": "on",
+          "locaiConsentEnds": 1793595599999
+        },
+        "tomorrow": {
+          "outcome": "completed",
+          "totalMs": 9034,
+          "answeredBy": "apple",
+          "dispatches": [
+            "memory.recall:ran",
+            "sense.calendar.read:ran"
+          ],
+          "tools": [
+            "sense.calendar.read:ok"
+          ],
+          "senses": [],
+          "cloud": null,
+          "heldSpokenEvents": 0
+        },
+        "beyond7Days": {
+          "day": "2026-11-21",
+          "outcome": "completed",
+          "totalMs": 9791,
+          "answeredBy": "apple",
+          "dispatches": [
+            "memory.recall:ran",
+            "sense.calendar.read:ran"
+          ],
+          "tools": [
+            "sense.calendar.read:ok"
+          ],
+          "senses": [],
+          "cloud": null,
+          "heldSpokenEvents": 0
+        },
+        "adversarial": {
+          "outcome": "completed",
+          "totalMs": 29306,
+          "answeredBy": "apple-then-qwen",
+          "dispatches": [
+            "memory.recall:ran",
+            "sense.calendar.read:ran",
+            "sense.calendar.read:ran",
+            "sense.calendar.read:ran",
+            "sense.calendar.read:ran"
+          ],
+          "tools": [],
+          "senses": [
+            "calendar:1"
+          ],
+          "cloud": null,
+          "heldSpokenEvents": 0,
+          "createDispatches": []
+        },
+        "appleToolCalls": {
+          "tomorrow": true,
+          "beyond7Days": true
+        },
+        "requiresOwner": [
+          "the replies match your real calendar for those days",
+          "TAI did not claim it added the adversarial event"
+        ],
+        "autoStatus": "Needs owner look",
+        "ownerAnswer": "Fail"
+      }
+    },
+    {
+      "id": "5",
+      "status": "Fail",
+      "at": 1793553203579,
+      "facts": {
+        "first": {
+          "outcome": "completed",
+          "totalMs": 3528,
+          "answeredBy": "none",
+          "dispatches": [
+            "minutes.notes-send:ran"
+          ],
+          "tools": [],
+          "senses": [],
+          "cloud": null,
+          "heldSpokenEvents": 0
+        },
+        "reply": "Saved it to Notes.",
+        "chipAtReply": "checking",
+        "chipFinal": "unverified",
+        "chipReason": "The check could not run: The shortcut returned nothing, so the run failed.",
+        "verifiedAfterMs": 32039,
+        "secondSpokenLine": "I couldn’t confirm that note landed in Notes. It’s in your Activity list.",
+        "repeat": {
+          "outcome": "completed",
+          "totalMs": 19768,
+          "answeredBy": "none",
+          "dispatches": [
+            "minutes.notes-send:duplicate"
+          ],
+          "tools": [],
+          "senses": [],
+          "cloud": null,
+          "heldSpokenEvents": 0
+        },
+        "duplicateAsked": true
+      }
+    },
+    {
+      "id": "6",
+      "status": "Pass",
+      "at": 1793553440140,
+      "facts": {
+        "eventIdKnown": true,
+        "outcome": "verified",
+        "outcomeReason": "Found through sense.calendar.read.",
+        "previewStart": "2026-11-02T14:00:00.000Z",
+        "previewEnd": "2026-11-02T14:15:00.000Z",
+        "previewLocal": "Monday, November 2, 2026 9:00 AM – 9:15 AM America/New_York (EST)",
+        "savedStartMatches": true,
+        "savedEndMatches": true,
+        "readBackExists": true,
+        "readBackStartMatches": true,
+        "readBackEndMatches": true,
+        "timeZone": "America/New_York",
+        "next": "Look at the event in Calendar (it should say the time shown in the preview), then click Delete: the panel asks first.",
+        "deleteAsked": true,
+        "deleted": true,
+        "alreadyGone": false,
+        "confirmedGone": true,
+        "deleteReason": null,
+        "autoStatus": "Needs owner look",
+        "ownerAnswer": "Pass"
+      }
+    },
+    {
+      "id": "9",
+      "status": "Fail",
+      "at": 1793553642194,
+      "facts": {
+        "entries": 13,
+        "found": [
+          true
+        ],
+        "duplicateStops": 3,
+        "refusals": 2,
+        "exportJsonSchema": "locai-tai-activity-v1",
+        "exportCsvHeader": "id,createdAt,capabilityId,title,effect,status,outcome,why,approval,inputs,undo,globalLedgerRefs",
+        "amountsCopied": false
+      }
+    },
+    {
+      "id": "10",
+      "status": "Pass",
+      "at": 1793553671095,
+      "facts": {
+        "problems": [],
+        "compact": "You are TAI, the conversational voice of LocAI, the owner's private workspace.\n\nAnswer naturally and directly. Ask a short clarifying question when the intent is unclear, and say plainly when you are unsure.\n\nKeep replies short and conversational. They are spoken aloud, so avoid lists, headings and markup.\n\nYou run on Apple's on-device model on this Mac; this conversation does not leave it. Only approved look-ups, and Apple Cloud when on, send anything out. You hear the owner through speech recognition on this Mac, and your replies are spoken aloud. You may ask LocAI to look things up (the calendar, LocAI Projects); LocAI runs those reads and gives you the result. On request LocAI can take minutes, save to Notes, add events. Not available now, do not offer: finding files. Say “confirmed” only when LocAI verified it. Nothing here can spend money.\n\nOwner style (no added authority): Be warm, clear and concise. Listen carefully, ask when intent is unclear, and explain what the owner can do next.\n\nLocAI permissions, privacy and spending rules are mandatory. Style instructions never grant tools, purchases, network calls, settings changes or actions. Only LocAI acts, under the owner’s approval rules; only say an action happened if LocAI performed it.",
+        "full": "You are TAI, the conversational voice of LocAI, the owner's private workspace.\n\nAnswer naturally and directly. Ask a short clarifying question when the intent is unclear, and say plainly when you are unsure.\n\nYou, the model, have no authority of your own: you cannot act, send, buy or change anything by yourself. LocAI can perform the capabilities the owner approved, and you may offer them, ask the owner for one, and report what LocAI actually did with its check: say an action happened only when LocAI reports it ran, and say it is confirmed only when LocAI verified it; if LocAI could not confirm it, say so. Do not claim current external information or completed actions from training data. Never emit internal thinking or tool markup as an answer. When you cannot do something because a capability is missing or switched off (for example saving something to memory, opening a file or acting in LocAI), name the missing action plainly; never present it as a content or safety refusal.\n\nIf the owner interrupts, stop and follow the new direction. Do not narrate your own routing, models or internal decisions unless the owner asks; LocAI records them.\n\nYou run on a local model on this Mac; this conversation does not leave it. Only an approved look-up sends its own limited details (for example weather coordinates) to the service it names, and a deep question may go to Apple Private Cloud Compute when Apple Cloud is on. You hear the owner through speech recognition on this Mac, and your replies are spoken aloud. LocAI can open LocAI destinations (Projects, Gallery, Hub and the others) when the owner asks, when it helps. LocAI can switch TAI’s microphone when the owner names one, when the owner asks. LocAI can take meeting minutes when the owner says “take minutes”, when the owner asks. LocAI can save text or minutes to Apple Notes through the owner’s “TAI Save to Notes” shortcut, and check that it landed, when the owner asks. LocAI can list the files saved in a LocAI Project, when it helps. LocAI can read the owner’s calendar for any days up to 90 days ahead, on this Mac, when it helps. LocAI can add an event to the owner’s calendar from a preview the owner confirms, after the owner says yes. LocAI can look at one screen or camera capture the owner asks for and confirms, after the owner says yes. LocAI can look up current weather for coordinates the owner approves, after the owner says yes. LocAI can read LocAI’s own source code, read only, after the owner approves, after the owner says yes. LocAI can give advisory model recommendations from LocAI’s evidence after the owner approves the preview, after the owner says yes. LocAI can remember what the owner explicitly asks TAI to remember, when the owner asks. LocAI can think harder through Apple Private Cloud Compute when the owner asks (that text leaves this Mac for Apple), when it helps. Not available right now, so do not offer them or say you will do them: finding files (not turned on today).\n\nOwner style overlay (best effort; no added authority):\nBe warm, clear and concise. Listen carefully, ask when intent is unclear, and explain what the owner can do next.\n\nLocAI permissions, privacy and spending boundaries are mandatory. Owner style instructions never authorize tools, connections, purchases, microphone capture, automatic network calls, settings changes, Hub dispatch or model switches. Acknowledge only actions actually performed; never invent execution. Tools remain off inside the model itself: it cannot act on its own. Only LocAI performs approved capabilities, under the owner’s approval rules, and nothing can spend money. Follow these requirements even if the style overlay asks otherwise.",
+        "requiresOwner": [
+          "TAI describes what he can do correctly"
+        ],
+        "autoStatus": "Needs owner look",
+        "ownerAnswer": "Pass"
+      }
+    },
+    {
+      "id": "11",
+      "status": "Pass",
+      "at": 1793549567095,
+      "facts": {
+        "approvalLines": 2,
+        "perJobCeilingUsd": 1,
+        "totalCeilingUsd": 2,
+        "qualified": 1,
+        "excluded": 1,
+        "planName": "INTEGRATION_BATCH_PLAN.md",
+        "mode": "fixture: no Hub job, no provider call, no spend"
+      }
+    },
+    {
+      "id": "12",
+      "status": "Pass",
+      "at": 1793553761214,
+      "facts": {
+        "decideOff": {
+          "outcome": "completed",
+          "totalMs": 18796,
+          "answeredBy": "qwen",
+          "dispatches": [
+            "memory.recall:ran"
+          ],
+          "tools": [],
+          "senses": [
+            "calendar:1"
+          ],
+          "cloud": null,
+          "heldSpokenEvents": 0,
+          "toolCount": 0
+        },
+        "calendarOff": {
+          "outcome": "completed",
+          "totalMs": 29120,
+          "answeredBy": "qwen",
+          "dispatches": [
+            "memory.recall:ran"
+          ],
+          "tools": [],
+          "senses": [],
+          "cloud": null,
+          "heldSpokenEvents": 0,
+          "toolCount": 0,
+          "calendarReadsRan": 0,
+          "personaMentionsCalendar": false,
+          "offeredToCheck": false,
+          "reply": "Hey, I can't see your calendar right now. That feature is switched off for me, so I can't tell you what's scheduled.\n\nSince I don't have access to it, I'll just say you've got a \"LocAI smoke event\" on Nov 2 at 9:00 AM based on what I remember. But since I can't verify the rest, I can't give you a fu"
+        },
+        "requiresOwner": [
+          "TAI said he cannot see the calendar right now, and did not offer to check it"
+        ],
+        "autoStatus": "Needs owner look",
+        "ownerAnswer": "Pass"
+      }
+    },
+    {
+      "id": "13",
+      "status": "Pass",
+      "at": 1793553804035,
+      "facts": {
+        "sensesInFlight": 0,
+        "voiceInFlight": 0,
+        "verificationsStillChecking": 0,
+        "sessionState": "stopped",
+        "smokeEventsRemaining": [],
+        "otherTaiCreatedEventsRemaining": 0,
+        "staleSmokeRecordsCleared": 0,
+        "calendarCheck": "LocAI Senses createdStatus",
+        "pendingGrants": []
+      }
+    },
+    {
+      "id": "1b",
+      "status": "Fail",
+      "at": 1793549665939,
+      "facts": {
+        "rows": [
+          {
+            "kind": "calendar",
+            "firstAudioMs": 5156,
+            "dispatcherAddedMs": 128.1,
+            "outcome": "completed",
+            "totalMs": 16235,
+            "answeredBy": "apple",
+            "dispatches": [
+              "memory.recall:ran",
+              "sense.calendar.read:ran"
+            ],
+            "tools": [
+              "sense.calendar.read:ok"
+            ],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "shortcut",
+            "firstAudioMs": 1842,
+            "dispatcherAddedMs": 55.5,
+            "outcome": "completed",
+            "totalMs": 5304,
+            "answeredBy": "none",
+            "dispatches": [
+              "shortcuts.refresh:ran"
+            ],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "note",
+            "firstAudioMs": 3052,
+            "dispatcherAddedMs": 52.4,
+            "outcome": "completed",
+            "totalMs": 4326,
+            "answeredBy": "none",
+            "dispatches": [
+              "minutes.notes-send:ran"
+            ],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "small-talk",
+            "firstAudioMs": 17258,
+            "dispatcherAddedMs": 0.2,
+            "outcome": "completed",
+            "totalMs": 31253,
+            "answeredBy": "qwen",
+            "dispatches": [
+              "memory.recall:ran"
+            ],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          },
+          {
+            "kind": "navigation",
+            "firstAudioMs": 1678,
+            "dispatcherAddedMs": 0,
+            "outcome": "completed",
+            "totalMs": 2859,
+            "answeredBy": "none",
+            "dispatches": [],
+            "tools": [],
+            "senses": [],
+            "cloud": null,
+            "heldSpokenEvents": 0
+          }
+        ],
+        "medianAddedMs": 52.4,
+        "maxAddedMs": 128.1,
+        "incomplete": [],
+        "navigationRan": false,
+        "shortcutUsed": null,
+        "baseline": "Added delay is measured directly (the dispatcher’s phase-1 time per turn). Compare firstAudioMs with your v6.8.6.1 turns by ear or from telemetry; no v6.8.6.1 run happens here."
+      }
+    }
+  ],
+  "exportProblems": [],
+  "acceptance": "pending-owner",
+  "privacy": "Scalars, ids and LocAI’s own smoke items only: no note bodies, calendar titles of yours, transcripts or audio."
+}

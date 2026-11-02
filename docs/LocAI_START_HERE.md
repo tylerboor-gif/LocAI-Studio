@@ -1,8 +1,8 @@
 # LocAI start here — v6.8.6.2 development
 
-**v6.8.6.2 QUALIFICATION IN PROGRESS / NOT RELEASED · Track M build phase on the owner-accepted v6.8.6.1 development baseline · OWNER SMOKE PENDING.**
+**v6.8.6.2 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; qualification run not started) · corrective candidate delivered on the owner-accepted v6.8.6.1 development baseline · final owner-Mac replay and Gate H smoke-panel removal PENDING · qualification NOT STARTED.**
 
-Current work: v6.8.6.2 Track M (capability contract, governed dispatcher, verification, TAI Activity Ledger, persona truth fix), on top of Track I (batch model integration). The development baseline is `fd4606cb3467e008a59b5f21d89c79712e9e57e5`: v6.8.6.1 `main` (`9b8a964`, PR #81), an **owner-accepted development baseline with exceptions**, not a fresh full-grid PASS ([acceptance record](build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md)), plus Track I.
+Current work: v6.8.6.2 Track M (capability contract, governed dispatcher, verification, TAI Activity Ledger, persona truth fix), on top of Track I (batch model integration). Builder phase complete up to Gate H; identities and the remaining steps are in [the v6.8.6.2 handoff](build-contract/v6.8.6.2/HANDOFF.md). The development baseline is `fd4606cb3467e008a59b5f21d89c79712e9e57e5`: v6.8.6.1 `main` (`9b8a964`, PR #81), an **owner-accepted development baseline with exceptions**, not a fresh full-grid PASS ([acceptance record](build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md)), plus Track I.
 
 Read, in order: [current build state](../BUILD_STATE.md), [v6.8.6.2 progress](build-contract/v6.8.6.2/PROGRESS.md), [qualification pointer](qualification/current.json), [owner decision register](architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md), [modernization authority](engineering/modernization/AUTHORITY.md), [historical evidence index](engineering/modernization/HISTORY_INDEX.md).
 

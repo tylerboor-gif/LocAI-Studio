@@ -77,6 +77,14 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // deterministic rule for calendar questions (the typed router and the keyword fallback could miss them).
       const appleTools = appleReady ? (apple.offeredToolNames?.() ?? apple.toolNames?.() ?? []) : [];
       const calendarAsk = calendarReadRequest(text);
+      // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
+      // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
+      const blocked = calendarAsk && opts.senses?.calendarBlocked ? await opts.senses.calendarBlocked().catch(() => null) : null;
+      if (blocked) {
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'calendar', reason: 'A calendar question while calendar reading is unavailable: LocAI answered; no model, no memory, no history.' });
+        context.onText?.(blocked);
+        return blocked;
+      }
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)

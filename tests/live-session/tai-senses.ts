@@ -251,23 +251,23 @@ try {
     const qwen: TaiResponder = { source: 'qwen-local', label: 'Qwen (test)', streaming: false, model: { requested: 'q', resolved: 'q' }, async respond(_t, c) { seen.push(c); return 'ok'; } };
     const routes: TaiTurnRoute[] = [];
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'senses' }), senses: createSenseContext(), route: async () => ({ decisionId: 'd', answer: 'qwen', tier: 'rules', reason: 't', intent: 'calendar' }) });
-    await hybrid.respond("what's on my calendar tomorrow?", { turnIndex: 1, onRoute: r => routes.push(r) });
-    // v6.8.6.2 Gate S R1 (PROGRESS R-05): off, TAI claims no calendar ability and gets no events, and is now told plainly
-    // that he cannot see the calendar (Qwen offered to check it while it was off in the owner's Round 1).
-    assert.deepEqual(seen[0].capabilities?.map(f => f.id) ?? [], ['calendar-not-read'], 'off: no calendar ability, an explicit cannot-see fact'); assert.ok(!(seen[0].history ?? []).some(t => t.id === 'sense-calendar'));
-    assert.match(seen[0].capabilities![0].sentence, /cannot see the owner’s calendar right now[\s\S]*do not offer to check it/);
+    const offReply = await hybrid.respond("what's on my calendar tomorrow?", { turnIndex: 1, onRoute: r => routes.push(r) });
+    // v6.8.6.2 Gate S R3 (PROGRESS R-12; was R-05): off, LocAI answers a calendar question itself: no model runs, so no
+    // event can come from memory or history (the owner's Round 3), and no calendar ability is claimed.
+    assert.equal(seen.length, 0, 'off: Qwen is not asked'); assert.match(offReply, /^I can’t check your calendar right now, so I can’t tell you what’s on it\. /);
+    assert.equal(routes.at(-1)?.answeredBy, 'none');
     await nativeConsentArm('calendar-read', { minutes: 5 });
     // v6.8.6.2 (PROGRESS R-03): a calendar read now covers the days the owner names ("tomorrow" is one day); with no day
     // named it is the v6.8.5 window (today and the next 6 days), which this check keeps. Named days: v6862-dispatch.ts.
     await hybrid.respond("what's coming up on my calendar?", { turnIndex: 2, onRoute: r => routes.push(r) });
-    assert.deepEqual(seen[1].capabilities?.map(f => f.id), ['calendar-read']);
-    const ctx = (seen[1].history ?? []).find(t => t.id === 'sense-calendar');
+    assert.deepEqual(seen[0].capabilities?.map(f => f.id), ['calendar-read']);
+    const ctx = (seen[0].history ?? []).find(t => t.id === 'sense-calendar');
     assert.ok(ctx && ctx.role === 'user' && /Mix review with Sam/.test(ctx.text), 'the events reach Qwen as context');
     const sense = routes.find(r => r.senses)?.senses?.[0];
     assert.equal(sense?.kind, 'calendar'); assert.ok((sense?.count ?? 0) >= 1); assert.ok(!JSON.stringify(routes).includes('Mix review'), 'the route record keeps counts only');
     const hybridNotCal = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'senses2' }), senses: createSenseContext(), route: async () => ({ decisionId: 'd2', answer: 'qwen', tier: 'rules', reason: 't', intent: 'math' }) });
     await hybridNotCal.respond('what is 2 plus 2', { turnIndex: 3 });
-    assert.deepEqual(seen[2].capabilities?.map(f => f.id), ['calendar-read'], 'the fact holds while armed'); assert.ok(!(seen[2].history ?? []).some(t => t.id === 'sense-calendar'), 'events only on calendar turns');
+    assert.deepEqual(seen[1].capabilities?.map(f => f.id), ['calendar-read'], 'the fact holds while armed'); assert.ok(!(seen[1].history ?? []).some(t => t.id === 'sense-calendar'), 'events only on calendar turns');
     await nativeConsentDisarm('calendar-read');
   });
 

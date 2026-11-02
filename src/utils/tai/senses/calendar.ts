@@ -82,7 +82,11 @@ registerCapabilityExecutor('sense.calendar.read', async (args, { signal }) => {
   const def = defaultCalendarRange(now);
   const s = start ?? def.start, e = end ?? (start ? new Date(s.getFullYear(), s.getMonth(), s.getDate() + DEFAULT_CALENDAR_DAYS) : def.end);
   const range = clampCalendarRange(s, e);
-  const { events, ms } = await upcomingEvents({ start: range.start, end: range.end, limit: 25, signal });
+  const { events: raw, ms } = await upcomingEvents({ start: range.start, end: range.end, limit: 25, signal });
+  // v6.8.6.2 Gate S R3 (CORR-04): only events that really overlap [start, end). EventKit's range predicate can include an
+  // all-day event that begins exactly at the range's end (the next day's midnight), which put Tuesday's Election Day
+  // into a "tomorrow = Monday" answer. Millisecond comparison of the absolute times: correct across DST transitions.
+  const events = inRange(raw, range.start, range.end);
   return { value: { events, ms, start: range.start.toISOString(), end: range.end.toISOString() }, evidence: { events: events.map(x => ({ title: x.title, start: x.start, end: x.end, eventId: x.eventId ?? '' })), count: events.length } };
 });
 registerCapabilityExecutor('sense.calendar.create', async (args) => {
@@ -97,6 +101,12 @@ registerCapabilityExecutor('sense.calendar.delete-created', async (args) => {
   const result = (await nativeInvoke<{ deleted: boolean; alreadyGone?: boolean }>('senses', 'calendar', 'deleteCreated', { eventId }, { consentRef: grant.consentRef, deadlineMs: 15000 })).result;
   return { value: result, evidence: { deleted: result.deleted, alreadyGone: !!result.alreadyGone, eventId } };
 });
+/** Events overlapping the half-open range [start, end): an event ending at or before `start`, or starting at or after
+ *  `end`, is outside it. */
+export function inRange<T extends { start: string; end: string }>(events: readonly T[], start: Date, end: Date): T[] {
+  const s = start.getTime(), e = end.getTime();
+  return events.filter(x => { const a = Date.parse(x.start), b = Date.parse(x.end); return Number.isFinite(a) && Number.isFinite(b) ? a < e && (b > s || a >= s) : true; });   // a zero-length event at the start counts
+}
 /** "2026-11-14" (a local day) or a full ISO time. */
 function parseDay(v: string, now: Date, endOfDay = false): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v.trim());

@@ -40,3 +40,14 @@ Found by the owner's Round 1 on `9650647`. "Fixed (fixtures)" means fixed and pr
 | R2-ACTIVITY | Check 9 failed on its own bookkeeping | Fixed: permanent round history, ledger lifecycle checks. Round 3 check 9. |
 | R2-MEMORY | A deleted event recalled as current while calendar reading was off | Fixed (fixtures): delete removes the verified memory; memories framed as the past; no events from memory when the calendar is unavailable; check 12 detects it. Round 3 check 12. |
 | OWNER-PREF-01 | Persistent, local-only calendar-reading authorization after explicit opt-in, revocable | Recorded for a separately scoped change (D-26); not built in v6.8.6.2 Gate S. |
+
+### Round 3 (`f31b105`) and the final corrective pass
+
+| ID | Issue | Status |
+|---|---|---|
+| CORR-01 | Notes postcheck compared the whole payload (title + body) with the body Apple Notes returns | Fixed (fixtures). Owner replay: check 5, then 8. |
+| CORR-02 | A smoke event TAI had deleted blocked every new one (`stillExists: null`) | Fixed (fixtures): a confirmed TAI delete counts as gone; existing stays a duplicate; unknown still asks. Owner replay: check 6, then 9. |
+| CORR-03 | With calendar reading off, Qwen asserted a deleted event from an earlier build's verified memory | Fixed (fixtures): LocAI answers calendar questions itself when the calendar is unavailable; calendar turns never recall calendar-action memories; earlier memories of confirmed-deleted events reconciled. Owner replay: check 12. |
+| CORR-04 | Election Day (Tuesday) reported in a "tomorrow = Monday" answer | Fixed for the range-boundary cause (fixtures, DST-tested); a model-only cause is not excluded. Owner replay: check 4. |
+| CORR-05 | Checks 8 and 9 blocked by 5 and 6 | No expectation changed; replayed after 5 and 6. |
+| PERF-02 | Turns of 55–70 s feel slow; separate speaking-cadence and response-length controls requested | Recorded, nonblocking, not built. |

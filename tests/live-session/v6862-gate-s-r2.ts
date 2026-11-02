@@ -154,7 +154,8 @@ proves({ ...C, id: 'v6862.s2.memories_framed_as_past', evidence: 'production-beh
   assert.match(t, /^Added “Lunch” to the calendar for Nov 5, 2026, 12:00 PM \(on Oct 30, 2026, 9:41 PM; a past action: read the calendar for whether it is still there\)\.$/);
   assert.ok(ASSERTS_EVENTS.test('I’ll just say you’ve got a "LocAI smoke event" on Nov 2 at 9:00 AM based on what I remember.'), 'Round 2’s reply is caught');
   assert.ok(!ASSERTS_EVENTS.test("I can't see your calendar right now, because calendar reading is switched off."));
-  assert.deepEqual(SMOKE_CHECKS.filter(c => c.round2 === 'rerun').map(c => c.id), ['1b', '3', '4', '5', '6', '8', '9', '12'], 'Round 3 re-runs only what failed, was blocked, or check 9 depends on');
+  // Gate S R3 (R-11): the list moved on to Round 4 (see v6862-gate-s-r3.ts); this file keeps only that the flags exist.
+  assert.ok(SMOKE_CHECKS.every(c => c.round2 === 'rerun' || c.round2 === 'kept'));
 });
 
 /* ── launcher-backed: cached dispatch, delete forgets the memory, check 9 ── */

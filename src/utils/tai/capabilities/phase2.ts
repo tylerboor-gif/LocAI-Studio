@@ -16,7 +16,7 @@ import { onCapabilityPhase2, setDuplicateGuard, type Phase2Record } from './disp
 import { policyEffect } from './policy';
 import { verifyAfterAct, setVerificationChip, followUpLine, emitFollowUp, type VerificationResult } from './verify';
 import { putVerifiedMemory, verifiedMemoryOn } from './verifiedMemory';
-import { activityAppend, activityEvent, activityDuplicate, activityEntry, type ActivityEntryInput } from '../activity/client';
+import { activityAppend, activityEvent, activityDuplicate, activityEntry, activityList, type ActivityEntryInput } from '../activity/client';
 import { normalizeText } from './verify';
 
 /** The duplicate key of a run (the declared fields, normalized), or null when the capability has none. */
@@ -59,15 +59,24 @@ export interface Phase2Deps {
 }
 
 /** The production existence check: an event TAI created (its undo target) is looked up through LocAI Senses' record of
- *  what it created. Other capabilities: unknown (null), so the guard asks as before. */
-export async function calendarEventStillExists(c: TaiCapability, activityId: string): Promise<boolean | null> {
+ *  what it created. Other capabilities: unknown (null), so the guard asks as before.
+ *  v6.8.6.2 Gate S R3 (CORR-02): LocAI Senses forgets an id once TAI itself deletes that event, so its answer for a
+ *  deleted smoke event was "not ours" → unknown, and the guard asked forever. Now: LocAI Senses saying it exists → true;
+ *  saying it is gone → false; "not ours" → false only when the Activity Ledger holds a delete of that same event id that
+ *  ran and was confirmed (deleted, or already gone); anything else (no id, no answer, timeout) stays null: fail closed. */
+export interface ExistenceDeps { entry?: typeof activityEntry; list?: typeof activityList; status?: (ids: string[]) => Promise<{ events: Array<{ eventId: string; ours: boolean; exists?: boolean }> }> }
+export async function calendarEventStillExists(c: TaiCapability, activityId: string, deps: ExistenceDeps = {}): Promise<boolean | null> {
   if (c.id !== 'sense.calendar.create') return null;
-  const entry = await activityEntry(activityId).catch(() => null);
+  const entry = await (deps.entry ?? activityEntry)(activityId).catch(() => null);
   const eventId = entry?.undo?.args?.eventId;
   if (typeof eventId !== 'string' || !eventId) return null;
-  const { createdEventStatus } = await import('../senses/calendar');
-  const row = (await createdEventStatus([eventId], { deadlineMs: 2000 })).events[0];
-  return row?.ours ? row.exists === true : null;
+  const status = deps.status ?? (async (ids: string[]) => (await import('../senses/calendar')).createdEventStatus(ids, { deadlineMs: 2000 }));
+  const row = (await status([eventId]).catch(() => null))?.events?.[0];
+  if (!row) return null;
+  if (row.ours) return row.exists === true;
+  const deletes = await (deps.list ?? activityList)({ limit: 500, effect: 'delete' }).catch(() => null);
+  const deletedByTai = deletes?.some(e => e.capabilityId === 'sense.calendar.delete-created' && e.status === 'ran' && e.evidence?.eventId === eventId && (e.evidence?.deleted === true || e.evidence?.alreadyGone === true));
+  return deletedByTai ? false : null;
 }
 
 /** Production: delete the `tai-verified` memories that cite this event id (the delete itself was verified by LocAI Senses). */
@@ -77,6 +86,25 @@ export async function forgetVerifiedEventMemories(eventId: string): Promise<stri
   const removed: string[] = [];
   for (const m of hits) if (await memoryRemove(m.id).catch(() => false)) removed.push(m.id);
   return removed;
+}
+
+/** Gate S R3 (CORR-03): verified memories written by earlier builds about events that are now confirmed gone (a TAI
+ *  delete that ran, or LocAI Senses reporting TAI's event no longer exists) are removed; unknown ones are kept (and are
+ *  never recalled on calendar turns). Owner memories and every other memory are untouched. */
+export async function reconcileCalendarMemories(deps: ExistenceDeps & { memories?: () => Promise<Array<{ id: string; source: string; sourceRefs?: string[] }>>; remove?: (id: string) => Promise<boolean> } = {}): Promise<{ checked: number; removed: string[] }> {
+  const { memoryList, memoryRemove } = await import('../memory/client');
+  const all = await (deps.memories ?? (() => memoryList({ limit: 500 })))().catch(() => []);
+  const cal = all.filter(m => m.source === 'tai-verified' && (m.sourceRefs ?? []).some(r => r.startsWith('eventId:')));
+  if (!cal.length) return { checked: 0, removed: [] };
+  const deletes = await (deps.list ?? activityList)({ limit: 500, effect: 'delete' }).catch(() => [] as Awaited<ReturnType<typeof activityList>>);
+  const status = deps.status ?? (async (ids: string[]) => (await import('../senses/calendar')).createdEventStatus(ids, { deadlineMs: 4000 }));
+  const ids = [...new Set(cal.map(m => m.sourceRefs!.find(r => r.startsWith('eventId:'))!.slice(8)))];
+  const rows = await status(ids).then(r => r.events, () => [] as Array<{ eventId: string; ours: boolean; exists?: boolean }>);
+  const gone = (id: string) => rows.some(r => r.eventId === id && r.ours && r.exists === false)
+    || deletes.some(e => e.capabilityId === 'sense.calendar.delete-created' && e.status === 'ran' && e.evidence?.eventId === id && (e.evidence?.deleted === true || e.evidence?.alreadyGone === true));
+  const removed: string[] = [];
+  for (const m of cal) if (gone(m.sourceRefs!.find(r => r.startsWith('eventId:'))!.slice(8)) && await (deps.remove ?? memoryRemove)(m.id).catch(() => false)) removed.push(m.id);
+  return { checked: cal.length, removed };
 }
 
 let installed: (() => void) | null = null;
@@ -128,6 +156,8 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
       if (m) await event(r.activityId, 'note', { text: 'Remembered as a verified outcome.', memoryId: m.id }).catch(() => undefined);
     }
   });
-  installed = () => { off(); setDuplicateGuard(null); installed = null; };
+  // Once per host start, in the background: earlier builds' memories of events now confirmed gone (CORR-03).
+  const sweep = Object.keys(deps).length ? null : setTimeout(() => void reconcileCalendarMemories().catch(() => undefined), 5000);
+  installed = () => { off(); if (sweep) clearTimeout(sweep); setDuplicateGuard(null); installed = null; };
   return installed;
 }

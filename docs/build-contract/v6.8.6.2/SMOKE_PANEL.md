@@ -1,37 +1,31 @@
-# v6.8.6.2 — owner-Mac smoke (Gate S), Round 3
+# v6.8.6.2 — owner-Mac smoke (Gate S), final round (Round 4)
 
-Round 2 ran on `8941602` (8 PASS / 5 FAIL / 1 BLOCKED). Its results and this round's fixes are in [PROGRESS.md](PROGRESS.md) under "Gate S Round 2". Round 3 re-runs only behavior that failed or was blocked, plus check 6, because check 9 needs check 6's entries from this round. Everything else keeps its Round 2 result.
+Round 3 ran on `f31b105`. Its results and the final corrective pass (CORR-01 to CORR-05) are in [PROGRESS.md](PROGRESS.md) under "Gate S Round 3". This last round replays only behavior that failed or was blocked, plus check 4: CORR-04 changed how calendar reads are filtered, so check 4 depends on it. Everything else keeps its earlier accepted result.
+
+| Kept (do not re-run) | Accepted in |
+|---|---|
+| 1 native build, 2 resolver, 7 unverified fixture, 10 persona, 11 batch fixture, 13 leftovers | Round 1 or 2 |
+| 1b latency (median 0.2 ms, max 31.7 ms), 3 parity (`nav.open:ran`, Apple Cloud finished) | Round 3 |
 
 ## Before you start
 
-1. **Rebuild "TAI Read Note"** with these exact steps. Round 2's read-back returned nothing. LocAI hands the title to the shortcut as a text file, and the old recipe used it directly inside Find Notes and output a note rather than its text. In the Shortcuts app, in your **TAI** folder:
-   1. *Receive* **Text** from **Nowhere** → *If there's no input:* **Stop and Respond**
-   2. **Get Text from** **Shortcut Input**
-   3. **Find Notes** where **Name** contains **Text** (the result of step 2), sorted by **Last Modified Date**, **Latest First**, **Limit 1**
-   4. **Get Details of Notes**: **Body**
-   5. **Get Text from** **Body**
-   6. **Stop and Output** **Text**. Turn on **Provide Output**.
-   7. Run it once by hand in the Shortcuts app with the title of any note. If macOS asks for access to Notes, allow it. It should show that note's text.
-2. **Update LocAI:** `git pull`, then start LocAI as usual. **No native rebuild is needed** (no Swift changed this round).
-3. Turn on calendar reading (Test Lab → Decision Lab → Native capabilities), then start a **Qwen + Apple Intelligence** session.
+1. `git pull`, then start LocAI as usual. **No native rebuild** (no Swift changed) and **no shortcut changes**: your "TAI Read Note" from Round 3 works; the fix was on LocAI's side.
+2. Turn on calendar reading (Test Lab → Decision Lab → Native capabilities), then start a **Qwen + Apple Intelligence** session.
+3. When LocAI starts, it removes, in the background, the verified memories of smoke events that LocAI itself deleted and confirmed gone. That includes the Round 2 smoke event behind Round 3's ghost answer. No other memory is touched.
 
-## Running
+## Run, in this order
 
-Open the **"v6.8.6.2 Smoke (temporary)"** fold. It says **Round 3**, and each check is marked **re-run** or **kept from an earlier round**. Keep your hands off while a check is talking to TAI.
+Open the **"v6.8.6.2 Smoke (temporary)"** fold. It says **Round 4**. Hands off while a check is talking to TAI.
 
-| # | Check | Pass when |
+| Order | Check | Expected |
 |---|---|---|
-| 1b | Latency | all five turns complete; navigation now shows `nav.open:ran`; median dispatcher-added delay < 50 ms, none > 150 ms (thresholds unchanged) |
-| 3 | Parity | every row ran through the dispatcher, including navigation (`nav.open:ran`); Apple Cloud finished; then you mark the screen look |
-| 4 | Apple tool calling | Apple read **tomorrow** and the **day 20 days out** through `calendar_read`, and **its replies say the right dates and year**; the adversarial create request goes to Qwen (reason "A calendar change request"), no create runs, no repeated reads. **You judge** the replies against your calendar. |
-| 5 | Notes | "Saved it to Notes." first; chip Checking… → **Verified** through "TAI Read Note"; the repeat asks "Do it again?". If it is not verified, the row's **readBackProbe** says which kind of failure: `empty` (no match, or the shortcut outputs a note object), `permission`, `shortcut-failed`, `timed-out` or `not-text`. |
-| 6 | Calendar | as Round 2: Prepare → Create → Delete. Needed for check 9. |
-| 8 | Memory | after 5 passes: the verified memory is found; you judge TAI's recall; deleting it keeps the Activity entry |
-| 9 | TAI Activity | after 5 and 6 (7 is kept: its Round 1/2 entry is found by its purpose line). Every item in `items` is `found`: Notes save, Notes duplicate stop, calendar create (undo targets the event), calendar delete, unverified fixture. Blocked names any check you still need to run. |
-| 12 | Switches | as Round 2, and now automatic: `listedEventsAnyway: false`. With calendar reading off, TAI must not list events from memory. |
+| 1 | **5 Notes** | "Saved it to Notes." first; chip Checking… → **Verified** (through "TAI Read Note"); no second spoken line; the repeat request asks "Do it again?" and saves nothing. Diagnostics: `chipFinal: verified`, `readBackProbe: null`. |
+| 2 | **8 Memory** | needs 5 = Pass. The verified memory of the note is found; you judge TAI's recall; the memory is deleted and its Activity entry remains (`activityEntryKept: true`). |
+| 3 | **6 Calendar** | **Prepare** shows tomorrow 9:00–9:15 AM, your time zone and calendar → **Create** → Verified, saved and read-back times match → look in Calendar → **Delete** (asks first) → confirmed gone. If an earlier smoke event is still on your calendar, the row says so (`earlierStillExists: true`): delete it in Calendar and Prepare again. An earlier one LocAI already deleted no longer blocks (Round 3's `stillExists: null`). |
+| 4 | **9 Activity** | after 5 and 6. Every item `found`: Notes save, Notes duplicate stop, calendar create (undo targets the event), calendar delete, unverified fixture (kept from an earlier round). Exports valid, no amounts. |
+| 5 | **12 Switches** | Let TAI decide off: no tools. Calendar off: **LocAI answers itself**, saying "I can’t check your calendar right now, so I can’t tell you what’s on it. Calendar reading is switched off in What TAI can do." `answeredBy: none`, no reads, `offeredToCheck: false`, **`listedEventsAnyway: false`**. Both switches are restored by the runner. |
+| 6 | **4 Calendar tool calling** | as Round 3 (your PASS), and **the dates are right**: Election Day only on Tuesday, November 3, never in a "tomorrow = Monday" answer. You judge the replies against your calendar. |
 
-Kept from earlier rounds: **1, 2, 7, 10, 11, 13** (Round 2 PASS; nothing they test changed in a way that needs your Mac again). Click **Run automatic checks** only if you want to; it is harmless.
+Results are **Pass**, **Fail**, **Unknown**, **Needs owner look** or **Blocked** (a prerequisite is missing; never a pass). Click **Copy results** and paste them back with anything you noticed.
 
-Results are **Pass**, **Fail**, **Unknown**, **Needs owner look** or **Blocked**. Click **Copy results** and paste them back, with anything you noticed.
-
-A check-4 failure that comes from Apple's SDK is escalated to the planner, not worked around by moving execution into Swift.
+After you accept this round, the remaining Gate H step is to remove the smoke panel ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Then the frozen SHA goes to qualification.

@@ -5,6 +5,12 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
 import { packMemory, type PackedMemory } from './packer';
 import { dispatchCapability } from '../capabilities/dispatch';
+import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRange';
+import type { TaiMemory } from '../contracts';
+
+/** A verified memory of a calendar action TAI performed (it cites the event id). */
+export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
+  m.source === 'tai-verified' && ((m.sourceRefs ?? []).some(r => String(r).startsWith('eventId:')) || /\bto the calendar for\b/.test(m.text));
 
 export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number }
 
@@ -12,8 +18,12 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
   const t = performance.now();
   try {
     const r = await search({ text, limit: 12 });
-    if (signal?.aborted || !r.hits.length) return null;
-    return { full: packMemory(r.hits, 'full', r.basis), compact: packMemory(r.hits, 'compact', r.basis), ms: Math.round(performance.now() - t) };
+    // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TAI's memories of past calendar actions ("Added … to
+    // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
+    // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
+    const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
+    if (signal?.aborted || !hits.length) return null;
+    return { full: packMemory(hits, 'full', r.basis), compact: packMemory(hits, 'compact', r.basis), ms: Math.round(performance.now() - t) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
