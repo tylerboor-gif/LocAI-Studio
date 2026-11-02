@@ -330,7 +330,7 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 | 3 Typecheck, build, focused tests, simulations | Recorded below. |
 | 4 `OWNER_MAC_SMOKE.md` | Written. |
 | 5 `QUALIFIER_RUNBOOK.md` | Written; the SHA to qualify is the Gate H final SHA (after panel removal), recorded in HANDOFF.md then. |
-| 6 Commit, push, SHA/tree/fingerprint in HANDOFF.md | Corrective candidate frozen and recorded (record commit right after it). The Gate H final SHA follows panel removal. |
+| 6 Commit, push, SHA/tree/fingerprint in HANDOFF.md | Corrective candidate `9fea99535f2658a5fa01390babfd378e31c4fcc0` (tree `9a08d3bfce2f…`, fingerprint `f1420c523458…`) recorded by the record commit right after it. The Gate H final SHA follows panel removal. |
 
 ### Final corrective and Gate H validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
 
@@ -339,7 +339,7 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 | Focused: `run-suites tests/live-session/v6862-gate-s-r3.ts` | 0 | 7/7 PASS |
 | Dependency selection: every test whose bundle imports a file changed since `f31b105`, plus tree-scope tests that read or walk those paths (from the `--analyze` index; not the grid; `run-suites --timeout 300 --compile-cache <117 files>`) | 1 | 117 run: 113 PASS, 4 FAIL, all explained and re-run: `plan-intent` (the new claim's matrix row was not written yet), `package-hygiene` (I edited docs while it fingerprinted the tree), `tai-senses` (R-12, behavior changed by CORR-03), `v6862-gate-s-r1` (R-13, intermittent harness race). Re-run alone: 4/4 PASS. |
 | Every v6.8.6.2 focused file + Track I + `tai-senses`, `v684-qwen-runtime`, `v6861-closeout` (`run-suites --timeout 300 tests/live-session/v6862- tests/storage-integrity/v6862- tests/mounted-ui/v6862- tests/model-discovery/batch-integration.tsx …`) | 0 | 15/15 PASS |
-| `run-suites --suite bench-integrity` | see note | 18/19 before the commit. `v6843-evidence-hygiene` requires `docs/qualification/` to have no uncommitted changes (`current.json` was edited). It is re-run after the commit; the result is in HANDOFF.md's record. |
+| `run-suites --suite bench-integrity` | 0 | 18/19 before the commit (`v6843-evidence-hygiene` requires `docs/qualification/` to have no uncommitted changes; `current.json` was edited); on the committed corrective candidate `9fea995`: 19/19 PASS |
 | `npm run typecheck` | 0 | |
 | `npm run build` | 0 | |
 | `node scripts/preflight.mjs --native` | 0 | PREFLIGHT_METADATA_PASS, 373 tests; 8/8 Linux Swift simulations SCRIPTED_PASS |

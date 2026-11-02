@@ -9,7 +9,10 @@
 | Branch | `claude/charming-lamport-pm1y90` (logical `feat/v6.8.6.2-capability-contract`); no rebase, no force-push |
 | Development baseline | `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I) |
 | Owner-tested sources | Round 1 `9650647`, Round 2 `8941602`, Round 3 `f31b1056c0036b5cbb96909cb355121f904bfa7a` |
-| **Corrective candidate** (source freeze; still contains the temporary smoke panel) | recorded below by the record commit that follows it |
+| **Corrective candidate** (source freeze; still contains the temporary smoke panel) | `9fea99535f2658a5fa01390babfd378e31c4fcc0` |
+| Corrective candidate tree | `9a08d3bfce2f55b51495ae9c28b864d86b21e31e` |
+| Product/test source fingerprint | `f1420c523458577f804a9de5d604e43ce8f534b31a58f16cdb06e8059b88f452` (1,436 blobs) |
+| Record commit | the single commit right after the freeze, which adds these lines (docs only); `git rev-parse HEAD^` on it prints the corrective candidate, and `git diff --stat 9fea995 HEAD` lists only `docs/build-contract/v6.8.6.2/HANDOFF.md` and `PROGRESS.md` |
 | **Gate H final SHA** (after panel removal; the SHA to qualify) | **PENDING**: owner acceptance of Round 4, then Gate H step 0 |
 | Version | 6.8.6.2 (since Gate 0); manifest: all permanent suites + v6.8.6.1 regressions + Track I + every v6.8.6.2 test |
 
@@ -26,6 +29,8 @@ git ls-tree -r HEAD -- src tests scripts server migrations public package.json p
 | 0, A–G, H0, I | done (PROGRESS.md) |
 | S | Rounds 1–3 run by the owner; final corrective pass (CORR-01 to CORR-05) done; **final replay pending**: checks 5, 8, 6, 9, 12, 4 ([SMOKE_PANEL.md](SMOKE_PANEL.md)) |
 | H | closeout documents done; **step 0 (panel removal) deferred** by the owner until the final replay is accepted; final SHA recorded after that |
+
+Bench-integrity on the frozen tree (after the commit): 19/19 PASS (`v6843-evidence-hygiene` needs a committed `docs/qualification/`).
 
 Claims, with what is proven by focused tests, by accepted Mac evidence, and what is pending: [CLAIM_MATRIX.md](CLAIM_MATRIX.md). Root causes and dispositions: [PROGRESS.md](PROGRESS.md) ("Gate S Round 1/2/3"). Issues: [V6_8_6_2_ISSUE_STATUS.md](../../V6_8_6_2_ISSUE_STATUS.md). Plain-English changes and owner decisions: [V6_8_6_2_CHANGELOG.md](../../V6_8_6_2_CHANGELOG.md).
 
