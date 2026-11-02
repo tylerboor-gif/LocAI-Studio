@@ -18,8 +18,15 @@ spec.loader.exec_module(worker)
 CHUNK_S = 0.25
 
 
+# The smoke-panel dry run (tests/live-session/v6863-smoke-panel.ts) drives the PRODUCTION browser responder, which refuses a
+# fixture identity (correctly). Only that test sets LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY so the responder accepts this
+# test double; nothing in src/ or scripts/ reads the variable.
+_SHAPED = os.environ.get("LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY") == "1"
+
+
 class PrefillFixture:
-    identity = {"id": worker.MODEL, "runtime": "fixture", "runtimeVersion": "test-only", "fixture": True, "contextTokens": worker.CONTEXT_TOKENS}
+    identity = ({"id": worker.MODEL, "runtime": "mlx-vlm", "runtimeVersion": "0.7.8", "configSha256": "f" * 64, "fixture": False, "contextTokens": worker.CONTEXT_TOKENS}
+                if _SHAPED else {"id": worker.MODEL, "runtime": "fixture", "runtimeVersion": "test-only", "fixture": True, "contextTokens": worker.CONTEXT_TOKENS})
     features = {"prefillAbort": {"enabled": True, "reason": "fixture"}, "prefixCache": {"enabled": False, "reason": "fixture"}}
 
     def __init__(self, path):
@@ -32,7 +39,8 @@ class PrefillFixture:
         text = messages[-1]["content"]
         if text == "__crash__":
             os._exit(9)
-        chunks = 8 if text == "__long__" else 2
+        long = text == "__long__" or "in at least eight sentences" in text   # the smoke A.1 prompt asks for a long answer
+        chunks = 8 if long else 2
         yield {"type": "context", "promptTokens": chunks * 512, "droppedMessages": 0}
         cache = worker.CancelAwareCache([object()], cancel)
         try:
@@ -44,11 +52,11 @@ class PrefillFixture:
         except worker.PrefillCancelled:
             return
         yield {"type": "phase", "phase": "decode"}
-        pieces = 40 if text == "__long__" else 3
+        pieces = 40 if long else 3
         for i in range(pieces):
             if cancel.is_set():
                 break
-            yield {"type": "text", "text": f"word{i} "}
+            yield {"type": "text", "text": f"Fixture sentence {i + 1}. "}   # real sentence boundaries, so speech plays sentence by sentence
             time.sleep(0.05)
         yield {"type": "metrics", "outputTokens": pieces, "promptTokens": chunks * 512, "cachedPromptTokens": 0, "fixture": True}
 

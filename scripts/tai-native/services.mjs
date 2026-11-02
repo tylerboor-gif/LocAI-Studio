@@ -54,6 +54,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   const mode = fixture ? 'fixture' : 'native';
   const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
   const consent = createConsentLedger({ selfRoot, write: !fixture });
+  const startedAt = Date.now();
   let building = null, lastBuild = null;
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
   const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
@@ -109,7 +110,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     const sup = supervisor.status();
     const built = fixture ? lastBuild : buildRecord();
     return {
-      mode, platform, building: !!building,
+      mode, platform, building: !!building, startedAt,   // v6.8.6.3: when this launcher started (smoke B.1: a consent from before it)
       build: Object.fromEntries(Object.keys(APPS).map(a => [a, { freshness: appFreshness(a), bundle: APPS[a].bundle, bundleId: APPS[a].id }])),
       lastBuild: built ? { ok: built.ok, at: built.at, reason: built.reason ?? null, signing: built.toolchain?.signing ?? null, toolchain: built.toolchain ? { swiftVersion: built.toolchain.swiftVersion, sdkVersion: built.toolchain.sdkVersion } : null, apps: Object.fromEntries(Object.entries(built.apps ?? {}).map(([a, r]) => [a, { built: r.built, skipped: !!r.skipped, error: r.error ?? null, ms: r.ms ?? null,
         // v6.8.6: a failed compile's own output (already home-scrubbed by build.mjs), so the owner sees it verbatim.

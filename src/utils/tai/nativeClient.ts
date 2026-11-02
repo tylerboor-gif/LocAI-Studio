@@ -30,6 +30,8 @@ export interface NativeAppStatus {
 }
 export interface NativeStatus {
   mode: 'native' | 'fixture'; platform: string; building: boolean; protocol: string; receipts: number; hint: string | null;
+  /** v6.8.6.3: when this launcher started. */
+  startedAt?: number;
   build: Record<NativeApp, { freshness: string; bundle: string; bundleId: string }>;
   lastBuild: { ok: boolean; at?: string; reason: string | null; signing: { identity: string; mode: string; note: string } | null; toolchain?: { swiftVersion: string; sdkVersion: string } | null; warnings?: string[];
     apps: Record<string, { built: boolean; skipped: boolean; error: string | null; ms: number | null; compilerOutput?: string; rebuildReason?: string }> } | null;

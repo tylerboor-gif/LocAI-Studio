@@ -135,6 +135,9 @@ export class TaiSessionController {
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); void this.stop('Audio ownership failed'); return; }
         }
+        // TEMPORARY v6.8.6.3 Gate S (restored from v6.8.6.2 Gate S R1, SESSION-01): while the smoke runner holds spoken
+        // input, the microphone cannot start a turn or barge in. Normal sessions never set the hold. Removed at Gate H.
+        if (this.spokenInputHeld && (event.type === 'user.speech-started' || event.type === 'user.partial' || event.type === 'user.final')) { this.heldSpokenEvents++; return; }
         const accepted = this.dispatch(event);
         if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
@@ -225,6 +228,12 @@ export class TaiSessionController {
     if (this.adapter && this.adapter.capabilities.responder !== 'none') await this.adapter.sendText(turnId, trimmed);
     return turnId;
   }
+
+  private spokenInputHeld = false;
+  private heldSpokenEvents = 0;
+  /** TEMPORARY v6.8.6.3 Gate S: the smoke runner holds spoken input for its scripted turns (removed with the panel at
+   *  Gate H). Returns how many spoken-input events were dropped while held. */
+  holdSpokenInput(on: boolean): number { const n = this.heldSpokenEvents; this.spokenInputHeld = on; if (!on) this.heldSpokenEvents = 0; return n; }
 
   /** Idempotent interruption. Stops audible output first, then cancels remotely where supported. */
   async interrupt(cause: 'user-speech' | 'stop-control' | 'keyword' = 'stop-control'): Promise<boolean> {
