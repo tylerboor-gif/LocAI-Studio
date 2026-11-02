@@ -344,7 +344,7 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 | `npm run build` | 0 | | production build |
 | `node scripts/preflight.mjs --native` | 0 | PREFLIGHT_METADATA_PASS, 374 tests; 8/8 Linux Swift simulations SCRIPTED_PASS | metadata + portable simulations |
 | `python3 scripts/check-current-authority.py` | 0 | AUTHORITY_PASS | authority |
-| `run-suites --suite bench-integrity` | see HANDOFF.md | run on the committed tree (it requires a committed `docs/qualification/`) | integrity |
+| `run-suites --suite bench-integrity` | 0 | 19/19 PASS on the committed reissue `b519079` | integrity |
 
 Nothing here is owner-Mac evidence. Not run, by the owner's directive: the release grid, `npm test`, `npm run test:all`, a full Gate S replay, paid providers.
 
