@@ -173,6 +173,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       ...V6862_REGRESSIONS,
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
+      'tests/live-session/v6863-qwen-cancel.ts',
     ],
   },
   {

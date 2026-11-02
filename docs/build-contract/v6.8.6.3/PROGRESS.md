@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: A (Stage 1).** Gate 0 is done; Gate A §3.4 (A01, A03, A04) and §3.3 are done. Next step: §3.1 (Qwen cancellation), §3.2/§3.2b (voice) and §3.5 (latency); then Gate B; then the Stage 1 smoke panel and STOP.
+**Current gate: A (Stage 1).** Gate 0 is done; Gate A §3.4 (A01, A03, A04), §3.3 and §3.1 are done. Next step: §3.2/§3.2b (voice) and §3.5 (latency); then Gate B; then the Stage 1 smoke panel and STOP.
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -74,3 +74,31 @@
 | R-04 | `live-session/v6862-verification.ts` `v6862.e.failed_conflict_and_no_verifier` | Same reason as R-01: the "no verifier" case uses `scribe.start`, plus a new assertion that `mic.choose` leaves no Activity entry and no chip. |
 
 **New prompts:** none. A04's banner and the "Not recorded yet" chip are state, not prompts.
+
+## Gate A, part 2: §3.1 Qwen cancellation hardening (2026-11-02)
+
+Designed from the code and the pinned mlx-vlm 0.7.8 source (read from the wheel). No owner cancellation exports exist; Stage 1 smoke section A produces them.
+
+- **Cause (SESSION-01):** the worker checked for cancellation once per generated token, but prefill (about 5.3 s on Round 3 turns) produces no token. A cancel during prefill therefore always outlived the 2 s grace, and the launcher stopped the worker.
+- **Worker** (`scripts/locai-qwen-worker.py`):
+  - `CancelAwareCache` is the model's own prompt-cache list, passed to `stream_generate`. mlx-vlm iterates it at every 512-token prefill chunk, and once cancelled the iteration raises `PrefillCancelled`, so the prefill stops at the next chunk.
+  - `/health` reports `phase` (`prefill`/`decode`) and `features`.
+  - `probe_features()` runs at load. The prefill-abort probe checks that a pre-set cancel produces nothing and that a normal turn works. The prefix-cache probe (§3.5) runs mlx-vlm's APC layout self-check and needs a warm hit on a shared long prefix; the cache is memory only (`disk=None`), capped at 1 GB.
+  - A feature that fails its probe stays off, with its reason, and the path is then exactly v6.8.6.2's.
+  - Metrics gain `cachedPromptTokens`.
+- **Launcher** (`scripts/locai-qwen-service.mjs`):
+  - **Grace:** after the grace, while the worker reports `prefill` for this request and its prefill-abort probe passed, the launcher waits in 250 ms steps, bounded by `prefillGraceMs` (4 s), and records `prefillWaitMs`.
+  - **Supersede:** a request naming `supersedes` cancels that request once (cause `superseded`) and waits, bounded by `drainWaitMs` (3 s), for any cancelled request to drain instead of answering busy.
+  - **Worker busy window:** the worker's own busy refusal is retried for up to 500 ms (it reports idle a moment before releasing its lock).
+  - **Auto-restart:** after a crash or the last-resort safeguard, a worker that had been ready restarts by itself, at most 3 times in 10 minutes. Restarts are recorded and show in status. An owner stop or shutdown cancels a pending restart.
+  - **Cancel causes:** recorded from the browser (`barge-in`, `superseded`, …).
+- **Race found and fixed:** when a cancelled request's handler finished, it cleared the launcher's active slot even if a newer request already held it. The newer request's cancel then read "not-active", and the next request hit the busy worker. Found by the endurance test.
+- **Browser** (`qwenResponder.ts`):
+  - It sends `supersedes` for a request still in flight.
+  - On 503 `restarting` it waits (up to 30 s) and retries once.
+  - A reply lost to a worker loss gets exactly one plain line ("I lost that reply because my local model restarted. Ask me again?"). A cancellation the owner caused says nothing.
+- **Fixture:** `tests/support/qwen-worker-prefill-fixture.py` runs inside the production worker's HTTP server. It prefills in chunks and uses the production `CancelAwareCache` at each chunk boundary.
+- **Test:** `tests/live-session/v6863-qwen-cancel.ts` (7 assertions, claim `v6863.qwen_cancellation`) passed 4 runs in a row.
+- **Existing tests:** `v684-qwen-runtime` keeps its crash and hang expectations unchanged. They still observe the stopped worker before the restart delay, and their explicit relaunch replaces the pending auto-restart. The 86 tests that depend on the responder or launcher pass 86/86.
+- **New prompt (justification):** the lost-reply line. The plan requires it, and it is said only when a reply was really lost.
+

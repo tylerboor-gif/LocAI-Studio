@@ -18,6 +18,9 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson, resolvePath, portAnswers } from './locai-local-services.mjs';
 
+/** v6.8.6.3 Gate A: why the browser cancelled (recorded on the cancel row); anything else is recorded as "browser". */
+const CANCEL_CAUSES = new Set(['browser', 'barge-in', 'superseded', 'new-turn', 'session-end', 'owner-stop']);
+
 export const QWEN_PROTOCOL = 'locai-qwen-text/1';
 export const QWEN_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 export const IMAGE_SLOT_TTL_MS = 120_000;
@@ -26,7 +29,14 @@ const IMAGE_MAGIC = { jpeg: [0xff, 0xd8, 0xff], png: [0x89, 0x50, 0x4e, 0x47, 0x
 const IMAGE_REF = /^img-[0-9a-f]{18}$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 
-export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000 }) {
+/** v6.8.6.3 Gate A (§3.1) — cancellation hardening (see the comments at cancel(), /generate and scheduleRestart):
+ *   prefillGraceMs   extra wait, beyond the grace, while a worker that proved it can abort prefill reports it is still
+ *                    prefilling (it stops at its next chunk); bounded, recorded on the cancel row.
+ *   drainWaitMs      a new request waits this long for a cancelled one to drain instead of being refused as busy.
+ *   autoRestart      a worker lost to the last-resort safeguard or a crash restarts by itself (bounded), quietly. */
+export const AUTO_RESTART_LIMIT = 3, AUTO_RESTART_WINDOW_MS = 10 * 60_000;
+export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
+  prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500 }) {
   const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || '~/locai-qwen/.venv/bin/python', selfRoot);
   const modelPath = resolvePath(envValue('LOCAI_QWEN_MODEL_PATH') || '~/locai-qwen/model', selfRoot);
   const configuredPort = Number(envValue('LOCAI_QWEN_PORT') || 0);
@@ -34,6 +44,26 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
   const streams = new Set();
   const cancelledRequests = new Set();
   let activeRequest = null;
+  /* v6.8.6.3 Gate A: restarts the launcher made by itself, and the one it has scheduled. */
+  const restarts = [];
+  let restartTimer = null, restartPending = null;
+  function scheduleRestart(cause) {
+    if (!autoRestart || restartTimer) return false;
+    const t = now(), recent = restarts.filter(r => t - r.at < AUTO_RESTART_WINDOW_MS && r.outcome !== 'limit-reached');
+    if (recent.length >= AUTO_RESTART_LIMIT) { restarts.push({ at: t, cause, outcome: 'limit-reached' }); if (restarts.length > 20) restarts.shift(); return false; }
+    restartPending = { at: t, cause };
+    restartTimer = setTimeout(async () => {
+      restartTimer = null;
+      const row = { at: now(), cause, outcome: 'started' };
+      const r = await launch().catch(() => ({ code: 500 }));
+      row.outcome = r.code === 202 ? (r.body?.already ? 'already-running' : 'started') : 'failed';
+      restarts.push(row); if (restarts.length > 20) restarts.shift();
+      restartPending = null;
+    }, autoRestartDelayMs);
+    restartTimer.unref?.();
+    return true;
+  }
+  const cancelRestart = () => { if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; restartPending = null; } };
   /* v6.8.5.1 — the single image slot (see header). `lastDiscard` keeps facts about the last image, never its bytes. */
   let slot = null, lastDiscard = null;
   function discardImage(reason) {
@@ -105,6 +135,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
+      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null,
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
@@ -137,7 +168,13 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (child !== mine) return;
       child = null; port = null; clearTimeout(readinessTimer); readinessTimer = null;
       discardImage('worker-exited');
-      if (code !== 0 && signal !== 'SIGTERM') lastError = { code: 'crash', message: `Qwen process exited (${signal ?? code}); restart explicitly. No fallback occurred.` };
+      const wasReady = readyObservedAt !== null;
+      if (code !== 0 && signal !== 'SIGTERM') {
+        lastError = { code: 'crash', message: `Qwen process exited (${signal ?? code}). No fallback occurred.` };
+        // v6.8.6.3 Gate A: a worker that had been ready restarts by itself (bounded); the message says which.
+        if (wasReady && !stopping && scheduleRestart('crash')) lastError.message += ' LocAI is restarting it.';
+        else lastError.message += ' Restart it explicitly.';
+      }
       for (const ctl of streams) ctl.abort();
     });
     readinessTimer = setTimeout(() => { if (child === mine) { lastError = { code: 'readiness-timeout', message: 'Qwen did not establish readiness within the loading deadline.' }; void stop('readiness-timeout', true); } }, loadTimeoutMs);
@@ -145,16 +182,18 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     return { code: 202, body: { ok: true, starting: true } };
   }
   function launch() {
+    cancelRestart();   // an explicit (or the scheduled) launch replaces any pending auto-restart
     if (stopping) return stopping.then(() => launch());
     if (launchPending) return launchPending;
     launchPending = launchOnce().finally(() => { launchPending = null; });
     return launchPending;
   }
   async function stop(reason = 'owner-stop', retainError = false) {
+    if (reason !== 'cancel-timeout') cancelRestart();   // an owner stop (or shutdown) is never undone by an auto-restart
     if (stopping) return stopping;
     stopping = (async () => {
       if (launchPending) await launchPending;
-      const mine = child;
+      const mine = child, wasReadyAtStop = readyObservedAt !== null;
       clearTimeout(readinessTimer); readinessTimer = null;
       for (const ctl of streams) ctl.abort();
       discardImage('worker-stopped');
@@ -171,6 +210,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (child === mine) { child = null; port = null; }
       activeRequest = null; cancelledRequests.clear();
       if (!retainError) lastError = null;
+      // v6.8.6.3 Gate A: the last-resort safeguard stopped a worker that had been ready: bring it back quietly.
+      if (reason === 'cancel-timeout' && wasReadyAtStop && lastError && scheduleRestart('cancel-timeout'))
+        lastError = { ...lastError, message: `${lastError.message.replace(/ Restart locally; no fallback\.$/, '')} LocAI is restarting it; no fallback.` };
       return { code: 200, body: { ok: true, stopped: true, reason } };
     })().finally(() => { stopping = null; });
     return stopping;
@@ -192,15 +234,22 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     const t0 = now();
     try { const r = await workerCall('/cancel', { requestId }); matched = r.ok; row.workerAckMs = now() - t0; } catch { /* grace period below */ }
     const mine = child;
-    const timer = setTimeout(async () => {
+    const expire = async () => {
       if (child !== mine || activeRequest !== requestId) { if (row.outcome === 'asked') { row.outcome = 'stopped'; row.stoppedAfterMs = now() - row.at; } return; }
       const s = await status();
+      // v6.8.6.3 Gate A (§3.1): a worker that proved it can abort a prefill, and still reports prefilling this request,
+      // stops at its next chunk boundary: wait for it (bounded) instead of stopping the worker. Recorded on the row.
+      if (s.health?.activeRequestId === requestId && s.health.phase === 'prefill' && s.health.features?.prefillAbort?.enabled === true && now() - row.at < cancelGraceMs + prefillGraceMs) {
+        row.prefillWaitMs = now() - row.at - cancelGraceMs;
+        const again = setTimeout(expire, 250); again.unref?.(); return;
+      }
       if (s.health?.activeRequestId === requestId || !s.health) {
         row.outcome = s.health ? 'still-generating-after-grace' : 'health-unanswered-after-grace';
         lastError = { code: 'cancel-timeout', message: `Generation did not stop within the cancellation grace period (${cancelGraceMs} ms; cause: ${cause}; ${s.health ? 'still generating' : 'the worker did not answer its health check'}); the owned worker was stopped. Restart locally; no fallback.`, requestId: requestId.slice(0, 100), cause };
         void stop('cancel-timeout', true);
       } else { row.outcome = 'stopped'; row.stoppedAfterMs = now() - row.at; }
-    }, cancelGraceMs); timer.unref?.();
+    };
+    const timer = setTimeout(expire, cancelGraceMs); timer.unref?.();
     return { code: 200, body: { ok: true, matched } };
   }
 
@@ -214,7 +263,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     if (error) { json(error === 'too-large' ? 413 : 400, { error: 'Invalid or oversized local intelligence request.' }); return true; }
     if (url.pathname === '/tai/local/launch') { const r = await launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/stop') { const r = await stop(); json(r.code, r.body); return true; }
-    if (url.pathname === '/tai/local/cancel') { const r = await cancel(body?.requestId); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/local/cancel') { const r = await cancel(body?.requestId, CANCEL_CAUSES.has(body?.cause) ? body.cause : 'browser'); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/local/vision/confirm') {
       const ref = body?.imageRef;
       if (typeof ref !== 'string' || !IMAGE_REF.test(ref)) { json(422, { error: 'A capture reference is required.' }); return true; }
@@ -232,7 +281,17 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       return true;
     }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }
-    if (!res || !child || !port) { json(503, { error: 'Qwen is not ready; explicitly start the local session.' }); return true; }
+    if (!res || !child || !port) { json(503, { error: restartPending ? 'Qwen is restarting; try again in a moment.' : 'Qwen is not ready; explicitly start the local session.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+    // v6.8.6.3 Gate A (§3.1): one in-flight generation; a new request from the same conversation supersedes the old one
+    // cleanly. It names the request it replaces (`supersedes`): if that one is still running it is cancelled once (cause
+    // "superseded"), and a cancelled request is waited for (bounded) instead of refusing the new one as busy. Anything
+    // else still gets the one-at-a-time refusal.
+    if (activeRequest && typeof body?.supersedes === 'string' && body.supersedes === activeRequest && !cancelledRequests.has(activeRequest)) void cancel(activeRequest, 'superseded');
+    if (activeRequest && cancelledRequests.has(activeRequest)) {
+      const until = now() + drainWaitMs;
+      while (activeRequest && cancelledRequests.has(activeRequest) && now() < until && child) { await new Promise(r => setTimeout(r, 50)); await status(); }
+      if (!child || !port) { json(503, { error: 'Qwen is restarting; try again in a moment.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+    }
     if (activeRequest) { json(409, { error: 'One Qwen request at a time; no unbounded queue.', code: 'busy', draining: cancelledRequests.has(activeRequest) }); return true; }
     if (typeof body?.requestId !== 'string' || !/^[a-zA-Z0-9_:-]{1,100}$/.test(body.requestId)) { json(422, { error: 'A bounded request identity is required.' }); return true; }
     let image = null;
@@ -260,13 +319,22 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     res.on('error', socketError);
     try {
       let payload = body;
+      if ('supersedes' in payload) { const { supersedes: _s, ...rest } = payload; payload = rest; }
       if (image) {
         payload = { requestId, messages: body.messages, maxTokens: body.maxTokens,
           ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.topP !== undefined ? { topP: body.topP } : {}),
           image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: image.sha256 } };
         image.bytes.fill(0); image = null;
       }
-      const r = await workerCall('/generate', payload, ctl.signal);
+      let r = await workerCall('/generate', payload, ctl.signal);
+      // v6.8.6.3 Gate A: the worker reports idle a moment before it releases its one-generation lock; a request that
+      // followed a drained one can arrive in that window. Retry the worker's own busy refusal briefly (bounded).
+      for (let i = 0; r.status === 409 && i < 10 && !ctl.signal.aborted; i++) {
+        const b = await r.clone().json().catch(() => ({}));
+        if (b?.error?.code !== 'busy') break;
+        await new Promise(res2 => setTimeout(res2, 50));
+        r = await workerCall('/generate', payload, ctl.signal);
+      }
       payload = null;
       if (!r.ok || !r.body) { json(r.status, await r.json().catch(() => ({ error: 'Local worker refused the request.' }))); return true; }
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' }); res.flushHeaders?.();
@@ -293,15 +361,21 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       if (image) { image.bytes.fill(0); image = null; }
       clearTimeout(deadline); streams.delete(ctl); res.off('close', disconnected); res.off('error', socketError);
       // A cancelled prefill can still be running after the client goes away. Its grace timer owns cleanup.
-      if (!cancelledRequests.has(requestId)) activeRequest = null;
-      else {
-        const s = await status();
-        if (s.health?.activeRequestId !== requestId) { activeRequest = null; cancelledRequests.delete(requestId); }
-      }
+      // v6.8.6.3 Gate A: only this request's own slot is released; a newer request that superseded it may already hold
+      // the slot (before, this cleared the newer one, so its cancel was "not-active" and the next request hit the busy
+      // worker).
+      if (activeRequest === requestId) {
+        if (!cancelledRequests.has(requestId)) activeRequest = null;
+        else {
+          const s = await status();
+          if (activeRequest === requestId && s.health?.activeRequestId !== requestId) { activeRequest = null; cancelledRequests.delete(requestId); }
+        }
+      } else cancelledRequests.delete(requestId);
     }
     return true;
   }
-  return { handle, status, launch, stop, cancel, vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady }, shutdown() {
+  return { handle, status, launch, stop, cancel, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady }, shutdown() {
+    cancelRestart();
     clearTimeout(readinessTimer);
     discardImage('launcher-closed');
     for (const ctl of streams) ctl.abort();
