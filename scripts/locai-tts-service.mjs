@@ -107,8 +107,12 @@ export function createFixtureTtsBackend({ behave = new Set(), now = () => Date.n
       if (busy) throw Object.assign(new Error('One generation at a time.'), { code: 'busy' });
       busy = true;
       try {
-        const t0 = now(), loadMs = loaded === req.repo ? 0 : 30; loaded = req.repo;
-        await new Promise(r => setTimeout(r, loadMs + firstMs));
+        // v6.8.6.3: `slow-load` = a model that takes 2.5 s to load the first time (the lazy-load case); later sentences are fast.
+        // Like the real worker, the model counts as loaded only once its load has finished.
+        const t0 = now(), loadMs = loaded === req.repo ? 0 : behave.has('slow-load') ? 2500 : 30;
+        if (loadMs) { loaded = null; await new Promise(r => setTimeout(r, loadMs)); }
+        loaded = req.repo;
+        await new Promise(r => setTimeout(r, firstMs));
         if (behave.has('fail')) throw Object.assign(new Error('Synthesis failed (fixture).'), { code: 'synthesis' });
         const words = req.text.split(/\s+/).filter(Boolean).length, total = Math.max(1, Math.round(words * 0.32 * TTS_SAMPLE_RATE)), chunk = Math.round(0.4 * TTS_SAMPLE_RATE);
         let sent = 0, seq = 0, first = null;
@@ -292,6 +296,42 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   }
   const noteFallback = (f) => ring(fallbacks, { at: now(), ...f });
 
+  /* ── v6.8.6.3 Gate A (§3.2/§3.2b) — warm start and readiness for TAI's chosen voice ─────────────────────────────────
+     warm(voiceId) loads the voice's model and synthesizes one short phrase (discarded) through the same serial queue, so
+     the first real sentence does not pay the model load. readiness(voiceId): ready (its model is loaded), warming, cold
+     (not loaded yet; a reply will wait for it), or unavailable (with the exact reason: not downloaded, voice gone…). */
+  const warming = new Map();   // voiceId → { promise, startedAt }
+  const warmed = new Map();    // voiceId → { at, ms, repo } (last successful warm)
+  const warmErrors = new Map();
+  async function warm(voiceId) {
+    const id = String(voiceId ?? '');
+    if (warming.has(id)) return warming.get(id).promise;
+    const startedAt = now();
+    const promise = (async () => {
+      const p = await plan(id, 'Hello.');
+      if (p.error) throw Object.assign(new Error(p.error), { code: p.code });
+      const h = await backend.health().catch(() => null);
+      if (h?.loaded === p.req.repo) { warmed.set(id, { at: now(), ms: 0, repo: p.req.repo, loadMs: 0 }); return { ok: true, already: true, ms: 0 }; }   // already loaded: nothing to do
+      const m = await synthesize({ voiceId: id, text: 'Hello.' }, () => {});
+      warmed.set(id, { at: now(), ms: now() - startedAt, repo: p.req.repo, loadMs: m.loadMs ?? null });
+      warmErrors.delete(id);
+      return { ok: true, ms: now() - startedAt, loadMs: m.loadMs ?? null };
+    })().catch(e => { warmErrors.set(id, { at: now(), code: e.code ?? 'tts', message: String(e.message ?? e).slice(0, 200) }); throw e; })
+      .finally(() => { warming.delete(id); });
+    warming.set(id, { promise, startedAt });
+    return promise;
+  }
+  async function readiness(voiceId) {
+    const id = String(voiceId ?? '');
+    const p = await plan(id, 'Hello.');
+    if (p.error) return { voiceId: id, state: 'unavailable', code: p.code, reason: p.error };
+    if (warming.has(id)) return { voiceId: id, state: 'warming', since: warming.get(id).startedAt, repo: p.req.repo };
+    const h = await backend.health().catch(() => null);
+    if (h?.loaded === p.req.repo) return { voiceId: id, state: 'ready', repo: p.req.repo, warmedAt: warmed.get(id)?.at ?? null, warmMs: warmed.get(id)?.ms ?? null };
+    const err = warmErrors.get(id);
+    return { voiceId: id, state: err ? 'unavailable' : 'cold', repo: p.req.repo, ...(err ? { code: err.code, reason: err.message } : { reason: 'Not loaded yet. TAI loads it before he speaks.' }) };
+  }
+
   async function status() {
     await discoverRuntime();
     const h = await backend.health().catch(e => ({ state: 'failed', error: { message: String(e.message ?? e) } }));
@@ -307,6 +347,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
     const path = url.pathname.slice('/tai/tts/'.length);
     try {
       if (get && path === 'status') { json(200, await status()); return true; }
+      if (get && path === 'readiness') { json(200, await readiness(url.searchParams.get('voiceId'))); return true; }
       if (get && path === 'models') { json(200, { models: await modelFacts(url.searchParams.get('refresh') === '1') }); return true; }
       if (get && path === 'voices') {
         // Roster definitions and saved records are independent of model readiness.
@@ -363,6 +404,14 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
         if (body?.activeVoiceId && body.activeVoiceId === body.id) { json(409, { error: 'This is TAI’s voice right now. Choose another voice first.', code: 'active-voice' }); return true; }
         const r = voices.remove(String(body?.id ?? '').replace(/^qwen:voice:/, '')); json(r.error ? 422 : 200, r); return true;
       }
+      if (path === 'warm') {
+        // Answers at once; the warm-up runs in the background (readiness reports it).
+        const id = String(body?.voiceId ?? '');
+        const p = await plan(id, 'Hello.');
+        if (p.error) { json(422, { error: p.error, code: p.code }); return true; }
+        void warm(id).catch(() => undefined);
+        json(202, { ok: true, warming: true }); return true;
+      }
       if (path === 'design' || path === 'preview') {
         const r = await wavFor(path === 'design' ? { design: String(body?.instruct ?? '').slice(0, 1024), text: String(body?.text ?? '') } : { voiceId: body?.voiceId, text: String(body?.text ?? '') });
         if (body?.play === true) { if (!playPreview) throw new Error('LocAI Voice preview playback is unavailable.'); await playPreview({ pcm16: r.wav.subarray(44).toString('base64'), sampleRate: TTS_SAMPLE_RATE, text: String(body.text) }); }
@@ -372,5 +421,5 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       json(404, { error: 'unknown TTS route' }); return true;
     } catch (e) { json(e.code === 'not-downloaded' || e.code === 'busy' ? 409 : 502, { error: String(e.message ?? e).slice(0, 300), code: e.code ?? 'tts' }); return true; }
   }
-  return { handle, status, synthesize, setIdleMinutes, plan, noteFallback, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); runtimeSetup.shutdown(); backend.shutdown(); }, idleUnloadMs };
+  return { handle, status, synthesize, setIdleMinutes, plan, noteFallback, warm, readiness, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); runtimeSetup.shutdown(); backend.shutdown(); }, idleUnloadMs };
 }

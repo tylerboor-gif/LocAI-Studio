@@ -174,6 +174,8 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
       'tests/live-session/v6863-qwen-cancel.ts',
+      'tests/live-session/v6863-voice.ts',
+      'tests/live-session/v6863-latency.ts',
     ],
   },
   {

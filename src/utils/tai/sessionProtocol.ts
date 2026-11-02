@@ -47,6 +47,11 @@ export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' |
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
 export interface TaiLocalGenerationReceipt {
+  /** v6.8.6.3 Gate A (§3.5): what the prompt was made of (characters per section; tokens are the worker's promptTokens),
+   *  how many prompt tokens came from the prefix cache, and history dropped by the token budget. */
+  promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
+  cachedPromptTokens?: number;
+  historyBudgetDropped?: number;
   requestId: string;
   modelId: string;
   runtime: 'mlx-vlm';
@@ -144,6 +149,11 @@ export interface TaiVoiceTiming {
   lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress';
 }
 
+/** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
+ *  speech helper's own start/end events: time to first audio (from the reply's start), the silence between consecutive
+ *  sentences, and whether the reply stayed silent because TAI's chosen voice was not ready (and why). */
+export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple' }
+
 export interface TaiAssistantTurnV1 {
   id: string;
   role: 'assistant';
@@ -153,6 +163,7 @@ export interface TaiAssistantTurnV1 {
   /** v6.8.5.3 Gate C — the communication style (behavior hash) in effect when this reply was asked for. */
   behaviorHash?: string;
   generationReceipt?: TaiLocalGenerationReceipt;
+  speechPlayback?: TaiSpeechPlayback;
   evidenceReceipts?: string[];
   governorRecommendation?: import('../governor/protocol').AuditionResult;
   /** Everything the responder produced, whether or not it was played. */
@@ -205,7 +216,9 @@ export interface TaiTurnRoute {
   contextOverflow?: boolean;
   escalationReason?: string;
   reason?: string;
-  assists?: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;
+  assists?: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true;
+    /** v6.8.6.3 (§3.5): the summary was reused from an earlier turn, never awaited on this one; turns it did not yet cover. */
+    reused?: boolean; awaited?: boolean; uncoveredTurns?: number; summaryMs?: number }>;
   /** v6.8.5 M6 — native senses read for this turn (counts only; the content went to the brain, not this record). */
   senses?: Array<{ kind: 'calendar'; count: number; ms: number }>;
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
@@ -301,7 +314,10 @@ export interface TaiSessionV1 {
   sessionId: string;
   mode: TaiSessionMode;
   /** Adapter-scoped voice choice; Apple and xAI voices are separate namespaces. */
-  voice: { adapter: TaiSessionMode; id: string | null; label: string | null; resolvedId?:string|null };
+  voice: { adapter: TaiSessionMode; id: string | null; label: string | null; resolvedId?:string|null;
+    /** v6.8.6.3 Gate A (§3.2b): TAI's chosen voice is loading while a reply waits for it ("TAI's voice is warming up"),
+     *  or the last reply stayed text-only because it was not ready in time. */
+    warming?: { since: number } | null; held?: { at: number; reason: string } | null };
   state: TaiSessionState;
   /** Current adapter facts; permission and response intent are not capture/playback. */
   captureActive?: boolean;
@@ -345,6 +361,8 @@ export type TaiSessionEvent =
   | { type: 'voice.policy'; epoch: number; at: number; policy: TaiInterruptionPolicy }
   | { type: 'session.connected'; epoch: number; at: number; inputFormat?: TaiAudioFormat; outputFormat?: TaiAudioFormat; model?: { requested: string; resolved: string | null; config?: TaiConfigReceiptV1 } }
   | { type:'voice.resolved'; epoch:number; at:number; requestedId:string|null; resolvedId:string|null; label:string|null }
+  | { type:'voice.warming'; epoch:number; at:number; warming:boolean; held?: string }
+  | { type: 'response.speech-playback'; epoch: number; at: number; responseId: string; playback: TaiSpeechPlayback }
   | { type: 'mic.started'; epoch: number; at: number }
   | { type: 'mic.stopped'; epoch: number; at: number; reason: 'stop' | 'timeout' | 'device-lost' | 'permission-revoked' | 'switch' | 'error' }
   | { type: 'user.speech-started'; epoch: number; at: number }
@@ -432,6 +450,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'voice.resolved':
       if(e.requestedId!==s.voice.id)return s;
       return {...s,voice:{...s.voice,resolvedId:e.resolvedId,label:e.label}};
+    case 'voice.warming':
+      return { ...s, voice: { ...s.voice, warming: e.warming ? { since: s.voice.warming?.since ?? e.at } : null, ...(e.held ? { held: { at: e.at, reason: e.held } } : e.warming ? {} : {}) } };
+    case 'response.speech-playback':
+      if (!assistant(s, e.responseId)) return s;
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, speechPlayback: e.playback, updatedAt: e.at })) };
     case 'mic.started':
       return { ...s, captureActive: true, microphoneStartedAt: s.microphoneStartedAt ?? e.at, state: s.state === 'speaking' || s.state === 'responding' ? s.state : 'listening' };
     case 'mic.stopped':

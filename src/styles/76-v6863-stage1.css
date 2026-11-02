@@ -5,3 +5,17 @@
 .tai-cloud-unreadable{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border:1px solid color-mix(in srgb,var(--amber,#c98a1b) 45%,var(--border));border-radius:10px;background:color-mix(in srgb,var(--amber,#c98a1b) 8%,transparent)}
 .tai-cloud-unreadable p{margin:0;flex:1 1 240px;text-wrap:pretty}
 .tai-cloud-unreadable-actions{display:flex;flex-wrap:wrap;gap:6px}
+.tai-voice-delivery{display:grid;gap:10px}
+.tai-voice-speed{display:grid;gap:4px;max-width:420px}
+.tai-voice-speed > span:first-child{display:flex;justify-content:space-between;font-size:13px}
+.tai-voice-speed input[type=range]{width:100%;accent-color:var(--accent)}
+.tai-voice-speed-scale{display:flex;justify-content:space-between;font-size:11px;color:var(--text-dimmer)}
+.tai-voice-ready{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tai-voice-warming{white-space:nowrap}
+.tai-reliability-facts{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;font-size:13px}
+.tai-reliability-facts dt{color:var(--text-dimmer)}
+.tai-reliability-facts dd{margin:0;overflow-wrap:anywhere}
+.tai-reliability-table{overflow-x:auto;max-width:100%}
+.tai-reliability-table table{border-collapse:collapse;font-size:12px;min-width:560px}
+.tai-reliability-table th,.tai-reliability-table td{padding:4px 8px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+@media (max-width:480px){.tai-reliability-facts{grid-template-columns:1fr}.tai-reliability-facts dd{margin-bottom:6px}}

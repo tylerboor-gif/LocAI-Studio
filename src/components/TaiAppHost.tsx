@@ -62,12 +62,15 @@ import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
+import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils/tai/sessionProtocol';
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiVoiceStudio } from './TaiVoiceStudio';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
+import { TaiVoiceDelivery } from './TaiVoiceDelivery';
+import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
 import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
@@ -78,7 +81,7 @@ import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiCapabilitiesView } from './TaiCapabilitiesView';
 import { TaiActivityLedger } from './TaiActivityLedger';
 import '../utils/tai/capabilities/bindings';
-import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
+import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
 import { deliverMinutes, loadMinutes, loadMinutesIndex } from '../utils/tai/scribe/minutesDelivery';
 import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
@@ -355,7 +358,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     if (preferredMode === 'qwen-apple' || preferredMode === 'qwen-local') void createQwenResponder({ stopOnClose: false }).prepare?.(new AbortController().signal).catch(() => undefined);
     if (preferredMode === 'qwen-apple' || preferredMode === 'apple-intelligence') void nativeEnsure('senses').catch(() => undefined);
   };
-  const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); };
+  // v6.8.6.3 Gate A (§3.2): choosing a Qwen3-TTS voice loads it now, so TAI's first reply is already in that voice.
+  const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isQwenVoice(id)) void ensureVoiceWarm(id); };
+  // …and at LocAI start, when the preferred mode already has one.
+  useEffect(() => { const id = voiceIds[preferredMode]; if (isQwenVoice(id)) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   const composerMode = composerLive ? session.mode : preferredMode;
@@ -460,7 +466,13 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
-        voiceStudio={<TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionLive={!ENDED.includes(session.state)} onUse={id => { const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next); }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} />}
+        voiceStudio={<><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionLive={!ENDED.includes(session.state)} onUse={id => {
+          // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
+          // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.
+          const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next);
+          if (isQwenVoice(id)) void ensureVoiceWarm(id);
+          for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
+        }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
         personality={<TaiPersonalityPanel session={session} />}
         capabilities={<TaiCapabilitiesView />}
         activity={<TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />}
@@ -475,6 +487,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
               <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · fixture transports are listed in the session rail (diagnostics only).' : 'Off · only real transports are listed.'}</p>
             </section>
             <TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />
+            <TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} />
           </div>
           <TaiNativeRail onRate={telemetry.rate} sessionLive={live} />
         </>}

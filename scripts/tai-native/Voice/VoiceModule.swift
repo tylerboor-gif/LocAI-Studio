@@ -94,6 +94,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     /// sentences already ended (late chunks are dropped), and how heard text is known for the current utterance.
     let genEngine = AVAudioEngine()
     let genNode = AVAudioPlayerNode()
+    /// v6.8.6.3 Gate A (§3.2b): TAI's speed for generated speech: time-stretched with the pitch kept (AVAudioUnitTimePitch
+    /// changes tempo independently of pitch). 1.0 leaves the audio untouched. Set per sentence from playAudio's `speed`.
+    let genPitch = AVAudioUnitTimePitch()
     var genFormat: AVAudioFormat?
     var generated: GeneratedSentence?
     var heldGen: (sentence: GeneratedSentence, buffers: [AVAudioPCMBuffer])?
@@ -101,7 +104,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var genProgress: DispatchSourceTimer?
     var heardBasis = "synthesizer-range"
 
-    override init() { super.init(); synth.delegate = self; genEngine.attach(genNode) }
+    override init() { super.init(); synth.delegate = self; genEngine.attach(genNode); genEngine.attach(genPitch) }
 
     func voices() -> [[String: Any]] {
         AVSpeechSynthesisVoice.speechVoices().map {
@@ -179,8 +182,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     // ── v6.8.6.1 Gate F: generated speech ─────────────────────────────────────────────────────────────
     /// One chunk of one generated sentence. The first chunk carries the sentence text and goes through the same reply
     /// rules as speak() (hold while yielding, refuse after a barge-in); later chunks append to it in order.
-    func playGenerated(id: String, text: String?, replyId: String?, final: Bool, sampleRate: Double, pcm: Data, seq: Int, last: Bool, failed: Bool = false) {
+    func playGenerated(id: String, text: String?, replyId: String?, final: Bool, sampleRate: Double, pcm: Data, seq: Int, last: Bool, failed: Bool = false, speed: Float = 1) {
         if endedGenerated.contains(id) { return }
+        if text != nil { genPitch.rate = max(0.75, min(1.5, speed)) }   // a sentence's first chunk sets its speed
         if failed { stop(cause: "synthesis-failed"); endedGenerated.add(id); return }
         let buffer = pcm.isEmpty ? nil : pcmBuffer(pcm, sampleRate: sampleRate)
         let frames = buffer.map { Int($0.frameLength) } ?? 0
@@ -224,14 +228,17 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         if let turn = ambientTurnId { ambientStarted?(turn) }
         for b in buffers { schedule(b, id: s.id) }
         genNode.play()
-        emit("ttsStarted", ["utteranceId": s.id, "voiceId": "qwen3-tts", "voiceLabel": "Qwen3-TTS", "generated": true])
+        emit("ttsStarted", ["utteranceId": s.id, "voiceId": "qwen3-tts", "voiceLabel": "Qwen3-TTS", "generated": true, "speed": Double(genPitch.rate)])
         startGenProgress()
         if s.complete { finish(completed: true) }
     }
     private func ensureGenEngine(sampleRate: Double) -> Bool {
         if genFormat?.sampleRate != sampleRate || !genEngine.isRunning {
             guard let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else { return false }
-            if genFormat?.sampleRate != sampleRate { genEngine.disconnectNodeOutput(genNode); genEngine.connect(genNode, to: genEngine.mainMixerNode, format: f); genFormat = f }
+            if genFormat?.sampleRate != sampleRate {
+                genEngine.disconnectNodeOutput(genNode); genEngine.disconnectNodeOutput(genPitch)
+                genEngine.connect(genNode, to: genPitch, format: f); genEngine.connect(genPitch, to: genEngine.mainMixerNode, format: f); genFormat = f
+            }
             if !genEngine.isRunning { genEngine.prepare(); do { try genEngine.start() } catch { return false } }
         }
         return true
@@ -276,7 +283,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
 
     func speechSynthesizer(_ s: AVSpeechSynthesizer, didStart u: AVSpeechUtterance) {
         guard let id = utteranceId else { return }
-        emit("ttsStarted", ["utteranceId": id, "voiceId": u.voice?.identifier ?? "", "voiceLabel": u.voice?.name ?? "System default"])
+        emit("ttsStarted", ["utteranceId": id, "voiceId": u.voice?.identifier ?? "", "voiceLabel": u.voice?.name ?? "System default", "rate": Double(u.rate)])
     }
     func speechSynthesizer(_ s: AVSpeechSynthesizer, willSpeakRangeOfSpeechString r: NSRange, utterance u: AVSpeechUtterance) {
         guard let id = utteranceId else { return }
@@ -969,7 +976,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             let text = (cmd["text"] as? String).flatMap { $0.count <= 4000 ? $0 : nil }
             if text != nil { speaker.ambientTurnId = cmd["ambientTurnId"] as? String }
             speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
-                                  sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true)
+                                  sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true,
+                                  speed: Float((cmd["speed"] as? Double) ?? 1))
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }

@@ -14,6 +14,6 @@ export function TaiVoiceEngines({savedCount,onChange}:{savedCount?:number;onChan
   <button type="button" className="locai-pill" disabled={busy} onClick={()=>{setBusy(true);void nativeInvoke<{voices:Array<{id:string;label:string}>}>('voice','voice','voices').then(({result})=>{setVoices(result.voices??[]);setNotice('Installed Apple voices loaded.');}).catch(e=>setNotice(String(e.message))).finally(()=>setBusy(false));}}>Load installed Apple voices</button>
   <label>First audio limit (ms)<input aria-label="First audio limit (ms)" type="number" min={500} max={5000} step={100} value={p.firstAudioMs} onChange={e=>patch({firstAudioMs:Number(e.target.value)})}/></label>
   <label>Idle unload (minutes)<input aria-label="Idle unload (minutes)" type="number" min={1} max={120} value={p.idleUnloadMin} onChange={e=>{const n=Number(e.target.value);patch({idleUnloadMin:n});void ttsCall('settings',{idleUnloadMin:n}).then(()=>setNotice('Idle unload updated.')).catch(e=>setNotice(e.message));}}/></label>
-  <p className="tai-fine" role="status">{notice||'If Qwen is unavailable or slow, your Apple fallback speaks the sentence. No paid provider.'}</p>
+  <p className="tai-fine" role="status">{notice||(p.appleWhileWarming?'If Qwen is not ready or fails, your Apple fallback voice speaks that whole reply (never switching midway). No paid provider.':'If Qwen is not ready in time, that reply is shown as text; an Apple voice stands in only if you turn on “Use the Apple voice while warming up” in TAI Voice. No paid provider.')}</p>
  </div>;
 }

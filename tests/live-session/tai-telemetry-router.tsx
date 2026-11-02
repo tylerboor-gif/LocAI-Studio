@@ -117,8 +117,12 @@ try {
     const recorded: Array<Record<string, unknown>> = [];
     const router = createTypedRouter({ record: d => recorded.push(d) });
     const ctx = { turnIndex: 1, currentTurnId: 'u1' };
-    const fast = await router('what is 17 times 23', ctx, { appleReady: true });
+    // v6.8.6.3 Gate A §3.5 (PROGRESS R-05): a bare arithmetic question now takes LocAI's deterministic fast path (no router
+    // model); a question with more words around it still gets the typed Apple decision this case proves.
+    const fast = await router('quick one: what is 17 times 23', ctx, { appleReady: true });
     assert.equal(fast.tier, 'apple-model'); assert.equal(fast.intent, 'math'); assert.equal(fast.answer, 'apple'); assert.equal(fast.schemaValid, true); assert.ok(fast.routeMs! >= 0);
+    const ruled = await router('what is 17 times 23', ctx, { appleReady: true });
+    assert.equal(ruled.tier, 'rules'); assert.equal(ruled.intent, 'math'); assert.equal(ruled.answer, 'apple'); assert.match(ruled.reason, /no router model/);
     const fresh = await router('what is the weather today', ctx, { appleReady: true });
     assert.equal(fresh.answer, 'qwen'); assert.equal(fresh.needsFreshInformation, true); assert.match(fresh.reason, /fresh information/i);
     const deep = await router('explain why my mix sounds muddy and plan how to fix it', ctx, { appleReady: true }); assert.equal(deep.answer, 'qwen');
@@ -127,7 +131,7 @@ try {
     const invalid = await router('SCHEMA-INVALID math please', ctx, { appleReady: true }); assert.equal(invalid.schemaValid, false); assert.equal(invalid.answer, 'qwen');
     const refusal = await router('GUARDRAIL topic', ctx, { appleReady: true }); assert.equal(refusal.refusal, true); assert.equal(refusal.answer, 'qwen');
     assert.equal((await router('ask qwen what is 2 plus 2', ctx, { appleReady: true })).answer, 'qwen'); assert.equal((await router('ask qwen x', ctx, { appleReady: true })).tier, 'rules');
-    assert.equal(recorded.length, 8, 'one decision record per decision');
+    assert.equal(recorded.length, 9, 'one decision record per decision');
     const r0 = recorded[0] as any; assert.equal(r0.kind, 'route'); assert.deepEqual(r0.alternatives, ['apple', 'qwen']); assert.equal(r0.choice, 'apple'); assert.equal(r0.typed.intent, 'math'); assert.ok(r0.timings.routeMs >= 0); assert.equal(r0.turnId, 'u1');
     assert.equal(keywordIntent('which model is best for code'), 'model-advice');
     assert.equal(validateTypedRoute({ intent: 'math', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'medium', needs_frontier: false }).ok, false, 'no invented ordinal level');
@@ -164,7 +168,7 @@ try {
     const c = new TaiSessionController({ adapters: { 'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', allowFixtureSpeech: true, bridge: launcherSpeechBridge(localFetch), responder: hybrid, speechTimeoutMs: 5000 }) }, observe: (e, s) => tel.observe(e, s) });
     await c.start('qwen-apple', { behavior: { version: 1, text: 'Be brief.', hash: 'b' } });
     assert.equal(getAppleActivity().state, 'ready');
-    await c.say('what is 12 times 12');
+    await c.say('quick one: what is 12 times 12');   // R-05: words around it, so the typed router decides
     await until(() => written.some(r => r.mode === 'qwen-apple' && r.answeredBy === 'apple'), 'Apple-answered record');
     await c.say('what is the weather today');
     await until(() => written.some(r => r.mode === 'qwen-apple' && r.answeredBy === 'qwen'), 'Qwen-answered record');

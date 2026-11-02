@@ -19,7 +19,8 @@ import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
-import { loadTtsPrefs, isQwenVoice, noteTtsFallback, voicesForEngines, effectiveEngines } from './ttsPrefs';
+import { loadTtsPrefs, isQwenVoice, noteTtsFallback, voicesForEngines, effectiveEngines, appleRateFor } from './ttsPrefs';
+import { ensureVoiceWarm } from './voiceReadiness';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
  *  words (LocAI Voice settles it itself within its 4 s late-final window; this only guards a helper that never does). */
@@ -78,7 +79,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.6.1 Gate F: the reply's sentences in order (for the one-sentence lookahead of a Qwen3-TTS voice). */
     texts?: string[]; prefetched?: Set<number>; basis?: 'proportional-estimate' | 'synthesizer-reported-range';
     /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
-    turnId?: string; lookOp?: number; settled?: Promise<void> };
+    turnId?: string; lookOp?: number; settled?: Promise<void>;
+    /** v6.8.6.3 Gate A (§3.2b/§3.5): playback timing from the helper's own events, and a hold (voice not ready). */
+    startedAt?: number; firstAudioAt?: number; lastEndAt?: number; gaps?: number[]; played?: number; held?: string; warming?: boolean };
   let reply: Reply | null = null;
   let wakeAcknowledgment: Promise<boolean> | null = null;
   let acknowledgedEpoch: number | null = null;
@@ -116,14 +119,26 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   const markReply = (kind: TaiInterruptionMark['kind'], extra: { ms?: number; cause?: string } = {}) => {
     if (reply && current(reply)) emit({ type: 'interruption.mark', at: now(), responseId: reply.id, mark: { kind, at: now(), attribution: 'unknown', ...extra } });
   };
-  /** v6.8.6.1 Gate F — a Qwen3-TTS voice synthesizes the next sentence while this one plays (one-sentence lookahead). */
+  /** v6.8.6.1 Gate F — a Qwen3-TTS voice synthesizes ahead while this sentence plays. v6.8.6.3 Gate A (§3.2b): two
+   *  sentences ahead (the worker generates one at a time, so a short sentence followed by a long one no longer leaves a
+   *  gap while the long one is still being made). The launcher keeps at most four jobs. */
+  const PREFETCH_AHEAD = 2;
   function prefetchNext(j: Reply, seq: number) {
-    if (!isQwenVoice(voiceId) || !j.texts || !current(j)) return;
-    const next = j.texts[seq];   // sentence seq+1 (texts are 0-based)
+    if (!isQwenVoice(voiceId) || !j.texts || !current(j) || j.held) return;
     j.prefetched ??= new Set();
-    if (!next || j.prefetched.has(seq + 1)) return;
-    j.prefetched.add(seq + 1);
-    void command({ cmd: 'ttsPrefetch', utteranceId: `${j.id}-s${seq + 1}`, text: next, voiceId }).catch(() => undefined);
+    for (let k = seq; k < seq + PREFETCH_AHEAD; k++) {
+      const next = j.texts[k];   // sentence k+1 (texts are 0-based)
+      if (!next || j.prefetched.has(k + 1)) continue;
+      j.prefetched.add(k + 1);
+      void command({ cmd: 'ttsPrefetch', utteranceId: `${j.id}-s${k + 1}`, text: next, voiceId }).catch(() => undefined);
+    }
+  }
+  /** v6.8.6.3 Gate A (§3.2b): how TAI's chosen voice speaks this sentence: never switching voices inside a reply. */
+  function voiceFields(generated: boolean) {
+    const tts = loadTtsPrefs(), rate = appleRateFor(tts.speed);
+    if (generated) return { voiceId, firstAudioMs: tts.firstAudioMs, idleUnloadMin: tts.idleUnloadMin, whenNotReady: tts.appleWhileWarming ? 'apple' : 'wait', waitMs: tts.warmWaitMs,
+      ...(tts.speed !== 1 ? { speed: tts.speed } : {}), ...(rate != null ? { rate } : {}), ...(tts.fallbackAppleVoice ? { fallbackVoiceId: tts.fallbackAppleVoice } : {}) };
+    return { ...(voiceId && !isQwenVoice(voiceId) ? { voiceId } : tts.fallbackAppleVoice && isQwenVoice(voiceId) ? { voiceId: tts.fallbackAppleVoice } : {}), ...(rate != null ? { rate } : {}) };
   }
   const playbackBasis = (e: HelperEvent) => e.basis === 'proportional-estimate' ? 'proportional-estimate' as const : 'synthesizer-reported-range' as const;
   async function speakSegment(j: Reply, text: string, final = false) {
@@ -138,6 +153,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       const cleanup = () => { clearTimeout(timer); j.abort.signal.removeEventListener('abort', aborted); speech.delete(utteranceId); };
       const finish = (e: HelperEvent) => {
         cleanup();
+        if (e.completed === true && e.held !== true) { j.lastEndAt = now(); j.played = (j.played ?? 0) + 1; }
         if (ctx === j.context) {
           j.heard += String(e.heardText ?? ''); j.heardMs += Number(e.heardMs ?? 0);
           if (e.basis === 'proportional-estimate') j.basis = 'proportional-estimate';
@@ -151,9 +167,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.5 Gate B: LocAI Voice keys barge-in to the reply, not the sentence (replyId; final marks the last sentence).
       // v6.8.6.1 Gate F: a Qwen3-TTS voice is synthesized by the launcher and played by LocAI Voice (same playback facts);
       // the owner's fallback Apple voice speaks the sentence if Qwen3-TTS is not ready, too slow to start, or fails.
-      const tts = loadTtsPrefs(), generated = isQwenVoice(voiceId) && text.length <= 400;
+      const generated = isQwenVoice(voiceId) && text.length <= 400;
       void command({ cmd: generated ? 'speakGenerated' : 'speak', utteranceId, text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}),
-        ...(generated ? { voiceId, firstAudioMs: tts.firstAudioMs, idleUnloadMin: tts.idleUnloadMin, ...(tts.fallbackAppleVoice ? { fallbackVoiceId: tts.fallbackAppleVoice } : {}) } : voiceId && !isQwenVoice(voiceId) ? { voiceId } : tts.fallbackAppleVoice && isQwenVoice(voiceId) ? { voiceId: tts.fallbackAppleVoice } : {}) }).catch(err => { cleanup(); reject(err); });
+        ...voiceFields(generated) }).catch(err => { cleanup(); reject(err); });
       if (generated) prefetchNext(j, seq);
     });
   }
@@ -229,9 +245,19 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     const c = ctx, turnIndex = ++replies;
     let done: () => void = () => {};
     const j: Reply = { id: `apple-r${turnIndex}`, abort: new AbortController(), context: c, heard: '', heardMs: 0, started: false, sequence: 0, turnId, lookOp: lookState().operationId,
-      settled: new Promise<void>(r => { done = r; }) };
+      settled: new Promise<void>(r => { done = r; }), startedAt: now() };
+    if (isQwenVoice(voiceId)) void ensureVoiceWarm(voiceId);   // reloads after an idle unload while the model thinks
     reply = j;
-    try { await answer(j, c, userText, turnId, origin, turnIndex); } finally { done(); }
+    try { await answer(j, c, userText, turnId, origin, turnIndex); } finally {
+      // v6.8.6.3 Gate A (§3.2b/§3.5): how this reply's speech played (smoke sections A3/A4 read it from the turn).
+      if (ctx === c && (j.played || j.held)) {
+        const gaps = j.gaps ?? [];
+        emit({ type: 'response.speech-playback', at: now(), responseId: j.id, playback: { sentences: j.played ?? 0, gapsMs: gaps, ...(gaps.length ? { maxGapMs: Math.max(...gaps) } : {}),
+          ...(j.firstAudioAt != null && j.startedAt != null ? { firstAudioMs: j.firstAudioAt - j.startedAt } : {}), ...(j.held ? { held: j.held } : {}),
+          engine: isQwenVoice(voiceId) ? 'qwen' : 'apple', speed: loadTtsPrefs().speed } });
+      }
+      done();
+    }
   }
   async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
@@ -273,7 +299,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
           return;
         }
         activeUtterance = j.id;
-        await command({ cmd: 'speak', utteranceId: j.id, text, replyId: j.id, final: true, ...(voiceId ? { voiceId } : {}) });
+        await command({ cmd: 'speak', utteranceId: j.id, text, replyId: j.id, final: true, ...voiceFields(false) });
         return;
       }
       const tail = buffer.finish();
@@ -410,6 +436,12 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'ttsStarted': {
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
         const segment = speech.get(String(e.utteranceId));
+        if (segment) {   // v6.8.6.3: first audio and the silence since the previous sentence ended
+          const r = segment.reply, t = now();
+          r.firstAudioAt ??= t;
+          if (r.lastEndAt != null) (r.gaps ??= []).push(Math.max(0, t - r.lastEndAt));
+          if (r.warming) { r.warming = false; emit({ type: 'voice.warming', at, warming: false }); }
+        }
         if (segment && current(segment.reply) && !segment.reply.started) { segment.reply.started = true; emit({ type: 'playback.started', at, responseId: segment.reply.id }); }
         else if (!segment && reply && reply.id === e.utteranceId && current(reply)) emit({ type: 'playback.started', at, responseId: String(e.utteranceId) });
         break;
@@ -429,6 +461,21 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         break;
       }
       case 'deviceChanged': break; // followed by micStopped(device-lost)
+      // v6.8.6.3 Gate A (§3.2b): the reply's first sentence waits for TAI's chosen voice to finish loading ("TAI's voice is
+      // warming up"); then it either speaks in that voice or the reply stays silent with its text shown (held).
+      case 'ttsWarming': {
+        const segment = speech.get(String(e.utteranceId));
+        if (segment) segment.reply.warming = true;
+        emit({ type: 'voice.warming', at, warming: true });
+        break;
+      }
+      case 'ttsHeld': {
+        const segment = speech.get(String(e.utteranceId));
+        const why = String(e.reason ?? 'not-ready');
+        if (segment) { segment.reply.held ??= why; segment.reply.warming = false; }
+        if (why !== 'reply-silent') emit({ type: 'voice.warming', at, warming: false, held: why });   // later sentences of a held reply add nothing
+        break;
+      }
       // v6.8.6.1 Gate F: a Qwen3-TTS sentence was spoken by the fallback Apple voice (or stopped mid-sentence), with why.
       case 'ttsFallback':
         noteTtsFallback({ at, utteranceId: String(e.utteranceId ?? ''), voiceId: String(e.voiceId ?? ''), reason: String(e.reason ?? 'unknown'), fallbackVoiceId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, ...(e.partial === true ? { partial: true } : {}) });
@@ -517,6 +564,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async connect(c) {
       ctx = c; voiceId = c.voiceId; for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
+      if (isQwenVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
       await ensureHelper();

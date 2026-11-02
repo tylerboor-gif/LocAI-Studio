@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: A (Stage 1).** Gate 0 is done; Gate A §3.4 (A01, A03, A04), §3.3 and §3.1 are done. Next step: §3.2/§3.2b (voice) and §3.5 (latency); then Gate B; then the Stage 1 smoke panel and STOP.
+**Current gate: A (Stage 1).** Gate 0 is done; Gate A is done (§3.4, §3.3, §3.1, §3.2/§3.2b, §3.5). Next step: Gate B (standing read consents, host-first reads, A05 date guard and the KNOWN-DATE-01 fixtures); then the Stage 1 smoke panel and STOP.
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -12,7 +12,7 @@
 | Gate | Stage | State | Commit |
 |---|---|---|---|
 | 0 | 1 | done | see git log ("Gate 0") |
-| A | 1 | in progress | |
+| A | 1 | done | see git log ("Gate A") |
 | B | 1 | pending | |
 | S (A, A2, A3, A4, B) | 1 | pending | |
 | C, D | 2 | not started | |
@@ -101,4 +101,57 @@ Designed from the code and the pinned mlx-vlm 0.7.8 source (read from the wheel)
 - **Test:** `tests/live-session/v6863-qwen-cancel.ts` (7 assertions, claim `v6863.qwen_cancellation`) passed 4 runs in a row.
 - **Existing tests:** `v684-qwen-runtime` keeps its crash and hang expectations unchanged. They still observe the stopped worker before the restart delay, and their explicit relaunch replaces the pending auto-restart. The 86 tests that depend on the responder or launcher pass 86/86.
 - **New prompt (justification):** the lost-reply line. The plan requires it, and it is said only when a reply was really lost.
+
+## Gate A, part 3: §3.2/§3.2b TAI's voice and §3.5 everyday latency (2026-11-02)
+
+**Saved-voice report (§3.2).**
+- **Cause found in code:**
+  - Applying a voice did not load its model.
+  - Every sentence until the lazy load finished (and again after each idle unload) missed `firstAudioMs` and was spoken by the fallback Apple voice. With no fallback chosen, that is the **Apple system default**.
+  - The composer's cached voice list was not refreshed after **Use**.
+- **Fix:**
+  - **Use** stores the voice for every local mode, warms its model (`ensureVoiceWarm` → `/tai/tts/warm`) and refreshes the voice menus.
+  - Choosing a voice in the menu, LocAI starting with one selected, session start (`connect`) and each owner turn also warm it. A load happens only when the model is not loaded.
+  - The choice is local (`locai:tai:voices:v1`). Saved voices live in the launcher's TAI store, so they survive a reload and a restart (tested).
+- **Owner-Mac acceptance (smoke A):** the voice is used in conversation, after a reload and after a restart.
+
+**TAI's voice (§3.2b).**
+- **Warm start:** `voiceReadiness.ts` (browser) and `warm()`/`readiness()` in the TTS service (launcher). Readiness is ready, warming, cold or unavailable, with the exact reason, and shows in **TAI Voice** (new "How TAI speaks" card, `TaiVoiceDelivery.tsx`) and in **Diagnostics** (`TaiReliabilityCard.tsx`).
+- **Never switch voices inside a reply:** `speakGenerated` takes `whenNotReady`.
+  - **`wait`** is TAI's default. The reply's first sentence waits up to `warmWaitMs` (owner-set, default 3 s) while the launcher sends `ttsWarming`, which shows the "TAI's voice is warming up" chip. If the voice is still not ready, the sentence is finished silently (`ttsHeld`, then `ttsEnded` with `held: true`), the reply stays text only ("Text only · voice not ready"), and later sentences of that reply stay silent.
+  - **`apple`** applies only when the owner turns on "Use the Apple voice while warming up". A reply that needs the Apple voice keeps it to its end.
+- **Speed slider:** 0.75×–1.5×, default 1.0×, saved in `ttsPrefs`, applied from the next sentence.
+  - Apple voices use their native `rate` (0.5 × speed; 1.0× sends no rate, so that path is unchanged).
+  - Qwen audio is time-stretched with the pitch kept: an `AVAudioUnitTimePitch` node between the player and the mixer in `VoiceModule.swift`. Both report their speed on `ttsStarted`, and the fixture twin matches. **The Swift side is owner-Mac VERIFY (AVFoundation does not compile on Linux).**
+  - The Qwen `instruct` field is not used for pace. Only CustomVoice presets accept it, and its effect is unmeasured.
+- **Gaps between sentences:** the adapter now prefetches two sentences ahead instead of one. Each reply records `speechPlayback` on its turn: first audio from the reply's start, every gap between sentences, the longest gap, a hold and its reason, the engine and the speed. The ≤ 400 ms target is measured on the Mac in smoke A4. Audio already streamed in 0.4 s chunks; that is unchanged.
+- **Accents:** no build work (plan).
+
+**Everyday latency (§3.5).**
+1. **Prompt:**
+   - The prefix cache is mlx-vlm 0.7.8's APC (Automatic Prefix Caching), memory only, behind its load-time probe (part 2).
+   - Every Qwen receipt now carries `promptSections` (characters for persona, per-turn context, memory, history and turn), `cachedPromptTokens` and `historyBudgetDropped`.
+   - History is capped by size, not turns (`QWEN_HISTORY_BUDGET_CHARS` 12,000, about 3,000 tokens; whole turns, oldest first).
+2. **Routing:**
+   - `deterministicIntent` sends recognized light turns (greetings and thanks, bare arithmetic, unit conversions, definitions) down the fast path with no router model, which takes about 1.5 s per turn on the Mac.
+   - Anything with fresh-information or action words never matches, and pins still win.
+   - **Freshness (lesson 3):** the fast path's copy of the routing rules is re-read when older than 30 s (bounded 250 ms wait), refreshed in the background after every fast-path decision, and dropped at once when the owner pins an intent or changes thresholds (`onRoutingRulesChanged`). The existing router test caught the first version deciding from a stale copy.
+   - "Start the decision while speech is still being finalized" is **not done**: it needs routing on partial transcripts. The fast path removes the model call for the recognized turns instead. Recorded as a carry-forward.
+3. **Hybrid summary:** Apple's summary of older turns is never awaited on a turn any more. It is made in the background and reused while at most 4 older turns are uncovered; the uncovered turns follow it verbatim. The first long turn reads the full history. Each use records `reused`, `awaited: false` and `uncoveredTurns`.
+4. **Speech start:** warm start and lookahead, above.
+
+**Measurement.** The first-audio targets are measured on the owner's Mac (smoke A3): ≤ 2.5 s for Apple and host-rule turns, ≤ 4.5 s for typical Qwen turns. Linux tests prove the mechanisms only. Diagnostics shows the last five replies' routing time, prompt tokens (and how many were reused), prompt time, first audio and longest gap.
+
+**Tests.**
+- `live-session/v6863-voice.ts`: 6 assertions, claim `v6863.voice`.
+- `live-session/v6863-latency.ts`: 4 assertions, claim `v6863.latency`.
+- Sweep: 167 dependency-selected files, 165 PASS. The 2 failures were R-05 below and the claim registry. After the fixes, plus the rules-freshness fix, the 43 router and telemetry dependents pass. Typecheck exit 0; preflight PASS (379).
+
+**Rewritten test:**
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-05 | `live-session/tai-telemetry-router.tsx` `v685.m5.router_typed_fallback_invalid_guardrail_pins`, `v685.m5.hybrid_session_routes_records_and_stays_on_launcher` | §3.5: a bare arithmetic question ("what is 17 times 23") now takes the deterministic fast path. The typed-router assertions use the same question with words around it ("quick one: …"), so the Apple decision is still proved. A new assertion covers the fast path, and the decision-record count goes from 8 to 9. Every product assertion is kept. |
+
+**New prompts:** none. "TAI's voice is warming up" and "Text only · voice not ready" are state chips, not questions.
 

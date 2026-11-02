@@ -15,6 +15,10 @@ export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RET
 /** v6.8.6.3 Gate A (§3.1): how long a turn waits for a worker LocAI is restarting by itself, and the one line TAI says
  *  when a reply was lost to a worker loss (only then; a cancellation the owner caused says nothing). */
 export const QWEN_RESTART_WAIT_MS = 30_000;
+/** v6.8.6.3 Gate A (§3.5): earlier conversation is capped by size (≈ 3,000 tokens at about 4 characters per token), not
+ *  by turn count: prompt processing time grows with every token, and older turns drop first (whole turns, never the
+ *  current one). In the hybrid mode Apple's summary of older turns usually keeps the history well under it. */
+export const QWEN_HISTORY_BUDGET_CHARS = 12_000;
 export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
 const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
@@ -158,7 +162,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...prior.messages, { role: 'user', content: look ? lookText : userText }];
-      let clientDroppedMessages = 0;
+      let clientDroppedMessages = 0, historyBudgetDropped = 0;
+      const historyChars = () => messages.slice(1, -1).reduce((n, m) => n + m.content.length, 0);
+      while (messages.length > 2 && historyChars() > QWEN_HISTORY_BUDGET_CHARS) {
+        messages.splice(1, 1); historyIds.splice(0, 1); historyBudgetDropped++;
+        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); historyIds.splice(0, 1); historyBudgetDropped++; }
+      }
+      clientDroppedMessages += historyBudgetDropped;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
         messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++;
@@ -169,7 +179,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
-      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history };
+      const promptSections = { personaChars: persona.length, contextChars: system.length - persona.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: (look ? lookText : userText).length };
+      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
+        promptSections, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),
@@ -258,7 +270,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (image && e.type === 'metrics' && e.imageDiscarded === true) { image.discarded = true; withImage(); }
           if (e.type === 'context' || e.type === 'metrics' || e.type === 'completed') {
             const m = e.type === 'completed' ? e.metrics : e;
-            for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs'] as const)
+            for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs','cachedPromptTokens'] as const)
               if (typeof m?.[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0) receipt = { ...receipt, [k]: m[k] };
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
             receipt.firstUserVisibleTextMs = firstText;

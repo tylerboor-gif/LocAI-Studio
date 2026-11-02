@@ -8,8 +8,18 @@
  * Storage failures degrade to the defaults and never throw. Fallbacks are recorded (bounded) with their reason. */
 export type VoiceEngines = 'apple' | 'qwen' | 'both';
 const KEY = 'locai:tai:voice-engines:v1';
-export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number }
-export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10 });
+/** v6.8.6.3 Gate A (§3.2b) adds:
+ *   speed               TAI's speaking speed for every engine, 0.75×–1.5× (default 1.0×): Apple voices at their native
+ *                       rate, Qwen3-TTS audio time-stretched at playback with the pitch kept. Applies from the next sentence.
+ *   warmWaitMs          when TAI's chosen Qwen3-TTS voice is still loading, how long the first sentence of a reply waits for
+ *                       it (default 3 s) before the reply stays silent with its text shown.
+ *   appleWhileWarming   "Use the Apple voice while warming up" (off by default): only then may an Apple voice stand in, and
+ *                       then for the whole reply (a reply never switches voices). */
+export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean }
+export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false });
+export const SPEED_MIN = 0.75, SPEED_MAX = 1.5;
+/** AVSpeechUtterance's default rate is 0.5 (its range is 0–1); TAI's speed scales it. 1.0× sends no rate (unchanged path). */
+export const appleRateFor = (speed: number): number | null => speed === 1 ? null : Math.max(0.1, Math.min(1, 0.5 * speed));
 const listeners = new Set<() => void>();
 let cache: TtsPrefs | null = null, revision = 0;
 function normalize(v: Partial<TtsPrefs>): TtsPrefs {
@@ -18,6 +28,9 @@ function normalize(v: Partial<TtsPrefs>): TtsPrefs {
     fallbackAppleVoice: typeof v.fallbackAppleVoice === 'string' && v.fallbackAppleVoice.length <= 200 && !v.fallbackAppleVoice.startsWith('qwen:') ? v.fallbackAppleVoice : null,
     firstAudioMs: Number.isInteger(v.firstAudioMs) && (v.firstAudioMs as number) >= 500 && (v.firstAudioMs as number) <= 5000 ? v.firstAudioMs as number : TTS_DEFAULTS.firstAudioMs,
     idleUnloadMin: Number.isInteger(v.idleUnloadMin) && (v.idleUnloadMin as number) >= 1 && (v.idleUnloadMin as number) <= 120 ? v.idleUnloadMin as number : TTS_DEFAULTS.idleUnloadMin,
+    speed: typeof v.speed === 'number' && v.speed >= SPEED_MIN && v.speed <= SPEED_MAX ? Math.round(v.speed * 20) / 20 : TTS_DEFAULTS.speed,
+    warmWaitMs: Number.isInteger(v.warmWaitMs) && (v.warmWaitMs as number) >= 1000 && (v.warmWaitMs as number) <= 10000 ? v.warmWaitMs as number : TTS_DEFAULTS.warmWaitMs,
+    appleWhileWarming: v.appleWhileWarming === true,
   };
 }
 export function loadTtsPrefs(): TtsPrefs {

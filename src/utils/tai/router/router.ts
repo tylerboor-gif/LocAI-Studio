@@ -9,7 +9,10 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { DEFAULT_FAST_SET, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
-import { queueDecisionRecord, routingRules, type RoutingRules } from '../telemetry/client';
+import { queueDecisionRecord, routingRules, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+
+/** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
+export const RULES_MAX_AGE_MS = 30_000;
 import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
@@ -30,6 +33,21 @@ export function keywordIntent(text: string): Intent {
   return 'unknown';
 }
 
+/** v6.8.6.3 Gate A (§3.5): turns LocAI recognizes deterministically take the fast path without the router model (about
+ *  1.5 s per turn on the owner's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
+ *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
+ *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
+const FRESH = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
+export function deterministicIntent(text: string): Intent | null {
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
+  if (!t || t.length > 120 || FRESH.test(t)) return null;
+  if (/^(hi|hello|hey|yo|good (morning|afternoon|evening|night)|thanks?( you)?( so much)?|thank you|cheers|ok(ay)?|cool|great|nice|got it|sounds good|bye|goodbye|see you|night|how are you( doing)?( today)?|how's it going|what's up)[.!?]*$/.test(t)) return 'small-talk';
+  if (/^(what('s| is)|calculate|compute)?\s*-?\d[\d.,]*\s*(\+|-|\*|x|×|times|plus|minus|divided by|over|\/)\s*-?\d[\d.,]*\s*\??$/.test(t)) return 'math';
+  if (/^(convert\s+)?-?\d[\d.,]*\s*[a-z°]+\s+(to|in|into)\s+[a-z°]+\??$/.test(t) || /^how many [a-z ]{2,20} (are )?in (a |an |one |\d+ )?[a-z ]{2,20}\??$/.test(t)) return 'unit-conversion';
+  if (/^(define|what does [a-z' -]{1,40} mean|what's the meaning of [a-z' -]{1,40})\b[^?]{0,50}\??$/.test(t)) return 'definition';
+  return null;
+}
+
 /** Default set, minus adaptation demotions and Qwen pins, plus Apple pins. */
 export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   const set = new Set<Intent>(DEFAULT_FAST_SET);
@@ -43,6 +61,14 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
 export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number } = {}): TurnRouter {
   const decide = deps.decide ?? appleDecide, getRules = deps.rules ?? routingRules, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
+  // v6.8.6.3 Gate A (§3.5): the fast path decides from the last routing rules read (pins, demotions) and refreshes them
+  // in the background, so it never waits on the launcher either.
+  // Freshness: a copy older than RULES_MAX_AGE_MS is re-read before deciding (bounded wait), and a pin or threshold change
+  // made in LocAI drops the copy at once. Adaptation the launcher makes from recorded outcomes is picked up by the
+  // background refresh that follows every fast-path decision.
+  let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
+  const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
+  onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
   return async (text: string, context: TaiResponderContext, state: { appleReady: boolean }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
@@ -57,9 +83,20 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'The owner asked for Qwen.' });
     if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'The owner asked for Apple Intelligence.' });
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
+    // (1b) v6.8.6.3: recognized light turns skip the router model (the owner's pins and demotions still apply).
+    const known = deterministicIntent(text);
+    if (known) {
+      if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);
+      else void refreshRules();
+      const rule = cachedRules?.rules.find(x => x.intent === known), fast = effectiveFastSet(cachedRules);
+      const answer: 'apple' | 'qwen' = rule?.pin === 'qwen' ? 'qwen' : rule?.pin === 'apple' || fast.has(known) ? 'apple' : 'qwen';
+      return finish({ answer, tier: 'rules', intent: known, fastLaneOk: true, needsFreshInformation: false, reasoningDepth: 'light', needsFrontier: false,
+        reason: rule?.pin ? `Recognized ${known} (LocAI rule, no router model); owner pinned it to ${rule.pin}.` : answer === 'apple' ? `Recognized ${known} (LocAI rule, no router model): fast lane.` : `Recognized ${known} (LocAI rule, no router model); not in the fast lane${rule?.demoted ? ' (demoted by recorded outcomes)' : ''}.` }, { fastPath: true });
+    }
     // (2) One typed Apple decision, overlapped with reading the current rules.
     const [d, r] = await Promise.allSettled([decide(text, context.signal), getRules()]);
     const rules = r.status === 'fulfilled' ? r.value : null;
+    if (rules) { cachedRules = rules; cachedAt = now(); }
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
       if (e?.code === 'cancelled') throw e;
