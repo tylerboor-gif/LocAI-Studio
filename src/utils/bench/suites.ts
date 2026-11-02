@@ -144,28 +144,42 @@ const V6861_REGRESSIONS: readonly string[] = [
   'tests/storage-integrity/v6861-tai-library.ts',
 ];
 
+/** v6.8.6.2's focused files (Track I + Track M), carried forward by later development manifests. */
+const V6862_REGRESSIONS: readonly string[] = [
+  // v6.8.6.2 Track I (Gate I)
+  'tests/model-discovery/batch-integration.tsx',
+  'tests/live-session/v6862-persona-truth.ts',
+  'tests/live-session/v6862-gate-s-r1.ts',
+  'tests/live-session/v6862-gate-s-r2.ts',
+  'tests/live-session/v6862-gate-s-r3.ts',
+  'tests/live-session/v6862-gate-s-r4.ts',
+  'tests/live-session/v6862-closeout.ts',
+  'tests/mounted-ui/v6862-capability-surfaces.tsx',
+  'tests/storage-integrity/v6862-activity-ledger.ts',
+  'tests/live-session/v6862-verification.ts',
+  'tests/live-session/v6862-apple-tools.ts',
+  'tests/live-session/v6862-tool-cards.tsx',
+  'tests/live-session/v6862-dispatch.ts',
+  'tests/live-session/v6862-capability-contract.ts',
+];
+
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.6.3',
+    note: 'Reach: Hardening, Latency & Voice (staged development build on the owner-accepted v6.8.6.2 baseline with exceptions). Stage 1: dispatcher queueing, durable activity recording, fail-closed cloud settings and Zero-egress mode, Qwen cancellation hardening, the configure effect class, TAI voice warm start and speed, everyday latency, standing read consents, host-first reads and the reply date guard. Remote access, navigation, iPhone presence and triggers follow in later stages. All permanent suites remain blocking; the focused v6.8.6.3 files are listed below as they are added.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      ...V6862_REGRESSIONS,
+    ],
+  },
   {
     version: '6.8.6.2',
     note: 'Capability Contract, Verification, Activity Ledger & Batch Model Integration (development build on the owner-accepted v6.8.6.1 baseline with exceptions). Every TAI capability under one contract and one governed dispatcher; shortcut tool cards; read-only Apple-model tool calling; post-reply verification with verified-outcome memory; the TAI Activity Ledger; the persona truth fix; New Models batch integration. All permanent suites remain blocking; the focused v6.8.6.2 files are listed below as they are added.',
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS,
-      // v6.8.6.2 Track I (Gate I)
-      'tests/model-discovery/batch-integration.tsx',
-      'tests/live-session/v6862-persona-truth.ts',
-      'tests/live-session/v6862-gate-s-r1.ts',
-      'tests/live-session/v6862-gate-s-r2.ts',
-      'tests/live-session/v6862-gate-s-r3.ts',
-      'tests/live-session/v6862-gate-s-r4.ts',
-      'tests/live-session/v6862-closeout.ts',
-      'tests/mounted-ui/v6862-capability-surfaces.tsx',
-      'tests/storage-integrity/v6862-activity-ledger.ts',
-      'tests/live-session/v6862-verification.ts',
-      'tests/live-session/v6862-apple-tools.ts',
-      'tests/live-session/v6862-tool-cards.tsx',
-      'tests/live-session/v6862-dispatch.ts',
-      'tests/live-session/v6862-capability-contract.ts',
+      ...V6862_REGRESSIONS,
     ],
   },
   {

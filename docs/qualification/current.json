@@ -1,20 +1,19 @@
 {
   "schema": 1,
-  "version": "6.8.6.2",
+  "version": "6.8.6.3",
   "standing_decisions": "docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md",
   "current_work": {
-    "branch": "claude/v6.8.6.2-surgical-recovery",
-    "logical_branch": "feat/v6.8.6.2-capability-contract",
+    "branch": "claude/elegant-bell-w7ohxz",
+    "logical_branch": "feat/v6.8.6.3-reach",
     "status": "IN_PROGRESS_NOT_QUALIFIED",
-    "source_identity": "Frozen v6.8.6.2 product source F d546d0785497c2d4c81a60356770d3e60a8b28fb, qualified via docs-only checkout R 5cfa60e9ee3ae731b8f56e3f17190e27e63839fb. Corrective test-harness checkpoint 08401f858ae2cab4c6f1b0e31a00724bb7222e8e; PR #82 carries a subsequent docs-only recovery report (f379409570ed0d97f5ab11ce04b3d9397850cc88). Product code unchanged during surgical recovery.",
+    "source_identity": "v6.8.6.3 staged development on baseline d7af9b9da1c6afc23cc87af0cd10392aa0e9401a (main after PR #82, v6.8.6.2). The frozen SHA is recorded in docs/build-contract/v6.8.6.3/HANDOFF.md at Gate H.",
     "release_designation": "NOT_RELEASED",
-    "qualification": "ORIGINAL_FULL_GRID_FAIL_373_OF_375_TARGETED_RECOVERY_2_OF_2_PASS_NOT_FULLY_QUALIFIED",
-    "owner_mac": "V6862_GATE_S_ACCEPTED_ROUND_5_KNOWN_DATE_ISSUE_DEFERRED_AND_FOUR_V6861_CHECKS_PENDING",
-    "development_baseline_status": "OWNER_REVIEW_PENDING_WITH_EXCEPTIONS",
-    "development_baseline_acceptance": "PENDING_OWNER_ACCEPTANCE_PR_82",
-    "progress": "docs/build-contract/v6.8.6.2/PROGRESS.md",
-    "status_explanation": "Gate S accepted by owner (Round 5); Gate H closure complete. Independent GitHub full grid #41471731249 executed 375 files with 373 PASS and 2 FAIL (no reuse/skips/unknown); historical FAIL preserved. Surgical test-harness correction at 08401f8 passed both affected files freshly, individually with no cache/reuse, and typecheck in focused CI #41479567484. No new full-grid PASS is claimed. PR #82 is pending owner acceptance as a development baseline with documented exceptions; not merged, fully qualified, tagged or released. KNOWN-DATE-01 remains owner-deferred and real Shortcut, paid Batch, day-use and native smoke obligations remain open.",
-    "development_baseline_review": "docs/build-contract/v6.8.6.2/RECOVERY_REPORT.md"
+    "qualification": "NOT_STARTED",
+    "owner_mac": "V6863_STAGE_1_SMOKE_PENDING_V6862_AND_V6861_ITEMS_CARRIED",
+    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
+    "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
+    "progress": "docs/build-contract/v6.8.6.3/PROGRESS.md",
+    "status_explanation": "Builder phase of v6.8.6.3 (staged; Stage 1 = Gates 0, A, B). No v6.8.6.3 grid or qualification has run. The v6.8.6.2 and v6.8.6.1 records below remain as they were, except that v6.8.6.2 is now recorded as an owner-accepted development baseline."
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
@@ -159,5 +158,20 @@
     "development_baseline": "PENDING_OWNER_DECISION_WITH_DOCUMENTED_QUALIFICATION_EXCEPTION",
     "release_designation": "NOT_RELEASED",
     "known_open_items": "KNOWN-DATE-01 (owner-deferred); real Shortcut, paid Batch, day-use, and native smoke pending. dev-startup original timeout root cause unproven."
+  },
+  "previous_work_v6862": {
+    "branch": "claude/v6.8.6.2-surgical-recovery",
+    "logical_branch": "feat/v6.8.6.2-capability-contract",
+    "status": "IN_PROGRESS_NOT_QUALIFIED",
+    "source_identity": "Frozen v6.8.6.2 product source F d546d0785497c2d4c81a60356770d3e60a8b28fb, qualified via docs-only checkout R 5cfa60e9ee3ae731b8f56e3f17190e27e63839fb. Corrective test-harness checkpoint 08401f858ae2cab4c6f1b0e31a00724bb7222e8e; PR #82 carries a subsequent docs-only recovery report (f379409570ed0d97f5ab11ce04b3d9397850cc88). Product code unchanged during surgical recovery.",
+    "release_designation": "NOT_RELEASED",
+    "qualification": "ORIGINAL_FULL_GRID_FAIL_373_OF_375_TARGETED_RECOVERY_2_OF_2_PASS_NOT_FULLY_QUALIFIED",
+    "owner_mac": "V6862_GATE_S_ACCEPTED_ROUND_5_KNOWN_DATE_ISSUE_DEFERRED_AND_FOUR_V6861_CHECKS_PENDING",
+    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
+    "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
+    "progress": "docs/build-contract/v6.8.6.2/PROGRESS.md",
+    "status_explanation": "Gate S accepted by owner (Round 5); Gate H closure complete. Independent GitHub full grid #41471731249 executed 375 files with 373 PASS and 2 FAIL (no reuse/skips/unknown); historical FAIL preserved. Surgical test-harness correction at 08401f8 passed both affected files freshly, individually with no cache/reuse, and typecheck in focused CI #41479567484. No new full-grid PASS is claimed. PR #82 merged into main (d7af9b9); the owner accepted v6.8.6.2 as a development baseline with documented exceptions on 2026-11-02 (same terms as v6.8.6.1). Not fully qualified, tagged or released. KNOWN-DATE-01 remains owner-deferred and real Shortcut, paid Batch, day-use and native smoke obligations remain open.",
+    "development_baseline_review": "docs/build-contract/v6.8.6.2/RECOVERY_REPORT.md",
+    "main_merge": "d7af9b9da1c6afc23cc87af0cd10392aa0e9401a (PR #82)"
   }
 }
