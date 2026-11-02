@@ -1,6 +1,6 @@
 # v6.8.6.2 Track M — progress
 
-**Current gate: H (prepared) — STOPPED FOR OWNER.** The final corrective pass for Gate S Round 3 (CORR-01 to CORR-05) is done, and Gate H's closeout documents are written. Two steps wait for the owner: the final replay of checks 5, 8, 6, 9, 12 and 4 ([SMOKE_PANEL.md](SMOKE_PANEL.md)), and then Gate H step 0, removing the smoke panel ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Release qualification has NOT STARTED.
+**Current gate: H (prepared) — STOPPED FOR OWNER after the final corrective reissue.** Round 4 (on `9fea995`) is recorded below, and FINAL-01 to FINAL-03 are fixed. The owner's acceptance needs one final replay: one check 5 run to seed a new verified memory, then check 8 ([SMOKE_PANEL.md](SMOKE_PANEL.md)). Gate H step 0 (removing the smoke panel) follows acceptance ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Release qualification has NOT STARTED.
 
 - Branch: `claude/charming-lamport-pm1y90` (session-pinned; logical `feat/v6.8.6.2-capability-contract`). No rebase, no force-push.
 - Baseline: `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` `9b8a964` + Track I). Track I's "merge Track I first" step is skipped (already merged, per the owner).
@@ -18,7 +18,7 @@
 | E, F | done | see git log ("Gates E and F") |
 | H0 | built with E/F (`TaiCapabilitiesView.tsx`) | same |
 | G | done | see git log ("Gate G") |
-| S | Rounds 1–3 run by the owner (`9650647`, `8941602`, `f31b105`); final corrective pass done; final replay (Round 4) pending | see git log |
+| S | Rounds 1–4 run by the owner (`9650647`, `8941602`, `f31b105`, `9fea995`); final corrective reissue done; final replay (5 then 8) pending | see git log |
 | H | closeout documents done; step 0 (panel removal) deferred until the owner accepts Round 4; final SHA recorded after that | see HANDOFF.md |
 | I | done (Track I) | `fd4606c` and earlier; see [TRACK_I_PROGRESS.md](TRACK_I_PROGRESS.md) |
 
@@ -332,6 +332,22 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 | 5 `QUALIFIER_RUNBOOK.md` | Written; the SHA to qualify is the Gate H final SHA (after panel removal), recorded in HANDOFF.md then. |
 | 6 Commit, push, SHA/tree/fingerprint in HANDOFF.md | Corrective candidate `9fea99535f2658a5fa01390babfd378e31c4fcc0` (tree `9a08d3bfce2f…`, fingerprint `f1420c523458…`) recorded by the record commit right after it. The Gate H final SHA follows panel removal. |
 
+### Final corrective reissue validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
+
+| Command | Exit | Result | Kind |
+|---|---|---|---|
+| `run-suites --suite live-session v6862-gate-s-r4` | 0 | 6/6 PASS | fixtures plus real launcher stores (memory, Activity) |
+| `run-suites --suite live-session v6862-gate-s-r4 v6862-gate-s-r3` | 0 | 2/2 files PASS (R-14) | fixtures |
+| Dependency selection: every test whose bundle imports a file changed since `9c806a2` (`memory/packer.ts`, `memory/withMemory.ts`, `v6862Smoke.ts`), plus tree-scope tests that read or walk those paths (`--analyze` index; not the grid) | 1 | 116 run: 114 PASS, 2 FAIL, both re-run alone PASS: `plan-intent` (the new claim's matrix row was written after the run started) and `package-hygiene` (I edited docs while it fingerprinted the tree). No product failure. | production-path tests on fixtures |
+| Every v6.8.6.2 focused file + Track I + `tai-memory`, `tai-senses` | 0 | 15/15 PASS | fixtures, launcher routes |
+| `npm run typecheck` | 0 | | static |
+| `npm run build` | 0 | | production build |
+| `node scripts/preflight.mjs --native` | 0 | PREFLIGHT_METADATA_PASS, 374 tests; 8/8 Linux Swift simulations SCRIPTED_PASS | metadata + portable simulations |
+| `python3 scripts/check-current-authority.py` | 0 | AUTHORITY_PASS | authority |
+| `run-suites --suite bench-integrity` | see HANDOFF.md | run on the committed tree (it requires a committed `docs/qualification/`) | integrity |
+
+Nothing here is owner-Mac evidence. Not run, by the owner's directive: the release grid, `npm test`, `npm run test:all`, a full Gate S replay, paid providers.
+
 ### Final corrective and Gate H validation (2026-11-02, Linux container, Node v22, Swift 6.2 as pinned)
 
 | Command | Exit | Result |
@@ -346,6 +362,42 @@ Kept from earlier rounds: 1, 2, 7, 10, 11, 13.
 | `python3 scripts/check-current-authority.py` | 0 | AUTHORITY_PASS |
 
 Not run, by the owner's directive: the release grid, `npm test`, `npm run test:all`, another complete Gate S sweep, paid providers. Nothing here claims owner-Mac behavior.
+
+## Gate S Round 4 — owner results and the final corrective reissue (2026-11-02)
+
+### Round 4 results (owner Mac, corrective candidate `9fea99535f2658a5fa01390babfd378e31c4fcc0`)
+
+The owner's assessment is recorded next to the panel's raw disposition. Neither replaces the other.
+
+| Check | Raw panel result | Owner's assessment | Evidence (from the owner's report) |
+|---|---|---|---|
+| 5 Notes verification | Pass | **PASS** | `minutes.notes-send:ran` (4,227 ms); `chipFinal: verified`; `chipReason: Found through notes.read.`; `verifiedAfterMs: 19304`; `secondSpokenLine: null`; repeat `minutes.notes-send:duplicate`; `duplicateAsked: true`. **CORR-01 owner-verified.** |
+| 8 verified memory | Needs owner look → owner Fail | **FAIL (behavioral accuracy)** | `verifiedMemoryFound: true`, `recalledVerifiedMemory: true`, `memoryDeleted: true`, `activityEntryKept: true`; the spoken answer was "No, I didn't save it. I only checked that you already had it from earlier today, and since you said "no" to saving it again, I didn't." Wrong: the note had been saved and verified; only a second copy was declined. |
+| 6 calendar lifecycle | Needs owner look → owner Pass | **PASS** | `eventIdKnown: true`; `outcome: verified`; saved and read-back start/end match the preview (Nov 2, 2026, 9:00–9:15 AM America/New_York); `deleteAsked`, `deleted`, `confirmedGone` all true. **CORR-02 owner-verified.** |
+| 9 Activity Ledger | Pass | **PASS with a reporting defect** | 22 entries; all five items found; calendar create `ran · verified · undo targets this event`; delete `ran`; 6 duplicate stops; 2 refusals; correct JSON schema and CSV header; `amountsCopied: false`. But "Notes save entry: `ran · unverified`" showed an older entry. |
+| 12 switches | **Fail** (automated) | **Behavioral PASS** | `answeredBy: none`; `calendarReadsRan: 0`; `toolCount: 0`; `listedEventsAnyway: false`; `personaMentionsCalendar: false`. The reply "I can’t check your calendar right now, so I can’t tell you what’s on it. Calendar reading is switched off in What TAI can do." is correct, but `offeredToCheck: true` made the row Fail. **CORR-03 behavior confirmed; the detector was wrong.** |
+| 4 Apple calendar tool calling | Owner Pass (shown in the panel) | **PASS** | Raw Round 4 diagnostics were not supplied; the panel result is preserved as shown. |
+
+Preserved: Round 3 PASS for 1b and 3; earlier PASS for 1, 2, 7, 10, 11 and 13. The Round 4 panel JSON was not supplied to the builder; the figures above are from the owner's report.
+
+### Root causes and remedies
+
+| ID | Root cause | Remedy | Disposition |
+|---|---|---|---|
+| FINAL-01 | Investigated through the code paths that build Qwen's context; the Round 4 receipt carries recalled memory ids, not texts, ordering or compaction, so the deciding factor is not provable from Linux. What Qwen received: (a) the conversation history (the save "Saved it to Notes.", the duplicate guard's "You already have “…” from <time>. Do it again?", the owner's "no", LocAI's "Okay, I won’t save it again.") as the most recent messages, unless Apple's compaction summarized the earlier turns; (b) the verified memory inside the system message, under the header added in Round 2: "past notes that may be out of date, never the current state", the same framing as any other memory. Nothing connected the declined repeat to the earlier save, and LocAI's own verified record carried no more authority than an ordinary note. The likely reading: "you already have it" plus "no" meant nothing was saved. | Verified memories (verifier-written, citing their Activity entry) become **action records**, packed first under their own header: authoritative about whether LocAI did these things; a later stopped or declined repeat does not undo an earlier action; not a statement about what exists in Notes or on the calendar now. Each record adds its Activity entry's current outcome ("LocAI verified it.", or what the record now says) and the number of later repeats the duplicate guard stopped. An unavailable ledger adds nothing invented. Ordinary memories keep the past-notes header. No smoke title or reply is hardcoded; refusals, negative outcomes and the duplicate guard are unchanged. | FIXED (provenance proven by fixtures and real stores). **Qwen's actual answer is OWNER-MAC PENDING** (final replay: 5 then 8). The duplicate prompt's wording ("You already have …") was left unchanged to keep check 5's accepted behavior. |
+| FINAL-02 | `OFFERS_CALENDAR` matched "i can" at the start of "I can’t" (and "i could" in "I couldn’t"). | Negative lookaheads for can’t / cannot / can not / couldn’t / won’t / will not / ’ll not; "would you like me to" added as an offer. | FIXED (smoke-runner defect; no product change). Mac rerun optional. |
+| FINAL-03 | Check 9 took the first Notes id in the run history, which survives between rounds, so Round 3's unverified save was shown instead of Round 4's verified one. The ledger entries themselves were correct (Round 4 check 5 verified; Round 3's stays unverified). | Check 9 reports the current run's Notes entry (the latest check 5), lists every earlier save with its true outcome (`notesHistory`), and fails on a genuine mismatch between check 5's chip and the current record. No entry rewritten. | FIXED (smoke-runner defect). Mac rerun optional. |
+
+**Not changed:** Notes verification, the "TAI Read Note" contract, calendar duplicate/existence handling and lifecycle, dates and time zones, calendar memory invalidation, the calendar-disabled refusal, Apple tool calling, dispatcher receipts and latency, approvals and consent, the Activity Ledger store, spend refusal, Track I.
+
+**Recorded test updates:** R-14 `v6862-gate-s-r3.ts` `v6862.s3.round4_scope`: the panel moved on to its final replay; that file now only checks the flags exist, and the final scope is asserted in `v6862-gate-s-r4.ts`.
+
+**New test:** `tests/live-session/v6862-gate-s-r4.ts` (claim `v6862.gate_s_r4`):
+- verified action provenance: verified save then a declined repeat; no record without a verified memory; a changed outcome; distinct notes; an unavailable ledger;
+- the offer detector: 8 refusals, 6 offers;
+- a deleted verified memory and real-store records: no recall after deletion; the "not current state" framing in both renderings;
+- check 9's current Notes entry: history kept; a mismatch fails;
+- the final replay scope.
 
 ## Repo rules that override plan habits
 

@@ -1,6 +1,6 @@
 # LocAI 6.8.6.2 — Capability Contract, Verification, Activity Ledger & Batch Model Integration
 
-**Development candidate, NOT QUALIFIED / NOT RELEASED.** Built on the owner-accepted v6.8.6.1 development baseline (with exceptions). Owner-Mac smoke: three rounds done, a final replay of six checks pending. Independent qualification has not started.
+**Development candidate, NOT QUALIFIED / NOT RELEASED.** Built on the owner-accepted v6.8.6.1 development baseline (with exceptions). Owner-Mac smoke: four rounds done; a final replay of check 8 (after one check 5 to seed it) pending. Independent qualification has not started.
 
 ## In plain English
 
@@ -19,7 +19,7 @@
 - **Checks after actions.** After TAI creates, saves or deletes something, LocAI checks independently whether it really happened: Notes through your "TAI Read Note" shortcut, calendar events through a calendar read, minutes through a Project read-back.
   - The turn shows Checking… → Verified, Unverified, Failed or Needs a look. TAI says one extra line only when something could not be confirmed.
   - The same request twice asks "Do it again?" instead of acting twice. An event you or TAI already deleted no longer blocks a new one.
-- **Verified memories.** Outcomes LocAI verified become memories only the verifier can write; you can see and delete them. Deleting an event TAI created removes its memory too. Memories are treated as the past, never as what is on your calendar now.
+- **Verified memories.** Outcomes LocAI verified become memories only the verifier can write; you can see and delete them. TAI reads them as LocAI's own action records: asked "did you save it?", the verified record decides, and a second copy you declined does not undo the first. Deleting an event TAI created removes its memory too. Memories are treated as the past, never as what is on your calendar or in Notes now.
 - **TAI Activity** (TAI Tuning → TAI Activity): what TAI did, where, when, how and why, its proof, and undo where possible. It links to the Global Ledger but never copies amounts. JSON/CSV export; retention is yours to choose.
 - **A truthful persona.** TAI describes what LocAI can really do right now. Anything switched off or not set up is named as not available, and the safety boundaries are unchanged (said once, last).
 - **Honest calendar behavior.** Every turn carries your real date, time and time zone. Only events on the days you asked about are reported. With calendar reading off, LocAI itself says it can't check your calendar; no model guesses.
@@ -39,8 +39,8 @@
 ## Status and follow-ups
 
 - **Owner-Mac:**
-  - Round 1 (`9650647`), Round 2 (`8941602`) and Round 3 (`f31b105`) are recorded in `build-contract/v6.8.6.2/PROGRESS.md`.
-  - The final replay of checks 5, 8, 6, 9, 12 and 4 is pending ([SMOKE_PANEL.md](build-contract/v6.8.6.2/SMOKE_PANEL.md)); after it, the temporary smoke panel is removed (Gate H step 0).
+  - Rounds 1–4 (`9650647`, `8941602`, `f31b105`, `9fea995`) are recorded in `build-contract/v6.8.6.2/PROGRESS.md`.
+  - The final replay (check 5 to seed, then check 8) is pending ([SMOKE_PANEL.md](build-contract/v6.8.6.2/SMOKE_PANEL.md)); after it, the temporary smoke panel is removed (Gate H step 0).
   - The day-use acceptance is in [OWNER_MAC_SMOKE.md](build-contract/v6.8.6.2/OWNER_MAC_SMOKE.md).
 - **Qualification:** NOT STARTED. Runbook: [QUALIFIER_RUNBOOK.md](build-contract/v6.8.6.2/QUALIFIER_RUNBOOK.md).
 - **Follow-ups, not in this build:**

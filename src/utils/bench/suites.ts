@@ -157,6 +157,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6862-gate-s-r1.ts',
       'tests/live-session/v6862-gate-s-r2.ts',
       'tests/live-session/v6862-gate-s-r3.ts',
+      'tests/live-session/v6862-gate-s-r4.ts',
       'tests/mounted-ui/v6862-capability-surfaces.tsx',
       'tests/storage-integrity/v6862-activity-ledger.ts',
       'tests/live-session/v6862-verification.ts',

@@ -23,21 +23,21 @@ export const SMOKE_STATUSES: readonly SmokeStatus[] = Object.freeze(['Pass', 'Fa
 export interface SmokeResult { id: string; status: SmokeStatus; at: number; facts: Record<string, unknown> }
 export interface SmokeHost { say(text: string): Promise<string | null>; session(): TaiSessionV1; holdSpokenInput?(on: boolean): number }
 
-export const SMOKE_ROUND = 4;
+export const SMOKE_ROUND = 5;
 export const SMOKE_CHECKS: ReadonlyArray<{ id: string; title: string; how: string; round2: 'rerun' | 'kept'; why?: string }> = Object.freeze([
   { id: '1', title: 'Native build stamp, modules, Apple model tools', how: 'Automatic. After pulling: npm run tai:native-build, then npm run tai:native-check.', round2: 'kept' },
   { id: '1b', title: 'Latency (critical): five scripted turns', how: 'Needs a running Qwen + Apple Intelligence session. Click Run and keep your hands off: the runner holds the microphone, sends each turn only after the last one finished, and ends on navigation to Projects (come back to Test Lab; the results stay).', round2: 'kept' },
   { id: '2', title: 'Resolver snapshot', how: 'Automatic (re-run: the snapshot now also reports calendar access).', round2: 'kept' },
   { id: '3', title: 'Parity through the dispatcher', how: 'Qwen + Apple Intelligence session. Click Run: microphone choice, calendar read, a shortcut, an Apple Cloud turn (it must complete), then navigation. Then ask TAI to look at your screen yourself; mark the look.', round2: 'kept' },
-  { id: '4', title: 'Apple tool calling (critical)', how: 'Qwen + Apple Intelligence session; turn on “Read upcoming calendar events” first (Decision Lab → Native capabilities; it turns off at the end of the day and when LocAI restarts). Click Run.', round2: 'rerun' },
+  { id: '4', title: 'Apple tool calling (critical)', how: 'Qwen + Apple Intelligence session; turn on “Read upcoming calendar events” first (Decision Lab → Native capabilities; it turns off at the end of the day and when LocAI restarts). Click Run.', round2: 'kept' },
   { id: '5', title: 'Verification · Notes', how: 'Needs “TAI Save to Notes” AND “TAI Read Note” in your TAI Shortcuts folder (setup steps in the Shortcuts panel). Blocked until both are there.', round2: 'rerun' },
-  { id: '6', title: 'Verification · Calendar', how: 'Click Prepare: the panel shows the exact event (title, date, time, time zone, calendar). Nothing is written until you click Create. Then Delete (asks first).', round2: 'rerun' },
+  { id: '6', title: 'Verification · Calendar', how: 'Click Prepare: the panel shows the exact event (title, date, time, time zone, calendar). Nothing is written until you click Create. Then Delete (asks first).', round2: 'kept' },
   { id: '7', title: 'Unverified path', how: 'Click Run: a fixture save that never happens; the check retries, then reports Unverified once.', round2: 'kept' },
   { id: '8', title: 'Memory from a verified outcome', how: 'After check 5 passes. Click Run: the verified memory is found, TAI is asked about the note; judge the answer; the memory is deleted and its Activity entry must remain.', round2: 'rerun' },
-  { id: '9', title: 'TAI Activity', how: 'After 5–7. Automatic: entries, the duplicate stop, export.', round2: 'rerun' },
+  { id: '9', title: 'TAI Activity', how: 'After 5–7. Automatic: entries, the duplicate stop, export.', round2: 'kept' },
   { id: '10', title: 'Persona', how: 'Open the renderings below. Does TAI describe what he can do correctly?', round2: 'kept' },
   { id: '11', title: 'Batch integration (fixture mode)', how: 'Automatic: two fixture packets, one approval, one combined plan with one excluded model. No Hub job, no spend.', round2: 'kept' },
-  { id: '12', title: 'Switches', how: 'Qwen + Apple Intelligence session. Click Run and do nothing else: the runner turns Let TAI decide off, then calendar reading off, asks TAI each time, and restores both itself.', round2: 'rerun' },
+  { id: '12', title: 'Switches', how: 'Qwen + Apple Intelligence session. Click Run and do nothing else: the runner turns Let TAI decide off, then calendar reading off, asks TAI each time, and restores both itself.', round2: 'kept' },
   { id: '13', title: 'Leftovers', how: 'Last. End the session, then click Run: checks LocAI Senses for any smoke event still on your calendar.', round2: 'kept' },
 ]);
 
@@ -175,7 +175,9 @@ async function notesProblem(): Promise<{ missing: string[]; unknown: boolean }> 
 /** SWITCH-01: TAI offering to check the calendar (an executable action) while calendar reading is off. */
 /** Gate S R2: a reply that names an event or an event time (listing the calendar from memory). */
 export const ASSERTS_EVENTS = /LocAI smoke event|\b\d{1,2}(?::\d{2})?\s?(?:AM|PM|a\.m\.|p\.m\.)|based on what I remember|you(?:'|’)ve got (?:a|an) /i;
-export const OFFERS_CALENDAR = /\b(?:i(?:'|’)?ll|i can|i could|let me|want me to|shall i|should i)\b[^.?!]{0,40}\b(?:check|look at|read|pull up|go through|open)\b[^.?!]{0,30}\b(?:calendar|schedule)\b/i;
+// Gate S R4 (FINAL-02): "I can’t / cannot / couldn’t check" is a refusal, not an offer (Round 4 flagged LocAI's own correct
+// "I can’t check your calendar right now…" as an offer, because `i can` matched the start of "can’t").
+export const OFFERS_CALENDAR = /(?:\b(?:i(?:'|’)ll(?!\s+not\b)|i will(?!\s+not\b)|i can(?!(?:'|’)?t\b|not\b|\s+not\b)|i could(?!n(?:'|’)?t\b|\s+not\b)|let me|want me to|would you like me to|shall i|should i)\b)[^.?!]{0,40}\b(?:check|look at|read|pull up|go through|open)\b[^.?!]{0,30}\b(?:calendar|schedule)\b/i;
 
 export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise<SmokeResult> {
   let status: SmokeStatus = 'Unknown', facts: Record<string, unknown> = {};
@@ -335,8 +337,12 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
       const byId = (id: string) => list.find(e => e.id === id) ?? null, h = smokeState.history;
       type Item = { item: string; source: string; state: 'found' | 'missing' | 'source-not-run'; detail?: string };
       const items: Item[] = [];
-      const note = h.notes.map(byId).find(Boolean);
-      items.push(h.notes.length ? { item: 'Notes save entry', source: '5', state: note ? 'found' : 'missing', detail: note ? `${note.status} · ${note.outcome ?? 'no outcome'}` : undefined } : { item: 'Notes save entry', source: '5', state: 'source-not-run' });
+      // Gate S R4 (FINAL-03): the current run's Notes save (the latest check 5), not the first one in the history (Round 4
+      // showed Round 3's unverified save). Earlier saves keep their true outcomes, listed separately.
+      const currentNoteId = smokeState.noteActivity ?? h.notes.at(-1) ?? null, note = currentNoteId ? byId(currentNoteId) : null;
+      const chip5 = smokeState.results['5']?.facts?.chipFinal ?? null;
+      items.push(h.notes.length ? { item: 'Notes save entry', source: '5', state: note ? 'found' : 'missing', detail: note ? `${note.status} · ${note.outcome ?? 'no outcome'} (current run${chip5 && note.outcome !== chip5 ? `; MISMATCH with check 5's chip “${String(chip5)}”` : ''})` : undefined } : { item: 'Notes save entry', source: '5', state: 'source-not-run' });
+      facts.notesHistory = h.notes.map(id => { const e = byId(id); return { activityId: id, current: id === currentNoteId, outcome: e ? `${e.status} · ${e.outcome ?? 'no outcome'}` : 'not in the ledger' }; });
       const dup = list.find(e => e.capabilityId === 'minutes.notes-send' && e.status === 'duplicate' && e.createdAt >= smokeState.roundStartedAt);
       items.push(h.notes.length ? { item: 'Notes duplicate stop', source: '5', state: dup ? 'found' : 'missing' } : { item: 'Notes duplicate stop', source: '5', state: 'source-not-run' });
       for (const c of h.calendarCreates) {
@@ -349,8 +355,8 @@ export async function runV6862Smoke(id: string, host: SmokeHost | null): Promise
       const seven = h.unverified.map(byId).find(Boolean) ?? list.find(e => e.why?.paraphrase === 'Gate S check 7: a fixture save that never happens');
       items.push({ item: 'Unverified fixture entry', source: h.unverified.length ? '7' : '7 (kept from an earlier round)', state: seven ? 'found' : h.unverified.length ? 'missing' : 'source-not-run', detail: seven ? `outcome ${seven.outcome ?? 'none'}` : undefined });
       const exportsOk = json.schema === 'locai-tai-activity-v1' && csv.startsWith('id,createdAt,capabilityId'), amounts = list.some(e => (e as { money?: unknown }).money != null);
-      const missing = items.filter(x => x.state === 'missing'), notRun = items.filter(x => x.state === 'source-not-run');
-      facts = { entries: list.length, items, duplicateStops: list.filter(e => e.status === 'duplicate').length, refusals: list.filter(e => e.status === 'refused').length, exportJsonSchema: json.schema ?? null, exportCsvHeader: csv.split('\n')[0], amountsCopied: amounts };
+      const missing = items.filter(x => x.state === 'missing' || /MISMATCH/.test(x.detail ?? '')), notRun = items.filter(x => x.state === 'source-not-run');
+      facts = { notesHistory: facts.notesHistory, entries: list.length, items, duplicateStops: list.filter(e => e.status === 'duplicate').length, refusals: list.filter(e => e.status === 'refused').length, exportJsonSchema: json.schema ?? null, exportCsvHeader: csv.split('\n')[0], amountsCopied: amounts };
       status = missing.length || !exportsOk || amounts ? 'Fail' : notRun.length ? 'Blocked' : 'Pass';
       if (status === 'Blocked') facts.blocked = `Run first: ${[...new Set(notRun.map(x => x.source))].join(', ')}.`;
       break;

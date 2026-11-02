@@ -3,7 +3,9 @@
 // one, Qwen the full one). A recall that fails or finds nothing changes nothing: the turn goes on without memory.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
-import { packMemory, type PackedMemory } from './packer';
+import { packMemory, type PackedMemory, type ActionRecord } from './packer';
+import { activityEntry, activityList, type ActivityEntry } from '../activity/client';
+import type { MemoryHit } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRange';
 import type { TaiMemory } from '../contracts';
@@ -14,7 +16,34 @@ export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs
 
 export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number }
 
-export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch): Promise<TurnMemory | null> {
+/** v6.8.6.2 Gate S R4 (FINAL-01): each recalled verified memory (written only by the verifier, citing its Activity entry)
+ *  becomes an action record: the memory's sentence, the Activity entry's current outcome, and any later repeat of the same
+ *  action that the duplicate guard stopped. The memory store and the Activity Ledger are the provenance; nothing is
+ *  inferred from conversation text. An unavailable ledger leaves the record without those facts (never invents them). */
+export interface ActionRecordDeps { entry?: (id: string) => Promise<ActivityEntry>; list?: () => Promise<ActivityEntry[]> }
+export async function actionRecords(hits: readonly MemoryHit[], deps: ActionRecordDeps = {}): Promise<ActionRecord[]> {
+  const verified = hits.filter(h => h.memory.source === 'tai-verified').slice(0, 4);
+  if (!verified.length) return [];
+  const getEntry = deps.entry ?? activityEntry, getList = deps.list ?? (() => activityList({ limit: 200 }));
+  let all: ActivityEntry[] | null = null;
+  const out: ActionRecord[] = [];
+  for (const h of verified) {
+    const ref = (h.memory.sourceRefs ?? []).find(x => String(x).startsWith('activity:'));
+    const e = ref ? await getEntry(String(ref).slice(9)).catch(() => null) : null;
+    let line = h.memory.text.trim();
+    if (!e) { out.push({ id: h.memory.id, line: `${line} (LocAI's Activity record for it is unavailable right now.)` }); continue; }
+    line += e.outcome === 'verified' ? ' LocAI verified it.' : ` LocAI's Activity record now says: ${e.outcome ?? 'no outcome'}.`;
+    if (e.duplicateKey) {
+      all ??= await getList().catch(() => []);
+      const repeats = all.filter(x => x.capabilityId === e.capabilityId && x.status === 'duplicate' && x.duplicateKey === e.duplicateKey && x.createdAt > e.createdAt).length;
+      if (repeats) line += ` Later, ${repeats === 1 ? 'a request to do it again was' : `${repeats} requests to do it again were`} stopped as a duplicate and not repeated; that does not undo this action.`;
+    }
+    out.push({ id: h.memory.id, line });
+  }
+  return out;
+}
+
+export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
     const r = await search({ text, limit: 12 });
@@ -23,7 +52,8 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
     const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
     if (signal?.aborted || !hits.length) return null;
-    return { full: packMemory(hits, 'full', r.basis), compact: packMemory(hits, 'compact', r.basis), ms: Math.round(performance.now() - t) };
+    const records = await actionRecords(hits, deps).catch(() => []);
+    return { full: packMemory(hits, 'full', r.basis, records), compact: packMemory(hits, 'compact', r.basis, records), ms: Math.round(performance.now() - t) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 

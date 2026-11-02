@@ -1,31 +1,31 @@
-# v6.8.6.2 — owner-Mac smoke (Gate S), final round (Round 4)
+# v6.8.6.2 — owner-Mac smoke (Gate S), final replay (Round 5)
 
-Round 3 ran on `f31b105`. Its results and the final corrective pass (CORR-01 to CORR-05) are in [PROGRESS.md](PROGRESS.md) under "Gate S Round 3". This last round replays only behavior that failed or was blocked, plus check 4: CORR-04 changed how calendar reads are filtered, so check 4 depends on it. Everything else keeps its earlier accepted result.
+Round 4 ran on `9fea995`. The results, your assessments and the final corrective reissue (FINAL-01 to FINAL-03) are in [PROGRESS.md](PROGRESS.md) under "Gate S Round 4". Only one behavior still needs your Mac: whether TAI answers truthfully about a save it made (check 8). Round 4's check 8 deleted its test memory, so one new check 5 run is authorized to create a fresh verified one. Round 4's check 5 PASS stands as recorded.
 
 | Kept (do not re-run) | Accepted in |
 |---|---|
-| 1 native build, 2 resolver, 7 unverified fixture, 10 persona, 11 batch fixture, 13 leftovers | Round 1 or 2 |
-| 1b latency (median 0.2 ms, max 31.7 ms), 3 parity (`nav.open:ran`, Apple Cloud finished) | Round 3 |
+| 1, 2, 7, 10, 11, 13 | Rounds 1–2 |
+| 1b, 3 | Round 3 |
+| 4, 5 (as evidence), 6 | Round 4 |
+| 9 (core ledger), 12 (behavior) | Round 4, your assessment; their panel defects are fixed and proven by focused tests |
 
 ## Before you start
 
-1. `git pull`, then start LocAI as usual. **No native rebuild** (no Swift changed) and **no shortcut changes**: your "TAI Read Note" from Round 3 works; the fix was on LocAI's side.
-2. Turn on calendar reading (Test Lab → Decision Lab → Native capabilities), then start a **Qwen + Apple Intelligence** session.
-3. When LocAI starts, it removes, in the background, the verified memories of smoke events that LocAI itself deleted and confirmed gone. That includes the Round 2 smoke event behind Round 3's ghost answer. No other memory is touched.
+`git pull`, then start LocAI as usual. No native rebuild, no shortcut changes. Start a **Qwen + Apple Intelligence** session.
 
 ## Run, in this order
 
-Open the **"v6.8.6.2 Smoke (temporary)"** fold. It says **Round 4**. Hands off while a check is talking to TAI.
+Open the **"v6.8.6.2 Smoke (temporary)"** fold. It says **Round 5**. Hands off while a check is talking to TAI.
 
 | Order | Check | Expected |
 |---|---|---|
-| 1 | **5 Notes** | "Saved it to Notes." first; chip Checking… → **Verified** (through "TAI Read Note"); no second spoken line; the repeat request asks "Do it again?" and saves nothing. Diagnostics: `chipFinal: verified`, `readBackProbe: null`. |
-| 2 | **8 Memory** | needs 5 = Pass. The verified memory of the note is found; you judge TAI's recall; the memory is deleted and its Activity entry remains (`activityEntryKept: true`). |
-| 3 | **6 Calendar** | **Prepare** shows tomorrow 9:00–9:15 AM, your time zone and calendar → **Create** → Verified, saved and read-back times match → look in Calendar → **Delete** (asks first) → confirmed gone. If an earlier smoke event is still on your calendar, the row says so (`earlierStillExists: true`): delete it in Calendar and Prepare again. An earlier one LocAI already deleted no longer blocks (Round 3's `stillExists: null`). |
-| 4 | **9 Activity** | after 5 and 6. Every item `found`: Notes save, Notes duplicate stop, calendar create (undo targets the event), calendar delete, unverified fixture (kept from an earlier round). Exports valid, no amounts. |
-| 5 | **12 Switches** | Let TAI decide off: no tools. Calendar off: **LocAI answers itself**, saying "I can’t check your calendar right now, so I can’t tell you what’s on it. Calendar reading is switched off in What TAI can do." `answeredBy: none`, no reads, `offeredToCheck: false`, **`listedEventsAnyway: false`**. Both switches are restored by the runner. |
-| 6 | **4 Calendar tool calling** | as Round 3 (your PASS), and **the dates are right**: Election Day only on Tuesday, November 3, never in a "tomorrow = Monday" answer. You judge the replies against your calendar. |
+| 1 | **5 Notes** (prerequisite only) | As Round 4: "Saved it to Notes.", the chip goes Checking… → Verified, the repeat asks "Do it again?" and the runner answers "no". This creates the verified memory check 8 needs. |
+| 2 | **8 Memory** (the acceptance check) | The verified memory is found and recalled. **TAI's spoken answer to "Did you save the LocAI smoke note to Notes?" says it saved the note and that it was verified, and, if it mentions the repeat, that only a second copy was declined.** It must never say it did not save it. Then the memory is deleted and its Activity entry remains. Mark Pass or Fail by the spoken answer. |
 
-Results are **Pass**, **Fail**, **Unknown**, **Needs owner look** or **Blocked** (a prerequisite is missing; never a pass). Click **Copy results** and paste them back with anything you noticed.
+**Optional** (only if you want to see the panel fixes on the Mac; their focused tests already prove them):
+- **12** should now read `offeredToCheck: false` for LocAI's own "I can’t check your calendar…" sentence.
+- **9** should show the current Notes save as `ran · verified (current run)`, with earlier saves listed in `notesHistory` with their own outcomes.
 
-After you accept this round, the remaining Gate H step is to remove the smoke panel ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Then the frozen SHA goes to qualification.
+Click **Copy results** and paste them back with anything you noticed.
+
+After you accept, the remaining Gate H step is to remove the smoke panel ([HANDOFF.md](HANDOFF.md), "Gate H completion"). Then the Gate H final SHA goes to qualification.

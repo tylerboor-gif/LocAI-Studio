@@ -1,6 +1,6 @@
 # v6.8.6.2 — resume
 
-**v6.8.6.2 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; qualification run not started) · corrective candidate delivered · final owner replay and Gate H panel removal PENDING · qualification NOT STARTED.**
+**v6.8.6.2 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; qualification run not started) · final corrective reissue delivered · owner acceptance (final replay: check 8) and Gate H panel removal PENDING · qualification NOT STARTED.**
 
 1. Check out `claude/charming-lamport-pm1y90` (logical `feat/v6.8.6.2-capability-contract`). The development baseline is `fd4606cb3467e008a59b5f21d89c79712e9e57e5` (v6.8.6.1 `main` + Track I).
 2. Read [PROGRESS.md](docs/build-contract/v6.8.6.2/PROGRESS.md) first: it names the current gate and the exact next step.

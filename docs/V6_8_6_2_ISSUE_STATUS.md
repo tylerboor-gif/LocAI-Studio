@@ -51,3 +51,13 @@ Found by the owner's Round 1 on `9650647`. "Fixed (fixtures)" means fixed and pr
 | CORR-04 | Election Day (Tuesday) reported in a "tomorrow = Monday" answer | Fixed for the range-boundary cause (fixtures, DST-tested); a model-only cause is not excluded. Owner replay: check 4. |
 | CORR-05 | Checks 8 and 9 blocked by 5 and 6 | No expectation changed; replayed after 5 and 6. |
 | PERF-02 | Turns of 55–70 s feel slow; separate speaking-cadence and response-length controls requested | Recorded, nonblocking, not built. |
+
+### Round 4 (`9fea995`) and the final corrective reissue
+
+| ID | Issue | Status |
+|---|---|---|
+| CORR-01, CORR-02 | Notes verification; calendar duplicate/lifecycle | **Owner-verified** in Round 4 (checks 5, 6). Closed. |
+| CORR-03, CORR-04 | Calendar-off truthfulness; date boundary | Owner-verified in Round 4 (check 12 behavior, owner's assessment; check 4 owner PASS). Closed. |
+| FINAL-01 | Check 8: TAI denied a verified save after a declined duplicate | Fixed (provenance: verified action records with Activity outcome and stopped repeats; fixtures and real stores). **OWNER-MAC PENDING**: final replay of check 8. |
+| FINAL-02 | Check 12 automated FAIL: the offer detector read "I can’t check…" as an offer | Fixed (smoke-runner defect); focused tests. Product behavior was correct. |
+| FINAL-03 | Check 9 displayed Round 3's unverified Notes entry instead of Round 4's verified one | Fixed (smoke-runner defect); history kept with true outcomes; focused tests. |

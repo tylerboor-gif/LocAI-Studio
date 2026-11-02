@@ -3,11 +3,11 @@
 **Role:** run, observe, record. **Fix nothing.** This runbook follows the frozen plan's §17.
 
 **Do not start this runbook until all three are true:**
-1. The owner has accepted the final smoke round (Round 4).
+1. The owner has accepted the final replay (Round 5: check 5, then check 8) on the final corrective reissue.
 2. Gate H step 0 (smoke panel removal) is committed.
 3. [HANDOFF.md](HANDOFF.md) names the **Gate H final SHA**.
 
-Until then, the SHA to qualify is **PENDING**. The corrective candidate in HANDOFF.md still contains the temporary smoke panel, so it is **not** the SHA to qualify.
+Until then, the SHA to qualify is **PENDING**. Neither the final corrective reissue nor the superseded corrective candidate (`9fea995`) is the SHA to qualify: both still contain the temporary smoke panel.
 
 ## Hard rules
 
@@ -39,7 +39,7 @@ Until then, the SHA to qualify is **PENDING**. The corrective candidate in HANDO
    6. The full release grid, uncached, from the start: `node scripts/run-suites.mjs --release 6.8.6.2 --full --no-cache --report --report-dir docs/qualification/v6.8.6.2/run`. Reused must be 0.
 9. For each failure, record the suite, file, test, error and an excerpt. Re-run that one file once, unchanged. Classify it as deterministic or intermittent.
 10. Lint: information only, compared with the issue #56 baseline.
-11. Mac-only items: cite the committed Gate S results (PROGRESS.md "Gate S Round 1/2/3", the Round 4 record, `smoke/round-2-8941602.json`) and [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md). Anything not recorded there is **OWNER-MAC PENDING**.
+11. Mac-only items: cite the committed Gate S results (PROGRESS.md "Gate S Round 1/2/3/4", the final-replay record, `smoke/round-2-8941602.json` and any later `smoke/round-*.json`) and [OWNER_MAC_SMOKE.md](OWNER_MAC_SMOKE.md). Anything not recorded there is **OWNER-MAC PENDING**.
 12. Write `docs/qualification/v6.8.6.2/QUALIFICATION_REPORT_<short-sha>.md`. It contains: the SHA, the environment, per-suite totals with wall-clock time per suite, the failure register, a cross-check against [CLAIM_MATRIX.md](CLAIM_MATRIX.md), and a disposition of **PASS / FAIL / BLOCKED**.
 13. Commit only those docs, push to the feature branch, report the SHA, and STOP.
 

@@ -9,7 +9,7 @@
     "source_identity": "v6.8.6.2 corrective candidate on baseline fd4606cb3467e008a59b5f21d89c79712e9e57e5 (v6.8.6.1 main 9b8a9643492b431c66de9007ca4267ce62980393 + Track I). Identities and the Gate H final SHA (pending smoke-panel removal) are recorded in docs/build-contract/v6.8.6.2/HANDOFF.md.",
     "release_designation": "NOT_RELEASED",
     "qualification": "NOT_STARTED",
-    "owner_mac": "V6862_GATE_S_ROUNDS_1_3_RECORDED_FINAL_REPLAY_PENDING_AND_FOUR_V6861_CHECKS_PENDING",
+    "owner_mac": "V6862_GATE_S_ROUNDS_1_4_RECORDED_FINAL_REPLAY_CHECK8_PENDING_AND_FOUR_V6861_CHECKS_PENDING",
     "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS_FOR_MAIN_PROMOTION",
     "development_baseline_acceptance": "docs/build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
     "progress": "docs/build-contract/v6.8.6.2/PROGRESS.md",

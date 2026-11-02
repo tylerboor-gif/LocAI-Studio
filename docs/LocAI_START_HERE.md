@@ -1,6 +1,6 @@
 # LocAI start here — v6.8.6.2 development
 
-**v6.8.6.2 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; qualification run not started) · corrective candidate delivered on the owner-accepted v6.8.6.1 development baseline · final owner-Mac replay and Gate H smoke-panel removal PENDING · qualification NOT STARTED.**
+**v6.8.6.2 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; qualification run not started) · final corrective reissue delivered on the owner-accepted v6.8.6.1 development baseline · owner acceptance (final replay: check 8) and Gate H smoke-panel removal PENDING · qualification NOT STARTED.**
 
 Current work: v6.8.6.2 Track M (capability contract, governed dispatcher, verification, TAI Activity Ledger, persona truth fix), on top of Track I (batch model integration). Builder phase complete up to Gate H; identities and the remaining steps are in [the v6.8.6.2 handoff](build-contract/v6.8.6.2/HANDOFF.md). The development baseline is `fd4606cb3467e008a59b5f21d89c79712e9e57e5`: v6.8.6.1 `main` (`9b8a964`, PR #81), an **owner-accepted development baseline with exceptions**, not a fresh full-grid PASS ([acceptance record](build-contract/v6.8.6.1/DEVELOPMENT_BASELINE_ACCEPTANCE.md)), plus Track I.
 
