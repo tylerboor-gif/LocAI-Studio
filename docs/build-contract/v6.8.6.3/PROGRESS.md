@@ -451,3 +451,35 @@ All four generated audio, after their deadlines. Both first sentences had `loadM
 | Owner Mac (pending) | A4 with the fallback on and off: no `busy` failures, no lost or blocked replies; receipts show `cancelGranularity: codec-step` and short `drainMs` | **PENDING** |
 
 **Open:** Qwen's slow first audio on the Mac (12.2 s / 3.4 s with the model loaded) is unexplained (UNKNOWN). This checkpoint makes a miss stop blocking the speech that follows. It does not make Qwen faster.
+
+## Stage 2 Gate C — Test Lab navigation consolidation (§5)
+
+**Header pills (one row, one selected state):** TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics · Native capabilities.
+
+- **TAI Tuning retired.** Its areas are now header pills that open the same settings slot (`TaiTuningWorkspace`, area chosen by the pill through `facts.settingsArea`). The in-view area row and the "Senses" / "Intelligence" *planned* placeholder pills are removed.
+- **TAI Voice** is the voice home: voice calibration, interruption policy, voice delivery ("How TAI speaks", speed, warm wait, Apple fallback) and the voice studio. Voice engines stay in the siderail's local-voice cards, where they were. Preferences use the same stores (`ttsPrefs`, `voicePrefs`); no new settings.
+- **Personality pill removed.** The style is chosen from the siderail's existing *Conversation style* fold (`behaviorEditor` → `TaiPersonalityPanel`, unchanged).
+- **Appearance pill removed.** The saved-appearance file view (`TaiAppearancePanel`, same store `.locai/tai/preferences/appearance.json`) is now a *Saved appearance* fold inside the TAI Experiment left pane's *Visualization & advanced graphics*, beside Save appearance. It mounts, and reads the file, only when opened, as before. No data migration is needed: same component, same file, same browser copy.
+- **Native capabilities moved from Decision Lab, not copied.** It is the one `NativeCapabilitiesLab` component and the one consent ledger, mounted in Test Lab. Decision Lab's "Native capabilities" view keeps a link ("Open Native capabilities in Test Lab") and the Apple probe and benchmarks, which compare models. Copy that pointed to "Decision Lab → Native capabilities" now says "Test Lab → Native capabilities" (resolver, capability view, Spotlight hint, Qwen conductor evidence line, smoke B.1 instructions).
+- **Deep links and saved navigation:** a turn's verification chip opens the TAI Activity pill; the rail's status line opens TAI Diagnostics. The last Test Lab view is saved per browser (`test-lab:view:v1`, storage failures ignored). Retired ids (`tai-tuning`, `tai-personality`, `tai-appearance`) map to TAI Voice; unknown ids keep the default. The experiments store is unchanged.
+- **Layout:** the Test Lab pill row never wraps. It scrolls inside itself and never widens the page. Scoped to Test Lab; other pages' header navs are unchanged. There is no animation, so reduced motion is unaffected.
+- **Unchanged:** Background Presence (Stage 3 Gate G), the temporary smoke panel, permanent voice diagnostics, every consent and capability authority.
+
+**Rewritten tests (each records the old Tuning navigation the gate retires; every product assertion kept):**
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-11 | `mounted-ui/tai-tuning-workspace.tsx` `v685.tuning.one_tai_two_views` | The header lists the six pills (was TAI Companion, TAI Tuning). It now also asserts one selected pill and no placeholders. Calibration is reached by TAI Voice; the one-TAI, no-remount, draft-survives and rail assertions are unchanged |
+| R-12 | `mounted-ui/tai-companion.tsx` `v681.tai.test_lab_integration` | The tab ids and names are the six pills (was `[…, 'tai-tuning']`) |
+| R-13 | `mounted-ui/tai-rail-rehome.tsx` `rail_keeps_live_controls_diagnostics_in_tuning`, `model_judgement_lives_in_decision_lab` | Areas are switched by header pills, not in-view buttons, and there is no second area row. Decision Lab links to Native capabilities instead of mounting it; Apple probe and benchmarks are still there, once |
+| R-14 | `mounted-ui/tai-appearance-save.tsx` `tuning_appearance_restores_from_the_file_and_steps_back` | The file view opens from the left pane's *Saved appearance* fold (was TAI Tuning → Appearance). It now also asserts that nothing is read while the fold is closed. Restore and step-back are unchanged |
+| R-15 | `mounted-ui/v6854-composer-safety.tsx` `real_session_emergency_stop_and_diagnostics` | Clicks the TAI Diagnostics pill (was TAI Tuning, then the Diagnostics area) |
+
+**Qualification (one focused pass; change impact: every test that mounts Test Lab navigation, the appearance view, Native capabilities or Decision Lab's view).**
+
+| Kind | What | Result |
+|---|---|---|
+| New | `mounted-ui/v6863-test-lab-nav.tsx` (claim `v6863.c_test_lab_nav`) | 3/3 PASS |
+| Impacted | 13 files that reference the old navigation: `tai-voice-tuning`, `v6853-personality`, `tai-vision-turn-evidence`, `taui-stage`, `v6854-composer-safety`, `v6853-composer-action`, `v6854-test-lab-header`, `native-capabilities-lab`, `tai-tuning-workspace`, `tai-companion`, `tai-rail-rehome`, `tai-appearance-save`, `tai-vision-evidence` | First run: 8 pass, 5 fail on the retired navigation only. After R-11–R-15: all 13 pass |
+| Static | Typecheck · preflight · claim registry (`plan-intent`) · ESLint on touched sources vs the checkpoint V commit | exit 0 · PREFLIGHT_METADATA_PASS · PASS · no new errors |
+| **Not done here** | Real browser screenshots at 1440 / 800 / 390 px, light/dark, reduced motion; dark-theme Ambient Listening parity (carried from Stage 1) | **Owner visual check PENDING** (handoff C.1–C.4) |

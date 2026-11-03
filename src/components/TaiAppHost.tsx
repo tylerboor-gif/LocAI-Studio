@@ -21,6 +21,7 @@ import { createSessionEvidence } from '../utils/tai/sessionEvidence';
 import { createLookRetention } from '../utils/tai/lookRetention';
 import { cachedAppearance, cacheAppearance, saveAppearance, type SavedAppearanceDoc } from '../utils/tai/appearancePrefs';
 import { TaiAppearancePanel } from './TaiAppearancePanel';
+import { NativeCapabilitiesLab } from './NativeCapabilitiesLab';
 import { APP_VERSION } from '../types';
 import { TaiSessionUsage } from './TaiSessionUsage';
 import { TaiTranscriptHistory } from './TaiTranscriptHistory';
@@ -264,10 +265,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       try { const doc = await saveAppearance(look as unknown as Record<string, unknown>, APP_VERSION); cacheAppearance(doc); setSavedLook(doc); return { ok: true, message: 'Saved' }; }
       catch (e) { return { ok: false, message: e instanceof Error ? e.message : String(e) }; }
     },
+    // v6.8.6.3 Gate C: the saved-appearance file view moved from TAI Tuning → Appearance into the TAI Companion's
+    // graphics fold (same component, same store; it reads the file only when its fold is opened).
+    panel: <TaiAppearancePanel current={savedLook} onDoc={setSavedLook} />,
   }), [savedLook]);
   /* v6.8.5.1 #54/#60 — diagnostics live in TAI Tuning; the chosen Tuning area survives navigation. */
   const [rehearsalEl, setRehearsalEl] = useState<HTMLDivElement | null>(null);
-  const [tuningArea, setTuningArea] = useState<TuningArea>('voice');
   /* v6.8.6.2 Gates E/F — after each action: Activity Ledger, verification, the turn's chip, the one follow-up line (spoken
      in a live voice session, shown in the turn's row always), verified-outcome memory. Installed once by the host. */
   const [activityFocus, setActivityFocus] = useState<string | null>(null);
@@ -307,8 +310,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       if (!readinessRun.current) throw new Error('Clicking Check Readiness started no check.');
       return readinessRun.current;
     } }), [controller]);
-  const openActivity = useCallback((id: string) => { setActivityFocus(id); setTuningArea('activity'); facts.requestView?.('tai-tuning'); }, [facts]);
-  const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
+  // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
+  const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
+  const openDiagnostics = useCallback(() => { facts.requestView?.('tai-diagnostics'); }, [facts]);
 
   /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
      route change before its capture cancels it (noteLookSurface). An unused capture still ends with the session. */
@@ -524,7 +528,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       />
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
-      {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={tuningArea} onArea={setTuningArea}
+      {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceStudio={<><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionLive={!ENDED.includes(session.state)} onUse={id => {
           // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
           // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.
@@ -532,7 +536,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           if (isQwenVoice(id)) void ensureVoiceWarm(id);
           for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
         }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
-        personality={<TaiPersonalityPanel session={session} />}
         capabilities={<TaiCapabilitiesView />}
         activity={<TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
@@ -550,7 +553,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           </div>
           <TaiNativeRail onRate={telemetry.rate} sessionLive={live} />
         </>}
-        appearance={<TaiAppearancePanel current={savedLook} onDoc={setSavedLook} />} />, facts.tuningEl)}
+        native={<NativeCapabilitiesLab />} />, facts.tuningEl)}
     </>
   );
 }

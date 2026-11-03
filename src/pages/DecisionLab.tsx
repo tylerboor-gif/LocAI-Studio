@@ -44,7 +44,6 @@ import {
 import { ollamaTextReadiness } from "../utils/ollama";
 import { decisionsRates } from "../utils/governor/luna";
 import { RoutingLab } from "../components/RoutingLab";
-import { NativeCapabilitiesLab } from "../components/NativeCapabilitiesLab";
 import { AppleProbePanel, BenchmarksPanel } from "../components/TaiBenchPanels";
 import { LazyDetails } from "../components/TaiNativeRail";
 import { APPLE } from "../utils/governor/protocol";
@@ -103,11 +102,14 @@ export function DecisionLab({
   apiKey,
   context,
   onSpend,
+  onOpenTestLabView,
 }: {
   active: boolean;
   apiKey: string;
   context: EvidenceContext;
   onSpend?: (usd: number) => void;
+  /** v6.8.6.3 Gate C — Native capabilities moved to Test Lab; this opens it there. */
+  onOpenTestLabView?: (view: string) => void;
 }) {
   const lab = useSyncExternalStore(subscribeLab, getLabState),
     [ready, setReady] = useState(false),
@@ -747,7 +749,12 @@ export function DecisionLab({
             </section>
           )}
           {mode === "Routing" && <RoutingLab />}
-          {mode === "Native capabilities" && <><NativeCapabilitiesLab />
+          {/* v6.8.6.3 Stage 2 Gate C — Native capabilities moved to Test Lab (one component, one consent source); a link stays. */}
+          {mode === "Native capabilities" && <><section className="dl-surface" data-dl-native-moved>
+              <div className="dl-section-heading"><h2>Native capabilities moved to Test Lab</h2></div>
+              <p>TAI's senses and permissions (macOS permission, LocAI consent, last used, one-tap revoke) now live in Test Lab, beside TAI's other settings. Nothing changed about them.</p>
+              <button type="button" className="btn btn-ghost" data-dl-open-native onClick={() => onOpenTestLabView?.("tai-native")} disabled={!onOpenTestLabView}>Open Native capabilities in Test Lab</button>
+            </section>
             {/* v6.8.5.1 #54 — model judgement moved here from Test Lab's rail: same panels, opened on demand. */}
             <section className="dl-surface tn-rail" data-dl-apple-bench aria-label="Apple probe and benchmarks"><div className="dl-section-heading"><h2>Apple probe and benchmarks</h2></div>
               <LazyDetails summary="Apple probe"><AppleProbePanel /></LazyDetails>

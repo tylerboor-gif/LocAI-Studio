@@ -189,6 +189,8 @@ export interface TaiCompanionProps {
   appearance?: {
     saved: { appearance: Record<string, unknown>; savedAt: number | null } | null;
     onSave: (look: TaiAppearance) => Promise<{ ok: boolean; message: string }>;
+    /** v6.8.6.3 Gate C — the saved-appearance file view (host-built), shown in the graphics fold, mounted only when opened. */
+    panel?: ReactNode;
   };
   /** v6.8.6.1 Gate D — TAI is taking minutes (presentation only: the scribing state, low power). */
   scribing?: boolean;
@@ -625,6 +627,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
                     {!savedNormalized ? 'Not saved yet: after a restart TAI starts with the default look.' : sameAppearance(savedNormalized, currentLook) ? 'Saved. TAI comes back looking like this, mini and full.' : 'Unsaved changes. Save to keep them after a restart.'}
                   </p>}
                 <p className="tai-fine">Saves render quality, volatility, Calm motion and the Event Horizon. Automatic slow-frame step-downs and your system's reduced-motion setting are never saved.</p>
+                {appearance.panel && <SavedAppearanceFold>{appearance.panel}</SavedAppearanceFold>}
               </div>}
             </div>
   );
@@ -790,6 +793,13 @@ const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPo
    TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is
    (left), how TAI listens and speaks (right), and one floating composer under the orb. Presentation only: the
    session, composer and lifecycle are all owned by the host and arrive as nodes and callbacks. */
+/** v6.8.6.3 Gate C — saved appearances, moved here from the retired TAI Tuning → Appearance area. The file view mounts
+ *  only while this fold is open, so it reads the saved file exactly when the owner looks, as it did before. */
+function SavedAppearanceFold({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
+}
+
 function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, hud, honesty, lifecycle, context, renderSettings }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode;
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;

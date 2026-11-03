@@ -31,3 +31,15 @@
 .tai-v6863-check-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 .tai-v6863-checks pre{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
 .tai-chip[data-state=blocked]{color:var(--warn,#c80)}
+
+/* v6.8.6.3 Stage 2 Gate C — Test Lab's header pills (TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI
+   Diagnostics · Native capabilities): one row, one selected state, never wrapping; at narrow widths the row scrolls
+   inside itself and never widens the page. Scoped to Test Lab: other pages' header navs are unchanged. */
+.page-header-nav[data-page-header-nav="test-lab"] { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; max-width: 100%; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.page-header-nav[data-page-header-nav="test-lab"] > button { flex: 0 0 auto; }
+@media (min-width: 901px) {
+  .studio-pagehead-row:has(.test-lab-greeting) { grid-template-columns: max-content minmax(0, max-content) minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .studio-banner:has(> .test-lab-greeting) > .page-header-nav[data-page-header-nav="test-lab"] { justify-self: stretch; }
+}

@@ -25,7 +25,7 @@ const POLICY: Record<string, string> = { auto: 'Runs on its own', free: 'Runs fr
 const READINESS: Record<string, string> = { ready: 'Ready', 'not-ready': 'Not ready', unavailable: 'Unavailable', 'not-set-up': 'Not set up', unknown: 'Unknown' };
 const COST: Record<string, string> = { free: '$0', 'quota-metered': '$0 to LocAI · daily limit applies', billed: 'Billed', unknown: 'Cost unknown' };
 /** A refusal in plain words: consent that is not in place says where to give it. */
-const why = (source: string) => /consent is not in place/.test(source) ? 'Needs your consent first: Decision Lab → Native capabilities' : source.replace(/^\w+ · /, '');
+const why = (source: string) => /consent is not in place/.test(source) ? 'Needs your consent first: Test Lab → Native capabilities' : source.replace(/^\w+ · /, '');
 const where = (c: TaiCapability) => c.egress ?? (c.residency === 'this-mac' ? 'Nothing leaves this Mac.' : c.residency);
 
 function switchKind(c: TaiCapability): 'capability' | 'cloud-pref' | 'shortcut' | null {

@@ -17,12 +17,13 @@ import { TestPlans } from "../components/TestPlans";
 import { type RadialContext, type RadialSource, type RehearsalReceipt } from "../components/RadialSendTo";
 import type { CloudProviderId } from "../globalNavigation";
 import TaiAppHost from "../components/TaiAppHost";
-import { hostFacts, testLabFacts, TEST_LAB_DEFAULTS, type TaiTestLabFacts } from "../utils/tai/hostBridge";
+import { hostFacts, testLabFacts, TEST_LAB_DEFAULTS, TAI_SETTINGS_VIEWS, loadTestLabView, resolveTestLabView, saveTestLabView, settingsAreaFor, takeRequestedTestLabView, type TaiTestLabFacts } from "../utils/tai/hostBridge";
 
-/** v6.8.5 voice closure (#60) — a second view of the SAME TAI, beside TAI Companion in the Test Lab header. It is a view,
- *  not an experiment: it has no lifecycle record (the experiments store is unchanged, so earlier builds still read it). */
-const TAI_TUNING_VIEW = { id: "tai-tuning", name: "TAI Tuning", description: "Live voice calibration for the same TAI: levels, thresholds and turn-taking, applied without restarting him." } as const;
-const TEST_LAB_TABS = [...EXPERIMENTS, TAI_TUNING_VIEW];
+/** v6.8.5 voice closure (#60) introduced TAI Tuning as a second view of the SAME TAI. v6.8.6.3 Stage 2 Gate C: the header
+ *  row is TAI's settings home instead (TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics ·
+ *  Native capabilities); each settings pill is a view, not an experiment, with no lifecycle record (the experiments store
+ *  is unchanged, so earlier builds still read it). The retired "TAI Tuning" id maps to TAI Voice. */
+const TEST_LAB_TABS = [...EXPERIMENTS, ...TAI_SETTINGS_VIEWS];
 
 /**
  * Test Lab presents TAI; it is neither TAI's brain nor his lifetime. Since v6.8.5.3 (Gate A) the app-shell TaiAppHost
@@ -49,7 +50,7 @@ export function TestLab({
   hostedTai?: boolean;
 }) {
   const [records, setRecords] = useState<ExperimentRecord[] | null>(null),
-    [selected, setSelected] = useState<string>(EXPERIMENTS[0].id),
+    [selected, setSelected] = useState<string>(() => loadTestLabView() ?? EXPERIMENTS[0].id),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [planSheet, setPlanSheet] = useState(false),
@@ -67,21 +68,33 @@ export function TestLab({
   const taiRecord = records?.find((r) => r.id === "tai-companion") ?? null;
   const taiMounted = !!taiRecord && taiRecord.status !== "archived";
   const experiment = EXPERIMENTS.find((e) => e.id === selected) ?? EXPERIMENTS[0];
-  const tuningView = selected === TAI_TUNING_VIEW.id;
+  const settingsArea = settingsAreaFor(selected), tuningView = settingsArea != null;
+  /* Gate C: saved navigation (this browser) and the cross-page "Open in Test Lab" request (Decision Lab). */
+  useEffect(() => { saveTestLabView(selected); }, [selected]);
+  useEffect(() => {
+    if (!active) return;
+    const t = setTimeout(() => {   // after the commit, so becoming active never renders twice synchronously
+      const want = takeRequestedTestLabView();
+      if (want && want !== selected) { setSelected(want); const next = TEST_LAB_TABS.find(e => e.id === want); if (next) emitTestLabEvent({ type: "experiment.changed", experimentId: next.id, name: next.name }); }
+    }, 0);
+    return () => clearTimeout(t);
+  }, [active, selected]);
   const setRecord = (next: ExperimentRecord) =>
     setRecords((list) => (list ?? []).map((r) => (r.id === next.id ? next : r)));
 
   /* v6.8.5.3 Gate A — tell the persistent host where TAI is presented. */
   const host = useSyncExternalStore(hostFacts.subscribe, hostFacts.get, hostFacts.get);
   const [stageEl, setStageEl] = useState<HTMLElement | null>(null), [tuningEl, setTuningEl] = useState<HTMLElement | null>(null);
-  const requestView = useCallback((id: "tai-tuning") => {
-    if (selected !== id) { setSelected(id); emitTestLabEvent({ type: "experiment.changed", experimentId: TAI_TUNING_VIEW.id, name: TAI_TUNING_VIEW.name }); }
+  const requestView = useCallback((requested: string) => {
+    const id = resolveTestLabView(requested);
+    const view = TAI_SETTINGS_VIEWS.find(v => v.id === id);
+    if (view && selected !== view.id) { setSelected(view.id); emitTestLabEvent({ type: "experiment.changed", experimentId: view.id, name: view.name }); }
   }, [selected]);
   const stageModeFact = selected === "tai-companion" && taiMounted && !!record && record.status !== "archived";
   const facts = useMemo<TaiTestLabFacts>(() => ({
-    active, selected: selected === "tai-companion", tuningView, stageMode: stageModeFact, taiMounted: records ? taiMounted : null,
+    active, selected: selected === "tai-companion", tuningView, settingsArea, stageMode: stageModeFact, taiMounted: records ? taiMounted : null,
     stageEl, tuningEl, settingsRailEl: settingsRailEl ?? null, usageRailEl: usageRailEl ?? null, requestView,
-  }), [active, selected, tuningView, stageModeFact, records, taiMounted, stageEl, tuningEl, settingsRailEl, usageRailEl, requestView]);
+  }), [active, selected, tuningView, settingsArea, stageModeFact, records, taiMounted, stageEl, tuningEl, settingsRailEl, usageRailEl, requestView]);
   useLayoutEffect(() => { if (hostedTai) testLabFacts.set(facts); }, [hostedTai, facts]);
   useLayoutEffect(() => () => { if (hostedTai) testLabFacts.set({ ...TEST_LAB_DEFAULTS }); }, [hostedTai]);
 

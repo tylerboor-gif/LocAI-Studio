@@ -69,21 +69,28 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     assert.ok(diag, 'diagnostics are in TAI Tuning');
     assert.deepEqual(summaries(diag), ['Speed · main-thread stalls', ...DIAGNOSTICS]);
     assert.ok(!summaries(diag).includes('Apple probe'), 'model judgement is in Decision Lab, not duplicated here');
-    // Areas: Voice calibration ↔ Diagnostics; the choice survives Companion ↔ Tuning.
-    await click(tuning.querySelector('button[data-ttune-area="voice"]'));
+    // v6.8.6.3 Gate C (R-13): the Test Lab header pills choose the area (TAI Voice ↔ TAI Diagnostics); the status line
+    // selected the TAI Diagnostics pill. Only the open area is mounted; switching to the Companion and back keeps it.
+    assert.equal(host.querySelector('[data-tl-experiment="tai-diagnostics"]')!.getAttribute('aria-selected'), 'true', 'the TAI Diagnostics pill is selected');
+    assert.equal(host.querySelector('[data-ttune-area]'), null, 'no second row of area pills inside the view');
+    await click(host.querySelector('[data-tl-experiment="tai-voice"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'voice');
     assert.equal(host.querySelector('[data-tai-tuning] [data-tai-native-rail]'), null, 'only the open area is mounted');
-    await click(host.querySelector('button[data-ttune-area="diagnostics"]'));
+    await click(host.querySelector('[data-tl-experiment="tai-diagnostics"]'));
     await click(host.querySelector('[data-tl-experiment="tai-companion"]'));
     assert.equal(host.querySelector('[data-tai-tuning]'), null);
-    await click(host.querySelector('[data-tl-experiment="tai-tuning"]'));
-    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'diagnostics', 'the area is remembered');
+    await click(host.querySelector('[data-tl-experiment="tai-diagnostics"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'diagnostics', 'the area is its pill');
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'and the rail still holds the session settings');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
 provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx' }, () => {
   const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
-  assert.match(lab, /mode === "Native capabilities" && <><NativeCapabilitiesLab \/>[\s\S]{0,400}data-dl-apple-bench[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  // v6.8.6.3 Gate C (R-13): Native capabilities itself moved to Test Lab (Decision Lab keeps a link); Apple probe and
+  // benchmarks compare models, so they stay in Decision Lab's Native capabilities view, once.
+  assert.match(lab, /mode === "Native capabilities" && <><section className="dl-surface" data-dl-native-moved>[\s\S]{0,900}data-dl-open-native[\s\S]{0,600}data-dl-apple-bench[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  assert.doesNotMatch(lab, /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
   assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
 });
 

@@ -1,4 +1,4 @@
-// ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8) — Decision Lab → Native capabilities ──
+// ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
 // One card per native sense: readiness, macOS permission, LocAI consent (turn on / off, or "asked each time"), last
 // smoke, recent receipts, and a smoke button. Reads once when opened and on Refresh; no polling. The camera card shows
 // its status only; its smoke runs from Test Lab → Acceptance.

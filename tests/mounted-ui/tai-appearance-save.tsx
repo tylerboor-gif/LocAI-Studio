@@ -93,13 +93,17 @@ await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.save_appeara
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
-await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.tuning_appearance_restores_from_the_file_and_steps_back', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TaiTuningWorkspace Appearance → TaiAppearancePanel → readSavedAppearance / restorePreviousAppearance → cacheAppearance → TaiCompanion restore (hidden stage, same TAI)' }, async () => {
+await provesAsync({ claim: ['v6851.saved_appearance'], id: 'v6851.e.tuning_appearance_restores_from_the_file_and_steps_back', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TaiCompanion graphics fold → SavedAppearanceFold → TaiAppearancePanel → readSavedAppearance / restorePreviousAppearance → cacheAppearance → TaiCompanion restore (hidden stage, same TAI)' }, async () => {
   localStorage.removeItem('locai.tai.appearance.v1');   // site data cleared, or a different port
   __resetTaiSessionForTests(); await launch();
   try {
     assert.equal(range('Volatility').getAttribute('value'), '55', 'no browser copy: the default look');
-    await act(async () => (host.querySelector('[data-tl-experiment="tai-tuning"]') as HTMLButtonElement).click()); await settle();
-    await act(async () => (host.querySelector('button[data-ttune-area="appearance"]') as HTMLButtonElement).click()); await settle(200);
+    // v6.8.6.3 Gate C (R-14): saved appearances moved from TAI Tuning → Appearance into the TAI Companion's graphics fold.
+    // The file view is not mounted (and reads nothing) until the owner opens "Saved appearance".
+    assert.equal(host.querySelector('[data-tai-appearance-panel]'), null, 'closed fold: nothing read');
+    const fold = host.querySelector('[data-taui-visual-controls] [data-tai-saved-appearance]') as HTMLDetailsElement;
+    assert.ok(fold, 'Saved appearance sits in the left pane\'s Visualization & advanced graphics');
+    await act(async () => { fold.open = true; fold.dispatchEvent(new (fold.ownerDocument.defaultView!.Event)('toggle')); }); await settle(200);
     const panel = host.querySelector('[data-tai-appearance-panel]')!;
     assert.match(panel.querySelector('[data-appearance-file]')!.textContent!, /^Saved /);
     assert.equal(panel.querySelector('[data-appearance-copy]')!.getAttribute('data-appearance-copy'), 'copy', 'the copy was brought up to date');

@@ -99,7 +99,7 @@ export function consentOffReason(c: Pick<TaiCapability, 'title' | 'access'>): st
   const a = c.access;
   if (!a || a.localConsent === 'on') return null;
   return a.localConsent === 'unknown' ? `${c.title}: LocAI could not read its consent ledger.`
-    : `${c.title} is off in LocAI${a.platform === 'granted' ? ' (macOS still allows it; that permission lasts)' : ''}. Turn it on in Test Lab → Decision Lab → Native capabilities${a.canStand ? ': for today, or until you turn it off' : ''}.`;
+    : `${c.title} is off in LocAI${a.platform === 'granted' ? ' (macOS still allows it; that permission lasts)' : ''}. Turn it on in Test Lab → Native capabilities${a.canStand ? ': for today, or until you turn it off' : ''}.`;
 }
 
 function consentOf(d: DeclaredCapability, inp: ResolverInputs): { inPlace: boolean; card?: string; source: string } {
