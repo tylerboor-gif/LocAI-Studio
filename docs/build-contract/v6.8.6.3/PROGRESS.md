@@ -493,3 +493,34 @@ All four generated audio, after their deadlines. Both first sentences had `loadM
 - **Meaning:** a PASS means the sources compiled, were signed ad-hoc and the named simulations' bookkeeping was correct on a hosted runner. It is **not** real-Mac integration, audio, permission or Apple Intelligence acceptance, and not release qualification. The runner has no owner models, signing identity, microphone or calendar permissions.
 - **First run: BLOCKED, not run.** Dispatching it on `claude/elegant-bell-w7ohxz` (sha `75e2d1d`) returned `404 Not Found` from `POST /actions/workflows/native-preflight-macos.yml/dispatches`, because GitHub only dispatches workflows whose file is on the default branch. Merging to `main` is outside this session's authority. It was not retried, and no push trigger was added to get around it.
 - **Owner action to unblock:** land only this workflow file on `main`, then run *Actions → Native preflight (Apple Silicon macOS) → Run workflow* with the candidate SHA. You can choose to merge it; I won't. Until then, `npm run tai:native-build` on the Mac remains the native compile evidence (VoiceModule.swift has still been compiled only there, if at all).
+
+## Stage 2 Gate D0 — launcher ingress boundary (audit A02, §6.0): security verdict **PASS (fixture-free, Linux)**
+
+- **One boundary before every route** (`scripts/launcher-boundary.mjs` → `ingressDecision`, called first in `dev-local.mjs`'s single server, before GitHub routes and everything else):
+  1. Loopback `Host` on the launcher's port (or no port), which defeats DNS rebinding.
+  2. Loopback `Origin` when present; `null` and malformed are refused.
+  3. No remote-forwarding markers: `Tailscale-User-*`, `Tailscale-Funnel-Request`, `Forwarded`, and `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Host` that are not loopback. The local launcher is never reached remotely, and a forwarded request never gets local authority.
+  4. The LocAI client credential `X-LocAI-Client: locai-app`.
+  5. `OPTIONS` is refused with no CORS grant.
+- **Unchanged and still applied afterwards:** route-specific checks (`guardRequest`, POST-only, body caps, owner approvals).
+- **`/bench/input`** reads only approved inputs: staged Bench inputs (`.locai/bench-inputs/`) and committed `docs/build-contract/` documents. The path is resolved with `realpath` (no symlink or `..` escape), must be a regular file of type `.md` / `.txt` / `.json`, and at most 4 MB. Before this, it read any text file in the LocAI tree, including `.locai/` stores.
+- **Browser:** `installLauncherCredential()` (in `src/main.tsx`) adds the credential to same-origin `/launcher/…` requests only, never another host. The older callers (`/status`, `/launch`, `/repo`, `/bench`, `/heal`, `/workspace`, `/dependency`, `/source`) did not send it.
+- **Trust model (stated, not changed):** the credential is not a secret. A local process running as the owner can send it, as it could already read the owner's files. What the boundary guarantees: a web page, a rebinding hostname or a forwarded remote request cannot use the launcher.
+- **Bind:** still `127.0.0.1:8890`. A test-only `LOCAI_LAUNCHER_TEST_PORT` + `LOCAI_LAUNCHER_ONLY=1` lets the security tests start the real launcher without Vite; it is never set in normal use.
+- **Known impact:** a page served from a non-loopback origin (for example the hosted sandbox preview, `dev:sandbox` on `0.0.0.0:8080`) can no longer use the launcher. That is the intended effect.
+
+**Mandatory security tests** (`storage-integrity/v6863-launcher-boundary.ts`, the real launcher process; claim `v6863.d0_launcher_boundary`):
+
+| # | Contract | Result |
+|---|---|---|
+| 1 | Canary outside approved inputs unreadable: `.locai/` file, `../` outside the tree, absolute path, symlink inside `bench-inputs` pointing out, `package.json`, the consent store, `docs/build-contract/../../` | **PASS** (canary never returned) |
+| 2 | Foreign Host (`evil.example`, `127.0.0.1.nip.io`, a `*.ts.net` name, wrong port) and foreign / opaque / malformed Origin refused on 12 route families | **PASS** |
+| 3 | Missing / wrong / empty credential refused, on GET and on a mutating legacy route | **PASS** |
+| 4 | Forged `Tailscale-User-Login` / `-Name`, `Tailscale-Funnel-Request`, `Forwarded`, non-loopback `X-Forwarded-For` / `X-Real-IP` / `X-Forwarded-Host` never establish authority | **PASS** |
+| 5 | Local workflows: direct, Vite-proxy-shaped and preview-origin requests; Bench intake → read-back; a committed plan reads back | **PASS** |
+| 6 | Remote routes cannot escape their allowlist | covered in Gate D (`v6863.d_remote_tai`); the main launcher refuses all forwarded traffic |
+| + | CORS preflight refused with no grant; the boundary runs before the first route; one server; loopback bind; the client shim is scoped | **PASS** |
+
+**Impacted, re-run once:** `live-session/v6861-dev-startup.ts` and `storage-integrity/repository-intelligence.ts` (they read or run `dev-local.mjs`) both pass. The first run failed because my test-port line changed the literal `const LAUNCHER_PORT = 8890;` that `v6861-dev-startup` rewrites. The literal is restored, the test port has its own constant, and no test was rewritten. Typecheck 0 · preflight PASS · no new ESLint errors.
+
+**This is not proof of production proxy identity behavior.** How Tailscale Serve presents requests on the owner's Mac is in TAILSCALE_PROBE.md (unverified).
