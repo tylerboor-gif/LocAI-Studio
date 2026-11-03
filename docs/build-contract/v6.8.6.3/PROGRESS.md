@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: S (Stage 1).** Gates 0, A and B are done. Next step: the Stage 1 smoke panel (restored from v6.8.6.2, sections A, A2, A3, A4, B), dry-run against fixtures, then STOP for the owner.
+**Current gate: S (Stage 1), round 2.** Gates 0, A and B are done; the owner ran smoke round 1 on Nov 2 (evidence below, kept as recorded). The Gate S round 2 corrective reissue (CORR-01…07) is pushed. **STOPPED** for the owner's round 2 Mac smoke ([STAGE1_SMOKE_HANDOFF.md](STAGE1_SMOKE_HANDOFF.md)). Stage 1 is not accepted; Stage 2 has not started.
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -14,7 +14,7 @@
 | 0 | 1 | done | see git log ("Gate 0") |
 | A | 1 | done | see git log ("Gate A") |
 | B | 1 | done | see git log ("Gate B") |
-| S (A, A2, A3, A4, B) | 1 | pending | |
+| S (A, A2, A3, A4, B) | 1 | round 1 run by owner (Nov 2); round 2 corrective checkpoint pushed, owner re-smoke pending | see git log ("Gate S round 2") |
 | C, D | 2 | not started | |
 | F, G | 3 | not started | |
 | H | — | not started (panel removal only when the owner says so) | |
@@ -38,6 +38,10 @@
 | D-13 | **Standing read consents (Gate B):** persisted by the launcher's consent ledger in `.locai/tai/consent/standing.json` (local only), for read senses (`calendar-read`, `spotlight`); they survive restarts and new days and end only when the owner revokes them. Temporary arms stay temporary until the owner taps "Keep this on". `ambient-listening` stays temporary (not a read sense). |
 | D-14 | Remote transport: decided at Stage 2 from the owner's Tailscale probe results (owner instruction). |
 | D-15 | Trigger schedule storage and morning-brief channels: decided at Stage 3's start. |
+| D-16 | **Gate S round 2 (owner, Nov 3):** a bounded corrective reissue from the existing Gate S checkpoint (`29f3cb5`); no Gate 0 redo, no version bump. Qualification is lightweight and change-impact based: no full grid, no screenshot gauntlet; the 172-file Gate S sweep stays as historical evidence, not re-run. |
+| D-17 | **Check Readiness (CORR-02):** one owner action prepares TAI to respond without listening. Service availability (Senses running) is separate from permission to read (consent). Standing consent never means standing surveillance. |
+| D-18 | **Typed turns (CORR-03):** typing to TAI is explicit owner engagement and may start the selected LOCAL option with no microphone; Check Readiness may not start anything conversational. Paid and Live options keep their own Start and approval. |
+| D-19 | **Background presence (CORR-07):** kept working as is; to be merged into the trigger/readiness architecture at Stage 3 (Gate G) rather than survive as a separate everyday switch. Not built here. |
 
 ## Gate 0 (2026-11-02)
 
@@ -207,3 +211,60 @@ Designed from the code and the pinned mlx-vlm 0.7.8 source (read from the wheel)
 
 **New prompts:** none. "Keep this on" and "Keep on until I turn it off" are buttons the owner taps; nothing asks.
 
+## Gate S round 1: owner smoke evidence (Nov 2, 2026), retained as recorded
+
+The owner ran Stage 1 on the Mac mini. Dispositions exactly as observed:
+
+| Check | Observed disposition | Evidence |
+|---|---|---|
+| A2.1 | **PASS** | Three queued actions, strict A/B/C order, `maxConcurrent: 1` |
+| A2.2 | **PASS** | One action execution, failed recording recovered once |
+| A.3 | **PASS** | `mic.choose:ran`, zero inappropriate Activity entries |
+| B.1 | **PASS** | Standing calendar consent confirmed after a real launcher restart |
+| B.2 | **PASS** | With Senses running, revoke refused calendar read in 253 ms; consent restored |
+| B.3 | **PASS** | Three correct calendar dates (Nov 3, Nov 2, Nov 5), three completed host-first Apple replies |
+| B.4 | **PARTIAL PASS** | Host-first calendar latency improved to 2,522 ms; model-tool comparison not exercised |
+| A2.3 | **UNKNOWN** | No cloud dispatch recorded; settings restored, but the turn timed out after 132,718 ms |
+| A3.1 | **FAIL** | Small talk 7,268 ms; math 7,997 ms; two nominal Qwen turns actually escalated to Apple Cloud |
+| B.5 | **OWNER FAIL** | Expected model-tool calendar read absent; `tools: []`, `read: null`, Qwen answered ambiguously |
+
+Additional owner findings: Qwen voice produced no audio on A2.3 (`held: "slow-first-audio"`, zero sentences, no first-audio time) and the turn stayed active; typed composer prompts did not reliably execute while spoken ones did; B.3's first attempt was cancelled in 536 ms and its later rows were `not-sent` (the second attempt passed); a spoken "What appointments are coming up tomorrow?" answered correctly without a provable model-tool receipt; LocAI Voice and LocAI Senses first showed *Not running* (a governed calendar read started Senses). The owner's readiness target: a companion ready to respond, **without automatically listening**. KNOWN-DATE-01: the targeted owner scenarios passed; broader date correctness remains a separate coverage question.
+
+## Gate S round 2: corrective reissue (Nov 3)
+
+Starting HEAD `29f3cb5` (verified; no divergence). Source-level RCA was supplied by the planning assistant; this round implements it. Nothing here was run on a Mac.
+
+**CORR-01 — held Qwen speech and reply termination (critical).**
+- Cause (confirmed in code): the adapter declared `response.completed{audible:true}`, then emitted its final `playback.ended` only if audio had started. When every sentence was held (`ttsHeld` → `ttsEnded{held, completed}`), no terminal event existed: the turn stayed `responding` with an active response id (round 1 A2.3). The adapter also kept a finished reply as "current", so the next turn sent LocAI Voice an `interrupt` for it and could mark a shown reply cancelled.
+- Fix: a new terminal session event `response.text-only{reason}` (reducer: text-only delivery, text shown, `heardMs: 0`, active/playback ids cleared, `textOnlyReason`). The adapter's `finishReply()` emits exactly one terminal (`playback.ended` if audio played, else `response.text-only`), marks the reply terminal (interrupt, error and cancel paths too, so no duplicate interrupt or cancel), and clears its reply reference when the reply is over. The controller releases the playback slot on it. A reply never switches voices; Apple stands in only with the existing opt-in.
+- Bounded diagnostics (`voiceReadiness.voiceDiagnostics`, newest 40, labels and launcher detail only): warming, held (with the launcher's `detail`), synthesis failure, fallback, reply ended (heard / text-only:reason, with ms). **Why Qwen synthesis missed its deadline on the Mac is still unknown**; round 2 records it (R.3 and A4 export these diagnostics).
+
+**CORR-02 — Check Readiness.** `taiReadiness.ts` + `TaiReadinessCheck` (usage rail, above Background presence). Per mode it starts LocAI Senses/Voice only if not already running (`/tai/native/ensure`), launches Qwen if not loaded (reports *warming* past its deadline; loading continues), asks Apple Intelligence for availability (no session opened), warms the selected Qwen voice, and reads (never grants) calendar consent. Every step is bounded. The report states its guarantees: microphone not opened, conversation not started, consent not changed, cloud not contacted. `ensureVoiceWarm` is now the one shared warm path (concurrent callers share one request): the voice menu, LocAI start, session start and each turn reuse it.
+
+**CORR-03 — typed composer.** `controller.submitTyped()` returns `accepted` (turn recorded and handed to a live responder) or `blocked` (with the reason). `controller.start(mode, { capture: false })` connects without acquiring or starting the microphone. `typedTurn.submitTypedTurn` (used by the host): with no session it starts the selected local option (Qwen + Apple, Apple Intelligence, Qwen control, Qwen text, or MacGPT) with no microphone, then sends; paid/Live options are refused with a reason; Notes only records the text as chosen. `useLabComposer` clears the draft only on acceptance, shows "Not sent: … Your text is still here." otherwise, and guards double submission with a ref. Enter, Send, Shift+Enter and slash commands are unchanged. Likely round 1 cause: with no session running the composer recorded typed text as a note (no responder) and cleared it.
+
+**CORR-04 — latency and routing.** `smallTalk()` covers ordinary greetings and check-ins as whole messages ("Hi TAI, how is your day going?") and is checked before the fresh-information words; substantive requests never match. In the hybrid, a turn LocAI's rule recognized as small talk, math, a unit conversion or a definition goes to Apple with `toolScope: 'none'`; the Apple brain refuses any tool call for it before the dispatcher (receipt `out-of-scope`, prompt line "Answer directly"), so a math question can no longer read Projects or the calendar. Pins, cloud preferences and capability authority unchanged; tools are not disabled globally.
+
+**CORR-05 — calendar model-tool path.** `calendarToolRequest()` recognizes clear calendar questions host-first does not read ("What appointments are coming up tomorrow?", "Anything on my plate for tomorrow?", "Am I booked this afternoon?"); the hybrid routes them `calendar` by LocAI's rule, so Apple's calendar tool reads them (held and checked as before) instead of depending on the router model (round 1 B.5: `unknown`). Host-first and the date guard are unchanged.
+
+**CORR-06 — smoke runner (round 2, `SMOKE_ROUND = 2`, new storage key; round 1's results stay under `locai:v6863-smoke:state:v1`).**
+- A2.3/A2.4: cloud settings isolated in memory (`setCloudPrefsIsolation`: a damaged record is parsed exactly like a stored one; a save while isolated never touches storage) plus a cloud-transport interception (`setCloudTransportIntercept`, before the shortcut runs; attempts counted). PASS needs no lane run, no attempt, fail-closed settings during the turn and the owner's stored record byte-identical.
+- A3.1: only the affected samples (small talk, math, two Qwen turns pinned with "Ask Qwen:"), automatic Apple Cloud off in memory. Each sample is valid only if the intended brain answered (math also with no tools run) and with the session's voice engine; failures carry a cause category (wrong-route, wrong-voice-engine, voice-held, routing, prompt-processing, model-first-token, voice-start-or-other) and route, prompt and Apple first-token times.
+- B.2: Blocked unless LocAI Senses is ready; the refusal's cause must be the revoked consent; consent restored in `finally`, restore failure reported.
+- B.3: stops at the first turn that does not end cleanly and reports the session state.
+- B.4/B.5: `modelToolProof()`: `read: model-tool` + successful `sense.calendar.read` receipt + dispatcher run for `apple-tool-call`. B.5 fails with a cause category (classification, apple-tools-unavailable, authorization-refused, took-host-first, answered-by…) when the tool did not run.
+- New section R: R.1 Check Readiness (scripted), R.2 typed composer (owner), R.3 held-voice recovery (scripted; Blocked if the voice was already loaded).
+- Every row now carries escalation reason, tool scope and receipts, Apple first-token time, cloud state, delivery, text-only reason, dispatches with requester, and the session state after the turn.
+
+**CORR-07 — settings rail.** `AmbientListeningSetting` (a `CapabilitySwitch` card, wake phrases and time in a fold) renders directly beneath Apple Cloud / Escalate automatically on the local voice cards (`TaiModelSettings` `ambient` slot). `TaiAlwaysOnPanel` keeps Background presence and its reminders, unchanged in behavior. No new styles beyond two list rules for the readiness report. The 390 px cramped sidebar is pre-existing and recorded, not addressed. The bounded light/dark visual check was not run in this container (no screenshot gauntlet, per D-16); it is owner check 8.
+
+**Rewritten tests (each recorded):**
+
+| ID | File / assertion | Why |
+|---|---|---|
+| R-07 | `live-session/v6863-smoke-panel.ts` (A2.3/A2.4, A3.1, B.4, B.5; R section added) | CORR-04/05/06: settings are isolated, not written (the "settings put back" assertion now asserts "never written"); A3.1 also asserts every sample's route; B.4 may be Unknown when the tool is not proven; B.5 is now classified `calendar` by rule and gets Pass/Fail with a cause (was Pass/Unknown). Every earlier assertion is kept. |
+| R-08 | `mounted-ui/tai-always-on-panel.tsx` `v685.m9.always_on_panel_mounted` | CORR-07: the ambient switch moved into `AmbientListeningSetting` (a CapabilitySwitch button, not a checkbox); the same arming, Hey Ty, disarm, ended-reason and Background presence assertions run on the component that now owns each control. |
+
+**New prompts:** none ("Not sent: …" and the readiness report are state, not questions).
+
+**Change-impact ledger:** see the section below, filled from the focused sweep.

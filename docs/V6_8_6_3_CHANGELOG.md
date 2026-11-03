@@ -13,6 +13,15 @@
   - Calendar reading can stay on until you turn it off.
   - Calendar questions are read by LocAI first, and the reply is checked against the dates read.
 
+- **Stage 1, Gate S round 2 (corrective reissue, Nov 3):** after the owner's first Mac smoke:
+  - A reply whose Qwen voice was not ready now ends cleanly as text, and the conversation carries on (no stuck turn).
+  - One **Check Readiness** button prepares LocAI Senses, LocAI Voice, the model and TAI's voice, and reports each part. It never turns the microphone on or starts a conversation.
+  - Typing to TAI works with the microphone off, even before a session is started; nothing typed is lost if it cannot be sent.
+  - Everyday greetings and simple arithmetic skip the router model, and simple turns are offered no tools.
+  - Calendar questions phrased in other ways ("What appointments are coming up tomorrow?") reach Apple's calendar tool.
+  - Ambient listening sits under Apple Cloud in TAI's settings, in the same card style.
+  - The temporary smoke panel no longer touches your saved cloud settings, and its verdicts need real evidence.
+
   This section is completed at each stage's end.
 
 ## Status
