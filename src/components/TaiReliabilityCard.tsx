@@ -22,7 +22,9 @@ type QwenStatus = { state?: string; features?: Record<string, { enabled?: boolea
 /** One voice-engine receipt (scripts/locai-tts-service.mjs synthesize + the speech path's facts). */
 export interface SynthesisReceipt { id: string; enqueuedAt: number; purpose: string; voice: string; chars: number; outcome: string; jobsAhead?: number; queueWaitMs?: number; loadMs?: number | null; ttfaMs?: number | null; firstChunkMs?: number;
   genMs?: number | null; rtf?: number | null; audioSec?: number | null; peakMemoryGb?: number | null; freeMemoryMb?: number; qwenChatActive?: boolean | null; qwenChatActiveAtStart?: boolean; deadlineMs?: number; dueAtMs?: number | null;
-  held?: string; heldAtMs?: number; heldDetail?: string; audioReadyMs?: number; playAckMs?: number; cancelReason?: string; cancelledAt?: number; code?: string; error?: string; doneMs?: number }
+  held?: string; heldAtMs?: number; heldDetail?: string; audioReadyMs?: number; playAckMs?: number; cancelReason?: string; cancelledAt?: number; code?: string; error?: string; doneMs?: number;
+  /** Stage 2 checkpoint V: what spoke this sentence, an Apple stand-in's timing, and how the queue met the worker. */
+  spokenBy?: string; fallbackReason?: string; fallbackAtMs?: number; yieldedTo?: string; busyAtDispatch?: boolean; busyWaitMs?: number | null; drainMs?: number; drainGaveUp?: boolean; workerCancelToStopMs?: number; cancelGranularity?: string; firstOfReply?: boolean }
 const ms = (n?: number | null) => n == null ? '—' : n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`;
 
 export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1; voiceId?: string | null }) {
@@ -61,11 +63,12 @@ export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1
       <dt>TAI’s voice</dt><dd data-tai-diag-voice={voice?.state ?? 'unknown'}>{voiceReadinessLabel(voice)}</dd>
     </dl>
     {replies.length > 0 && <div className="tai-reliability-table" role="region" aria-label="Recent reply timings" tabIndex={0}>
-      <table><thead><tr><th>Reply</th><th>Answered by</th><th>Routing</th><th>Prompt tokens (reused)</th><th>Prompt time</th><th>First audio</th><th>Longest gap</th></tr></thead>
+      <table><thead><tr><th>Reply</th><th>Answered by</th><th>Routing</th><th>Prompt tokens (reused)</th><th>Prompt time</th><th>First audio</th><th>Longest gap</th><th>Spoken by</th></tr></thead>
         <tbody>{replies.map(t => t.role === 'assistant' && <tr key={t.responseId} data-tai-diag-reply={t.responseId}>
           <td>{new Date(t.updatedAt).toLocaleTimeString()}</td><td>{t.route?.answeredBy ?? t.source}{t.route?.tier === 'rules' ? ' (rule)' : ''}</td><td>{ms(t.route?.routeMs)}</td>
           <td>{t.generationReceipt?.promptTokens ?? '—'}{t.generationReceipt?.cachedPromptTokens ? ` (${t.generationReceipt.cachedPromptTokens})` : ''}</td><td>{ms(t.generationReceipt?.promptProcessingMs)}</td>
-          <td>{ms(t.speechPlayback?.firstAudioMs)}{t.speechPlayback?.held ? ' · text only' : ''}</td><td>{ms(t.speechPlayback?.maxGapMs)}</td></tr>)}</tbody></table>
+          <td>{ms(t.speechPlayback?.firstAudioMs)}{t.speechPlayback?.held ? ' · text only' : ''}</td><td>{ms(t.speechPlayback?.maxGapMs)}</td>
+          <td data-tai-diag-spoken-by={t.speechPlayback?.spokenBy ?? ''}>{t.speechPlayback?.spokenBy === 'apple-fallback' ? `Apple fallback (${t.speechPlayback.appleFallback?.reason ?? '?'}${t.speechPlayback.appleFallback?.atMs != null ? ` at ${ms(t.speechPlayback.appleFallback.atMs)}` : ''})` : t.speechPlayback?.spokenBy ?? '—'}{t.speechPlayback?.selectedEngine ? ` · set: ${t.speechPlayback.selectedEngine}` : ''}</td></tr>)}</tbody></table>
     </div>}
     <div className="tai-reliability-table" role="region" aria-label="Voice synthesis receipts" tabIndex={0} data-tai-diag-tts-receipts={receipts?.length ?? 0}>
       <p className="tai-fine"><strong>Voice synthesis (last 10)</strong> · held, cancelled and failed sentences included. “First audio” is the worker’s, after loading; “Ready at” is from when the sentence was due.</p>
@@ -73,7 +76,7 @@ export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1
       <table><thead><tr><th>When</th><th>For</th><th>Outcome</th><th>Queue</th><th>Load</th><th>First audio</th><th>Limit</th><th>Ready at</th><th>Played</th><th>Generation (RTF)</th><th>Qwen chat</th></tr></thead>
         <tbody>{receipts.map(r => <tr key={r.id} data-tai-diag-tts-receipt={r.outcome}>
           <td>{new Date(r.enqueuedAt).toLocaleTimeString()}</td><td>{r.purpose}{r.voice ? ` · ${r.voice}` : ''}</td>
-          <td>{r.outcome}{r.held ? ` · held (${r.held})` : ''}{r.cancelReason ? ` · ${r.cancelReason}` : ''}{r.code && r.outcome === 'failed' ? ` · ${r.code}` : ''}</td>
+          <td>{r.outcome}{r.held ? ` · held (${r.held})` : ''}{r.cancelReason ? ` · ${r.cancelReason}` : ''}{r.code && r.outcome === 'failed' ? ` · ${r.code}` : ''}{r.spokenBy ? ` · spoken by ${r.spokenBy}` : ''}{r.fallbackAtMs != null ? ` at ${ms(r.fallbackAtMs)}` : ''}{r.yieldedTo ? ` · yielded to ${r.yieldedTo}` : ''}{r.busyAtDispatch ? ` · worker busy, waited ${ms(r.busyWaitMs)}` : ''}{r.drainMs != null ? ` · stop took ${ms(r.drainMs)}` : ''}</td>
           <td>{ms(r.queueWaitMs)}{r.jobsAhead ? ` (${r.jobsAhead} ahead)` : ''}</td><td>{ms(r.loadMs)}</td><td>{ms(r.ttfaMs)}</td><td>{ms(r.deadlineMs)}</td>
           <td>{ms(r.audioReadyMs)}{r.heldAtMs != null ? ` · held at ${ms(r.heldAtMs)}` : ''}</td><td>{ms(r.playAckMs)}</td>
           <td>{ms(r.genMs)}{r.rtf != null ? ` (${r.rtf.toFixed(2)})` : ''}</td><td>{(r.qwenChatActiveAtStart ?? r.qwenChatActive) == null ? '—' : (r.qwenChatActiveAtStart ?? r.qwenChatActive) ? 'generating' : 'idle'}{r.freeMemoryMb != null ? ` · ${(r.freeMemoryMb / 1024).toFixed(1)} GB free` : ''}</td></tr>)}</tbody></table>}

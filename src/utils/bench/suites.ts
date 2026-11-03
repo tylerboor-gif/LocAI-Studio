@@ -182,6 +182,8 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6863-r2-corrections.tsx',
       // v6.8.6.3 Gate S round 3 (corrective reissue)
       'tests/live-session/v6863-r3-corrections.tsx',
+      // v6.8.6.3 Stage 2 (owner authorization with documented Stage 1 exceptions)
+      'tests/live-session/v6863-tts-scheduling.ts',
     ],
   },
   {

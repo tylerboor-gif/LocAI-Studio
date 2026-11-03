@@ -84,13 +84,18 @@ export const PRESET_SOURCE = 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Cu
 export const DEFAULT_IDLE_UNLOAD_MS = 10 * 60_000;
 /** Gate S round 3: how long a cancelled job's stream is still read for the worker's cancelled metrics. */
 export const CANCEL_DRAIN_MS = 5000;
+/** Stage 2 checkpoint V (TTS-SCHED-01): after a drain gives up, how long the queue waits for the worker to report idle
+ *  before the next sentence is dispatched; and how long a dispatch that met a busy worker waits for it, once. */
+export const WORKER_IDLE_WAIT_MS = 10_000;
+export const BUSY_RETRY_WAIT_MS = 4000;
 
 /* ── the fixture twin (tests and the cloud environment) ─────────────────────────────────────────────────────────── */
 const FIXTURE_SIZES = { 'base-1.7b-8bit': 3_100_000_000, 'base-1.7b-4bit': 1_900_000_000, 'base-0.6b-8bit': 1_000_000_000, 'design-1.7b-8bit': 2_400_000_000, 'custom-1.7b-4bit': 1_630_000_000, 'custom-1.7b-8bit': 2_400_000_000, 'custom-0.6b-8bit': 1_000_000_000 };
 export function createFixtureTtsBackend({ behave = new Set(), now = () => Date.now() } = {}) {
   const downloaded = new Set(behave.has('all-downloaded') ? TTS_MODELS.map(m => m.id) : behave.has('base-downloaded') ? ['base-1.7b-8bit'] : []);
   let loaded = null, busy = false;
-  const firstMs = behave.has('slow-first-audio') ? 2500 : 40;
+  // Checkpoint V (tests): `[slowtts]` in a sentence makes that one sentence slow, so a reply can be heard and then miss.
+  const firstMsFor = (text) => behave.has('slow-first-audio') || String(text).includes('[slowtts]') ? 2500 : 40;
   return {
     fixture: true,
     async health() { return behave.has('not-installed') ? { state: 'failed', error: { code: 'runtime', message: 'mlx-audio is not installed in the configured interpreter (fixture).' } } : { state: 'ready', protocol: TTS_PROTOCOL, runtime: { name: 'mlx-audio', version: MLX_AUDIO_VERSION, fixture: true }, loaded, busy, rssPeakMb: 812 }; },
@@ -115,7 +120,8 @@ export function createFixtureTtsBackend({ behave = new Set(), now = () => Date.n
         const t0 = now(), loadMs = loaded === req.repo ? 0 : behave.has('slow-load') ? 2500 : 30;
         if (loadMs) { loaded = null; await new Promise(r => setTimeout(r, loadMs)); }
         loaded = req.repo;
-        await new Promise(r => setTimeout(r, firstMs));
+        // Abortable, like the worker's per-codec-step cancel (checkpoint V): a cancelled slow sentence stops at once.
+        await new Promise(r => { const t = setTimeout(r, firstMsFor(req.text)); signal?.addEventListener('abort', () => { clearTimeout(t); r(); }, { once: true }); });
         if (behave.has('fail')) throw Object.assign(new Error('Synthesis failed (fixture).'), { code: 'synthesis' });
         const words = req.text.split(/\s+/).filter(Boolean).length, total = Math.max(1, Math.round(words * 0.32 * TTS_SAMPLE_RATE)), chunk = Math.round(0.4 * TTS_SAMPLE_RATE);
         let sent = 0, seq = 0, first = null;
@@ -164,6 +170,16 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
     })().finally(() => { starting = null; });
     return starting;
   }
+  /** Poll /health until the worker runs nothing (bounded). */
+  async function waitIdle(maxMs, abortSignal) {
+    const t0 = now();
+    for (;;) {
+      const h = await call('/health', undefined, { timeoutMs: 1000 }).then(r => r.json()).catch(() => null);
+      if (h && h.busy === false) return { idle: true, waitedMs: now() - t0 };
+      if (!port || now() - t0 >= maxMs || abortSignal?.aborted) return { idle: false, waitedMs: now() - t0 };
+      await new Promise(r => setTimeout(r, 100));
+    }
+  }
   const json = async (r) => { const b = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(b.error?.message ?? `Voice worker HTTP ${r.status}`), { code: b.error?.code }); return b; };
   async function ndjson(r, on) {
     if (!r.ok || !r.body) { await json(r); return; }
@@ -186,21 +202,39 @@ function createWorkerBackend({ selfRoot, python, spawnImpl = spawn, fetchImpl = 
       await ensure(); let metrics = null, err = null, samples = 0, completed = false;
       /* Gate S round 3 (VOICE-01): a cancel asks the worker to stop and then keeps reading its stream (up to
          CANCEL_DRAIN_MS) for the worker's own cancelled metrics, so a cancelled job keeps its load / first-audio timings and
-         the worker is idle before the next queued sentence is sent (an aborted fetch used to drop both). */
-      const local = new AbortController();
-      let drain = null;
-      const cancel = () => { void call('/cancel', {}).catch(() => undefined); drain = setTimeout(() => local.abort(), CANCEL_DRAIN_MS); drain.unref?.(); };
+         the worker is idle before the next queued sentence is sent (an aborted fetch used to drop both).
+         Stage 2 checkpoint V (TTS-SCHED-01, owner Mac: tts-8 took ~6.5 s to stop, so tts-9/tts-10 were sent while it still
+         ran and failed "busy: One generation at a time"): the cancel names its job; when the drain gives up, this call
+         does not return (the queue does not move) until the worker reports idle, bounded by WORKER_IDLE_WAIT_MS; and a
+         dispatch that still meets a busy worker waits for idle once (BUSY_RETRY_WAIT_MS) instead of failing at once. */
+      const local = new AbortController(), jobId = typeof req.jobId === 'string' ? req.jobId : undefined;
+      let drain = null, cancelAt = null, gaveUp = false;
+      const cancel = () => { cancelAt = now(); void call('/cancel', jobId ? { jobId } : {}).catch(() => undefined); drain = setTimeout(() => { gaveUp = true; local.abort(); }, CANCEL_DRAIN_MS); drain.unref?.(); };
       if (signal?.aborted) throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' });
       signal?.addEventListener('abort', cancel, { once: true });
+      const sched = {};
       try {
         try {
-          await ndjson(await call('/synthesize', req, { signal: local.signal }), p => { if (p.type === 'audio') { const count = Buffer.byteLength(p.pcm16, 'base64') / 2; samples += count; if (!signal?.aborted) onChunk({ seq: p.seq, sampleRate: p.sampleRate, pcm16: p.pcm16, samples: count }); } if (p.type === 'metrics') metrics = p; if (p.type === 'completed') completed = true; if (p.type === 'error') err = p; });
-        } catch (e) { if (!signal?.aborted) throw e; }
-        if (signal?.aborted) throw Object.assign(new Error('Cancelled.'), { code: 'cancelled', ...(metrics ? { metrics: { ...metrics, cancelled: true } } : {}) });
+          let r = await call('/synthesize', req, { signal: local.signal });
+          if (r.status === 409) {
+            const b = await r.json().catch(() => ({}));
+            if (b.error?.code !== 'busy') throw Object.assign(new Error(b.error?.message ?? 'Voice worker HTTP 409'), { code: b.error?.code });
+            const w = await waitIdle(BUSY_RETRY_WAIT_MS, local.signal);
+            Object.assign(sched, { busyAtDispatch: true, busyWaitMs: w.waitedMs });
+            if (!w.idle) throw Object.assign(new Error('The voice worker is still finishing another sentence.'), { code: 'busy', sched });
+            r = await call('/synthesize', req, { signal: local.signal });
+          }
+          await ndjson(r, p => { if (p.type === 'audio') { const count = Buffer.byteLength(p.pcm16, 'base64') / 2; samples += count; if (!signal?.aborted) onChunk({ seq: p.seq, sampleRate: p.sampleRate, pcm16: p.pcm16, samples: count }); } if (p.type === 'metrics') metrics = p; if (p.type === 'completed') completed = true; if (p.type === 'error') err = p; });
+        } catch (e) { if (!signal?.aborted) throw Object.assign(e, Object.keys(sched).length ? { sched: { ...sched, ...e.sched } } : {}); }
+        if (signal?.aborted) {
+          if (cancelAt != null) sched.drainMs = now() - cancelAt;
+          if (gaveUp) { const w = await waitIdle(WORKER_IDLE_WAIT_MS); Object.assign(sched, { drainGaveUp: true, idleWaitMs: w.waitedMs, workerIdle: w.idle }); }
+          throw Object.assign(new Error('Cancelled.'), { code: 'cancelled', sched, ...(metrics ? { metrics: { ...metrics, cancelled: true } } : {}) });
+        }
         if (err) throw Object.assign(new Error(err.message), { code: err.code });
         if (!metrics) throw Object.assign(new Error('The voice stream ended without completion metrics.'), { code: 'synthesis' });
         if (!completed || !samples) throw Object.assign(new Error('The voice stream did not complete with generated audio.'), { code: 'no-audio' });
-        return metrics;
+        return Object.keys(sched).length ? { ...metrics, sched } : metrics;
       } finally { clearTimeout(drain); signal?.removeEventListener('abort', cancel); }
     },
     shutdown() { if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
@@ -294,6 +328,12 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   let receiptSeq = 0;
   const voiceLabel = (id) => /^qwen:preset:/.test(String(id)) ? String(id).slice(5) : /^qwen:voice:/.test(String(id)) ? 'saved' : 'design';
   let queue = Promise.resolve();
+  /* Stage 2 checkpoint V (TTS-SCHED-01): `draining` counts running jobs that were cancelled and have not yet let the queue
+     move (the worker is still stopping them). A warm-up still WAITING in the queue yields to speech: the live sentence
+     loads the same model itself, so a queued "Hello." only delays it. A warm-up already running is left to finish. */
+  let draining = 0;
+  const queuedWarms = new Set();   // { info, ac }: info.receipt appears once the warm-up's plan resolved
+  const queueState = () => ({ active, draining, queuedWarms: queuedWarms.size });
   async function synthesize({ voiceId, text, design }, onChunk, signal, info = {}) {
     const p = await plan(voiceId, text, { design });
     if (p.error) throw Object.assign(new Error(p.error), { code: p.code });
@@ -302,34 +342,39 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}),
       jobsAhead: active, qwenChatActive: typeof c.qwenChatActive === 'boolean' ? c.qwenChatActive : null, freeMemoryMb: Math.round(freemem() / 1048576), outcome: 'queued' };
     info.receipt = rec; ring(receipts, rec);
+    if (rec.purpose === 'live' || rec.purpose === 'prefetch') for (const w of [...queuedWarms]) if (w.info.receipt?.outcome === 'queued') { w.ac.abort('yield-to-speech'); queuedWarms.delete(w); }
     active++; clearTimeout(idleTimer);
     const turn = queue.then(async () => {
       if (signal?.aborted) { rec.outcome = 'abandoned'; rec.cancelReason = String(signal.reason?.message ?? signal.reason ?? 'cancelled').slice(0, 80); rec.cancelledAt = now() - rec.enqueuedAt; throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' }); }
       rec.dispatchedAt = now(); rec.queueWaitMs = rec.dispatchedAt - rec.enqueuedAt; rec.outcome = 'running';
       const c2 = (() => { try { return concurrency() ?? {}; } catch { return {}; } })();
       if (typeof c2.qwenChatActive === 'boolean') rec.qwenChatActiveAtStart = c2.qwenChatActive;
-      const onAbort = () => { rec.cancelledAt = now() - rec.enqueuedAt; rec.cancelReason = String(signal.reason?.message ?? signal.reason ?? 'cancelled').slice(0, 80); };
+      let counted = false;
+      const onAbort = () => { rec.cancelledAt = now() - rec.enqueuedAt; rec.cancelReason = String(signal.reason?.message ?? signal.reason ?? 'cancelled').slice(0, 80); if (!counted) { counted = true; draining++; } };
       signal?.addEventListener('abort', onAbort, { once: true });
       let chunks = 0;
       try {
-        const m = await backend.synthesize(p.req, ch => { if (!chunks) rec.firstChunkMs = now() - rec.dispatchedAt; chunks++; rec.chunks = chunks; onChunk(ch); }, signal);
+        const m = await backend.synthesize({ ...p.req, jobId: rec.id }, ch => { if (!chunks) rec.firstChunkMs = now() - rec.dispatchedAt; chunks++; rec.chunks = chunks; onChunk(ch); }, signal);
         const done = { at: now(), repo: p.req.repo, mode: p.req.mode, chars: text.length, ...m };
         ring(metrics, done);
         const cancelled = !!m.cancelled || !!signal?.aborted;
-        Object.assign(rec, workerFacts(m), { outcome: cancelled ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
+        Object.assign(rec, workerFacts(m), m.sched ? schedFacts(m.sched) : {}, { outcome: cancelled ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
         if (!cancelled && chunks) verified.set(String(voiceId), { at: now(), repo: p.req.repo, ttfaMs: m.ttfaMs ?? null, loadMs: m.loadMs ?? null, firstChunkMs: rec.firstChunkMs ?? null });
         return done;
       } catch (e) {
         const partial = e?.metrics ? workerFacts(e.metrics) : {};
-        Object.assign(rec, partial, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), error: safeDiagnostic(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
+        Object.assign(rec, partial, e?.sched ? schedFacts(e.sched) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), error: safeDiagnostic(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
         if (e?.metrics) ring(metrics, { at: now(), repo: p.req.repo, mode: p.req.mode, chars: text.length, ...e.metrics, cancelled: true });
         throw e;
-      } finally { signal?.removeEventListener('abort', onAbort); }
+      } finally { signal?.removeEventListener('abort', onAbort); if (counted) draining--; }
     });
     queue = turn.catch(() => undefined);
     try { return await turn; } finally { active--; armIdle(); }
   }
-  const workerFacts = (m) => ({ loadMs: m.loadMs ?? null, ttfaMs: m.ttfaMs ?? null, genMs: m.genMs ?? null, audioSec: m.audioSec ?? null, rtf: m.rtf ?? null, workerTotalMs: m.totalMs ?? null, peakMemoryGb: m.peakMemoryGb ?? null, workerRssMb: m.rssMb ?? null, ...(m.cancelled ? { workerCancelled: true } : {}) });
+  /** How the queue met the worker: a busy dispatch and its wait, a cancel's time to stop, a drain that gave up. */
+  const schedFacts = (x) => ({ ...(x.busyAtDispatch ? { busyAtDispatch: true, busyWaitMs: x.busyWaitMs ?? null } : {}), ...(x.drainMs != null ? { drainMs: x.drainMs } : {}),
+    ...(x.drainGaveUp ? { drainGaveUp: true, idleWaitMs: x.idleWaitMs ?? null, workerIdleAfterDrain: x.workerIdle === true } : {}) });
+  const workerFacts = (m) => ({ ...(m.cancelGranularity ? { cancelGranularity: m.cancelGranularity } : {}), ...(typeof m.cancelToStopMs === 'number' ? { workerCancelToStopMs: Math.round(m.cancelToStopMs) } : {}), loadMs: m.loadMs ?? null, ttfaMs: m.ttfaMs ?? null, genMs: m.genMs ?? null, audioSec: m.audioSec ?? null, rtf: m.rtf ?? null, workerTotalMs: m.totalMs ?? null, peakMemoryGb: m.peakMemoryGb ?? null, workerRssMb: m.rssMb ?? null, ...(m.cancelled ? { workerCancelled: true } : {}) });
   /** The last receipts, newest first (TAI Diagnostics, the smoke panel). */
   const synthesisReceipts = (n = 10) => receipts.slice(0, n).map(r => ({ ...r }));
   async function wavFor(args) {
@@ -369,7 +414,12 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       if (p.error) throw Object.assign(new Error(p.error), { code: p.code });
       const h = await backend.health().catch(() => null);
       if (h?.loaded === p.req.repo && evidence(id, p.req.repo, DEFAULT_BOUND_MS)) { warmed.set(id, { at: now(), ms: 0, repo: p.req.repo, loadMs: 0 }); return { ok: true, already: true, ms: 0 }; }   // loaded AND recently heard in this voice
-      const m = await synthesize({ voiceId: id, text: 'Hello.' }, () => {}, undefined, { purpose: 'warm' });
+      const ac = new AbortController(), info = { purpose: 'warm' };
+      const pending = synthesize({ voiceId: id, text: 'Hello.' }, () => {}, ac.signal, info);
+      const entry = { info, ac };
+      queuedWarms.add(entry);
+      let m;
+      try { m = await pending; } catch (e) { if (ac.signal.aborted) return { ok: false, yielded: true, ms: now() - startedAt }; throw e; } finally { queuedWarms.delete(entry); }
       warmed.set(id, { at: now(), ms: now() - startedAt, repo: p.req.repo, loadMs: m.loadMs ?? null });
       warmErrors.delete(id);
       return { ok: true, ms: now() - startedAt, loadMs: m.loadMs ?? null };
@@ -483,5 +533,5 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       json(404, { error: 'unknown TTS route' }); return true;
     } catch (e) { json(e.code === 'not-downloaded' || e.code === 'busy' ? 409 : 502, { error: String(e.message ?? e).slice(0, 300), code: e.code ?? 'tts' }); return true; }
   }
-  return { handle, status, synthesize, synthesisReceipts, setIdleMinutes, plan, noteFallback, warm, readiness, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); runtimeSetup.shutdown(); backend.shutdown(); }, idleUnloadMs };
+  return { handle, status, synthesize, synthesisReceipts, queueState, setIdleMinutes, plan, noteFallback, warm, readiness, models: modelFacts, voices, fixture, shutdown: () => { clearTimeout(idleTimer); runtimeSetup.shutdown(); backend.shutdown(); }, idleUnloadMs };
 }

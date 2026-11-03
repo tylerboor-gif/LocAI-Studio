@@ -12,7 +12,8 @@ mlx/transformers than the source-reviewed mlx-vlm 0.7.8 the Qwen worker pins. St
   POST /synthesize {...}       NDJSON: started, audio chunks (16-bit PCM, base64), metrics. One sentence-sized text
                                per call (<= 400 characters): long generations can trip the GPU watchdog on Apple Silicon.
   POST /unload                 release the model (idle unload); never while a generation runs
-  POST /cancel  POST /shutdown
+  POST /cancel {jobId?}        stops that job at its next codec step (a cancel for another job is ignored)
+  POST /shutdown
 
 No text, audio or paths are printed to the console. Model files are read from the local cache only while generating
 (HF_HUB_OFFLINE for loads); downloading is a separate, explicit call.
@@ -122,6 +123,10 @@ def cached_snapshot(repo):
         raise WorkerError('cache-resolution', diagnostic(e), 424) from e
 
 
+class SynthesisCancelled(Exception):
+    """Raised inside the model's sampling step once this generation's cancel is set (never escapes generate())."""
+
+
 class WorkerError(Exception):
     def __init__(self, code, message, status=400):
         super().__init__(message); self.code = code; self.status = status
@@ -222,10 +227,33 @@ class MlxAudioRuntime:
             it = m.generate(text=body["text"], ref_audio=body["refAudioPath"], ref_text=body["refText"], lang_code="auto", **kw)
         # v6.8.6.3 Gate S round 3 (VOICE-01): the chunk already generated is yielded before a cancel is honoured, so a
         # job cancelled during its model load or first chunk still reports its time to first audio.
-        for r in it:
-            yield r.audio, getattr(m, "sample_rate", 24000)
-            if cancel.is_set():
-                break
+        # v6.8.6.3 Stage 2 checkpoint V (TTS-SCHED-01): a cancel used to be seen only BETWEEN streamed chunks, and on the
+        # owner's Mac one first chunk took 12.2 s, so a cancel could take ~6.5 s and the next sentence reached a busy
+        # worker. Pinned mlx-audio 0.5.9 samples every codec step through the instance method `_sample_token` (ICL clone,
+        # CustomVoice and VoiceDesign loops, read from the wheel), so a guard on THIS instance, for THIS generation only,
+        # stops it at the next step (~80 ms of audio). Without that method the chunk-boundary check is kept.
+        guarded = callable(getattr(m, "_sample_token", None))
+        if guarded:
+            original = m._sample_token
+            def checked(*a, **k):
+                if cancel.is_set():
+                    raise SynthesisCancelled()
+                return original(*a, **k)
+            m._sample_token = checked
+        self.cancel_granularity = "codec-step" if guarded else "chunk"
+        try:
+            for r in it:
+                yield r.audio, getattr(m, "sample_rate", 24000)
+                if cancel.is_set():
+                    break
+        except SynthesisCancelled:
+            return
+        finally:
+            if guarded:
+                try:
+                    del m._sample_token   # back to the class method; nothing outlives this generation
+                except AttributeError:
+                    pass
 
     def peak_memory_gb(self):
         try:
@@ -264,7 +292,7 @@ def resident_mb():
 def serve(token, port=0, runtime_factory=None):
     if not token:
         raise WorkerError("auth", "Missing per-spawn worker token.", 403)
-    state = {"state": "starting", "protocol": PROTOCOL, "runtime": None, "loaded": None, "busy": False, "lastMetrics": None, "error": None,
+    state = {"state": "starting", "protocol": PROTOCOL, "runtime": None, "loaded": None, "busy": False, "jobId": None, "cancelRequestedAt": None, "lastMetrics": None, "error": None,
              "synthesis": {"repo": None, "weightsPresent": None, "snapshotResolvable": None, "modelLoaded": False, "synthesisReady": False, "error": None}}
     runtime = None
     lock = threading.Lock()
@@ -305,7 +333,12 @@ def serve(token, port=0, runtime_factory=None):
                 if self.path == "/shutdown":
                     cancel.set(); self.send_json(200, {"ok": True}); threading.Thread(target=server.shutdown, daemon=True).start(); return
                 if self.path == "/cancel":
-                    cancel.set(); self.send_json(200, {"ok": True}); return
+                    # Checkpoint V: a cancel names its job. A late cancel for a job that already ended never stops the
+                    # next sentence (one Event serves every job). No jobId: the legacy "cancel whatever runs".
+                    want = body.get("jobId")
+                    if isinstance(want, str) and want != state.get("jobId"):
+                        self.send_json(200, {"ok": True, "matched": False, "busy": state["busy"]}); return
+                    cancel.set(); state["cancelRequestedAt"] = time.time(); self.send_json(200, {"ok": True, "matched": True, "busy": state["busy"]}); return
                 if self.path == "/models":
                     repos = [r for r in body.get("repos", []) if isinstance(r, str) and r.startswith("mlx-community/Qwen3-TTS-")][:24]
                     self.send_json(200, {"models": model_facts(repos)}); return
@@ -341,7 +374,7 @@ def serve(token, port=0, runtime_factory=None):
             try:
                 self.synthesize(mode, repo, body)
             finally:
-                state["busy"] = False; lock.release()
+                state["busy"] = False; state["jobId"] = None; lock.release()
 
         def download(self, body):
             repo = body.get("repo")
@@ -365,6 +398,9 @@ def serve(token, port=0, runtime_factory=None):
 
         def synthesize(self, mode, repo, body):
             state["busy"] = True; cancel.clear()
+            job = body.get("jobId")
+            state["jobId"] = job[:80] if isinstance(job, str) else None
+            state["cancelRequestedAt"] = None
             state['lastMetrics'] = None
             state['synthesis'] = {'repo': repo, 'weightsPresent': None, 'snapshotResolvable': None,
                                   'modelLoaded': False, 'synthesisReady': False, 'error': None}
@@ -392,7 +428,9 @@ def serve(token, port=0, runtime_factory=None):
                 audio_sec = samples / rate if rate else 0
                 metrics = {"type": "metrics", "loadMs": load_ms, "ttfaMs": first, "genMs": gen * 1000, "audioSec": audio_sec,
                            "rtf": (gen / audio_sec) if audio_sec else None, "totalMs": (time.perf_counter() - t0) * 1000,
-                           "peakMemoryGb": runtime.peak_memory_gb(), "rssMb": resident_mb(), "cancelled": cancel.is_set()}
+                           "peakMemoryGb": runtime.peak_memory_gb(), "rssMb": resident_mb(), "cancelled": cancel.is_set(),
+                           "cancelGranularity": getattr(runtime, "cancel_granularity", None),
+                           **({"cancelToStopMs": (time.time() - state["cancelRequestedAt"]) * 1000} if state.get("cancelRequestedAt") else {})}
                 state["lastMetrics"] = metrics
                 state['synthesis']['synthesisReady'] = samples > 0 and not cancel.is_set()
                 emit(metrics); emit({"type": "completed", "samples": samples})

@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: S (Stage 1), round 3.** Gates 0, A and B are done. The owner ran smoke round 1 (Nov 2) and round 2 (Nov 3); both are kept below exactly as recorded. The Gate S round 3 corrective reissue (VOICE-01, READY-01, TOOLS-01, B4-01) is pushed as a **CANDIDATE / OWNER VALIDATION PENDING**. **STOPPED** for the owner's round 3 Mac smoke ([STAGE1_SMOKE_HANDOFF.md](STAGE1_SMOKE_HANDOFF.md)). Stage 1 is not accepted; Stage 2 has not started.
+**Current stage: 2 (owner authorization, Nov 3, with documented Stage 1 exceptions).** Gates 0, A and B are done; Gate S rounds 1–3 evidence is kept below exactly as recorded. The owner authorized Stage 2 development to proceed (§ [Stage 2 authorization](#stage-2-authorization-nov-3-2026)). This is **not** retroactive Stage 1 qualification and **not** release acceptance. Stage 3 is **not** authorized. Status: **STAGE 2 IN PROGRESS / QUALIFICATION IN PROGRESS / NOT RELEASED.**
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -14,8 +14,9 @@
 | 0 | 1 | done | see git log ("Gate 0") |
 | A | 1 | done | see git log ("Gate A") |
 | B | 1 | done | see git log ("Gate B") |
-| S (A, A2, A3, A4, B) | 1 | rounds 1 (Nov 2) and 2 (Nov 3) run by owner; round 3 corrective candidate pushed, owner re-smoke pending | see git log ("Gate S round 3") |
-| C, D | 2 | not started | |
+| S (A, A2, A3, A4, B) | 1 | rounds 1–3 run by owner; carried forward with documented exceptions (Stage 2 authorization) | see git log ("Gate S round 3") |
+| V (Qwen TTS scheduling) | 2 (first checkpoint) | corrective pushed; owner-Mac acceptance pending | see git log ("checkpoint V") |
+| C, M, T, D0, D | 2 | see the Stage 2 sections below | |
 | F, G | 3 | not started | |
 | H | — | not started (panel removal only when the owner says so) | |
 
@@ -47,6 +48,10 @@
 | D-22 | **"Ready" for TAI's voice** means a real synthesis in that voice succeeded recently, with first audio inside the live limit; weights loaded in memory are `loaded`, not ready. The evidence (age, first-audio time, limit) travels with the answer and never promises the next sentence. |
 | D-23 | **One Check Readiness**, in the Universal Composer, running the shared coordinator. The rail shows its report and has no button of its own. |
 | D-24 | **Least privilege for model-selected tools:** a personal-data tool (calendar read, Spotlight, project files) runs only when the turn's words are about that data; standing consent is not a standing reason. Targeted correction only; owner read shortcuts and the permission model are unchanged. |
+
+| D-25 | **Stage 2 authorization (owner, Nov 3):** continue development through Stage 2 with the Stage 1 issues carried forward explicitly. B.4 is PASS on the owner's round 3 receipt. A4.1 strict (Qwen first sentence in time, 5 of 5) stays **FAILED**; the owner-authorized operational criterion is "complete audible replies through the chosen Qwen voice **or** the owner's Apple fallback (Daniel (Enhanced)), with no mid-reply switching, lost replies or blocked sessions". The 1,500 ms first-audio fallback limit is an owner choice and is not changed. |
+| D-26 | **D-21 amended (checkpoint V):** a held sentence's background synthesis runs to the end only while nothing else waits for the worker; as soon as another sentence is queued it is cancelled (`held-yield-to-queue`), its timings so far kept on its receipt. Owner Mac: the held tts-2 kept tts-3 waiting 13.8 s. |
+| D-27 | **Apple fallback scope (checkpoint V):** in "Use the Apple voice while warming up" mode, Apple may take a reply only while none of it has been heard in Qwen; then Apple speaks the whole rest of that reply and the reply's Qwen prefetches are cancelled. A later sentence of a reply already heard in Qwen that misses is shown as text (never Qwen → Apple). The next reply retries Qwen. |
 
 ## Gate 0 (2026-11-02)
 
@@ -376,3 +381,73 @@ The measured cold path (load 1.5–4.4 s plus a first generation of 0.9–1.9 s)
 **R-10** (`v6863-voice.ts`, `wait_mode_holds_reply_never_apple`): asserted the reply-sticky silence the owner ruled out (D-21). Same setup; it now asserts the held sentence is shown, unspoken and never Apple, that its job completed with a receipt (hold reason, deadline, load, first audio, queue wait), and that the reply's next sentence is spoken in the same Qwen voice.
 
 Dry-run statuses (fixtures prove nothing about the Mac): R.1 Needs owner look, R.2 Needs owner look, R.3 Blocked (voice already warm), A.1 Pass, A.2 Needs owner look, A.3 Pass, A2.1–A2.4 Pass, A3.1 Pass, A4.1/A4.2 Pass, A4.3 Needs owner look, B.1 Needs owner look, B.2 Pass, B.3 Needs owner look, **B.4 Fail, B.5 Pass**. The fixture Apple twin calls `calendar_read` whenever its prompt contains "calendar", and the new calendar-focus line does; so B.5's fixture Pass reflects that wording, and B.4's Fail is a fixture timing comparison. Neither says anything about Apple's model on macOS.
+
+## Stage 2 authorization (Nov 3, 2026)
+
+Owner directive "Stage 2 Builder Resume": PROCEED from `77ffbed79ac939bebf10de5f9aa4528184c58a97` (verified as the branch HEAD at resume; the local clone was behind and was fast-forwarded, no divergence). Order: V → C → M → T → D0 → D, then STOP for owner C/D0/D validation. Excluded: Stage 3 (Gates F, G, H), App Intents, new readers, public exposure, release packaging, removing the smoke panel.
+
+### Stage 1 register at Stage 2 start (accepted evidence kept; nothing below is re-run without a change dependency)
+
+| Check | Disposition | Basis |
+|---|---|---|
+| A2.1, A2.2, A.3, B.1, B.2, B.3 | **PASS** | Round 1 owner Mac |
+| R.1, A2.3, A2.4, B.5 | **PASS** | Rounds 2–3 owner Mac |
+| R.2 | **PASS**, minor response-quality follow-up | Round 2 |
+| B.4 | **PASS** | Round 3 receipt: model-tool 3,645 ms first audio / 10,704 ms total (`sense.calendar.read:ok`, `modelToolProven: true`); host-first 1,553 / 7,993 ms (`read: host-first`, Apple answered); both audible, both returned to listening |
+| A4.1 strict | **FAILED** (kept) | Qwen first sentence missed its deadline; see D-25 for the operational criterion |
+| Apple fallback (owner-authorized) | **Operationally demonstrated** | Round 3: Daniel (Enhanced) spoke a reply after a Qwen first-audio miss |
+| Qwen cold/contended synthesis reliability | **Unresolved** | Receipts below; GPU contention and cloned-voice preprocessing remain hypotheses |
+| R.3, A4.2, A4.3, A.2, A3.1, dark-theme Ambient Listening parity, one natural calendar read + one natural Projects read after the relevance gate | **CARRIED FORWARD / not established** | Recheck only what Stage 2 work affects; dark-theme parity folds into Gate C owner review |
+
+## Stage 2 checkpoint V — Qwen3-TTS scheduling, cancellation and queue recovery (TTS-SCHED-01)
+
+### Owner-Mac receipts (current candidate), kept as supplied
+
+| Job | Queue wait | Worker first audio | Outcome |
+|---|---:|---:|---|
+| `tts-2` | 0 ms | 12,229 ms | Held; not heard |
+| `tts-3` | 13,774 ms | 677 ms | Held behind first sentence |
+| `tts-4` | 0 ms | 3,418 ms | Held |
+| `tts-5` | 4,572 ms | 1,998 ms | Held behind first sentence |
+
+All four generated audio, after their deadlines. Both first sentences had `loadMs: 0`. With the Apple fallback on: `tts-8` missed its 1,500 ms limit, Apple spoke, the Qwen job took ≈ 6.5 s to finish cancelling, and the prefetched `tts-9`/`tts-10` failed `busy: One generation at a time.`
+
+### Root-cause ledger
+
+| Finding | Status | Basis |
+|---|---|---|
+| A cancel reached the worker only **between streamed chunks**; a slow first chunk could not be interrupted | **VERIFIED (source)** | `MlxAudioRuntime.generate` checked `cancel` after each yielded chunk; tts-2's first chunk took 12.2 s |
+| After 5 s (`CANCEL_DRAIN_MS`) the launcher dropped the stream and let the queue move **while the worker still ran**, so the next job met `busy` | **VERIFIED (source + reproduced)** | `createWorkerBackend.synthesize`; the pre-fix service reproduces `failed · busy · One generation at a time.` with a 6.5 s chunk-only stop (this container, fake model) |
+| A held sentence's background synthesis (D-21) **blocked the serial queue** for later sentences | **VERIFIED (source + receipts)** | tts-3 13,774 ms and tts-5 4,572 ms queue waits, first audio 677 / 1,998 ms |
+| Prefetches ignored their reply's lifecycle (Apple took the reply; reply ended; a newer reply started) | **VERIFIED (source)** | `ttsPrefetch` dropped `replyId`; nothing cancelled them; tts-9/tts-10 |
+| "First of the reply" meant "nothing heard yet", so a held first sentence made the second count as first (second warming chip, wrong receipt) | **VERIFIED (source)** | `heardReplies` used for both |
+| In Apple mode a later sentence of a reply **already heard in Qwen** could switch to Apple | **VERIFIED (source)** | `fallback()` did not check `heardReplies` |
+| A late `/cancel` could stop the **next** job (one shared Event) | **VERIFIED (source), not observed** | worker `/cancel` set the global flag |
+| Diagnostics reported the **selected** engine as the one that spoke | **VERIFIED (source)** | `speechPlayback.engine` = `isQwenVoice(voiceId)` |
+| Why tts-2 took 12.2 s and tts-4 3.4 s to first audio with the model loaded | **UNKNOWN** | Not separable from these receipts; GPU contention with Qwen chat and cloned-voice preprocessing stay HYPOTHESES. The receipts already record `qwenChatActiveAtStart` and free memory |
+
+### Changes (narrow; Round 3 instrumentation kept)
+
+- **Worker** (`locai-tts-worker.py`): pinned mlx-audio 0.5.9 samples every codec step through the instance method `_sample_token` (ICL clone, CustomVoice and VoiceDesign loops, read from the wheel). For each generation only, the worker wraps that method on the model instance; once cancelled it raises a private signal, so the job stops at the next step (~80 ms of audio). The wrapper is removed when the generation ends; without the method the chunk check is kept. `cancelGranularity` and `cancelToStopMs` go into the metrics. `/cancel {jobId}` stops only the named job.
+- **Launcher worker backend** (`locai-tts-service.mjs`): the cancel names its job. If the 5 s drain gives up, the job does not release the queue until the worker reports idle (bounded 10 s). A dispatch that still meets `busy` waits for idle once (bounded 4 s) instead of failing. Receipts gain `drainMs`, `drainGaveUp`, `workerIdleAfterDrain`, `busyAtDispatch`/`busyWaitMs`, `cancelGranularity`, `workerCancelToStopMs`. A warm-up still **waiting** in the queue yields to a live or prefetched sentence. `queueState()` is new.
+- **Speech path** (`locai-tai-services.mjs`):
+  - A held sentence yields the worker as soon as another sentence waits (D-26).
+  - `ttsPrefetch` carries `replyId`. No prefetch is started for a reply Apple took or that ended. Unclaimed prefetches are cancelled when Apple takes the reply (`reply-apple`), when it ends (`replyEnd` → `reply-ended`) and when a newer reply speaks (`stale-reply`).
+  - "First of the reply" is the first sentence to come due, heard or held.
+  - Apple only while nothing of the reply was heard in Qwen (D-27). Prefetch eviction never evicts a sentence being played.
+  - Receipts and `ttsFallback` carry `spokenBy` (`qwen` / `apple` / `text-only`), `fallbackAtMs`, `fallbackReason`, `appleRefused`, `yieldedTo` and `replyHeardBefore`.
+- **Browser** (`appleSpeechAdapter.ts`, `sessionProtocol.ts`, `TaiReliabilityCard.tsx`): prefetch sends `replyId` and stops once Apple took the reply. `speechPlayback` adds `selectedEngine`, `spokenBy` (`qwen`, `apple-fallback`, `apple`, `none`, from LocAI Voice's own `generated` flag) and `appleFallback {reason, atMs}`. Diagnostics › Reliability & speed shows "Spoken by" per reply and the scheduling facts per receipt.
+- **Not changed:** the 1,500 ms first-audio limit, the 3 s warm wait, `appleWhileWarming` / `fallbackAppleVoice` and their selector, the model, idle unload, native playback acknowledgement and session termination (`finishReply`, `response.text-only`).
+
+### Qualification (one focused pass; Linux container, Node v22.23.4, Python 3; no Metal/MLX, no Swift)
+
+| Kind | What | Result |
+|---|---|---|
+| Regression (new) | `live-session/v6863-tts-scheduling.ts` + support `tests/support/tts-worker-sched.py`. Uses the production worker process and `MlxAudioRuntime.generate` with a fake model shaped like mlx-audio's loop | **5/5 PASS** |
+| Reproduction | The same 6.5 s chunk-only stop against the pre-fix `locai-tts-service.mjs` (`git show 77ffbed`) | next job `failed · busy · One generation at a time.`. This is the owner's tts-9/tts-10 |
+| Directly impacted, unchanged | `v6863-voice.ts`, `v6863-r3-corrections.tsx`, and `v6861-tts-host.ts` (worker HTTP contract, legacy `/cancel {}`; added because the worker changed) | 6/6, 5/5, 3/3 PASS; no rewrites |
+| Static | Typecheck · preflight · check-version · authority · ESLint on touched files vs `77ffbed` | exit 0 · PREFLIGHT_METADATA_PASS · 6.8.6.3 ✓ · AUTHORITY_PASS · no new errors |
+| Not run, on purpose | Full grid, broad sweeps, accepted Stage 1 smokes, anything paid | — |
+| Owner Mac (pending) | A4 with the fallback on and off: no `busy` failures, no lost or blocked replies; receipts show `cancelGranularity: codec-step` and short `drainMs` | **PENDING** |
+
+**Open:** Qwen's slow first audio on the Mac (12.2 s / 3.4 s with the model loaded) is unexplained (UNKNOWN). This checkpoint makes a miss stop blocking the speech that follows. It does not make Qwen faster.

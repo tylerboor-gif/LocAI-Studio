@@ -152,7 +152,10 @@ export interface TaiVoiceTiming {
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
  *  speech helper's own start/end events: time to first audio (from the reply's start), the silence between consecutive
  *  sentences, and whether the reply stayed silent because TAI's chosen voice was not ready (and why). */
-export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple' }
+export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple';
+  /** v6.8.6.3 Stage 2 checkpoint V: `engine`/`selectedEngine` is the voice TAI was set to; `spokenBy` is what actually spoke this
+   *  reply (the chosen Qwen voice, the owner-authorized Apple fallback for the whole reply, or nothing heard). */
+  selectedEngine?: 'qwen' | 'apple'; spokenBy?: 'qwen' | 'apple' | 'apple-fallback' | 'none'; appleFallback?: { reason: string; atMs: number | null } }
 
 export interface TaiAssistantTurnV1 {
   id: string;
