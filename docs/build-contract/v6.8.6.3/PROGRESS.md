@@ -263,8 +263,25 @@ Starting HEAD `29f3cb5` (verified; no divergence). Source-level RCA was supplied
 | ID | File / assertion | Why |
 |---|---|---|
 | R-07 | `live-session/v6863-smoke-panel.ts` (A2.3/A2.4, A3.1, B.4, B.5; R section added) | CORR-04/05/06: settings are isolated, not written (the "settings put back" assertion now asserts "never written"); A3.1 also asserts every sample's route; B.4 may be Unknown when the tool is not proven; B.5 is now classified `calendar` by rule and gets Pass/Fail with a cause (was Pass/Unknown). Every earlier assertion is kept. |
-| R-08 | `mounted-ui/tai-always-on-panel.tsx` `v685.m9.always_on_panel_mounted` | CORR-07: the ambient switch moved into `AmbientListeningSetting` (a CapabilitySwitch button, not a checkbox); the same arming, Hey Ty, disarm, ended-reason and Background presence assertions run on the component that now owns each control. |
+| R-08 | `mounted-ui/tai-always-on-panel.tsx` `v685.m9.always_on_panel_mounted`; `mounted-ui/tai-rail-rehome.tsx` `v6851.e.rail_keeps_live_controls_diagnostics_in_tuning` | CORR-07: the ambient switch moved into `AmbientListeningSetting` (a CapabilitySwitch button, not a checkbox) in the settings rail; the same arming, Hey Ty, disarm, ended-reason and Background presence assertions run on the component that now owns each control. The rail test selects a local option first (Ambient listening appears on the local voice cards; with Notes only or a cloud option selected it is not shown, where before it showed disabled) and asserts the Hey Ty switch is in the settings rail and not duplicated. |
+| R-09 | `live-session/tai-voice-yield.ts` `addressed_speech_and_stop_stay_immediate`, `immediate_cutoff_is_the_v685_behaviour` | CORR-01: a finished or interrupted reply is no longer interrupted a second time, so the owner's next reply starts within milliseconds; "the latest reply" could already be the new one when the test looked (trace: `interruption.detected user-speech` on r1, r2 started 4 ms later). The assertions now read the interrupted reply by its id. Same assertions; 3/3 clean runs; the starting commit passes the old form 3/3. |
 
 **New prompts:** none ("Not sent: …" and the readiness report are state, not questions).
 
-**Change-impact ledger:** see the section below, filled from the focused sweep.
+**Change-impact ledger (lightweight, D-16; this container, Linux, Node v22.23.4; `npm ci --ignore-scripts` because the onnxruntime-node download was reset by the network; no Swift toolchain in this container):**
+
+| Kind | What | Result |
+|---|---|---|
+| Executed | Typecheck (`tsc -b`) | exit 0 |
+| Executed | Preflight | PREFLIGHT_METADATA_PASS (382) |
+| Executed | `check-version`, `check-current-authority` | 6.8.6.3 ✓ · AUTHORITY_PASS |
+| Executed | ESLint on every touched source file vs the starting commit | no new errors (TaiAppHost keeps its 14 pre-existing React-compiler errors; #56 unchanged) |
+| Executed | New regressions `v6863-r2-corrections.tsx` | 6/6 PASS |
+| Executed | Fixture dry run of every round 2 check, `v6863-smoke-panel.ts` (real controller, adapter, hybrid, Qwen worker fixture, launcher) | 8/8 PASS; statuses in STAGE1_SMOKE_HANDOFF.md |
+| Executed | Focused sweep: 99 files that import a changed module directly, mount the host through Test Lab, or check the claim/manifest registry | 97 files with every runnable assertion passing after R-08/R-09; 13 assertions in 11 files **blocked by the environment**, not by this change: 11 need `swiftc` (ambient engine, calendar/vision Swift sims, turn-boundary, barge-in, yield engine, screen-geometry, input-choice, scribe, Swift playback, Apple-tools sims) and 2 `git show` commits absent from this shallow clone (v6.8.4.2 handoff tests) |
+| Found and fixed | `tai-voice-yield` (R-09), `tai-rail-rehome` (R-08) | see the rewrites above |
+| Preserved, not re-run | Gate S round 1's 172-file sweep; the owner's round 1 PASSes (A2.1, A2.2, A.3, B.1, B.2, B.3) | historical evidence |
+| Blocked here | Native Swift compile (`VoiceModule.swift` time-pitch), all Swift sims | owner Mac (`npm run tai:native-build`) |
+| Owner-only | R.1–R.3, A.2, A4.1–A4.3, A3.1, B.4, B.5, A2.3/A2.4 live, visual check | STAGE1_SMOKE_HANDOFF.md |
+
+Not run, on purpose: the full grid, release suites, `npm test`, screenshots, any paid or cloud call.

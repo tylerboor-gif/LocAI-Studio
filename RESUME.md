@@ -1,6 +1,6 @@
 # v6.8.6.3 — resume
 
-**v6.8.6.3 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; builder phase, staged) · Stage 1 (Gates 0, A, B) in progress · owner smoke PENDING.**
+**v6.8.6.3 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; builder phase, staged) · Stage 1 (Gates 0, A, B) built · Gate S round 2 corrective checkpoint pushed · owner re-smoke PENDING.**
 
 1. Check out `claude/elegant-bell-w7ohxz` (logical `feat/v6.8.6.3-reach`). The development baseline is `d7af9b9da1c6afc23cc87af0cd10392aa0e9401a` (v6.8.6.2 `main`, owner-accepted with exceptions).
 2. Read [PROGRESS.md](docs/build-contract/v6.8.6.3/PROGRESS.md) first. It names the current gate and the exact next step.
