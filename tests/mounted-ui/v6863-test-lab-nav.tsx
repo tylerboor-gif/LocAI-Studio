@@ -52,6 +52,8 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
     assert.ok(!/TAI Tuning|Personality|Appearance|planned/i.test(nav.textContent!), 'retired and placeholder pills are gone');
     assert.equal(host.querySelector('[data-ttune-area], .is-planned'), null, 'no second area row, no placeholders');
     assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'voice');
+    assert.ok(host.querySelector('[data-tai-tuning] [data-tai-voice-engines-home]'), 'Voice engines live in TAI Voice');
+    assert.equal(document.querySelector('[data-tai-voice-engines-fold]'), null, 'and not also in the siderail');
     for (const [id, area, mark] of [['tai-capabilities', 'capabilities', null], ['tai-activity', 'activity', null], ['tai-diagnostics', 'diagnostics', '[data-tai-reliability]'], ['tai-native', 'native', '[data-native-capabilities]']] as const) {
       await click(nav.querySelector(`[data-tl-experiment="${id}"]`)); await settle(80);
       const ws = host.querySelector('[data-tai-tuning]')!;
