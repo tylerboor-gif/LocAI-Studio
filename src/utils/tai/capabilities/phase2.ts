@@ -38,7 +38,7 @@ export function activityEntryFor(r: Phase2Record, key: string | null): ActivityE
   const undoArgs = c.undo?.kind === 'capability' && r.result?.evidence?.eventId ? { eventId: String(r.result.evidence.eventId) } : null;
   return {
     id: r.activityId, createdAt: r.at, capabilityId: c.id, title: c.title, method: c.method, effect: eff as ActivityEntryInput['effect'], status: r.status, reason: r.error ?? r.reason,
-    why: { turnId: r.request.turnId ?? null, sessionId: r.request.sessionId ?? null, paraphrase: (r.request.why ?? c.title).slice(0, 200), requestedBy: r.request.requestedBy },
+    why: { turnId: r.request.turnId ?? null, sessionId: r.request.sessionId ?? null, paraphrase: (r.request.why ?? c.title).slice(0, 200), requestedBy: r.request.requestedBy, origin: r.request.origin ?? 'local' },
     where: { app: c.binding.app ?? null, shortcut: c.binding.shortcutName ?? null, module: c.binding.module ?? null },
     approval: r.approval ? { policy: r.approval.policy, by: r.approval.by, at: r.approval.at, what: brief(r.request.args ?? {}) } : null,
     inputs: brief(r.request.args ?? {}),

@@ -1,5 +1,7 @@
 import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lane.mjs';
 import { ingressDecision, benchInputPath } from './launcher-boundary.mjs';
+import { createRemoteTai, remoteDirFor, REMOTE_PORT } from './remote/remote-tai.mjs';
+import { readBoundedJson } from './locai-local-services.mjs';
 import {createRemoteCoordinator} from './heal/remote-coordinator.mjs';
 import {createPublisher} from './github/publisher.mjs';
 import {createGitHubMutations} from './github/mutations.mjs';
@@ -933,7 +935,7 @@ async function repoRoute(url, req, json) {
   return json(404, { error: 'unknown repo route' });
 }
 
-let localServices = null;
+let localServices = null, remoteTai = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials});
@@ -942,6 +944,9 @@ function startLauncher() {
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
+  // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
+  remoteTai = createRemoteTai({ dir: process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
+    activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   if (process.platform === 'darwin') void localServices.taiReady
     .then(tai => nativePreflight({ selfRoot: SELF_ROOT, build: () => tai.native.build(), log: m => console.log(dim(m)) }))
     .catch(e => console.error('Native startup build failed:', e.message));
@@ -957,6 +962,7 @@ function startLauncher() {
     if (url.pathname === '/status') {
       return json(200, { comfy: await pingComfyPort(), forge: await ping(), ollama: await pingOllamaPort(), launching: !!backend, ollamaLaunching: !!ollamaProcess, ollamaError, repo: true });
     }
+    if (await remoteTai.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Gate D: owner controls + the Mac relay
     if (await localServices.handle(url, req, json, res)) return;   // v6.8.3 guarded /governor/* and /tai/*
     if (url.pathname.startsWith('/source/')) {
       const body=req.method==='POST'?await readJsonBody(req):{};

@@ -8,7 +8,7 @@
 import type { TaiSessionController } from './sessionController';
 import type { TaiSessionMode } from './sessionProtocol';
 
-export interface TypedTurnOutcome { accepted: boolean; reason?: string }
+export interface TypedTurnOutcome { accepted: boolean; reason?: string; /** v6.8.6.3 Gate D (the remote relay): the recorded turn and when its responder finished. */ turnId?: string; done?: Promise<void> }
 /** The options a typed turn may start by itself: the local brains, and MacGPT (the owner's own selected option, $0). */
 export const TYPED_START_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 const ENDED = ['idle', 'stopped', 'error'];
@@ -33,5 +33,5 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
     if (ENDED.includes(s.state) || s.mode !== mode) return { accepted: false, reason: s.error?.reason ?? 'TAI could not start.' };
   }
   const out = await controller.submitTyped(text);
-  return out.outcome === 'accepted' ? { accepted: true } : { accepted: false, reason: out.reason };
+  return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason };
 }

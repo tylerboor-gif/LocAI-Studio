@@ -22,6 +22,7 @@ import { createLookRetention } from '../utils/tai/lookRetention';
 import { cachedAppearance, cacheAppearance, saveAppearance, type SavedAppearanceDoc } from '../utils/tai/appearancePrefs';
 import { TaiAppearancePanel } from './TaiAppearancePanel';
 import { NativeCapabilitiesLab } from './NativeCapabilitiesLab';
+import { TaiRemoteAccessPanel } from './TaiRemoteAccessPanel';
 import { APP_VERSION } from '../types';
 import { TaiSessionUsage } from './TaiSessionUsage';
 import { TaiTranscriptHistory } from './TaiTranscriptHistory';
@@ -49,6 +50,8 @@ import { TaiAlwaysOnPanel, AmbientListeningSetting } from './TaiAlwaysOnPanel';
 import { TaiReadinessReport } from './TaiReadinessCheck';
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
+import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
+import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
 import { createQwenResponder } from '../utils/tai/qwenResponder';
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { TaiNativeRail, TaiRailStatus } from './TaiNativeRail';
@@ -254,6 +257,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef,
     start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }), [controller]);
   const composer = useLabComposer({ active: taiMounted, onNavigate: composerNavigate, onSay: submitTyped });
+  /* v6.8.6.3 Stage 2 Gate D — Remote TAI: a paired phone's messages run here, as typed turns through the same controller
+     and governed dispatcher (src/utils/tai/remote/remoteRelay.ts). Idle unless the owner turned Remote access on. */
+  useEffect(() => startRemoteRelay({
+    submit: text => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef,
+      start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
+    session: () => controller.getSnapshot(),
+    stop: async () => { await controller.interrupt('stop-control'); },
+    capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
+  }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
     : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TAI.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TAI in the current session.';
 
@@ -553,7 +565,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           </div>
           <TaiNativeRail onRate={telemetry.rate} sessionLive={live} />
         </>}
-        native={<NativeCapabilitiesLab />} />, facts.tuningEl)}
+        native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>} />, facts.tuningEl)}
     </>
   );
 }

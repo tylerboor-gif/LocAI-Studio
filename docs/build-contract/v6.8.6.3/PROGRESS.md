@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current stage: 2 (owner authorization, Nov 3, with documented Stage 1 exceptions).** Gates 0, A and B are done; Gate S rounds 1–3 evidence is kept below exactly as recorded. The owner authorized Stage 2 development to proceed (§ [Stage 2 authorization](#stage-2-authorization-nov-3-2026)). This is **not** retroactive Stage 1 qualification and **not** release acceptance. Stage 3 is **not** authorized. Status: **STAGE 2 IN PROGRESS / QUALIFICATION IN PROGRESS / NOT RELEASED.**
+**Current stage: 2 (owner authorization, Nov 3, with documented Stage 1 exceptions).** Gates 0, A and B are done; Gate S rounds 1–3 evidence is kept below exactly as recorded. The owner authorized Stage 2 development to proceed (§ [Stage 2 authorization](#stage-2-authorization-nov-3-2026)). This is **not** retroactive Stage 1 qualification and **not** release acceptance. Stage 3 is **not** authorized. Status: **STAGE 2 CANDIDATE / OWNER VALIDATION PENDING / QUALIFICATION IN PROGRESS / NOT RELEASED.** The builder is **STOPPED** for the owner's C, D0 and D validation ([STAGE2_HANDOFF.md](STAGE2_HANDOFF.md)).
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -16,7 +16,11 @@
 | B | 1 | done | see git log ("Gate B") |
 | S (A, A2, A3, A4, B) | 1 | rounds 1–3 run by owner; carried forward with documented exceptions (Stage 2 authorization) | see git log ("Gate S round 3") |
 | V (Qwen TTS scheduling) | 2 (first checkpoint) | corrective pushed; owner-Mac acceptance pending | see git log ("checkpoint V") |
-| C, M, T, D0, D | 2 | see the Stage 2 sections below | |
+| C (navigation) | 2 | built; owner visual check pending | see git log ("Gate C") |
+| M (macOS preflight) | 2 | workflow built; first dispatch BLOCKED (not on default branch) | see git log ("checkpoint M") |
+| T (Tailscale probe) | 2 | probe delivered; owner report pending | see git log ("checkpoint T") |
+| D0 (launcher boundary) | 2 | built; security contract PASS on Linux | see git log ("Gate D0") |
+| D (Remote TAI) | 2 | candidate built; owner Mac + iPhone validation pending | see git log ("Gate D") |
 | F, G | 3 | not started | |
 | H | — | not started (panel removal only when the owner says so) | |
 
@@ -524,3 +528,72 @@ All four generated audio, after their deadlines. Both first sentences had `loadM
 **Impacted, re-run once:** `live-session/v6861-dev-startup.ts` and `storage-integrity/repository-intelligence.ts` (they read or run `dev-local.mjs`) both pass. The first run failed because my test-port line changed the literal `const LAUNCHER_PORT = 8890;` that `v6861-dev-startup` rewrites. The literal is restored, the test port has its own constant, and no test was rewritten. Typecheck 0 · preflight PASS · no new ESLint errors.
 
 **This is not proof of production proxy identity behavior.** How Tailscale Serve presents requests on the owner's Mac is in TAILSCALE_PROBE.md (unverified).
+
+## Stage 2 Gate D — Remote TAI over Tailscale (§6.1–§6.4), CANDIDATE
+
+**Transport (D-14 decided, D-28):** Tailscale Serve over the private tailnet. The owner runs `tailscale serve --bg --https=443 http://127.0.0.1:8891`; the syntax is VERIFY against their Tailscale version. LocAI binds loopback only and never runs Tailscale. No Funnel.
+
+**Architecture (D-28):**
+
+- **Separate listener.** Remote TAI has its own loopback listener (`scripts/remote/remote-tai.mjs`, 127.0.0.1:8891). It exists only while Remote access is on, and it serves only the code-declared `REMOTE_ROUTES`, all under `/remote`.
+- **Main launcher refuses forwarded traffic.** D0 refuses all forwarded traffic on the main launcher, so arriving on loopback never means "the owner at the Mac".
+- **Two factors on every request:**
+  1. `Tailscale-User-Login` equal to the owner's configured login. The listener cannot be turned on without that login.
+  2. A paired device credential (`Authorization: Bearer`, 256-bit, stored as a SHA-256 hash in `.locai/tai/remote/state.json`, mode 600, revocable, 120 requests/min/device).
+- **Exceptions:** the page and the pairing call need only the owner login plus a one-time 8-character code shown on the Mac (5 minutes, 5 attempts, 5 pairings per 10 minutes).
+- **Same-origin only.** A non-matching `Origin` and any `Tailscale-Funnel-Request` are refused.
+- **Not relying on the unverified fact.** LocAI does not rely on Serve stripping forged headers (TAILSCALE_PROBE.md).
+
+**No new execution path (D-29):**
+
+- **The relay.** TAI's controller lives in the Mac's LocAI window. The relay (`src/utils/tai/remote/remoteRelay.ts`, started by `TaiAppHost`) long-polls the local guarded `/tai/remote/inbox` and submits each remote message through `submitTypedTurn`, the same path as the composer: the selected local option may start with no microphone, and paid/Live options keep their own Start. It returns TAI's reply text.
+- **Stop has its own channel** (`/tai/remote/stop`). It is watched independently of the turn queue, so it interrupts the turn in progress. The first design queued Stop behind the turn; the test caught it and it was fixed.
+- **The remote turn context** (`remoteContext.ts`), read by the dispatcher (the one execution point):
+  - every dispatch and Activity entry records `origin: remote:<device>`; local runs record `local`. `why.origin` was added to the activity store sanitizer and client type.
+  - `sense.look` (screen/camera) is refused for remote turns unless the owner turns on "Let remote requests look at this Mac". When on, it is still asked every time, on the phone.
+  - an approval the policy requires goes to the phone: exact arguments, read-only (no edits), time-bounded (5 minutes, no answer is a decline), recorded as "owner on <device>". Nothing is auto-approved.
+  - spend stays impossible, Zero-egress still applies, and requester rules are unchanged.
+
+**Remote v1 surface (`scripts/remote/remote-page.mjs`):**
+
+- One self-contained page with no external resources. CSP `default-src 'none'`, same-origin connect only. Light/dark, reduced motion.
+- **Features:** text conversation (iOS dictation from the keyboard); optional "Speak replies on this phone" (the phone's own voices, off by default); pending approvals with Approve/Decline; TAI Activity with origin and approver; a capability summary (published by the Mac relay); Stop; devices with Remove; "Turn off remote access" (kill switch: closes the listener and records `killedAt`).
+- **Label:** a "Mac look-senses ON" notice whenever the owner allowed them.
+- **Mac controls:** Test Lab → Native capabilities → **Remote access** (`TaiRemoteAccessPanel.tsx`). It has the master switch, owner login, Pair a device, devices with last seen and Remove, the look-senses switch, and Serve instructions. Designed so a later "Ask TAI" shortcut (Stage 3 Gate F) can call `/remote/api/say` + `/remote/api/turn` with a device credential. Not built here.
+
+**Excluded, as directed:** Stage 3 (Shortcuts, triggers, background-presence consolidation, morning brief, Gate H, smoke panel removal), App Intents, new readers, public exposure, release packaging.
+
+**Tests (claim `v6863.d_remote_tai`):** `live-session/v6863-remote-tai.ts` runs the real launcher process with its Remote listener, the real relay module and the real dispatcher; TAI's responder is a scripted stand-in. **10/10 PASS:**
+
+- off by default, and off denies (no listener; cannot enable without the owner login; the main launcher refuses forwarded control requests);
+- non-owner / missing identity denied; a forged owner header alone opens nothing; unpaired credential, Funnel and cross-origin denied; the page carries its CSP;
+- pairing is one-time, needs the owner identity, and stores only a hash;
+- 12 escape attempts (launcher routes, `..`, `%2e%2e`, `//`, unlisted `/remote/api/*`, wrong methods) all 404;
+- a paired device converses through the typed path, with remote origin;
+- the approval round trip (approve runs once with "owner on <device>" provenance; decline runs nothing; a local run records `local`);
+- look-senses refused remotely, then allowed by the owner and approved on the phone;
+- Stop reaches TAI while the turn runs (under 3 s; the stand-in reply ends only on Stop);
+- a revoked device is refused at once; the rate limit; the kill switch closes the listener;
+- static: loopback bind, never runs Tailscale or anything else, the page loads nothing external, every route is under `/remote`.
+
+During development the look test first passed **vacuously**: with look-senses allowed, the look still waits for approval and the test did not answer it. It now answers the approval and requires `look: ran`.
+
+**Not evidence of:** Tailscale Serve's request presentation, iPhone Safari, cellular, Mac speech during remote turns, or anything on the owner's Mac. Owner steps D.1–D.10 are in STAGE2_HANDOFF.md.
+
+| ID | Decision |
+|---|---|
+| D-28 | Remote TAI: Tailscale Serve → a separate loopback listener (8891), only while on, with a code-declared allowlist. Owner tailnet login AND a paired device credential on every request. The identity header is a second factor, never sufficient. |
+| D-29 | Remote turns are typed turns run by the Mac's relay through the same controller and governed dispatcher. The dispatcher's remote context adds provenance, the look-senses rule and phone approvals. Stop has its own channel. |
+
+### Gate D qualification (one focused pass, change impact; Linux, Node v22.23.4; no Swift, no Mac)
+
+| Kind | What | Result |
+|---|---|---|
+| New | `live-session/v6863-remote-tai.ts` | **10/10 PASS** |
+| Impacted (they import the dispatcher, phase 2, the activity store, `typedTurn`, or mount the host that now starts the relay) | `v6862-apple-tools`, `v6862-dispatch`, `v6862-gate-s-r1/-r2/-r3`, `v6862-tool-cards`, `v6862-verification`, `v6863-hardening`, `v6863-r2-corrections`, `v6863-r3-corrections`, `v6863-reads`, `v6863-smoke-panel`, `v6862-capability-surfaces`, `v6862-activity-ledger`, `v6863-test-lab-nav`, `v6854-composer-safety`. Doc checks for the edited handoffs: `owner-plan-authority`, `v6842-engineering-handoff`, `v6821-claim-traceability`, `plan-intent` | All pass except as follows |
+| Found and fixed here | `v6854-composer-safety` did not finish: against a test fetch mock that answered every path with a generic 200, the relay's inbox loop **spun** | The relay now waits unless it gets a real long-poll answer (an `enabled` flag; back in under 1 s with nothing → 1 s pause), and its timers never keep a process alive. Rerun: PASS |
+| Found and fixed here | `v6863-test-lab-nav`: the Remote access panel **crashed** on a state answer without `devices` | The panel validates the answer and shows a plain error instead. Rerun: PASS |
+| **Blocked by the environment** (same as rounds 2–3; not this change) | `v6862-apple-tools` `apple_tools_sim` (`swiftc` missing); `v6842-engineering-handoff` (`git show` of a commit absent from this shallow clone) | BLOCKED |
+| **Pre-existing failures, verified at the untouched checkpoint `77ffbed`** (git worktree; identical failures) | `v6862-dispatch` `v6862.b.wrappers_through_dispatcher` (expects `memory.recall` for a bare "hello"); `v6863-reads` `v6863.host.read_before_model_streams_and_is_guarded` (event title missing from the asserted prompt text) | **FAIL, carried forward as TEST-R3-01.** Consistent with round 3's TOOLS-01 (simple turns recall no memory; prompt changes), whose round 3 pass did not include these two files. Not repaired here: no legacy repair campaign outside the changed contracts. The owner decides whether a bounded follow-up rewrites them (each would be a recorded R-ID) |
+| Static | Typecheck · preflight · check-version · authority · ESLint (new files clean; touched files no new errors: TaiAppHost 14 = 14, dev-local 1 = 1) | exit 0 · PASS · 6.8.6.3 ✓ · AUTHORITY_PASS |
+| Not run, on purpose | Full grid, release suites, broad sweeps, paid calls, screenshots | — |

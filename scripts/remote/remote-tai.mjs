@@ -1,0 +1,276 @@
+/**
+ * LocAI v6.8.6.3 Stage 2 Gate D — Remote TAI over the owner's private tailnet (Tailscale Serve), launcher side.
+ *
+ * Transport: the owner runs `tailscale serve --bg --https=443 http://127.0.0.1:8891`. LocAI never binds anything but
+ * loopback, never uses Funnel, and never treats a forwarded request as "the owner at the Mac".
+ *
+ * Two surfaces:
+ *  · LOCAL control (on the main launcher, behind the D0 boundary): /tai/remote/{state,settings,pair/start,
+ *    devices/revoke,inbox,outbox,approval,snapshot}. The Mac's LocAI tab uses them: the owner's settings, pairing, and
+ *    the RELAY that runs remote turns through TAI's normal typed path (src/utils/tai/remote/remoteRelay.ts).
+ *  · The REMOTE listener, 127.0.0.1:8891, which exists only while Remote access is ON. It answers only the code-declared
+ *    REMOTE_ROUTES. Every request must carry the owner's Tailscale login (`Tailscale-User-Login`, matched to the owner's
+ *    configured login) AND a paired device credential (`Authorization: Bearer …`, stored only as a SHA-256 hash),
+ *    except the page itself and the one-time pairing call (which needs the owner login and a short code shown on the Mac).
+ *    The Tailscale header is a second factor only: LocAI does not rely on Serve stripping a forged copy (unverified,
+ *    TAILSCALE_PROBE.md), because a forged header without a paired credential opens nothing.
+ *
+ * Remote v1 can: converse by text (iOS dictation is the keyboard's), see and answer pending approvals, read recent TAI
+ * Activity and a capability summary, Stop, list and revoke devices, and turn Remote access off (kill switch). It cannot
+ * reach Hub, spending, model accounts, Settings, Self-Build, the file system or any other launcher route.
+ * Off by default. State: .locai/tai/remote/state.json (no plaintext credentials).
+ */
+import { createServer } from 'node:http';
+import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { REMOTE_PAGE } from './remote-page.mjs';
+
+export const REMOTE_PORT = 8891;
+export const REMOTE_ROUTES = Object.freeze([
+  'GET /remote', 'GET /remote/',
+  'POST /remote/api/pair', 'GET /remote/api/state', 'POST /remote/api/say', 'GET /remote/api/turn',
+  'GET /remote/api/approvals', 'POST /remote/api/approve', 'GET /remote/api/activity', 'GET /remote/api/capabilities',
+  'POST /remote/api/stop', 'GET /remote/api/devices', 'POST /remote/api/devices/revoke', 'POST /remote/api/kill',
+]);
+const NO_DEVICE_ROUTES = new Set(['GET /remote', 'GET /remote/', 'POST /remote/api/pair']);
+const PAIR_TTL_MS = 5 * 60_000, TURN_TTL_MS = 10 * 60_000, APPROVAL_TTL_MS = 5 * 60_000, RELAY_FRESH_MS = 45_000;
+const MAX_BODY = 16 * 1024, MAX_TEXT = 4000, MAX_DEVICES = 8;
+const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
+const sameHash = (a, b) => { try { return a.length === b.length && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex')); } catch { return false; } };
+// eslint-disable-next-line no-control-regex -- strip control characters from owner/device-supplied labels
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+const LOGIN = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
+
+export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
+const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
+
+export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {} }) {
+  const file = join(dir, 'state.json');
+  let state = load();
+  let pairing = null;                           // { codeHash, expiresAt, tries }
+  const turns = new Map();                      // id → { id, deviceId, deviceName, text, at, status, reply?, reason? }
+  const inbox = [];                             // items for the Mac relay: { kind: 'turn'|'stop', id, ... }
+  const inboxWaiters = new Set();
+  // Stop has its own channel: the relay watches it independently of the turn queue, so a Stop is never stuck behind the
+  // very turn it is meant to stop.
+  let stopSeq = 0; const stopWaiters = new Set();
+  const approvals = new Map();                  // id → { id, deviceId, title, effect, summary, at, expiresAt, decision?, waiters }
+  let relaySeenAt = 0, capabilitySnapshot = { at: null, items: [] };
+  let server = null, listening = false;
+  const rate = new Map();                       // key → { windowStart, count }
+  const events = [];                            // bounded audit trail (no words): { at, kind, device?, route?, reason? }
+  const audit = (kind, extra = {}) => { events.push({ at: now(), kind, ...extra }); if (events.length > 100) events.shift(); };
+
+  function load() {
+    try { if (!existsSync(file)) return { ...DEFAULT_STATE, devices: [] }; const s = JSON.parse(readFileSync(file, 'utf8')); return { ...DEFAULT_STATE, ...s, devices: Array.isArray(s.devices) ? s.devices : [] }; }
+    catch { return { ...DEFAULT_STATE, devices: [], loadError: 'The remote access file could not be read, so remote access stays off.' }; }
+  }
+  function save() { mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ ...state, loadError: undefined }, null, 2), { mode: 0o600 }); renameSync(tmp, file); }
+  const publicDevice = (d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeenAt: d.lastSeenAt ?? null, revokedAt: d.revokedAt ?? null });
+  const relayOnline = () => now() - relaySeenAt < RELAY_FRESH_MS;
+
+  /* ── the remote listener: exists only while enabled ── */
+  async function syncListener() {
+    if (state.enabled && !state.loadError && !server) {
+      server = createServer((req, res) => void handleRemote(req, res));
+      await new Promise((resolve) => { server.once('error', (e) => { log(`[remote] could not listen on 127.0.0.1:${port}: ${e.message}`); server = null; listening = false; resolve(); }); server.listen(port, '127.0.0.1', () => { listening = true; log(`[remote] Remote TAI listening on 127.0.0.1:${port} (tailnet only, through Tailscale Serve)`); resolve(); }); });
+    } else if ((!state.enabled || state.loadError) && server) {
+      const s = server; server = null; listening = false;
+      await new Promise((resolve) => { s.close(() => resolve()); s.closeAllConnections?.(); });
+      for (const w of [...inboxWaiters]) w(null); for (const w of [...stopWaiters]) w();
+      log('[remote] Remote TAI stopped listening');
+    }
+  }
+  async function setEnabled(on, why) {
+    state = { ...state, enabled: !!on, ...(on ? { killedAt: null } : why === 'kill' ? { killedAt: now() } : {}), changedAt: now() };
+    if (!on) { pairing = null; for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
+    save(); audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener();
+  }
+
+  /* ── remote request authorization ── */
+  function limited(key, max, windowMs = 60_000) {
+    const r = rate.get(key) ?? { windowStart: now(), count: 0 };
+    if (now() - r.windowStart > windowMs) { r.windowStart = now(); r.count = 0; }
+    r.count++; rate.set(key, r); if (rate.size > 500) rate.delete(rate.keys().next().value);
+    return r.count > max;
+  }
+  /** One decision per remote request. Returns { ok, device } or { ok:false, code, error, reason }. */
+  function authorize(req, route) {
+    const h = req.headers;
+    if (!state.enabled) return no(503, 'off', 'Remote access is off.');
+    if (!REMOTE_ROUTES.includes(route)) return no(404, 'not-allowed', 'Not part of Remote TAI.');
+    const login = String(h['tailscale-user-login'] ?? '').toLowerCase();
+    if (!state.ownerLogin || !login || login !== state.ownerLogin) return no(403, 'identity', 'Only the owner’s tailnet identity can use Remote TAI.');
+    if (h['tailscale-funnel-request'] !== undefined) return no(403, 'funnel', 'Public (Funnel) requests are refused.');
+    if (h.origin !== undefined) { let o; try { o = new URL(String(h.origin)); } catch { return no(403, 'origin', 'Malformed Origin.'); } if (o.host.toLowerCase() !== String(h.host ?? '').toLowerCase()) return no(403, 'origin', 'Cross-site request refused.'); }
+    if (NO_DEVICE_ROUTES.has(route)) return { ok: true, device: null };
+    const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(String(h.authorization ?? ''));
+    if (!m) return no(401, 'device', 'This device is not paired.');
+    const hash = sha(m[1]), d = state.devices.find((x) => sameHash(x.tokenHash, hash));
+    if (!d) return no(401, 'device', 'This device is not paired.');
+    if (d.revokedAt) return no(401, 'revoked', 'This device was removed from Remote TAI.');
+    if (limited(`d:${d.id}`, 120)) return no(429, 'rate', 'Too many requests; wait a minute.');
+    if (now() - (d.lastSeenAt ?? 0) > 30_000) { d.lastSeenAt = now(); save(); }
+    return { ok: true, device: d };
+  }
+  const no = (code, reason, error) => ({ ok: false, code, reason, error });
+
+  function readBody(req) {
+    return new Promise((resolve) => { let size = 0, over = false; const chunks = [];
+      req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { over = true; return; } chunks.push(c); });
+      req.on('end', () => { if (over) return resolve({ error: 'too-large' }); try { resolve({ body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') }); } catch { resolve({ error: 'invalid-json' }); } });
+      req.on('error', () => resolve({ error: 'read-failed' })); });
+  }
+  const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
+
+  async function handleRemote(req, res) {
+    const send = (code, body, type = 'application/json') => { res.writeHead(code, { 'Content-Type': type, ...SECURITY_HEADERS, ...(type.startsWith('text/html') ? { 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" } : {}) }); res.end(type === 'application/json' ? JSON.stringify(body) : body); };
+    let url; try { url = new URL(req.url || '/', 'http://remote.invalid'); } catch { return send(400, { error: 'Bad request.' }); }
+    const path = url.pathname.replace(/\/{2,}/g, '/'), route = `${req.method} ${path}`;
+    if (url.pathname !== path || path.includes('..') || path.includes('%')) { audit('refused', { route: 'malformed', reason: 'path' }); return send(404, { error: 'Not part of Remote TAI.' }); }
+    const gate = authorize(req, route);
+    if (!gate.ok) { audit('refused', { route: REMOTE_ROUTES.includes(route) ? route : 'other', reason: gate.reason }); return send(gate.code, { error: gate.error, reason: gate.reason }); }
+    const d = gate.device;
+    let body = {};
+    if (req.method === 'POST') { const b = await readBody(req); if (b.error) return send(400, { error: 'Bad or oversized request.' }); body = b.body ?? {}; }
+    switch (route) {
+      case 'GET /remote': case 'GET /remote/': return send(200, REMOTE_PAGE, 'text/html; charset=utf-8');
+      case 'POST /remote/api/pair': {
+        if (limited('pair', 5, 10 * 60_000)) return send(429, { error: 'Too many pairing attempts; start a new code on the Mac in ten minutes.' });
+        const code = clean(body.code, 12).toUpperCase().replace(/[^A-Z0-9]/g, '');
+        if (!pairing || now() > pairing.expiresAt) return send(403, { error: 'No pairing code is active. Start one on the Mac: Native capabilities → Remote access → Pair a device.' });
+        if (!sameHash(sha(code), pairing.codeHash)) { if (++pairing.tries >= 5) pairing = null; audit('pair-failed'); return send(403, { error: 'That code is not right.' }); }
+        pairing = null;
+        if (state.devices.filter((x) => !x.revokedAt).length >= MAX_DEVICES) return send(409, { error: 'Eight devices are paired already; remove one on the Mac first.' });
+        const token = randomBytes(32).toString('base64url'), dev = { id: `dev-${randomBytes(6).toString('hex')}`, name: clean(body.name, 40) || 'Phone', tokenHash: sha(token), pairedAt: now(), lastSeenAt: now(), revokedAt: null };
+        state.devices.push(dev); save(); audit('paired', { device: dev.id });
+        return send(200, { ok: true, token, device: publicDevice(dev) });
+      }
+      case 'GET /remote/api/state': return send(200, { enabled: state.enabled, device: publicDevice(d), macReady: relayOnline(), lookSenses: state.lookSenses, pendingApprovals: [...approvals.values()].filter((a) => !a.decision && a.deviceId === d.id).length });
+      case 'POST /remote/api/say': {
+        const text = clean(body.text, MAX_TEXT);
+        if (!text) return send(422, { error: 'Nothing to send.' });
+        if (!relayOnline()) return send(503, { error: 'LocAI is not open on the Mac, so TAI cannot answer. Open LocAI there (the Mac mini keeps it running).', reason: 'mac-offline' });
+        if ([...turns.values()].filter((t) => t.status === 'queued' || t.status === 'running').length >= 3) return send(429, { error: 'TAI is still working on your earlier messages.' });
+        const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued' };
+        turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses });
+        audit('turn', { device: d.id }); return send(202, { id: t.id, status: t.status });
+      }
+      case 'GET /remote/api/turn': {
+        const t = turns.get(String(url.searchParams.get('id') ?? ''));
+        if (!t || t.deviceId !== d.id) return send(404, { error: 'No such message.' });
+        const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0)), end = now() + wait;
+        while ((t.status === 'queued' || t.status === 'running') && now() < end && state.enabled) await new Promise((r) => setTimeout(r, 200));
+        return send(200, { id: t.id, status: t.status, reply: t.reply ?? null, reason: t.reason ?? null, origin: `remote:${d.name}` });
+      }
+      case 'GET /remote/api/approvals': return send(200, { approvals: [...approvals.values()].filter((a) => !a.decision && a.deviceId === d.id && now() < a.expiresAt).map(({ waiters, ...a }) => a) });
+      case 'POST /remote/api/approve': {
+        const a = approvals.get(clean(body.id, 40));
+        if (!a || a.deviceId !== d.id || a.decision || now() > a.expiresAt) return send(404, { error: 'That approval is no longer waiting.' });
+        settleApproval(a, body.approved === true, `owner on ${d.name}`); audit(body.approved === true ? 'approved' : 'declined', { device: d.id });
+        return send(200, { ok: true, decision: a.decision });
+      }
+      case 'GET /remote/api/activity': {
+        let list; try { list = (await activity()) ?? []; } catch { list = []; }
+        return send(200, { entries: list.slice(0, 30).map((e) => ({ id: e.id, at: e.createdAt, title: e.title, effect: e.effect, status: e.status, origin: e.why?.origin ?? 'local', verification: e.verification?.outcome ?? e.outcome ?? null, approvedBy: e.approval?.by ?? null })) });
+      }
+      case 'GET /remote/api/capabilities': return send(200, { at: capabilitySnapshot.at, items: capabilitySnapshot.items, lookSenses: state.lookSenses });
+      case 'POST /remote/api/stop': {
+        for (const t of turns.values()) if (t.deviceId === d.id && t.status === 'queued') Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.' });
+        for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].kind === 'turn' && turns.get(inbox[i].id)?.status === 'cancelled') inbox.splice(i, 1);
+        stopSeq++; for (const w of [...stopWaiters]) w(); audit('stop', { device: d.id });
+        return send(202, { ok: true });
+      }
+      case 'GET /remote/api/devices': return send(200, { devices: state.devices.map(publicDevice), you: d.id });
+      case 'POST /remote/api/devices/revoke': return send(...revoke(clean(body.id, 40), d.id));
+      case 'POST /remote/api/kill': send(200, { ok: true, enabled: false }); await setEnabled(false, 'kill'); return;
+      default: return send(404, { error: 'Not part of Remote TAI.' });
+    }
+  }
+  function revoke(id, by = 'mac') {
+    const dev = state.devices.find((x) => x.id === id);
+    if (!dev) return [404, { error: 'No such device.' }];
+    if (!dev.revokedAt) { dev.revokedAt = now(); save(); audit('revoked', { device: id, by }); }
+    for (const a of approvals.values()) if (a.deviceId === id && !a.decision) settleApproval(a, false, 'device removed');
+    return [200, { ok: true, device: publicDevice(dev) }];
+  }
+  function settleApproval(a, approved, by) { a.decision = approved ? 'approved' : 'declined'; a.by = by; a.decidedAt = now(); for (const w of a.waiters) w(); a.waiters.length = 0; }
+  function push(item) { inbox.push(item); if (inbox.length > 20) inbox.shift(); for (const w of [...inboxWaiters]) w(true); }
+  function prune() { for (const [k, t] of turns) if (now() - t.at > TURN_TTL_MS) turns.delete(k); for (const [k, a] of approvals) if (now() - a.at > APPROVAL_TTL_MS * 2) approvals.delete(k); }
+
+  /* ── LOCAL control (main launcher; the D0 boundary already ran) ── */
+  async function handleLocal(url, req, json, readBody) {
+    if (!url.pathname.startsWith('/tai/remote/')) return false;
+    const p = url.pathname.slice('/tai/remote/'.length), get = req.method === 'GET';
+    if (!get && req.method !== 'POST') { json(405, { error: 'GET or POST.' }); return true; }
+    let body = {};
+    if (!get) { const b = await readBody(req); if (b.error) { json(400, { error: 'Bad or oversized request.' }); return true; } body = b.body ?? {}; }
+    if (get && p === 'state') { json(200, view()); return true; }
+    if (!get && p === 'settings') {
+      if (body.ownerLogin !== undefined) { const l = String(body.ownerLogin ?? '').trim().toLowerCase(); if (l && !LOGIN.test(l)) { json(422, { error: 'Enter the Tailscale login you sign in with (name@domain).' }); return true; } state = { ...state, ownerLogin: l || null }; if (!state.ownerLogin && state.enabled) await setEnabled(false, 'no-owner'); save(); }
+      if (typeof body.lookSenses === 'boolean') { state = { ...state, lookSenses: body.lookSenses }; save(); audit('look-senses', { reason: String(body.lookSenses) }); }
+      if (typeof body.enabled === 'boolean') {
+        if (body.enabled && !state.ownerLogin) { json(409, { error: 'Enter your Tailscale login first: only that identity can use Remote TAI.' }); return true; }
+        if (body.enabled && state.loadError) { json(409, { error: state.loadError }); return true; }
+        await setEnabled(body.enabled, 'owner');
+        if (body.enabled && !listening) { json(503, { error: `LocAI could not listen on 127.0.0.1:${port}.`, ...view() }); return true; }
+      }
+      json(200, view()); return true;
+    }
+    if (!get && p === 'pair/start') {
+      if (!state.enabled) { json(409, { error: 'Turn Remote access on first.' }); return true; }
+      const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let code = ''; for (let i = 0; i < 8; i++) code += alphabet[randomInt(alphabet.length)];
+      pairing = { codeHash: sha(code), expiresAt: now() + PAIR_TTL_MS, tries: 0 }; audit('pair-started');
+      json(200, { code, expiresAt: pairing.expiresAt }); return true;
+    }
+    if (!get && p === 'devices/revoke') { const [code, b] = revoke(clean(body.id, 40)); json(code, b); return true; }
+    // The Mac relay: next remote item (long poll), the outcome of a turn, an approval request and its answer, a capability summary.
+    if (get && p === 'inbox') {
+      relaySeenAt = now();
+      const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0));
+      if (!inbox.length && wait && state.enabled) await new Promise((resolve) => { const t = setTimeout(() => { inboxWaiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(t); inboxWaiters.delete(done); resolve(); }; inboxWaiters.add(done); });
+      relaySeenAt = now();
+      const item = state.enabled ? inbox.shift() ?? null : null;
+      if (item?.kind === 'turn') { const t = turns.get(item.id); if (!t || t.status !== 'queued') { json(200, { item: null }); return true; } t.status = 'running'; }
+      json(200, { item, enabled: state.enabled }); return true;
+    }
+    if (get && p === 'stop') {
+      relaySeenAt = now();
+      const after = Number(url.searchParams.get('after')) || 0, wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0));
+      if (stopSeq <= after && wait && state.enabled) await new Promise((resolve) => { const t = setTimeout(() => { stopWaiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(t); stopWaiters.delete(done); resolve(); }; stopWaiters.add(done); });
+      json(200, { seq: stopSeq, enabled: state.enabled }); return true;
+    }
+    if (!get && p === 'outbox') {
+      const t = turns.get(clean(body.id, 40));
+      if (!t) { json(404, { error: 'No such remote turn.' }); return true; }
+      const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
+      Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
+      json(200, { ok: true }); return true;
+    }
+    if (!get && p === 'approval') {
+      const deviceId = clean(body.deviceId, 40), dev = state.devices.find((x) => x.id === deviceId && !x.revokedAt);
+      if (!state.enabled || !dev) { json(409, { error: 'That device cannot answer approvals now.' }); return true; }
+      const a = { id: `ra-${randomBytes(6).toString('hex')}`, deviceId, title: clean(body.title, 120), effect: clean(body.effect, 20), summary: clean(body.summary, 600), at: now(), expiresAt: now() + APPROVAL_TTL_MS, waiters: [] };
+      approvals.set(a.id, a); prune(); json(200, { id: a.id, expiresAt: a.expiresAt }); return true;
+    }
+    if (get && p === 'approval') {
+      const a = approvals.get(String(url.searchParams.get('id') ?? ''));
+      if (!a) { json(404, { error: 'No such approval.' }); return true; }
+      const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0));
+      if (!a.decision && wait) await new Promise((resolve) => { const t = setTimeout(resolve, Math.min(wait, Math.max(0, a.expiresAt - now()))); a.waiters.push(() => { clearTimeout(t); resolve(); }); });
+      if (!a.decision && now() >= a.expiresAt) settleApproval(a, false, 'no answer (remote)');
+      json(200, { id: a.id, decision: a.decision ?? null, by: a.by ?? null }); return true;
+    }
+    if (!get && p === 'snapshot') {
+      const items = Array.isArray(body.items) ? body.items.slice(0, 80).map((i) => ({ id: clean(i?.id, 80), title: clean(i?.title, 120), effect: clean(i?.effect, 20), enabled: i?.enabled === true, readiness: clean(i?.readiness, 40) })) : [];
+      capabilitySnapshot = { at: now(), items }; json(200, { ok: true }); return true;
+    }
+    json(404, { error: 'Unknown remote control route.' }); return true;
+  }
+  const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map(publicDevice), killedAt: state.killedAt,
+    pairing: pairing && now() < pairing.expiresAt ? { active: true, expiresAt: pairing.expiresAt } : { active: false }, relayOnline: relayOnline(), loadError: state.loadError ?? null, routes: REMOTE_ROUTES, events: events.slice(-20) });
+
+  void syncListener();
+  return { handleLocal, view, routes: REMOTE_ROUTES, ready: () => syncListener(), shutdown: async () => { if (server) { const s = server; server = null; listening = false; await new Promise((r) => { s.close(() => r()); s.closeAllConnections?.(); }); } } };
+}

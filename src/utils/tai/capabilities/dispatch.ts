@@ -29,6 +29,7 @@ import { loadShortcutPrefs } from '../shortcutPrefs';
 import { loadCloudPrefs, cloudBlockedReason } from '../cloudPrefs';
 import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './policy';
 import { setConsentChangeListener } from '../nativeClient';
+import { currentRemoteTurn, remoteOriginLabel, LOOK_SENSE_IDS } from '../remote/remoteContext';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
 export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled';
@@ -61,6 +62,11 @@ export interface DispatchRequest {
   /** The binding performs its own authoritative readiness check and records its failure receipt (the cloud lanes, as
    *  in v6.8.6). The dispatcher then does not refuse on cached readiness. Never accepted from a model. */
   readinessCheckedByBinding?: boolean;
+  /** v6.8.6.3 Gate D — set by the dispatcher itself from the remote turn context (never by a caller or a model):
+   *  `local`, or `remote:<device>` for a turn from a paired remote device; recorded on the receipt and in TAI Activity. */
+  origin?: string;
+  /** Set by the dispatcher: the owner allowed screen/camera senses for remote turns. */
+  remoteLookAllowed?: boolean;
 }
 
 export interface Phase2Record { capability: TaiCapability; request: DispatchRequest; status: DispatchStatus; reason: string; result?: ExecResult; error?: string; at: number; ms: number; approval: { policy: string; by: string; at: number } | null; activityId: string }
@@ -193,6 +199,8 @@ const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString
 
 function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
   if (!c.enabled) return `${c.title} is switched off in What TAI can do.`;
+  // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
+  if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
   if (policyEffect(c.effect) === 'spend' || c.method === 'hub-escalation') return SPEND_REFUSAL;
   // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac; unreadable cloud settings
   // refuse every cloud lane. Checked here, at the one execution point, whatever asked.
@@ -213,8 +221,11 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
   return null;
 }
 
-export async function dispatchCapability<T = unknown>(req: DispatchRequest): Promise<DispatchOutcome<T>> {
+export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
+  // v6.8.6.3 Gate D: provenance and remote rules come from the dispatcher's own context, never from the request.
+  const remote = currentRemoteTurn();
+  const req: DispatchRequest = { ...request, origin: remote ? remoteOriginLabel(remote) : 'local', remoteLookAllowed: !!remote?.lookSenses };
   let waited = 0, execMs = 0, queuedMs = 0, journaled = false;
   const args = { ...(req.args ?? {}) };
   let refreshAfter = false;
@@ -259,7 +270,18 @@ export async function dispatchCapability<T = unknown>(req: DispatchRequest): Pro
   const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true;
   if (mustAsk) {
     if (takeConfirmation(req.confirmation, c.id, args)) approval = { policy: c.approval.policy, by: 'owner confirmation', at: Date.now() };
-    else if (req.approve) {
+    else if (remote) {
+      // v6.8.6.3 Gate D: the owner is on a paired remote device, so the ask goes there: exact arguments, read-only (no
+      // edits), time-bounded; no answer is a decline. The Mac's own card is not used for a remote turn.
+      if (!remote.approve) return done('refused', `${c.title} needs your approval, and this remote device cannot answer approvals.`, c);
+      const w = performance.now();
+      let answer: ApprovalAnswer;
+      try { answer = await remote.approve(c, args); } catch { answer = { approved: false, by: 'no answer' }; } finally { waited += performance.now() - w; }
+      if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
+      const by = `owner on ${remote.deviceName}`.slice(0, 80);
+      if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
+      approval = { policy: c.approval.policy, by, at: Date.now() };
+    } else if (req.approve) {
       const w = performance.now();
       let answer: ApprovalAnswer;
       try { answer = await req.approve(c, args); } finally { waited += performance.now() - w; }
