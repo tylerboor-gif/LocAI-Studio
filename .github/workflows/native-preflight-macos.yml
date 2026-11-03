@@ -1,0 +1,111 @@
+# LocAI — Apple Silicon native preflight (reusable across builds; v6.8.6.3 Stage 2 checkpoint M).
+#
+# WHAT IT IS: a small, manually started check that the native Swift sources COMPILE on a real GitHub-hosted Apple
+# Silicon macOS runner, plus the native simulations a change directly affects. It catches what the Linux cloud
+# environment cannot (AVFoundation, AppKit, codesign, the macOS SDK).
+#
+# WHAT IT IS NOT: release qualification (that stays the existing full-grid workflow, unchanged), and NOT real-Mac
+# integration or audio acceptance. The runner has none of the owner's models, accounts, signing identity, microphone,
+# screen-recording or calendar permissions, or Apple Intelligence. A compile PASS proves the code builds and links
+# against the SDK; nothing it prints is evidence that TAI speaks, listens or reads anything on the owner's Mac.
+#
+# COST BOUNDARIES: workflow_dispatch only (no push, no schedule, no pull_request); one job; 25-minute ceiling; no
+# dependency install (the native scripts use Node built-ins only); no provider or model calls; no secrets; read-only
+# token; concurrency cancels a duplicate run for the same commit.
+name: Native preflight (Apple Silicon macOS)
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Exact 40-character commit SHA to check (the run refuses anything else)"
+        required: true
+        type: string
+      checks:
+        description: "Comma list from: build, playback-sim, apple-tools-sim, bargein-sim, ambient-sim, voice-input-sim, scribe-sim, screen-geometry-sim, shortcuts-sim"
+        required: false
+        default: "build,playback-sim,apple-tools-sim"
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: native-preflight-${{ inputs.sha }}
+  cancel-in-progress: true
+jobs:
+  native-preflight:
+    runs-on: macos-15
+    timeout-minutes: 25
+    env:
+      CANDIDATE_SHA: ${{ inputs.sha }}
+      CHECKS: ${{ inputs.checks }}
+      OUT: native-preflight-out
+    steps:
+      - name: Validate inputs (exact SHA, allowlisted checks)
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character lowercase commit SHA"; exit 2; }
+          allowed=" build playback-sim apple-tools-sim bargein-sim ambient-sim voice-input-sim scribe-sim screen-geometry-sim shortcuts-sim "
+          IFS=',' read -ra list <<< "$CHECKS"
+          [[ ${#list[@]} -ge 1 && ${#list[@]} -le 9 ]] || { echo "::error::1-9 checks"; exit 2; }
+          for c in "${list[@]}"; do c="${c// /}"; [[ "$allowed" == *" $c "* ]] || { echo "::error::check not allowed: $c"; exit 2; }; done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify checkout identity and record the runner
+        run: |
+          set -euo pipefail
+          mkdir -p "$OUT"
+          head="$(git rev-parse HEAD)"
+          [[ "$head" == "$CANDIDATE_SHA" ]] || { echo "::error::checked out $head, asked for $CANDIDATE_SHA"; exit 3; }
+          arch="$(uname -m)"
+          [[ "$arch" == "arm64" ]] || { echo "::error::not Apple Silicon ($arch)"; exit 3; }
+          {
+            echo "{"
+            echo "  \"kind\": \"locai-native-preflight\","
+            echo "  \"candidateSha\": \"$head\","
+            echo "  \"tree\": \"$(git rev-parse HEAD^{tree})\","
+            echo "  \"runId\": \"$GITHUB_RUN_ID\", \"runAttempt\": \"$GITHUB_RUN_ATTEMPT\","
+            echo "  \"runner\": { \"image\": \"${ImageOS:-unknown} ${ImageVersion:-unknown}\", \"arch\": \"$arch\","
+            echo "    \"macOS\": \"$(sw_vers -productVersion) ($(sw_vers -buildVersion))\","
+            echo "    \"xcode\": \"$(xcode-select -p)\", \"sdk\": \"$(xcrun --show-sdk-version)\","
+            echo "    \"swift\": \"$(swiftc --version 2>&1 | head -1 | sed 's/"/\\"/g')\", \"node\": \"$(node --version)\" }"
+            echo "}"
+          } > "$OUT/identity.json"
+          cat "$OUT/identity.json"
+      - name: Run the requested native checks (each recorded; one failure does not hide the others)
+        run: |
+          set -uo pipefail
+          IFS=',' read -ra list <<< "$CHECKS"
+          echo '[]' > "$OUT/results.json"
+          for c in "${list[@]}"; do
+            c="${c// /}"; log="$OUT/$c.log"; start=$(date +%s)
+            if [[ "$c" == "build" ]]; then node scripts/tai-native/build.mjs --force > "$log" 2>&1; code=$?; cp .locai/native/report.json "$OUT/build-report.json" 2>/dev/null || true
+            else node "scripts/tai-native/$c.mjs" > "$log" 2>&1; code=$?; fi
+            secs=$(( $(date +%s) - start ))
+            if [[ $code -eq 0 ]]; then status=PASS; elif grep -q '^NOT RUN' "$log"; then status=NOT_RUN; else status=FAIL; fi
+            echo "$c: $status (exit $code, ${secs}s)"; tail -n 30 "$log"
+            node -e 'const f=process.argv[1],r=JSON.parse(require("fs").readFileSync(f));r.push({check:process.argv[2],status:process.argv[3],exit:+process.argv[4],seconds:+process.argv[5]});require("fs").writeFileSync(f,JSON.stringify(r,null,2))' "$OUT/results.json" "$c" "$status" "$code" "$secs"
+          done
+      - name: Summary (what PASS does and does not mean)
+        if: always()
+        run: |
+          set -uo pipefail
+          {
+            echo "## Native preflight · \`$CANDIDATE_SHA\`"
+            echo ""
+            echo "| Check | Status | Exit | Seconds |"; echo "|---|---|---:|---:|"
+            node -e 'for (const r of JSON.parse(require("fs").readFileSync(process.argv[1]))) console.log(`| ${r.check} | ${r.status} | ${r.exit} | ${r.seconds} |`)' "$OUT/results.json" 2>/dev/null || echo "| (no results) | NOT_RUN | | |"
+            echo ""
+            echo "A PASS here means the Swift sources compiled, signed ad-hoc and the named simulations' bookkeeping was correct on a GitHub-hosted Apple Silicon runner. It is **not** real-Mac integration, audio, permission or Apple Intelligence acceptance, and **not** release qualification."
+          } | tee "$OUT/SUMMARY.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Preserve evidence (success or failure)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-preflight-${{ inputs.sha }}-${{ github.run_id }}
+          path: native-preflight-out/
+          retention-days: 30
+      - name: Fail the run unless every requested check passed
+        run: |
+          node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));const bad=r.filter(x=>x.status!=="PASS");if(bad.length){console.log("Not passed: "+bad.map(x=>x.check+"="+x.status).join(", "));process.exit(1)}' "$OUT/results.json"
