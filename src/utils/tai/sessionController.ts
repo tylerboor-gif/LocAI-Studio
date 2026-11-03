@@ -38,6 +38,9 @@ export interface TaiPaidConsent {
   resume?: boolean;
 }
 
+/** v6.8.6.3 Gate S round 2 (CORR-03): what happened to an owner's typed turn. */
+export type TaiTypedOutcome = { outcome: 'accepted'; turnId: string; done: Promise<void> } | { outcome: 'blocked'; reason: string };
+
 export interface TaiTimers {
   setInterval: (fn: () => void, ms: number) => unknown;
   clearInterval: (id: unknown) => void;
@@ -140,7 +143,7 @@ export class TaiSessionController {
         if (this.spokenInputHeld && (event.type === 'user.speech-started' || event.type === 'user.partial' || event.type === 'user.final')) { this.heldSpokenEvents++; return; }
         const accepted = this.dispatch(event);
         if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
-        if (event.type === 'playback.ended' || event.type === 'response.cancelled') { this.audio.release(this.playback); this.playback = null; }
+        if (event.type === 'playback.ended' || event.type === 'response.cancelled' || event.type === 'response.text-only') { this.audio.release(this.playback); this.playback = null; }
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
         /* Natural barge-in: the owner started speaking while TAI is audible. One place decides it. */
@@ -151,7 +154,10 @@ export class TaiSessionController {
   }
 
   /** Start (or switch to) a mode. Paid modes require explicit consent matching the disclosed rate. */
-  start(mode: TaiSessionMode, opts: { voiceId?: string | null; consent?: TaiPaidConsent; behavior?: import('./behaviorPrefs').TaiBehaviorPrefs } = {}): Promise<TaiSessionV1> {
+  start(mode: TaiSessionMode, opts: { voiceId?: string | null; consent?: TaiPaidConsent; behavior?: import('./behaviorPrefs').TaiBehaviorPrefs;
+    /** v6.8.6.3 Gate S round 2 (CORR-03): false starts the session for typed conversation only: the adapter connects (its
+     *  brain and voice), but the microphone is neither acquired nor started. Default true (unchanged). */
+    capture?: boolean } = {}): Promise<TaiSessionV1> {
     const requestedRevision = this.stopRevision;
     const run = async () => {
       if (requestedRevision !== this.stopRevision) return this.session;
@@ -196,13 +202,14 @@ export class TaiSessionController {
       if (this.consent) this.dispatch({ type: 'spend.updated', epoch, at: this.now(), spend: this.spendBasis(0) });
       const signal = this.abort.signal;
       try {
-        if (adapter.capabilities.capture) this.mic = this.audio.acquire('microphone', mode, epoch);
+        const capture = adapter.capabilities.capture && opts.capture !== false;
+        if (capture) this.mic = this.audio.acquire('microphone', mode, epoch);
         await abortable(adapter.connect({ sink: this.sinkFor(epoch, mode), voiceId: opts.voiceId ?? null, behavior: opts.behavior, signal,
           getBehavior: () => epoch === this.session.epoch ? this.liveBehavior : opts.behavior,
           sessionId: this.session.sessionId, consent: this.consent ?? undefined,
           getConversation: () => epoch === this.session.epoch ? this.session.turns : [] }), signal);
         if (epoch !== this.session.epoch || this.abort?.signal.aborted) return this.session; // superseded/cancelled while connecting
-        if (adapter.capabilities.capture) await abortable(adapter.startCapture(), signal);
+        if (capture) await abortable(adapter.startCapture(), signal);
       } catch (err) {
         if (epoch === this.session.epoch && !signal.aborted) {
           this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: (err as { retryable?: boolean })?.retryable ?? true, hint: 'Typed conversation still works. Nothing falls back to a paid service.' });
@@ -216,6 +223,28 @@ export class TaiSessionController {
     const task = this.queue.then(run, run);
     this.queue = task.catch(() => undefined);
     return task;
+  }
+
+  /** v6.8.6.3 Gate S round 2 (CORR-03): an owner's typed turn, with an explicit outcome. `accepted` means the turn was
+   *  recorded AND handed to a live responder (its reply is `done`); `blocked` means nothing was sent, with the reason, so the
+   *  composer keeps the draft. Same authority as `say`: never navigates, never starts a session itself. */
+  async submitTyped(text: string): Promise<TaiTypedOutcome> {
+    const trimmed = text.trim();
+    if (!trimmed) return { outcome: 'blocked', reason: 'Nothing to send.' };
+    const s = this.session;
+    if (!this.adapter || s.mode === 'text') return { outcome: 'blocked', reason: 'No TAI conversation is running, so nothing would answer.' };
+    if (this.adapter.capabilities.responder === 'none') return { outcome: 'blocked', reason: 'This session has no responder.' };
+    if (['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { outcome: 'blocked', reason: s.state === 'error' ? `The session stopped: ${s.error?.reason ?? 'an error'}.` : `The session is ${s.state}; try again in a moment.` };
+    if (s.activeResponseId) await this.interrupt('stop-control');
+    const adapter = this.adapter, epoch = this.session.epoch;
+    if (!adapter) return { outcome: 'blocked', reason: 'The session ended.' };
+    const turnId = this.newId('typed');
+    if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed })) return { outcome: 'blocked', reason: 'The session did not take the turn.' };
+    const done = adapter.sendText(turnId, trimmed).then(() => undefined, (err) => {
+      // A responder that refuses the turn outright (e.g. it lost its context) is reported, never silently dropped.
+      if (epoch === this.session.epoch) this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: true, hint: 'Your typed turn was recorded; send it again once TAI is ready.' });
+    });
+    return { outcome: 'accepted', turnId, done };
   }
 
   /** Record a typed user turn and hand it to the live responder, if any. Never navigates or sends to LocAI. */

@@ -23,9 +23,26 @@ const FIELDS: readonly (keyof CloudPrefs)[] = ['appleCloud', 'autoEscalate', 'ma
 const listeners = new Set<() => void>();
 let revision = 0;
 
+/* ── TEMPORARY v6.8.6.3 Gate S round 2 (CORR-06): isolated settings for the smoke runner. Round 1's A2.3 damaged the
+   owner's real stored settings during a live turn; now the runner substitutes an in-memory record (`raw`, read exactly as
+   the stored one would be, so a damaged record still fails closed through the same parser) and/or explicit values
+   (`prefs`) for one check. Nothing is written to the owner's storage while isolated; clearing it restores the stored
+   record untouched. Removed with the smoke panel at Gate H. ── */
+let isolation: { raw?: string | null; prefs?: Partial<CloudPrefs> } | null = null;
+export function setCloudPrefsIsolation(o: { raw?: string | null; prefs?: Partial<CloudPrefs> } | null): void {
+  isolation = o ? { ...o } : null;
+  revision++;
+  for (const f of listeners) f();
+}
+export const cloudPrefsIsolated = () => isolation != null;
+
 export function loadCloudPrefs(): CloudPrefsRead {
+  const read = readStored();
+  return isolation?.prefs ? { ...read, ...isolation.prefs } : read;
+}
+function readStored(): CloudPrefsRead {
   let raw: string | null;
-  try { raw = globalThis.localStorage ? globalThis.localStorage.getItem(KEY) : null; }
+  try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : globalThis.localStorage ? globalThis.localStorage.getItem(KEY) : null; }
   catch (e) { return { ...FAIL_CLOSED, unreadable: `LocAI could not read TAI’s cloud settings (${String((e as Error)?.message ?? e).slice(0, 80)}).` }; }
   if (raw == null) return { ...CLOUD_PREF_DEFAULTS };
   let v: unknown;
@@ -49,7 +66,8 @@ export function cloudBlockedReason(p: CloudPrefsRead = loadCloudPrefs()): string
 export function saveCloudPrefs(change: Partial<CloudPrefs>): CloudPrefs {
   const { unreadable: _u, ...current } = loadCloudPrefs();
   const next: CloudPrefs = { ...current, ...change };
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)); } catch { /* storage refused: the next read reports it */ }
+  if (isolation) { isolation = { ...isolation, raw: JSON.stringify(next), prefs: undefined }; }   // never the owner's storage while isolated
+  else try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)); } catch { /* storage refused: the next read reports it */ }
   revision++;
   for (const f of listeners) f();
   return next;

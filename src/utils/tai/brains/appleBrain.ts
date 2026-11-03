@@ -120,6 +120,9 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
           const over = toolReceipts.length >= APPLE_TOOL_LIMITS.maxCallsPerTurn;
           const key = `${name}|${JSON.stringify(c.arguments ?? null)}`, earlier = sameCall.get(key);
           const a = earlier ? await earlier.then(x => ({ ...x, receipt: { ...x.receipt, ms: 0, outcome: x.receipt.outcome === 'ok' ? 'repeat' : x.receipt.outcome } }))
+            // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn uses no tools. The call is answered with a refusal and never
+            // reaches the dispatcher (round 1: a math question read Projects and the calendar).
+            : context.toolScope === 'none' ? { error: 'No tools are needed for this turn; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'out-of-scope', resultChars: 0 } }
             : over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
             : await (() => { const p = answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal }); sameCall.set(key, p); return p; })();
           toolReceipts.push(a.receipt);
@@ -129,13 +132,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try {
         const gen = opts.config?.();
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: `${nowLine()}\n\n${context.hostRead ? `${context.hostRead}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
+          'senses', 'appleModel', 'respond', { sessionId, prompt: `${nowLine()}\n\n${context.hostRead ? `${context.hostRead}\n\n` : ''}${context.toolScope === 'none' ? 'Answer directly. No tools are needed for this.\n\n' : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
         await Promise.allSettled(answering);
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
-        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}) });
+        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}) });
         if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn
         return result.text;
       } catch (e) {

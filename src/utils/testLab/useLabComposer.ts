@@ -21,9 +21,12 @@ export type ComposerNavOutcome = "committed" | "already" | "failed";
 export interface LabComposerOptions {
   active: boolean;
   onNavigate: (plan: NavigationPlan) => Promise<ComposerNavOutcome | void>;
-  /** Plain text for TAI's conversation. Absent → plain text is inert (the original Composer behavior). */
-  onSay?: (text: string) => Promise<void> | void;
+  /** Plain text for TAI's conversation. Absent → plain text is inert (the original Composer behavior).
+   *  v6.8.6.3 Gate S round 2 (CORR-03): a host may report the outcome. `{ accepted: false }` keeps the draft and shows the
+   *  reason; nothing typed is lost. A host that returns nothing keeps the original contract (resolved = sent). */
+  onSay?: (text: string) => Promise<void | ComposerSayOutcome> | void | ComposerSayOutcome;
 }
+export interface ComposerSayOutcome { accepted: boolean; reason?: string }
 
 export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions) {
   const [projects, , ready] = useSharedProjects();
@@ -38,6 +41,7 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const sending = useRef(false);   // CORR-03: one send at a time, even before React re-renders `busy`
 
   useEffect(() => {
     if (!active) return;
@@ -99,10 +103,16 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
     } catch (e) { setError(String(e instanceof Error ? e.message : e)); } finally { setBusy(false); }
   };
   const say = async () => {
-    if (!conversational || !onSay || busy) return;
+    if (!conversational || !onSay || busy || sending.current) return;
     const text = command.trim();
-    setBusy(true); setError("");
-    try { await onSay(text); update(""); } catch (e) { setError(String(e)); } finally { setBusy(false); }
+    sending.current = true; setBusy(true); setError("");
+    try {
+      const out = await onSay(text);
+      // The draft is cleared only when the host took the turn.
+      if (out && out.accepted === false) setError(out.reason ? `Not sent: ${out.reason} Your text is still here.` : "Not sent. Your text is still here.");
+      else update("");
+    } catch (e) { setError(`Not sent: ${e instanceof Error ? e.message : String(e)} Your text is still here.`); }
+    finally { sending.current = false; setBusy(false); }
   };
   const onKeyDown = (e: { key: string; shiftKey?: boolean; nativeEvent?: { isComposing?: boolean }; preventDefault(): void }) => {
     if (e.nativeEvent?.isComposing) return;

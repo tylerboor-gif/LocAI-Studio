@@ -38,10 +38,22 @@ export function keywordIntent(text: string): Intent {
  *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
  *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
 const FRESH = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
+/** v6.8.6.3 Gate S round 2 (CORR-04): ordinary greetings and check-ins, as whole messages only ("Hi TAI, how is your day
+ *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
+ *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
+ *  fresh-information words, which only make sense for requests ("how are you today" is not asking about today). */
+const GREETING = "(hi|hello|hey|hiya|howdy|yo|morning|evening|good (morning|afternoon|evening|night|day)|hi there|hello there|hey there)";
+const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) tai|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
+const CLOSING = "(thanks?( you)?( so much| a lot| tai)?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
+const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(tai|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(tai|buddy|friend|mate))?[.!?]*$`);
+export function smallTalk(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(/^(ok |okay )?tai[,!.]?\s*/, '');
+  return !!t && t.length <= 80 && SMALL_TALK.test(t);
+}
 export function deterministicIntent(text: string): Intent | null {
+  if (smallTalk(text)) return 'small-talk';
   const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
   if (!t || t.length > 120 || FRESH.test(t)) return null;
-  if (/^(hi|hello|hey|yo|good (morning|afternoon|evening|night)|thanks?( you)?( so much)?|thank you|cheers|ok(ay)?|cool|great|nice|got it|sounds good|bye|goodbye|see you|night|how are you( doing)?( today)?|how's it going|what's up)[.!?]*$/.test(t)) return 'small-talk';
   if (/^(what('s| is)|calculate|compute)?\s*-?\d[\d.,]*\s*(\+|-|\*|x|×|times|plus|minus|divided by|over|\/)\s*-?\d[\d.,]*\s*\??$/.test(t)) return 'math';
   if (/^(convert\s+)?-?\d[\d.,]*\s*[a-z°]+\s+(to|in|into)\s+[a-z°]+\??$/.test(t) || /^how many [a-z ]{2,20} (are )?in (a |an |one |\d+ )?[a-z ]{2,20}\??$/.test(t)) return 'unit-conversion';
   if (/^(define|what does [a-z' -]{1,40} mean|what's the meaning of [a-z' -]{1,40})\b[^?]{0,50}\??$/.test(t)) return 'definition';

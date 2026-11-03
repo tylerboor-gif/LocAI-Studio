@@ -39,8 +39,19 @@ export async function checkVoiceReadiness(voiceId: string | null | undefined): P
   } catch (e) { return put({ voiceId: voiceId!, state: 'unknown', reason: `LocAI could not reach the voice engine (${String((e as Error)?.message ?? e).slice(0, 120)}).`, at: Date.now() }); }
 }
 
-/** Warm the voice if it is not ready (one load; nothing when already loaded or already warming). Never throws. */
-export async function ensureVoiceWarm(voiceId: string | null | undefined): Promise<VoiceReadiness> {
+/** Warm the voice if it is not ready (one load; nothing when already loaded or already warming). Never throws.
+ *  v6.8.6.3 Gate S round 2 (CORR-02): the ONE warm path. Check Readiness, choosing a voice, session start and each owner
+ *  turn all come here; concurrent callers for the same voice share one request instead of racing their own. */
+const inFlight = new Map<string, Promise<VoiceReadiness>>();
+export function ensureVoiceWarm(voiceId: string | null | undefined): Promise<VoiceReadiness> {
+  if (!isQwenVoice(voiceId)) return checkVoiceReadiness(voiceId);
+  const pending = inFlight.get(voiceId!);
+  if (pending) return pending;
+  const p = warmOnce(voiceId).finally(() => { inFlight.delete(voiceId!); });
+  inFlight.set(voiceId!, p);
+  return p;
+}
+async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadiness> {
   const now = await checkVoiceReadiness(voiceId);
   if (now.state !== 'cold') return now;
   try {
@@ -64,4 +75,17 @@ export function voiceReadinessLabel(r: VoiceReadiness | null): string {
   }
 }
 
-export function resetVoiceReadinessForTests(): void { latest.clear(); changed(); }
+/* ── v6.8.6.3 Gate S round 2 (CORR-01): bounded voice diagnostics. The Mac-specific reason Qwen synthesis missed its
+   deadline (A2.3, `slow-first-audio`) is still unknown, so each reply records what happened instead of guessing: warming,
+   a held sentence with its reason and the launcher's detail, a synthesis failure, a fallback, and how the reply ended.
+   Labels and short launcher details only; never the reply's words or audio. The newest 40 are kept in memory. ── */
+export type VoiceDiagnosticKind = 'warming' | 'held' | 'synthesis-failed' | 'fallback' | 'reply-ended' | 'readiness';
+export interface VoiceDiagnostic { at: number; kind: VoiceDiagnosticKind; voiceId: string | null; responseId?: string; reason?: string; detail?: string; ms?: number }
+const diagnostics: VoiceDiagnostic[] = [];
+export function noteVoiceDiagnostic(d: VoiceDiagnostic): void {
+  diagnostics.push({ ...d, ...(d.reason ? { reason: d.reason.slice(0, 80) } : {}), ...(d.detail ? { detail: d.detail.slice(0, 200) } : {}) });
+  while (diagnostics.length > 40) diagnostics.shift();
+}
+export const voiceDiagnostics = (since = 0): VoiceDiagnostic[] => diagnostics.filter(d => d.at >= since).map(d => ({ ...d }));
+
+export function resetVoiceReadinessForTests(): void { latest.clear(); inFlight.clear(); diagnostics.length = 0; changed(); }

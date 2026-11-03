@@ -11,7 +11,7 @@ import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
-import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts } from '../senses/calendarRange';
+import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
@@ -38,6 +38,8 @@ export type HybridEvent =
   | { type: 'assisting'; kind: 'compaction' }
   | { type: 'assisted'; kind: 'compaction'; ms: number; charsSaved: number };
 
+/** v6.8.6.3 Gate S round 2 (CORR-04): intents that never need a tool when LocAI's own rule recognized them. */
+export const SIMPLE_INTENTS: ReadonlySet<string> = new Set(['small-talk', 'math', 'unit-conversion', 'definition']);
 /** Compaction assist: when the history Qwen would read is long, Apple summarizes the older turns. */
 export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 8, keepRecent: 6 });
 /** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
@@ -131,7 +133,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             : { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
           : calendarAsk
             ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question (LocAI rule).' }
-            : await route(text, context, { appleReady });
+            // v6.8.6.3 Gate S round 2 (CORR-05): a calendar phrasing LocAI does not read host-first goes to Apple's calendar
+            // tool by LocAI's rule (below), not by the router model's guess.
+            : calendarToolRequest(text)
+              ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question LocAI does not read itself (LocAI rule): the model reads it with its tool.' }
+              : await route(text, context, { appleReady });
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
       // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
       const change = decision0.intent === 'calendar' && calendarChangeRequest(text);
@@ -178,7 +184,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         }
       } else if (decision.answer === 'apple' && appleReady) {
         try {
-          const out = await apple.respond(text, { ...context, cloudAuto: undefined });
+          // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn LocAI recognized (LocAI rule, no router model) gets no tools.
+          const simple = decision.tier === 'rules' && !!decision.intent && SIMPLE_INTENTS.has(decision.intent);
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined, ...(simple ? { toolScope: 'none' as const } : {}) });
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
           return out;
         } catch (e) {

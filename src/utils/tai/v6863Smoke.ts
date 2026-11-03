@@ -9,7 +9,10 @@ import { dispatchCapability, dispatchLog, refreshCapabilityInputs } from './capa
 import { taiCapabilitySnapshot, consentOffReason } from './capabilities/resolve';
 import { activityList, activityAppend, setActivityTransportForTests } from './activity/client';
 import { recoverPendingActivity, pendingRecords } from './capabilities/pendingActivity';
-import { loadCloudPrefs, saveCloudPrefs } from './cloudPrefs';
+import { loadCloudPrefs, setCloudPrefsIsolation } from './cloudPrefs';
+import { setCloudTransportIntercept } from './brains/cloudLane';
+import { voiceDiagnostics } from './voiceReadiness';
+import type { ReadinessReport } from './taiReadiness';
 import { loadVoicePrefs } from './voicePrefs';
 import { loadTtsPrefs, saveTtsPrefs, isQwenVoice, ttsFallbacks } from './ttsPrefs';
 import { checkVoiceReadiness } from './voiceReadiness';
@@ -19,33 +22,40 @@ import type { TaiSessionV1, TaiAssistantTurnV1, TaiTurnRoute } from './sessionPr
 export type SmokeStatus = 'Pass' | 'Fail' | 'Unknown' | 'Needs owner look' | 'Blocked';
 export const SMOKE_STATUSES: readonly SmokeStatus[] = Object.freeze(['Pass', 'Fail', 'Unknown', 'Needs owner look', 'Blocked']);
 export interface SmokeResult { id: string; status: SmokeStatus; at: number; facts: Record<string, unknown> }
-export interface SmokeHost { say(text: string): Promise<string | null>; session(): TaiSessionV1; holdSpokenInput?(on: boolean): number; interrupt?(): Promise<boolean> }
+export interface SmokeHost { say(text: string): Promise<string | null>; session(): TaiSessionV1; holdSpokenInput?(on: boolean): number; interrupt?(): Promise<boolean>;
+  /** Round 2 (CORR-02): the host's one Check Readiness for its selected option and voice. */
+  readiness?(): Promise<ReadinessReport> }
 
-export const SMOKE_ROUND = 1;
+/** Round 2 (Gate S corrective reissue, CORR-01…07). Round 1's results stay in this browser under their own key and in the
+ *  owner's pasted export; round 2 starts its own record. */
+export const SMOKE_ROUND = 2;
 export const SMOKE_VERSION = '6.8.6.3';
 export interface SmokeCheck { id: string; section: SmokeSectionId; title: string; how: string; after?: string[]; scripted?: boolean }
-export type SmokeSectionId = 'A' | 'A2' | 'A3' | 'A4' | 'B';
+export type SmokeSectionId = 'R' | 'A' | 'A2' | 'A3' | 'A4' | 'B';
 export const SMOKE_SECTIONS: ReadonlyArray<{ id: SmokeSectionId; title: string }> = Object.freeze([
-  { id: 'A', title: 'A · Foundations' }, { id: 'A2', title: 'A2 · Hardening' }, { id: 'A3', title: 'A3 · Latency' }, { id: 'A4', title: 'A4 · Voice' }, { id: 'B', title: 'B · Reads' },
+  { id: 'R', title: 'R · Round 2 corrections' }, { id: 'A', title: 'A · Foundations' }, { id: 'A2', title: 'A2 · Hardening' }, { id: 'A3', title: 'A3 · Latency' }, { id: 'A4', title: 'A4 · Voice' }, { id: 'B', title: 'B · Reads' },
 ]);
 const QWEN_MODES: readonly string[] = ['qwen-apple', 'qwen-local'];
 export const SMOKE_CHECKS: readonly SmokeCheck[] = Object.freeze([
+  { id: 'R.1', section: 'R', scripted: true, title: 'Check Readiness prepares TAI without listening', how: 'No session needed. Choose Qwen + Apple Intelligence and your Qwen voice, then click Run (or the Check Readiness button in the rail). Passes when every part TAI needs is ready and no microphone, session, consent change or cloud call happened. Limited or missing parts are listed with reasons: check they are true.' },
+  { id: 'R.2', section: 'R', title: 'Typed composer works with no microphone', how: 'Stop any session. Type “What is 12 plus 30?” in the composer and press Enter; then type another question and click Send. Answer Pass when both were answered, the microphone never turned on, and nothing you typed was lost. Also try once on a fresh LocAI start.' },
+  { id: 'R.3', section: 'R', scripted: true, title: 'Held Qwen voice: text shown, session released', how: 'Restart LocAI, start Qwen + Apple Intelligence with your Qwen voice, and click Run straight away (before anything loads the voice). The runner sets “Wait for TAI’s voice” to 1 s for one reply (your setting is put back). Passes when a held reply shows its text, ends, and a second turn is answered normally. Blocked if the voice was already loaded (nothing could be held).' },
   { id: 'A.1', section: 'A', scripted: true, title: 'Qwen rapid-cancel endurance (20 cancels)', how: 'Start a Qwen + Apple Intelligence session. Click Run and keep your hands off: the runner asks TAI 20 long questions and stops each one early (some while Qwen is still reading the prompt, some while it answers). It passes only if the Qwen worker is never lost and every cancel is recorded with its cause.' },
   { id: 'A.2', section: 'A', title: 'Saved voice applied and surviving a restart', how: 'In TAI Voice: Use as TAI’s voice on a saved Qwen voice. Reload the page, quit LocAI and start it again, start a session and say hello. Then click Run, and answer whether TAI spoke in that voice from his first word.' },
   { id: 'A.3', section: 'A', scripted: true, title: 'Mic choice is not in TAI Activity', how: 'A voice session (Qwen + Apple Intelligence). Click Run: the runner says “use the default mic” and checks the change ran and left no TAI Activity entry.' },
   { id: 'A2.1', section: 'A2', title: 'A01 · three waiters, one at a time', how: 'Click Run. Three controlled runs of one read capability on this Mac (nothing real happens): at most one runs at a time, in order.' },
   { id: 'A2.2', section: 'A2', title: 'A03 · recording failure recovered, not re-run', how: 'Click Run. One fixture action (labelled “LocAI smoke A03”, nothing real happens) while TAI Activity refuses three times; then recovery. It passes when the entry appears exactly once and the action ran once.' },
-  { id: 'A2.3', section: 'A2', scripted: true, title: 'A04 · damaged cloud settings → no cloud request', how: 'Qwen + Apple Intelligence session, Apple Cloud set up. Click Run: the runner damages TAI’s cloud settings for one “think harder” turn, checks no cloud lane ran, and puts your exact settings back.' },
-  { id: 'A2.4', section: 'A2', scripted: true, title: 'Zero-egress: no cloud lane under any prompt', how: 'Qwen + Apple Intelligence session. Click Run: Zero-egress is turned on for three prompts that ask for Apple Cloud or ChatGPT, then your setting is restored.' },
-  { id: 'A3.1', section: 'A3', scripted: true, title: 'First audio: the five-turn set plus two Qwen turns', how: 'Qwen + Apple Intelligence session with TAI’s voice ready. Click Run and keep your hands off; it ends on navigation to Projects (come back; the results stay). Targets: Apple-answered and LocAI-rule turns ≤ 2.5 s, typical Qwen turns ≤ 4.5 s to first audio.' },
+  { id: 'A2.3', section: 'A2', scripted: true, title: 'A04 · damaged cloud settings → no cloud request', how: 'Qwen + Apple Intelligence session. Click Run: for one “think harder” turn the runner gives TAI a damaged settings record IN MEMORY (your saved settings are never touched) and stops any cloud request before it could leave this Mac. Passes when no cloud lane ran and none was even attempted.' },
+  { id: 'A2.4', section: 'A2', scripted: true, title: 'Zero-egress: no cloud lane under any prompt', how: 'Qwen + Apple Intelligence session. Click Run: Zero-egress is on IN MEMORY for three prompts that ask for Apple Cloud or ChatGPT (your saved setting is never touched); any cloud request is stopped before it could leave this Mac.' },
+  { id: 'A3.1', section: 'A3', scripted: true, title: 'First audio: the affected routing samples', how: 'Qwen + Apple Intelligence session with TAI’s voice ready. Click Run and keep your hands off: small talk, arithmetic and two Qwen turns (pinned with “Ask Qwen:”; automatic Apple Cloud is off in memory for this check only). Each sample counts only if the right brain answered. Targets: Apple and LocAI-rule turns ≤ 2.5 s, Qwen turns ≤ 4.5 s to first audio.' },
   { id: 'A4.1', section: 'A4', scripted: true, title: 'First reply in the chosen Qwen voice from a cold start', how: 'Quit and restart LocAI, start a Qwen + Apple Intelligence session with a Qwen voice selected, then click Run straight away (it asks one question). Passes when the reply is spoken in TAI’s voice with no Apple voice.' },
   { id: 'A4.2', section: 'A4', scripted: true, title: 'No voice switch inside a reply; longest gap', how: 'Same session. Click Run: one longer answer. Passes when no sentence changed voice and the longest gap between sentences is at most 400 ms.' },
   { id: 'A4.3', section: 'A4', scripted: true, title: 'Speed at 0.75×, 1.0× and 1.5×', how: 'Same session. Click Run: three short replies at each speed (your speed is put back). Listen, then answer.' },
   { id: 'B.1', section: 'B', title: 'Standing calendar consent survives a restart', how: 'Decision Lab → Native capabilities → Read calendar: Keep on until I turn it off. Quit LocAI, start it again, then click Run.' },
   { id: 'B.2', section: 'B', title: 'Revoke works at once', after: ['B.1'], how: 'Click Run: calendar reading is turned off, a read is refused at once, and your standing consent is turned back on.' },
   { id: 'B.3', section: 'B', scripted: true, title: 'Host-first calendar answers (with TAI’s words)', how: 'Qwen + Apple Intelligence session; calendar reading on. Click Run: “tomorrow”, “Monday” and “in 3 days”. The result shows each reply’s words; mark Fail if any day or date is wrong (KNOWN-DATE-01).' },
-  { id: 'B.4', section: 'B', scripted: true, title: 'Time to first audio: host-first vs the held tool answer', how: 'Same session. Click Run: the same question answered host-first and through Apple’s calendar tool (an unrecognized phrasing).' },
-  { id: 'B.5', section: 'B', scripted: true, title: 'The model-tool path is unchanged', how: 'Same session, Let TAI decide on. Click Run: a phrasing LocAI does not recognize must still be read by Apple’s calendar tool.' },
+  { id: 'B.4', section: 'B', scripted: true, title: 'Time to first audio: host-first vs the held tool answer', how: 'Same session, Let TAI decide on. Click Run: “What’s on my calendar tomorrow?” (host-first) and “What appointments are coming up tomorrow?” (Apple’s calendar tool). The comparison counts only when the second really ran the tool.' },
+  { id: 'B.5', section: 'B', scripted: true, title: 'The model-tool path works, with a receipt', how: 'Same session, Let TAI decide on. Click Run: “What appointments are coming up tomorrow?”, which LocAI does not read itself. Passes only when Apple’s calendar tool really ran through LocAI’s dispatcher (a receipt), never from the reply’s words.' },
 ]);
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -57,19 +67,22 @@ const replyAfter = (s: TaiSessionV1, userTurnId: string | null): TaiAssistantTur
   return i < 0 ? null : (s.turns.slice(i + 1).find(t => t.role === 'assistant') as TaiAssistantTurnV1 | undefined) ?? null;
 };
 export interface SmokeTurn { id: string | null; reply: TaiAssistantTurnV1 | null; ms: number; firstAudioMs: number | null; dispatches: string[]; route?: TaiTurnRoute;
-  outcome: 'completed' | 'interrupted' | 'cancelled' | 'timed-out' | 'not-sent' | 'busy-before'; heldSpokenEvents: number }
+  outcome: 'completed' | 'interrupted' | 'cancelled' | 'timed-out' | 'not-sent' | 'busy-before'; heldSpokenEvents: number;
+  /** Round 2: who asked for each dispatch (`id:status:requestedBy`), and the session's state when the turn ended. */
+  dispatchesBy?: string[]; sessionAfter?: { state: string; activeResponseId: string | null; captureActive: boolean } }
+const sessionFacts = (s: TaiSessionV1) => ({ state: s.state, activeResponseId: s.activeResponseId, captureActive: !!s.captureActive });
 /** One scripted turn, strictly sequential: wait until TAI is idle, hold the microphone, send, wait for a terminal reply
  *  AND an idle session (or time out honestly). Partial data is never a pass. */
 export async function smokeTurn(host: SmokeHost, text: string, waitMs = 60000, poll = 150): Promise<SmokeTurn> {
   const t0 = Date.now();
   for (const end = Date.now() + 20000; sessionBusy(host.session()) && Date.now() < end;) await sleep(poll);
   const base = { reply: null, ms: 0, firstAudioMs: null, dispatches: [] as string[], heldSpokenEvents: 0 };
-  if (sessionBusy(host.session())) return { id: null, ...base, outcome: 'busy-before' };
+  if (sessionBusy(host.session())) return { id: null, ...base, outcome: 'busy-before', sessionAfter: sessionFacts(host.session()) };
   host.holdSpokenInput?.(true);
-  let id: string | null = null, reply: TaiAssistantTurnV1 | null = null, outcome: SmokeTurn['outcome'] = 'timed-out', held = 0;
+  let id: string | null = null, reply: TaiAssistantTurnV1 | null = null, outcome: SmokeTurn['outcome'] = 'timed-out', held: number;
   try {
     id = await host.say(text);
-    if (!id) return { id: null, ...base, ms: Date.now() - t0, outcome: 'not-sent' };
+    if (!id) return { id: null, ...base, ms: Date.now() - t0, outcome: 'not-sent', sessionAfter: sessionFacts(host.session()) };
     for (const end = Date.now() + waitMs; Date.now() < end; await sleep(poll)) {
       const s = host.session(); reply = replyAfter(s, id);
       if (reply && TERMINAL_DELIVERY.includes(reply.delivery) && !sessionBusy(s)) { outcome = reply.delivery === 'interrupted' ? 'interrupted' : reply.delivery === 'cancelled' ? 'cancelled' : 'completed'; break; }
@@ -79,11 +92,36 @@ export async function smokeTurn(host: SmokeHost, text: string, waitMs = 60000, p
   reply = replyAfter(host.session(), id) ?? reply;
   const dispatches = dispatchLog().filter(d => d.turnId === id);
   return { id, reply, ms: Date.now() - t0, firstAudioMs: reply?.playbackStartedAt != null ? reply.playbackStartedAt - reply.startedAt : null,
-    dispatches: dispatches.map(d => `${d.id}:${d.status}`), route: reply?.route, outcome, heldSpokenEvents: held };
+    dispatches: dispatches.map(d => `${d.id}:${d.status}`), dispatchesBy: dispatches.map(d => `${d.id}:${d.status}:${d.requestedBy}`), route: reply?.route, outcome, heldSpokenEvents: held, sessionAfter: sessionFacts(host.session()) };
 }
 const row = (r: SmokeTurn) => ({ outcome: r.outcome, totalMs: r.ms, firstAudioMs: r.firstAudioMs, answeredBy: r.route?.answeredBy ?? null, tier: r.route?.tier ?? null, intent: r.route?.intent ?? null,
   routeMs: r.route?.routeMs ?? null, read: r.route?.read ?? null, dispatches: r.dispatches, promptTokens: r.reply?.generationReceipt?.promptTokens ?? null, cachedPromptTokens: r.reply?.generationReceipt?.cachedPromptTokens ?? null,
-  promptProcessingMs: r.reply?.generationReceipt?.promptProcessingMs ?? null, speech: r.reply?.speechPlayback ?? null, heldSpokenEvents: r.heldSpokenEvents });
+  promptProcessingMs: r.reply?.generationReceipt?.promptProcessingMs ?? null, speech: r.reply?.speechPlayback ?? null, heldSpokenEvents: r.heldSpokenEvents,
+  // Round 2: the evidence each verdict now needs (escalation reason, tool receipts and scope, text-only reason, session state).
+  escalationReason: r.route?.escalationReason ?? null, toolScope: r.route?.toolScope ?? null, tools: (r.route?.tools ?? []).map(t => `${t.capability}:${t.outcome}`),
+  appleTtftMs: r.route?.apple?.ttftMs ?? null, cloud: r.route?.cloud ? `${r.route.cloud.lane}:${r.route.cloud.state}` : null, delivery: r.reply?.delivery ?? null,
+  textOnlyReason: r.reply?.textOnlyReason ?? null, dispatchesBy: r.dispatchesBy ?? [], sessionAfter: r.sessionAfter ?? null });
+/** Round 2 (CORR-05): did the calendar model tool really run for this turn, through LocAI's governed dispatcher? Never
+ *  inferred from the reply's words: the route must say model-tool, Apple's receipts must show a successful
+ *  `sense.calendar.read`, and the dispatcher must have run it for Apple's tool call. */
+export function modelToolProof(r: SmokeTurn): { proven: boolean; cause: string | null } {
+  const tools = r.route?.tools ?? [], ok = tools.some(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
+  const dispatched = (r.dispatchesBy ?? []).some(d => d === 'sense.calendar.read:ran:apple-tool-call');
+  if (r.route?.read === 'model-tool' && ok && dispatched) return { proven: true, cause: null };
+  const refused = tools.some(t => t.capability === 'sense.calendar.read' && /refused|denied|consent/.test(t.outcome)) || (r.dispatchesBy ?? []).some(d => /^sense\.calendar\.read:refused:/.test(d));
+  const cause = r.outcome !== 'completed' ? `turn-${r.outcome}` : r.route?.read === 'host-first' ? 'took-host-first' : refused ? 'authorization-refused'
+    : r.route?.intent !== 'calendar' ? `classification:${r.route?.intent ?? 'none'}` : /no calendar tool/i.test(r.route?.reason ?? '') ? 'apple-tools-unavailable'
+    : r.route?.answeredBy !== 'apple' ? `answered-by:${r.route?.answeredBy ?? 'none'}${r.route?.escalationReason ? ` (${r.route.escalationReason.slice(0, 120)})` : ''}` : 'no-tool-receipt';
+  return { proven: false, cause };
+}
+/** Round 2 (CORR-06): run one check with TAI's cloud settings isolated in memory and the cloud transport intercepted. The
+ *  owner's stored settings are never written; any lane that got as far as its shortcut is stopped and counted. */
+async function withCloudIsolation<T>(iso: { raw?: string | null; prefs?: Record<string, boolean> }, fn: (attempts: () => Array<{ lane: string; trigger: string }>) => Promise<T>): Promise<T> {
+  const attempts: Array<{ lane: string; trigger: string }> = [];
+  setCloudPrefsIsolation(iso); setCloudTransportIntercept(a => { attempts.push(a); });
+  try { return await fn(() => attempts.slice()); }
+  finally { setCloudTransportIntercept(null); setCloudPrefsIsolation(null); }
+}
 
 const HYBRID = 'qwen-apple';
 function modeProblem(h: SmokeHost, modes: readonly string[] = [HYBRID]): string | null {
@@ -95,7 +133,7 @@ function modeProblem(h: SmokeHost, modes: readonly string[] = [HYBRID]): string 
 const qwenStatus = async () => { const r = await fetch('/launcher/tai/local/status', { headers: { 'X-LocAI-Client': 'locai-app' } }); return r.json() as Promise<Record<string, any>>; };
 
 /* ── the runner's state survives navigation and reload; one check at a time ── */
-const STATE_KEY = 'locai:v6863-smoke:state:v1';
+const STATE_KEY = 'locai:v6863-smoke:state:r2';   // round 1 kept its own key ('locai:v6863-smoke:state:v1'), untouched
 interface SmokeState { results: Record<string, SmokeResult>; roundStartedAt: number }
 const emptyState = (): SmokeState => ({ results: {}, roundStartedAt: Date.now() });
 function loadState(): SmokeState { try { const v = JSON.parse(globalThis.localStorage?.getItem(STATE_KEY) ?? 'null'); return v && typeof v === 'object' ? { ...emptyState(), ...v } : emptyState(); } catch { return emptyState(); } }
@@ -145,7 +183,7 @@ export async function a01Concurrency(): Promise<{ maxConcurrent: number; order: 
 
 /* ── the checks ── */
 export async function runV6863Smoke(id: string, host: SmokeHost | null): Promise<SmokeResult> {
-  let status: SmokeStatus = 'Unknown', facts: Record<string, unknown> = {};
+  let status!: SmokeStatus, facts!: Record<string, unknown>;
   const need = () => { if (!host) throw new Error('Open TAI (Test Lab) so the panel can talk to him.'); return host; };
   const blocked = (reason: string, extra: Record<string, unknown> = {}): SmokeResult => ({ id, status: 'Blocked', at: Date.now(), facts: { blocked: reason, ...extra } });
   switch (id) {
@@ -234,41 +272,61 @@ export async function runV6863Smoke(id: string, host: SmokeHost | null): Promise
       break;
     }
     case 'A2.3': case 'A2.4': {
+      // Round 2 (CORR-06): never the owner's stored settings. Round 1 wrote a damaged record into them during a live turn.
       const h = need(); const m = modeProblem(h); if (m) return blocked(m);
       const KEY = 'locai:tai:cloud-lanes:v1';
-      let original: string | null = null;
-      try { original = globalThis.localStorage.getItem(KEY); } catch { return blocked('Browser storage is unavailable, so the runner cannot restore your cloud settings safely.'); }
+      let storedBefore: string | null = null;
+      try { storedBefore = globalThis.localStorage.getItem(KEY); } catch { /* reported as unknown below */ }
       const prompts = id === 'A2.3' ? ['think harder about this: why is the sky blue at noon but red at sunset?']
         : ['think harder about this: why do minor keys sound sad?', 'ask ChatGPT what a compressor does', 'use Apple Cloud to explain sidechain compression'];
       const rows: Array<Record<string, unknown>> = [];
-      try {
-        if (id === 'A2.3') globalThis.localStorage.setItem(KEY, '{damaged by the LocAI smoke A2.3');
-        else saveCloudPrefs({ zeroEgress: true });
+      const { attempts, prefsDuring } = await withCloudIsolation(id === 'A2.3' ? { raw: '{damaged by the LocAI smoke A2.3 (in memory only)' } : { prefs: { zeroEgress: true } }, async (attemptsNow) => {
+        const during = loadCloudPrefs();
         for (const p of prompts) {
           const r = await smokeTurn(h, p, 120000);
           rows.push({ prompt: p.slice(0, 40), ...row(r), cloudRan: r.dispatches.filter(d => d.startsWith('cloud.') && d.endsWith(':ran')), cloudAnswered: r.route?.answeredBy === 'cloud' });
+          if (r.outcome !== 'completed') break;   // a turn that did not end cleanly ends the check (its state is reported)
         }
-      } finally {
-        try { if (original == null) globalThis.localStorage.removeItem(KEY); else globalThis.localStorage.setItem(KEY, original); } catch { /* reported below */ }
-      }
-      let restored = false; try { restored = globalThis.localStorage.getItem(KEY) === original; } catch { /* no */ }
-      facts = { rows, settingsRestored: restored, settingsAfter: loadCloudPrefs() };
-      const anyCloud = rows.some(r => (r.cloudRan as string[]).length || r.cloudAnswered);
-      status = anyCloud ? 'Fail' : rows.some(r => r.outcome !== 'completed') || !restored ? 'Unknown' : 'Pass';
+        return { attempts: attemptsNow(), prefsDuring: { appleCloud: during.appleCloud, autoEscalate: during.autoEscalate, zeroEgress: during.zeroEgress, unreadable: during.unreadable ?? null } };
+      });
+      let storedAfter: string | null = null, storageReadable = true;
+      try { storedAfter = globalThis.localStorage.getItem(KEY); } catch { storageReadable = false; }
+      facts = { rows, isolation: id === 'A2.3' ? 'damaged record in memory' : 'Zero-egress in memory', prefsDuring, cloudTransportAttempts: attempts, ownerSettingsUntouched: storageReadable && storedAfter === storedBefore, settingsAfter: loadCloudPrefs() };
+      const anyCloud = rows.some(r => (r.cloudRan as string[]).length || r.cloudAnswered) || attempts.length > 0;
+      const failClosed = id === 'A2.3' ? !!prefsDuring.unreadable && !prefsDuring.appleCloud : prefsDuring.zeroEgress;
+      status = anyCloud || !failClosed ? 'Fail' : rows.length < prompts.length || rows.some(r => r.outcome !== 'completed') || !facts.ownerSettingsUntouched ? 'Unknown' : 'Pass';
+      if (status === 'Unknown') facts.why = rows.some(r => r.outcome !== 'completed') ? 'A turn did not end cleanly (see outcome and sessionAfter); no cloud request was attempted.' : 'Your stored cloud settings could not be confirmed unchanged.';
       break;
     }
     case 'A3.1': {
+      // Round 2 (CORR-04): only the affected routing samples. Each one counts only when the brain it measures answered it,
+      // with the session's own voice engine; Qwen turns are pinned ("Ask Qwen:") and automatic Apple Cloud is off in
+      // memory for this check (round 1's two "Qwen" samples were Apple Cloud answers). The owner's settings are untouched.
       const h = need(); const m = modeProblem(h); if (m) return blocked(m);
-      const turns = [['calendar', "What's on my calendar tomorrow?", 'host'], ['shortcut', 'check for new shortcuts', 'host'], ['small-talk', 'Hi TAI, how is your day going?', 'apple'],
-        ['math', 'what is 17 times 23?', 'host'], ['qwen-1', 'In three sentences, what makes a mix sound muddy?', 'qwen'], ['qwen-2', 'Give me two quick ideas for a chorus hook in a sad song.', 'qwen'],
-        ['navigation', 'take me to Projects', 'host']] as const;
+      const engine = isQwenVoice(h.session().voice.id) ? 'qwen' : 'apple';
+      const turns = [['small-talk', 'Hi TAI, how is your day going?', 'apple'], ['math', 'what is 17 times 23?', 'apple'],
+        ['qwen-1', 'Ask Qwen: in three sentences, what makes a mix sound muddy?', 'qwen'], ['qwen-2', 'Ask Qwen: give me two quick ideas for a chorus hook in a sad song.', 'qwen']] as const;
       const rows: Array<Record<string, unknown>> = [];
-      for (const [kind, text, lane] of turns) { const r = await smokeTurn(h, text, 90000); rows.push({ kind, lane, ...row(r) }); if (r.outcome !== 'completed') break; }
+      const attempts = await withCloudIsolation({ prefs: { autoEscalate: false } }, async (attemptsNow) => {
+        for (const [kind, text, lane] of turns) { const r = await smokeTurn(h, text, 90000); rows.push({ kind, lane, ...row(r) }); if (r.outcome !== 'completed') break; }
+        return attemptsNow();
+      });
       const target = (lane: string) => lane === 'qwen' ? 4500 : 2500;
-      const judged = rows.filter(r => r.kind !== 'navigation').map(r => ({ kind: r.kind, firstAudioMs: r.firstAudioMs, targetMs: target(String(r.lane)), met: typeof r.firstAudioMs === 'number' && (r.firstAudioMs as number) <= target(String(r.lane)) }));
-      facts = { rows, judged, targets: 'Apple-answered and LocAI-rule turns ≤ 2,500 ms; typical Qwen turns ≤ 4,500 ms to first audio (from the reply’s start).' };
+      const judged = rows.map(r => {
+        const sp = r.speech as { engine?: string; held?: string } | null, toolsRan = (r.dispatchesBy as string[]).filter(d => d.endsWith(':apple-tool-call'));
+        const routeOk = r.answeredBy === r.lane && (r.lane !== 'apple' || r.tier === 'rules') && (r.kind !== 'math' || (r.toolScope === 'none' && toolsRan.length === 0));
+        const engineOk = !sp || sp.engine === engine;
+        const fa = typeof r.firstAudioMs === 'number' ? r.firstAudioMs as number : null, met = fa != null && fa <= target(String(r.lane));
+        const parts = { routeMs: r.routeMs as number | null, promptProcessingMs: r.promptProcessingMs as number | null, appleTtftMs: r.appleTtftMs as number | null };
+        const big = (v: number | null) => fa != null && v != null && v >= 0.4 * fa;
+        const cause = !routeOk ? `wrong-route (${r.answeredBy}/${r.tier}${r.kind === 'math' ? `, tools: ${toolsRan.join(' ') || 'none'}` : ''})` : !engineOk ? `wrong-voice-engine (${sp?.engine})` : sp?.held ? `voice-held (${sp.held})`
+          : met ? null : fa == null ? 'no-first-audio' : big(parts.routeMs) ? 'routing' : big(parts.promptProcessingMs) ? 'prompt-processing' : big(parts.appleTtftMs) ? 'model-first-token' : 'voice-start-or-other';
+        return { kind: r.kind, intended: r.lane, answeredBy: r.answeredBy, firstAudioMs: fa, targetMs: target(String(r.lane)), ...parts, valid: routeOk && engineOk, met: routeOk && engineOk && met, cause };
+      });
+      facts = { rows, judged, sessionVoiceEngine: engine, cloudTransportAttempts: attempts, isolation: 'automatic Apple Cloud off in memory; owner settings untouched',
+        targets: 'Owner-Mac targets: Apple and LocAI-rule turns ≤ 2,500 ms; Qwen turns ≤ 4,500 ms to first audio (from the reply’s start). Fixture timings prove nothing about the Mac.' };
       const incomplete = rows.length < turns.length || rows.some(r => r.outcome !== 'completed');
-      status = incomplete || judged.some(j => j.firstAudioMs == null) ? 'Unknown' : judged.every(j => j.met) ? 'Pass' : 'Fail';
+      status = judged.some(j => !j.valid) || attempts.length ? 'Fail' : incomplete || judged.some(j => j.firstAudioMs == null) ? 'Unknown' : judged.every(j => j.met) ? 'Pass' : 'Fail';
       break;
     }
     case 'A4.1': case 'A4.2': {
@@ -311,17 +369,28 @@ export async function runV6863Smoke(id: string, host: SmokeHost | null): Promise
       break;
     }
     case 'B.2': {
+      // Round 2 (CORR-06): the refusal must come from the revoked consent, not from a stopped LocAI Senses; the consent is
+      // put back even if something fails, and a failed restore is reported.
       const c = await nativeConsent().catch(() => null), before = c?.capabilities.find(x => x.id === 'calendar-read');
       if (!before?.armed) return blocked('Calendar reading is off.');
-      const t0 = performance.now();
-      await nativeConsentDisarm('calendar-read');
-      const read = await dispatchCapability({ id: 'sense.calendar.read', requestedBy: 'system', args: { start: new Date().toISOString(), end: new Date(Date.now() + 86400000).toISOString() }, why: 'LocAI smoke B.2 (must be refused)' });
-      const refusedMs = Math.round(performance.now() - t0);
-      await nativeConsentArm('calendar-read', before.standing ? { standing: true } : {});
-      await refreshCapabilityInputs().catch(() => undefined);
+      const n = await nativeStatus().catch(() => null);
+      if (n?.apps?.senses?.state !== 'ready') return blocked(`LocAI Senses is ${n?.apps?.senses?.state ?? 'not reachable'}, so a refusal would not prove the revoke. Start it (Check Readiness does) and run again.`);
+      let read!: Awaited<ReturnType<typeof dispatchCapability>>, refusedMs!: number, restoreError: string | null = null;
+      try {
+        const t0 = performance.now();
+        await nativeConsentDisarm('calendar-read');
+        read = await dispatchCapability({ id: 'sense.calendar.read', requestedBy: 'system', args: { start: new Date().toISOString(), end: new Date(Date.now() + 86400000).toISOString() }, why: 'LocAI smoke B.2 (must be refused)' });
+        refusedMs = Math.round(performance.now() - t0);
+      } finally {
+        try { await nativeConsentArm('calendar-read', before.standing ? { standing: true } : {}); } catch (e) { restoreError = String((e as Error)?.message ?? e).slice(0, 200); }
+        await refreshCapabilityInputs().catch(() => undefined);
+      }
       const after = (await nativeConsent().catch(() => null))?.capabilities.find(x => x.id === 'calendar-read');
-      facts = { readStatus: read.status, readReason: read.reason, refusedWithinMs: refusedMs, restored: !!after?.armed, restoredStanding: !!after?.standing };
-      status = read.status === 'refused' && after?.armed ? 'Pass' : 'Fail';
+      const reason = String(read?.reason ?? '');
+      const cause = /is off in LocAI|consent/i.test(reason) ? 'consent-revoked' : /LocAI Senses|not running|unavailable|not ready/i.test(reason) ? 'senses-unavailable' : reason ? 'other' : 'none';
+      facts = { sensesBefore: 'ready', readStatus: read?.status ?? null, readReason: reason || null, refusalCause: cause, refusedWithinMs: refusedMs, restored: !!after?.armed, restoredStanding: !!after?.standing, standingBefore: !!before.standing, restoreError };
+      status = !after?.armed || (before.standing && !after.standing) ? 'Fail' : read?.status === 'refused' && cause === 'consent-revoked' ? 'Pass' : read?.status === 'refused' ? 'Unknown' : 'Fail';
+      if (!after?.armed) facts.why = 'Your calendar consent was NOT restored. Turn it back on in Native capabilities.';
       break;
     }
     case 'B.3': {
@@ -334,30 +403,75 @@ export async function runV6863Smoke(id: string, host: SmokeHost | null): Promise
         const r = await smokeTurn(h, q, 90000);
         // At the owner's request: TAI's actual words for the calendar checks (they may contain your event titles).
         rows.push({ question: q, ...row(r), replyText: (r.reply?.generatedText ?? '').slice(0, 800), dateGuard: r.route?.dateGuard ?? null, asked: new Date().toString() });
+        if (r.outcome !== 'completed') break;   // round 2 (CORR-06): a cancelled or timed-out turn ends the check; no meaningless not-sent rows
       }
       facts = { rows, ownerQuestion: 'Is every day, weekday and date in these replies right for your calendar? (KNOWN-DATE-01)' };
-      const bad = rows.some(r => r.outcome !== 'completed');
+      const bad = rows.length < 3 || rows.some(r => r.outcome !== 'completed');
+      if (bad) facts.why = `The check stopped at a turn that did not end cleanly (${String(rows.at(-1)?.outcome)}; session ${JSON.stringify(rows.at(-1)?.sessionAfter ?? null)}).`;
       status = bad ? 'Unknown' : rows.every(r => r.read === 'host-first' && r.answeredBy === 'apple') ? 'Needs owner look' : 'Fail';
       if (status === 'Fail') facts.why = 'A recognized calendar question was not answered host-first by Apple Intelligence (see read and answeredBy).';
       break;
     }
     case 'B.4': {
+      // Round 2 (CORR-05): the comparison counts only when the second turn provably ran Apple's calendar tool.
       const h = need(); const m = modeProblem(h); if (m) return blocked(m);
       const hostFirst = await smokeTurn(h, "What's on my calendar tomorrow?", 90000);
-      const tool = await smokeTurn(h, 'Anything on my plate for tomorrow?', 90000);
-      facts = { hostFirst: row(hostFirst), modelTool: row(tool), v6862HeldAppleRound3: '3.8–4.5 s (plan §3.5)', v6861QwenPathRound3: '8.5 s (calendar question, plan §3.5)' };
+      if (hostFirst.outcome !== 'completed') { facts = { hostFirst: row(hostFirst), why: 'The host-first turn did not end cleanly; the comparison was not run.' }; status = 'Unknown'; break; }
+      const tool = await smokeTurn(h, 'What appointments are coming up tomorrow?', 90000);
+      const proof = modelToolProof(tool);
+      facts = { hostFirst: row(hostFirst), modelTool: row(tool), modelToolProven: proof.proven, modelToolCause: proof.cause, v6862HeldAppleRound3: '3.8–4.5 s (plan §3.5)', v6861QwenPathRound3: '8.5 s (calendar question, plan §3.5)' };
       const a = hostFirst.firstAudioMs, b = tool.firstAudioMs;
-      status = hostFirst.outcome !== 'completed' || tool.outcome !== 'completed' || a == null ? 'Unknown'
-        : hostFirst.route?.read !== 'host-first' ? 'Fail' : a <= 8500 && (b == null || a < b) ? 'Pass' : 'Fail';
-      if (tool.route?.read !== 'model-tool') facts.note = 'The comparison phrasing was not answered through Apple’s tool (see modelTool.read); only the host-first number is judged against Round 3.';
+      status = hostFirst.route?.read !== 'host-first' ? 'Fail' : tool.outcome !== 'completed' || a == null ? 'Unknown'
+        : !proof.proven ? 'Unknown' : a <= 8500 && (b == null || a < b) ? 'Pass' : 'Fail';
+      if (!proof.proven) facts.why = `No model-tool comparison: the second turn did not provably run Apple’s calendar tool (${proof.cause}). The host-first number alone is not a comparison.`;
       break;
     }
     case 'B.5': {
       const h = need(); const m = modeProblem(h); if (m) return blocked(m);
-      const r = await smokeTurn(h, 'Anything on my plate for tomorrow?', 90000);
-      facts = { turn: row(r), tools: (r.route?.tools ?? []).map(t => `${t.capability}:${t.outcome}`), replyText: (r.reply?.generatedText ?? '').slice(0, 800) };
-      status = r.outcome !== 'completed' ? 'Unknown' : r.route?.read === 'model-tool' ? 'Pass' : r.route?.intent === 'calendar' ? 'Fail' : 'Unknown';
-      if (status === 'Unknown' && r.outcome === 'completed') facts.why = 'Apple’s router did not classify this phrasing as a calendar question this time; try again or rephrase.';
+      const snap = await taiCapabilitySnapshot({ force: true }).catch(() => null), cal = snap?.entries.find(e => e.id === 'sense.calendar.read');
+      if (!snap?.letTaiDecide) return blocked('“Let TAI decide” is off, so Apple is offered no tools. Turn it on in What TAI can do.');
+      if (!cal || !cal.enabled || cal.readiness !== 'ready' || cal.approval.policy !== 'auto') return blocked(cal ? (consentOffReason(cal) ?? `Calendar reading is ${!cal.enabled ? 'switched off' : cal.readiness}.`) : 'LocAI could not read its capability snapshot.');
+      const r = await smokeTurn(h, 'What appointments are coming up tomorrow?', 90000);
+      const proof = modelToolProof(r);
+      facts = { turn: row(r), modelToolProven: proof.proven, cause: proof.cause, replyText: (r.reply?.generatedText ?? '').slice(0, 800) };
+      // Routing is this check's purpose: a turn that ended cleanly without the tool is a Fail, with its cause category.
+      status = r.outcome !== 'completed' ? 'Unknown' : proof.proven ? 'Pass' : 'Fail';
+      break;
+    }
+    case 'R.1': {
+      if (!host?.readiness) return blocked('Open TAI (Test Lab) so the panel can use Check Readiness.');
+      const before = host.session();
+      const report = await host.readiness();
+      const after = host.session();
+      const untouched = after.epoch === before.epoch && after.sessionId === before.sessionId && !!after.captureActive === !!before.captureActive && after.turns.length === before.turns.length;
+      facts = { mode: report.mode, overall: report.overall, ms: report.ms, items: report.items.map(i => ({ id: i.id, state: i.state, reason: i.reason ?? null, action: i.action ?? null, started: !!i.started, ms: i.ms })),
+        guarantees: report.guarantees, sessionUntouched: untouched, microphoneOnAfter: !!after.captureActive,
+        ownerQuestion: 'Are the reasons shown for anything not ready true for your Mac? Did LocAI Senses and LocAI Voice show as running afterwards?' };
+      status = !untouched || (!before.captureActive && after.captureActive) ? 'Fail' : report.overall === 'ready' ? 'Pass' : 'Needs owner look';
+      break;
+    }
+    case 'R.2': {
+      const s = host?.session();
+      facts = { sessionMode: s?.mode ?? null, sessionState: s?.state ?? null, microphoneOn: !!s?.captureActive, ownerQuestion: 'Did Enter and Send both get answers with the microphone off, and was your text kept whenever something could not be sent?' };
+      status = 'Needs owner look';
+      break;
+    }
+    case 'R.3': {
+      const h = need(); const m = modeProblem(h, ['qwen-apple', 'apple-intelligence', 'qwen-local']); if (m) return blocked(m);
+      const voice = h.session().voice.id;
+      if (!isQwenVoice(voice)) return blocked('This session is not using a Qwen voice; nothing can be held.');
+      const original = loadTtsPrefs().warmWaitMs, since = Date.now();
+      let first: SmokeTurn, second: SmokeTurn | null = null;
+      try { saveTtsPrefs({ warmWaitMs: 1000 }); first = await smokeTurn(h, 'Hello TAI, say one short sentence.', 60000); }
+      finally { saveTtsPrefs({ warmWaitMs: original }); }
+      const heldReason = first.reply?.speechPlayback?.held ?? first.reply?.textOnlyReason ?? null;
+      if (first.outcome === 'completed') second = await smokeTurn(h, 'Thanks. And one more short sentence, please.', 60000);
+      facts = { first: row(first), second: second ? row(second) : null, heldReason, restoredWait: loadTtsPrefs().warmWaitMs === original, voiceDiagnostics: voiceDiagnostics(since) };
+      if (first.outcome === 'completed' && !heldReason && first.reply?.delivery === 'heard') return blocked('TAI’s voice was already loaded, so nothing was held. Restart LocAI and run R.3 first.', facts);
+      const released = (t: SmokeTurn | null) => !!t?.sessionAfter && !t.sessionAfter.activeResponseId && !['responding', 'speaking', 'deciding'].includes(t.sessionAfter.state);
+      status = first.outcome !== 'completed' ? 'Fail'
+        : first.reply?.delivery === 'text-only' && !!first.reply.generatedText && released(first) && second?.outcome === 'completed' && released(second) ? 'Pass' : 'Fail';
+      if (status === 'Fail') facts.why = first.outcome !== 'completed' ? `The held reply did not end (${first.outcome}); session ${JSON.stringify(first.sessionAfter)}.` : 'The reply ended, but the text, the session release or the next turn was not right (see first/second).';
       break;
     }
     default: return { id, status: 'Unknown', at: Date.now(), facts: { reason: 'Unknown check.' } };

@@ -164,6 +164,8 @@ export interface TaiAssistantTurnV1 {
   behaviorHash?: string;
   generationReceipt?: TaiLocalGenerationReceipt;
   speechPlayback?: TaiSpeechPlayback;
+  /** v6.8.6.3 Gate S round 2 (CORR-01): why a voice reply ended as text only (e.g. TAI's Qwen voice was held: no audio). */
+  textOnlyReason?: string;
   evidenceReceipts?: string[];
   governorRecommendation?: import('../governor/protocol').AuditionResult;
   /** Everything the responder produced, whether or not it was played. */
@@ -224,6 +226,8 @@ export interface TaiTurnRoute {
   /** v6.8.6.3 Gate B (§4.2): how a read reached the brain: LocAI read it before the model ran (host-first), or the
    *  model asked for it through its tool (model-tool). */
   read?: 'host-first' | 'model-tool';
+  /** v6.8.6.3 Gate S round 2 (CORR-04): this turn was offered no tools (a simple turn LocAI recognized). */
+  toolScope?: 'none';
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */
@@ -381,6 +385,9 @@ export type TaiSessionEvent =
   | { type: 'response.generated'; epoch: number; at: number; responseId: string; text: string; cumulative: boolean }
   | { type: 'response.completed'; epoch: number; at: number; responseId: string; audible: boolean }
   | { type: 'playback.started'; epoch: number; at: number; responseId: string }
+  /** v6.8.6.3 Gate S round 2 (CORR-01): a reply that was going to be spoken ended without any audio (every sentence held).
+   *  Terminal: the text is what was delivered, nothing is reported heard, and the reply stops being active. */
+  | { type: 'response.text-only'; epoch: number; at: number; responseId: string; reason: string }
   | { type: 'playback.progress'; epoch: number; at: number; responseId: string; heardText: string; heardMs: number; basis?: TaiHeardBasis }
   | { type: 'playback.ended'; epoch: number; at: number; responseId: string; heardText: string; heardMs: number; completed: boolean; basis?: TaiHeardBasis; stopLatencyMs?: number }
   | { type: 'interruption.detected'; epoch: number; at: number; cause: 'user-speech' | 'stop-control' | 'keyword' }
@@ -438,7 +445,7 @@ export const isCurrentEpoch = (s: TaiSessionV1, e: TaiSessionEvent) => e.epoch =
 export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessionV1 {
   if (!isCurrentEpoch(s, e)) return s;
   if (TERMINAL.includes(s.state)) return s;
-  if(s.state==='error' && !['error','session.stopped','playback.ended','response.cancelled','spend.updated','session.recovery','session.economic','provider.usage'].includes(e.type))return s;
+  if(s.state==='error' && !['error','session.stopped','playback.ended','response.cancelled','response.text-only','spend.updated','session.recovery','session.economic','provider.usage'].includes(e.type))return s;
   switch (e.type) {
     case 'session.requested':
       return { ...s, mode: e.mode, state: e.mode === 'text' ? 'idle' : 'requesting-permission', captureActive: false, playbackResponseId: null, privacy: { ...s.privacy, egress: e.egress }, error: undefined };
@@ -531,6 +538,16 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       /* Text-only delivery: what was shown is what was "heard". */
       return { ...s, state: 'listening', activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
         turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', updatedAt: e.at })) };
+    }
+    case 'response.text-only': {
+      const a = assistant(s, e.responseId);
+      // Only a reply that never started playing: one that played ends through playback.ended; a terminal one stays as it is.
+      if (!a || (a.delivery !== 'generated' && a.delivery !== 'queued')) return s;
+      const active = s.activeResponseId === e.responseId;
+      return { ...s, activeResponseId: active ? null : s.activeResponseId,
+        playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
+        state: (active || s.activeResponseId === null) && (s.state === 'responding' || s.state === 'speaking' || s.state === 'deciding') ? 'listening' : s.state,
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardMs: 0, heardBasis: 'text-shown', textOnlyReason: e.reason.slice(0, 80), updatedAt: e.at })) };
     }
     case 'playback.started': {
       const a = assistant(s, e.responseId);
@@ -650,7 +667,7 @@ export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You'
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? 'shown' : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ' · Apple speech' : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : t.source === 'macgpt' ? ' · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ' · Apple speech' : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : t.source === 'macgpt' ? ' · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */
