@@ -81,7 +81,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     /** v6.8.5.3 Gate E reissue: the owner turn this reply answers, and the look operation in force when it began. */
     turnId?: string; lookOp?: number; settled?: Promise<void>;
     /** v6.8.6.3 Gate A (§3.2b/§3.5): playback timing from the helper's own events, and a hold (voice not ready). */
-    startedAt?: number; firstAudioAt?: number; lastEndAt?: number; gaps?: number[]; played?: number; held?: string; warming?: boolean;
+    startedAt?: number; firstAudioAt?: number; lastEndAt?: number; gaps?: number[]; played?: number; held?: string; heldSentences?: number; warming?: boolean;
     /** v6.8.6.3 Gate S round 2 (CORR-01): a terminal event (heard, text-only, cancelled or error) was emitted for this reply. */
     terminal?: boolean };
   let reply: Reply | null = null;
@@ -137,7 +137,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
    *  gap while the long one is still being made). The launcher keeps at most four jobs. */
   const PREFETCH_AHEAD = 2;
   function prefetchNext(j: Reply, seq: number) {
-    if (!isQwenVoice(voiceId) || !j.texts || !current(j) || j.held) return;
+    // Gate S round 3 (VOICE-01): a held sentence no longer silences the reply, so its later sentences are still prefetched.
+    if (!isQwenVoice(voiceId) || !j.texts || !current(j)) return;
     j.prefetched ??= new Set();
     for (let k = seq; k < seq + PREFETCH_AHEAD; k++) {
       const next = j.texts[k];   // sentence k+1 (texts are 0-based)
@@ -266,7 +267,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (ctx === c && (j.played || j.held)) {
         const gaps = j.gaps ?? [];
         emit({ type: 'response.speech-playback', at: now(), responseId: j.id, playback: { sentences: j.played ?? 0, gapsMs: gaps, ...(gaps.length ? { maxGapMs: Math.max(...gaps) } : {}),
-          ...(j.firstAudioAt != null && j.startedAt != null ? { firstAudioMs: j.firstAudioAt - j.startedAt } : {}), ...(j.held ? { held: j.held } : {}),
+          ...(j.firstAudioAt != null && j.startedAt != null ? { firstAudioMs: j.firstAudioAt - j.startedAt } : {}), ...(j.held ? { held: j.held, heldSentences: j.heldSentences ?? 1 } : {}),
           engine: isQwenVoice(voiceId) ? 'qwen' : 'apple', speed: loadTtsPrefs().speed } });
       }
       // v6.8.6.3 Gate S round 2 (CORR-01): a finished reply is no longer TAI's current reply, so the next turn never
@@ -491,7 +492,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'ttsHeld': {
         const segment = speech.get(String(e.utteranceId));
         const why = String(e.reason ?? 'not-ready');
-        if (segment) { segment.reply.held ??= why; segment.reply.warming = false; }
+        if (segment) { segment.reply.held ??= why; segment.reply.heldSentences = (segment.reply.heldSentences ?? 0) + 1; segment.reply.warming = false; }
         if (why !== 'reply-silent') noteVoiceDiagnostic({ at, kind: why === 'failed-mid-sentence' || /fail|error/.test(why) ? 'synthesis-failed' : 'held', voiceId, ...(segment ? { responseId: segment.reply.id } : {}), reason: why, ...(typeof e.detail === 'string' ? { detail: e.detail } : {}) });
         if (why !== 'reply-silent') emit({ type: 'voice.warming', at, warming: false, held: why });   // later sentences of a held reply add nothing
         break;

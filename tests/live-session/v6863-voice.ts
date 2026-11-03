@@ -71,8 +71,8 @@ const started = (L: { events: HelperEvent[] }, id: string) => L.events.filter(e 
   const L = await ttsLauncher('all-downloaded,slow-load');
   try {
     await L.listen();
-    await provesAsync({ ...C, id: 'v6863.voice.wait_mode_holds_reply_never_apple', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'locai-tai-services.mjs speakGenerated whenNotReady=wait (holdSilent, reply-sticky silence)' }, async () => {
-      // Cold model (2.5 s load), waitMs 1 s: the reply's first sentence waits, then the reply is text only. No Apple voice.
+    await provesAsync({ ...C, id: 'v6863.voice.wait_mode_holds_reply_never_apple', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'locai-tai-services.mjs speakGenerated whenNotReady=wait (holdSilent; Gate S round 3: held synthesis finishes in the background with a receipt, no reply-sticky silence)' }, async () => {
+      // Cold model (2.5 s load), waitMs 1 s: the reply's first sentence waits, then it is shown as text. No Apple voice.
       await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'w1', replyId: 'rw', voiceId: 'qwen:preset:Ryan', text: SENT, whenNotReady: 'wait', waitMs: 1000 });
       await until(() => L.events.some(e => e.type === 'ttsWarming' && e.utteranceId === 'w1'), 'warming shown');
       await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'w1'), 'held end', 6000);
@@ -81,12 +81,22 @@ const started = (L: { events: HelperEvent[] }, id: string) => L.events.filter(e 
       assert.ok(L.events.some(e => e.type === 'ttsHeld' && e.utteranceId === 'w1'));
       assert.equal(started(L, 'w1').length, 0, 'nothing was spoken: no Apple stand-in');
       assert.equal(L.events.filter(e => e.type === 'ttsFallback').length, 0);
-      // The same reply's next sentence stays silent even though the model may be ready by now: one voice per reply.
-      await delay(2000);
+      // Gate S round 3 (VOICE-01): the held sentence's synthesis was NOT cancelled; it finished in the background, its audio
+      // was discarded, and its receipt keeps the timings (load, first audio) with the hold and its deadline.
+      let rec: Record<string, unknown> | undefined;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 6000) { rec = ((await (await L.request('status')).json()).receipts as Array<Record<string, unknown>>).find(r => r.utteranceId === 'w1'); if (rec?.outcome === 'completed') break; await delay(100); }
+      assert.equal(rec?.outcome, 'completed', `the held job ran to completion: ${JSON.stringify(rec)}`);
+      assert.equal(rec!.held, 'slow-first-audio'); assert.equal(rec!.deadlineMs, 1000); assert.equal(rec!.firstOfReply, true);
+      assert.equal(rec!.loadMs, 2500, 'the model load the sentence waited for is on its receipt'); assert.equal(typeof rec!.ttfaMs, 'number'); assert.equal(typeof rec!.queueWaitMs, 'number');
+      assert.equal(started(L, 'w1').length, 0, 'its late audio was never played');
+      // The same reply's next sentence now speaks in TAI's chosen voice: one late sentence no longer mutes the reply,
+      // and the voice never changes (Qwen, never Apple).
       await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'w2', replyId: 'rw', voiceId: 'qwen:preset:Ryan', text: 'Second sentence of that reply.', whenNotReady: 'wait', waitMs: 1000 });
-      await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'w2'), 'second held');
-      assert.equal(started(L, 'w2').length, 0, 'still silent: a reply never starts speaking midway');
-      // The next reply speaks in TAI's voice (the model loaded meanwhile).
+      await until(() => started(L, 'w2').length > 0, 'second sentence spoken');
+      assert.equal(started(L, 'w2')[0].voiceId, 'qwen3-tts', 'the same Qwen voice');
+      assert.equal(L.events.filter(e => e.type === 'ttsFallback').length, 0, 'no Apple voice anywhere in the reply');
+      // The next reply speaks in TAI's voice too.
       await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'n1', replyId: 'rn', voiceId: 'qwen:preset:Ryan', text: 'Now I am ready.', whenNotReady: 'wait', waitMs: 3000 });
       await until(() => started(L, 'n1').length > 0, 'next reply spoken');
       assert.equal(started(L, 'n1')[0].voiceId, 'qwen3-tts');

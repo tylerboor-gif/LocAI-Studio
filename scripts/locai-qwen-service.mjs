@@ -374,7 +374,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return true;
   }
-  return { handle, status, launch, stop, cancel, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady }, shutdown() {
+  return { handle, status, launch, stop, cancel, /** v6.8.6.3 Gate S round 3: a chat generation is in flight (TTS receipts note it). */ busy: () => activeRequest != null, restarts: () => restarts.slice(), vision: { holdImage, discard: (reason = 'discarded') => discardImage(reason), ready: visionReady }, shutdown() {
     cancelRestart();
     clearTimeout(readinessTimer);
     discardImage('launcher-closed');

@@ -1,6 +1,6 @@
 # LocAI start here — v6.8.6.3 development
 
-**v6.8.6.3 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; builder phase, staged) · Stage 1 (Gates 0, A, B) built · Gate S round 2 corrective checkpoint pushed · owner re-smoke PENDING.**
+**v6.8.6.3 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; builder phase, staged) · Stage 1 (Gates 0, A, B) built · Gate S round 3 corrective candidate pushed · owner validation PENDING.**
 
 Current work: v6.8.6.3 "Reach", built in owner-authorized stages (authorized by owner kickoff, Nov 2). Stage 1 is the foundations and hardening, everyday latency, TAI's voice, standing read consents and host-first reads. Remote TAI, navigation, iPhone presence and triggers follow in Stages 2 and 3. The development baseline is `d7af9b9da1c6afc23cc87af0cd10392aa0e9401a`: v6.8.6.2 `main` (PR #82), an **owner-accepted development baseline with exceptions**, not a full-grid PASS ([acceptance record](build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md)).
 

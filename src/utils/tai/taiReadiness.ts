@@ -17,7 +17,7 @@ import { isQwenVoice } from './ttsPrefs';
 import { ensureVoiceWarm, type VoiceReadiness } from './voiceReadiness';
 import { nativeConsent, nativeEnsure, nativeStatus, type NativeApp, type NativeAppStatus, type NativeStatus, type NativeConsentCapability } from './nativeClient';
 
-export type ReadinessItemId = 'senses' | 'voice-app' | 'qwen' | 'apple' | 'tai-voice' | 'calendar' | 'microphone';
+export type ReadinessItemId = 'transport' | 'senses' | 'voice-app' | 'qwen' | 'apple' | 'tai-voice' | 'calendar' | 'microphone';
 export type ReadinessItemState = 'ready' | 'warming' | 'degraded' | 'unavailable' | 'not-needed' | 'unknown';
 export interface ReadinessItem { id: ReadinessItemId; label: string; state: ReadinessItemState; reason?: string; action?: string; ms: number; started?: boolean }
 export interface ReadinessReport {
@@ -37,6 +37,9 @@ export interface ReadinessDeps {
   qwenLaunch: () => Promise<void>;
   appleAvailability: () => Promise<{ available: boolean; reason?: string }>;
   warmVoice: (voiceId: string) => Promise<VoiceReadiness>;
+  /** Gate S round 3 (READY-01): the selected option's own availability (launcher, helper, credential), the check the
+   *  composer button used to run ALONE. It is one item of this report now, never the whole answer. No provider call. */
+  transportAvailability?: () => Promise<{ available: boolean | null; reason?: string; state?: string }>;
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }
@@ -120,21 +123,32 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
       const r = await within(d.warmVoice(opts.voiceId!), dl.voiceMs);
       if (!r.ok) return { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'unknown', reason: r.timeout ? 'The voice engine did not answer in time.' : r.error };
       const v = r.value;
-      return v.state === 'ready' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'ready' }
-        : v.state === 'warming' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'warming', reason: 'Loading now; replies wait for it (or stay text only) rather than switch voices.', started: true }
+      // Gate S round 3 (VOICE-01): ready only with a recent real synthesis in this voice inside the limit (its evidence is
+      // shown); a model merely loaded in memory is not ready.
+      const ev = v.evidence ? `Heard ${Math.max(0, Math.round(v.evidence.ageMs / 1000))} s ago; first audio ${Math.round(v.evidence.ttfaMs ?? 0)} ms (limit ${v.evidence.boundMs} ms). The next sentence is not guaranteed.` : undefined;
+      return v.state === 'ready' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'ready', ...(ev ? { reason: ev } : {}) }
+        : v.state === 'warming' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'warming', reason: 'Loading and speaking one test phrase now; a held sentence is shown as text, never switched to another voice.', started: true }
+        : v.state === 'loaded' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'warming', reason: v.reason ?? 'Loaded, not yet heard in this voice.' }
+        : v.state === 'slow' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'degraded', reason: v.reason, action: 'Open Diagnostics › Reliability & speed › Voice synthesis to see where the time went.' }
         : { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: v.state === 'unavailable' ? 'unavailable' : 'unknown', reason: v.reason, action: 'Choose another voice in TAI Voice, or download its model.' };
     }) : Promise.resolve(notNeeded('tai-voice', 'TAI’s voice (Qwen)', VOICE_MODES.has(mode) ? 'An Apple voice is selected: no load needed.' : 'Text only.')),
     timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const c = await within(d.nativeConsent(), dl.consentMs);
       if (!c.ok) return { id: 'calendar', label: 'Calendar reading', state: 'unknown', reason: 'LocAI could not read its consent ledger.' };
-      const row = c.value.capabilities.find(x => x.id === 'calendar-read');
+      const row = Array.isArray(c.value?.capabilities) ? c.value.capabilities.find(x => x.id === 'calendar-read') : undefined;
       if (!row) return { id: 'calendar', label: 'Calendar reading', state: 'unknown', reason: 'No calendar consent row.' };
       return row.armed ? { id: 'calendar', label: 'Calendar reading', state: 'ready', reason: row.standing ? 'On until you turn it off.' : 'On for today.' }
         : { id: 'calendar', label: 'Calendar reading', state: 'degraded', reason: 'Off: TAI will say he cannot read your calendar.', action: 'Turn it on in Native capabilities if you want calendar answers (Check Readiness never turns it on).' };
     }),
   ]);
+  const transport: ReadinessItem | null = d.transportAvailability ? await timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
+    const a = await within(d.transportAvailability!(), dl.consentMs);
+    if (!a.ok) return { id: 'transport', label: 'Selected option', state: a.timeout ? 'unknown' : 'unavailable', reason: a.timeout ? 'It did not answer in time.' : a.error };
+    return a.value.available === true ? { id: 'transport', label: 'Selected option', state: 'ready', ...(a.value.reason ? { reason: a.value.reason } : {}) }
+      : { id: 'transport', label: 'Selected option', state: a.value.available === false ? 'unavailable' : 'unknown', reason: a.value.reason ?? a.value.state };
+  }) : null;
   const microphone: ReadinessItem = { id: 'microphone', label: 'Microphone', state: 'not-needed', reason: 'Not opened. It starts only when you start listening.', ms: 0 };
-  const items = [senses, voiceApp, qwen, apple, ttsVoice, calendar, microphone];
+  const items = [...(transport ? [transport] : []), senses, voiceApp, qwen, apple, ttsVoice, calendar, microphone];
   const needed = items.filter(i => i.state !== 'not-needed' && i.id !== 'calendar');
   const overall: ReadinessReport['overall'] = needed.some(i => i.state === 'unavailable' && i.id !== 'apple') || (mode === 'apple-intelligence' && apple.state === 'unavailable') ? 'not-ready'
     : items.some(i => i.state === 'warming' || i.state === 'degraded' || i.state === 'unknown' || i.state === 'unavailable') ? 'partial' : 'ready';

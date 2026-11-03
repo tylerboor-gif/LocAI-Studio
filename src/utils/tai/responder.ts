@@ -37,8 +37,12 @@ export interface TaiResponderContext {
   hostRead?: string;
   /** v6.8.6.3 Gate S round 2 (CORR-04): 'none' for a turn LocAI recognized as simple (small talk, arithmetic, a unit
    *  conversion, a definition). The model's tool calls are refused for it (recorded `out-of-scope`, nothing dispatched),
-   *  so "what is 17 times 23" can no longer read Projects or the calendar. Absent: the tools the snapshot offers. */
+   *  so "what is 17 times 23" can no longer read Projects or the calendar. Absent: the offered tools, each gated by its
+   *  relevance to this turn (round 3, capabilities/toolRelevance.ts). */
   toolScope?: 'none';
+  /** v6.8.6.3 Gate S round 3 (TOOLS-01): 'calendar' for a calendar question LocAI sent to Apple's calendar tool: only that
+   *  tool may run, and the model is told to read now rather than answer from earlier turns. */
+  toolFocus?: 'calendar';
 }
 
 export interface TaiResponder {

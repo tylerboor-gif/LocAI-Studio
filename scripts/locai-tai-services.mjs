@@ -139,7 +139,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } } }));
   /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
-  const tts = createTtsService({ selfRoot, envValue, now, playPreview: async ({ pcm16, sampleRate, text }) => {
+  // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
+  const tts = createTtsService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }), playPreview: async ({ pcm16, sampleRate, text }) => {
     await native.ready('voice');
     const utteranceId = `tts-preview-${now()}`;
     // One native call's arguments are capped at 256 KiB (supervisor MAX_ARGS_BYTES) — about 4 s of base64 24 kHz PCM16 —
@@ -266,50 +267,62 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      same playback facts as Apple speech; interrupt/stop abort every job. */
   const jobs = jobsRef;
   const heardReplies = new Set();   // v6.8.6.3: replies that already started playing generated audio
-  function startJob(f) {
-    const ac = new AbortController(), job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now() };
+  /* v6.8.6.3 Gate S round 3 (VOICE-01): a held sentence's synthesis is NOT cancelled. It finishes in the background (its
+     audio is discarded: the sentence was already shown as text) so the worker's own timings for it are recorded, bounded
+     by HELD_BACKGROUND_MS; interrupt and stop still cancel it. */
+  const HELD_BACKGROUND_MS = 20_000;
+  const heldJobs = new Set();
+  function startJob(f, purpose) {
+    const ac = new AbortController(), info = { purpose, utteranceId: f.utteranceId, ...(f.replyId ? { replyId: f.replyId } : {}) };
+    const job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now(), info };
     const poke = () => { const w = job.wake; job.wake = null; w?.(); };
-    tts.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal)
-      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; poke(); });
+    tts.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
+      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; clearTimeout(job.heldTimer); heldJobs.delete(job); poke(); });
     jobs.set(job.id, job);
-    while (jobs.size > 4) { const [k, old] = jobs.entries().next().value; old.ac.abort(); jobs.delete(k); }
+    while (jobs.size > 4) { const [k, old] = jobs.entries().next().value; old.ac.abort('evicted'); jobs.delete(k); }
     return job;
   }
-  function prefetch(f) { if (!jobs.has(f.utteranceId)) startJob(f); }
-  function abortGenerated() { for (const j of jobs.values()) { j.ac.abort(); j.wake?.(); } jobs.clear(); }
-  /* v6.8.6.3 Gate A (§3.2b): a reply keeps one voice. Once a reply was held silent (wait mode) or handed to the Apple
-     voice (apple mode), its later sentences follow: silent, or Apple, never back to Qwen mid-reply. Bounded. */
-  const replyVoice = new Map();   // replyId → 'silent' | 'apple'
+  function prefetch(f) { if (!jobs.has(f.utteranceId)) startJob(f, 'prefetch'); }
+  function abortGenerated(why = 'interrupt') { for (const j of [...jobs.values(), ...heldJobs]) { j.ac.abort(why); j.wake?.(); } jobs.clear(); heldJobs.clear(); }
+  /** The speech path's facts on this job's receipt (deadline, hold, playback acknowledgement). */
+  const noteReceipt = (job, facts) => { const r = job?.info?.receipt; if (r) Object.assign(r, facts); };
+  /* v6.8.6.3 Gate A (§3.2b): a reply keeps one voice. Apple mode (only when the owner chose it): once a reply was handed
+     to the Apple voice its later sentences stay Apple, never back to Qwen mid-reply. Bounded.
+     Gate S round 3 (VOICE-01): wait mode is no longer reply-sticky. "Never switch voices inside a reply" means never
+     Qwen → Apple; a held sentence shows as text and the reply's later sentences still speak in the chosen Qwen voice once
+     its audio is ready (round 2 A4.1: one late first sentence muted the whole reply). */
+  const replyVoice = new Map();   // replyId → 'apple'
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
     tts.setIdleMinutes(f.idleUnloadMin);
     const meta = { utteranceId: f.utteranceId, text: f.text, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
-    // The sentence is not spoken (wait mode): LocAI Voice never received it, so the reply's sentence is finished here, in
-    // the same shape as a spoken one, and the browser shows the text without audio.
-    const holdSilent = async (reason, detail) => {
-      const j = jobs.get(f.utteranceId); if (j) { j.ac.abort(); jobs.delete(j.id); }
-      const first = !replyVoice.has(f.replyId ?? f.utteranceId);
-      noteReplyVoice(f.replyId ?? f.utteranceId, 'silent');
+    // The sentence is not spoken (wait mode): LocAI Voice never received it, so the sentence is finished here, in the same
+    // shape as a spoken one, and the browser shows its text without audio. Its synthesis keeps running in the background.
+    const holdSilent = (reason, detail) => {
       deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
       deliver({ type: 'ttsEnded', utteranceId: f.utteranceId, completed: true, heardText: '', heardMs: 0, basis: 'synthesizer-range', held: true, at: now() });
-      // A reply that already played a sentence in LocAI Voice is told it ends here (barge-in is keyed to the reply).
-      if (first && f.replyId && heardReplies.has(f.replyId)) await voiceInvoke('replyEnd', { replyId: f.replyId }).catch(() => undefined);
     };
-    const sticky = replyVoice.get(f.replyId ?? '');
-    if (sticky === 'silent') return holdSilent('reply-silent');
-    if (sticky === 'apple') {
-      const j = jobs.get(f.utteranceId); if (j) { j.ac.abort(); jobs.delete(j.id); }
+    if (replyVoice.get(f.replyId ?? '') === 'apple') {
+      const j = jobs.get(f.utteranceId); if (j) { j.ac.abort('apple-reply'); jobs.delete(j.id); }
       try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
       catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The Apple voice could not speak: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
       return;
     }
-    const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text ? jobs.get(f.utteranceId) : startJob(f);
+    const reused = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text;
+    const job = reused ? jobs.get(f.utteranceId) : startJob(f, 'live');
+    const dueAt = now();
     const fallback = async (reason, detail) => {
       if (job.ac.signal.aborted) return;
-      if (f.whenNotReady === 'wait') { job.ac.abort(); jobs.delete(job.id); tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined }); return holdSilent(reason, detail); }
+      if (f.whenNotReady === 'wait') {
+        jobs.delete(job.id);
+        noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
+        if (!job.done) { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
+        tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
+        return holdSilent(reason, detail);
+      }
       noteReplyVoice(f.replyId, 'apple');
-      job.ac.abort(); jobs.delete(job.id);
+      job.ac.abort('apple-fallback'); jobs.delete(job.id);
       tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason, detail: detail ? String(detail).slice(0, 200) : undefined });
       deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
       try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
@@ -321,19 +334,23 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // keep the usual bound, measured from when they are due rather than from their prefetch.
     const firstOfReply = !heardReplies.has(f.replyId ?? f.utteranceId);
     if (f.whenNotReady === 'wait' && firstOfReply && !job.chunks.length && !job.done) deliver({ type: 'ttsWarming', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, waitMs: f.waitMs, at: now() });
-    const deadline = f.whenNotReady === 'wait' ? now() + (firstOfReply ? f.waitMs : Math.max(f.firstAudioMs, f.waitMs)) : (job.at ?? now()) + f.firstAudioMs;
+    const bound = f.whenNotReady === 'wait' ? (firstOfReply ? f.waitMs : Math.max(f.firstAudioMs, f.waitMs)) : f.firstAudioMs;
+    const deadline = f.whenNotReady === 'wait' ? dueAt + bound : (job.at ?? dueAt) + f.firstAudioMs;
+    const startReceipt = () => noteReceipt(job, { purpose: 'live', ...(reused ? { prefetched: true } : {}), dueAtMs: job.info?.receipt ? dueAt - job.info.receipt.enqueuedAt : null, deadlineMs: bound, firstOfReply, whenNotReady: f.whenNotReady });
+    startReceipt(); setTimeout(startReceipt, 0);   // the receipt exists once the job's plan resolved (one tick for a fresh job)
     while (!job.chunks.length && !job.done) { const left = deadline - now(); if (left <= 0 || !(await waitFor(left))) break; }
     if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;
-      return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message);
+      return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message ?? (job.done ? undefined : `no audio within ${bound} ms (${describeJob(job)})`));
     }
+    noteReceipt(job, { audioReadyMs: now() - dueAt });
     let sent = 0;
     if (f.replyId) { heardReplies.add(f.replyId); while (heardReplies.size > 50) heardReplies.delete(heardReplies.values().next().value); }
     const speedField = f.speed ? { speed: f.speed } : {};
     try {
       for (;;) {
-        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); }
+        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); if (sent === 1) noteReceipt(job, { playAckMs: now() - dueAt }); }
         if (job.done || job.ac.signal.aborted) break;
         await waitFor(60_000);
         if (job.ac.signal.aborted && !job.done) break;
@@ -343,13 +360,21 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         job.replacing = true;
         await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, failed: true });
         job.replacing = false;
-        if (f.whenNotReady === 'wait') { noteReplyVoice(f.replyId ?? f.utteranceId, 'silent'); if (f.replyId) await voiceInvoke('replyEnd', { replyId: f.replyId }).catch(() => undefined); deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason: 'failed-mid-sentence', detail: String(job.error.message ?? '').slice(0, 200), at: now() }); }
+        noteReceipt(job, { held: 'failed-mid-sentence' });
+        if (f.whenNotReady === 'wait') deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason: 'failed-mid-sentence', detail: String(job.error.message ?? '').slice(0, 200), at: now() });
         else await fallback('failed-mid-sentence', job.error.message);
       } else {
         await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, ...(job.metrics ? { metrics: { ttfaMs: job.metrics.ttfaMs ?? null, rtf: job.metrics.rtf ?? null } } : {}) });
       }
     } catch (e) { deliver({ type: 'error', code: 'play-audio', message: `LocAI Voice could not play the generated audio: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
     finally { jobs.delete(job.id); }
+  }
+  /** Where a job was when its sentence's deadline passed (queued behind other work, loading, generating). No text. */
+  function describeJob(job) {
+    const r = job.info?.receipt;
+    if (!r) return 'not queued yet';
+    if (r.outcome === 'queued') return `queued behind ${r.jobsAhead} job${r.jobsAhead === 1 ? '' : 's'} for ${now() - r.enqueuedAt} ms`;
+    return `waited ${r.queueWaitMs ?? 0} ms in the queue, running ${now() - (r.dispatchedAt ?? now())} ms${r.qwenChatActiveAtStart ? ', Qwen chat generating' : ''}`;
   }
   async function retain({ ambient }) {
     const l = await liveStats(); if (!l) return;

@@ -8,6 +8,7 @@ import { activityEntry, activityList, type ActivityEntry } from '../activity/cli
 import type { MemoryHit } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRange';
+import { simpleTurn } from '../router/router';
 import type { TaiMemory } from '../contracts';
 
 /** A verified memory of a calendar action TAI performed (it cites the event id). */
@@ -60,6 +61,9 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
 export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch } = {}): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    // v6.8.6.3 Gate S round 3 (TOOLS-01): a simple turn LocAI's rule recognizes (a greeting, arithmetic, a unit conversion, a
+    // definition) recalls nothing (round 2 R.2: "12 plus 30" was answered after memory commentary).
+    if (simpleTurn(text)) return responder.respond(text, context);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
     const run = await dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
       exec: async () => ({ value: await recallFor(text, context.signal, opts.search) }) });

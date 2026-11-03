@@ -60,6 +60,11 @@ export function deterministicIntent(text: string): Intent | null {
   return null;
 }
 
+/** v6.8.6.3 Gate S round 3 (TOOLS-01): a turn LocAI's own rule recognizes as simple (small talk, arithmetic, a unit
+ *  conversion, a definition). It needs no memory recall and no tools. */
+const SIMPLE: ReadonlySet<Intent> = new Set<Intent>(['small-talk', 'math', 'unit-conversion', 'definition'] as Intent[]);
+export function simpleTurn(text: string): boolean { const i = deterministicIntent(text); return !!i && SIMPLE.has(i); }
+
 /** Default set, minus adaptation demotions and Qwen pins, plus Apple pins. */
 export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   const set = new Set<Intent>(DEFAULT_FAST_SET);

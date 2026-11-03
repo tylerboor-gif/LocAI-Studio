@@ -27,7 +27,7 @@ export function TaiVoiceDelivery({ voiceId }: { voiceId?: string | null }) {
     </label>
     {p.speed !== 1 && <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => saveTtsPrefs({ speed: 1 })}>Reset to 1×</button>}
     <div className="tai-voice-ready" data-tai-voice-ready={state}>
-      <span className="tai-chip" data-state={state === 'ready' || state === 'apple' ? 'ready' : state === 'warming' || state === 'cold' ? 'checking' : state === 'unavailable' ? 'failed' : 'unknown'}>{qwen ? voiceReadinessLabel(ready) : 'Ready (Apple voice)'}</span>
+      <span className="tai-chip" data-state={state === 'ready' || state === 'apple' ? 'ready' : state === 'warming' || state === 'cold' || state === 'loaded' ? 'checking' : state === 'unavailable' ? 'failed' : 'unknown'}>{qwen ? voiceReadinessLabel(ready) : 'Ready (Apple voice)'}</span>
       {qwen && state !== 'ready' && state !== 'warming' && <button type="button" className="locai-pill" onClick={() => void ensureVoiceWarm(voiceId)}>Load it now</button>}
     </div>
     {qwen && <>

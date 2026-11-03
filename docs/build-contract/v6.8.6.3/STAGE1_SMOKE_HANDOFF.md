@@ -1,61 +1,61 @@
-# v6.8.6.3 — Stage 1 owner smoke handoff (Gate S, round 2)
+# v6.8.6.3 — Stage 1 owner smoke handoff (Gate S, round 3)
 
-**QUALIFICATION IN PROGRESS / NOT RELEASED.** Round 1 (Nov 2) found real defects; the round 2 corrective reissue (CORR-01…07) is pushed on `claude/elegant-bell-w7ohxz`. The builder is **STOPPED**. Stage 1 is **not** accepted; Stage 2 (Gate C, the Tailscale probe, Gate D) has not started.
+**CANDIDATE / OWNER VALIDATION PENDING. QUALIFICATION IN PROGRESS / NOT RELEASED.** The round 3 corrective reissue is pushed on `claude/elegant-bell-w7ohxz`. The builder is **STOPPED**. Stage 1 is **not** accepted; Stage 2 (Gate C, the Tailscale probe, Gate D) has not started.
 
-- Round 1 evidence, kept exactly as observed: [PROGRESS.md › Gate S round 1](PROGRESS.md#gate-s-round-1-owner-smoke-evidence-nov-2-2026-retained-as-recorded).
-- What changed and why: [PROGRESS.md › Gate S round 2](PROGRESS.md#gate-s-round-2-corrective-reissue-nov-3). Claims: [CLAIM_MATRIX.md](CLAIM_MATRIX.md).
-- **No need to repeat** A2.1, A2.2, A.3, B.1, B.2 or B.3 (accepted in round 1; nothing they depend on changed in a way their round 1 runs did not cover). B.2's runner now also requires LocAI Senses to be running; re-run it only if you want that extra proof.
+- Evidence kept exactly as observed: [round 1](PROGRESS.md#gate-s-round-1-owner-smoke-evidence-nov-2-2026-retained-as-recorded), [round 2 and your Qwen TTS diagnostic](PROGRESS.md#gate-s-round-2-owner-smoke-evidence-nov-3-2026-retained-as-recorded).
+- What changed and why, with VERIFIED / HYPOTHESIS / UNKNOWN: [PROGRESS.md › Gate S round 3](PROGRESS.md#gate-s-round-3-corrective-reissue-nov-3-candidate). Claims: [CLAIM_MATRIX.md](CLAIM_MATRIX.md).
+
+## No need to repeat
+
+Accepted, and nothing they depend on changed: **A2.1, A2.2, A.3, B.1, B.2, B.3** (round 1), **R.2, B.3, A2.3** (round 2). Re-run only what is listed below. Your standalone Qwen TTS diagnostic is complete: no need to run it again.
 
 ## Before you start (Mac)
 
-1. Pull the branch and start LocAI the usual way (launcher + Vite). Open **Hub → Test Lab → TAI Companion**.
-2. **Native Swift build.** `VoiceModule.swift` (time-pitch for Qwen speed) has never been compiled on a Mac. In Terminal, in the LocAI folder:
+1. Pull the branch and restart LocAI the usual way (launcher + Vite), so the new voice engine code is running. Open **Hub → Test Lab → TAI Companion**.
+2. If you never ran it: `npm run tai:native-build` (VoiceModule.swift has still not been compiled anywhere but your Mac). If it fails, paste the last 30 lines.
+3. The smoke fold **"v6.8.6.3 Smoke (temporary)"** now says **round 3**; rounds 1 and 2 keep their own results.
 
-   ```bash
-   npm run tai:native-build
-   ```
+## Round 3 checks, in order (affected behaviour only)
 
-   Then confirm in Diagnostics › Native apps that LocAI Voice and LocAI Senses build and start. If the build fails, paste the last 30 lines of its output.
-3. The smoke panel is the fold **"v6.8.6.3 Smoke (temporary)"** at the bottom of the conversation. It now says **round 2**; round 1's results stay in your browser under their own key and in the JSON you already pasted.
-
-## Round 2 checks, in recommended order
-
-1. **Check Readiness (R.1).** With *no* session running, choose **Qwen + Apple Intelligence** and your Qwen voice. Click **Check Readiness** in the rail (or R.1's **Run**). Expect: LocAI Senses and Voice running afterwards, Qwen ready or warming, TAI's voice ready or warming, calendar consent reported (not changed), "Microphone · Not opened", and **no conversation started** (the orb stays at rest, the mic indicator off). Mark anything whose reason is untrue.
-2. **Typed composer (R.2).** Stop any session. Type `What is 12 plus 30?` and press **Enter**; then type another question and click **Send**. Both should be answered with the microphone off. Also try once right after a fresh LocAI start. If something cannot be sent, your text must stay in the box with a reason. Answer R.2 Pass/Fail.
-3. **Qwen voice (A.2, A4.1–A4.3).** Quit and restart LocAI; start Qwen + Apple Intelligence with your Qwen voice; run A4.1 straight away (cold start, no Apple voice), then A4.2 (sentence gaps ≤ 400 ms), then A4.3 (speed 0.75× / 1.0× / 1.5×: listen for slower/normal/faster with the same pitch). Answer A.2 by ear.
-4. **Held voice recovery (R.3).** Quit and restart LocAI, start Qwen + Apple Intelligence with your Qwen voice, and run R.3 *immediately* (before Check Readiness or anything else loads the voice). It sets "Wait for TAI's voice" to 1 s for one reply and puts your setting back. Expect: the reply's **text is shown**, TAI goes back to resting, and a second turn is answered. If R.3 says *Blocked: already loaded*, the voice was warm; that is not a failure (repeat after a restart if you want the proof). Its export includes the voice diagnostics (why audio was held, with the launcher's detail): please paste them, they are how the Mac-only cause of round 1's `slow-first-audio` will be found.
-5. **Latency (A3.1).** Session with TAI's voice ready. Run A3.1 (four samples: small talk, math, two pinned Qwen turns). Each sample counts only if the intended brain answered; automatic Apple Cloud is off *in memory* for this check only. Targets: ≤ 2.5 s (Apple/LocAI-rule turns), ≤ 4.5 s (Qwen) to first audio. A miss is reported with a cause category.
-6. **Calendar model tool (B.5, then B.4).** Let TAI decide on, calendar reading on. B.5 asks "What appointments are coming up tomorrow?"; it passes **only** with a real tool receipt (Apple's calendar tool ran through LocAI's dispatcher). B.4 compares that with the host-first answer.
-7. **Cloud safety (A2.3, A2.4).** Run after the above. Your stored cloud settings are **never touched**: the damaged record (A2.3) and Zero-egress (A2.4) exist in memory only, and any cloud request is stopped before it could leave this Mac. Pass needs zero cloud runs and zero attempts.
-8. **Visual.** TAI's settings rail on a local card (Qwen + Apple Intelligence): **Ambient listening** should sit directly under Apple Cloud / Escalate automatically, in the same gray card with a right-hand switch; "Wake phrases and time" is a fold below it. Check light and dark theme. Background presence stays in the rail below Check Readiness, working as before.
+1. **Check Readiness, one button (R.1).** No session running. Choose **Qwen + Apple Intelligence** and your Qwen voice. Click **Check Readiness in the composer** (there is no other one now; the rail only shows the report). Expect the same per-part report in the rail and in the composer's status: a new first line *Selected option*, LocAI Senses and Voice, Qwen, Apple Intelligence, **TAI's voice**, calendar consent, "Microphone · Not opened"; no conversation started. TAI's voice now says *Ready* only after a real test phrase in that voice, with how long ago and how fast; *Loaded, not yet heard* is not ready. Then run R.1 from the panel: it presses that same button.
+2. **Qwen voice from a cold start (A4.1, then A4.2).** Quit and restart LocAI. Start Qwen + Apple Intelligence with your Qwen voice and run **A4.1 straight away**. Then, in the same session, A4.2. **Acceptance (by ear):** the first sentence in your Qwen voice on **five consecutive replies** after a cold start and mid-conversation, with no Apple voice, no lost reply and no stuck session. Please also try one reply after leaving TAI idle for more than 10 minutes (the voice model unloads then).
+   - If a first sentence is still late, you should now hear the **rest of that reply in your Qwen voice** (round 2: the whole reply stayed silent). That is still a FAIL for the 5-of-5 criterion; say so.
+   - Either way, open **Diagnostics › Reliability & speed › Voice synthesis (last 10)** and click **Copy voice receipts**, then paste them. They show, per sentence, queue wait, model load, first audio against its limit, whether Qwen chat was generating, and when LocAI Voice started it. A4.1's export carries them too.
+3. **Held voice recovery (R.3).** Quit and restart LocAI, start Qwen + Apple Intelligence with your Qwen voice, run **R.3 immediately**. Expect: the held sentence's text shown, no Apple voice, TAI back to resting, a second turn answered. Later sentences of that reply may now be heard in your Qwen voice. *Blocked: already loaded* means the voice was warm (not a failure).
+4. **Unrelated question, no personal data (A2.4).** Re-run A2.4 (its third prompt is round 2's sidechain-compression question). Egress verdict as before, plus a separate **leastPrivilege** fact: it must say *Pass: no personal-data read*, with any refused tool calls listed as `not-relevant`. Then ask TAI one calendar question and one about a Project's files the usual way, to confirm legitimate reads still work.
+5. **Calendar tool (B.5, then B.4).** Let TAI decide on, calendar reading on. B.5 as before (passes only with a real tool receipt). B.4 now runs the **tool sample first**, then host-first, and lists each sample's class (host-first read, Apple called the tool, Apple answered without it, fallback answered, first audio measurable). A comparison is reported only if the tool really ran; otherwise B.4 stays *Unknown*, with no PASS made up.
+6. **Typed math (optional, R.2 follow-up).** Type `What is 12 plus 30?`: the answer should come without date or memory commentary.
+7. **Visual (dark theme).** On a local card in the settings rail, the Ambient listening card in **dark theme** (light theme was verified in round 2). Background presence is unchanged and stays in the rail.
 
 Then **Copy results** (or **Save results**) and paste the JSON back with anything you noticed.
 
 ## What was verified in this container ($0, fixtures only)
 
-Not a Mac. Nothing here proves real Qwen audio, native Swift compilation, AVFoundation time-pitch or macOS readiness.
+Not a Mac. Nothing here proves real Qwen audio, Metal/MLX timing, native macOS audio, Swift compilation or macOS readiness.
 
-- Typecheck clean; preflight; lint with no new errors in touched files (vs the starting commit).
-- `tests/live-session/v6863-r2-corrections.tsx`: 6 regressions, one per correction area (held reply through the real adapter + controller + reducer; mounted composer → typed path → controller → responder with no microphone; readiness; routing/tool scope; smoke verdicts and cloud isolation; ambient card).
-- `tests/live-session/v6863-smoke-panel.ts` dry run of every round 2 check against the fixture launcher. Dry-run statuses: R.1 Needs owner look (fixture voice warming, calendar off), R.2 Needs owner look, R.3 Blocked (voice already warm), A.1 Pass, A.2 Needs owner look, A.3 Pass, A2.1–A2.4 Pass, A3.1 Pass (all four samples on the intended route), A4.1/A4.2 Pass, A4.3 Needs owner look, B.1 Needs owner look, B.2 Pass, B.3 Needs owner look, **B.4 Unknown and B.5 Fail** — honest: the phrasing now reaches Apple as a calendar question by LocAI's rule, but the fixture Apple model never calls tools, so no receipt exists and no PASS is given. The real Mac decides.
-- Focused change-impact sweep: see PROGRESS.md "Change-impact ledger".
+- Typecheck; preflight (383); version and authority checks; lint with no new errors.
+- `tests/live-session/v6863-r3-corrections.tsx` (new, 5/5): receipts and verified readiness through the real launcher routes; a reply heard after its first sentence was held; one Check Readiness; least-privilege tool gating, memory skip and no date line on simple turns; calendar sample classes.
+- `tests/live-session/v6863-voice.ts` (changed, 6/6): wait mode no longer mutes the reply; the held job completes with a receipt.
+- `tests/live-session/v6863-smoke-panel.ts` (unchanged, 8/8): the round 3 dry run. B.5's fixture Pass and B.4's fixture Fail come from the fixture's wording and timing rules and mean nothing about your Mac.
+- 15 directly impacted existing files run once, all runnable assertions passing; 2 Swift assertions blocked (no `swiftc` here). Details: PROGRESS.md.
 
-## Known risks / Mac-only unknowns
+## Known risks / owner obligations
 
-- Why Qwen3-TTS missed its first-audio deadline on the Mac (round 1 A2.3) is **unknown**; round 2 instruments it, it does not guess.
-- Whether Apple's model actually calls `calendar_read` for "What appointments…" on macOS (B.5) is unproven until your run.
-- Real-Mac latency (A3.1) and sentence gaps (A4.2) are owner-Mac targets; fixture timings prove nothing.
-- Typed turns started with no microphone show "Transport connected · microphone off". If you later want to talk, use the mic control as usual (it starts listening explicitly).
+- **The 3 s first-sentence limit versus your measured cold path** (load 1.5–4.4 s plus a first generation of 0.9–1.9 s): this reissue makes a miss visible and recoverable but does not change the limit. If the receipts confirm the cold path, deciding what TAI should do then (for example, a longer first-sentence wait only while a load is demonstrably in progress, or a longer idle unload) is yours. See PROGRESS.md "Flagged to the owner".
+- Whether Qwen chat and Qwen TTS contend on the GPU is **unmeasured**; the receipts now record it per sentence. No extra script is needed unless the receipts leave it open; then I will send one bounded, copy-and-paste script first.
+- The tool gate decides relevance from the request's words. A legitimate calendar or project question phrased without such words would be answered without the tool; please report any you hit. Owner read shortcuts are not gated by it.
+- Check Readiness's warm-up may now speak one short test phrase into the voice engine (not played aloud) when the voice is loaded but unheard.
+- The A2.3/A2.4 total times (≈ 53–58 s) have no measured cause and were not changed.
 - The 390 px cramped sidebar is pre-existing and not addressed.
 
 ## Temporary code (removed only at Gate H, when the owner says so)
 
-`src/utils/tai/v6863Smoke.ts`, `src/components/TaiSmokeV6863.tsx`, the smoke fold in `TaiConversation.tsx`, `smokeHost` and `v6863SmokeFold` in `TaiAppHost.tsx`, `holdSpokenInput` in `sessionController.ts`, the `.tai-v6863-*` CSS, the fixture-only `LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY`, `v6863-smoke-panel.ts` with its claim, and the round 2 smoke seams `setCloudPrefsIsolation` (`cloudPrefs.ts`) and `setCloudTransportIntercept` (`cloudLane.ts`).
+`src/utils/tai/v6863Smoke.ts`, `src/components/TaiSmokeV6863.tsx`, the smoke fold in `TaiConversation.tsx`, `smokeHost` and `v6863SmokeFold` in `TaiAppHost.tsx`, `holdSpokenInput` in `sessionController.ts`, the `.tai-v6863-*` CSS, the fixture-only `LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY`, `v6863-smoke-panel.ts` with its claim, and the smoke seams `setCloudPrefsIsolation` (`cloudPrefs.ts`) and `setCloudTransportIntercept` (`cloudLane.ts`). The voice receipts and the Diagnostics table are product diagnostics, not temporary.
 
 ## Resume steps for the next builder session
 
-1. Read this file, `PROGRESS.md` (D-01…D-19, round 1 evidence, round 2) and the owner's round 2 JSON.
-2. Fix only what round 2 shows broken (bump `SMOKE_ROUND`), lightweight change-impact qualification (D-16). Push, STOP again if the owner must re-check.
+1. Read this file, `PROGRESS.md` (D-01…D-24, rounds 1–3) and the owner's round 3 JSON and voice receipts.
+2. Fix only what round 3 shows broken (bump `SMOKE_ROUND`), within the lightweight qualification policy (D-16, D-20). Push and STOP again if the owner must re-check.
 3. Only after the owner accepts Stage 1: Gate C, then the Tailscale probe script for the Mac before any remote code, then §6.0 A02 and Gate D. STOP for C, D0 and D.
 
-Binding: no paid calls, no full grid, no rebase or force-push, no PR unless asked, no merge/tag/release.
+Binding: no paid calls, no full grid, no rebase or force-push, no PR unless asked, no merge, tag or release, no version bump.

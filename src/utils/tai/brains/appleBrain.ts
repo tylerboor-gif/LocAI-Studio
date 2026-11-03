@@ -12,6 +12,7 @@ import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens } from '../appleContext';
 import { nowLine } from '../now';
+import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
 import { compactCapabilityFacts } from '../capabilities/personaFacts';
@@ -48,6 +49,14 @@ export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. 
  *  turn); the guardrail mode in it is read once, when this brain first opens its session (a session-bound choice). */
 /** v6.8.6.2 Gate D — `tools`: declare the read-only capabilities the resolver offers (Let TAI decide on), and answer the
  *  model's tool calls through the dispatcher. `toolDeadlineMs` is the per-call deadline LocAI Senses enforces (default 10 s). */
+/** v6.8.6.3 Gate S round 3 (TOOLS-01): the one line that tells Apple's model which tools this turn may use. A simple turn
+ *  (no date line either: round 2 R.2 answered "12 plus 30" with date and memory commentary first) and a turn no offered tool
+ *  is relevant to answer directly; a calendar question routed to the tool reads the calendar now, not from earlier turns. */
+export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boolean, anyEligible: boolean): string {
+  if (scope === 'none') return 'Answer directly. No tools are needed for this.\n\n';
+  if (scope === 'calendar') return 'Read the calendar with the calendar_read tool for this question; earlier turns may be out of date.\n\n';
+  return offered && !anyEligible ? 'Answer directly from what you know. Do not use any tools for this question.\n\n' : '';
+}
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
@@ -113,6 +122,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
       // dispatch). Round 2's adversarial turn read the calendar four times and overflowed the model's context.
       const sameCall = new Map<string, Promise<{ result?: string; error?: string; receipt: AppleToolReceipt }>>();
+      // v6.8.6.3 Gate S round 3 (TOOLS-01): which offered tools this turn's words make eligible (least privilege). A call to
+      // an ineligible one is refused before the dispatcher, like an out-of-scope call; reasons are rule names only.
+      const offered = [...new Set(tools.byName.values())];
+      const eligibility = new Map(offered.map(cap => [cap, toolEligibility(cap, userText, context.toolScope ?? context.toolFocus)]));
+      const anyEligible = [...eligibility.values()].some(e => e.eligible);
       // v6.8.6.2 Gate D: the model asks (a toolCall chunk); the dispatcher answers; LocAI Senses resumes the model.
       const onTool = (c: { callId?: unknown; name?: unknown; arguments?: unknown }) => {
         const callId = String(c.callId ?? ''), name = String(c.name ?? '');
@@ -123,6 +137,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
             // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn uses no tools. The call is answered with a refusal and never
             // reaches the dispatcher (round 1: a math question read Projects and the calendar).
             : context.toolScope === 'none' ? { error: 'No tools are needed for this turn; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'out-of-scope', resultChars: 0 } }
+            : eligibility.get(tools.byName.get(name) ?? '')?.eligible === false ? { error: 'That tool is not needed for this question; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'not-relevant', resultChars: 0 } }
             : over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
             : await (() => { const p = answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal }); sameCall.set(key, p); return p; })();
           toolReceipts.push(a.receipt);
@@ -132,13 +147,14 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try {
         const gen = opts.config?.();
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: `${nowLine()}\n\n${context.hostRead ? `${context.hostRead}\n\n` : ''}${context.toolScope === 'none' ? 'Answer directly. No tools are needed for this.\n\n' : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
+          'senses', 'appleModel', 'respond', { sessionId, prompt: `${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
         await Promise.allSettled(answering);
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
-        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}) });
+        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
+          ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
         if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn
         return result.text;
       } catch (e) {

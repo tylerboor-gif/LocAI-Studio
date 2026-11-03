@@ -1,6 +1,6 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current gate: S (Stage 1), round 2.** Gates 0, A and B are done; the owner ran smoke round 1 on Nov 2 (evidence below, kept as recorded). The Gate S round 2 corrective reissue (CORR-01…07) is pushed. **STOPPED** for the owner's round 2 Mac smoke ([STAGE1_SMOKE_HANDOFF.md](STAGE1_SMOKE_HANDOFF.md)). Stage 1 is not accepted; Stage 2 has not started.
+**Current gate: S (Stage 1), round 3.** Gates 0, A and B are done. The owner ran smoke round 1 (Nov 2) and round 2 (Nov 3); both are kept below exactly as recorded. The Gate S round 3 corrective reissue (VOICE-01, READY-01, TOOLS-01, B4-01) is pushed as a **CANDIDATE / OWNER VALIDATION PENDING**. **STOPPED** for the owner's round 3 Mac smoke ([STAGE1_SMOKE_HANDOFF.md](STAGE1_SMOKE_HANDOFF.md)). Stage 1 is not accepted; Stage 2 has not started.
 
 - Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
@@ -14,7 +14,7 @@
 | 0 | 1 | done | see git log ("Gate 0") |
 | A | 1 | done | see git log ("Gate A") |
 | B | 1 | done | see git log ("Gate B") |
-| S (A, A2, A3, A4, B) | 1 | round 1 run by owner (Nov 2); round 2 corrective checkpoint pushed, owner re-smoke pending | see git log ("Gate S round 2") |
+| S (A, A2, A3, A4, B) | 1 | rounds 1 (Nov 2) and 2 (Nov 3) run by owner; round 3 corrective candidate pushed, owner re-smoke pending | see git log ("Gate S round 3") |
 | C, D | 2 | not started | |
 | F, G | 3 | not started | |
 | H | — | not started (panel removal only when the owner says so) | |
@@ -42,6 +42,11 @@
 | D-17 | **Check Readiness (CORR-02):** one owner action prepares TAI to respond without listening. Service availability (Senses running) is separate from permission to read (consent). Standing consent never means standing surveillance. |
 | D-18 | **Typed turns (CORR-03):** typing to TAI is explicit owner engagement and may start the selected LOCAL option with no microphone; Check Readiness may not start anything conversational. Paid and Live options keep their own Start and approval. |
 | D-19 | **Background presence (CORR-07):** kept working as is; to be merged into the trigger/readiness architecture at Stage 3 (Gate G) rather than survive as a separate everyday switch. Not built here. |
+| D-20 | **Gate S round 3 (owner, Nov 3):** surgical reissue from `96c5017`; no version bump. Measure first, correct the demonstrated cause, qualify only the changed contract: at most three new or changed regression files, one focused pass. No Mac access; native acceptance stays owner-gated. |
+| D-21 | **Voice continuity (owner rule, clarified):** "never switch voices inside a reply" means never Qwen → Apple mid-reply. A held first sentence does not mute the reply: later sentences still speak in the chosen Qwen voice once audio is ready. A held sentence's synthesis is not cancelled; it finishes in the background (audio discarded, bounded) so its timings are kept. |
+| D-22 | **"Ready" for TAI's voice** means a real synthesis in that voice succeeded recently, with first audio inside the live limit; weights loaded in memory are `loaded`, not ready. The evidence (age, first-audio time, limit) travels with the answer and never promises the next sentence. |
+| D-23 | **One Check Readiness**, in the Universal Composer, running the shared coordinator. The rail shows its report and has no button of its own. |
+| D-24 | **Least privilege for model-selected tools:** a personal-data tool (calendar read, Spotlight, project files) runs only when the turn's words are about that data; standing consent is not a standing reason. Targeted correction only; owner read shortcuts and the permission model are unchanged. |
 
 ## Gate 0 (2026-11-02)
 
@@ -285,3 +290,89 @@ Starting HEAD `29f3cb5` (verified; no divergence). Source-level RCA was supplied
 | Owner-only | R.1–R.3, A.2, A4.1–A4.3, A3.1, B.4, B.5, A2.3/A2.4 live, visual check | STAGE1_SMOKE_HANDOFF.md |
 
 Not run, on purpose: the full grid, release suites, `npm test`, screenshots, any paid or cloud call.
+
+## Gate S round 2: owner smoke evidence (Nov 3, 2026), retained as recorded
+
+| Check | Observed disposition | Evidence |
+|---|---|---|
+| R.1 | **PASS** | Full readiness coordinator, under the observed healthy-state conditions |
+| R.2 | **Owner PASS** | Typed composer works; unnecessary contextual clutter observed (simple arithmetic answered after date and memory commentary) |
+| B.3 | **Owner PASS** (again) | Calendar dates correct, with the Apple voice |
+| B.5 | **PASS** | Genuine `sense.calendar.read:ok` receipt, `modelToolProven: true` |
+| A2.3 | **PASS** | No cloud attempts, in-memory isolation, persisted settings untouched; ≈ 52.9 s total, 7.15 s to first audio |
+| A2.4 | **PASS** | Zero-egress across three prompts, no cloud attempts, settings untouched; ≈ 57.7 s for one prompt, 9.17 s to first audio. **Finding:** the unrelated sidechain-compression prompt ran `sense.calendar.read` and `projects.files.list` through Apple's local tool path |
+| A4.1 | **FAIL** | Zero audible sentences: `outcome: completed`, `totalMs: 9653`, `firstAudioMs: null`, `speech.sentences: 0`, `speech.held: slow-first-audio`, `delivery: text-only`, `appleFallbacks: []`, `readinessAfter: ready`, `activeResponseId: null`. The text-only termination (round 2 CORR-01) worked |
+| B.4 | **Owner functional PASS**; formal comparison **UNKNOWN** | Host-first 2,648 ms to first audio (target 2,500 ms). The tool sample: `answeredBy: apple-then-qwen`, no model-tool receipt, `modelToolProven: false`, 7.27 s to first audio |
+
+Not yet established: R.3 held-voice recovery, A.2 saved-voice persistence, A4.2 sentence gaps, A4.3 speeds, the corrected A3.1 benchmark, dark-theme visual parity. Light theme: the owner verified the Ambient listening card (gray card, switch position, beneath Apple Cloud / Escalate automatically).
+
+**Owner-Mac Qwen3-TTS diagnostic** (`LocAI_Qwen_TTS_Diagnostic_20261103_122736.json`, the real worker, fixture off, saved voice `qwen:voice:v-b855d510e42b`, Base 1.7B 8-bit, Apple Silicon 16 GB, Qwen chat **stopped**):
+
+| Measurement | Cold | Warm |
+|---|---:|---:|
+| Model load | 1,656 ms | 0 ms |
+| Worker time to first audio | 1,183 ms | 391 ms |
+| Full generation | 2,009 ms | 1,330 ms |
+| RTF | 1.20 | 0.69 |
+
+The same report's earlier worker metrics (four completed one-word warm-ups, `chars: 6`) show load 1,452 / 3,684 / 4,411 / 2,201 ms and first audio 948 / 1,047 / 1,852 / 1,923 ms; load + first audio 2,400 / 4,731 / 6,263 / 4,124 ms. It also lists two `held:slow-first-audio` fallbacks with **no** matching metrics, and the model not loaded at the start (`ttsLoadedModel: null`). Simultaneous chat + TTS was not measured.
+
+## Gate S round 3: corrective reissue (Nov 3), CANDIDATE
+
+Base `96c5017cc894cb29dc4883ce9ec1f165d2f2dfc8` (verified HEAD, no divergence). Nothing here ran on a Mac or on Metal/MLX.
+
+### Root-cause ledger
+
+| Finding | Status | Basis |
+|---|---|---|
+| A held or cancelled synthesis left no timing evidence | **VERIFIED** | Code: a hold aborted the job; the aborted fetch dropped the worker's stream, so only completed jobs were recorded. Owner data: two `held:slow-first-audio` entries, zero metrics for them |
+| One held first sentence muted the whole reply | **VERIFIED** | Code: `replyVoice` 'silent' was reply-sticky; A4.1: `sentences: 0` |
+| "Ready" meant only "model in memory" | **VERIFIED** | Code: `readiness()` returned ready when `health.loaded` matched; A4.1 `readinessAfter: ready` after a held reply |
+| On the owner's Mac a cold load plus the first generation after it usually exceeds the 3 s first-sentence limit | **VERIFIED (measured, standalone)** | Load + first audio > 3,000 ms in 3 of 4 recorded warm-ups; 2,839 ms in the clean cold diagnostic; the first generation after a load is 2.4–4.9× slower to first audio than a warm one (948–1,923 vs 391 ms) |
+| The model was not resident when a reply came | **VERIFIED for the diagnostic** | `ttsLoadedModel: null` at its start after earlier syntheses; default idle unload is 10 min (`DEFAULT_IDLE_UNLOAD_MS`) |
+| A4.1's first sentence waited behind the warm-up queued at LocAI/session/turn start, or paid the load itself | **HYPOTHESIS** | Consistent with the measurements and the serial queue; A4.1's own receipts were lost, so not proven |
+| GPU contention between Qwen chat and Qwen TTS (16 GB) | **HYPOTHESIS, unmeasured** | Receipts now record whether Qwen chat was generating when each job started |
+| Cloned-voice reference processing as the cause of the slow first generation | **UNKNOWN** | Not separable from MLX first-run cost with the data held |
+| Two different "Check Readiness" actions | **VERIFIED** | Code: composer button → transport `availability()` only; rail button → coordinator |
+| Unrelated questions ran calendar and Projects tools | **VERIFIED** | Code: every offered tool was dispatched; only `toolScope: 'none'` turns were gated |
+| R.2 date and memory clutter on arithmetic | **VERIFIED** | Code: Apple's prompt always began with the date line and memory was recalled for every turn |
+| B.4's tool sample answered without the tool | **HYPOTHESIS** | Code: it ran right after a host-first read of the same day in the same Apple session, whose context already held that read |
+| A2.3/A2.4 ≈ 53–58 s totals | **UNKNOWN** | No measured cause; not changed. The relevance gate removes two tool round trips from turns like A2.4's third prompt (effect unmeasured) |
+
+### Changes, before → after
+
+**VOICE-01 — Qwen voice evidence, readiness and continuity** (`locai-tts-service.mjs`, `locai-tts-worker.py`, `locai-tai-services.mjs`, `locai-qwen-service.mjs`, `appleSpeechAdapter.ts`, `voiceReadiness.ts`, `taiReadiness.ts`, `TaiReliabilityCard.tsx`).
+- Receipts: before, metrics only for completed jobs. After, every job has a bounded receipt from the moment it is queued: purpose (live, prefetch, warm, preview), voice label, jobs ahead, queue wait, dispatch, model load, worker first audio, first chunk, generation, RTF, peak memory, free memory, whether Qwen chat was generating, outcome (completed, cancelled, failed, abandoned), cancel reason and time, error code; the speech path adds its deadline, when the sentence was due, hold reason and time, audio ready and LocAI Voice's acknowledgement of the first chunk. No words, audio or paths. `GET /tai/tts/status` returns the newest 10; Diagnostics › Reliability & speed shows them with **Copy voice receipts**.
+- Cancellation: before, an abort dropped the stream. After, the launcher asks the worker to stop and keeps reading its stream for up to 5 s for the worker's own cancelled metrics (the worker now yields the chunk it already generated before honouring a cancel, so time to first audio survives), and the next queued sentence is sent once the worker has stopped (or after those 5 s), so it cannot reach a worker still finishing the cancelled job (which answers busy; possible in code, not observed on the Mac).
+- Held sentences: before, the job was cancelled and the reply stayed silent. After, the sentence is shown as text (unchanged events), its synthesis finishes in the background with its audio discarded (bounded at 20 s; interrupt and stop still cancel it), and the reply's later sentences speak in the same Qwen voice when their audio is ready. Apple stands in only with the owner's existing opt-in, which stays reply-sticky.
+- Readiness: before, ready = model loaded. After, ready = model loaded + a successful synthesis in this voice within the idle window with first audio ≤ the owner's limit (evidence returned); `loaded` (not ready) and `slow` are new states; `warm()` synthesizes a test phrase when the voice is loaded but unheard.
+- Not changed, on purpose: the 3 s first-sentence limit, the model, voice quality, runtime, idle unload.
+
+**READY-01 — one Check Readiness** (`TaiAppHost.tsx`, `TaiReadinessCheck.tsx`, `taiReadiness.ts`, `TaiConversation.tsx`). Before: two same-named actions. After: the composer button runs `checkTaiReadiness` for the option it shows, with that option's own availability as one more part ("Selected option"); the composer status and the rail show the same report; the rail's button is gone; a failed check shows "Check failed" with its reason (it could stay on "checking" before this was caught in qualification). Guarantees unchanged. The R.1 smoke presses that button.
+
+**TOOLS-01 — least privilege** (`capabilities/toolRelevance.ts`, `appleBrain.ts`, `hybridBrain.ts`, `memory/withMemory.ts`, `router.ts`). Before: any offered tool ran when Apple's model called it. After: `sense.calendar.read`, `projects.files.list` and `sense.spotlight.search` run only when the turn is about that data; otherwise the call is refused before the dispatcher (receipt `not-relevant`) and the prompt says to answer directly. The route records `toolEligibility` (capability, eligible, rule-name reason; no words or data). A calendar question LocAI routes to Apple's tool carries `toolFocus: 'calendar'` (only that tool; "read the calendar now; earlier turns may be out of date"). Simple turns (small talk, arithmetic, unit conversion, definition) recall no memory and carry no date line. B.5's path, host-first and the dispatcher are unchanged.
+
+**B4-01 — honest B.4.** The tool sample runs first, then host-first; each sample is classified separately (host-first read, Apple called the tool, Apple answered without it, fallback answered, first audio measurable). A comparison is reported only with a proven tool receipt. A2.4 gains a separate `leastPrivilege` fact (its third prompt is round 2's sidechain trigger); its egress verdict is unchanged. Smoke round 3 (`SMOKE_ROUND = 3`, key `locai:v6863-smoke:state:r3`; rounds 1 and 2 keep theirs). A4.1/A4.2/R.3 export the voice receipts. R.3 passes with a held sentence shown as text, no Apple voice, the session released and a second turn answered; later sentences may now be heard.
+
+### Flagged to the owner (a rule that blocks a clean fix)
+
+The measured cold path (load 1.5–4.4 s plus a first generation of 0.9–1.9 s) does not fit the 3 s first-sentence limit, and the directive forbids raising that limit blindly. This reissue makes a miss visible (receipts) and recoverable (the rest of the reply speaks in Qwen), but cannot promise "first sentence in Qwen, 5 of 5, after a cold start" while a reply can arrive before the voice is loaded and verified. Once the round 3 receipts show where the time goes, the remaining choice is the owner's: for example, a longer first-sentence wait only while a load is demonstrably in progress, or a longer idle-unload time. Nothing here decides it.
+
+### Qualification (one focused pass; this container, Linux, Node v22; no Swift toolchain)
+
+| Kind | What | Result |
+|---|---|---|
+| Executed | Typecheck | exit 0 |
+| Executed | Preflight · `check-version` · `check-current-authority` | PREFLIGHT_METADATA_PASS (383) · 6.8.6.3 ✓ · AUTHORITY_PASS |
+| Executed | ESLint on every touched file vs `96c5017` | no new errors (same counts in every pre-existing file) |
+| Regression files (3) | **new** `live-session/v6863-r3-corrections.tsx` | 5/5 PASS |
+| | **changed** `live-session/v6863-voice.ts` `v6863.voice.wait_mode_holds_reply_never_apple` (R-10) | 6/6 PASS |
+| | unchanged `live-session/v6863-smoke-panel.ts` (round 3 dry run) | 8/8 PASS |
+| Executed, unchanged files, once | Directly change-impacted: `v6863-r2-corrections`, `mounted-ui/tai-void-composer`, `mounted-ui/tai-model-cards`, `v6861-tts-runtime`, `-preview-path`, `-discovery`, `-playback`, `mounted-ui/v6861-voice-studio`, `v6862-apple-tools`, `v6862-gate-s-r2`, `-r3`, `-r4`, `tai-apple-brain`, `tai-spotlight-conductor`, `tai-memory` | every runnable assertion PASS; 2 assertions **blocked by the environment** (`swiftc` missing: Swift playback, Apple-tools sim), as in round 2 |
+| Found and fixed in qualification | `tai-void-composer`: a readiness check that threw left the composer on "checking" | coordinator tolerates a consent reply without capabilities; the host clears "checking" and shows the failure |
+| Not run, on purpose | Full grid, the 99-file sweep, release suites, screenshots, accepted owner smokes without a change dependency, anything paid or cloud | — |
+| Blocked here | Metal/MLX, real Qwen audio, native macOS audio, Swift | owner Mac |
+
+**R-10** (`v6863-voice.ts`, `wait_mode_holds_reply_never_apple`): asserted the reply-sticky silence the owner ruled out (D-21). Same setup; it now asserts the held sentence is shown, unspoken and never Apple, that its job completed with a receipt (hold reason, deadline, load, first audio, queue wait), and that the reply's next sentence is spoken in the same Qwen voice.
+
+Dry-run statuses (fixtures prove nothing about the Mac): R.1 Needs owner look, R.2 Needs owner look, R.3 Blocked (voice already warm), A.1 Pass, A.2 Needs owner look, A.3 Pass, A2.1–A2.4 Pass, A3.1 Pass, A4.1/A4.2 Pass, A4.3 Needs owner look, B.1 Needs owner look, B.2 Pass, B.3 Needs owner look, **B.4 Fail, B.5 Pass**. The fixture Apple twin calls `calendar_read` whenever its prompt contains "calendar", and the new calendar-focus line does; so B.5's fixture Pass reflects that wording, and B.4's Fail is a fixture timing comparison. Neither says anything about Apple's model on macOS.

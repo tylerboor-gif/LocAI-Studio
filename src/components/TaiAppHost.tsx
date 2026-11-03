@@ -45,8 +45,8 @@ import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { TaiAlwaysOnPanel, AmbientListeningSetting } from './TaiAlwaysOnPanel';
-import { TaiReadinessCheck } from './TaiReadinessCheck';
-import { checkTaiReadiness } from '../utils/tai/taiReadiness';
+import { TaiReadinessReport } from './TaiReadinessCheck';
+import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { createQwenResponder } from '../utils/tai/qwenResponder';
 import { nativeEnsure } from '../utils/tai/nativeClient';
@@ -109,6 +109,8 @@ const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple
 /** v6.8.5 M6 — text in a dropped image, read by LocAI Senses on this Mac (one consent per image; nothing kept). */
 const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
 const ENDED = ['idle', 'stopped', 'error'];
+/** v6.8.6.3 Gate S round 3 (READY-01): the composer's words for the one Check Readiness report. */
+const REPORT_COPY: Record<ReadinessReport['overall'], string> = { ready: 'Ready · not listening', partial: 'Partly ready · see Readiness', 'not-ready': 'Not ready · see Readiness' };
 
 export interface TaiAppHostProps {
   /** The app's current page id (route identity). */
@@ -273,8 +275,38 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.6.2 Gate S R1 (PERF-01): each recorded stall notes what TAI was doing (state only; no content).
   useEffect(() => { setStallContext(() => { const s = controller.getSnapshot(); return `TAI ${s.mode ?? 'none'} · ${s.state}${s.activeResponseId ? ' · replying' : ''}`; }); return () => setStallContext(null); }, [controller]);
   useEffect(() => onVerificationFollowUp(f => { const s = controller.getSnapshot(); if (f.sessionId && f.sessionId === s.sessionId && !ENDED.includes(s.state)) void sayHostLine(f.text); }), [controller]);
+  /* v6.8.6.3 Gate S round 3 (READY-01): ONE Check Readiness, the Universal Composer's button. It runs the shared readiness
+     coordinator (taiReadiness: native apps, the model, TAI's voice, consent reported, the option's own availability as one
+     part) for the option the composer shows; the rail and the composer show that same report. Round 2: the composer
+     button ran only the transport probe while a second, same-named rail button ran the coordinator. One run at a time. */
+  const [readiness, setReadiness] = useState<{ mode: TaiSessionMode; report: ReadinessReport | null; checking: boolean; error?: string } | null>(null);
+  const readinessRun = useRef<Promise<ReadinessReport> | null>(null);
+  const checkReadiness = useCallback((mode: TaiSessionMode): Promise<ReadinessReport> => {
+    if (readinessRun.current) return readinessRun.current;
+    setReadiness(r => ({ mode, report: r?.mode === mode ? r.report : null, checking: true }));
+    const a = mode === 'text' || mode === 'fixture' ? null : controller.adapterFor(mode);
+    const run = checkTaiReadiness({ mode, voiceId: voiceIdsRef.current[mode] ?? null,
+      ...(a ? { deps: { transportAvailability: async () => { try { const r = await a.availability(); return { available: r.available, reason: r.reason, state: r.state }; } finally { a.dispose(); } } } } : {}) })
+      .then(report => { setReadiness({ mode, report, checking: false });
+        const t = report.items.find(i => i.id === 'transport');   // start gating keeps the option's own availability
+        if (t && t.state !== 'not-needed') setTransportState(x => ({ ...x, [mode]: { available: t.state === 'ready' ? true : t.state === 'unavailable' ? false : null, reason: t.reason } }));
+        return report; },
+      e => { setReadiness({ mode, report: null, checking: false, error: String((e as Error)?.message ?? e).slice(0, 200) }); throw e; })
+      .finally(() => { readinessRun.current = null; });
+    readinessRun.current = run;
+    return run;
+  }, [controller]);
+  /* TEMPORARY Gate S: R.1 presses the composer's real Check Readiness button and reads the report that click produced. */
   const smokeHost = useMemo(() => ({ say: (t: string) => controller.say(t), session: () => controller.getSnapshot(), holdSpokenInput: (on: boolean) => controller.holdSpokenInput(on), interrupt: () => controller.interrupt('stop-control'),
-    readiness: () => checkTaiReadiness({ mode: preferredModeRef.current, voiceId: voiceIdsRef.current[preferredModeRef.current] ?? null }) }), [controller]);   // TEMPORARY Gate S
+    readiness: async () => {
+      const button = globalThis.document?.querySelector<HTMLButtonElement>('button[data-composer-readiness]');
+      if (!button) throw new Error('The Check Readiness button is not on screen (open TAI with the composer visible).');
+      if (button.disabled) throw new Error('Check Readiness is disabled for the selected option (choose a local option).');
+      button.click();
+      await new Promise(r => setTimeout(r, 0));
+      if (!readinessRun.current) throw new Error('Clicking Check Readiness started no check.');
+      return readinessRun.current;
+    } }), [controller]);
   const openActivity = useCallback((id: string) => { setActivityFocus(id); setTuningArea('activity'); facts.requestView?.('tai-tuning'); }, [facts]);
   const openDiagnostics = useCallback(() => { setTuningArea('diagnostics'); facts.requestView?.('tai-tuning'); }, [facts]);
 
@@ -384,26 +416,32 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   const composerMode = composerLive ? session.mode : preferredMode;
-  const composerReadiness = transportState[composerMode];
+  const composerReport = readiness?.mode === composerMode ? readiness : null;
+  const composerReadiness = composerReport ? { readiness: composerReport.checking ? 'checking' as const : undefined, reason: undefined } : undefined;
   const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
   const localModes = ['qwen-local', 'qwen-text', 'qwen-apple', 'apple-intelligence', 'apple-local', 'macgpt'];
-  const composerStatus = composerReadiness?.readiness
+  const notReadyParts = composerReport?.report?.items.filter(i => i.state !== 'ready' && i.state !== 'not-needed' && i.id !== 'microphone').map(i => `${i.label}: ${i.reason ?? i.state}`) ?? [];
+  const composerStatus = composerReport?.checking ? READINESS_COPY.checking
+    : composerReport?.error ? `Check Readiness failed · ${composerReport.error}`
+    : composerReport?.report ? `${REPORT_COPY[composerReport.report.overall]}${notReadyParts.length ? ` · ${notReadyParts.join(' · ')}` : ''} · Microphone not opened`
+    : composerReadiness?.readiness
     ? `${READINESS_COPY[composerReadiness.readiness]}${composerReadiness.reason ? ` · ${composerReadiness.reason}` : ''}`
     : ['text', 'fixture'].includes(composerMode) ? composerMode === 'fixture' ? 'No provider call · Fixture (diagnostics)' : 'No provider call · Notes only'
     : localModes.includes(composerMode) ? 'Loads locally on Start · No provider call'
     : 'Readiness not checked · No session started';
-  const composerCompactStatus = composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
+  const composerCompactStatus = composerReport?.checking ? READINESS_COPY.checking : composerReport?.error ? 'Check failed' : composerReport?.report ? REPORT_COPY[composerReport.report.overall]
+    : composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
-  const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReadiness?.readiness ?? 'unchecked'}>{composerCompactStatus}</span>;
+  const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
     {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
     {['qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt'].includes(composerMode) && <MicPill live={composerLive} />}
-    <ComposerReadiness mode={composerMode} readiness={composerReadiness?.readiness} reason={composerReadiness?.reason} onProbe={() => void probe(composerMode)} />
+    <ComposerReadiness mode={composerMode} readiness={composerReport?.checking ? 'checking' : undefined} reason={composerStatus} onProbe={() => void checkReadiness(composerMode).catch(() => undefined)} />
   </>;
 
   /* Back to Test Lab: the slots its context and owner-evaluation panes portal into, a start error, the composer refresh. */
@@ -439,7 +477,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const selected = labActive && facts.selected;
   return (
     <>
-      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessCheck mode={preferredMode} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} voiceId={voiceIds[preferredMode] ?? null} /><TaiAlwaysOnPanel onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
+      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiAlwaysOnPanel onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion

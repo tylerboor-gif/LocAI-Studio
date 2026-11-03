@@ -164,7 +164,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // says it could not read), so TAI never presents an unread calendar as fact.
         let tools: Array<{ capability: string; outcome: string; range?: { start: string; end: string } }> = [];
         try {
-          const out = await apple.respond(text, { ...context, cloudAuto: undefined, onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
+          // Gate S round 3 (TOOLS-01): only the calendar tool may run, and the model is told to read now rather than answer
+          // from earlier turns (round 2 B.4: right after a host-first read of the same day, Apple answered without the tool).
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined, toolFocus: 'calendar', onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
           const reads = tools.filter(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
           if (reads.length) context.onRoute?.({ answeredBy: 'apple', read: 'model-tool' });   // v6.8.6.3: receipts say how the read happened
           // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)

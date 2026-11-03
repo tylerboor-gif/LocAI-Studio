@@ -220,10 +220,12 @@ class MlxAudioRuntime:
             it = m.generate_voice_design(text=body["text"], instruct=body["instruct"], language=lang, **kw)
         else:
             it = m.generate(text=body["text"], ref_audio=body["refAudioPath"], ref_text=body["refText"], lang_code="auto", **kw)
+        # v6.8.6.3 Gate S round 3 (VOICE-01): the chunk already generated is yielded before a cancel is honoured, so a
+        # job cancelled during its model load or first chunk still reports its time to first audio.
         for r in it:
+            yield r.audio, getattr(m, "sample_rate", 24000)
             if cancel.is_set():
                 break
-            yield r.audio, getattr(m, "sample_rate", 24000)
 
     def peak_memory_gb(self):
         try:

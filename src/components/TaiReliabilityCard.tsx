@@ -7,7 +7,10 @@
  *     (§3.1);
  *   - TAI's voice readiness (§3.2);
  *   - the last replies' timings: routing, prompt tokens (and how many came from the prefix cache), prompt processing,
- *     first audio and the longest gap between sentences (§3.5, §3.2b).
+ *     first audio and the longest gap between sentences (§3.5, §3.2b);
+ *   - Gate S round 3 (VOICE-01): the voice engine's last 10 synthesis receipts, held, cancelled and failed ones included
+ *     (queue wait, model load, first audio against the deadline, generation, playback acknowledgement, Qwen chat at the
+ *     same time), with Copy. Timings and labels only: no words, audio or paths.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
@@ -16,12 +19,17 @@ import { pendingSummary, subscribePendingActivity, pendingActivityRevision } fro
 import { checkVoiceReadiness, voiceReadinessLabel, type VoiceReadiness } from '../utils/tai/voiceReadiness';
 
 type QwenStatus = { state?: string; features?: Record<string, { enabled?: boolean; reason?: string; probeCachedTokens?: number }>; restarts?: Array<{ at: number; cause: string; outcome: string }>; cancels?: Array<{ at: number; cause: string; outcome: string; prefillWaitMs?: number }> };
+/** One voice-engine receipt (scripts/locai-tts-service.mjs synthesize + the speech path's facts). */
+export interface SynthesisReceipt { id: string; enqueuedAt: number; purpose: string; voice: string; chars: number; outcome: string; jobsAhead?: number; queueWaitMs?: number; loadMs?: number | null; ttfaMs?: number | null; firstChunkMs?: number;
+  genMs?: number | null; rtf?: number | null; audioSec?: number | null; peakMemoryGb?: number | null; freeMemoryMb?: number; qwenChatActive?: boolean | null; qwenChatActiveAtStart?: boolean; deadlineMs?: number; dueAtMs?: number | null;
+  held?: string; heldAtMs?: number; heldDetail?: string; audioReadyMs?: number; playAckMs?: number; cancelReason?: string; cancelledAt?: number; code?: string; error?: string; doneMs?: number }
 const ms = (n?: number | null) => n == null ? '—' : n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`;
 
 export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1; voiceId?: string | null }) {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
   useSyncExternalStore(subscribePendingActivity, pendingActivityRevision, pendingActivityRevision);
   const cloud = loadCloudPrefs(), pending = pendingSummary();
+  const [receipts, setReceipts] = useState<SynthesisReceipt[] | null>(null), [copied, setCopied] = useState('');
   const [qwen, setQwen] = useState<QwenStatus | null>(null), [voice, setVoice] = useState<VoiceReadiness | null>(null), [error, setError] = useState('');
   const refresh = useCallback(async () => {
     setError('');
@@ -30,8 +38,14 @@ export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1
       const s = await r.json();
       setQwen({ state: s.state, features: s.health?.features ?? {}, restarts: s.restarts ?? [], cancels: s.cancels ?? [] });
     } catch (e) { setError(`Qwen status unavailable: ${String((e as Error).message ?? e).slice(0, 120)}`); }
+    try { const t = await (await fetch('/launcher/tai/tts/status', { headers: { 'X-LocAI-Client': 'locai-app' } })).json(); setReceipts(Array.isArray(t.receipts) ? t.receipts.slice(0, 10) : []); }
+    catch { setReceipts(null); }
     setVoice(await checkVoiceReadiness(voiceId));
   }, [voiceId]);
+  const copyReceipts = async () => {
+    try { await navigator.clipboard.writeText(JSON.stringify({ kind: 'locai-tts-receipts', at: new Date().toISOString(), voiceReadiness: voice, receipts: receipts ?? [] }, null, 2)); setCopied('Copied'); }
+    catch (e) { setCopied(`Copy failed: ${String((e as Error)?.message ?? e).slice(0, 80)}`); }
+  };
   useEffect(() => { void refresh(); }, [refresh]);
   const replies = session.turns.filter(t => t.role === 'assistant').slice(-5).reverse();
   const f = qwen?.features ?? {};
@@ -53,6 +67,18 @@ export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1
           <td>{t.generationReceipt?.promptTokens ?? '—'}{t.generationReceipt?.cachedPromptTokens ? ` (${t.generationReceipt.cachedPromptTokens})` : ''}</td><td>{ms(t.generationReceipt?.promptProcessingMs)}</td>
           <td>{ms(t.speechPlayback?.firstAudioMs)}{t.speechPlayback?.held ? ' · text only' : ''}</td><td>{ms(t.speechPlayback?.maxGapMs)}</td></tr>)}</tbody></table>
     </div>}
+    <div className="tai-reliability-table" role="region" aria-label="Voice synthesis receipts" tabIndex={0} data-tai-diag-tts-receipts={receipts?.length ?? 0}>
+      <p className="tai-fine"><strong>Voice synthesis (last 10)</strong> · held, cancelled and failed sentences included. “First audio” is the worker’s, after loading; “Ready at” is from when the sentence was due.</p>
+      {receipts === null ? <p className="tai-fine">The voice engine did not answer.</p> : !receipts.length ? <p className="tai-fine">No synthesis yet since LocAI started.</p> :
+      <table><thead><tr><th>When</th><th>For</th><th>Outcome</th><th>Queue</th><th>Load</th><th>First audio</th><th>Limit</th><th>Ready at</th><th>Played</th><th>Generation (RTF)</th><th>Qwen chat</th></tr></thead>
+        <tbody>{receipts.map(r => <tr key={r.id} data-tai-diag-tts-receipt={r.outcome}>
+          <td>{new Date(r.enqueuedAt).toLocaleTimeString()}</td><td>{r.purpose}{r.voice ? ` · ${r.voice}` : ''}</td>
+          <td>{r.outcome}{r.held ? ` · held (${r.held})` : ''}{r.cancelReason ? ` · ${r.cancelReason}` : ''}{r.code && r.outcome === 'failed' ? ` · ${r.code}` : ''}</td>
+          <td>{ms(r.queueWaitMs)}{r.jobsAhead ? ` (${r.jobsAhead} ahead)` : ''}</td><td>{ms(r.loadMs)}</td><td>{ms(r.ttfaMs)}</td><td>{ms(r.deadlineMs)}</td>
+          <td>{ms(r.audioReadyMs)}{r.heldAtMs != null ? ` · held at ${ms(r.heldAtMs)}` : ''}</td><td>{ms(r.playAckMs)}</td>
+          <td>{ms(r.genMs)}{r.rtf != null ? ` (${r.rtf.toFixed(2)})` : ''}</td><td>{(r.qwenChatActiveAtStart ?? r.qwenChatActive) == null ? '—' : (r.qwenChatActiveAtStart ?? r.qwenChatActive) ? 'generating' : 'idle'}{r.freeMemoryMb != null ? ` · ${(r.freeMemoryMb / 1024).toFixed(1)} GB free` : ''}</td></tr>)}</tbody></table>}
+      <button type="button" className="locai-pill tai-pill-tertiary" data-tai-diag-tts-copy disabled={!receipts?.length} onClick={() => void copyReceipts()}>Copy voice receipts</button>{copied && <span className="tai-fine" role="status"> {copied}</span>}
+    </div>
     {error && <p className="tai-fine" role="status">{error}</p>}
     <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void refresh()}>Refresh</button>
   </section>;

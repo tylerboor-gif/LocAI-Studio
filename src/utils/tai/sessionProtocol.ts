@@ -152,7 +152,7 @@ export interface TaiVoiceTiming {
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
  *  speech helper's own start/end events: time to first audio (from the reply's start), the silence between consecutive
  *  sentences, and whether the reply stayed silent because TAI's chosen voice was not ready (and why). */
-export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple' }
+export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple' }
 
 export interface TaiAssistantTurnV1 {
   id: string;
@@ -228,6 +228,11 @@ export interface TaiTurnRoute {
   read?: 'host-first' | 'model-tool';
   /** v6.8.6.3 Gate S round 2 (CORR-04): this turn was offered no tools (a simple turn LocAI recognized). */
   toolScope?: 'none';
+  /** v6.8.6.3 Gate S round 3 (TOOLS-01): a calendar question LocAI routed to Apple's calendar tool: only that tool may run. */
+  toolFocus?: 'calendar';
+  /** v6.8.6.3 Gate S round 3 (TOOLS-01): for each personal-data tool offered, whether this turn made it eligible and the
+   *  bounded reason (rule names only: never the request's words or any data). */
+  toolEligibility?: Array<{ capability: string; eligible: boolean; reason: string }>;
   /** v6.8.6.3 Gate B (A05): the reply's dates and weekdays checked against the read; a mismatch and how it was handled. */
   dateGuard?: { sentences: number; interval: { start: string; end: string }; mismatch?: string; sentence?: string; action?: 'corrected' };
   /** v6.8.5 M7 — memories recalled for this turn (count only) and how they were found. */

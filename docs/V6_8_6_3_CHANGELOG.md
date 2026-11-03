@@ -22,6 +22,14 @@
   - Ambient listening sits under Apple Cloud in TAI's settings, in the same card style.
   - The temporary smoke panel no longer touches your saved cloud settings, and its verdicts need real evidence.
 
+- **Stage 1, Gate S round 3 (corrective reissue, Nov 3; candidate, owner validation pending):** after the owner's second Mac smoke and Qwen voice diagnostic:
+  - One late first sentence no longer silences TAI's whole reply: the rest of the reply speaks in your chosen Qwen voice, and TAI never switches to an Apple voice unless you turned that on.
+  - Every Qwen voice job now leaves a timing receipt, including held, cancelled and failed ones (queue, model load, first audio against its limit, generation, Qwen chat at the same time). Diagnostics shows the last 10 with a Copy button.
+  - "TAI's voice is ready" now means LocAI actually heard that voice recently within its time limit, not just that the model is in memory.
+  - There is one **Check Readiness**, in the composer; the rail shows its report.
+  - TAI reads your calendar, Spotlight or project files only when your question is about them. Simple questions skip memory and the date preamble.
+  - The temporary smoke panel's calendar comparison classifies each sample and claims a comparison only with a real tool receipt.
+
   This section is completed at each stage's end.
 
 ## Status
