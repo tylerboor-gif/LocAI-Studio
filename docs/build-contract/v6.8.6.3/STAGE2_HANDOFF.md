@@ -82,5 +82,6 @@ Remote access is **off** until you turn it on. LocAI never changes Tailscale, so
 | D0 Launcher boundary | yes | `v6863-launcher-boundary` 7/7 on the real launcher | **PENDING** D0.1 |
 | D Remote TAI | yes | `v6863-remote-tai` 10/10 on the real launcher, relay and dispatcher | **PENDING** D.1–D.10, including cellular and D.7 |
 | Stage 1 carry-forwards | — | — | R.3, A4.2, A4.3, A.2, A3.1, one natural calendar and Projects read: **PENDING** |
+| TEST-R3-01 (pre-existing since round 3) | — | `v6862-dispatch` and `v6863-reads` each fail one assertion, identically at `77ffbed`. Their expectations predate TOOLS-01 | **Owner decision:** authorize a bounded rewrite (recorded R-IDs), or keep as known |
 | Release qualification | — | not run (by policy) | — |
 | A4.1 strict | — | — | **FAILED** (kept). Owner-authorized Apple fallback is the operational criterion (D-25) |
