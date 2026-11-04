@@ -1,8 +1,8 @@
 # v6.8.6.3 "Reach" — progress
 
-**Current stage: 2 (owner authorization, Nov 3, with documented Stage 1 exceptions).** Gates 0, A and B are done; Gate S rounds 1–3 evidence is kept below exactly as recorded. The owner authorized Stage 2 development to proceed (§ [Stage 2 authorization](#stage-2-authorization-nov-3-2026)). This is **not** retroactive Stage 1 qualification and **not** release acceptance. Stage 3 is **not** authorized. Status: **STAGE 2 CANDIDATE / OWNER VALIDATION PENDING / QUALIFICATION IN PROGRESS / NOT RELEASED.** The builder is **STOPPED** for the owner's C, D0 and D validation ([STAGE2_HANDOFF.md](STAGE2_HANDOFF.md)).
+**Current stage: 3 (owner authorization, Nov 4: F0 → F → G → U, then STOP).** Stage 1 and Stage 2 evidence is kept below exactly as recorded; the owner's Nov 4 live Mac/iPhone results are in [Stage 2 owner live acceptance](#stage-2-owner-live-acceptance-nov-4-2026). Stage 2 is accepted as a development continuation baseline **with explicit exceptions** (D.5 functional fail → F0; D.10 persistent private Serve kept by owner decision), not as a qualified or released build. Status: **STAGE 3 CANDIDATE / OWNER FINAL SMOKE PENDING / QUALIFICATION IN PROGRESS / NOT RELEASED.** The builder is **STOPPED** after checkpoint U for the owner's final smoke ([STAGE3_HANDOFF.md](STAGE3_HANDOFF.md)). Gate H is **not** started and needs the owner's later authorization.
 
-- Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 = Gates F, G → STOP for F, G; then Gate H.
+- Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 (owner directive, Nov 4) = F0 → F → G → U → STOP for the owner's final smoke; Gate H only after a later authorization.
 - Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
 - Baseline: `d7af9b9da1c6afc23cc87af0cd10392aa0e9401a` (v6.8.6.2 `main`, owner-accepted development baseline with exceptions).
 - Inventory and filled records: [GATE_0_INVENTORY.md](GATE_0_INVENTORY.md).
@@ -21,8 +21,13 @@
 | T (Tailscale probe) | 2 | probe delivered; owner report pending | see git log ("checkpoint T") |
 | D0 (launcher boundary) | 2 | built; security contract PASS on Linux | see git log ("Gate D0") |
 | D (Remote TAI) | 2 | candidate built; owner Mac + iPhone validation pending | see git log ("Gate D") |
-| F, G | 3 | not started | |
-| H | — | not started (panel removal only when the owner says so) | |
+| V, C, T, D0 (Stage 2) | 2 | owner Nov 4: D0 exercised end to end by D.1–D.9 (no boundary refusal reported); V, C, T not separately dispositioned → V folded into U.1; C and the dark Ambient check carried into the final smoke | — |
+| D (Remote TAI) | 2 | **owner Nov 4: D.1–D.4, D.6–D.9 PASS; D.5 FUNCTIONAL FAIL (→ F0); D.10 owner-approved exception (persistent private Serve)** | see git log ("Gate D") |
+| F0 (action authority) | 3 | built; Linux evidence PASS; owner smoke pending | `869489d` |
+| F (Ask TAI) | 3 | built; Linux evidence PASS; Shortcuts/Siri/Watch owner smoke pending | `0fca0d3` |
+| G (triggers, brief) | 3 | built; Linux evidence PASS; owner smoke pending | `bf71807` |
+| U (Stage 1 debt, UX) | 3 | built; Linux evidence PASS; owner smoke pending | `ba6698d` |
+| H | — | **not started** (needs the owner's later authorization; smoke panel removal only then) | |
 
 ## Decisions
 
@@ -597,3 +602,105 @@ During development the look test first passed **vacuously**: with look-senses al
 | **Pre-existing failures, verified at the untouched checkpoint `77ffbed`** (git worktree; identical failures) | `v6862-dispatch` `v6862.b.wrappers_through_dispatcher` (expects `memory.recall` for a bare "hello"); `v6863-reads` `v6863.host.read_before_model_streams_and_is_guarded` (event title missing from the asserted prompt text) | **FAIL, carried forward as TEST-R3-01.** Consistent with round 3's TOOLS-01 (simple turns recall no memory; prompt changes), whose round 3 pass did not include these two files. Not repaired here: no legacy repair campaign outside the changed contracts. The owner decides whether a bounded follow-up rewrites them (each would be a recorded R-ID) |
 | Static | Typecheck · preflight · check-version · authority · ESLint (new files clean; touched files no new errors: TaiAppHost 14 = 14, dev-local 1 = 1) | exit 0 · PASS · 6.8.6.3 ✓ · AUTHORITY_PASS |
 | Not run, on purpose | Full grid, release suites, broad sweeps, paid calls, screenshots | — |
+
+
+## Stage 2 owner live acceptance (Nov 4, 2026)
+
+The owner tested Remote TAI on the real Mac mini and iPhone over cellular, through private Tailscale Serve. Results as supplied (they supersede the Stage 2 handoff's PENDING labels; the Stage 2 records above are not rewritten):
+
+| Check | Owner disposition |
+|---|---|
+| D.1 loopback listener | PASS |
+| D.2 private Serve | PASS |
+| D.3 iPhone cellular pairing | PASS |
+| D.4 typed + keyboard dictation | PASS |
+| D.5 remote calendar create/approval | **BLOCKED / FUNCTIONAL FAIL**: a five-minute test event on Nov 5, 2026 at 2 PM was acknowledged by TAI, but no approval card appeared (phone or Mac) and nothing was written |
+| D.6 remote Stop | PASS |
+| D.7 identity / device / forged header | PASS: no identity → 403 `identity`; owner identity, no credential → 401 `device`; wrong identity → 403 `identity`; forged identity through real Serve, no credential → 401 `device` |
+| D.8 remote screen refusal | PASS (refused, and pointed to Native capabilities → Remote access) |
+| D.9 revoke + kill switch | PASS |
+| D.10 teardown | **Owner-approved exception:** persistent private Serve is wanted. Funnel stays prohibited; Remote access stays independently switchable and revocable |
+
+Owner voice diagnostics (kept as supplied): saved voice `TAI1` warms to Ready and Preview speaks it (`mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit`, preview worker first audio ≈ 1,444 ms with Qwen chat idle); earlier live jobs were cancelled on the Apple fallback at ≈ 1,501 ms while Qwen chat was generating, and queued prefetches were abandoned after Apple took those replies; the latest live "robot story" reply was audibly Daniel (Enhanced) with no matching live Qwen synthesis receipt, and Diagnostics showed `none · set: qwen` with ≈ 5.9 s first audio and a 604 ms longest gap. The owner had earlier created and deleted calendar events on the Mac (Native capabilities preview card).
+
+## Stage 3 decisions
+
+| ID | Decision |
+|---|---|
+| D-30 | **Stage 3 authorization (owner, Nov 4):** F0 → F → G → U in one pass, then STOP for one final owner smoke; Gate H only after a later authorization. No version bump, no merge, tag or release; no Funnel; no reclassification of create/send/delete/spend (a broader approval review is a separate post-v6.8.6.3 decision). |
+| D-31 | **Origin is bound to the turn (F0.2),** never module-global: the controller's caller binds it to the turn id and the adapter binds the turn's abort signal; the dispatcher resolves from those only. While a remote or trigger turn is in flight, an unattributable request that needs approval or looks at the Mac is refused. |
+| D-32 | **Conversational calendar creation (F0.1)** is a host rule producing an exact draft or an honest "I need …", through the existing `sense.calendar.create` contract (default Ask, per-use grant bound to the reviewed fields). AM/PM, the day and the title are never guessed; only an unstated length is assumed (30 minutes) and said. Moving, changing or deleting events from a conversation is refused honestly (the Activity undo stays). |
+| D-33 | **Action truth (F0.3):** the dispatcher sets each recordable action's state on its turn (waiting for approval, approved, doing it, verified, not done, failed, outcome unknown); a reply that claims an action no dispatcher run backs gets a correction. |
+| D-34 | **Ask TAI (F):** its own paired credential (revocable), shown once on the Remote TAI page; Ask TAI approvals are answered on the owner's Remote TAI page, never by the shortcut. |
+| D-35 | **Triggers (G):** the launcher keeps records and schedule; the LocAI window runs them through the dispatcher with origin `trigger:<id>`. Downtime → one "missed (N times)" record, never late or stacked runs. A trigger's standing approval may cover only a read with the owner's saved arguments (the brief's weather coordinates), and only when that trigger allows egress. Background presence keeps its switch; triggers show it as a prerequisite (full merge left for a later owner decision). |
+| D-36 | **Voice receipts (U.1):** reply ids are unique per session; what spoke a reply comes from LocAI Voice's per-sentence report; `apple-unannounced` / `unknown` are shown as defects or unknowns, never as `none`. |
+
+## Stage 3 checkpoint F0 — action authority (D.5)
+
+### Root-cause ledger
+| Observation | Cause | Status |
+|---|---|---|
+| D.5: TAI acknowledged the event; no approval on the phone or the Mac; nothing written | No conversational path to `sense.calendar.create` existed. `calendarChangeRequest` only kept calendar change requests away from the read tools; the brain (Qwen) answered with text. The owner's earlier creates went through the Native capabilities preview card, a separate surface. | **VERIFIED** (code trace; F0 test reproduces the phrase → draft → phone approval → one write) |
+| Remote context could leak to overlapping work | `remoteContext.ts` held one module-global "current remote turn" while the relay ran it: a Mac turn, spoken turn or trigger dispatching in that window inherited the phone's identity and approval route | **VERIFIED** (code); fixed by D-31; negative tests |
+| "Acknowledged" without action | No check tied reply text to dispatcher runs | **VERIFIED**; D-33 |
+
+### Changes
+`senses/calendarDraft.ts` (deterministic draft), `senses/calendarIntent.ts` (host rule, Mac review card, phone review via the dispatcher, duplicate guard + "add it again", honest modify refusal), `origin/turnOrigin.ts` + `remoteContext.ts` (per-turn origin), `origin/approvalSummary.ts` (the same exact fields on every approval surface; the phone page shows them read-only), `capabilities/actionState.ts` + `actionTruth.ts`, dispatcher F0.2/F0.3 hooks, `TaiRetrievalApprovals` calendar review card, `TaiVerificationChip` action state, `sessionController.submitTyped` bind/release callbacks (the controller stays import-free), `typedTurn` origin, relay passes origin per turn. Existing `sense.calendar.create`/`delete-created` declarations are unchanged.
+
+## Stage 3 Gate F — Ask TAI
+`POST /remote/api/ask` (allowlisted) with identity + paired credential, its own rate limit (20/10 min), optional replay key (`requestId`: same turn, never run twice), test ping shown on the Mac, short reply (≤ ~420 characters, whole sentences) + link to the full turn (`/remote/#turn=…`, readable on the owner's page), pending approvals answered on the page. Recipe: [ASK_TAI_SHORTCUT.md](ASK_TAI_SHORTCUT.md). Not verified on hardware: Shortcuts reaching the tailnet, Siri when locked, the Action button, the Watch path (most uncertain: the Watch does not run Tailscale), widgets.
+
+## Stage 3 Gate G — triggers and the morning brief
+Launcher store/scheduler `scripts/tai-store/triggers.mjs` (routes `/tai/triggers/*` behind D0; external `POST /remote/api/trigger`, notices `GET /remote/api/notices`); runner `src/utils/tai/triggers/runner.ts` (started by TaiAppHost); brief `triggers/brief.ts`; next-conversation notice `triggers/nextConversation.ts`; UI `TaiTriggersPanel` (What TAI can do) and `TaiTriggerApprovals` (TAI Activity). Built-in morning brief off by default. No send-class capability exists in this build; the send rule (always ask) is exercised through delete and an Ask-policy create. Mac notifications use the window's notification permission only if already granted (asked by the owner's click, never by a run).
+
+## Stage 3 checkpoint U — consolidated debt and owner UX
+
+### U.1 root-cause ledger (owner diagnostics, Nov 4)
+| Observation | Cause | Status |
+|---|---|---|
+| Robot-story reply audibly Daniel, no live Qwen receipt, `none · set: qwen` | Reply ids restarted at `apple-r1` every session (new adapter) while the launcher's per-reply state (`replyVoice`, `heardReplies`, `endedReplies`, `dueReplies`) outlived sessions. A new session's `apple-rN` matching an older reply Apple took was spoken straight in the fallback voice: no Qwen job (no receipt), no `ttsFallback` (so the browser's attribution fell to `none`) | **VERIFIED in code**; the exact Mac sequence is a strong HYPOTHESIS until the owner's live check (U runbook) |
+| `none` shown although audio played | Attribution only knew "generated" and "fallback event"; an Apple start without a fallback event read as `none` | **VERIFIED**; fixed (`apple-unannounced` / `unknown`) |
+| Jobs cancelled on Apple fallback at ≈ 1,501 ms while Qwen chat generated | The owner-authorized fallback limit (1,500 ms, D-25) under Qwen chat + TTS contention; not a defect in this build | Expected behaviour; GPU contention UNMEASURED beyond the receipts' `qwenChatActive` |
+| Prefetches abandoned after Apple took the reply | Checkpoint V design (`reply-apple`) | Expected |
+| ≈ 5.9 s first audio on the Daniel reply | UNKNOWN (that reply had no Qwen job; the model's thinking time is not broken out for it) | UNKNOWN; the live check will show it with correct attribution |
+
+Active session voice vs next-session preference: the adapter's voice is fixed when the session starts; "Use as TAI's voice" is disabled while a session runs and applies to the next session. TAI Voice now marks "Speaking in this session" vs "TAI's voice from the next session", and Diagnostics states both. Fallback rules (Daniel (Enhanced), 1,500 ms, no Qwen → Apple after Qwen audio) and V's warm-up, queue and codec-step cancellation are unchanged. No voice or model is downloaded or deleted. **A4.1 strict stays FAILED.**
+
+### U.2 Stage 1 carried claims (disposition)
+| Claim | Disposition |
+|---|---|
+| R.3 (held voice recovery) | Code unchanged since round 3/V except attribution; **owner re-check in the final smoke (TAI1 step)**; PENDING |
+| A4.2 (gaps) / A4.3 (speeds) | Unchanged code; owner's Nov 4 longest gap 604 ms on the Daniel reply is recorded but was not a Qwen reply; **PENDING** (TAI1 step) |
+| A.2 (saved voice applied, survives restart) | Owner Nov 4: TAI1 stays saved, selectable, warms and previews (**evidence of persistence**); live binding is the U.1 fix; **PENDING** final live check |
+| A3.1 (latency) | Unchanged; **PENDING** (not re-measured; no change dependency beyond attribution) |
+| One natural calendar read / one natural Projects read | **PENDING** owner (runbook step); host-first and tool paths unchanged |
+
+### U.3–U.7
+U.3 one composer control (Stop reply / End session) and the Waiting label; U.4 remote presence + ring glyph (DOM overlay anchored to the horizon's drawn ring geometry, clockwise of the microphone dot; stage-top fallback when the horizon is not drawn in full); U.5 transcript provenance (`from`, owner's device label only; kept in store and export) and the conversation library in TAI Activity beside the action ledger (two records, not merged; the "25 entries" report: the store appends and lists beyond 25 under controlled evidence, and ordinary chat is not an Activity action, so no storage failure is diagnosed); U.6 Diagnostics cards and a bounded TAI Voice; U.7 Decision Lab's "moved" notice removed, stale "Decision Lab → Native capabilities" copy corrected in Acceptance checks.
+
+## Stage 3 test debt dispositions
+
+| ID | Finding | Disposition |
+|---|---|---|
+| TEST-R3-01 · `v6862-dispatch` | Expected `memory.recall` on "hello". Since Gate S round 3 (TOOLS-01, owner-approved; claim `v6863.r3_tool_relevance`), simple turns recall nothing. **Stale expectation.** | R-17: asserts a simple turn recalls nothing AND a substantive turn still recalls through the dispatcher. PASS |
+| TEST-R3-01 · `v6863-reads` | Two checks (not one, as recorded in Stage 2). **Cause corrected:** the stand-in calendar had fixed Nov 3/Nov 4 dates while "tomorrow" follows the real clock; it passed on Nov 2 and fails from Nov 3. Date drift in the test, not TOOLS-01 and not a product regression. | R-18: stand-in events relative to today, as written on Nov 2. Host-first and date-guard assertions unchanged. PASS |
+| TEST-S2-01 · `v684-tai-stage` (new) | Failed identically at `45e4168` (verified in a worktree): the Stage 2 relay read the capability snapshot (native reads) and polled before knowing Remote access was on, tripping the "no network on render" assertion. Missed by the Stage 2 impact batch. | Product fix: snapshot only after the inbox says Remote access is on. R-21 counts only non-local traffic (the relay's LocAI-local polls and TAI Activity's reads excluded). PASS |
+| Environment | No `swiftc`; shallow history (`v6842` handoffs) | BLOCKED (environment), not app PASS/FAIL; not re-run |
+
+### Rewrite register (Stage 3)
+| R | File | Why | Preserved |
+|---|---|---|---|
+| R-16 | `live-session/v6863-remote-tai.ts` | The relay passes origin per turn; the stand-in binds it like the controller | every Gate D assertion; "context ends with the turn" now checks nothing remote is in flight |
+| R-17 | `live-session/v6862-dispatch.ts` | TEST-R3-01 | wrappers through the dispatcher |
+| R-18 | `live-session/v6863-reads.ts` | TEST-R3-01 date drift | host-first, streaming, guard |
+| R-19 | — | (not used) | — |
+| R-20 | `mounted-ui/v6854-composer-safety.tsx` | U.3 label "End session" | one control in the bar, never clears drafts, stops the session |
+| R-21 | `mounted-ui/v684-tai-stage.tsx` | U.5 library moved to TAI Activity; TEST-S2-01 | retained turn, View dialog, Export menu, retention switch, no mic/provider |
+| R-22 | `mounted-ui/tai-rail-rehome.tsx` | U.7 tab "Apple probe", notice removed | Apple probe/benchmarks once in Decision Lab; Native capabilities one component |
+
+## Stage 3 qualification (bounded; Linux container, Node v22.23.4; no Swift, no Metal/MLX, no Mac, no iPhone)
+
+- `tsc -b` exit 0 (note: earlier stage notes used `tsc --noEmit -p .`, which checks no files under this repo's project references; `tsc -b` is the build's real check and passes). Production build PASS. Preflight `PREFLIGHT_METADATA_PASS`. Version ✓. Authority `AUTHORITY_PASS`. ESLint: no new errors (the same inherited errors as the baseline in touched files, #56).
+- New claim files, all PASS: `v6863-f0-actions.ts` 8/8 · `v6863-ask-tai.ts` 6/6 · `v6863-triggers.ts` 10/10 · `v6863-u-corrections.tsx` 7/7.
+- Change-impacted existing files, each run once (or once more after a fix): `v6863-remote-tai` (relay, approvals, page) PASS · `v6863-hardening` (dispatcher) PASS · `session-contract` (controller; first run failed on its import rule, fixed by callbacks) PASS · `v6862-dispatch` + `v6863-reads` (TEST-R3-01) PASS · composer `v6854-composer-status`, `v6854-composer-safety` (R-20), `v6853-composer-action` PASS · `tai-rail-rehome` (R-22) PASS · `v684-tai-stage` (R-21, TEST-S2-01) PASS · `v6863-test-lab-nav` PASS (first run exposed the Triggers panel crashing on a non-trigger launcher answer; fixed with a shape check) · `v6863-tts-scheduling`, `v6863-voice`, `v6863-r3-corrections`, `v6863-smoke-panel` PASS.
+- NOT RUN (by policy): full grid, release qualification. BLOCKED: Swift compile, Mac/iPhone/Watch/Shortcuts/Siri/notification/Open-Meteo/Apple-model behaviour.

@@ -1,5 +1,7 @@
 # v6.8.6.3 — Stage 2 owner handoff (checkpoints V, C, M, T, D0, D)
 
+> **Superseded (Nov 4): owner results are in.** D.1–D.4 and D.6–D.9 PASS; D.5 FUNCTIONAL FAIL (fixed in Stage 3 F0); D.10 owner-approved exception (persistent private Serve). Recorded in [PROGRESS.md](PROGRESS.md#stage-2-owner-live-acceptance-nov-4-2026). The current owner steps are in [STAGE3_HANDOFF.md](STAGE3_HANDOFF.md). This file is kept unchanged below as the Stage 2 record.
+
 **STAGE 2 CANDIDATE / OWNER VALIDATION PENDING. QUALIFICATION IN PROGRESS / NOT RELEASED.** Branch `claude/elegant-bell-w7ohxz`. The builder is **STOPPED** here. Stage 3 (Gates F, G, H) is not started and not authorized. The temporary smoke panel stays.
 
 - What changed, why, and what was run: [PROGRESS.md](PROGRESS.md) (sections "Stage 2 …"). Claims: [CLAIM_MATRIX.md](CLAIM_MATRIX.md). Tailscale facts: [TAILSCALE_PROBE.md](TAILSCALE_PROBE.md).

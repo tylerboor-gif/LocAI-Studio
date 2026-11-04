@@ -1,6 +1,6 @@
 # v6.8.6.3 — current build state
 
-**v6.8.6.3 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; builder phase, staged) · Stage 1 (Gates 0, A, B) built, carried forward with documented exceptions (owner authorization, Nov 3) · Stage 2 (checkpoints V, C, M, T, D0, D) candidate pushed · owner validation PENDING ([STAGE2_HANDOFF.md](docs/build-contract/v6.8.6.3/STAGE2_HANDOFF.md)) · Stage 3 not authorized.**
+**v6.8.6.3 QUALIFICATION IN PROGRESS / NOT RELEASED (NOT QUALIFIED; builder phase, staged) · Stage 1 carried forward with documented exceptions · Stage 2 owner-accepted as a development baseline with exceptions (Nov 4: D.5 fixed in F0; D.10 persistent private Serve kept) · Stage 3 (F0, F, G, U) candidate pushed · owner final smoke PENDING ([STAGE3_HANDOFF.md](docs/build-contract/v6.8.6.3/STAGE3_HANDOFF.md)) · Gate H not authorized.**
 
 - **Work:** v6.8.6.3 "Reach" per `docs/build-contract/LocAI_v6_8_6_3_REACH_HARDENING_REMOTE_TAI_TRIGGERS_BUILD_PLAN_PLACEHOLDER_2026-11-02.md`. Plan status: **Authorized by owner kickoff, Nov 2; staged.** Stage 1 is Gates 0, A and B, then a smoke stop. Stage 2 is Gates C and D, and Stage 3 is Gates F and G, then Gate H.
 - **Branch:** `claude/elegant-bell-w7ohxz` (session-pinned; logical name `feat/v6.8.6.3-reach`). No rebase, no force-push.
