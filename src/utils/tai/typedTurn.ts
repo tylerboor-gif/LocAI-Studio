@@ -7,6 +7,7 @@
 // session) or lost, while spoken prompts worked.
 import type { TaiSessionController } from './sessionController';
 import type { TaiSessionMode } from './sessionProtocol';
+import { bindTurnOrigin, closeTurnOrigin, originPhrase, type TurnOrigin } from './origin/turnOrigin';
 
 export interface TypedTurnOutcome { accepted: boolean; reason?: string; /** v6.8.6.3 Gate D (the remote relay): the recorded turn and when its responder finished. */ turnId?: string; done?: Promise<void> }
 /** The options a typed turn may start by itself: the local brains, and MacGPT (the owner's own selected option, $0). */
@@ -19,6 +20,8 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
   start: (mode: TaiSessionMode) => Promise<void>;
   /** Shared across calls: a second typed turn while the first is still starting TAI is refused, not doubled. */
   starting: { current: boolean };
+  /** v6.8.6.3 Stage 3 F0.2: who asked (the remote relay, the Ask TAI endpoint, a trigger); bound to this turn only. */
+  origin?: TurnOrigin;
 }): Promise<TypedTurnOutcome> {
   if (!text.trim()) return { accepted: false, reason: 'Nothing to send.' };
   let s = controller.getSnapshot();
@@ -32,6 +35,7 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
     s = controller.getSnapshot();
     if (ENDED.includes(s.state) || s.mode !== mode) return { accepted: false, reason: s.error?.reason ?? 'TAI could not start.' };
   }
-  const out = await controller.submitTyped(text);
+  const origin = o.origin ?? { kind: 'local' as const }, from = originPhrase(origin);
+  const out = await controller.submitTyped(text, { ...(from ? { from } : {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
   return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason };
 }

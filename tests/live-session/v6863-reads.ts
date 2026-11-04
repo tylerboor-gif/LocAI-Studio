@@ -142,7 +142,10 @@ resetDispatcherForTests(); resetShortcutPrefsForTests(); setDispatchInputsForTes
 const reads: Array<{ start: string; end: string }> = [];
 registerCapabilityExecutor('sense.calendar.read', async (args) => {
   reads.push({ start: String(args.start), end: String(args.end) });
-  const events = inRange([ev('Dentist', '2026-11-03T09:00:00', '2026-11-03T10:00:00'), ev('Studio', '2026-11-04T13:00:00', '2026-11-04T15:00:00')], new Date(String(args.start)), new Date(String(args.end)));
+  // TEST-R3-01 (rewrite R-18, Stage 3): the stand-in calendar is relative to today (Dentist tomorrow 9–10, Studio the day
+  // after 1–3 PM), as when this file was written on Nov 2. Its fixed Nov 3/Nov 4 dates made "tomorrow" empty from Nov 3 on.
+  const day = (n: number, h: number) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h).toISOString(); };
+  const events = inRange([{ ...ev('Dentist', day(1, 9), day(1, 10)) }, { ...ev('Studio', day(2, 13), day(2, 15)) }], new Date(String(args.start)), new Date(String(args.end)));
   return { value: { events, ms: 12 } };
 });
 const tomorrowName = () => new Date(Date.now() + 86400000).toLocaleDateString('en-US', { weekday: 'long' });

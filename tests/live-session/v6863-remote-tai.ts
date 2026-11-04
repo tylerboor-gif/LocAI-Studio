@@ -18,7 +18,7 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../src/utils/tai/shortcutPrefs';
 import { loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { startRemoteRelay } from '../../src/utils/tai/remote/remoteRelay';
-import { currentRemoteTurn } from '../../src/utils/tai/remote/remoteContext';
+import { bindTurnOrigin, closeTurnOrigin, nonLocalInFlight, type TurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { REMOTE_ROUTES } from '../../scripts/remote/remote-tai.mjs';
 import { REMOTE_PAGE } from '../../scripts/remote/remote-page.mjs';
@@ -49,8 +49,9 @@ const phase2: Phase2Record[] = []; onCapabilityPhase2(r => { phase2.push(r); });
 let turns: TaiSessionV1['turns'] = [], active: string | null = null, seq = 0, stopCalls: number[] = [], holdUntilStop: (() => void) | null = null;
 const lastDispatch: Array<{ id: string; status: string; reason: string; origin?: string }> = [];
 const session = () => ({ turns, activeResponseId: active } as unknown as TaiSessionV1);
-const submit = async (text: string) => {
-  const turnId = `typed-${++seq}`; turns = [...turns, { id: turnId, role: 'user', text } as never];
+// Stage 3 F0.2 (rewrite R-16): the stand-in binds the origin to its turn, as the real controller's submitTyped does.
+const submit = async (text: string, origin: TurnOrigin) => {
+  const turnId = `typed-${++seq}`; turns = [...turns, { id: turnId, role: 'user', text } as never]; bindTurnOrigin(turnId, origin);
   const done = (async () => {
     active = `r-${seq}`;
     let reply = `TAI heard: ${text}`;
@@ -58,7 +59,7 @@ const submit = async (text: string) => {
     if (/look/.test(text)) { const o = await dispatchCapability({ id: 'sense.look', args: { source: 'screen' }, requestedBy: 'owner-intent', turnId, readinessCheckedByBinding: true, exec: async () => ({ value: 'jpeg' }) }); lastDispatch.push({ id: 'sense.look', status: o.status, reason: o.reason }); reply = `look: ${o.status}`; }
     if (/slow/.test(text)) await new Promise<void>(r => { holdUntilStop = r; });
     turns = [...turns, { id: `a-${seq}`, role: 'assistant', responseId: active, generatedText: reply, heardText: '' } as never]; active = null;
-  })();
+  })().finally(() => closeTurnOrigin(turnId));
   return { accepted: true, turnId, done };
 };
 const fetchImpl = ((input: RequestInfo | URL, init?: RequestInit) => fetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${LP}`), init)) as typeof fetch;
@@ -118,7 +119,7 @@ try {
     const said = await phone('/remote/api/say', { token, body: { text: 'hello from the train' } }); assert.equal(said.status, 202);
     const t = (await phone(`/remote/api/turn?id=${said.json.id}&wait=10000`, { token })).json;
     assert.equal(t.status, 'answered'); assert.equal(t.reply, 'TAI heard: hello from the train'); assert.equal(t.origin, 'remote:Ty iPhone');
-    assert.equal(currentRemoteTurn(), null, 'the remote context ends with the turn');
+    assert.equal(nonLocalInFlight(), 0, 'the remote origin is no longer in flight once its turn ended (F0.2: bound to the turn, not global)');
     assert.equal((await phone('/remote/api/capabilities', { token })).json.items[0].title, 'Read your calendar');
   });
 

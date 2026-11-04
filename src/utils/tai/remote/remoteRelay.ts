@@ -2,19 +2,21 @@
 // TAI's controller, brains and governed dispatcher live in this LocAI window on the Mac. The launcher's Remote TAI
 // listener (scripts/remote/remote-tai.mjs) queues what a paired phone sends; this relay long-polls that queue through the
 // LOCAL launcher (behind the D0 boundary), and for each item:
-//   · turn: sets the remote turn context (provenance, Mac look-senses off unless allowed, approvals asked on the phone),
-//     submits the text exactly like a typed turn (the host's submitTypedTurn: the selected LOCAL option may start with
+//   · turn: submits the text exactly like a typed turn, with the remote ORIGIN BOUND TO THAT TURN (Stage 3 F0.2:
+//     provenance, Mac look-senses off unless allowed, approvals asked on the phone; nothing module-global),  (the host's submitTypedTurn: the selected LOCAL option may start with
 //     no microphone; paid/Live options keep their own Start), waits for TAI's reply to finish, and returns its text;
 //   · Stop (its own channel, watched while a turn runs): interrupts TAI's current reply at once (the host's Stop control).
 // One item at a time. Nothing here grants authority: every action is the dispatcher's, under the capability contract.
 import type { TaiSessionV1 } from '../sessionProtocol';
 import type { TypedTurnOutcome } from '../typedTurn';
-import { setRemoteTurnContext, type RemoteTurnContext } from './remoteContext';
+import type { RemoteTurnContext } from './remoteContext';
+import { approvalSummary } from '../origin/approvalSummary';
 
 type Fetch = typeof fetch;
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 export interface RemoteRelayDeps {
-  submit: (text: string) => Promise<TypedTurnOutcome>;
+  /** Submit a typed turn whose origin is bound to that turn alone (F0.2). */
+  submit: (text: string, origin: RemoteTurnContext) => Promise<TypedTurnOutcome>;
   session: () => TaiSessionV1;
   stop: () => void | Promise<void>;
   /** A short capability summary for the phone's "What TAI can do" (no words, no data). */
@@ -23,7 +25,7 @@ export interface RemoteRelayDeps {
   /** Test seams. */
   replyTimeoutMs?: number; idleRetryMs?: number;
 }
-type Item = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean };
+type Item = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' };
 
 export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   const f: Fetch = d.fetchImpl ?? ((...a) => fetch(...a));
@@ -34,8 +36,10 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   const pause = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, ms) as unknown as { unref?: () => void }; t.unref?.(); });
 
   const approverFor = (deviceId: string): RemoteTurnContext['approve'] => async (capability, args) => {
-    const summary = JSON.stringify(args ?? {}).slice(0, 600);
-    const r = await post('approval', { deviceId, title: capability.title, effect: capability.effect, summary });
+    // F0.1: the phone shows exactly what would run, in words (a calendar event's title, day and times), plus the exact
+    // arguments; it cannot edit them. The launcher binds the answer to this request id.
+    const { text: summary, fields } = approvalSummary(capability, args ?? {});
+    const r = await post('approval', { deviceId, title: capability.title, effect: capability.effect, summary, fields });
     if (!r.ok) return { approved: false, by: 'no answer' };
     const { id } = await r.json() as { id: string };
     for (let i = 0; i < 20 && !stopped; i++) {
@@ -59,15 +63,15 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   }
 
   async function handle(item: Item) {
-    setRemoteTurnContext({ deviceId: item.deviceId, deviceName: item.deviceName, lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId) });
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' ? 'ask' : 'page', lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId) };
     try {
-      const out = await d.submit(item.text);
+      const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TAI did not take the message.' }); return; }
       const reply = await replyFor(out.turnId, out.done);
       await post('outbox', reply != null ? { id: item.id, status: 'answered', reply } : { id: item.id, status: 'failed', reason: 'TAI did not finish a reply in time.' });
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
-    } finally { setRemoteTurnContext(null); }
+    }
   }
 
   // Stop: its own long poll, independent of the turn loop, so it interrupts the turn in progress at once.
@@ -98,5 +102,5 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
       } catch { await pause(d.idleRetryMs ?? 15_000); }
     }
   })();
-  return () => { stopped = true; setRemoteTurnContext(null); };
+  return () => { stopped = true; };
 }

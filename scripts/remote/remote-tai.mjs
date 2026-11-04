@@ -55,7 +55,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   // Stop has its own channel: the relay watches it independently of the turn queue, so a Stop is never stuck behind the
   // very turn it is meant to stop.
   let stopSeq = 0; const stopWaiters = new Set();
-  const approvals = new Map();                  // id → { id, deviceId, title, effect, summary, at, expiresAt, decision?, waiters }
+  const approvals = new Map();                  // id → { id, deviceId, title, effect, summary, fields, at, expiresAt, decision?, waiters }
   let relaySeenAt = 0, capabilitySnapshot = { at: null, items: [] };
   let server = null, listening = false;
   const rate = new Map();                       // key → { windowStart, count }
@@ -251,7 +251,10 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     if (!get && p === 'approval') {
       const deviceId = clean(body.deviceId, 40), dev = state.devices.find((x) => x.id === deviceId && !x.revokedAt);
       if (!state.enabled || !dev) { json(409, { error: 'That device cannot answer approvals now.' }); return true; }
-      const a = { id: `ra-${randomBytes(6).toString('hex')}`, deviceId, title: clean(body.title, 120), effect: clean(body.effect, 20), summary: clean(body.summary, 600), at: now(), expiresAt: now() + APPROVAL_TTL_MS, waiters: [] };
+      const a = { id: `ra-${randomBytes(6).toString('hex')}`, deviceId, title: clean(body.title, 120), effect: clean(body.effect, 20), summary: clean(body.summary, 600),
+        // Stage 3 F0.1: the exact fields being approved, in words (a calendar event's title, start and end); read-only.
+        fields: Array.isArray(body.fields) ? body.fields.slice(0, 8).map((f) => ({ label: clean(f?.label, 40), value: clean(f?.value, 200) })).filter((f) => f.label) : [],
+        at: now(), expiresAt: now() + APPROVAL_TTL_MS, waiters: [] };
       approvals.set(a.id, a); prune(); json(200, { id: a.id, expiresAt: a.expiresAt }); return true;
     }
     if (get && p === 'approval') {

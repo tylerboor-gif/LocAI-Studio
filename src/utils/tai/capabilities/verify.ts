@@ -10,6 +10,7 @@
 // `unverified` with a `retry` keeps re-checking in the background. TAI's spoken reply described the ACT; this module
 // never says "verified" before the check, and it raises at most one follow-up line, only when the outcome is not
 // Verified. Verified outcomes are silent.
+import { setActionState } from './actionState';
 import type { EvidenceExpectation, TaiCapability, VerificationSpec } from '../contracts';
 import { dispatchCapability, type Phase2Record } from './dispatch';
 
@@ -146,7 +147,12 @@ export const subscribeVerificationChips = (f: () => void) => { chipListeners.add
 export const verificationChipsRevision = () => chipRevision;
 export const verificationChipFor = (turnId: string | undefined | null) => turnId ? chips.get(turnId) ?? null : null;
 export const verificationChipByActivity = (activityId: string) => [...chips.values()].find(c => c.activityId === activityId) ?? null;
-export function setVerificationChip(chip: VerificationChip): void { chips.set(chip.turnId, chip); if (chips.size > 300) chips.delete(chips.keys().next().value!); changed(); }
+export function setVerificationChip(chip: VerificationChip): void {
+  chips.set(chip.turnId, chip); if (chips.size > 300) chips.delete(chips.keys().next().value!); changed();
+  // v6.8.6.3 Stage 3 F0.3: the verification outcome is the action's final truth.
+  const state = chip.state === 'verified' ? 'verified' : chip.state === 'failed' ? 'failed' : chip.state === 'checking' ? null : 'unknown';
+  if (state) setActionState({ turnId: chip.turnId, capabilityId: chip.capabilityId, title: chip.title, state, activityId: chip.activityId, ...(state !== 'verified' ? { detail: chip.reason } : {}) });
+}
 export function resetVerificationForTests(): void { chips.clear(); recordingIssues.clear(); followUpListeners.clear(); changed(); }
 
 /* v6.8.6.3 Gate A (A03): an action that ran but is not yet in TAI Activity shows a second chip on its turn until recovery

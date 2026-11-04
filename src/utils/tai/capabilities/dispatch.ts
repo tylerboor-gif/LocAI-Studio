@@ -29,7 +29,9 @@ import { loadShortcutPrefs } from '../shortcutPrefs';
 import { loadCloudPrefs, cloudBlockedReason } from '../cloudPrefs';
 import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './policy';
 import { setConsentChangeListener } from '../nativeClient';
-import { currentRemoteTurn, remoteOriginLabel, LOOK_SENSE_IDS } from '../remote/remoteContext';
+import { LOOK_SENSE_IDS } from '../remote/remoteContext';
+import { setActionState, type TaiActionState } from './actionState';
+import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
 export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled';
@@ -62,8 +64,9 @@ export interface DispatchRequest {
   /** The binding performs its own authoritative readiness check and records its failure receipt (the cloud lanes, as
    *  in v6.8.6). The dispatcher then does not refuse on cached readiness. Never accepted from a model. */
   readinessCheckedByBinding?: boolean;
-  /** v6.8.6.3 Gate D — set by the dispatcher itself from the remote turn context (never by a caller or a model):
-   *  `local`, or `remote:<device>` for a turn from a paired remote device; recorded on the receipt and in TAI Activity. */
+  /** v6.8.6.3 Gate D / Stage 3 F0.2 — set by the dispatcher itself from the origin BOUND TO THIS REQUEST'S TURN (its
+   *  `turnId`, else its abort signal), never by a caller or a model: `local`, `remote:<device>` or `trigger:<id>`;
+   *  recorded on the receipt and in TAI Activity. */
   origin?: string;
   /** Set by the dispatcher: the owner allowed screen/camera senses for remote turns. */
   remoteLookAllowed?: boolean;
@@ -145,6 +148,7 @@ export function confirmCapabilityRun(id: string, args: Record<string, unknown> =
   confirmations.set(token, { id, argsKey: argsKey(args), expiresAt: now + 120000 });
   return token;
 }
+const confirmationPending = (token: string | undefined, id: string) => { const c = token ? confirmations.get(token) : undefined; return !!c && c.id === id && c.expiresAt > Date.now(); };
 function takeConfirmation(token: string | undefined, id: string, args: Record<string, unknown>): boolean {
   const c = token ? confirmations.get(token) : undefined;
   if (!c) return false;
@@ -223,9 +227,11 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
 
 export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
-  // v6.8.6.3 Gate D: provenance and remote rules come from the dispatcher's own context, never from the request.
-  const remote = currentRemoteTurn();
-  const req: DispatchRequest = { ...request, origin: remote ? remoteOriginLabel(remote) : 'local', remoteLookAllowed: !!remote?.lookSenses };
+  // v6.8.6.3 Gate D / Stage 3 F0.2: provenance and remote/trigger rules come from the origin bound to THIS request's turn
+  // (never from the request's own fields, never from whichever turn happens to be running).
+  const resolved = resolveOrigin(request), origin: TurnOrigin = resolved.origin;
+  const remote = origin.kind === 'remote' ? origin : null, trigger = origin.kind === 'trigger' ? origin : null;
+  const req: DispatchRequest = { ...request, origin: originLabel(origin), remoteLookAllowed: !!remote?.lookSenses };
   let waited = 0, execMs = 0, queuedMs = 0, journaled = false;
   const args = { ...(req.args ?? {}) };
   let refreshAfter = false;
@@ -233,6 +239,13 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     if (refreshAfter) { refreshAfter = false; setTimeout(() => void refreshInputs().catch(() => undefined), 0); }
     const ms = Math.round(performance.now() - t0), overheadMs = Math.max(0, Math.round((performance.now() - t0 - waited - execMs) * 100) / 100);
     log.push({ at, id: req.id, requestedBy: req.requestedBy, status, overheadMs, ms, ...(req.turnId ? { turnId: req.turnId } : {}), ...(queuedMs ? { queuedMs: Math.round(queuedMs) } : {}) }); if (log.length > 200) log.shift();
+    // F0.3: the action's state on its turn comes from what the dispatcher did, never from the model's words.
+    if (c && req.turnId && recordsActivity(c.effect)) {
+      const by = status === 'declined' ? (approval?.by?.startsWith('no answer') ? 'no answer' as const : approval?.by?.startsWith('unattended') || trigger ? 'unattended' as const : 'owner' as const) : status === 'refused' || status === 'duplicate' || status === 'cancelled' ? 'policy' as const : undefined;
+      const st: TaiActionState = status === 'ran' ? 'unknown' : status === 'failed' ? 'failed' : 'refused';
+      const detail = status === 'ran' ? (c.verification ? 'checking' : 'not checked automatically') : status === 'duplicate' ? 'already done recently' : status === 'cancelled' ? 'cancelled' : status === 'declined' && trigger ? 'waiting for your approval in TAI Activity' : reason;
+      setActionState({ turnId: req.turnId, capabilityId: c.id, title: c.title, state: st, activityId, detail, ...(by ? { by } : {}) });
+    }
     let pending: Promise<unknown> | null = null;
     // Phase 2: an action that changes something is always recorded (also its refusal or duplicate stop); reads are
     // recorded on the turn receipt by the caller. Verification and memory run only after a run.
@@ -265,12 +278,31 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   // 2–3 readiness, switches, requester rules, refused policies
   const refused = refusalFor(c, req, snap.letTaiDecide);
   if (refused) return done('refused', refused, c);
+  // F0.2 fail closed: while a remote or trigger turn is in flight, a request that names no turn cannot be attributed. If
+  // it would need an approval or look at the Mac, it is refused rather than guessed (an owner click on the Mac carries
+  // its own single-use confirmation and is not ambiguous).
+  if (!resolved.bound && nonLocalInFlight() > 0 && (LOOK_SENSE_IDS.has(c.id) || ((policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true) && !confirmationPending(req.confirmation, c.id))))
+    return done('refused', `${c.title} didn’t run: a remote or scheduled request is in progress and LocAI couldn’t tell which conversation asked. Ask again in a moment.`, c);
+  // Stage 3 Gate G: an unattended trigger never runs anything that needs approval, and never anything cloud-bound unless
+  // the owner allowed it for that trigger (zero-egress by default). The trigger runner files a pending approval instead.
+  if (trigger) {
+    if (c.residency !== 'this-mac' || c.method === 'cloud-lane') { if (!trigger.allowCloud) return done('refused', `${c.title} can’t run from trigger ${trigger.name}: triggers keep everything on this Mac unless you allow otherwise for that trigger.`, c); }
+    if (LOOK_SENSE_IDS.has(c.id) || c.id.startsWith('mic.') || c.id === 'scribe.start') return done('refused', `${c.title} never runs unattended (no microphone, screen or camera from a trigger).`, c);
+  }
   // 3. approval
   let approval: Phase2Record['approval'] = { policy: c.approval.policy, by: 'policy', at: Date.now() };
   const mustAsk = policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true;
+  const track = (state: TaiActionState) => { if (req.turnId && recordsActivity(c!.effect)) setActionState({ turnId: req.turnId, capabilityId: c!.id, title: c!.title, state, activityId }); };
+  if (mustAsk && !confirmationPending(req.confirmation, c.id)) track('awaiting-approval');
   if (mustAsk) {
     if (takeConfirmation(req.confirmation, c.id, args)) approval = { policy: c.approval.policy, by: 'owner confirmation', at: Date.now() };
-    else if (remote) {
+    else if (trigger) {
+      // Never approved unattended: the trigger's approver files a pending approval for the owner and answers "not now".
+      const w = performance.now();
+      let answer: ApprovalAnswer;
+      try { answer = trigger.approve ? await trigger.approve(c, args) : { approved: false, by: 'unattended' }; } catch { answer = { approved: false, by: 'unattended' }; } finally { waited += performance.now() - w; }
+      return done('declined', `${c.title} needs your approval; it is waiting for you in TAI Activity.`, c, {}, { policy: c.approval.policy, by: answer.by ?? 'unattended (trigger)', at: Date.now() });
+    } else if (remote) {
       // v6.8.6.3 Gate D: the owner is on a paired remote device, so the ask goes there: exact arguments, read-only (no
       // edits), time-bounded; no answer is a decline. The Mac's own card is not used for a remote turn.
       if (!remote.approve) return done('refused', `${c.title} needs your approval, and this remote device cannot answer approvals.`, c);
@@ -291,6 +323,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       approval = { policy: c.approval.policy, by: answer.by ?? 'owner', at: Date.now() };
     } else return done('refused', `${c.title} needs your confirmation first.`, c);
   }
+  if (mustAsk) track('authorized');
   // 4. one run per id (A01): wait behind every earlier run of this capability, in order. The owner's approval was asked
   //    before joining the queue, so an open card never blocks other runs.
   const exec = req.exec ?? (c.binding.handler ? executors.get(c.binding.handler) : undefined);
@@ -326,6 +359,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       journalSafely(() => journal?.begin({ capability: cap, request: { ...req, signal: undefined, exec: undefined, approve: undefined, args }, status: 'ran', reason: 'started', at, ms: 0, approval, activityId }));
       journaled = true;
     }
+    track('executing');
     const e0 = performance.now();
     try {
       const result = await exec(args, { capability: c, request: req, signal: req.signal }) as ExecResult<T>;

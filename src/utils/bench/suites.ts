@@ -187,6 +187,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/mounted-ui/v6863-test-lab-nav.tsx',
       'tests/storage-integrity/v6863-launcher-boundary.ts',
       'tests/live-session/v6863-remote-tai.ts',
+      'tests/live-session/v6863-f0-actions.ts',
     ],
   },
   {

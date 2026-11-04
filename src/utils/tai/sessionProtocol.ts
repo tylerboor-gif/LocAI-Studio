@@ -133,6 +133,9 @@ export interface TaiUserTurnV1 {
   updatedAt: number;
   /** Number of partial revisions received; a cumulative replace increments this. */
   revisions: number;
+  /** v6.8.6.3 Stage 3 U.5: where a typed turn came from when it was not this Mac ("from iPhone", "from trigger Morning
+   *  brief"); the owner's own device label only, never a device id or credential. Absent for the Mac's own turns. */
+  from?: string;
   /** Local content-redacted final-event facts (UTF-16 length counts). No partial text is retained or sent to telemetry. */
   transcriptionReceipt?: { origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean; source: TaiUtteranceSource; partialChars: number; finalChars: number; partialRevisions: number; finalAt: number; shorterFinal: boolean;
     /** v6.8.5.3 Gate E reissue — how LocAI Voice closed this turn and the calibration it actually used (scalars only). */
@@ -385,7 +388,7 @@ export type TaiSessionEvent =
   | { type: 'user.speech-started'; epoch: number; at: number }
   | { type: 'user.partial'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; cumulative: true }
   | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming; origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean }
-  | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string }
+  | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string; /** v6.8.6.3 Stage 3 U.5: owner-chosen words, e.g. "from iPhone" (never a device id). */ from?: string }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
   | { type: 'response.route'; epoch: number; at: number; responseId: string; route: TaiTurnRoute }
@@ -508,7 +511,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       if (s.turns.some(t => t.id === e.turnId)) return s;
       const text = e.text.trim();
       if (!text) return s;
-      const turn: TaiUserTurnV1 = { id: e.turnId, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: e.at, updatedAt: e.at, revisions: 0 };
+      const turn: TaiUserTurnV1 = { id: e.turnId, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: e.at, updatedAt: e.at, revisions: 0, ...(e.from ? { from: e.from.slice(0, 60) } : {}) };
       /* Text mode has no responder by construction: never show TAI "thinking" about a reply that cannot come. */
       return { ...s, state: s.mode === 'text' ? 'idle' : 'deciding', turns: bounded([...s.turns, turn]) };
     }

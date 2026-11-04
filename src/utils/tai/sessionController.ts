@@ -228,7 +228,10 @@ export class TaiSessionController {
   /** v6.8.6.3 Gate S round 2 (CORR-03): an owner's typed turn, with an explicit outcome. `accepted` means the turn was
    *  recorded AND handed to a live responder (its reply is `done`); `blocked` means nothing was sent, with the reason, so the
    *  composer keeps the draft. Same authority as `say`: never navigates, never starts a session itself. */
-  async submitTyped(text: string): Promise<TaiTypedOutcome> {
+  /** v6.8.6.3 Stage 3 F0.2: the caller binds its origin to THIS turn id (`bind`, before any responder sees the turn;
+   *  `release` when the responder finished), so the dispatcher attributes the turn's actions to it and to nothing else.
+   *  `from` is the transcript's owner-chosen words ("from iPhone"). The controller itself imports nothing for this. */
+  async submitTyped(text: string, opts: { from?: string; bind?: (turnId: string) => void; release?: (turnId: string) => void } = {}): Promise<TaiTypedOutcome> {
     const trimmed = text.trim();
     if (!trimmed) return { outcome: 'blocked', reason: 'Nothing to send.' };
     const s = this.session;
@@ -239,8 +242,9 @@ export class TaiSessionController {
     const adapter = this.adapter, epoch = this.session.epoch;
     if (!adapter) return { outcome: 'blocked', reason: 'The session ended.' };
     const turnId = this.newId('typed');
-    if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed })) return { outcome: 'blocked', reason: 'The session did not take the turn.' };
-    const done = adapter.sendText(turnId, trimmed).then(() => undefined, (err) => {
+    opts.bind?.(turnId);
+    if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed, ...(opts.from ? { from: opts.from } : {}) })) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session did not take the turn.' }; }
+    const done = adapter.sendText(turnId, trimmed).finally(() => opts.release?.(turnId)).then(() => undefined, (err) => {
       // A responder that refuses the turn outright (e.g. it lost its context) is reported, never silently dropped.
       if (epoch === this.session.epoch) this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: true, hint: 'Your typed turn was recorded; send it again once TAI is ready.' });
     });
