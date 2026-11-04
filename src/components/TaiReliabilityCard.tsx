@@ -13,7 +13,7 @@
  *     same time), with Copy. Timings and labels only: no words, audio or paths.
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import type { TaiSessionV1 } from '../utils/tai/sessionProtocol';
+import type { TaiSessionV1, TaiSpeechPlayback } from '../utils/tai/sessionProtocol';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { pendingSummary, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
 import { checkVoiceReadiness, voiceReadinessLabel, type VoiceReadiness } from '../utils/tai/voiceReadiness';
@@ -27,7 +27,23 @@ export interface SynthesisReceipt { id: string; enqueuedAt: number; purpose: str
   spokenBy?: string; fallbackReason?: string; fallbackAtMs?: number; yieldedTo?: string; busyAtDispatch?: boolean; busyWaitMs?: number | null; drainMs?: number; drainGaveUp?: boolean; workerCancelToStopMs?: number; cancelGranularity?: string; firstOfReply?: boolean }
 const ms = (n?: number | null) => n == null ? '—' : n >= 1000 ? `${(n / 1000).toFixed(1)} s` : `${Math.round(n)} ms`;
 
-export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1; voiceId?: string | null }) {
+/** Stage 3 U.1: what actually spoke a reply, in words. Never "none" when audio played. */
+export function spokenWords(p: TaiSpeechPlayback | undefined): string {
+  if (!p) return 'Not recorded';
+  switch (p.spokenBy) {
+    case 'qwen': return 'Heard: Qwen voice';
+    case 'apple': return `Heard: ${p.spokenVoice ?? 'Apple voice'}`;
+    case 'apple-fallback': return `Heard: Apple fallback${p.spokenVoice ? ` (${p.spokenVoice})` : ''} · ${p.appleFallback?.reason ?? 'reason not given'}${p.appleFallback?.atMs != null ? ` at ${ms(p.appleFallback.atMs)}` : ''}`;
+    case 'apple-unannounced': return `Heard: ${p.spokenVoice ?? 'an Apple voice'} with no fallback reported (unattributed switch)`;
+    case 'mixed': return 'Heard: Qwen and an Apple voice in one reply (should not happen)';
+    case 'unknown': return 'Heard: unknown voice (not reported)';
+    case 'none': return p.held ? 'Not heard · text only' : 'Not heard';
+    default: return p.sentences ? 'Heard: unattributed (older record)' : 'Not heard';
+  }
+}
+const spokenState = (s?: string) => s === 'qwen' || s === 'apple' ? 'ready' : s === 'apple-fallback' ? 'ask' : s === 'none' ? 'unknown' : 'failed';
+
+export function TaiReliabilityCard({ session, voiceId, voiceLabel }: { session: TaiSessionV1; voiceId?: string | null; voiceLabel?: (id: string | null | undefined) => string | null }) {
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
   useSyncExternalStore(subscribePendingActivity, pendingActivityRevision, pendingActivityRevision);
   const cloud = loadCloudPrefs(), pending = pendingSummary();
@@ -50,8 +66,11 @@ export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1
   };
   useEffect(() => { void refresh(); }, [refresh]);
   const replies = session.turns.filter(t => t.role === 'assistant').slice(-5).reverse();
+  const live = !['idle', 'stopped', 'error'].includes(session.state) && session.mode !== 'text';
+  const label = (id: string | null | undefined) => (id ? voiceLabel?.(id) ?? id : null);
+  const sessionVoice = live ? session.voice.label ?? label(session.voice.id) : null, nextVoice = label(voiceId);
   const f = qwen?.features ?? {};
-  return <section className="ttune-card ttune-diag-card tai-reliability" aria-labelledby="tai-reliability-h" data-tai-reliability>
+  return <section className="ttune-card ttune-diag-card tai-reliability tai-diag-wide" aria-labelledby="tai-reliability-h" data-tai-reliability>
     <header className="ttune-card-head"><h3 id="tai-reliability-h">Reliability &amp; speed</h3><p>What this build hardened, read now. Nothing here changes a setting.</p></header>
     <dl className="tai-reliability-facts">
       <dt>Zero-egress</dt><dd data-tai-diag-zero-egress={cloud.zeroEgress ? 'on' : 'off'}>{cloud.zeroEgress ? 'On · nothing leaves this Mac' : 'Off'}</dd>
@@ -62,24 +81,38 @@ export function TaiReliabilityCard({ session, voiceId }: { session: TaiSessionV1
       <dt>Recent cancels</dt><dd>{qwen?.cancels?.length ? qwen.cancels.slice(-4).map(c => `${c.cause}: ${c.outcome}${c.prefillWaitMs != null ? ` (waited ${ms(c.prefillWaitMs)} for prefill)` : ''}`).join(' · ') : 'None'}</dd>
       <dt>TAI’s voice</dt><dd data-tai-diag-voice={voice?.state ?? 'unknown'}>{voiceReadinessLabel(voice)}</dd>
     </dl>
-    {replies.length > 0 && <div className="tai-reliability-table" role="region" aria-label="Recent reply timings" tabIndex={0}>
-      <table><thead><tr><th>Reply</th><th>Answered by</th><th>Routing</th><th>Prompt tokens (reused)</th><th>Prompt time</th><th>First audio</th><th>Longest gap</th><th>Spoken by</th></tr></thead>
-        <tbody>{replies.map(t => t.role === 'assistant' && <tr key={t.responseId} data-tai-diag-reply={t.responseId}>
-          <td>{new Date(t.updatedAt).toLocaleTimeString()}</td><td>{t.route?.answeredBy ?? t.source}{t.route?.tier === 'rules' ? ' (rule)' : ''}</td><td>{ms(t.route?.routeMs)}</td>
-          <td>{t.generationReceipt?.promptTokens ?? '—'}{t.generationReceipt?.cachedPromptTokens ? ` (${t.generationReceipt.cachedPromptTokens})` : ''}</td><td>{ms(t.generationReceipt?.promptProcessingMs)}</td>
-          <td>{ms(t.speechPlayback?.firstAudioMs)}{t.speechPlayback?.held ? ' · text only' : ''}</td><td>{ms(t.speechPlayback?.maxGapMs)}</td>
-          <td data-tai-diag-spoken-by={t.speechPlayback?.spokenBy ?? ''}>{t.speechPlayback?.spokenBy === 'apple-fallback' ? `Apple fallback (${t.speechPlayback.appleFallback?.reason ?? '?'}${t.speechPlayback.appleFallback?.atMs != null ? ` at ${ms(t.speechPlayback.appleFallback.atMs)}` : ''})` : t.speechPlayback?.spokenBy ?? '—'}{t.speechPlayback?.selectedEngine ? ` · set: ${t.speechPlayback.selectedEngine}` : ''}</td></tr>)}</tbody></table>
+    {/* Stage 3 U.6: cards in a responsive grid, not wide tables in a narrow column. What matters (what was asked for,
+        what actually spoke, why, the outcome, first audio) is always visible; raw timings are one fold away. */}
+    <p className="tai-fine" data-tai-diag-voice-binding>Voice: this session {sessionVoice ? `speaks in ${sessionVoice}` : 'is not running'}{nextVoice ? ` · TAI’s voice for the next session: ${nextVoice}` : ''}{sessionVoice && nextVoice && sessionVoice !== nextVoice ? ' (a change applies when the next session starts)' : ''}.</p>
+    {replies.length > 0 && <div className="tai-diag-cards" role="region" aria-label="Recent replies" data-tai-diag-replies>
+      <h4>Recent replies</h4>
+      <ul className="tai-diag-grid">{replies.map(t => t.role === 'assistant' && <li key={t.responseId} className="tai-diag-item" data-tai-diag-reply={t.responseId}>
+        <div className="tai-diag-item-head"><strong>{new Date(t.updatedAt).toLocaleTimeString()}</strong><span className="tai-chip" data-tai-diag-spoken-by={t.speechPlayback?.spokenBy ?? ''} data-state={spokenState(t.speechPlayback?.spokenBy)}>{spokenWords(t.speechPlayback)}</span></div>
+        <dl className="tai-diag-kv">
+          <dt>Asked for</dt><dd>{t.speechPlayback?.selectedEngine === 'qwen' ? 'Qwen voice' : t.speechPlayback?.selectedEngine === 'apple' ? 'Apple voice' : '—'}</dd>
+          <dt>First audio</dt><dd>{ms(t.speechPlayback?.firstAudioMs)}{t.speechPlayback?.held ? ' · text only' : ''}</dd>
+          <dt>Longest gap</dt><dd>{ms(t.speechPlayback?.maxGapMs)}</dd>
+          <dt>Answered by</dt><dd>{t.route?.answeredBy ?? t.source}{t.route?.tier === 'rules' ? ' (rule)' : ''}</dd>
+        </dl>
+        <details className="tai-diag-raw"><summary>Details</summary><dl className="tai-diag-kv"><dt>Routing</dt><dd>{ms(t.route?.routeMs)}</dd><dt>Prompt tokens</dt><dd>{t.generationReceipt?.promptTokens ?? '—'}{t.generationReceipt?.cachedPromptTokens ? ` (${t.generationReceipt.cachedPromptTokens} reused)` : ''}</dd><dt>Prompt time</dt><dd>{ms(t.generationReceipt?.promptProcessingMs)}</dd><dt>Sentences</dt><dd>{t.speechPlayback?.sentences ?? '—'}{t.speechPlayback?.heldSentences ? ` (${t.speechPlayback.heldSentences} held)` : ''}</dd></dl></details>
+      </li>)}</ul>
     </div>}
-    <div className="tai-reliability-table" role="region" aria-label="Voice synthesis receipts" tabIndex={0} data-tai-diag-tts-receipts={receipts?.length ?? 0}>
-      <p className="tai-fine"><strong>Voice synthesis (last 10)</strong> · held, cancelled and failed sentences included. “First audio” is the worker’s, after loading; “Ready at” is from when the sentence was due.</p>
+    <div className="tai-diag-cards" role="region" aria-label="Voice synthesis receipts" data-tai-diag-tts-receipts={receipts?.length ?? 0}>
+      <h4>Voice synthesis (last 10)</h4>
+      <p className="tai-fine">Held, cancelled and failed sentences included. “First audio” is the worker’s, after loading; “Ready” is from when the sentence was due.</p>
       {receipts === null ? <p className="tai-fine">The voice engine did not answer.</p> : !receipts.length ? <p className="tai-fine">No synthesis yet since LocAI started.</p> :
-      <table><thead><tr><th>When</th><th>For</th><th>Outcome</th><th>Queue</th><th>Load</th><th>First audio</th><th>Limit</th><th>Ready at</th><th>Played</th><th>Generation (RTF)</th><th>Qwen chat</th></tr></thead>
-        <tbody>{receipts.map(r => <tr key={r.id} data-tai-diag-tts-receipt={r.outcome}>
-          <td>{new Date(r.enqueuedAt).toLocaleTimeString()}</td><td>{r.purpose}{r.voice ? ` · ${r.voice}` : ''}</td>
-          <td>{r.outcome}{r.held ? ` · held (${r.held})` : ''}{r.cancelReason ? ` · ${r.cancelReason}` : ''}{r.code && r.outcome === 'failed' ? ` · ${r.code}` : ''}{r.spokenBy ? ` · spoken by ${r.spokenBy}` : ''}{r.fallbackAtMs != null ? ` at ${ms(r.fallbackAtMs)}` : ''}{r.yieldedTo ? ` · yielded to ${r.yieldedTo}` : ''}{r.busyAtDispatch ? ` · worker busy, waited ${ms(r.busyWaitMs)}` : ''}{r.drainMs != null ? ` · stop took ${ms(r.drainMs)}` : ''}</td>
-          <td>{ms(r.queueWaitMs)}{r.jobsAhead ? ` (${r.jobsAhead} ahead)` : ''}</td><td>{ms(r.loadMs)}</td><td>{ms(r.ttfaMs)}</td><td>{ms(r.deadlineMs)}</td>
-          <td>{ms(r.audioReadyMs)}{r.heldAtMs != null ? ` · held at ${ms(r.heldAtMs)}` : ''}</td><td>{ms(r.playAckMs)}</td>
-          <td>{ms(r.genMs)}{r.rtf != null ? ` (${r.rtf.toFixed(2)})` : ''}</td><td>{(r.qwenChatActiveAtStart ?? r.qwenChatActive) == null ? '—' : (r.qwenChatActiveAtStart ?? r.qwenChatActive) ? 'generating' : 'idle'}{r.freeMemoryMb != null ? ` · ${(r.freeMemoryMb / 1024).toFixed(1)} GB free` : ''}</td></tr>)}</tbody></table>}
+      <ul className="tai-diag-grid">{receipts.map(r => <li key={r.id} className="tai-diag-item" data-tai-diag-tts-receipt={r.outcome}>
+        <div className="tai-diag-item-head"><strong>{new Date(r.enqueuedAt).toLocaleTimeString()} · {r.purpose}</strong><span className="tai-chip" data-state={r.outcome === 'done' || r.outcome === 'played' ? 'ready' : r.outcome === 'failed' ? 'failed' : 'unknown'}>{r.outcome}{r.held ? ` · held` : ''}</span></div>
+        <dl className="tai-diag-kv">
+          <dt>Voice</dt><dd>{r.voice || '—'}</dd>
+          <dt>Spoken by</dt><dd>{r.spokenBy ?? '—'}{r.fallbackReason ? ` (${r.fallbackReason}${r.fallbackAtMs != null ? ` at ${ms(r.fallbackAtMs)}` : ''})` : ''}</dd>
+          <dt>First audio / limit</dt><dd>{ms(r.ttfaMs)} / {ms(r.deadlineMs)}</dd>
+          <dt>Ready</dt><dd>{ms(r.audioReadyMs)}{r.heldAtMs != null ? ` · held at ${ms(r.heldAtMs)}` : ''}</dd>
+          <dt>Qwen chat</dt><dd>{(r.qwenChatActiveAtStart ?? r.qwenChatActive) == null ? '—' : (r.qwenChatActiveAtStart ?? r.qwenChatActive) ? 'generating at the same time' : 'idle'}</dd>
+          {(r.cancelReason || r.held || r.code) && <><dt>Why</dt><dd>{[r.held ? `held: ${r.held}` : '', r.cancelReason ?? '', r.code && r.outcome === 'failed' ? r.code : ''].filter(Boolean).join(' · ')}</dd></>}
+        </dl>
+        <details className="tai-diag-raw"><summary>Details</summary><dl className="tai-diag-kv"><dt>Queue</dt><dd>{ms(r.queueWaitMs)}{r.jobsAhead ? ` (${r.jobsAhead} ahead)` : ''}</dd><dt>Load</dt><dd>{ms(r.loadMs)}</dd><dt>Played</dt><dd>{ms(r.playAckMs)}</dd><dt>Generation</dt><dd>{ms(r.genMs)}{r.rtf != null ? ` (RTF ${r.rtf.toFixed(2)})` : ''}</dd><dt>Memory free</dt><dd>{r.freeMemoryMb != null ? `${(r.freeMemoryMb / 1024).toFixed(1)} GB` : '—'}</dd><dt>Scheduling</dt><dd>{[r.yieldedTo ? `yielded to ${r.yieldedTo}` : '', r.busyAtDispatch ? `worker busy, waited ${ms(r.busyWaitMs)}` : '', r.drainMs != null ? `stop took ${ms(r.drainMs)}` : '', r.cancelGranularity ? `cancel: ${r.cancelGranularity}` : ''].filter(Boolean).join(' · ') || '—'}</dd></dl></details>
+      </li>)}</ul>}
       <button type="button" className="locai-pill tai-pill-tertiary" data-tai-diag-tts-copy disabled={!receipts?.length} onClick={() => void copyReceipts()}>Copy voice receipts</button>{copied && <span className="tai-fine" role="status"> {copied}</span>}
     </div>
     {error && <p className="tai-fine" role="status">{error}</p>}

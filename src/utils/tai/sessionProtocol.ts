@@ -158,7 +158,10 @@ export interface TaiVoiceTiming {
 export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple';
   /** v6.8.6.3 Stage 2 checkpoint V: `engine`/`selectedEngine` is the voice TAI was set to; `spokenBy` is what actually spoke this
    *  reply (the chosen Qwen voice, the owner-authorized Apple fallback for the whole reply, or nothing heard). */
-  selectedEngine?: 'qwen' | 'apple'; spokenBy?: 'qwen' | 'apple' | 'apple-fallback' | 'none'; appleFallback?: { reason: string; atMs: number | null } }
+  selectedEngine?: 'qwen' | 'apple';
+  /** Stage 3 U.1: `apple-unannounced` (an Apple voice spoke a Qwen reply with no fallback event), `mixed` (both), `unknown`
+   *  (audio played, voice not reported). `none` only when nothing was heard. `spokenVoice`: the reported voice label. */
+  spokenBy?: 'qwen' | 'apple' | 'apple-fallback' | 'apple-unannounced' | 'mixed' | 'unknown' | 'none'; spokenVoice?: string; appleFallback?: { reason: string; atMs: number | null } }
 
 export interface TaiAssistantTurnV1 {
   id: string;
@@ -674,10 +677,12 @@ export function routeChip(route: TaiTurnRoute | undefined): string {
   return '';
 }
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
-export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; text: string; note: string }> {
+/** v6.8.6.3 Stage 3 U.5: `label` is what a reader sees ("You · from iPhone" for a remote turn; the owner's own device
+ *  label, never an id). `who` stays the plain speaker for styling and existing consumers. */
+export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; label: string; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
-    ? { id: t.id, who: 'You' as const, text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
-    : { id: t.id, who: 'TAI' as const, text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
+    ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
+    : { id: t.id, who: 'TAI' as const, label: 'TAI', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
         note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ' · Apple speech' : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : t.source === 'macgpt' ? ' · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 

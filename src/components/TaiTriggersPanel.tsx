@@ -32,7 +32,7 @@ export function TaiTriggersPanel() {
   const [v, setV] = useState<api.TriggersView | null>(null), [error, setError] = useState(''), [draft, setDraft] = useState<Draft | null>(null), [busy, setBusy] = useState(false), [, setTick] = useState(0);
   const refresh = useCallback(async () => { try { setV(await api.triggersView()); setError(''); } catch (e) { setError(`Triggers could not be read: ${(e as Error).message}`); } }, []);
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
-  const act = async (f: () => Promise<api.TriggersView | unknown>) => { setBusy(true); try { const r = await f(); if (r && typeof r === 'object' && 'triggers' in (r as object)) setV(r as api.TriggersView); else await refresh(); setError(''); return true; } catch (e) { setError((e as Error).message); return false; } finally { setBusy(false); } };
+  const act = async (f: () => Promise<api.TriggersView | unknown>) => { setBusy(true); try { const r = await f(); if (r && typeof r === 'object' && Array.isArray((r as api.TriggersView).triggers) && Array.isArray((r as api.TriggersView).runs) && Array.isArray((r as api.TriggersView).pending)) setV(r as api.TriggersView); else await refresh(); setError(''); return true; } catch (e) { setError((e as Error).message); return false; } finally { setBusy(false); } };
   const choices = draft?.actionKind === 'capability' ? triggerChoices() : [];
   const d = draft;
   return (

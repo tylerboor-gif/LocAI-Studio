@@ -1,0 +1,53 @@
+/* v6.8.6.3 Stage 3 — Checkpoint U layout corrections and Gate G/F surfaces. Existing tokens only; light/dark via the
+   tokens; no motion except the remote glyph's restrained pulse, which Reduce Motion turns off. */
+
+/* U.6 Diagnostics: the reliability evidence spans the full diagnostics width as cards, never a wide table squeezed into a
+   560 px column. Key facts are visible without horizontal scrolling; raw timings are one fold away. */
+.ttune-diagnostics > .ttune-diag-groups { max-width: 1200px; }
+.ttune-diag-card.tai-diag-wide { grid-column: 1 / -1; max-width: none; }
+.tai-diag-cards { display: grid; gap: 8px; min-width: 0; }
+.tai-diag-cards > h4 { margin: 4px 0 0; font-size: 13px; }
+.tai-diag-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 10px; }
+.tai-diag-item { display: grid; gap: 6px; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: color-mix(in srgb, var(--bg2) 40%, transparent); }
+.tai-diag-item-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; }
+.tai-diag-item-head .tai-chip { white-space: normal; text-align: left; }
+.tai-diag-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 10px; margin: 0; font-size: 12.5px; line-height: 1.45; }
+.tai-diag-kv dt { color: var(--text-dimmer); }
+.tai-diag-kv dd { margin: 0; overflow-wrap: anywhere; }
+.tai-diag-raw > summary { cursor: pointer; font-size: 12px; color: var(--text-dimmer); }
+.tai-diag-raw[open] > summary { margin-bottom: 4px; }
+@media (max-width: 480px) { .tai-diag-kv { grid-template-columns: minmax(0, 1fr); } .tai-diag-kv dd { margin-bottom: 4px; } }
+
+/* U.6 TAI Voice: a centred, bounded column (about 1,200 px) with cards in a responsive grid, not ultrawide rows. */
+[data-ttune-view="voice"] > *, .ttune-voice-studio { max-width: 1200px; }
+.ttune-voice-studio { margin-inline: auto; width: 100%; box-sizing: border-box; }
+.ttune-voice-section { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); align-items: stretch; }
+.ttune-voice-section > :not(.ttune-voice-row) { grid-column: 1 / -1; }
+.ttune-voice-row { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; border-bottom: 1px solid var(--border); align-content: start; }
+.ttune-voice-row > div { flex: 1 1 100%; }
+[data-voice-binding="this-session"] { border-color: var(--accent, currentColor); }
+
+/* U.5 TAI Activity: conversations and actions side by side when there is room; one column on narrow windows. */
+.tai-activity-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 16px; align-items: start; max-width: 1200px; }
+.tai-activity-col { display: grid; gap: 12px; min-width: 0; }
+.tai-activity-col > .ttune-card-head { margin: 0; }
+.tai-activity-col .tai-history { border: 1px solid var(--border); border-radius: 14px; padding: 12px; }
+.tai-activity-col .tai-history-list { max-height: min(60vh, 640px); overflow-y: auto; }
+@media (max-width: 900px) { .tai-activity-workspace { grid-template-columns: minmax(0, 1fr); } }
+
+/* Gate G triggers (What TAI can do) and approvals (TAI Activity). */
+.tai-trigger-list > li { display: grid; gap: 4px; }
+.tai-trigger-form { display: grid; gap: 10px; max-width: 720px; }
+.tai-trigger-form fieldset { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px 14px; min-width: 0; }
+.tai-trigger-form legend { font-size: 12px; color: var(--text-dimmer); padding: 0 4px; }
+.tai-trigger-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; }
+.tai-trigger-row label { display: inline-flex; gap: 4px; align-items: center; }
+
+/* U.4 the remote-device glyph, on the photon ring just clockwise of 12 o'clock (the microphone dot stays clear). */
+.tai-remote-glyph { position: fixed; z-index: 30; transform: translate(-50%, -50%); pointer-events: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px;
+  color: color-mix(in srgb, var(--text) 82%, transparent); background: color-mix(in srgb, var(--bg) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent); }
+.tai-remote-glyph svg { fill: currentColor; display: block; }
+.tai-remote-glyph[data-anchor="stage"] { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); }
+.tai-remote-glyph[data-tai-remote-glyph="responding"] { animation: tai-remote-pulse 1.6s ease-in-out infinite; }
+@keyframes tai-remote-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .tai-remote-glyph[data-tai-remote-glyph="responding"] { animation: none; } }

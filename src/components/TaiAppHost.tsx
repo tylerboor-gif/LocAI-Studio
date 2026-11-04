@@ -1,4 +1,4 @@
-import {taiSessionPresentation} from './tai/sessionPresentation';
+import {taiSessionPresentation, replyInProgress} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
  * Mounted once by the app shell, outside every keep-alive page, so TAI's lifetime is LocAI's rather than Test Lab's.
  * It owns the session controller, transcript recorder and evidence, memory, telemetry, look retention, the tuning
@@ -89,6 +89,7 @@ import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiCapabilitiesView } from './TaiCapabilitiesView';
 import { TaiActivityLedger } from './TaiActivityLedger';
 import { TaiTriggersPanel, TaiTriggerApprovals } from './TaiTriggersPanel';
+import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { activityList } from '../utils/tai/activity/client';
@@ -462,6 +463,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     : composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
+  const stopReply = useCallback(() => { void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
@@ -506,6 +508,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const selected = labActive && facts.selected;
   return (
     <>
+      {taiMounted && <TaiRemoteGlyph />}
       {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiAlwaysOnPanel onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
@@ -530,15 +533,16 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           cards: TAI_CARDS, modelSettings: (mode, isLive) => <TaiModelSettings mode={mode} live={isLive} startedWith={isLive ? startedWith : null}
             ambient={AMBIENT_MODES.has(mode) ? <AmbientListeningSetting ambient={ambient} modeLabel={TRANSPORT_LABEL[preferredMode] ?? preferredMode} canArm={canArm} error={ambientError} onArm={o => void armAmbientListening(o)} onDisarm={() => void endAmbient('owner')} /> : undefined} />,
           usagePanel: !facts.usageRailEl ? <TaiSessionUsage session={session} /> : undefined,
-          historyPanel: <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />,
+          // v6.8.6.3 Stage 3 U.5: the conversation library lives in TAI Activity; the companion keeps the live exchange and one link.
+          historyPanel: <button type="button" className="locai-pill" data-tai-history-link onClick={() => facts.requestView?.('tai-activity')}>Conversations and history · TAI Activity</button>,
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
           onInterrupt: () => void controller.interrupt('stop-control'),
-          composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
-          renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
+          composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
+          renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           minutesPanel: <TaiMinutesSettings cloudAvailable={cloudReady} />,
@@ -554,7 +558,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
-        voiceStudio={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionLive={!ENDED.includes(session.state)} onUse={id => {
+        voiceStudio={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
           // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
           // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.
           const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next);
@@ -562,7 +566,17 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
         }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
         capabilities={<><TaiCapabilitiesView /><TaiTriggersPanel /></>}
-        activity={<><TaiTriggerApprovals /><TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} /></>}
+        activity={<div className="tai-activity-workspace" data-tai-activity-workspace>
+          {/* v6.8.6.3 Stage 3 U.5: two distinct records side by side. Conversations: this browser's transcript store and its
+              retention. Actions: TAI Activity on this Mac (approvals, results, verification). Neither is copied into the other. */}
+          <section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">
+            <header className="ttune-card-head"><h3 id="tai-activity-conv-h">Conversations</h3><p>What you and TAI said, kept in this browser under your retention settings. Read, export or delete.</p></header>
+            <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />
+          </section>
+          <section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
+            <TaiTriggerApprovals /><TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />
+          </section>
+        </div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         diagnostics={<>
           {/* v6.8.5.3 Gate E reissue (F): grouped cards in the established TAI Tuning card style; nothing on the background. */}
@@ -574,7 +588,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
               <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · fixture transports are listed in the session rail (diagnostics only).' : 'Off · only real transports are listed.'}</p>
             </section>
             <TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />
-            <TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} />
+            <TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} />
           </div>
           <TaiNativeRail onRate={telemetry.rate} sessionLive={live} />
         </>}

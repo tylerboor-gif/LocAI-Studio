@@ -88,8 +88,10 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
 provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx' }, () => {
   const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
   // v6.8.6.3 Gate C (R-13): Native capabilities itself moved to Test Lab (Decision Lab keeps a link); Apple probe and
-  // benchmarks compare models, so they stay in Decision Lab's Native capabilities view, once.
-  assert.match(lab, /mode === "Native capabilities" && <><section className="dl-surface" data-dl-native-moved>[\s\S]{0,900}data-dl-open-native[\s\S]{0,600}data-dl-apple-bench[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  // benchmarks compare models, so they stay in Decision Lab, once. Stage 3 U.7 (rewrite R-22): the "moved" notice is gone,
+  // the tab is named for what it holds ("Apple probe"), and the link to Native capabilities stays in its heading.
+  assert.match(lab, /mode === "Apple probe" && <>[\s\S]{0,300}data-dl-apple-bench[\s\S]{0,300}data-dl-open-native[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  assert.doesNotMatch(lab, /data-dl-native-moved|moved to Test Lab<\/h2>/, 'no transitional notice');
   assert.doesNotMatch(lab, /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
   assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
 });

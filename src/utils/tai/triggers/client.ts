@@ -25,7 +25,11 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   if (!r.ok) throw new Error(b.error ?? `HTTP ${r.status}`);
   return b;
 }
-export const triggersView = () => call<TriggersView>('');
+/** The launcher's trigger state, shape-checked: an older or foreign answer is an error, never a crash. */
+export const triggersView = () => call<TriggersView>('').then(v => {
+  if (!v || !Array.isArray(v.triggers) || !Array.isArray(v.runs) || !Array.isArray(v.pending)) throw new Error('the launcher does not know triggers yet (restart LocAI after updating)');
+  return v;
+});
 export const saveTrigger = (t: Partial<TaiTrigger>) => call<TriggersView>('/save', t);
 export const enableTrigger = (id: string, enabled: boolean) => call<TriggersView>('/enable', { id, enabled });
 export const deleteTrigger = (id: string) => call<TriggersView>('/delete', { id });

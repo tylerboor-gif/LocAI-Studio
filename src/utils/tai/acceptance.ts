@@ -258,15 +258,15 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     passMeans: 'Events shown on screen; the report records counts only',
     async run() {
       const ledger = (await nativeConsent()).capabilities.find(c => c.id === 'calendar-read');
-      if (!ledger?.armed) return { status: 'needs-owner', detail: 'Not checked: "Calendar read" is off. Turn it on in Decision Lab → Native capabilities (and allow macOS calendar access there), then run this check again.', metrics: { armed: false } };
+      if (!ledger?.armed) return { status: 'needs-owner', detail: 'Not checked: "Calendar read" is off. Turn it on in Test Lab → Native capabilities (and allow macOS calendar access there), then run this check again.', metrics: { armed: false } };
       try { const o = asCheck(await smokeCalendarRead()); return { ...o, ownerQuestion: 'Are the events shown here your next upcoming events?' }; }
       catch (e) { return { status: 'fail', detail: (e as Error).message, metrics: { armed: true } }; }
     },
   },
   {
     id: 'calendar-create', capability: 'Calendar create', loop: 'C', title: 'A "LocAI smoke test" preview is built; nothing is written unless you confirm',
-    passMeans: 'Preview correct; an optional write happens only after you tick "create a real event" and confirm (Decision Lab → Native capabilities → Calendar create)',
-    async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour (for example 3:00 if it is now 2:20), 30 minutes long? (Optional: create it from Decision Lab → Native capabilities and check it appears in Calendar.)' }; },
+    passMeans: 'Preview correct; an optional write happens only after you tick "create a real event" and confirm (Test Lab → Native capabilities → Calendar create)',
+    async run() { const o = asCheck(smokeCalendarPreview()); return { ...o, ownerQuestion: 'Is the preview "LocAI smoke test", starting at the next full hour (for example 3:00 if it is now 2:20), 30 minutes long? (Optional: create it from Test Lab → Native capabilities and check it appears in Calendar.)' }; },
   },
   {
     id: 'memory-store', capability: 'Memory store', loop: 'C', title: 'TAI remembers a test fact through Apple and Qwen, then forgets it',
@@ -362,7 +362,7 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     async run() {
       const b = await backgroundStatus();
       const metrics = { alwaysOn: b.alwaysOn, watch: b.watch, upcoming: b.upcoming, pending: b.pending, leadMinutes: b.leadMinutes };
-      if (!b.alwaysOn) return { status: 'needs-owner', detail: 'Not checked: switch on Background presence (Test Lab → Ambient listening · background presence) and Calendar read (Decision Lab → Native capabilities), then run this check again.', metrics };
+      if (!b.alwaysOn) return { status: 'needs-owner', detail: 'Not checked: switch on Background presence (Test Lab → TAI Companion → Background presence) and Calendar read (Test Lab → Native capabilities), then run this check again.', metrics };
       if (b.watch !== 'watching') return { status: 'needs-owner', detail: `Not checked: ${b.reason}`, metrics };
       return { status: 'needs-owner', detail: `Watching your calendar; ${b.upcoming} reminder(s) queued, ${b.pending} due now. ${b.reason}`, metrics, ownerQuestion: `Did a "TAI: … starts at …" reminder appear in Test Lab about ${b.leadMinutes} minutes before an event?` };
     },

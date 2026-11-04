@@ -48,7 +48,7 @@ function prune(index:TaiHistoryIndex,at:number,writes:Record<string,IdbValue|nul
 export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1):TaiTranscriptRecord {
   if(!validId(s.sessionId))throw new Error('Invalid TAI session identity');
   const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{
-    id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,
+    id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,...(t.from?{from:t.from.slice(0,60)}:{}),
   }:{id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
     generatedText:t.generatedText,heardText:t.heardText,heardMs:t.heardMs,delivery:t.delivery,heardBasis:t.heardBasis,startedAt:t.startedAt,updatedAt:t.updatedAt,
     playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),...(t.route?{route:t.route}:{}),...(t.interruptions?{interruptions:t.interruptions}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});

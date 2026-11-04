@@ -190,6 +190,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6863-f0-actions.ts',
       'tests/live-session/v6863-ask-tai.ts',
       'tests/live-session/v6863-triggers.ts',
+      'tests/live-session/v6863-u-corrections.tsx',
     ],
   },
   {

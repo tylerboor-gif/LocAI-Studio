@@ -35,7 +35,7 @@ await provesAsync({claim:undefined as never,id:`v6854.c.stop_during_drafts_menus
     for(const draft of ['', 'An unsent draft', '/', '/hub', '/not-a-route']) {
       await type(host,draft);
       assert.equal(host.querySelectorAll('[data-composer-session=stop]').length,1);
-      assert.equal(stop().disabled,false); assert.equal(stop().getAttribute('aria-label'),'Stop session');
+      assert.equal(stop().disabled,false); assert.equal(stop().getAttribute('aria-label'),'End session');   // v6.8.6.3 U.3 (rewrite R-20): owner wording; between replies the one control ends the session
       assert.ok(stop().closest('.taui-composer-bar'));
       await act(async()=>stop().click());
       assert.equal((host.querySelector('#tl-command') as HTMLTextAreaElement).value,draft,'Stop never clears an unsent draft');
