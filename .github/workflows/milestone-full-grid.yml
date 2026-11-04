@@ -25,7 +25,7 @@ jobs:
     env:
       SOURCE_SHA: ${{ inputs.sha }}
       AUTHORIZATION: ${{ inputs.authorization }}
-      REPORT: ${{ runner.temp }}/locai-milestone-grid
+      REPORT: /tmp/locai-milestone-grid
     steps:
       - name: Enforce explicit authorization and exact source identity syntax
         shell: bash
@@ -105,6 +105,6 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: locai-milestone-${{ inputs.sha }}-${{ github.run_id }}
-          path: ${{ runner.temp }}/locai-milestone-grid/
+          path: /tmp/locai-milestone-grid/
           retention-days: 30
           if-no-files-found: warn
