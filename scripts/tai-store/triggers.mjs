@@ -1,0 +1,261 @@
+/**
+ * LocAI v6.8.6.3 Stage 3 Gate G — TAI's triggers: durable records, the schedule, missed runs, quiet hours, pending
+ * approvals and delivery notices (launcher side). Nothing here executes a capability: a due run is handed to the LocAI
+ * window on the Mac (the trigger runner, src/utils/tai/triggers/runner.ts), which runs it through TAI's governed
+ * dispatcher with origin `trigger:<id>` (zero egress unless the owner allowed it for that trigger; no microphone,
+ * screen or camera; send/delete and asked creates become pending approvals; spend is impossible).
+ *
+ * Kinds (v1): schedule (time of day, chosen weekdays, this Mac's time zone); calendar (N minutes before an event whose
+ * title contains the owner's words: the runner reads the calendar with the standing read consent and asks this store to
+ * fire, deduplicated by event); external (an authenticated call from the owner's shortcut through Remote TAI, the paired
+ * credential model).
+ *
+ * Downtime: a scheduled time that passed while LocAI (or its window) was not running is recorded ONCE as "missed"
+ * (with how many times), never run late and never stacked. A queued run nobody picked up within the grace becomes
+ * missed. Quiet hours hold a run (recorded, not run). Everything is under .locai/tai/triggers/ (mode 600).
+ */
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
+
+export const TRIGGER_GRACE_MS = 10 * 60_000;
+const MAX_TRIGGERS = 30, MAX_RUNS = 200, MAX_NOTICES = 50, PENDING_TTL_MS = 24 * 3600_000, MAX_FIRED_KEYS = 200;
+const DAY = 86400000;
+// eslint-disable-next-line no-control-regex -- strip control characters from owner-entered labels
+const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
+const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
+export const triggersDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'triggers');
+export const MORNING_BRIEF_ID = 'trg-morning-brief';
+
+/* ── schedule math (local time, DST-safe via the Date constructor) ── */
+const at = (day, hhmm) => { const [, h, m] = HHMM.exec(hhmm); return new Date(day.getFullYear(), day.getMonth(), day.getDate(), Number(h), Number(m)).getTime(); };
+const dayOf = (t, offset = 0) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset); };
+/** The most recent scheduled time at or before `now` (within 8 days), or null. */
+export function lastDue(schedule, now) {
+  for (let i = 0; i <= 8; i++) { const day = dayOf(now, -i); if (!schedule.days.includes(day.getDay())) continue; const t = at(day, schedule.time); if (t <= now) return t; }
+  return null;
+}
+/** The next scheduled time after `now`, or null. */
+export function nextDue(schedule, now) {
+  for (let i = 0; i <= 8; i++) { const day = dayOf(now, i); if (!schedule.days.includes(day.getDay())) continue; const t = at(day, schedule.time); if (t > now) return t; }
+  return null;
+}
+/** How many scheduled times fall in (after, upTo] (bounded). */
+export function dueCount(schedule, after, upTo) {
+  let n = 0; for (let i = 0; i <= 60; i++) { const day = dayOf(upTo, -i); const t = schedule.days.includes(day.getDay()) ? at(day, schedule.time) : null; if (t != null && t <= upTo && t > after) n++; if (day.getTime() + DAY < after) break; }
+  return n;
+}
+/** Is `t` inside quiet hours (start inclusive, end exclusive; may wrap past midnight)? */
+export function inQuietHours(quiet, t) {
+  if (!quiet || !HHMM.test(quiet.start ?? '') || !HHMM.test(quiet.end ?? '') || quiet.start === quiet.end) return false;
+  const d = new Date(t), m = d.getHours() * 60 + d.getMinutes(), mm = (s) => { const [, h, x] = HHMM.exec(s); return Number(h) * 60 + Number(x); };
+  const s = mm(quiet.start), e = mm(quiet.end);
+  return s < e ? m >= s && m < e : m >= s || m < e;
+}
+
+/* ── validation of an owner-created record ── */
+export function validateTrigger(input, existing = null, now = Date.now()) {
+  const t = input ?? {};
+  const name = clean(t.name, 60); if (!name) return { error: 'Give the trigger a name.' };
+  const kind = ['schedule', 'calendar', 'external'].includes(t.kind) ? t.kind : null; if (!kind) return { error: 'Choose when it starts: a time, before calendar events, or from your shortcut.' };
+  let schedule = null, calendar = null;
+  if (kind === 'schedule') {
+    const days = Array.isArray(t.schedule?.days) ? [...new Set(t.schedule.days.map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort() : [];
+    if (!HHMM.test(String(t.schedule?.time ?? '')) || !days.length) return { error: 'A scheduled trigger needs a time (HH:MM) and at least one day.' };
+    schedule = { time: t.schedule.time, days };
+  }
+  if (kind === 'calendar') {
+    const minutesBefore = Math.round(Number(t.calendar?.minutesBefore));
+    if (!(minutesBefore >= 5 && minutesBefore <= 240)) return { error: 'Choose 5 to 240 minutes before the event.' };
+    calendar = { minutesBefore, match: clean(t.calendar?.match, 60) };
+  }
+  const a = t.action ?? {};
+  let action;
+  if (a.kind === 'brief') action = { kind: 'brief' };
+  else if (a.kind === 'instruction') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TAI should do.' }; action = { kind: 'instruction', text }; }
+  else if (a.kind === 'capability') {
+    const capabilityId = clean(a.capabilityId, 80); if (!capabilityId) return { error: 'Choose what TAI should do.' };
+    const args = a.args && typeof a.args === 'object' && !Array.isArray(a.args) ? a.args : {};
+    if (JSON.stringify(args).length > 2000) return { error: 'Those details are too long.' };
+    action = { kind: 'capability', capabilityId, args };
+  } else return { error: 'Choose what TAI should do.' };
+  const quietHours = t.quietHours && HHMM.test(String(t.quietHours.start ?? '')) && HHMM.test(String(t.quietHours.end ?? '')) ? { start: t.quietHours.start, end: t.quietHours.end } : null;
+  const delivery = { mac: t.delivery?.mac !== false, remote: t.delivery?.remote === true, nextConversation: t.delivery?.nextConversation !== false };
+  // Owner standing approvals for READ capabilities only, bound to exact arguments (e.g. the brief's weather coordinates).
+  // The dispatcher re-checks that the capability is read-class; anything else still becomes a pending approval.
+  const standing = Array.isArray(t.standing) ? t.standing.slice(0, 3).map((x) => ({ capabilityId: clean(x?.capabilityId, 80), args: x?.args && typeof x.args === 'object' ? x.args : {} })).filter((x) => x.capabilityId && JSON.stringify(x.args).length <= 600) : [];
+  return { trigger: { id: existing?.id ?? (t.id === MORNING_BRIEF_ID ? MORNING_BRIEF_ID : `trg-${randomBytes(5).toString('hex')}`), name, kind, schedule, calendar, action, quietHours, delivery,
+    allowEgress: t.allowEgress === true, standing, enabled: existing ? existing.enabled : t.enabled === true, builtin: existing?.builtin ?? null,
+    createdAt: existing?.createdAt ?? now, updatedAt: now, enabledAt: existing?.enabledAt ?? (t.enabled === true ? now : null), lastScheduledFor: existing?.lastScheduledFor ?? null, lastRun: existing?.lastRun ?? null } };
+}
+
+const MORNING_BRIEF = (now) => ({ id: MORNING_BRIEF_ID, name: 'Morning brief', kind: 'schedule', schedule: { time: '07:30', days: [1, 2, 3, 4, 5] }, calendar: null, action: { kind: 'brief' },
+  quietHours: null, delivery: { mac: true, remote: true, nextConversation: true }, allowEgress: false, standing: [], enabled: false, builtin: 'morning-brief', createdAt: now, updatedAt: now, enabledAt: null, lastScheduledFor: null, lastRun: null });
+
+export function createTriggers({ dir, now = () => Date.now(), log = () => {}, tickMs = 30_000, autoTick = true }) {
+  const file = join(dir, 'triggers.json');
+  let state = load();
+  const waiters = new Set();
+  const ext = new Map();   // external rate: triggerId → [times]
+
+  function load() {
+    const fresh = { schema: 'locai-triggers/1', triggers: [MORNING_BRIEF(now())], runs: [], pending: [], notices: [], fired: {} };
+    try {
+      if (!existsSync(file)) return fresh;
+      const s = JSON.parse(readFileSync(file, 'utf8'));
+      if (!s || !Array.isArray(s.triggers)) throw new Error('shape');
+      const out = { ...fresh, ...s, runs: Array.isArray(s.runs) ? s.runs : [], pending: Array.isArray(s.pending) ? s.pending : [], notices: Array.isArray(s.notices) ? s.notices : [], fired: s.fired && typeof s.fired === 'object' ? s.fired : {} };
+      if (!out.triggers.some((t) => t.id === MORNING_BRIEF_ID)) out.triggers.unshift(MORNING_BRIEF(now()));
+      // A run left "running" or "queued" by a stopped LocAI is never resumed: recorded as interrupted / missed.
+      for (const r of out.runs) { if (r.status === 'running') Object.assign(r, { status: 'interrupted', summary: 'LocAI stopped while this run was in progress; it was not run again.', finishedAt: now() }); if (r.status === 'queued') Object.assign(r, { status: 'missed', summary: 'LocAI stopped before this run started; not run late.', finishedAt: now() }); }
+      return out;
+    } catch { return { ...fresh, triggers: [], loadError: 'The triggers file could not be read, so no trigger runs. Fix or remove .locai/tai/triggers/triggers.json.' }; }
+  }
+  function save() { if (state.loadError) return; mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(state, null, 2), { mode: 0o600 }); renameSync(tmp, file); }
+  const wake = () => { for (const w of [...waiters]) w(); };
+  const runOf = (id) => state.runs.find((r) => r.id === id);
+  function addRun(t, fields) {
+    const r = { id: `run-${randomBytes(5).toString('hex')}`, triggerId: t.id, name: t.name, at: now(), scheduledFor: null, status: 'queued', summary: null, actions: [], delivered: null, finishedAt: null, ...fields };
+    state.runs.unshift(r); if (state.runs.length > MAX_RUNS) state.runs.length = MAX_RUNS;
+    if (r.status !== 'queued') t.lastRun = { at: r.at, status: r.status, summary: r.summary };
+    return r;
+  }
+  const busy = (t) => state.runs.some((r) => r.triggerId === t.id && (r.status === 'queued' || r.status === 'running'));
+
+  /** One scheduler pass. Exported for tests (the launcher calls it every tickMs). */
+  function tick() {
+    if (state.loadError) return;
+    const t0 = now(); let changed = false;
+    for (const t of state.triggers) {
+      if (!t.enabled || t.kind !== 'schedule' || !t.schedule) continue;
+      const due = lastDue(t.schedule, t0); if (due == null) continue;
+      const since = Math.max(t.lastScheduledFor ?? 0, t.enabledAt ?? t.createdAt ?? 0);
+      if (due <= since) continue;
+      t.lastScheduledFor = due; changed = true;
+      if (inQuietHours(t.quietHours, due)) { addRun(t, { scheduledFor: due, status: 'held-quiet', summary: `Quiet hours (${t.quietHours.start}–${t.quietHours.end}): not run.`, finishedAt: t0 }); continue; }
+      if (t0 - due > TRIGGER_GRACE_MS) {
+        const n = dueCount(t.schedule, since, due);
+        addRun(t, { scheduledFor: due, status: 'missed', summary: `LocAI wasn’t running at ${new Date(due).toLocaleString()}${n > 1 ? ` (missed ${n} times)` : ''}; not run late.`, finishedAt: t0 });
+        continue;
+      }
+      if (busy(t)) { addRun(t, { scheduledFor: due, status: 'skipped', summary: 'The previous run had not finished; this one was skipped (no stacking).', finishedAt: t0 }); continue; }
+      addRun(t, { scheduledFor: due });
+    }
+    for (const r of state.runs) if (r.status === 'queued' && t0 - r.at > TRIGGER_GRACE_MS) { Object.assign(r, { status: 'missed', summary: 'No LocAI window on the Mac picked this run up in time; not run late.', finishedAt: t0 }); const t = state.triggers.find((x) => x.id === r.triggerId); if (t) t.lastRun = { at: r.at, status: 'missed', summary: r.summary }; changed = true; }
+    for (const p of state.pending) if (p.status === 'waiting' && t0 > p.expiresAt) { p.status = 'expired'; changed = true; }
+    if (changed) { save(); wake(); }
+  }
+  /** The runner asks for a calendar-relative firing (deduplicated per event and start). */
+  function fireCalendar(triggerId, key, scheduledFor) {
+    const t = state.triggers.find((x) => x.id === triggerId);
+    if (!t || !t.enabled || t.kind !== 'calendar') return { code: 404, body: { error: 'No such enabled calendar trigger.' } };
+    const k = clean(key, 200); if (!k) return { code: 422, body: { error: 'Missing event key.' } };
+    const fired = (state.fired[t.id] ??= []);
+    if (fired.includes(k)) return { code: 200, body: { status: 'already-fired' } };
+    fired.push(k); if (fired.length > MAX_FIRED_KEYS) fired.splice(0, fired.length - MAX_FIRED_KEYS);
+    const when = Number(scheduledFor) || now();
+    const r = inQuietHours(t.quietHours, now()) ? addRun(t, { scheduledFor: when, status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now() })
+      : busy(t) ? addRun(t, { scheduledFor: when, status: 'skipped', summary: 'The previous run had not finished (no stacking).', finishedAt: now() }) : addRun(t, { scheduledFor: when });
+    save(); wake(); return { code: 200, body: { status: r.status, runId: r.id } };
+  }
+  /** An authenticated external call (Remote TAI, a paired device). Owner-named external triggers only; no stacking. */
+  function fireExternal(ref, by) {
+    const want = clean(ref, 80).toLowerCase();
+    const t = state.triggers.find((x) => x.kind === 'external' && (x.id === want || x.name.toLowerCase() === want));
+    if (!t) return { code: 404, body: { status: 'unknown', reply: 'There is no shortcut trigger with that name in TAI.' } };
+    if (!t.enabled) return { code: 409, body: { status: 'paused', reply: `${t.name} is paused in TAI.` } };
+    const times = (ext.get(t.id) ?? []).filter((x) => now() - x < 10 * 60_000); if (times.length >= 6) return { code: 429, body: { status: 'rate', reply: `${t.name} ran several times just now; try again later.` } };
+    times.push(now()); ext.set(t.id, times);
+    if (inQuietHours(t.quietHours, now())) { addRun(t, { scheduledFor: now(), status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now(), by: clean(by, 60) }); save(); return { code: 200, body: { status: 'held-quiet', reply: `${t.name} is in its quiet hours, so it didn’t run.` } }; }
+    if (busy(t)) return { code: 409, body: { status: 'busy', reply: `${t.name} is already running.` } };
+    const r = addRun(t, { scheduledFor: now(), by: clean(by, 60) }); save(); wake();
+    return { code: 202, body: { status: 'queued', runId: r.id, reply: `${t.name} started on your Mac.` } };
+  }
+  /** Delivered text for a channel ('remote' | 'next'). */
+  const notices = (channel) => state.notices.filter((n) => n.channel === channel && !n.consumedAt).slice(0, 10);
+  const view = () => ({ triggers: state.triggers.map((t) => ({ ...t, nextRunAt: t.enabled && t.kind === 'schedule' && t.schedule ? nextDue(t.schedule, now()) : null, running: busy(t) })),
+    runs: state.runs.slice(0, 50), pending: state.pending.filter((p) => p.status === 'waiting' || now() - (p.decidedAt ?? p.at) < 7 * DAY).slice(0, 30), loadError: state.loadError ?? null, now: now() });
+
+  async function handleLocal(url, req, json, readBody) {
+    if (!url.pathname.startsWith('/tai/triggers')) return false;
+    const p = url.pathname.slice('/tai/triggers'.length).replace(/^\//, ''), get = req.method === 'GET';
+    let body = {};
+    if (!get) { if (req.method !== 'POST') { json(405, { error: 'GET or POST.' }); return true; } const b = await readBody(req); if (b.error) { json(400, { error: 'Bad or oversized request.' }); return true; } body = b.body ?? {}; }
+    if (state.loadError && !(get && p === '')) { json(409, { error: state.loadError }); return true; }
+    if (get && p === '') { tick(); json(200, view()); return true; }
+    if (!get && p === 'save') {
+      const existing = body.id ? state.triggers.find((t) => t.id === body.id) : null;
+      if (body.id && !existing) { json(404, { error: 'No such trigger.' }); return true; }
+      if (!existing && state.triggers.length >= MAX_TRIGGERS) { json(409, { error: 'Thirty triggers is the limit; delete one first.' }); return true; }
+      const v = validateTrigger(body, existing, now()); if (v.error) { json(422, { error: v.error }); return true; }
+      if (existing) Object.assign(existing, v.trigger); else state.triggers.push(v.trigger);
+      save(); json(200, view()); return true;
+    }
+    if (!get && p === 'enable') {
+      const t = state.triggers.find((x) => x.id === body.id); if (!t) { json(404, { error: 'No such trigger.' }); return true; }
+      t.enabled = body.enabled === true; if (t.enabled) { t.enabledAt = now(); t.lastScheduledFor = null; } t.updatedAt = now();
+      save(); json(200, view()); return true;
+    }
+    if (!get && p === 'delete') {
+      const t = state.triggers.find((x) => x.id === body.id); if (!t) { json(404, { error: 'No such trigger.' }); return true; }
+      if (t.builtin) { json(409, { error: 'The morning brief is built in: pause it instead.' }); return true; }
+      state.triggers = state.triggers.filter((x) => x.id !== t.id); delete state.fired[t.id];
+      for (const r of state.runs) if (r.triggerId === t.id && r.status === 'queued') Object.assign(r, { status: 'cancelled', summary: 'The trigger was deleted.', finishedAt: now() });
+      for (const x of state.pending) if (x.triggerId === t.id && x.status === 'waiting') Object.assign(x, { status: 'cancelled', decidedAt: now() });
+      save(); json(200, view()); return true;
+    }
+    if (!get && p === 'run-now') {   // the owner's own "Run now" (not a schedule): same governed run, recorded as by the owner
+      const t = state.triggers.find((x) => x.id === body.id); if (!t) { json(404, { error: 'No such trigger.' }); return true; }
+      if (busy(t)) { json(409, { error: `${t.name} is already running.` }); return true; }
+      const r = addRun(t, { scheduledFor: now(), by: 'owner (Run now)' }); save(); wake(); json(200, { runId: r.id, ...view() }); return true;
+    }
+    // The trigger runner in the LocAI window.
+    if (get && p === 'next') {
+      tick();
+      const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0));
+      let r = state.runs.slice().reverse().find((x) => x.status === 'queued');
+      if (!r && wait) { await new Promise((resolve) => { const tm = setTimeout(() => { waiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(tm); waiters.delete(done); resolve(); }; waiters.add(done); }); r = state.runs.slice().reverse().find((x) => x.status === 'queued'); }
+      if (!r) { json(200, { run: null }); return true; }
+      const t = state.triggers.find((x) => x.id === r.triggerId);
+      if (!t) { Object.assign(r, { status: 'cancelled', summary: 'The trigger no longer exists.', finishedAt: now() }); save(); json(200, { run: null }); return true; }
+      Object.assign(r, { status: 'running', claimedAt: now() }); save();
+      json(200, { run: r, trigger: t }); return true;
+    }
+    if (!get && p === 'outcome') {
+      const r = runOf(clean(body.runId, 40)); if (!r || r.status !== 'running') { json(404, { error: 'No such running trigger run.' }); return true; }
+      const status = ['done', 'failed', 'waiting-approval', 'refused'].includes(body.status) ? body.status : 'failed';
+      const actions = Array.isArray(body.actions) ? body.actions.slice(0, 10).map((a) => ({ capabilityId: clean(a?.capabilityId, 80), title: clean(a?.title, 120), state: clean(a?.state, 30), detail: clean(a?.detail, 200) })) : [];
+      const text = body.text == null ? null : String(body.text).slice(0, 6000), headline = clean(body.headline, 300);
+      const t = state.triggers.find((x) => x.id === r.triggerId);
+      const delivered = { mac: clean(body.delivered?.mac, 60) || null, remote: false, nextConversation: false };
+      if (text && t?.delivery?.remote) { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), headline, text }); delivered.remote = true; }
+      if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), headline, text }); delivered.nextConversation = true; }
+      if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;
+      Object.assign(r, { status, summary: clean(body.summary, 600) || null, actions, delivered, finishedAt: now(), composedBy: clean(body.composedBy, 40) || null });
+      if (t) t.lastRun = { at: r.at, status, summary: r.summary };
+      save(); json(200, { ok: true, run: r }); return true;
+    }
+    if (!get && p === 'fire') { const o = fireCalendar(clean(body.triggerId, 40), body.key, body.scheduledFor); json(o.code, o.body); return true; }
+    if (!get && p === 'pending') {
+      const r = runOf(clean(body.runId, 40)); if (!r) { json(404, { error: 'No such run.' }); return true; }
+      const x = { id: `pend-${randomBytes(5).toString('hex')}`, runId: r.id, triggerId: r.triggerId, name: r.name, capabilityId: clean(body.capabilityId, 80), title: clean(body.title, 120), effect: clean(body.effect, 20),
+        args: body.args && typeof body.args === 'object' ? JSON.parse(JSON.stringify(body.args).slice(0, 4000)) : {}, summary: clean(body.summary, 600),
+        fields: Array.isArray(body.fields) ? body.fields.slice(0, 8).map((f) => ({ label: clean(f?.label, 40), value: clean(f?.value, 200) })) : [], at: now(), expiresAt: now() + PENDING_TTL_MS, status: 'waiting' };
+      state.pending.unshift(x); if (state.pending.length > 100) state.pending.length = 100; save(); json(200, { id: x.id }); return true;
+    }
+    if (!get && p === 'pending/resolve') {
+      const x = state.pending.find((y) => y.id === clean(body.id, 40));
+      if (!x || x.status !== 'waiting') { json(404, { error: 'That approval is no longer waiting.' }); return true; }
+      if (now() > x.expiresAt) { x.status = 'expired'; save(); json(409, { error: 'That approval expired.' }); return true; }
+      x.status = body.decision === 'approved' ? 'approved' : 'declined'; x.decidedAt = now(); x.outcome = clean(body.outcome, 300) || null;
+      save(); json(200, { ok: true, pending: x }); return true;
+    }
+    if (get && p === 'notices') { json(200, { notices: notices(url.searchParams.get('channel') === 'remote' ? 'remote' : 'next') }); return true; }
+    if (!get && p === 'notices/consume') { const n = state.notices.find((y) => y.id === clean(body.id, 40)); if (n && !n.consumedAt) { n.consumedAt = now(); save(); } json(200, { ok: true }); return true; }
+    json(404, { error: 'Unknown triggers route.' }); return true;
+  }
+
+  let timer = null;
+  if (autoTick) { tick(); timer = setInterval(tick, tickMs); timer.unref?.(); }
+  return { handleLocal, tick, fireExternal, fireCalendar, notices, view, shutdown: () => { if (timer) clearInterval(timer); timer = null; }, _state: () => state };
+}

@@ -34,6 +34,8 @@ export const REMOTE_ROUTES = Object.freeze([
   'POST /remote/api/stop', 'GET /remote/api/devices', 'POST /remote/api/devices/revoke', 'POST /remote/api/kill',
   // Stage 3 Gate F: the Ask TAI endpoint for the owner's iPhone Shortcut (same identity + paired credential rules).
   'POST /remote/api/ask',
+  // Stage 3 Gate G: start an owner-created "from your shortcut" trigger; read delivered notices (the morning brief).
+  'POST /remote/api/trigger', 'GET /remote/api/notices',
 ]);
 const NO_DEVICE_ROUTES = new Set(['GET /remote', 'GET /remote/', 'POST /remote/api/pair']);
 const PAIR_TTL_MS = 5 * 60_000, TURN_TTL_MS = 10 * 60_000, APPROVAL_TTL_MS = 5 * 60_000, RELAY_FRESH_MS = 45_000;
@@ -47,7 +49,7 @@ const LOGIN = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
 export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
 const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
 
-export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {} }) {
+export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null }) {
   const file = join(dir, 'state.json');
   let state = load();
   let pairing = null;                           // { codeHash, expiresAt, tries }
@@ -213,6 +215,13 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
         const short = shortReply(t.reply);
         return send(200, { status: 'answered', reply: short.text + (short.cut ? ' (The full answer is in the link.)' : ''), full: short.cut, link });
       }
+      case 'POST /remote/api/trigger': {
+        if (!triggers) return send(503, { status: 'unavailable', reply: 'Triggers are not available in this LocAI.' });
+        if (!relayOnline()) return send(503, { status: 'mac-offline', reply: 'LocAI is not open on your Mac, so the trigger cannot run.' });
+        const o = triggers.fireExternal(body.trigger ?? body.name ?? body.id, d.name); audit('trigger', { device: d.id, reason: o.body.status });
+        return send(o.code, o.body);
+      }
+      case 'GET /remote/api/notices': return send(200, { notices: triggers ? triggers.notices('remote').map(({ id, name, at, headline, text }) => ({ id, name, at, headline, text })) : [] });
       case 'POST /remote/api/kill': send(200, { ok: true, enabled: false }); await setEnabled(false, 'kill'); return;
       default: return send(404, { error: 'Not part of Remote TAI.' });
     }

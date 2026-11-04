@@ -1,0 +1,39 @@
+// ── triggers/client.ts (v6.8.6.3 Stage 3 Gate G) — the launcher's trigger store, from the LocAI window ──────────────────
+// Types and calls for scripts/tai-store/triggers.mjs (behind the D0 boundary; the credential header is added here and by
+// the global launcher credential).
+export type TriggerKind = 'schedule' | 'calendar' | 'external';
+export type TriggerAction = { kind: 'brief' } | { kind: 'instruction'; text: string } | { kind: 'capability'; capabilityId: string; args: Record<string, unknown> };
+export interface TaiTrigger {
+  id: string; name: string; kind: TriggerKind; enabled: boolean; builtin: string | null;
+  schedule: { time: string; days: number[] } | null; calendar: { minutesBefore: number; match: string } | null;
+  action: TriggerAction; quietHours: { start: string; end: string } | null;
+  delivery: { mac: boolean; remote: boolean; nextConversation: boolean };
+  allowEgress: boolean; standing: Array<{ capabilityId: string; args: Record<string, unknown> }>;
+  createdAt: number; updatedAt: number; lastRun: { at: number; status: string; summary: string | null } | null; nextRunAt?: number | null; running?: boolean;
+}
+export interface TriggerRun { id: string; triggerId: string; name: string; at: number; scheduledFor: number | null; status: string; summary: string | null; actions: Array<{ capabilityId: string; title: string; state: string; detail?: string }>; delivered: { mac: string | null; remote: boolean; nextConversation: boolean } | null; finishedAt: number | null; by?: string; composedBy?: string | null }
+export interface TriggerPending { id: string; runId: string; triggerId: string; name: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }>; at: number; expiresAt: number; status: string; outcome?: string | null }
+export interface TriggersView { triggers: TaiTrigger[]; runs: TriggerRun[]; pending: TriggerPending[]; loadError: string | null; now: number }
+export interface TriggerNotice { id: string; triggerId: string; name: string; at: number; headline: string; text: string }
+
+const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+let f: typeof fetch = (...a) => fetch(...a);
+export function setTriggersTransportForTests(x: typeof fetch | null): void { f = x ?? ((...a) => fetch(...a)); }
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const r = await f(`/launcher/tai/triggers${path}`, body === undefined ? { headers: H } : { method: 'POST', headers: H, body: JSON.stringify(body) });
+  const b = await r.json().catch(() => ({})) as T & { error?: string };
+  if (!r.ok) throw new Error(b.error ?? `HTTP ${r.status}`);
+  return b;
+}
+export const triggersView = () => call<TriggersView>('');
+export const saveTrigger = (t: Partial<TaiTrigger>) => call<TriggersView>('/save', t);
+export const enableTrigger = (id: string, enabled: boolean) => call<TriggersView>('/enable', { id, enabled });
+export const deleteTrigger = (id: string) => call<TriggersView>('/delete', { id });
+export const runTriggerNow = (id: string) => call<TriggersView & { runId: string }>('/run-now', { id });
+export const nextTriggerRun = (waitMs: number) => call<{ run: TriggerRun | null; trigger?: TaiTrigger }>(`/next?wait=${waitMs}`);
+export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
+export const fileTriggerPending = (p: { runId: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }> }) => call<{ id: string }>('/pending', p);
+export const resolveTriggerPending = (id: string, decision: 'approved' | 'declined', outcome?: string) => call<{ ok: true }>('/pending/resolve', { id, decision, outcome });
+export const fireCalendarTrigger = (triggerId: string, key: string, scheduledFor: number) => call<{ status: string }>('/fire', { triggerId, key, scheduledFor });
+export const triggerNotices = (channel: 'next' | 'remote') => call<{ notices: TriggerNotice[] }>(`/notices?channel=${channel}`).then(r => r.notices);
+export const consumeTriggerNotice = (id: string) => call<{ ok: true }>('/notices/consume', { id });

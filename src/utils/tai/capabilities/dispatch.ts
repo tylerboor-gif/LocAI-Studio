@@ -297,11 +297,14 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   if (mustAsk) {
     if (takeConfirmation(req.confirmation, c.id, args)) approval = { policy: c.approval.policy, by: 'owner confirmation', at: Date.now() };
     else if (trigger) {
-      // Never approved unattended: the trigger's approver files a pending approval for the owner and answers "not now".
+      // Never approved unattended. The trigger's approver either reports the owner's STANDING approval for this trigger
+      // (read-class only, exact arguments the owner saved, e.g. the brief's weather coordinates), or files a pending
+      // approval for the owner and answers "not now". create/send/delete are never approved here, whatever it answers.
       const w = performance.now();
       let answer: ApprovalAnswer;
       try { answer = trigger.approve ? await trigger.approve(c, args) : { approved: false, by: 'unattended' }; } catch { answer = { approved: false, by: 'unattended' }; } finally { waited += performance.now() - w; }
-      return done('declined', `${c.title} needs your approval; it is waiting for you in TAI Activity.`, c, {}, { policy: c.approval.policy, by: answer.by ?? 'unattended (trigger)', at: Date.now() });
+      if (!(answer.approved && policyEffect(c.effect) === 'read' && !answer.args)) return done('declined', `${c.title} needs your approval; it is waiting for you in TAI Activity.`, c, {}, { policy: c.approval.policy, by: answer.approved ? 'unattended (trigger): only reads can be pre-approved' : answer.by ?? 'unattended (trigger)', at: Date.now() });
+      approval = { policy: c.approval.policy, by: (answer.by ?? `owner standing approval (trigger ${trigger.name})`).slice(0, 80), at: Date.now() };
     } else if (remote) {
       // v6.8.6.3 Gate D: the owner is on a paired remote device, so the ask goes there: exact arguments, read-only (no
       // edits), time-bounded; no answer is a decline. The Mac's own card is not used for a remote turn.

@@ -88,6 +88,10 @@ import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiCapabilitiesView } from './TaiCapabilitiesView';
 import { TaiActivityLedger } from './TaiActivityLedger';
+import { TaiTriggersPanel, TaiTriggerApprovals } from './TaiTriggersPanel';
+import { startTriggerRunner } from '../utils/tai/triggers/runner';
+import { createAppleBrain } from '../utils/tai/brains/appleBrain';
+import { activityList } from '../utils/tai/activity/client';
 import '../utils/tai/capabilities/bindings';
 import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
@@ -259,6 +263,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composer = useLabComposer({ active: taiMounted, onNavigate: composerNavigate, onSay: submitTyped });
   /* v6.8.6.3 Stage 2 Gate D — Remote TAI: a paired phone's messages run here, as typed turns through the same controller
      and governed dispatcher (src/utils/tai/remote/remoteRelay.ts). Idle unless the owner turned Remote access on. */
+  /* v6.8.6.3 Stage 3 Gate G — due trigger runs execute here, through the governed dispatcher under origin trigger:<id>.
+     The on-device Apple model writes briefs and reminders with no tools; idle when no trigger is on. */
+  useEffect(() => {
+    let brain: ReturnType<typeof createAppleBrain> | null = null;
+    return startTriggerRunner({
+      compose: async (prompt, signal) => { brain ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return brain.respond(prompt, { turnIndex: 0, history: [], signal } as never); },
+      activity: () => activityList({ limit: 200 }),
+    });
+  }, []);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
@@ -548,8 +561,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           if (isQwenVoice(id)) void ensureVoiceWarm(id);
           for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
         }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
-        capabilities={<TaiCapabilitiesView />}
-        activity={<TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />}
+        capabilities={<><TaiCapabilitiesView /><TaiTriggersPanel /></>}
+        activity={<><TaiTriggerApprovals /><TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} /></>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         diagnostics={<>
           {/* v6.8.5.3 Gate E reissue (F): grouped cards in the established TAI Tuning card style; nothing on the background. */}
