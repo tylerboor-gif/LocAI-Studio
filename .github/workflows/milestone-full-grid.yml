@@ -1,0 +1,110 @@
+# Manual, expensive, uncached milestone qualification; intentionally NOT an automatic branch/push check.
+# Exact development commit under test is independent of the default-branch workflow registration commit.
+# The run is NOT a product release or a substitute for owner-Mac / device / paid-provider acceptance.
+name: LocAI milestone full grid (manual only, NOT release)
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Exact 40-character commit SHA to qualify (development branches supported)'
+        required: true
+        type: string
+      authorization:
+        description: 'Type AUTHORIZE_FULL_GRID to acknowledge the full uncached run and GitHub Actions compute usage'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: locai-milestone-full-${{ inputs.sha }}
+  cancel-in-progress: false
+jobs:
+  independent-grid:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      SOURCE_SHA: ${{ inputs.sha }}
+      AUTHORIZATION: ${{ inputs.authorization }}
+      REPORT: /tmp/locai-milestone-grid
+    steps:
+      - name: Enforce explicit authorization and exact source identity syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$AUTHORIZATION" == 'AUTHORIZE_FULL_GRID' ]] || { echo '::error::Explicit full-grid authorization phrase required'; exit 2; }
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::Provide the exact lowercase 40-character commit SHA'; exit 2; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Record tested source, tree and runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$REPORT"
+          actual="$(git rev-parse HEAD)"
+          [[ "$actual" == "$SOURCE_SHA" ]] || { echo "::error::Checkout mismatch: $actual != $SOURCE_SHA"; exit 3; }
+          test -z "$(git status --porcelain)" || { echo '::error::Dirty checkout before qualification'; exit 3; }
+          printf '%s\n' "$actual" > "$REPORT/source-sha.txt"
+          git rev-parse HEAD^{tree} > "$REPORT/tree-sha.txt"
+          { echo "run=$GITHUB_RUN_ID"; echo "attempt=$GITHUB_RUN_ATTEMPT"; echo "runner=$RUNNER_OS/$RUNNER_ARCH"; date -u +'%Y-%m-%dT%H:%M:%SZ'; } > "$REPORT/runner.txt"
+      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked test dependencies, no production-native postinstall
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Provision fixed Python fixture dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/locai-qualification-python"
+          "$RUNNER_TEMP/locai-qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
+          echo "$RUNNER_TEMP/locai-qualification-python/bin" >> "$GITHUB_PATH"
+      - name: Version, claim, authority and production readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          (
+            node scripts/check-version.mjs
+            node scripts/preflight.mjs
+            python3 scripts/check-current-authority.py
+            npm run typecheck
+            npm run build
+          ) 2>&1 | tee "$REPORT/readiness.log"
+      - name: Run the one uncached, full current release manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/run-suites.mjs --release current --full --no-cache --report-dir "$REPORT/report" 2>&1 | tee "$REPORT/grid.log"
+      - name: Verify exact-source complete executed grid; never infer release approval
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          REPORT_DIR="$REPORT/report" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          const dir=process.env.REPORT_DIR, source=process.env.SOURCE_SHA;
+          const p=path.join(dir,'summary.json'), t=path.join(dir,'timing.json'), done=path.join(dir,'done.json');
+          if(!fs.existsSync(p)||!fs.existsSync(t)||!fs.existsSync(done)){console.error('NOT_RUN_OR_INCOMPLETE: full grid artifacts absent');process.exit(1)}
+          const x=JSON.parse(fs.readFileSync(p)), rows=JSON.parse(fs.readFileSync(t)), c=x.counts||{};
+          const bad= x.complete!==true || x.dirty!==false || x.commit!==source || x.mode?.noCache!==true ||
+            (c.EXECUTED??0)<1 || c.PASSED!==c.EXECUTED || rows.length!==c.EXECUTED ||
+            ['FAILED','UNKNOWN','NOT_RUN','SKIPPED','REUSED','ANALYZED'].some(k=>(c[k]??0)!==0) ||
+            (x.unqualified||[]).length>0 || rows.some(r=>r.status!=='PASS') || new Set(rows.map(r=>r.file)).size!==rows.length;
+          const summary={kind:'locai-milestone-grid-verification',source,tree:x.treeHash,complete:x.complete,counts:c,unqualified:x.unqualified,
+            verified:!bad,releaseQualified:false,ownerMac:'NOT_RUN',nativeHardware:'NOT_RUN',providerLive:'NOT_RUN'};
+          fs.writeFileSync(path.join(process.env.REPORT,'verification.json'),JSON.stringify(summary,null,2)+'\n');
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Milestone full grid · ${source}\n\n${!bad?'ALL EXECUTED CHECKS PASS':'NOT QUALIFIED / INCOMPLETE'}\n\n\`\`\`json\n${JSON.stringify(c,null,2)}\n\`\`\`\n\nThis automated verdict is **not release acceptance**; Mac, devices and provider-live checks remain separate.\n`);
+          if(bad){console.error('UNQUALIFIED: missing, failed, reused, skipped, partial or mismatched source evidence');process.exit(1)}
+          console.log('Exact-source automated full grid verified (NOT RELEASE)');
+          NODE
+      - name: Preserve logs and result files even when something fails
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: locai-milestone-${{ inputs.sha }}-${{ github.run_id }}
+          path: /tmp/locai-milestone-grid/
+          retention-days: 30
+          if-no-files-found: warn
