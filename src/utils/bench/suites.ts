@@ -188,6 +188,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/storage-integrity/v6863-launcher-boundary.ts',
       'tests/live-session/v6863-remote-tai.ts',
       'tests/live-session/v6863-f0-actions.ts',
+      'tests/live-session/v6863-ask-tai.ts',
     ],
   },
   {

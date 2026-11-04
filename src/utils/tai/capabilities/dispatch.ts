@@ -310,7 +310,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       let answer: ApprovalAnswer;
       try { answer = await remote.approve(c, args); } catch { answer = { approved: false, by: 'no answer' }; } finally { waited += performance.now() - w; }
       if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
-      const by = `owner on ${remote.deviceName}`.slice(0, 80);
+      // Gate F: an Ask TAI approval may be answered on another of the owner's paired devices (the Remote TAI page).
+      const by = (answer.by?.startsWith('owner on ') ? answer.by : `owner on ${remote.deviceName}`).slice(0, 80);
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
       approval = { policy: c.approval.policy, by, at: Date.now() };
     } else if (req.approve) {

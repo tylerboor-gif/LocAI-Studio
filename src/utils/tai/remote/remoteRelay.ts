@@ -35,17 +35,18 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   // (no `enabled` flag, or back sooner than a second with nothing in it) waits before asking again.
   const pause = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, ms) as unknown as { unref?: () => void }; t.unref?.(); });
 
-  const approverFor = (deviceId: string): RemoteTurnContext['approve'] => async (capability, args) => {
+  const approverFor = (deviceId: string, turnId: string): RemoteTurnContext['approve'] => async (capability, args) => {
     // F0.1: the phone shows exactly what would run, in words (a calendar event's title, day and times), plus the exact
     // arguments; it cannot edit them. The launcher binds the answer to this request id.
     const { text: summary, fields } = approvalSummary(capability, args ?? {});
-    const r = await post('approval', { deviceId, title: capability.title, effect: capability.effect, summary, fields });
+    const r = await post('approval', { deviceId, turnId, title: capability.title, effect: capability.effect, summary, fields });
     if (!r.ok) return { approved: false, by: 'no answer' };
     const { id } = await r.json() as { id: string };
     for (let i = 0; i < 20 && !stopped; i++) {
-      const a = await (await f(`/launcher/tai/remote/approval?id=${encodeURIComponent(id)}&wait=20000`, { headers: HEADERS })).json().catch(() => ({})) as { decision?: string | null };
-      if (a.decision === 'approved') return { approved: true };
-      if (a.decision === 'declined') return { approved: false };
+      const a = await (await f(`/launcher/tai/remote/approval?id=${encodeURIComponent(id)}&wait=20000`, { headers: HEADERS })).json().catch(() => ({})) as { decision?: string | null; by?: string | null };
+      const by = typeof a.by === 'string' && a.by.startsWith('owner on ') ? { by: a.by.slice(0, 80) } : a.by?.startsWith('no answer') ? { by: 'no answer' } : {};
+      if (a.decision === 'approved') return { approved: true, ...by };
+      if (a.decision === 'declined') return { approved: false, ...by };
     }
     return { approved: false, by: 'no answer' };
   };
@@ -63,7 +64,7 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   }
 
   async function handle(item: Item) {
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' ? 'ask' : 'page', lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId) };
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' ? 'ask' : 'page', lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId, item.id) };
     try {
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TAI did not take the message.' }); return; }

@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 type Device = { id: string; name: string; pairedAt: number; lastSeenAt: number | null; revokedAt: number | null };
-type RemoteState = { enabled: boolean; listening: boolean; port: number; ownerLogin: string | null; lookSenses: boolean; devices: Device[]; killedAt: number | null; pairing: { active: boolean; expiresAt?: number }; relayOnline: boolean; loadError: string | null };
+type RemoteState = { enabled: boolean; listening: boolean; port: number; ownerLogin: string | null; lookSenses: boolean; devices: Device[]; killedAt: number | null; pairing: { active: boolean; expiresAt?: number }; relayOnline: boolean; loadError: string | null; askPing?: { at: number; device: string } | null };
 const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const when = (t: number | null | undefined) => (t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never');
 
@@ -34,6 +34,7 @@ export function TaiRemoteAccessPanel() {
         <dl className="ncl-facts">
           <dt>Remote access</dt><dd data-remote-enabled={s.enabled ? 'on' : 'off'}>{s.enabled ? (s.listening ? `On · listening on 127.0.0.1:${s.port} (loopback only)` : 'On · not listening') : s.killedAt ? `Off · turned off from a phone ${when(s.killedAt)}` : 'Off'}</dd>
           <dt>Your Tailscale login</dt><dd>{s.ownerLogin ?? 'Not set'}</dd>
+          <dt>Ask TAI shortcut</dt><dd data-remote-ask-ping>{s.askPing ? `Last test ping ${when(s.askPing.at)} from ${s.askPing.device}` : 'No test ping yet (run the shortcut’s test, or see the setup recipe)'}</dd>
           <dt>This window answers</dt><dd data-remote-relay={s.relayOnline ? 'online' : 'offline'}>{s.relayOnline ? 'Yes · TAI here runs your phone’s messages' : 'Not yet (keep LocAI open on this Mac)'}</dd>
         </dl>
         <label className="ncl-fine">Tailscale login allowed to use Remote TAI

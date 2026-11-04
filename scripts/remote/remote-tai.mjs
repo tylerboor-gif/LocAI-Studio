@@ -32,10 +32,12 @@ export const REMOTE_ROUTES = Object.freeze([
   'POST /remote/api/pair', 'GET /remote/api/state', 'POST /remote/api/say', 'GET /remote/api/turn',
   'GET /remote/api/approvals', 'POST /remote/api/approve', 'GET /remote/api/activity', 'GET /remote/api/capabilities',
   'POST /remote/api/stop', 'GET /remote/api/devices', 'POST /remote/api/devices/revoke', 'POST /remote/api/kill',
+  // Stage 3 Gate F: the Ask TAI endpoint for the owner's iPhone Shortcut (same identity + paired credential rules).
+  'POST /remote/api/ask',
 ]);
 const NO_DEVICE_ROUTES = new Set(['GET /remote', 'GET /remote/', 'POST /remote/api/pair']);
 const PAIR_TTL_MS = 5 * 60_000, TURN_TTL_MS = 10 * 60_000, APPROVAL_TTL_MS = 5 * 60_000, RELAY_FRESH_MS = 45_000;
-const MAX_BODY = 16 * 1024, MAX_TEXT = 4000, MAX_DEVICES = 8;
+const MAX_BODY = 16 * 1024, MAX_TEXT = 4000, MAX_DEVICES = 8, ASK_WAIT_MS = 25_000, ASK_REPLY_CHARS = 420, NONCE_TTL_MS = 10 * 60_000;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
 const sameHash = (a, b) => { try { return a.length === b.length && timingSafeEqual(Buffer.from(a, 'hex'), Buffer.from(b, 'hex')); } catch { return false; } };
 // eslint-disable-next-line no-control-regex -- strip control characters from owner/device-supplied labels
@@ -55,8 +57,10 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   // Stop has its own channel: the relay watches it independently of the turn queue, so a Stop is never stuck behind the
   // very turn it is meant to stop.
   let stopSeq = 0; const stopWaiters = new Set();
-  const approvals = new Map();                  // id → { id, deviceId, title, effect, summary, fields, at, expiresAt, decision?, waiters }
+  const approvals = new Map();                  // id → { id, deviceId, turnId, anyDevice, title, effect, summary, fields, at, expiresAt, decision?, by?, waiters }
   let relaySeenAt = 0, capabilitySnapshot = { at: null, items: [] };
+  let lastPing = null;                          // Gate F: { at, device } — the Ask TAI shortcut's last test ping
+  const nonces = new Map();                     // Gate F: `${deviceId}:${requestId}` → { turnId, at } (replay → same turn, never a second run)
   let server = null, listening = false;
   const rate = new Map();                       // key → { windowStart, count }
   const events = [];                            // bounded audit trail (no words): { at, kind, device?, route?, reason? }
@@ -147,27 +151,26 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
         state.devices.push(dev); save(); audit('paired', { device: dev.id });
         return send(200, { ok: true, token, device: publicDevice(dev) });
       }
-      case 'GET /remote/api/state': return send(200, { enabled: state.enabled, device: publicDevice(d), macReady: relayOnline(), lookSenses: state.lookSenses, pendingApprovals: [...approvals.values()].filter((a) => !a.decision && a.deviceId === d.id).length });
+      case 'GET /remote/api/state': return send(200, { enabled: state.enabled, device: publicDevice(d), macReady: relayOnline(), lookSenses: state.lookSenses, pendingApprovals: [...approvals.values()].filter((a) => !a.decision && visibleTo(a, d)).length });
       case 'POST /remote/api/say': {
         const text = clean(body.text, MAX_TEXT);
         if (!text) return send(422, { error: 'Nothing to send.' });
         if (!relayOnline()) return send(503, { error: 'LocAI is not open on the Mac, so TAI cannot answer. Open LocAI there (the Mac mini keeps it running).', reason: 'mac-offline' });
         if ([...turns.values()].filter((t) => t.status === 'queued' || t.status === 'running').length >= 3) return send(429, { error: 'TAI is still working on your earlier messages.' });
-        const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued' };
-        turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses });
-        audit('turn', { device: d.id }); return send(202, { id: t.id, status: t.status });
+        const t = queueTurn(d, text, 'page');
+        return send(202, { id: t.id, status: t.status });
       }
       case 'GET /remote/api/turn': {
         const t = turns.get(String(url.searchParams.get('id') ?? ''));
-        if (!t || t.deviceId !== d.id) return send(404, { error: 'No such message.' });
+        if (!t || !(t.deviceId === d.id || t.via === 'ask')) return send(404, { error: 'No such message.' });
         const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0)), end = now() + wait;
         while ((t.status === 'queued' || t.status === 'running') && now() < end && state.enabled) await new Promise((r) => setTimeout(r, 200));
-        return send(200, { id: t.id, status: t.status, reply: t.reply ?? null, reason: t.reason ?? null, origin: `remote:${d.name}` });
+        return send(200, { id: t.id, status: t.status, reply: t.reply ?? null, reason: t.reason ?? null, origin: `remote:${t.deviceName}`, via: t.via ?? 'page', ...(t.deviceId !== d.id ? { text: t.text } : {}) });
       }
-      case 'GET /remote/api/approvals': return send(200, { approvals: [...approvals.values()].filter((a) => !a.decision && a.deviceId === d.id && now() < a.expiresAt).map(({ waiters, ...a }) => a) });
+      case 'GET /remote/api/approvals': return send(200, { approvals: [...approvals.values()].filter((a) => !a.decision && visibleTo(a, d) && now() < a.expiresAt).map(({ waiters, deviceId, ...a }) => ({ ...a, fromThisDevice: deviceId === d.id })) });
       case 'POST /remote/api/approve': {
         const a = approvals.get(clean(body.id, 40));
-        if (!a || a.deviceId !== d.id || a.decision || now() > a.expiresAt) return send(404, { error: 'That approval is no longer waiting.' });
+        if (!a || !visibleTo(a, d) || a.decision || now() > a.expiresAt) return send(404, { error: 'That approval is no longer waiting.' });
         settleApproval(a, body.approved === true, `owner on ${d.name}`); audit(body.approved === true ? 'approved' : 'declined', { device: d.id });
         return send(200, { ok: true, decision: a.decision });
       }
@@ -184,10 +187,55 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       }
       case 'GET /remote/api/devices': return send(200, { devices: state.devices.map(publicDevice), you: d.id });
       case 'POST /remote/api/devices/revoke': return send(...revoke(clean(body.id, 40), d.id));
+      case 'POST /remote/api/ask': {
+        // Gate F: the owner's "Ask TAI" iPhone Shortcut. Same identity and paired-credential rules as the page (above),
+        // its own rate limit, optional replay key, a short reply plus a link to the full turn. Anything needing approval
+        // answers "Waiting for your approval in TAI" with a link to the Remote TAI page: never approved here.
+        const link0 = linkFor(req, null);
+        if (limited(`ask:${d.id}`, 20, 10 * 60_000)) return send(429, { status: 'rate', reply: 'Too many Ask TAI requests in ten minutes; try again shortly.', link: link0 });
+        if (body.ping === true) { lastPing = { at: now(), device: d.name }; audit('ask-ping', { device: d.id }); return send(200, { status: 'ping', reply: relayOnline() ? 'TAI here. Your Ask TAI shortcut reached your Mac.' : 'Your Ask TAI shortcut reached your Mac, but LocAI is not open there, so TAI cannot answer yet.', macReady: relayOnline(), link: link0 }); }
+        const text = clean(body.text ?? body.question ?? body.input, MAX_TEXT);
+        if (!text) return send(422, { status: 'empty', reply: 'Ask TAI got no words. Dictate or type a question.', link: link0 });
+        const key = typeof body.requestId === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(body.requestId) ? `${d.id}:${body.requestId}` : null;
+        for (const [k, v] of nonces) if (now() - v.at > NONCE_TTL_MS) nonces.delete(k);
+        let t = key && nonces.has(key) ? turns.get(nonces.get(key).turnId) : null;
+        if (!t) {
+          if (!relayOnline()) return send(503, { status: 'mac-offline', reply: 'LocAI is not open on your Mac, so TAI cannot answer. Open LocAI there and ask again.', link: link0 });
+          if ([...turns.values()].filter((x) => x.status === 'queued' || x.status === 'running').length >= 3) return send(429, { status: 'busy', reply: 'TAI is still working on earlier messages. Ask again in a moment.', link: link0 });
+          t = queueTurn(d, text, 'ask'); if (key) nonces.set(key, { turnId: t.id, at: now() });
+        }
+        const end = now() + Math.min(ASK_WAIT_MS, Math.max(1000, Number(body.waitMs) || ASK_WAIT_MS));
+        while ((t.status === 'queued' || t.status === 'running') && !pendingApprovalFor(t.id) && now() < end && state.enabled) await new Promise((r) => setTimeout(r, 200));
+        const link = linkFor(req, t.id), pend = pendingApprovalFor(t.id);
+        if (pend) return send(200, { status: 'waiting-approval', reply: `Waiting for your approval in TAI: ${pend.title}. Open the link to approve or decline.`, link, approval: { title: pend.title, summary: pend.summary } });
+        if (t.status === 'queued' || t.status === 'running') return send(200, { status: 'working', reply: 'TAI is still working on it. Open the link for the full answer.', link });
+        if (t.status !== 'answered') return send(200, { status: t.status, reply: t.reason || 'TAI could not answer that.', link });
+        const short = shortReply(t.reply);
+        return send(200, { status: 'answered', reply: short.text + (short.cut ? ' (The full answer is in the link.)' : ''), full: short.cut, link });
+      }
       case 'POST /remote/api/kill': send(200, { ok: true, enabled: false }); await setEnabled(false, 'kill'); return;
       default: return send(404, { error: 'Not part of Remote TAI.' });
     }
   }
+  /** Queue one remote turn for the Mac relay (the page's Send and the Ask TAI shortcut share this). */
+  function queueTurn(d, text, via) {
+    const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via };
+    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via });
+    audit(via === 'ask' ? 'ask' : 'turn', { device: d.id }); return t;
+  }
+  const pendingApprovalFor = (turnId) => [...approvals.values()].find((a) => a.turnId === turnId && !a.decision && now() < a.expiresAt) ?? null;
+  /** A short spoken-length reply: whole sentences up to ~420 characters. */
+  function shortReply(text) {
+    const t = String(text ?? '').replace(/\s+/g, ' ').trim();
+    if (t.length <= ASK_REPLY_CHARS) return { text: t, cut: false };
+    let out = ''; for (const sentence of t.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) ?? [t]) { if ((out + sentence).length > ASK_REPLY_CHARS) break; out += sentence; }
+    return { text: (out || t.slice(0, ASK_REPLY_CHARS)).trim(), cut: true };
+  }
+  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/${turnId ? `#turn=${turnId}` : ''}` : '/remote/'; };
+  /** May this device see / answer something that belongs to another of the owner's devices? Only Ask TAI turns, whose
+   *  shortcut cannot show an approval itself (the owner opens the Remote TAI page, a paired device, to answer). */
+  const visibleTo = (rec, d) => rec.deviceId === d.id || rec.anyDevice === true;
+
   function revoke(id, by = 'mac') {
     const dev = state.devices.find((x) => x.id === id);
     if (!dev) return [404, { error: 'No such device.' }];
@@ -251,7 +299,9 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     if (!get && p === 'approval') {
       const deviceId = clean(body.deviceId, 40), dev = state.devices.find((x) => x.id === deviceId && !x.revokedAt);
       if (!state.enabled || !dev) { json(409, { error: 'That device cannot answer approvals now.' }); return true; }
-      const a = { id: `ra-${randomBytes(6).toString('hex')}`, deviceId, title: clean(body.title, 120), effect: clean(body.effect, 20), summary: clean(body.summary, 600),
+      const turn = turns.get(clean(body.turnId, 40));
+      const a = { id: `ra-${randomBytes(6).toString('hex')}`, deviceId, turnId: turn && turn.deviceId === deviceId ? turn.id : null, anyDevice: turn?.deviceId === deviceId && turn?.via === 'ask',
+        title: clean(body.title, 120), effect: clean(body.effect, 20), summary: clean(body.summary, 600),
         // Stage 3 F0.1: the exact fields being approved, in words (a calendar event's title, start and end); read-only.
         fields: Array.isArray(body.fields) ? body.fields.slice(0, 8).map((f) => ({ label: clean(f?.label, 40), value: clean(f?.value, 200) })).filter((f) => f.label) : [],
         at: now(), expiresAt: now() + APPROVAL_TTL_MS, waiters: [] };
@@ -272,7 +322,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     json(404, { error: 'Unknown remote control route.' }); return true;
   }
   const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map(publicDevice), killedAt: state.killedAt,
-    pairing: pairing && now() < pairing.expiresAt ? { active: true, expiresAt: pairing.expiresAt } : { active: false }, relayOnline: relayOnline(), loadError: state.loadError ?? null, routes: REMOTE_ROUTES, events: events.slice(-20) });
+    pairing: pairing && now() < pairing.expiresAt ? { active: true, expiresAt: pairing.expiresAt } : { active: false }, relayOnline: relayOnline(), loadError: state.loadError ?? null, routes: REMOTE_ROUTES, events: events.slice(-20), askPing: lastPing });
 
   void syncListener();
   return { handleLocal, view, routes: REMOTE_ROUTES, ready: () => syncListener(), shutdown: async () => { if (server) { const s = server; server = null; listening = false; await new Promise((r) => { s.close(() => r()); s.closeAllConnections?.(); }); } } };
