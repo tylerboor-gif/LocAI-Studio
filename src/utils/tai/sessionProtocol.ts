@@ -203,7 +203,7 @@ export interface TaiAssistantTurnV1 {
  *  resumed: the speech ended unaddressed and TAI continued at the held sentence (`ms` held) · new-turn: the speech
  *  became addressed and was served as the owner's turn · hard-stop: the yield ran past its bound (`cause`) and the reply
  *  stopped · reply-ended: the reply had no further sentence when the speech ended · stopped: Stop or the session ended. */
-export interface TaiInterruptionMark { kind: 'candidate' | 'soft-pause' | 'resumed' | 'new-turn' | 'hard-stop' | 'reply-ended' | 'stopped'; at: number; ms?: number; cause?: string; attribution: 'unknown' }
+export interface TaiInterruptionMark { kind: 'decision' | 'candidate' | 'soft-pause' | 'resumed' | 'new-turn' | 'hard-stop' | 'reply-ended' | 'stopped'; at: number; ms?: number; cause?: string; attribution: 'unknown' }
 /** The local interruption policy LocAI Voice confirmed for a session (`unavailable`: that build has no conversational yield). */
 export type TaiInterruptionPolicy = 'conversational' | 'immediate' | 'unavailable'
 
@@ -550,7 +550,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       if (!a || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
       if (e.audible) return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'generated' ? 'queued' : t.delivery, updatedAt: e.at })) };
       /* Text-only delivery: what was shown is what was "heard". */
-      return { ...s, state: 'listening', activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
+      return { ...s, state: s.activeResponseId === e.responseId || !s.activeResponseId ? 'listening' : s.state, activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
+        playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
         turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', updatedAt: e.at })) };
     }
     case 'response.text-only': {
@@ -586,7 +587,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'interruption.mark': {
       const a = assistant(s, e.responseId);
       if (!a) return s;
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, interruptions: [...(t.interruptions ?? []), { ...e.mark }].slice(-12), updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, interruptions: [...(t.interruptions ?? []), { ...e.mark }].slice(-32), updatedAt: e.at })) };
     }
     case 'voice.policy': return s.interruptionPolicy === e.policy ? s : { ...s, interruptionPolicy: e.policy };
     case 'interruption.detected': {
@@ -599,7 +600,8 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const a = assistant(s, e.responseId);
       if (!a || a.cancelledRemotely === true || (!e.remote && (a.delivery === 'interrupted' || a.delivery === 'cancelled'))) return s;
       return { ...s, activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
-        state: s.state === 'responding' || s.state === 'speaking' ? 'listening' : s.state,
+        playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
+        state: s.activeResponseId === e.responseId && (s.state === 'responding' || s.state === 'speaking') ? 'listening' : s.state,
         turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'interrupted' ? 'interrupted' : t.delivery === 'heard' ? 'heard' : 'cancelled', cancelledRemotely: e.remote || t.cancelledRemotely, updatedAt: e.at })) };
     }
     case 'session.economic':

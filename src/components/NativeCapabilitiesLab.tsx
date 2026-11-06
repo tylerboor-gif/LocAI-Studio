@@ -100,7 +100,7 @@ export function NativeCapabilitiesLab() {
                 {out.view?.preview && <CalendarPreviewCard preview={out.view.preview} />}
                 {out.view?.text && <pre>{out.view.text}</pre>}</div>}
               {out && 'error' in out && <p className="ncl-smoke" data-smoke-status="fail" role="alert">{out.error}</p>}
-              {recent.length > 0 && <ul className="ncl-receipts">{recent.map(r => <li key={r.callId}>{r.op} · {r.resultClass} · {r.ms} ms{r.consentRef ? ' · with consent' : ''}</li>)}</ul>}
+              {recent.length > 0 && <details className="ncl-receipt-details"><summary>Latest: {recent[0].op} · {recent[0].resultClass} · {recent[0].ms} ms</summary><ul className="ncl-receipts">{recent.map(r => <li key={r.callId}>{r.op} · {r.resultClass} · {r.ms} ms{r.consentRef ? ' · with consent' : ''}</li>)}</ul></details>}
             </article>
           );
         })}

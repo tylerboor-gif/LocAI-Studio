@@ -47,9 +47,11 @@ export async function checkVoiceReadiness(voiceId: string | null | undefined): P
 /** Warm the voice if it is not ready (one load; nothing when already loaded or already warming). Never throws.
  *  v6.8.6.3 Gate S round 2 (CORR-02): the ONE warm path. Check Readiness, choosing a voice, session start and each owner
  *  turn all come here; concurrent callers for the same voice share one request instead of racing their own. */
+const coldChecks = new Set<string>();
 const inFlight = new Map<string, Promise<VoiceReadiness>>();
 export function ensureVoiceWarm(voiceId: string | null | undefined): Promise<VoiceReadiness> {
   if (!isQwenVoice(voiceId)) return checkVoiceReadiness(voiceId);
+  if (coldChecks.has(voiceId!)) return Promise.resolve({ voiceId: voiceId!, state: 'cold', reason: 'Explicit cold-start check; prewarming held until the live sentence.', at: Date.now() });
   const pending = inFlight.get(voiceId!);
   if (pending) return pending;
   const p = warmOnce(voiceId).finally(() => { inFlight.delete(voiceId!); });
@@ -95,4 +97,22 @@ export function noteVoiceDiagnostic(d: VoiceDiagnostic): void {
 }
 export const voiceDiagnostics = (since = 0): VoiceDiagnostic[] => diagnostics.filter(d => d.at >= since).map(d => ({ ...d }));
 
-export function resetVoiceReadinessForTests(): void { latest.clear(); inFlight.clear(); diagnostics.length = 0; changed(); }
+export function resetVoiceReadinessForTests(): void { latest.clear(); inFlight.clear(); coldChecks.clear(); diagnostics.length = 0; changed(); }
+
+/** Explicit owner smoke only. The launcher refuses while work is active; no race against automatic prewarming. */
+export async function prepareColdVoiceCheck(voiceId: string): Promise<{ state: 'cold'; at: number; release: () => Promise<void> }> {
+  if (coldChecks.size) throw new Error('Another cold-start check is already running.');
+  coldChecks.add(voiceId);
+  const release = async () => { coldChecks.delete(voiceId); await fetchImpl('/launcher/tai/tts/qualification/end', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined); };
+  try {
+    await Promise.allSettled([...inFlight.values()]);
+    const end = Date.now() + 20000;
+    for (;;) {
+      const r = await fetchImpl('/launcher/tai/tts/qualification/cold', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
+      const b = await r.json();
+      if (r.ok && b.state === 'cold') return { state: 'cold', at: Number(b.at), release };
+      if (b.code !== 'busy' || Date.now() >= end) throw new Error(String(b.error ?? 'Cold state was not confirmed.'));
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  } catch (e) { await release(); throw e; }
+}

@@ -1,10 +1,5 @@
-// ── capabilities/actionTruth.ts (v6.8.6.3 Stage 3 F0.3) — a reply never claims an action that did not happen ─────────────
-// D.5: TAI "acknowledged" a calendar event that was never drafted, approved or written. Host rules now handle calendar
-// requests, but any brain can still phrase a promise ("I've added…", "Done, I sent…"). This outermost wrapper compares
-// the finished reply with what the governed dispatcher actually did on THIS turn (actionState.ts). A claim with no
-// action behind it gets one plain correction appended (shown and spoken), and the route records it. Nothing is
-// re-run, nothing is hidden; the model's words stay visible with the correction after them.
-import { declaredCapability } from './declared';
+// Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
+// its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { actionStatesFor, claimsAction, actionSentence } from './actionState';
 
@@ -12,19 +7,32 @@ export const NOTHING_DONE = 'Correction: nothing was actually done on this turn.
 export function withActionTruth<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    let streamed = '';
-    const reply = await responder.respond(text, { ...context, onText: context.onText ? (d: string) => { streamed += d; context.onText!(d); } : undefined });
-    const said = streamed || reply || '';
-    const verb = claimsAction(said);
-    if (!verb) return reply;
-    const actions = actionStatesFor(context.currentTurnId ?? '');
-    const effect = /^(?:sent|emailed|texted|messaged)$/.test(verb) ? 'send' : /^(?:deleted|removed|cancell?ed)$/.test(verb) ? 'delete' : 'create';
-    const matches = actions.filter(a => { const c = declaredCapability(a.capabilityId); return c?.effect === effect && (effect !== 'create' || !/^(?:added|scheduled|booked)$/.test(verb) || a.capabilityId === 'sense.calendar.create'); });
-    if (matches.length && matches.every(a => a.state === 'verified')) return reply;
-    const correction = actions.length ? `Correction: ${actions.map(actionSentence).join(' ')}` : NOTHING_DONE;
-    context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Action claim corrected: the reply said "${verb}" but no action ran on this turn.` });
-    context.onText?.(` ${correction}`);
-    return `${reply} ${correction}`;
+    const guard = (sentence: string) => {
+      const verb = claimsAction(sentence); if (!verb) return sentence;
+      const actions = actionStatesFor(context.currentTurnId ?? '');
+      // Even a verified unrelated action cannot lend authority to the model's invented arguments. The canonical facts
+      // describe the actual action and its actual state (including failure/unknown); the model's claim is never repeated.
+      context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `Action claim replaced with dispatcher evidence (${verb}).` });
+      const fact = actions.length ? `Correction: ${actions.map(actionSentence).join(' ')}` : NOTHING_DONE;
+      return fact + (/\s$/.test(sentence) ? ' ' : '');
+    };
+    let pending = '', output = '', streamed = false;
+    const flush = (final: boolean) => {
+      for (;;) {
+        const boundary = /[.!?](?:\s|$)|\n/.exec(pending);
+        if (!boundary && !final) return;
+        const end = boundary ? boundary.index + boundary[0].length : pending.length;
+        if (!end) return;
+        const sentence = pending.slice(0, end); pending = pending.slice(end);
+        const safe = guard(sentence); output += safe; context.onText?.(safe);
+        if (!pending) return;
+      }
+    };
+    const reply = await responder.respond(text, { ...context, onText: context.onText ? delta => { streamed = true; pending += delta; flush(false); } : undefined });
+    if (streamed) { flush(true); return output; }
+    const safe = guard(reply || '');
+    if (safe !== reply) context.onText?.(safe);
+    return safe;
   };
   return wrapped;
 }

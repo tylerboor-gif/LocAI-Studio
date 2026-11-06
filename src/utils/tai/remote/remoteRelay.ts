@@ -69,7 +69,7 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
     names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' ? 'ask' : 'page', lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId, item.id), validate: async () => { const r = await post('validate', { turnId: item.id }); if (!r.ok) throw new Error('That remote request was stopped, expired or revoked.'); } };
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' ? 'ask' : 'page', lookSenses: item.lookSenses === true, approve: approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) throw new Error('That remote request was stopped, expired or revoked.'); } };
     try {
       await origin.validate!();
       const out = await d.submit(item.text, origin);

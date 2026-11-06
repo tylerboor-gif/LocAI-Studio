@@ -17,6 +17,8 @@ export interface TaiResponderContext {
   sessionId?: string;
   behaviorText?: string;
   onText?: (delta: string) => void;
+  /** Observe completion of a leading host notice, using the transport's actual delivery facts. */
+  onDelivery?: (text: string, delivered: (basis: 'spoken' | 'text-shown') => void) => void;
   onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;
   onEvidence?: (receipts: string[], recommendation?: import('../governor/protocol').AuditionResult) => void;
   /** v6.8.5 — routing facts for this turn (Apple Intelligence brains). Merged into the turn's record. */

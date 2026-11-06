@@ -45,7 +45,8 @@ export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'
 export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').TaiSessionV1):TaiRuntimeVisual {
  const fixture=s?.mode==='fixture';const live=!!s&&!['idle','stopped','error'].includes(s.state);
  const micOn=live&&!fixture&&s?.mode!=='text'&&s?.captureActive===true;
- const speaking=live&&!fixture&&!!s?.playbackResponseId;
+ const playback=s?.turns.find(t=>t.role==='assistant'&&t.responseId===s.playbackResponseId);
+ const speaking=live&&!fixture&&!!s?.playbackResponseId&&playback?.role==='assistant'&&playback.delivery==='playing';
  const reply=live&&s?.activeResponseId?s.turns.find((t):t is import('../../utils/tai/sessionProtocol').TaiAssistantTurnV1=>t.role==='assistant'&&t.responseId===s.activeResponseId):undefined;
  const cloud=reply?.route?.cloud;
  const deliberating=cloud?.state==='running';

@@ -182,7 +182,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
   const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
+
   const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
+  useEffect(() => {
+    if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'].includes(preferredMode)) loadVoices(preferredMode);
+  }, [preferredMode, loadVoices]);
   /* v6.8.5.3 Gate E — rehearsal transports are diagnostics only (TAI Tuning › Diagnostics); hiding them never ends a session. */
   const fixtures = useSyncExternalStore(subscribeFixtureTransports, fixtureTransportsEnabled, fixtureTransportsEnabled);
   useEffect(() => { if (!fixtures && FIXTURE_TRANSPORTS.has(preferredMode)) setPreferredMode('text'); }, [fixtures, preferredMode]);

@@ -364,7 +364,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     // Corrective TAI02/03/04: authority may expire or be revoked during ANY awaited work, including duplicate checks.
     if (confirmationExpiry != null && Date.now() >= confirmationExpiry) return done('refused', 'That confirmation expired while waiting. Review the action again.', c, {}, approval);
     try {
-      if (origin.kind !== 'local') await origin.validate?.();
+      if (origin.kind !== 'local') await origin.validate?.(c);
       await approvalValidate?.();
       await req.beforeExecute?.();
     } catch (e) { return done('refused', String((e as Error)?.message ?? e).slice(0, 300), c, {}, approval); }

@@ -36,7 +36,7 @@ const pending = async (name='fixture') => {
   await api.postTriggerOutcome({runId:run!.id,status:'waiting-approval',summary:'Waiting',actions:[{capabilityId:'sense.calendar.delete-created',title:'Delete test',state:'refused'}]});
   return {p:p.id,t:t.id,run:run!.id};
 };
-await provesAsync({...C,id:'corrective.approval_claim_atomic_and_stale_no_dispatch'},async()=>{
+await provesAsync({...C,claim:['v6863.g_triggers','v6863.f0_action_authority'],id:'corrective.approval_claim_atomic_and_stale_no_dispatch'},async()=>{
  const {p}=await pending(); const before=writes;
  const rs=await Promise.allSettled([decideTriggerPending(p,true),decideTriggerPending(p,true)]);
  assert.equal(rs.filter(r=>r.status==='fulfilled').length,1); assert.equal(writes,before+1);
@@ -61,7 +61,7 @@ await provesAsync({...C,id:'corrective.pause_cancel_claimed_and_queued_work'},as
  await api.enableTrigger(t,false);await assert.rejects(api.validateTriggerRun(r.runId),/paused/);
  await api.postTriggerOutcome({runId:r.runId,status:'failed',summary:'Cancelled before dispatch',actions:[]});
 });
-await provesAsync({...C,id:'corrective.expiry_after_queue_and_duplicate_guard'},async()=>{
+await provesAsync({...C,claim:['v6863.a01_dispatcher_queue','v6863.d_remote_tai','v6863.g_triggers'],id:'corrective.expiry_after_queue_and_duplicate_guard'},async()=>{
  const {p}=await pending('race');let release!:()=>void,entered!:()=>void;
  const reached=new Promise<void>(r=>entered=r);setDuplicateGuard(async()=>{entered();await new Promise<void>(r=>release=r);return null;});
  // Delete has no duplicate key; create uses the duplicate guard, so exercise remote origin revalidation on that path.
@@ -81,13 +81,17 @@ await provesAsync({...C,id:'corrective.failed_and_restart_unknown_never_retry'},
  assert.equal(v.pending.find(p=>p.id===x.p)!.status,'unknown');assert.equal(v.runs.find(r=>r.id===x.run)!.status,'unknown');await assert.rejects(decideTriggerPending(x.p,true),/no longer waiting/);
  registerCapabilityExecutor(declaredCapability('sense.calendar.delete-created')!.binding.handler!,async()=>{writes++;return {value:{deleted:true}};});
 });
-await provesAsync({...C,id:'corrective.failed_unknown_and_cancelled_are_not_success_evidence'},async()=>{
+await provesAsync({...C,claim:'v6863.f0_action_authority',id:'corrective.failed_unknown_and_cancelled_are_not_success_evidence'},async()=>{
  const responder=withActionTruth({respond:async()=>"I've added the event.",source:'qwen-local',streaming:false} as never);
  for(const state of ['executing','unknown','failed','refused'] as const){resetActionStatesForTests();setActionState({turnId:'truth',capabilityId:'sense.calendar.create',title:'Calendar',state});assert.match(await responder.respond('test',{currentTurnId:'truth',turnIndex:1} as never),/Correction:/);}
  resetActionStatesForTests();setActionState({turnId:'truth',capabilityId:'memory.remember',title:'Memory',state:'verified'});assert.match(await responder.respond('test',{currentTurnId:'truth',turnIndex:1} as never),/Correction:/,'unrelated verified action is not calendar evidence');
 });
-await provesAsync({...C,id:'corrective.revoked_remote_queue_and_external_run'},async()=>{
- const ext=await api.saveTrigger({name:'remote fixture',kind:'external',enabled:true,action:{kind:'instruction',text:'test only'}});const extId=ext.triggers.find(t=>t.name==='remote fixture')!.id;
+await provesAsync({...C,claim:'v6863.f0_action_authority',id:'corrective.streamed_unsupported_claim_never_reaches_output'},async()=>{
+ resetActionStatesForTests();let output='';const responder=withActionTruth({source:'qwen-local',streaming:true,respond:async(_t:string,c:any)=>{c.onText("I've ");c.onText('added the event. ');return "I've added the event. ";}} as never);
+ const result=await responder.respond('test',{turnIndex:1,currentTurnId:'no-action',onText:(d:string)=>output+=d});assert.doesNotMatch(output,/I.ve added/);assert.match(result,/Correction:/);
+});
+await provesAsync({...C,claim:['v6863.d_remote_tai','v6863.g_triggers'],id:'corrective.revoked_remote_queue_and_external_run'},async()=>{
+ const ext=await api.saveTrigger({name:'remote fixture',kind:'external',enabled:true,action:{kind:'capability',capabilityId:'sense.calendar.delete-created',args:{eventId:'test-only'}}});const extId=ext.triggers.find(t=>t.name==='remote fixture')!.id;
  const port=35000+Math.floor(Math.random()*5000);const remote=createRemoteTai({dir:mkdtempSync('/tmp/locai-corrective-remote-'),port,triggers:store});
  const f=shim(remote),local=async(p:string,b?:unknown)=>{const r=await f('/launcher/tai/remote/'+p,b?{method:'POST',body:JSON.stringify(b)}:{});return r.json();};
  try {
@@ -95,8 +99,10 @@ await provesAsync({...C,id:'corrective.revoked_remote_queue_and_external_run'},a
  const {code}=await local('pair/start',{});
  const http=(path:string,b:unknown,token?:string)=>new Promise<any>((resolve,reject)=>{const data=JSON.stringify(b);const q=request({host:'127.0.0.1',port,path,method:'POST',headers:{Host:'fixture.ts.net','Tailscale-User-Login':'owner@example.invalid','Content-Type':'application/json',...(token?{Authorization:`Bearer ${token}`}:{})}},res=>{let out='';res.on('data',c=>out+=c);res.on('end',()=>resolve(JSON.parse(out)));});q.on('error',reject);q.end(data);});
  const pair=await http('/remote/api/pair',{code,name:'test only'});await local('inbox?wait=0');
- await http('/remote/api/turn',{text:'test only'},pair.token);await http('/remote/api/trigger',{trigger:extId},pair.token); await local('devices/revoke',{id:pair.device.id});
- assert.equal((await api.triggersView()).runs.find(r=>r.triggerId===extId)!.status,'cancelled');
+ await http('/remote/api/turn',{text:'test only'},pair.token);await http('/remote/api/trigger',{trigger:extId},pair.token);
+ const external=await api.nextTriggerRun(0);assert.equal(external.run!.triggerId,extId);const approval=await api.fileTriggerPending({runId:external.run!.id,capabilityId:'sense.calendar.delete-created',title:'Delete test',effect:'delete',args:{eventId:'test-only'},summary:'Test only',fields:[]});await api.postTriggerOutcome({runId:external.run!.id,status:'waiting-approval',summary:'Waiting',actions:[]});
+ await local('devices/revoke',{id:pair.device.id});
+ assert.equal((await api.triggersView()).runs.find(r=>r.triggerId===extId)!.status,'cancelled');assert.equal((await api.triggersView()).pending.find(p=>p.id===approval.id)!.status,'cancelled');await assert.rejects(decideTriggerPending(approval.id,true),/no longer waiting/);
  assert.equal((await local('inbox?wait=0')).item,null,'revoked queued turn never handed to relay');
  }finally{await remote.shutdown();}
 });

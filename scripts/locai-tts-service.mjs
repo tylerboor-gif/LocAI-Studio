@@ -335,7 +335,10 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   const queuedWarms = new Set();   // { info, ac }: info.receipt appears once the warm-up's plan resolved
   const queueState = () => ({ active, draining, queuedWarms: queuedWarms.size });
   async function synthesize({ voiceId, text, design }, onChunk, signal, info = {}) {
+    if (coldPreparing || (coldQualificationUntil > now() && !['live', 'prefetch'].includes(info.purpose))) throw Object.assign(new Error('Cold-start qualification is preparing the next live sentence.'), { code: 'busy' });
     const p = await plan(voiceId, text, { design });
+    if (coldPreparing || (coldQualificationUntil > now() && !['live', 'prefetch'].includes(info.purpose))) throw Object.assign(new Error('Cold-start qualification is preparing the next live sentence.'), { code: 'busy' });
+    if (info.purpose === 'live') coldQualificationUntil = 0;
     if (p.error) throw Object.assign(new Error(p.error), { code: p.code });
     const c = (() => { try { return concurrency() ?? {}; } catch { return {}; } })();
     const rec = { id: `tts-${++receiptSeq}`, enqueuedAt: now(), purpose: info.purpose ?? 'other', voice: voiceLabel(voiceId), repo: p.req.repo, mode: p.req.mode, chars: text.length,
@@ -395,6 +398,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
        loaded       model loaded, no recent successful synthesis in this voice (warm() synthesizes one)
        warming      a warm-up is running · cold: not loaded (a reply waits for it) · unavailable: the exact reason
      The evidence (when, how fast, which model) travels with the answer; it never promises the next sentence's deadline. */
+  let coldQualificationUntil = 0, coldPreparing = false;
   const warming = new Map();   // voiceId → { promise, startedAt }
   const warmed = new Map();    // voiceId → { at, ms, repo } (last successful warm)
   const warmErrors = new Map();
@@ -407,6 +411,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
   };
   async function warm(voiceId) {
     const id = String(voiceId ?? '');
+    if (coldPreparing || coldQualificationUntil > now()) return { ok: true, suppressed: 'cold-qualification' };
     if (warming.has(id)) return warming.get(id).promise;
     const startedAt = now();
     const promise = (async () => {
@@ -423,7 +428,7 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
       warmed.set(id, { at: now(), ms: now() - startedAt, repo: p.req.repo, loadMs: m.loadMs ?? null });
       warmErrors.delete(id);
       return { ok: true, ms: now() - startedAt, loadMs: m.loadMs ?? null };
-    })().catch(e => { warmErrors.set(id, { at: now(), code: e.code ?? 'tts', message: String(e.message ?? e).slice(0, 200) }); throw e; })
+    })().catch(e => { if (e.code === 'busy' && (coldPreparing || coldQualificationUntil > now())) return { ok: false, suppressed: 'cold-qualification' }; warmErrors.set(id, { at: now(), code: e.code ?? 'tts', message: String(e.message ?? e).slice(0, 200) }); throw e; })
       .finally(() => { warming.delete(id); });
     warming.set(id, { promise, startedAt });
     return promise;
@@ -481,6 +486,21 @@ export function createTtsService({ selfRoot, envValue, now = () => Date.now(), s
         if(!info.supported||fixture){json(409,{error:'Setup runs only on the owner Apple Silicon Mac.'});return true;}
         void runtimeSetup.install(body.consent).then(async()=>{await discoverRuntime(true);factsCache=null;await backend.health();}).catch(()=>undefined);
         json(202,{accepted:true});return true;
+      }
+      if (path === 'qualification/end') { coldQualificationUntil = 0; json(200, { ok: true }); return true; }
+      if (path === 'qualification/cold') {
+        coldQualificationUntil = now() + 120000;
+        const p = await plan(body?.voiceId, 'Hello.');
+        if (p.error) { coldQualificationUntil = 0; json(409, { error: p.error }); return true; }
+        if (active || warming.size || coldPreparing) { json(409, { error: 'Wait for voice synthesis and warm-up to become idle.', code: 'busy' }); return true; }
+        coldPreparing = true;
+        try {
+          await backend.unload();
+          const h = await backend.health();
+          if (h?.loaded) { json(409, { error: 'The voice worker did not confirm an unloaded model.' }); return true; }
+          warmErrors.delete(String(body.voiceId));
+          json(200, { ok: true, state: 'cold', at: now(), voiceId: body.voiceId, prewarmSuppressedUntil: coldQualificationUntil }); return true;
+        } finally { coldPreparing = false; }
       }
       if (path === 'settings') {
         const min = body?.idleUnloadMin;

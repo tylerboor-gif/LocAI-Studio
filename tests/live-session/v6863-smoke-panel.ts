@@ -54,6 +54,7 @@ const qwen = createQwenResponder({ fetchImpl: localFetch, pollMs: 50 });
 const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ refusalAsReply: false, tools: true }), route: createTypedRouter(), senses: createSenseContext() });
 const controller = new TaiSessionController({ adapters: { 'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', allowFixtureSpeech: true, bridge: launcherSpeechBridge(localFetch),
   responder: withMicChoice(withCloudLanes(hybrid, { voice: true })), speechTimeoutMs: 30000 }) } });
+controller.subscribe(() => { const s = controller.getSnapshot(); if (s.state === 'error') console.error('fixture-session-error', JSON.stringify(s.error)); });
 const host: SmokeHost = { say: t => controller.say(t), session: () => controller.getSnapshot(), holdSpokenInput: on => controller.holdSpokenInput(on), interrupt: () => controller.interrupt('stop-control'),
   readiness: () => checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'qwen:preset:Ryan' }) };   // round 2: the host's one Check Readiness (production launcher calls)
 const results: Record<string, SmokeResult> = {};
@@ -114,10 +115,10 @@ try {
     const a41 = await run('A4.1'); assert.equal(a41.status, 'Pass', JSON.stringify({ status: a41.status, speech: a41.facts.speech, fallbacks: a41.facts.appleFallbacks, outcome: (a41.facts.turn as { outcome: string }).outcome }));
     const a42 = await run('A4.2'); assert.ok(['Pass', 'Fail'].includes(a42.status), JSON.stringify(a42.facts).slice(0, 400)); assert.equal(typeof (a42.facts.speech as { maxGapMs?: number }).maxGapMs, 'number');
     const a43 = await run('A4.3'); assert.equal(a43.status, 'Needs owner look', JSON.stringify(a43.facts).slice(0, 400)); assert.equal(a43.facts.restoredSpeed, true);
-    // Round 2 (CORR-01): the voice was warmed at session start, so nothing can be held here: R.3 says so (Blocked), or
+    // R-26 corrective: R.3 explicitly prepares cold; fast cold speech is distinct from exercising held recovery. Previously
     // passes if a hold did happen. Never Pass without a held, terminated reply and a recovered next turn.
-    const r3 = await run('R.3'); assert.ok(['Pass', 'Blocked'].includes(r3.status), `${r3.status}: ${JSON.stringify(r3.facts).slice(0, 500)}`);
-    if (r3.status === 'Blocked') assert.match(String(r3.facts.blocked), /already loaded/); assert.equal(r3.facts.restoredWait, true);
+    const r3 = await run('R.3'); assert.ok(['Pass', 'Needs owner look'].includes(r3.status), `${r3.status}: ${JSON.stringify(r3.facts).slice(0, 500)}`);
+    assert.equal((r3.facts.coldPrepared as { state: string }).state, 'cold'); if (r3.status === 'Needs owner look') assert.match(String(r3.facts.heldRecoveryResult), /Not exercised/); assert.equal(r3.facts.restoredWait, true);
   });
 
   await provesAsync({ ...C, id: 'v6863.smoke.section_B_dry_run', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'checks B.1–B.5 with the fixture consent ledger and fixture calendar' }, async () => {
@@ -137,7 +138,7 @@ try {
     // Round 2 (CORR-05): the comparison and the model-tool check pass only on a governed tool receipt, never on words.
     const b4 = await run('B.4'); assert.ok(['Pass', 'Fail', 'Unknown'].includes(b4.status), `${b4.status}: ${JSON.stringify(b4.facts).slice(0, 400)}`);
     if (b4.status === 'Pass') assert.equal(b4.facts.modelToolProven, true); else if (b4.status === 'Unknown') assert.ok(b4.facts.modelToolCause, 'why there was no comparison');
-    const b5 = await run('B.5'); assert.ok(['Pass', 'Fail'].includes(b5.status), `${b5.status}: a completed turn gets a verdict`);
+    const b5 = await run('B.5'); assert.ok(['Pass', 'Fail'].includes(b5.status), `${b5.status}: a completed turn gets a verdict: ${JSON.stringify(b5.facts)}`);
     assert.equal((b5.facts.turn as { intent: string | null }).intent, 'calendar', 'LocAI’s rule recognized the phrasing (round 1: unknown)');
     if (b5.status === 'Pass') assert.equal(b5.facts.modelToolProven, true); else assert.ok(b5.facts.cause, 'a failure names its cause category');
   });

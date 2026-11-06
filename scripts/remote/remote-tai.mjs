@@ -175,7 +175,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       case 'POST /remote/api/approve': {
         const a = approvals.get(clean(body.id, 40));
         if (!a || !visibleTo(a, d) || a.decision || now() > a.expiresAt) return send(404, { error: 'That approval is no longer waiting.' });
-        settleApproval(a, body.approved === true, `owner on ${d.name}`); audit(body.approved === true ? 'approved' : 'declined', { device: d.id });
+        settleApproval(a, body.approved === true, `owner on ${d.name}`, d.id); audit(body.approved === true ? 'approved' : 'declined', { device: d.id });
         return send(200, { ok: true, decision: a.decision });
       }
       case 'GET /remote/api/activity': {
@@ -258,7 +258,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   function cancelDeviceWork(deviceId, reason) {
     for (const t of turns.values()) if ((!deviceId || t.deviceId === deviceId) && ['queued', 'running'].includes(t.status)) Object.assign(t, { status: 'cancelled', reason, doneAt: now() });
     for (let i = inbox.length - 1; i >= 0; i--) if (turns.get(inbox[i].id)?.status === 'cancelled') inbox.splice(i, 1);
-    for (const a of approvals.values()) if ((!deviceId || a.deviceId === deviceId) && !a.claimedAt) { a.invalidatedAt = now(); if (!a.decision) settleApproval(a, false, reason); }
+    for (const a of approvals.values()) if ((!deviceId || a.deviceId === deviceId || a.decidedByDeviceId === deviceId) && !a.claimedAt) { a.invalidatedAt = now(); if (!a.decision) settleApproval(a, false, reason); }
     triggers?.cancelRemoteDevice?.(deviceId);
     stopSeq++; for (const w of [...stopWaiters]) w();
   }
@@ -266,7 +266,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const t = turns.get(id), dev = t && state.devices.find(d => d.id === t.deviceId);
     return !!(state.enabled && t?.status === 'running' && dev && !dev.revokedAt && now() - t.at < TURN_TTL_MS);
   };
-  function settleApproval(a, approved, by) { a.decision = approved ? 'approved' : 'declined'; a.by = by; a.decidedAt = now(); for (const w of a.waiters) w(); a.waiters.length = 0; }
+  function settleApproval(a, approved, by, deviceId = null) { a.decidedByDeviceId = deviceId; a.decision = approved ? 'approved' : 'declined'; a.by = by; a.decidedAt = now(); for (const w of a.waiters) w(); a.waiters.length = 0; }
   function push(item) { inbox.push(item); if (inbox.length > 20) inbox.shift(); for (const w of [...inboxWaiters]) w(true); }
   function prune() { for (const [k, t] of turns) if (now() - t.at > TURN_TTL_MS) turns.delete(k); for (const [k, a] of approvals) if (now() - a.at > APPROVAL_TTL_MS * 2) approvals.delete(k); }
 
@@ -340,12 +340,12 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       json(200, { id: a.id, decision: a.decision ?? null, by: a.by ?? null }); return true;
     }
     if (!get && p === 'validate') {
-      if (!liveTurn(clean(body.turnId, 40))) { json(409, { error: 'This remote request was stopped, expired or revoked.' }); return true; }
+      if (!liveTurn(clean(body.turnId, 40)) || (body.capabilityId === 'sense.look' && !state.lookSenses)) { json(409, { error: 'This remote request was stopped, expired or revoked.' }); return true; }
       json(200, { ok: true }); return true;
     }
     if (!get && p === 'approval/claim') {
       const a = approvals.get(clean(body.id, 40));
-      if (!a || a.decision !== 'approved' || a.invalidatedAt || a.claimedAt || now() >= a.expiresAt || !liveTurn(a.turnId)) { json(409, { error: 'This remote approval is stale, expired or already used.' }); return true; }
+      if (!a || a.decision !== 'approved' || a.invalidatedAt || a.claimedAt || (a.capabilityId === 'sense.look' && !state.lookSenses) || now() >= a.expiresAt || !liveTurn(a.turnId)) { json(409, { error: 'This remote approval is stale, expired or already used.' }); return true; }
       a.claimedAt = now(); json(200, { ok: true }); return true;
     }
     if (!get && p === 'snapshot') {

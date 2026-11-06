@@ -213,7 +213,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     return { code: 202, body: { status: 'queued', runId: r.id, reply: `${t.name} started on your Mac.` } };
   }
   /** Delivered text for a channel ('remote' | 'next'). */
-  const notices = (channel) => state.notices.filter((n) => n.channel === channel && !n.consumedAt).slice(0, 10);
+  const notices = (channel) => state.notices.filter((n) => n.channel === channel && !n.consumedAt && (!n.expiresAt || n.expiresAt > now())).slice(0, 10);
   const view = () => ({ triggers: state.triggers.map((t) => ({ ...t, nextRunAt: t.enabled && t.kind === 'schedule' && t.schedule ? nextDue(t.schedule, now()) : null, running: busy(t) })),
     runs: state.runs.slice(0, 50), pending: state.pending.map(({ claim, ...p }) => p).filter((p) => p.status === 'waiting' || now() - (p.decidedAt ?? p.at) < 7 * DAY).slice(0, 30), loadError: state.loadError ?? null, now: now() });
 
@@ -275,9 +275,9 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 10).map((a) => ({ capabilityId: clean(a?.capabilityId, 80), title: clean(a?.title, 120), state: clean(a?.state, 30), detail: clean(a?.detail, 200) })) : [];
       const text = body.text == null ? null : String(body.text).slice(0, 6000), headline = clean(body.headline, 300);
       const t = state.triggers.find((x) => x.id === r.triggerId);
-      const delivered = { mac: clean(body.delivered?.mac, 60) || null, remote: false, nextConversation: false };
-      if (text && t?.delivery?.remote) { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), headline, text }); delivered.remote = true; }
-      if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), headline, text }); delivered.nextConversation = true; }
+      const delivered = { mac: clean(body.delivered?.mac, 60) || null, macVisible: 'unconfirmed', macPermission: clean(body.delivered?.permission, 30) || null, macRequestedAt: body.delivered?.mac === 'requested' ? now() : null, remote: false, nextConversation: false };
+      if (text && t?.delivery?.remote) { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), kind: t.action.kind === 'brief' ? 'brief' : 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.remote = true; }
+      if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), kind: t.action.kind === 'brief' ? 'brief' : 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.nextConversation = true; }
       if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;
       Object.assign(r, { status, summary: clean(body.summary, 600) || null, actions, delivered, finishedAt: now(), composedBy: clean(body.composedBy, 40) || null });
       syncRun(r.id);
@@ -293,7 +293,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     }
     if (!get && p === 'run/validate') {
       const r = runOf(clean(body.runId, 40));
-      if (!r || r.status !== 'running' || r.cancelRequestedAt || !state.triggers.some(t => t.id === r.triggerId)) { json(409, { error: 'This automation was paused, cancelled or removed before dispatch.' }); return true; }
+      if (!r || r.status !== 'running' || r.cancelRequestedAt || !state.triggers.some(t => t.id === r.triggerId && (!body.egress || t.allowEgress))) { json(409, { error: 'This automation was paused, cancelled or removed before dispatch.' }); return true; }
       json(200, { ok: true }); return true;
     }
     if (!get && ['pending/claim', 'pending/authorize', 'pending/complete', 'pending/resolve'].includes(p)) {
@@ -326,13 +326,21 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       save(); wake(); json(200, { ok: true, pending: x, claim: p === 'pending/claim' ? x.claim : undefined }); return true;
     }
     if (get && p === 'notices') { json(200, { notices: notices(url.searchParams.get('channel') === 'remote' ? 'remote' : 'next') }); return true; }
-    if (!get && p === 'notices/consume') { const n = state.notices.find((y) => y.id === clean(body.id, 40)); if (n && !n.consumedAt) { n.consumedAt = now(); save(); } json(200, { ok: true }); return true; }
+    if (!get && (p === 'notices/present' || p === 'notices/consume')) {
+      const n = state.notices.find(y => y.id === clean(body.id, 40));
+      if (n && !n.consumedAt) {
+        n.presentedAt ??= now(); n.status = 'presented';
+        if (p === 'notices/consume') { n.consumedAt = now(); n.status = 'consumed'; n.consumedBasis = ['spoken', 'text-shown', 'owner-acknowledged'].includes(body.basis) ? body.basis : 'owner-acknowledged'; }
+        save();
+      }
+      json(200, { ok: true }); return true;
+    }
     json(404, { error: 'Unknown triggers route.' }); return true;
   }
 
   for (const r of state.runs) syncRun(r.id);
   function cancelRemoteDevice(deviceId) {
-    for (const r of state.runs) if ((!deviceId || r.deviceId === deviceId) && r.deviceId && ['queued', 'running'].includes(r.status)) {
+    for (const r of state.runs) if ((!deviceId || r.deviceId === deviceId) && r.deviceId && ['queued', 'running', 'waiting-approval', 'approved'].includes(r.status)) {
       r.cancelRequestedAt = now();
       if (r.status === 'queued') Object.assign(r, { status: 'cancelled', summary: 'The originating device was removed or Remote access was turned off.', finishedAt: now() });
       syncRun(r.id);

@@ -15,7 +15,7 @@ import { voiceDiagnostics } from './voiceReadiness';
 import type { ReadinessReport } from './taiReadiness';
 import { loadVoicePrefs } from './voicePrefs';
 import { loadTtsPrefs, saveTtsPrefs, isQwenVoice, ttsFallbacks } from './ttsPrefs';
-import { checkVoiceReadiness } from './voiceReadiness';
+import { checkVoiceReadiness, prepareColdVoiceCheck } from './voiceReadiness';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm, nativeStatus } from './nativeClient';
 import type { TaiSessionV1, TaiAssistantTurnV1, TaiTurnRoute } from './sessionProtocol';
 
@@ -39,7 +39,7 @@ const QWEN_MODES: readonly string[] = ['qwen-apple', 'qwen-local'];
 export const SMOKE_CHECKS: readonly SmokeCheck[] = Object.freeze([
   { id: 'R.1', section: 'R', scripted: true, title: 'Check Readiness prepares TAI without listening', how: 'No session needed. Choose Qwen + Apple Intelligence and your Qwen voice, then click Run: it presses the composer’s Check Readiness button (the one you use; there is no other). Passes when every part TAI needs is ready and no microphone, session, consent change or cloud call happened. Limited or missing parts are listed with reasons: check they are true.' },
   { id: 'R.2', section: 'R', title: 'Typed composer works with no microphone', how: 'Stop any session. Type “What is 12 plus 30?” in the composer and press Enter; then type another question and click Send. Answer Pass when both were answered, the microphone never turned on, and nothing you typed was lost. Also try once on a fresh LocAI start.' },
-  { id: 'R.3', section: 'R', scripted: true, title: 'Held Qwen voice: text shown, session released', how: 'Restart LocAI, start Qwen + Apple Intelligence with your Qwen voice, and click Run straight away (before anything loads the voice). The runner sets “Wait for TAI’s voice” to 1 s for one reply (your setting is put back). Passes when the held sentence shows as text, no Apple voice is used, the reply ends, and a second turn is answered. Round 3: later sentences of that reply may still speak in your Qwen voice. Blocked if the voice was already loaded (nothing could be held). Its export carries the voice engine’s receipts.' },
+  { id: 'R.3', section: 'R', scripted: true, title: 'Held Qwen voice: text shown, session released', how: 'Start Qwen + Apple Intelligence with your Qwen voice and wait between replies. Run prepares an idle, unloaded voice worker and suppresses prewarming for this check (it never interrupts live synthesis). The runner sets “Wait for TAI’s voice” to 1 s for one reply (your setting is put back). Passes when the held sentence shows as text, no Apple voice is used, the reply ends, and a second turn is answered. Round 3: later sentences of that reply may still speak in your Qwen voice. If a genuinely cold first sentence is fast enough to speak, cold-start recovery is recorded separately and the held path is not exercised. Its export carries the voice engine’s receipts.' },
   { id: 'A.1', section: 'A', scripted: true, title: 'Qwen rapid-cancel endurance (20 cancels)', how: 'Start a Qwen + Apple Intelligence session. Click Run and keep your hands off: the runner asks TAI 20 long questions and stops each one early (some while Qwen is still reading the prompt, some while it answers). It passes only if the Qwen worker is never lost and every cancel is recorded with its cause.' },
   { id: 'A.2', section: 'A', title: 'Saved voice applied and surviving a restart', how: 'In TAI Voice: Use as TAI’s voice on a saved Qwen voice. Reload the page, quit LocAI and start it again, start a session and say hello. Then click Run, and answer whether TAI spoke in that voice from his first word.' },
   { id: 'A.3', section: 'A', scripted: true, title: 'Mic choice is not in TAI Activity', how: 'A voice session (Qwen + Apple Intelligence). Click Run: the runner says “use the default mic” and checks the change ran and left no TAI Activity entry.' },
@@ -482,16 +482,19 @@ export async function runV6863Smoke(id: string, host: SmokeHost | null): Promise
       const h = need(); const m = modeProblem(h, ['qwen-apple', 'apple-intelligence', 'qwen-local']); if (m) return blocked(m);
       const voice = h.session().voice.id;
       if (!isQwenVoice(voice)) return blocked('This session is not using a Qwen voice; nothing can be held.');
-      const original = loadTtsPrefs().warmWaitMs, since = Date.now();
+      const original = loadTtsPrefs(), since = Date.now();
+      if (h.session().activeResponseId) return blocked('Wait for the current reply to finish before preparing a cold voice check.');
+      let cold: Awaited<ReturnType<typeof prepareColdVoiceCheck>>;
+      try { cold = await prepareColdVoiceCheck(voice!); } catch (e) { return blocked(`Cold preparation: ${(e as Error).message}`); }
       let first: SmokeTurn, second: SmokeTurn | null = null;
-      try { saveTtsPrefs({ warmWaitMs: 1000 }); first = await smokeTurn(h, 'Hello TAI, say one short sentence.', 60000); }
-      finally { saveTtsPrefs({ warmWaitMs: original }); }
+      try { saveTtsPrefs({ warmWaitMs: 1000, appleWhileWarming: false }); first = await smokeTurn(h, 'Hello TAI, say one short sentence.', 60000); }
+      finally { saveTtsPrefs({ warmWaitMs: original.warmWaitMs, appleWhileWarming: original.appleWhileWarming }); await cold.release(); }
       const heldReason = first.reply?.speechPlayback?.held ?? first.reply?.textOnlyReason ?? null;
       if (first.outcome === 'completed') second = await smokeTurn(h, 'Thanks. And one more short sentence, please.', 60000);
       const appleFallbacks = ttsFallbacks().filter(f => f.at >= since).map(f => f.reason);
-      facts = { first: row(first), second: second ? row(second) : null, heldReason, heldSentences: first.reply?.speechPlayback?.heldSentences ?? null, spokenSentences: first.reply?.speechPlayback?.sentences ?? 0, appleFallbacks, restoredWait: loadTtsPrefs().warmWaitMs === original, voiceDiagnostics: voiceDiagnostics(since), synthesisReceipts: await ttsReceipts(since) };
-      if (first.outcome === 'completed' && !heldReason && first.reply?.delivery === 'heard') return blocked('TAI’s voice was already loaded, so nothing was held. Restart LocAI and run R.3 first.', facts);
+      facts = { coldPrepared: { state: cold.state, at: cold.at }, first: row(first), second: second ? row(second) : null, heldReason, heldSentences: first.reply?.speechPlayback?.heldSentences ?? null, spokenSentences: first.reply?.speechPlayback?.sentences ?? 0, appleFallbacks, restoredWait: loadTtsPrefs().warmWaitMs === original.warmWaitMs && loadTtsPrefs().appleWhileWarming === original.appleWhileWarming, voiceDiagnostics: voiceDiagnostics(since), synthesisReceipts: await ttsReceipts(since) };
       const released = (t: SmokeTurn | null) => !!t?.sessionAfter && !t.sessionAfter.activeResponseId && !['responding', 'speaking', 'deciding'].includes(t.sessionAfter.state);
+      if (first.outcome === 'completed' && !heldReason && first.reply?.delivery === 'heard' && released(first) && second?.outcome === 'completed' && released(second)) { status = 'Needs owner look'; facts.coldStartResult = 'Pass'; facts.heldRecoveryResult = 'Not exercised: cold voice spoke within its deadline'; break; }
       status = first.outcome !== 'completed' ? 'Fail'
         // Round 3: a held sentence no longer mutes the reply; later sentences may be heard in the same Qwen voice.
         : !!heldReason && ['text-only', 'heard'].includes(first.reply?.delivery ?? '') && !!first.reply?.generatedText && !appleFallbacks.length && released(first) && second?.outcome === 'completed' && released(second) ? 'Pass' : 'Fail';

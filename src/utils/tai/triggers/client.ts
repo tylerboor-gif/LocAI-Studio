@@ -14,7 +14,7 @@ export interface TaiTrigger {
 export interface TriggerRun { id: string; triggerId: string; name: string; at: number; scheduledFor: number | null; status: string; summary: string | null; actions: Array<{ capabilityId: string; title: string; state: string; detail?: string }>; delivered: { mac: string | null; remote: boolean; nextConversation: boolean } | null; finishedAt: number | null; by?: string; composedBy?: string | null }
 export interface TriggerPending { id: string; runId: string; triggerId: string; name: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }>; at: number; expiresAt: number; status: string; outcome?: string | null }
 export interface TriggersView { triggers: TaiTrigger[]; runs: TriggerRun[]; pending: TriggerPending[]; loadError: string | null; now: number }
-export interface TriggerNotice { id: string; triggerId: string; name: string; at: number; headline: string; text: string }
+export interface TriggerNotice { id: string; triggerId: string; name: string; at: number; headline: string; text: string; kind?: string; expiresAt?: number }
 
 const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 let f: typeof fetch = (...a) => fetch(...a);
@@ -38,13 +38,14 @@ const defaultRunnerId = `window-${Math.random().toString(36).slice(2)}`;
 export const heartbeatTriggerRunner = (id: string) => call<{ ok: true }>('/runner', { id });
 export const stopTriggerRunner = (id: string) => call<{ ok: true }>('/runner/stop', { id });
 export const nextTriggerRun = (waitMs: number, runnerId = defaultRunnerId) => call<{ run: TriggerRun | null; trigger?: TaiTrigger }>(`/next?wait=${waitMs}&runnerId=${encodeURIComponent(runnerId)}`);
-export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
+export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string; permission?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
 export const fileTriggerPending = (p: { runId: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }> }) => call<{ id: string }>('/pending', p);
 export const claimTriggerPending = (id: string, decision: 'approved' | 'declined') => call<{ ok: true; pending: TriggerPending; claim?: string }>('/pending/claim', { id, decision });
 export const authorizeTriggerPending = (id: string, claim: string) => call<{ ok: true }>('/pending/authorize', { id, claim });
 export const completeTriggerPending = (id: string, claim: string, status: string, outcome: string, activityId?: string) => call<{ ok: true }>('/pending/complete', { id, claim, status, outcome, activityId });
-export const validateTriggerRun = (runId: string) => call<{ ok: true }>('/run/validate', { runId });
+export const validateTriggerRun = (runId: string, egress = false) => call<{ ok: true }>('/run/validate', { runId, egress });
 export const resolveTriggerPending = (id: string, decision: 'approved' | 'declined', outcome?: string) => call<{ ok: true }>('/pending/resolve', { id, decision, outcome });
 export const fireCalendarTrigger = (triggerId: string, key: string, scheduledFor: number) => call<{ status: string }>('/fire', { triggerId, key, scheduledFor });
 export const triggerNotices = (channel: 'next' | 'remote') => call<{ notices: TriggerNotice[] }>(`/notices?channel=${channel}`).then(r => r.notices);
-export const consumeTriggerNotice = (id: string) => call<{ ok: true }>('/notices/consume', { id });
+export const presentTriggerNotice = (id: string) => call<{ ok: true }>('/notices/present', { id });
+export const consumeTriggerNotice = (id: string, basis?: string) => call<{ ok: true }>('/notices/consume', { id, basis });

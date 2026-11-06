@@ -9,6 +9,7 @@
 // with "and N more" by the host before any model sees them). Written by the on-device Apple model when available
 // (free, this Mac, no tools); its text is used only if every time it names appears in the facts. Otherwise LocAI's own
 // template writes it, and the brief says which wrote it. Sections are a list, so later readers (Mail, Reminders) add one.
+import { claimsAction } from '../capabilities/actionState';
 import type { dispatchCapability as Dispatch } from '../capabilities/dispatch';
 import type { CalendarEvent } from '../senses/calendar';
 import type { ActivityEntry } from '../activity/client';
@@ -36,7 +37,8 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
   // 1. Calendar (standing read consent; never asked unattended)
   const cal = await d.dispatch<{ events: CalendarEvent[]; ms: number }>({ id: 'sense.calendar.read', requestedBy: 'system', turnId: d.turnId, signal: d.signal, args: { start: start.toISOString(), end: end.toISOString() }, why: 'Morning brief: today’s calendar' });
   if (cal.status === 'ran') {
-    const ev = [...(cal.result?.value.events ?? [])].sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+    const seen = new Set<string>();
+    const ev = [...(cal.result?.value.events ?? [])].filter(e => { const key = `${e.eventId ?? e.title}|${e.start}`; if (seen.has(key)) return false; seen.add(key); return true; }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
     sections.push({ id: 'calendar', title: 'Today', status: ev.length ? 'read' : 'empty', lines: ev.length ? bound(ev.map(e => e.allDay ? `All day: ${e.title}` : `${time(e.start)} ${e.title}${e.location ? ` (${e.location})` : ''}`)) : ['Nothing on your calendar today.'] });
   } else sections.push({ id: 'calendar', title: 'Today', status: cal.status === 'failed' ? 'failed' : 'off', lines: [`Calendar not read: ${cal.reason}`] });
   // 2. Weather (only if the owner turned it on for the brief; zero egress otherwise)
@@ -51,7 +53,12 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
   let entries: ActivityEntry[] = [];
   try { entries = d.activity ? await d.activity() : []; } catch { notes.push('TAI Activity could not be read.'); }
   const week = now.getTime() - 7 * 86400000;
-  const follow = entries.filter(e => e.createdAt > week && e.status === 'ran' && (e.outcome === 'unverified' || e.outcome === 'failed' || e.outcome === 'needs-owner-look')).map(e => `Check: ${e.title} (${e.outcome === 'needs-owner-look' ? 'needs your look' : e.outcome})`);
+  const seenTargets = new Set<string>();
+  const follow = entries.slice().sort((a, b) => b.createdAt - a.createdAt).filter(e => {
+    const target = `${e.capabilityId}|${e.evidence?.eventId ?? e.inputs ?? e.id}`;
+    if (seenTargets.has(target)) return false; seenTargets.add(target);
+    return e.createdAt > Math.max(week, now.getTime() - 86400000) && e.status === 'ran' && !!e.verification?.spec && ['unverified', 'failed', 'needs-owner-look'].includes(e.outcome ?? '');
+  }).slice(0, 3).map(e => `Check: ${e.title} (${e.outcome === 'needs-owner-look' ? 'needs your look' : e.outcome})`);
   if (d.pendingApprovals) follow.push(`${d.pendingApprovals} trigger action${d.pendingApprovals === 1 ? '' : 's'} waiting for your approval in TAI Activity`);
   sections.push({ id: 'follow-ups', title: 'Follow-ups', status: follow.length ? 'read' : 'empty', lines: follow.length ? bound(follow) : ['Nothing waiting on you in TAI Activity.'] });
   const yStart = start.getTime() - 86400000;
@@ -62,17 +69,17 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
 
   let facts = sections.map(s => `${s.title}:\n${s.lines.map(l => `- ${l}`).join('\n')}`).join('\n\n');
   if (facts.length > TOTAL) facts = sections.map(s => `${s.title}:\n${s.lines.slice(0, 3).map(l => `- ${l}`).join('\n')}${s.lines.length > 3 ? `\n- and ${s.lines.length - 3} more` : ''}`).join('\n\n').slice(0, TOTAL);
-  const calSec = sections[0];
-  const template = calSec.status === 'read' ? `Good morning. You have ${calSec.lines.length === 1 ? 'one thing' : `${calSec.lines.length} things`} today, starting with ${calSec.lines[0]}.` : calSec.status === 'empty' ? 'Good morning. Nothing is on your calendar today.' : `Good morning. ${calSec.lines[0]}`;
+  const greeting = now.getHours() < 12 ? 'Good morning.' : 'Here is your brief.';
+  const template = `${greeting}\n\n${facts}`;
   let composed: string | null = null;
   if (d.compose) {
     try {
-      const out = (await d.compose(`Write a warm, short spoken morning brief (at most five sentences) for the owner, using ONLY these facts. Keep every time exactly as written. Do not add events, numbers or advice that are not in the facts.\n\n${facts}`, d.signal)).trim();
+      const out = (await d.compose(`Write a cohesive brief using ONLY these facts. Include every fact line exactly once, grouped by its section; do not repeat a summary of calendar or weather. Keep every time exactly as written. Do not add events, numbers, completed actions or advice. Use a time-neutral opening.\n\n${facts}`, d.signal)).trim();
       const times = out.match(/\b\d{1,2}:\d{2}\b/g) ?? [];
-      if (out && out.length < 1200 && times.every(t => facts.includes(t))) composed = out; else notes.push('The on-device model’s wording named something not in the facts, so LocAI’s own wording is used.');
+      if (out && !claimsAction(out) && out.length < 6000 && times.every(t => facts.includes(t)) && sections.every(s => s.lines.every(line => out.split(line).length === 2)) && (now.getHours() < 12 || !/good morning/i.test(out))) composed = out; else notes.push('The on-device model’s wording omitted, repeated or named something not in the facts, so LocAI’s own wording is used.');
     } catch (e) { notes.push(`Apple Intelligence was not available (${String((e as Error)?.message ?? e).slice(0, 120)}); LocAI’s own wording is used.`); }
   }
   const body = composed ?? template;
-  const headline = (body.match(/^[^.!?]+[.!?]/)?.[0] ?? body).slice(0, 280);
-  return { headline, full: `${body}\n\n${facts}${notes.length ? `\n\n${notes.join(' ')}` : ''}`, sections, composedBy: composed ? 'apple-on-device' : 'template', notes, facts };
+  const headline = `${sections[0].title}: ${sections[0].lines[0]}`.slice(0, 280);
+  return { headline, full: `${body}${notes.length ? `\n\n${notes.join(' ')}` : ''}`, sections, composedBy: composed ? 'apple-on-device' : 'template', notes, facts };
 }

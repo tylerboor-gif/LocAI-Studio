@@ -149,7 +149,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   const qwenOnly=local&&qwenOnlyVoices;   // the owner's Voice engines choice, read by the host (local persistence stays there)
   const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
-  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
+  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? value ? 'Saved voice · checking availability…' : 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
     : selected?.label??(value?'Unavailable selection':fallback);
   const close=(focus=false)=>{setOpen(false);if(focus)button.current?.focus();};
   useEffect(()=>{

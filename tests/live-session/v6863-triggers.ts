@@ -17,7 +17,7 @@ import { declaredCapability } from '../../src/utils/tai/capabilities/declared';
 import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../src/utils/tai/shortcutPrefs';
 import { loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
-import { setTriggersTransportForTests, triggersView, saveTrigger, enableTrigger, nextTriggerRun as nextTriggerRunAPI, postTriggerOutcome, resolveTriggerPending } from '../../src/utils/tai/triggers/client';
+import { setTriggersTransportForTests, triggersView, saveTrigger, enableTrigger, nextTriggerRun as nextTriggerRunAPI, postTriggerOutcome, runTriggerNow, resolveTriggerPending } from '../../src/utils/tai/triggers/client';
 import { executeTriggerRun, scanCalendarTriggers } from '../../src/utils/tai/triggers/runner';
 import { buildMorningBrief } from '../../src/utils/tai/triggers/brief';
 import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversation';
@@ -53,7 +53,7 @@ for (const id of ['sense.calendar.read', 'sense.calendar.create', 'sense.calenda
   registerCapabilityExecutor(declaredCapability(id)!.binding.handler!, async (args) => { ran.push({ id, args }); return { value: id === 'sense.calendar.read' ? { events: calendar.filter(e => Date.parse(e.end) > Date.parse(String(args.start)) && Date.parse(e.start) < Date.parse(String(args.end))), ms: 1 } : { created: true, calendar: 'Home' } }; });
 }
 const notified: string[] = [];
-const deps = { notify: (t: string, b: string) => { notified.push(`${t}: ${b}`); return 'shown' as const; }, compose: async () => 'You have the Dentist at 9:00 AM. Have a good day.', activity: async () => [] as never[], now: () => clock };
+const deps = { notify: (t: string, b: string) => { notified.push(`${t}: ${b}`); return 'requested' as const; }, compose: async () => 'You have the Dentist at 9:00 AM. Have a good day.', activity: async () => [] as never[], now: () => clock };
 const claimAndRun = async (d: Partial<typeof deps> = {}) => { const { run, trigger } = await nextTriggerRun(0); if (!run || !trigger) return null; const out = await executeTriggerRun(run, trigger, { ...deps, ...d }); await postTriggerOutcome(out); return out; };
 const runs = async () => (await triggersView()).runs;
 
@@ -74,8 +74,8 @@ await provesAsync({ ...C, id: 'v6863.g.brief_built_in_off_and_schedule_fires_onc
   advanceClock(new Date(2026, 10, 2, 7, 31).getTime()); v = await triggersView();
   assert.deepEqual((await runs()).map(r => r.status), ['queued']);
   const out = (await claimAndRun())!;
-  assert.equal(out.status, 'done'); assert.equal(out.composedBy, 'apple-on-device'); assert.match(out.text!, /Dentist/); assert.match(out.text!, /Weather is off for the brief/);
-  assert.deepEqual(notified, ['TAI · Morning brief: You have the Dentist at 9:00 AM.']);
+  assert.equal(out.status, 'done'); assert.equal(out.composedBy, 'template', 'incomplete model summary cannot replace canonical sections'); assert.match(out.text!, /Dentist/); assert.match(out.text!, /Weather is off for the brief/);
+  assert.deepEqual(notified, ['TAI · Morning brief: Today: 9:00 AM Dentist']);
   v = await triggersView(); assert.equal(v.runs[0].status, 'done'); assert.equal(v.runs[0].delivered?.remote, true); assert.equal(v.runs[0].delivered?.nextConversation, true);
   advanceClock(clock + 60_000); await triggersView(); assert.equal((await runs()).length, 1, 'a later tick does not fire again');
   await new Promise(r => setTimeout(r, 20));
@@ -161,7 +161,7 @@ await provesAsync({ ...C, id: 'v6863.g.brief_bounded_truthful_and_egress_gated',
   // Zero egress by default: weather is refused even with the owner's coordinates saved.
   bindTurnOrigin(turnId, { kind: 'trigger', triggerId: MORNING_BRIEF_ID, name: 'Morning brief', allowCloud: false, approve: approve as never });
   const b1 = await buildMorningBrief({ dispatch: dispatchCapability, turnId, now: new Date(clock), weather: { latitude: 41.9, longitude: -87.6 },
-    activity: async () => [{ id: 'a', createdAt: clock - 3600000, title: 'Add a calendar event', status: 'ran', outcome: 'unverified', capabilityId: 'sense.calendar.create' }] as never, pendingApprovals: 2,
+    activity: async () => [{ id: 'a', createdAt: clock - 3600000, title: 'Add a calendar event', status: 'ran', outcome: 'unverified', capabilityId: 'sense.calendar.create', verification: { spec: 'calendar readback' } }] as never, pendingApprovals: 2,
     compose: async () => 'You start at 6:15 AM with Session 1.' });
   closeTurnOrigin(turnId);
   assert.equal(b1.composedBy, 'template', 'a model time not in the facts is never used'); assert.match(b1.notes.join(' '), /named something not in the facts/);
@@ -185,9 +185,10 @@ await provesAsync({ ...C, id: 'v6863.g.brief_bounded_truthful_and_egress_gated',
 
 await provesAsync({ ...C, id: 'v6863.g.next_conversation_and_remote_delivery', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs notices + nextConversation.withTriggerNotices + GET /remote/api/notices' }, async () => {
   const brain = { source: 'qwen-local', streaming: false, respond: async (t: string) => `brain: ${t}` } as unknown as TaiResponder;
-  const r = withTriggerNotices(brain, { refreshMs: 0 });
+  calendar = [events(0, 9, 'Dentist')]; await runTriggerNow(MORNING_BRIEF_ID); await claimAndRun();
+  const r = withTriggerNotices(brain, { refreshMs: 0, now: () => clock });
   const ctx = { turnIndex: 1 } as TaiResponderContext;
-  assert.equal(await r.respond('Good morning TAI', ctx), 'You have the Dentist at 9:00 AM. Want the rest?');
+  assert.match(await r.respond('Good morning TAI', ctx), /Dentist.*Want the rest\?/);
   assert.match(await r.respond('yes', ctx), /Dentist/);
   assert.equal(await r.respond('what is 2 plus 2', ctx), 'brain: what is 2 plus 2', 'said once');
 });

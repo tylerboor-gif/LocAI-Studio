@@ -191,6 +191,12 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6863-ask-tai.ts',
       'tests/live-session/v6863-triggers.ts',
       'tests/live-session/v6863-u-corrections.tsx',
+      // Bounded Stage 3 corrective: existing claims, focused evidence only; no additional full-grid authorization.
+      'tests/live-session/v6863-corrective-authority.ts',
+      'tests/live-session/v6863-corrective-scheduling.ts',
+      'tests/live-session/v6863-corrective-delivery.ts',
+      'tests/mounted-ui/v6863-corrective-workspaces.tsx',
+      'tests/mounted-ui/v6863-corrective-startup.tsx',
     ],
   },
   {

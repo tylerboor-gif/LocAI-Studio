@@ -18,7 +18,7 @@ import type { CalendarEvent } from '../senses/calendar';
 import { buildMorningBrief } from './brief';
 import * as api from './client';
 
-export type NotifyResult = 'shown' | 'not-allowed' | 'unavailable';
+export type NotifyResult = 'requested' | 'not-allowed' | 'unavailable';
 export interface TriggerRunnerDeps {
   dispatch?: typeof dispatchCapability;
   /** On-device writing (no tools). Throws when unavailable. */
@@ -34,7 +34,7 @@ export function browserNotify(title: string, body: string): NotifyResult {
   const N = (globalThis as { Notification?: { permission: string; new (t: string, o: { body: string }): unknown } }).Notification;
   if (!N) return 'unavailable';
   if (N.permission !== 'granted') return 'not-allowed';
-  try { new N(title, { body }); return 'shown'; } catch { return 'unavailable'; }
+  try { new N(title, { body }); return 'requested'; } catch { return 'unavailable'; }
 }
 
 /** Execute one claimed run (exported for tests). */
@@ -48,7 +48,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
     pendingFiled++;
     return { approved: false, by: 'unattended (trigger): pending approval filed' };
   };
-  const origin: TurnOrigin = { kind: 'trigger', triggerId: trigger.id, name: trigger.name, allowCloud: trigger.allowEgress === true, approve: approve as never, validate: async () => { await api.validateTriggerRun(run.id); } };
+  const origin: TurnOrigin = { kind: 'trigger', triggerId: trigger.id, name: trigger.name, allowCloud: trigger.allowEgress === true, approve: approve as never, validate: async c => { await api.validateTriggerRun(run.id, !!c && (c.residency !== 'this-mac' || c.method === 'cloud-lane')); } };
   bindTurnOrigin(turnId, origin);
   const actions = () => actionStatesFor(turnId).map(a => ({ capabilityId: a.capabilityId, title: a.title, state: a.state, ...(a.detail ? { detail: a.detail } : {}) }));
   try {
@@ -75,7 +75,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
     }
     await api.validateTriggerRun(run.id);
     const mac = trigger.delivery.mac && text ? (d.notify ?? browserNotify)(`TAI · ${trigger.name}`, headline || text.slice(0, 200)) : undefined;
-    return { runId: run.id, status, summary, actions: actions(), text, headline, ...(mac ? { delivered: { mac } } : {}), ...(composedBy ? { composedBy } : {}) };
+    return { runId: run.id, status, summary, actions: actions(), text, headline, ...(mac ? { delivered: { mac, permission: (globalThis as { Notification?: { permission: string } }).Notification?.permission ?? 'unavailable' } } : {}), ...(composedBy ? { composedBy } : {}) };
   } catch (e) {
     return { runId: run.id, status: 'failed', summary: String((e as Error)?.message ?? e).slice(0, 300), actions: actions(), text: null };
   } finally { closeTurnOrigin(turnId); }

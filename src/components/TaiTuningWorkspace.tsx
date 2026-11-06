@@ -375,6 +375,7 @@ function InterruptionPolicyCard({ session, live, onChange }: { session: TaiSessi
     <p className="ttune-fine">{policy === 'conversational'
       ? 'Speech TAI cannot tell is for it (someone nearby, an aside) makes TAI finish its sentence and wait, then continue where it paused. Saying "TAI…", "wait", "no", "hold on", "actually…" or "stop" interrupts at once. If the other speech goes on for more than 8 seconds, TAI stops that answer.'
       : 'Any clear speech over TAI stops its answer, as in v6.8.5.'}</p>
+    <details><summary>Decisions on the latest reply</summary><p className="ttune-fine">Detection and a temporary pause do not mean an interruption was accepted. These decisions belong to this reply; no audio or recognized words are stored here.</p><ol>{session.turns.filter(t => t.role === 'assistant').slice(-1).flatMap(t => t.role === 'assistant' ? (t.interruptions ?? []).map((m, i) => <li key={i}>{m.kind}{m.cause ? ` · ${m.cause}` : ''}{m.ms != null ? ` · ${m.ms} ms` : ''} · {new Date(m.at).toLocaleTimeString()}</li>) : [])}</ol></details>
     <p className="ttune-fine" data-ttune-policy-confirmed={confirmed ?? 'none'}>{live ? confirmed === 'unavailable' ? 'This LocAI Voice build has no conversational pause; it behaves as Immediate cutoff until rebuilt.' : confirmed ? `LocAI Voice confirmed: ${confirmed === 'conversational' ? 'Conversational' : 'Immediate cutoff'}.` : 'Sent when the session starts.' : 'Applies when a local voice session starts, and right away to one that is running.'}</p>
   </section>;
 }

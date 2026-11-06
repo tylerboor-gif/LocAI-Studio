@@ -1,0 +1,68 @@
+name: v6.8.6.3 Stage 3 corrective (bounded)
+on:
+  pull_request:
+    branches: [claude/elegant-bell-w7ohxz]
+    types: [opened, synchronize, reopened]
+permissions:
+  contents: read
+concurrency:
+  group: v6863-corrective-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  focused-cloud:
+    if: github.event.pull_request.head.ref == 'fix/v6.8.6.3-stage3-corrective-sol' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run check:version && node scripts/preflight.mjs && npm run typecheck && npm run build
+      - name: Focused authority, scheduling and delivery dependencies (no full grid)
+        run: node scripts/run-suites.mjs --suite live-session v6863-corrective v6863-triggers v6863-f0-actions v6863-hardening v6863-remote-tai v6863-ask-tai v6863-voice v6863-tts-scheduling v6863-u-corrections v6863-r3-corrections session-contract --report --report-dir corrective-cloud/live --timeout 150
+      - name: Focused workspace dependencies
+        if: always()
+        run: node scripts/run-suites.mjs --suite mounted-ui v6863-corrective tai-tuning-workspace v6853-dock-placement v6854-composer-safety v684-tai-stage v6863-test-lab-nav --report --report-dir corrective-cloud/ui --timeout 150
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-cloud-${{ github.event.pull_request.head.sha }}
+          path: corrective-cloud/
+          retention-days: 30
+  native-preflight:
+    if: github.event.pull_request.head.ref == 'fix/v6.8.6.3-stage3-corrective-sol' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Record exact source and toolchain (compile/simulation only; no owner hardware)
+        run: |
+          mkdir -p corrective-native
+          git rev-parse HEAD > corrective-native/source.txt
+          sw_vers > corrective-native/runner.txt
+          swiftc --version >> corrective-native/runner.txt
+          xcrun --show-sdk-version >> corrective-native/runner.txt
+      - name: Compile native apps
+        run: node scripts/tai-native/build.mjs --force > corrective-native/build.log 2>&1
+      - name: Barge-in bookkeeping simulation (no acoustic claim)
+        if: always()
+        run: node scripts/tai-native/bargein-sim.mjs > corrective-native/bargein-sim.log 2>&1
+      - name: Playback bookkeeping simulation
+        if: always()
+        run: node scripts/tai-native/playback-sim.mjs > corrective-native/playback-sim.log 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corrective-native-${{ github.event.pull_request.head.sha }}
+          path: corrective-native/
+          retention-days: 30
