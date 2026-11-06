@@ -13,14 +13,16 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: locai-milestone-full-40277d3e50455393a65d4c16815afd56a9dd6c45
+  group: locai-milestone-full-813a27efdbaa63a089b8bef2d4368d3441fabaa6
   cancel-in-progress: false
 jobs:
   independent-grid:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     env:
-      SOURCE_SHA: 40277d3e50455393a65d4c16815afd56a9dd6c45
+      SOURCE_SHA: 813a27efdbaa63a089b8bef2d4368d3441fabaa6
+      FROZEN_SOURCE_SHA: 40277d3e50455393a65d4c16815afd56a9dd6c45
+      FROZEN_TREE: daac0c54a2a94742cd60b678832f120f5ce87b55
       AUTHORIZATION: AUTHORIZE_FULL_GRID
       REPORT: /tmp/locai-milestone-grid
     steps:
@@ -32,7 +34,7 @@ jobs:
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo '::error::Provide the exact lowercase 40-character commit SHA'; exit 2; }
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 40277d3e50455393a65d4c16815afd56a9dd6c45
+          ref: 813a27efdbaa63a089b8bef2d4368d3441fabaa6
           fetch-depth: 0
           persist-credentials: false
       - name: Record tested source, tree and runner
@@ -42,7 +44,16 @@ jobs:
           mkdir -p "$REPORT"
           actual="$(git rev-parse HEAD)"
           [[ "$actual" == "$SOURCE_SHA" ]] || { echo "::error::Checkout mismatch: $actual != $SOURCE_SHA"; exit 3; }
-          [[ "$(git rev-parse HEAD^{tree})" == "daac0c54a2a94742cd60b678832f120f5ce87b55" ]] || { echo '::error::Frozen source tree mismatch'; exit 3; }
+          [[ "$(git rev-parse HEAD^{tree})" == "b7adb57812a94b22a35280a503c7b04235cc7123" ]] || { echo '::error::Frozen source tree mismatch'; exit 3; }
+          # Documentation record R is the checkout; its parent F freezes app/test source.
+          [[ "$(git rev-parse HEAD^)" == "$FROZEN_SOURCE_SHA" ]] || { echo "::error::Record parent differs from frozen source"; exit 3; }
+          [[ "$(git rev-parse "${FROZEN_SOURCE_SHA}^{tree}")" == "$FROZEN_TREE" ]] || { echo "::error::Frozen product-source tree mismatch"; exit 3; }
+          git diff --exit-code "$FROZEN_SOURCE_SHA" HEAD -- src tests scripts server migrations public package.json package-lock.json index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json eslint.config.mjs node-shims.d.ts
+          git diff --name-only "$FROZEN_SOURCE_SHA" HEAD | while IFS= read -r changed; do
+            case "$changed" in docs/*|BUILD_STATE.md|RESUME.md) ;; *) echo "::error::Non-documentation record change: $changed"; exit 3;; esac
+          done
+          printf '%s\\n' "$FROZEN_SOURCE_SHA" > "$REPORT/frozen-source-sha.txt"
+          printf '%s\\n' "$FROZEN_TREE" > "$REPORT/frozen-source-tree.txt"
           test -z "$(git status --porcelain)" || { echo '::error::Dirty checkout before qualification'; exit 3; }
           printf '%s\n' "$actual" > "$REPORT/source-sha.txt"
           git rev-parse HEAD^{tree} > "$REPORT/tree-sha.txt"
@@ -102,7 +113,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: locai-milestone-40277d3e50455393a65d4c16815afd56a9dd6c45-${{ github.run_id }}
+          name: locai-milestone-813a27efdbaa63a089b8bef2d4368d3441fabaa6-${{ github.run_id }}
           path: /tmp/locai-milestone-grid/
           retention-days: 30
           if-no-files-found: warn
