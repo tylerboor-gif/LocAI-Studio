@@ -1,21 +1,12 @@
-**Wrap-up at owner request:** UI checkpoint pushed for inspection; exact-SHA UI CI, remaining manual full-page review, and owner acceptance are outstanding. Gallery work skipped. [Completed checks and resume items](corrective/UI_ACCEPTANCE_REISSUE.md#wrap-up-checkpoint--owner-requested-push-now).
+# v6.8.6.3 Reach — current Gate H state
 
-# Stage 3 UI acceptance corrective (Nov 6)
+**ENGINEERING CLOSED / NOT FULLY QUALIFIED / KNOWN EXCEPTIONS.** Version 6.8.6.3 unchanged. Frozen source `40277d3e50455393a65d4c16815afd56a9dd6c45`, tree `daac0c54a2a94742cd60b678832f120f5ce87b55`, source fingerprint `885edeefdc2bc468c709b73369d04acf179ab3821315a4b217f67f1d6b75756e`. Dedicated branch `chore/v6.8.6.3-gate-h-closure`. No merge, tag, release or version bump.
 
-Owner rejected `1d980da`: **UI FAIL / BLOCKED**, not accepted for smoke. The corrective branch now carries the scoped Test Lab scrolling/board/Mini reissue. See [verified causes, evidence and owner instructions](corrective/UI_ACCEPTANCE_REISSUE.md). Prior authority/lifecycle and native evidence are preserved. Current UI candidate awaits owner inspection. **Gate H remains unauthorized.**
+Gate H removed temporary smoke UI/runner/event suppression/fixture bypass and retired claim `v6863.smoke_panel`; its receipts and all other historical evidence remain. Typecheck, build, selected lifecycle/claim/Test Lab tests and metadata preflight are recorded in [GATE_H_CLOSURE.md](GATE_H_CLOSURE.md). Known owner failures and deferrals are unchanged and detailed there.
 
-# Corrective reissue active (owner directive, Nov 5)
+The independent reviewer owns final exact-SHA qualification under [QUALIFIER_RUNBOOK.md](QUALIFIER_RUNBOOK.md). #96 is the repair/foundations carry-forward; #97 is the proposed Mac smoke-probe work. Do not resume corrective development or treat any focused check as full qualification.
 
-Separate branch `fix/v6.8.6.3-stage3-corrective-sol` from pinned `6560822`. Checkpoints A–C committed/pushed; D records bounded qualification and a reviewable corrective candidate. Targeted owner resmoke remains pending. **Gate H remains unauthorized.** Current evidence, preserved owner results and resume steps: [corrective/README.md](corrective/README.md). Earlier stage records below are preserved.
-
-# v6.8.6.3 "Reach" — progress
-
-**Current stage: 3 (owner authorization, Nov 4: F0 → F → G → U, then STOP).** Stage 1 and Stage 2 evidence is kept below exactly as recorded; the owner's Nov 4 live Mac/iPhone results are in [Stage 2 owner live acceptance](#stage-2-owner-live-acceptance-nov-4-2026). Stage 2 is accepted as a development continuation baseline **with explicit exceptions** (D.5 functional fail → F0; D.10 persistent private Serve kept by owner decision), not as a qualified or released build. Status: **STAGE 3 CANDIDATE / OWNER FINAL SMOKE PENDING / QUALIFICATION IN PROGRESS / NOT RELEASED.** The builder is **STOPPED** after checkpoint U for the owner's final smoke ([STAGE3_HANDOFF.md](STAGE3_HANDOFF.md)). Gate H is **not** started and needs the owner's later authorization.
-
-- Plan status: **Authorized by owner kickoff, Nov 2; staged** (the plan file's own PLACEHOLDER header is superseded by this line). Stage 1 = Gates 0, A, B → STOP for smoke sections A, A2, A3, A4, B. Stage 2 = Gate C, then Gate D from §6.0 (Tailscale probe first) → STOP for C, D0, D. Stage 3 (owner directive, Nov 4) = F0 → F → G → U → STOP for the owner's final smoke; Gate H only after a later authorization.
-- Branch: `claude/elegant-bell-w7ohxz` (session-pinned; logical `feat/v6.8.6.3-reach`). No rebase, no force-push.
-- Baseline: `d7af9b9da1c6afc23cc87af0cd10392aa0e9401a` (v6.8.6.2 `main`, owner-accepted development baseline with exceptions).
-- Inventory and filled records: [GATE_0_INVENTORY.md](GATE_0_INVENTORY.md).
+The sections below preserve prior stage records and owner observations as history. Their stop labels and pending states are snapshots from those earlier checkpoints, not the current gate state.
 
 ## Gate status
 
@@ -37,7 +28,7 @@ Separate branch `fix/v6.8.6.3-stage3-corrective-sol` from pinned `6560822`. Chec
 | F (Ask TAI) | 3 | built; Linux evidence PASS; Shortcuts/Siri/Watch owner smoke pending | `0fca0d3` |
 | G (triggers, brief) | 3 | built; Linux evidence PASS; owner smoke pending | `bf71807` |
 | U (Stage 1 debt, UX) | 3 | built; Linux evidence PASS; owner smoke pending | `ba6698d` |
-| H | — | **not started** (needs the owner's later authorization; smoke panel removal only then) | |
+| H | — | **engineering closure complete with documented exceptions**; independent final qualification pending | `40277d3e50455393a65d4c16815afd56a9dd6c45` |
 
 ## Decisions
 

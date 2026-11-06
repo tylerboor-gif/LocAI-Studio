@@ -1,10 +1,10 @@
 # UI acceptance reissue — owner rejected 1d980da
 
-The owner marked the prior UI **FAIL / BLOCKED**. Read [UI_ACCEPTANCE_REISSUE.md](UI_ACCEPTANCE_REISSUE.md) for the verified scrolling and CSSOM warp causes, real board controls, current browser verification and UI-first resmoke. Earlier source/test receipts below are preserved; their standalone horizontal checks did not establish Test Lab scrolling. Authority/lifecycle and unchanged native evidence remain intact. **New UI candidate pending owner inspection; NOT RELEASED; STOP before Gate H.**
+The owner marked the prior UI **FAIL / BLOCKED**. Read [UI_ACCEPTANCE_REISSUE.md](UI_ACCEPTANCE_REISSUE.md) for the verified scrolling and CSSOM warp causes, real board controls, current browser verification and UI-first resmoke. Earlier source/test receipts below are preserved; their standalone horizontal checks did not establish Test Lab scrolling. Authority/lifecycle and unchanged native evidence remain intact. **The owner closed engineering with documented exceptions; final independent qualification remains pending. NOT RELEASED.**
 
 # Stage 3 corrective candidate — v6.8.6.3
 
-**Not qualified / not released. Gate H remains unauthorized.** Branch `fix/v6.8.6.3-stage3-corrective-sol`, pinned baseline `6560822421b9def1573e3af207765870d0b007ca` (verified against GitHub branch head). Separate worktree; original branch/evidence preserved. Version unchanged.
+**Engineering closed / not fully qualified / not released. Gate H closure is recorded in [the final handoff](../HANDOFF.md).** Branch `fix/v6.8.6.3-stage3-corrective-sol`, pinned baseline `6560822421b9def1573e3af207765870d0b007ca` (verified against GitHub branch head). Separate worktree; original branch/evidence preserved. Version unchanged.
 
 ## Authority inspected
 
@@ -94,7 +94,7 @@ Bounded GitHub PR checks added: Linux typecheck/build/focused tests, GitHub macO
 
 ## Checkpoint D — bounded qualification and candidate delivery
 
-**FOCUSED CORRECTIVE ONLY / NOT FULLY QUALIFIED / NOT RELEASED.** Full historical grid deliberately NOT RUN (no authorization). Owner-only acoustic/notification/MLX/visual checks remain pending; #87 acoustic failure and #88 missing OS banner are unresolved. A4.1 strict remains FAILED, F.6 deferred. Gate H has not started.
+**Prior corrective checkpoint only / NOT FULLY QUALIFIED / NOT RELEASED.** Full historical grid deliberately NOT RUN (no authorization). Owner-only acoustic/notification/MLX/visual checks remain pending; #87 acoustic failure and #88 missing OS banner are unresolved. A4.1 strict remains FAILED, F.6 deferred. Gate H has not started.
 
 Branch `fix/v6.8.6.3-stage3-corrective-sol`. Checkpoint C product source `52b4415e8dee6b83f7ce749ffdc94dc9e7219d79`; D adds the fallback containment correction, browser fixture, one fixture update, check configuration and handoff. Exact final SHA/tree and PR/CI outcomes are recorded in delivery artifacts and the subsequent CI receipt. Commit named `checkpoint D` is the stable resume point; no rebase or force-push.
 

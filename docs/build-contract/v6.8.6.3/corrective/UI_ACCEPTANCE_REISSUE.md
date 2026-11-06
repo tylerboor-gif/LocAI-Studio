@@ -1,6 +1,6 @@
 # Stage 3 UI acceptance corrective
 
-**Owner result at `1d980dae53ac98bc78ae1c7e6461419c47f3b8c0`: FAIL / BLOCKED. That candidate is not accepted for owner smoke.** This UI reissue is a new review candidate, pending owner visual acceptance. Version remains 6.8.6.3; Gate H remains unauthorized. No merge, tag, release, smoke-panel removal or historical full grid.
+**Owner result at `1d980dae53ac98bc78ae1c7e6461419c47f3b8c0`: FAIL / BLOCKED. That candidate is not accepted for owner smoke.** This UI reissue is the later owner-reviewed source carried into Gate H. Version remains 6.8.6.3; final independent qualification is pending. No merge, tag, release or historical full grid.
 
 Branch and draft PR remain `fix/v6.8.6.3-stage3-corrective-sol` / [#95](https://github.com/tylerboor-gif/LocAI-Studio/pull/95). The commit named `restore Test Lab scrolling and arrange TAI boards` is the stable UI checkpoint. Exact final SHA and CI receipt are recorded in the PR and delivery manifest.
 
@@ -60,7 +60,7 @@ Prior standalone browser receipts are retained as historical checks with insuffi
 6. With your existing authenticated phone path, inspect the upper-right phone glyph during waiting/responding and its disappearance afterward. Keep the existing private Serve and everyday Shortcut credentials. No revocation or network reconfiguration is required.
 7. Record UI acceptance independently. Once the UI is usable, continue only the remaining targeted functional resmokes in [RESMOKE_AND_RESUME.md](RESMOKE_AND_RESUME.md); do not erase prior accepted results or repeat the historical full grid.
 
-**Still open:** owner acoustic barge-in #87, OS-visible Mac banners #88, TAI1 actually heard/MLX contention and final GPU/visual/device acceptance. A4.1 strict Qwen speed remains FAILED; F.6 everyday credential revocation remains DEFERRED. No authority, scheduler, delivery protocol or native Swift system was rewritten by this UI delta. The current candidate is for inspection, not automatically accepted or fully qualified. **Stop before Gate H.**
+**Still open:** owner acoustic barge-in #87, OS-visible Mac banners #88, TAI1 actually heard/MLX contention and final GPU/visual/device acceptance. A4.1 strict Qwen speed remains FAILED; F.6 everyday credential revocation remains DEFERRED. No authority, scheduler, delivery protocol or native Swift system was rewritten by this UI delta. The current candidate is for inspection, not automatically accepted or fully qualified. **See the final Gate H handoff for current status.**
 
 
 ## Wrap-up checkpoint — owner requested push now
@@ -75,4 +75,4 @@ Outstanding work, explicitly retained for resume:
 4. Run the UI-first owner checklist above. The owner has not accepted this new UI candidate. Then continue only unresolved functional/hardware resmokes; #87 acoustic interruption, #88 visible Mac banners, TAI1/MLX and actual device/GPU behavior remain pending; strict Qwen A4.1 FAILED and F.6 deferred remain unchanged.
 5. No updated source ZIP or full-history bundle was produced for this UI delta. Earlier `1d980da` downloads are the **rejected UI**, not this checkpoint. Use the pushed branch/PR and the new exact SHA.
 
-The source and receipts are committed and safely resumable. No gallery, historical grid, native/authority rerun, merge, tag, release or Gate H cleanup was undertaken during wrap-up.
+The source and receipts were committed and pushed at the UI checkpoint. Gate H later removed the temporary smoke infrastructure; see [final closure](../GATE_H_CLOSURE.md). The screenshot gallery remained skipped. No historical grid, merge, tag or release was run.

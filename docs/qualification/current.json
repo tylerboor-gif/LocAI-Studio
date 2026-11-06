@@ -3,18 +3,17 @@
   "version": "6.8.6.3",
   "standing_decisions": "docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md",
   "current_work": {
-    "branch": "fix/v6.8.6.3-stage3-corrective-sol",
+    "branch": "chore/v6.8.6.3-gate-h-closure",
     "logical_branch": "feat/v6.8.6.3-reach",
-    "status": "IN_PROGRESS_NOT_QUALIFIED",
-    "source_identity": "Stage 3 UI acceptance corrective on the existing branch, after owner-rejected 1d980dae53ac98bc78ae1c7e6461419c47f3b8c0. Stable UI checkpoint and exact final source/CI are recorded in PR #95 and corrective/UI_ACCEPTANCE_REISSUE.md. Gate H not started.",
+    "status": "ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED",
+    "source_identity": "Gate H source 40277d3e50455393a65d4c16815afd56a9dd6c45; tree daac0c54a2a94742cd60b678832f120f5ce87b55; code/test fingerprint 885edeefdc2bc468c709b73369d04acf179ab3821315a4b217f67f1d6b75756e. Version 6.8.6.3 unchanged. Independent final qualification pending.",
     "release_designation": "NOT_RELEASED",
-    "qualification": "FOCUSED_UI_CORRECTIVE_ONLY_PRIOR_AUTHORITY_NATIVE_EVIDENCE_PRESERVED",
-    "owner_mac": "UI_FAIL_AT_1D980DA_NEW_UI_CANDIDATE_PENDING_OWNER_INSPECTION",
+    "qualification": "GATE_H_BOUNDED_CHECKS_COMPLETE_INDEPENDENT_QUALIFICATION_PENDING",
+    "owner_mac": "OWNER_ACCEPTED_KNOWN_EXCEPTIONS_NOT_FULLY_QUALIFIED",
     "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
     "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
     "progress": "docs/build-contract/v6.8.6.3/PROGRESS.md",
-    "status_explanation": "Owner rejected the prior UI before functional smoke. Scoped scrolling, arrangement, hierarchy and active Mini corrective; changed UI dependencies and typecheck/build only. No historical full grid or authority/native rewrite. Prior owner and cloud PASS evidence preserved for unchanged code; #87 acoustic, #88 actual Mac banner and A4.1 strict Qwen remain unresolved. NOT RELEASED; Gate H unauthorized.",
-    "corrective_handoff": "docs/build-contract/v6.8.6.3/corrective/UI_ACCEPTANCE_REISSUE.md"
+    "status_explanation": "Temporary Stage 1\u20133 smoke UI/runner/test-only event suppression/fixture identity bypass removed. Historical receipts retained. Typecheck/build and scoped lifecycle, claim and Test Lab UI tests pass; Gate H did not run the independent final grid. Known owner failures and deferrals remain documented. No release."
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",

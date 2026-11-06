@@ -2,15 +2,15 @@
 
 # UI acceptance must precede functional resmoke
 
-`1d980da` was rejected by the owner for blocked Test Lab scrolling and underdelivered UI. Start with the current [UI corrective resmoke](corrective/UI_ACCEPTANCE_REISSUE.md), then continue remaining functional items only after UI acceptance. The earlier instructions and PASS evidence below are historical. Version 6.8.6.3; Gate H unauthorized.
+`1d980da` was rejected by the owner for blocked Test Lab scrolling and underdelivered UI. Start with the current [UI corrective resmoke](corrective/UI_ACCEPTANCE_REISSUE.md), then continue remaining functional items only after UI acceptance. The earlier instructions and PASS evidence below are historical. Version 6.8.6.3. Gate H is complete; final independent qualification is pending.
 
 # Stage 3 corrective candidate supersedes the instructions below
 
-Current branch: `fix/v6.8.6.3-stage3-corrective-sol`. Read [corrective resmoke and resume](corrective/RESMOKE_AND_RESUME.md), [checkpoint evidence](corrective/README.md) and [issue disposition](corrective/ISSUE_DISPOSITION.md). Native Swift **has changed** in the corrective; rebuild it before the targeted smoke. Existing Stage 3 owner PASS observations are preserved. **Gate H remains unauthorized; NOT RELEASED / NOT FULLY QUALIFIED.** The earlier handoff below is retained as historical context.
+Current Gate H branch: `chore/v6.8.6.3-gate-h-closure`. Read [corrective resmoke and resume](corrective/RESMOKE_AND_RESUME.md), [checkpoint evidence](corrective/README.md) and [issue disposition](corrective/ISSUE_DISPOSITION.md). Native Swift **has changed** in the corrective; rebuild it before the targeted smoke. Existing Stage 3 owner PASS observations are preserved. **Gate H engineering closure complete; NOT RELEASED / NOT FULLY QUALIFIED.** The earlier handoff below is retained as historical context.
 
 # v6.8.6.3 — Stage 3 owner final smoke (checkpoints F0, F, G, U)
 
-**STAGE 3 CANDIDATE / OWNER FINAL SMOKE PENDING. QUALIFICATION IN PROGRESS / NOT RELEASED.** Branch `claude/elegant-bell-w7ohxz`. The builder is **STOPPED** after checkpoint U. **Gate H has not started** and needs your later authorization. The temporary smoke panel is still in place, and the version is unchanged (6.8.6.3).
+**Historical Stage 3 checkpoint.** It records the owner-smoke instructions and results as they stood before Gate H. The current status is engineering closed with known exceptions; see [final Gate H handoff](HANDOFF.md). The temporary panel has been removed. Version remains 6.8.6.3.
 
 - What changed, why, root causes and every test run: [PROGRESS.md](PROGRESS.md), sections "Stage 2 owner live acceptance" and "Stage 3 …".
 - Claims: [CLAIM_MATRIX.md](CLAIM_MATRIX.md) (`v6863.f0_action_authority`, `v6863.f_ask_tai`, `v6863.g_triggers`, `v6863.u_corrections`).
@@ -187,11 +187,11 @@ GitHub issues cross-referenced, with no new issues opened:
 - #68 (diagnostics layout): U.6.
 - #77 and #78 (App Intents, Hands) stay out of scope (v6.8.6.4 and v6.8.7).
 
-## Gate H resume instructions (only after your acceptance)
+## Historical Gate H instructions (superseded Nov 6, 2026)
 
 1. Read this file's results as you paste them back, [PROGRESS.md](PROGRESS.md) (D-30–D-36, Stage 3 ledgers) and the claim matrix.
 2. If a section failed, fix only what it shows (a bounded corrective, at most twice per the plan's §10). Re-run only that section's claim file(s) plus true change-impact files, and STOP again if the owner must re-check.
-3. On acceptance, Gate H (§11):
+3. Gate H was completed under the later owner directive; see [final handoff](HANDOFF.md):
    1. Remove the temporary smoke panel and its seams. The list is in STAGE1_SMOKE_HANDOFF.md "Temporary code", together with the `v6863-smoke-panel.ts` test and its claim.
    2. Rewrite (not append) HANDOFF.md, RESUME.md and BUILD_STATE.md.
    3. Write the changelog and the owner decision register: remote transport, standing consents, the `configure` class, trigger rules, D-25–D-36.

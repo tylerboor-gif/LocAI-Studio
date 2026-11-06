@@ -1,38 +1,19 @@
 # LocAI 6.8.6.3 — Reach: Hardening, Latency & Voice, Remote TAI, Triggers
 
-**Development candidate, not released.** Built on the owner-accepted v6.8.6.2 development baseline (with exceptions). Independent qualification has not run.
+**Engineering closed / not fully qualified / known exceptions. Not released.** The version remains 6.8.6.3.
 
-## In plain English
+## Delivered
 
-- **Stage 1 (in progress):** a sturdier, faster everyday TAI:
-  - TAI's actions run one at a time per capability, and every action is recorded durably.
-  - Cloud settings fail closed, and a new Zero-egress switch guarantees nothing goes to a cloud lane.
-  - Qwen survives cancellations.
-  - TAI's chosen voice is ready before he speaks and never switches mid-reply, with a speed slider.
-  - Recognized questions are answered faster.
-  - Calendar reading can stay on until you turn it off.
-  - Calendar questions are read by LocAI first, and the reply is checked against the dates read.
+Reach adds serialized governed actions and durable activity records; fail-closed cloud preferences and Zero-egress; Qwen cancellation handling; voice readiness, synthesis receipts and speed controls; standing read consent; host-first calendar reads and date checks; Remote TAI pairing and approval; scheduled triggers with truthful missed-run handling; workspace navigation, Test Lab scrolling and saved technical-board arrangement; and contextual Mini-TAI Stop/End controls.
 
-- **Stage 1, Gate S round 2 (corrective reissue, Nov 3):** after the owner's first Mac smoke:
-  - A reply whose Qwen voice was not ready now ends cleanly as text, and the conversation carries on (no stuck turn).
-  - One **Check Readiness** button prepares LocAI Senses, LocAI Voice, the model and TAI's voice, and reports each part. It never turns the microphone on or starts a conversation.
-  - Typing to TAI works with the microphone off, even before a session is started; nothing typed is lost if it cannot be sent.
-  - Everyday greetings and simple arithmetic skip the router model, and simple turns are offered no tools.
-  - Calendar questions phrased in other ways ("What appointments are coming up tomorrow?") reach Apple's calendar tool.
-  - Ambient listening sits under Apple Cloud in TAI's settings, in the same card style.
-  - The temporary smoke panel no longer touches your saved cloud settings, and its verdicts need real evidence.
+Gate H retires the temporary Stage 1–3 smoke panel, runner, smoke-only microphone suppression path, fixture identity bypass and associated styles. Historical test receipts are retained. The pure claim classifiers remain test support. Two cloud-policy test seams remain for the current focused safety suite. Version behavior and governed authority are unchanged. See `docs/build-contract/v6.8.6.3/GATE_H_CLOSURE.md` for the manifest and bounded evidence.
 
-- **Stage 1, Gate S round 3 (corrective reissue, Nov 3; candidate, owner validation pending):** after the owner's second Mac smoke and Qwen voice diagnostic:
-  - One late first sentence no longer silences TAI's whole reply: the rest of the reply speaks in your chosen Qwen voice, and TAI never switches to an Apple voice unless you turned that on.
-  - Every Qwen voice job now leaves a timing receipt, including held, cancelled and failed ones (queue, model load, first audio against its limit, generation, Qwen chat at the same time). Diagnostics shows the last 10 with a Copy button.
-  - "TAI's voice is ready" now means LocAI actually heard that voice recently within its time limit, not just that the model is in memory.
-  - There is one **Check Readiness**, in the composer; the rail shows its report.
-  - TAI reads your calendar, Spotlight or project files only when your question is about them. Simple questions skip memory and the date preamble.
-  - The temporary smoke panel's calendar comparison classifies each sample and claims a comparison only with a real tool receipt.
+## Owner-accepted exceptions and next build
 
-  This section is completed at each stage's end.
+Calendar deletion target/provenance and automation editor UX, weather answer contamination and consent presentation, malformed morning-brief event carry-forward, #88 OS-visible notifications, #87 real barge-in, rejected remote glyph appearance, and Mini icon polish remain open/deferred. Strict QwenTTS A4.1 remains FAILED; Apple fallback is not Qwen success. F.6 Shortcut credential revocation remains deferred. #96 tracks the repair/foundations scope and Kokoro evaluation; #97 tracks the proposed Mac-native smoke probe. No such next-build work was implemented here.
 
-## Status
+Scheduled runs missed while LocAI was closed are skipped; they are never caught up late. Remote private Serve, existing Shortcut credentials, standing-consent rules, configure-class rules and create/send/delete authorization remain governed and unchanged.
 
-- Owner-Mac smoke for Stage 1 is pending. The v6.8.6.2 and v6.8.6.1 owner-Mac items stay pending.
-- No spending capability exists in this build. Nothing is exposed to the public internet.
+## Qualification
+
+Typecheck, production build, selected session/claim/UI tests and metadata preflight passed for Gate H scope. Native macOS compiler evidence was not run here. The final independent qualification grid is pending and belongs to the independent reviewer. This candidate is **NOT FULLY QUALIFIED / NOT RELEASED**.

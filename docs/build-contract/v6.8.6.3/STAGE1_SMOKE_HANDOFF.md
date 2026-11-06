@@ -48,9 +48,9 @@ Not a Mac. Nothing here proves real Qwen audio, Metal/MLX timing, native macOS a
 - The A2.3/A2.4 total times (≈ 53–58 s) have no measured cause and were not changed.
 - The 390 px cramped sidebar is pre-existing and not addressed.
 
-## Temporary code (removed only at Gate H, when the owner says so)
+## Temporary code — removed at Gate H (Nov 6, 2026)
 
-`src/utils/tai/v6863Smoke.ts`, `src/components/TaiSmokeV6863.tsx`, the smoke fold in `TaiConversation.tsx`, `smokeHost` and `v6863SmokeFold` in `TaiAppHost.tsx`, `holdSpokenInput` in `sessionController.ts`, the `.tai-v6863-*` CSS, the fixture-only `LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY`, `v6863-smoke-panel.ts` with its claim, and the smoke seams `setCloudPrefsIsolation` (`cloudPrefs.ts`) and `setCloudTransportIntercept` (`cloudLane.ts`). The voice receipts and the Diagnostics table are product diagnostics, not temporary.
+`src/utils/tai/v6863Smoke.ts`, `src/components/TaiSmokeV6863.tsx`, the smoke fold in `TaiConversation.tsx`, `smokeHost` and `v6863SmokeFold` in `TaiAppHost.tsx`, `holdSpokenInput` in `sessionController.ts`, the `.tai-v6863-*` CSS, the fixture-only `LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY`, `v6863-smoke-panel.ts` with its claim, and the smoke seams `setCloudPrefsIsolation` (`cloudPrefs.ts`) and `setCloudTransportIntercept` (`cloudLane.ts`). The voice receipts and the Diagnostics table are product diagnostics, not temporary. Gate H removed the temporary panel, fold, runner, spoken-input suppression hook, fixture identity bypass and panel CSS. The two cloud isolation/interception seams remain test-only because the focused round-two safety suite still consumes them. Historical receipts remain preserved.
 
 ## Resume steps for the next builder session
 
