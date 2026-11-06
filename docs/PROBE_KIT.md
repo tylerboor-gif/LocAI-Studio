@@ -1,0 +1,115 @@
+# Probe kit
+
+The probe kit runs the checks a Linux builder can't do (the Swift helper builds, native apps, the running LocAI, notification banners, and later voice and echo) on the owner's Mac. It posts one sanitized receipt to GitHub that anyone can check without the owner.
+
+What matters is the **receipt**: a machine-readable record tied to one exact commit. A post command that works doesn't prove anything by itself; a receipt that passes `probe:verify` does.
+
+## For Ty: running it
+
+Run these from the LocAI folder on the Mac. The builder's handoff gives you the exact stage and SHA.
+
+```bash
+git fetch origin && git checkout <sha>
+```
+
+This checks out the exact commit the builder asked you to test.
+
+```bash
+npm run probe -- --stage foundations-a --sha <sha>
+```
+
+This runs the probes, prints each result, saves everything to `.locai/probe/outbox/`, shows you the exact comment it wants to post, and asks "Post it?" If you say yes, macOS asks you to approve that exact GitHub write.
+
+Other options:
+
+| Command | What it does |
+|---|---|
+| `npm run probe -- --stage <name> --no-post` | Runs and saves to the outbox, posts nothing. |
+| `npm run probe -- --stage <name> --resend` | Posts the saved receipt for the current commit again, without re-running (for example after a lost connection). |
+| `--issue <N>` | Posts to a different issue. By default it uses `trackingIssue` in the probe list (currently #97). |
+| `--no-ask` | Skips the questions that need you to look at something, such as whether a notification banner appeared. Those probes then report NOT RUN. |
+
+Posting uses LocAI's existing GitHub connection: the Keychain credential, the "Approve this exact GitHub issue write?" dialog, and `scripts/github/mutations.mjs`. LocAI doesn't have to be running to post. The `locai-launcher` probe does need it running; if it isn't, that probe reports NOT RUN.
+
+## What it posts, and what it never posts
+
+It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).
+
+It never posts transcripts, email or reminder text, calendar titles, contact names, tokens, or home-folder paths. Three layers enforce that:
+
+1. A probe can return only a status, a code (`UPPER_SNAKE`), a duration, and numeric or true/false metrics. The kit drops every other field (`sanitizeResult`).
+2. Mac facts must match fixed shapes (for example `26.1`, `25B78`, `Apple M4 Pro`), or they read `unknown`.
+3. Before posting, the whole comment is scanned for home paths, emails, GitHub tokens, API keys, bearer tokens, private keys, and tailnet host names. Any hit blocks the post, and nothing leaves the Mac.
+
+Raw probe output (compiler logs and so on) stays in `.locai/probe/logs/` on the Mac. `.locai/` is git-ignored.
+
+## The receipt
+
+Each comment is a short table followed by a fenced JSON receipt between `<!-- locai:probe-receipt:begin -->` and `<!-- locai:probe-receipt:end -->`, plus a key marker `<!-- locai:upsert:probe:<sha>:<stage> -->`.
+
+```json
+{
+  "schema": "locai.probe-receipt/1",
+  "repo": "tylerboor-gif/LocAI-Studio",
+  "commit": "<40-character commit SHA>",
+  "expectedCommit": "<the SHA given with --sha, or the commit itself>",
+  "tree": "<40-character git tree hash of that commit>",
+  "stage": "foundations-a",
+  "kitVersion": "1.0.0",
+  "probeListSha256": "<sha256 of scripts/probe/probe-list.json at that commit>",
+  "validity": "VALID",
+  "invalidReasons": [],
+  "mac": { "macos": "26.1", "build": "25B78", "chip": "Apple M4 Pro", "locaiVersion": "6.8.6.4", "platform": "darwin" },
+  "startedAt": "2026-11-07T15:00:00.000Z",
+  "finishedAt": "2026-11-07T15:04:12.000Z",
+  "results": [
+    { "id": "swift-speech-helper-build", "status": "pass", "code": "OK", "durationMs": 41250, "metrics": {} }
+  ],
+  "counts": { "pass": 1, "fail": 0, "notRun": 0 },
+  "payloadSha256": "<sha256 of the canonical JSON of every field above>"
+}
+```
+
+- **status** is `pass`, `fail`, or `not-run`. NOT RUN is never counted as passing. Codes explain why, for example `PLATFORM`, `TOOLCHAIN_MISSING`, `LOCAI_NOT_RUNNING`, `OWNER_CHECK_NEEDED`, `TIMEOUT`, `EXIT_1`, or `PROBE_THREW`.
+- **validity** is `INVALID` when the working tree had uncommitted or untracked changes (`DIRTY_TREE`), when HEAD wasn't the SHA given with `--sha` (`HEAD_MISMATCH`), or when the folder isn't a git checkout. A probe that changes the tree while it runs also makes the receipt INVALID. An INVALID receipt can still be posted, but its heading says **INVALID, not evidence of passing**.
+- **payloadSha256** is the sha256 of the receipt as canonical JSON (keys sorted at every level), excluding the `payloadSha256` field itself.
+
+**Duplicates.** One comment per commit and stage. Re-running the same SHA and stage edits that comment instead of adding a new one. The approval preview says which comment it will replace.
+
+**Outbox.** Every run is written to `.locai/probe/outbox/<sha>-<stage>.json` before anything is posted, so a lost connection loses nothing. `--resend` posts the saved receipt again.
+
+## Checking a receipt (anyone, no Ty needed)
+
+```bash
+npm run probe:verify -- --sha <40-character sha> --stage <name>
+```
+
+It reads the tracking issue's comments through the GitHub API, using `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`. It finds the one comment for that commit and stage, then checks the schema, commit, stage, tree, payload hash, and the probe-list hash against the list at that commit. It uses the local clone when it has the commit and falls back to the GitHub API when it doesn't. Options: `--issue N`, `--comment-file <saved comment body>` (works offline), and `--json`.
+
+| Verdict | Meaning | Exit code |
+|---|---|---|
+| `VERIFIED` | Well formed, bound to that exact commit and tree, untampered, and VALID. Individual probes may still have failed; the output lists them. | 0 |
+| `LABELED_INVALID` | Untampered, but the receipt itself says INVALID (dirty tree or wrong HEAD). | 1 |
+| `REJECTED` | A check failed: schema, commit, stage, tree, payload hash, or probe list. | 1 |
+| `DUPLICATE` | More than one comment carries the same commit-and-stage key. | 1 |
+| `NOT_FOUND` | No receipt for that commit and stage. | 1 |
+
+## Adding probes (builders)
+
+Probes are listed in `scripts/probe/probe-list.json`. Each build adds its probes there and names them in a stage.
+
+```json
+"my-probe": { "title": "Plain words for Ty", "kind": "module", "module": "scripts/probe/probes/my-probe.mjs", "platform": "darwin", "timeoutSec": 60 }
+```
+
+- `kind: "npm"` runs an npm script (`"script": "tai:speech:build"`); exit 0 means pass. Its output goes to the local log only.
+- `kind: "module"` exports `async run(ctx)` and returns `{ status, code, metrics }`. `ctx` has `root`, `identity`, `platform`, `exec`, `fetchImpl`, and `ask` (null when no one is at the keyboard).
+- `platform` is `any`, `darwin`, or `linux`. `requires: ["swiftc"]` reports NOT RUN `TOOLCHAIN_MISSING` when the tool is absent.
+- Probes must not create, delete, or send anything (no calendar writes, no recording, no paid calls). Anything that needs Ty's eyes uses `ctx.ask` and reports NOT RUN without an answer.
+
+Current stages:
+
+- `foundations-a` (Owner Stop A): kit self-check, launcher, Swift helper and native builds, native check, three Swift simulations, the #88 notification banner check, and the Gate 6 echo experiment (NOT RUN `PENDING_GATE_6` until Gate 6 lands).
+- `fixture`: used by the Linux tests.
+
+**Tests:** `npm run probe:test` (also run by `.github/workflows/probe-kit.yml`).

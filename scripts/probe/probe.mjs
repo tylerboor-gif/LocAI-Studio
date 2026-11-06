@@ -1,0 +1,74 @@
+// ── scripts/probe/probe.mjs (v6.8.6.4 Gate 1b) — `npm run probe -- --stage <name>` ──
+//
+// The one command the owner runs from the LocAI folder on the Mac:
+//
+//   npm run probe -- --stage foundations-a --sha <sha>   run the stage, show the post, ask, then post
+//   npm run probe -- --stage foundations-a --no-post     run and save to the outbox only
+//   npm run probe -- --stage foundations-a --resend      post the saved outbox entry for HEAD again (no re-run)
+//   options: --issue N (default: trackingIssue in the probe list) · --no-ask (skip owner-observation questions)
+//
+// Results go to .locai/probe/outbox/ first. Raw probe output stays in .locai/probe/logs/ on the Mac.
+import { createInterface } from 'node:readline/promises';
+import { pathToFileURL } from 'node:url';
+import { gitIdentity, outboxPath, produceReceipt, readOutbox, writeOutbox } from './kit.mjs';
+import { isSha, isStage } from './receipt.mjs';
+
+const USAGE = 'Usage: npm run probe -- --stage <name> [--sha <40-char sha>] [--no-post] [--resend] [--issue N] [--no-ask]';
+
+export async function main(argv = process.argv.slice(2), { root = process.cwd(), log = console.log, prompt, postWith } = {}) {
+  const flag = n => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
+  const has = n => argv.includes(`--${n}`);
+  const stage = flag('stage'), sha = flag('sha'), issueArg = flag('issue');
+  if (!isStage(stage) || (sha !== undefined && !isSha(sha)) || (issueArg !== undefined && !/^\d+$/.test(issueArg))) { log(USAGE); return 2; }
+  const interactive = !!prompt || (process.stdin.isTTY && process.stdout.isTTY);
+  let rl = null;
+  const ask = prompt ?? (interactive ? async q => { rl ??= createInterface({ input: process.stdin, output: process.stdout }); return rl.question(`${q} `); } : null);
+  try {
+    let entry, path;
+    if (has('resend')) {
+      const id = gitIdentity(root);
+      path = id.commit && outboxPath(root, id.commit, stage);
+      entry = path && readOutbox(path);
+      if (!entry) { log(`Nothing in the outbox for ${id.commit?.slice(0, 12) ?? 'this checkout'} / ${stage}. Run the stage first.`); return 1; }
+    } else {
+      const id = gitIdentity(root);
+      log(`Checked-out commit: ${id.commit ?? 'NOT A GIT CHECKOUT'}`);
+      log(`Tree: ${id.tree ?? '-'} · ${id.dirty ? 'UNCOMMITTED CHANGES (receipt will be INVALID)' : 'clean'}`);
+      if (sha && sha !== id.commit) log(`Expected commit: ${sha} — HEAD does not match (receipt will be INVALID).`);
+      log(`Running stage ${stage}…`);
+      ({ entry, path } = await produceReceipt({
+        root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
+        ask: has('no-ask') ? null : ask,
+        onResult: (r, def) => log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`),
+      }));
+    }
+    const { receipt } = entry;
+    log(`\nReceipt: ${receipt.validity}${receipt.invalidReasons.length ? ` (${receipt.invalidReasons.join(', ')})` : ''} · ${receipt.counts.pass} pass · ${receipt.counts.fail} fail · ${receipt.counts.notRun} not run`);
+    log(`Saved to the outbox: ${path.slice(root.length + 1)}`);
+    if (entry.state === 'blocked-privacy') { log(`NOT POSTING: the text matched a privacy check (${entry.privacyFindings.join(', ')}). Nothing left the Mac.`); return 1; }
+    if (entry.state === 'posted' && !has('resend')) { log('Already posted.'); return 0; }
+    if (has('no-post')) { log('Not posted (--no-post). Post it later with: npm run probe -- --stage ' + stage + ' --resend'); return 0; }
+    if (!ask) { log('Not posted: posting needs you at the keyboard. Run it again in Terminal, or use --resend later.'); return 0; }
+
+    log('\n──────── This exact text will be posted to GitHub ────────\n');
+    log(entry.comment);
+    log('\n──────────────────────────────────────────────────────────\n');
+    const post = postWith ?? (async () => { const { macMutations } = await import('./post.mjs'); return macMutations(root); });
+    const { postEntry } = await import('./post.mjs');
+    const { service, mutations } = await post();
+    const outcome = await postEntry({ service, mutations, entry, confirm: async p => {
+      log(p.target ? `This replaces the earlier receipt comment for the same commit and stage (comment ${p.target}).` : 'This adds one new comment.');
+      const a = String(await ask(`Post it to issue #${entry.issue}? macOS will then ask you to approve the exact write. [y/N]`)).trim().toLowerCase();
+      return a === 'y' || a === 'yes';
+    } });
+    if (!outcome.posted) { log(`Not posted: ${outcome.reason}. It stays in the outbox.`); return outcome.reason === 'OWNER_DECLINED' ? 0 : 1; }
+    writeOutbox(path, { ...entry, state: 'posted', postedAt: new Date().toISOString(), commentId: outcome.commentId, url: outcome.url });
+    log(`${outcome.updated ? 'Updated' : 'Posted'}: ${outcome.url}`);
+    return 0;
+  } catch (e) {
+    log(`Probe kit stopped: ${e?.message ?? e}`);
+    return 1;
+  } finally { rl?.close(); }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(await main());

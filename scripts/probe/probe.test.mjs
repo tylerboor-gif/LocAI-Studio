@@ -1,0 +1,316 @@
+// v6.8.6.4 Gate 1b — probe kit and verifier, against fixtures (Linux CI; no Mac, no network, no GitHub).
+//   node --test scripts/probe/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildReceipt, canonical, extractReceipt, payloadHash, privacyFindings, receiptKey, receiptShapeProblems, renderComment, sanitizeResult, sha256 } from './receipt.mjs';
+import { gitIdentity, loadProbeList, outboxPath, probeListProblems, produceReceipt, readOutbox, KIT_ROOT } from './kit.mjs';
+import { verifyReceipt, gitFacts } from './verify.mjs';
+import { postEntry } from './post.mjs';
+import { main as probeMain } from './probe.mjs';
+import { main as verifyMain } from './verify.mjs';
+import { createGitHubService } from '../github/service.mjs';
+import { createGitHubMutations, upsertMarker } from '../github/mutations.mjs';
+import { memoryJournal } from '../github/journal.mjs';
+import { chromeSettings } from './probes/notification.mjs';
+
+const LIST = readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'));
+
+// ── A throwaway git repository holding the real probe list ───────────────────────────────────────────────
+function repo() {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-probe-'));
+  const git = (...a) => { const r = spawnSync('git', a, { cwd: dir, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  git('init', '-q', '-b', 'main');
+  git('config', 'user.email', 'fixture@example.invalid'); git('config', 'user.name', 'fixture'); git('config', 'commit.gpgsign', 'false');
+  mkdirSync(join(dir, 'scripts/probe'), { recursive: true });
+  writeFileSync(join(dir, 'scripts/probe/probe-list.json'), LIST);
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ version: '6.8.6.4' }));
+  writeFileSync(join(dir, '.gitignore'), '.locai/\n');
+  git('add', '-A'); git('commit', '-q', '-m', 'fixture');
+  return { dir, git, head: git('rev-parse', 'HEAD'), tree: git('rev-parse', 'HEAD^{tree}'), cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+// The fixture stage: self-check really runs; the launcher sees a refused connection; the notification probe is darwin-only.
+const refused = async () => { const e = new TypeError('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+let tick = 0;
+const clock = () => new Date(Date.UTC(2026, 10, 6, 12, 0, tick++));
+const produce = (r, extra = {}) => produceReceipt({ root: r.dir, stage: 'fixture', platform: 'linux', fetchImpl: refused, clock, ...extra });
+
+// ── A fake GitHub issue API that service.mjs talks to ──────────────────────────────────────────────────────
+function fakeGitHub() {
+  let nextId = 1000; const comments = []; const writes = [];
+  const issue = { number: 97, state: 'open', title: 'Probe receipts', body: '', labels: [], updated_at: '2026-11-06T00:00:00Z', created_at: '2026-11-01T00:00:00Z' };
+  const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+  const fetchImpl = async (url, init) => {
+    const u = new URL(url); const path = u.pathname.replace('/repos/tylerboor-gif/LocAI-Studio', ''); const method = init.method;
+    if (method === 'GET' && path === '/issues/97') return reply(200, issue);
+    if (method === 'GET' && path === '/issues/97/comments') { const page = Number(u.searchParams.get('page')); return reply(200, page === 1 ? comments.map(c => ({ ...c })) : []); }
+    if (method === 'POST' && path === '/issues/97/comments') { const c = { id: nextId++, body: JSON.parse(init.body).body, user: { login: 'owner' }, updated_at: new Date(Date.UTC(2026, 10, 6, 13, 0, nextId)).toISOString() }; comments.push(c); writes.push(['POST', c.id]); return reply(201, c); }
+    const m = /^\/issues\/comments\/(\d+)$/.exec(path);
+    if (method === 'PATCH' && m) { const c = comments.find(x => x.id === Number(m[1])); if (!c) return reply(404, {}); c.body = JSON.parse(init.body).body; c.updated_at = new Date(Date.UTC(2026, 10, 6, 14, 0, nextId++)).toISOString(); writes.push(['PATCH', c.id]); return reply(200, c); }
+    return reply(404, {});
+  };
+  const service = createGitHubService({ credentialStore: { read: async () => 'fixture-only' }, fetchImpl });
+  return { service, comments, writes, mutations: (ownerPresence = async () => true) => createGitHubMutations({ service, journal: memoryJournal(), ownerPresence }) };
+}
+const asVerifierComments = comments => comments.map(c => ({ id: c.id, body: c.body, author: c.user.login }));
+
+// ── Receipt rules ─────────────────────────────────────────────────────────────────────────────────────────
+test('the probe list is well formed and every stage names known probes', () => {
+  const { list } = loadProbeList(KIT_ROOT);
+  assert.deepEqual(probeListProblems(list), []);
+  assert.ok(list.stages['foundations-a'].includes('notification-banner'), '#88 is seeded');
+  assert.ok(list.stages['foundations-a'].includes('echo-route'), 'Gate 6 echo experiment is seeded');
+  assert.ok(list.stages['foundations-a'].includes('swift-speech-helper-build'), 'Swift helper build is seeded');
+});
+
+test('canonical JSON and the payload hash ignore key order and cover every field', () => {
+  assert.equal(canonical({ b: 1, a: [{ d: 2, c: 3 }] }), '{"a":[{"c":3,"d":2}],"b":1}');
+  const r = buildReceipt({ identity: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), dirty: false }, stage: 'fixture', probeListSha256: 'c'.repeat(64), mac: {}, results: [{ id: 'x-probe', status: 'pass', code: 'OK', durationMs: 5 }], startedAt: '2026-11-06T12:00:00.000Z', finishedAt: '2026-11-06T12:00:01.000Z' });
+  assert.equal(r.payloadSha256, payloadHash(r));
+  assert.deepEqual(receiptShapeProblems(r), []);
+  assert.notEqual(payloadHash({ ...r, results: [{ ...r.results[0], status: 'fail' }] }), r.payloadSha256);
+});
+
+test('a probe cannot smuggle personal text into a receipt', () => {
+  const r = sanitizeResult('leaky', { status: 'pass', code: 'OK', detail: '/Users/ty/Documents/secret.txt', title: 'Dentist with Dana', metrics: { count: 3, transcript: 'hello', 'bad key': 1, ok: true } });
+  assert.deepEqual(r, { id: 'leaky', status: 'pass', code: 'OK', durationMs: 0, metrics: { count: 3, ok: true } });
+  assert.equal(sanitizeResult('x', { status: 'pass', code: 'lower case with spaces' }).code, 'OK');
+  assert.deepEqual(sanitizeResult('x', { status: 'great' }), { id: 'x', status: 'fail', code: 'BAD_PROBE_OUTPUT', durationMs: 0, metrics: {} });
+  for (const [text, code] of [['/Users/ty/x', 'HOME_PATH'], ['mail ty@example.com', 'EMAIL'], ['ghp_' + 'a'.repeat(36), 'GITHUB_TOKEN'], ['Bearer abcdefghijklmnop', 'BEARER'], ['mac-mini.tail1234.ts.net', 'TAILNET_HOST']]) assert.deepEqual(privacyFindings(text), [code], text);
+});
+
+test('Mac facts only keep their expected shapes', () => {
+  const r = buildReceipt({ identity: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), dirty: false }, stage: 'fixture', probeListSha256: 'c'.repeat(64), mac: { platform: 'darwin', macos: '26.1', build: '25B78', chip: 'Apple M4 Pro', locaiVersion: '6.8.6.4' }, results: [], startedAt: '2026-11-06T12:00:00Z', finishedAt: '2026-11-06T12:00:00Z' });
+  assert.deepEqual(r.mac, { macos: '26.1', build: '25B78', chip: 'Apple M4 Pro', locaiVersion: '6.8.6.4', platform: 'darwin' });
+  const odd = buildReceipt({ identity: { commit: 'a'.repeat(40), tree: 'b'.repeat(40), dirty: false }, stage: 'fixture', probeListSha256: 'c'.repeat(64), mac: { platform: 'darwin', macos: "Ty's Mac", chip: '/Users/ty' }, results: [], startedAt: '2026-11-06T12:00:00Z', finishedAt: '2026-11-06T12:00:00Z' });
+  assert.equal(odd.mac.macos, 'unknown'); assert.equal(odd.mac.chip, 'unknown');
+});
+
+// ── The kit against a real git checkout ───────────────────────────────────────────────────────────────────
+test('clean checkout: VALID receipt, written to the outbox before any post, and it verifies', async () => {
+  const r = repo();
+  try {
+    const { entry, path } = await produce(r);
+    assert.equal(path, outboxPath(r.dir, r.head, 'fixture'));
+    assert.equal(readOutbox(path).state, 'pending');
+    const { receipt } = entry;
+    assert.equal(receipt.validity, 'VALID');
+    assert.equal(receipt.commit, r.head); assert.equal(receipt.tree, r.tree);
+    assert.equal(receipt.probeListSha256, sha256(LIST));
+    assert.deepEqual(receipt.results.map(x => [x.id, x.status, x.code]), [['kit-self-check', 'pass', 'OK'], ['locai-launcher', 'not-run', 'LOCAI_NOT_RUNNING'], ['notification-banner', 'not-run', 'PLATFORM']]);
+    assert.deepEqual(entry.privacyFindings, []);
+    assert.equal(gitIdentity(r.dir).dirty, false, 'the outbox never dirties the tree');
+    const comment = entry.comment + '\n\n' + upsertMarker(entry.key);
+    const v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body: comment }], facts: gitFacts(r.dir) });
+    assert.equal(v.verdict, 'VERIFIED', JSON.stringify(v.checks));
+  } finally { r.cleanup(); }
+});
+
+test('dirty tree: the receipt is INVALID, says so in the comment, and never verifies as passing', async () => {
+  const r = repo();
+  try {
+    writeFileSync(join(r.dir, 'package.json'), JSON.stringify({ version: '6.8.6.4', edited: true }));
+    const { entry } = await produce(r);
+    assert.equal(entry.receipt.validity, 'INVALID');
+    assert.deepEqual(entry.receipt.invalidReasons, ['DIRTY_TREE']);
+    assert.match(entry.comment, /^### INVALID LocAI probe receipt/);
+    assert.match(entry.comment, /INVALID — not evidence of passing/);
+    const v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body: entry.comment + upsertMarker(entry.key) }], facts: gitFacts(r.dir) });
+    assert.equal(v.verdict, 'LABELED_INVALID');
+  } finally { r.cleanup(); }
+});
+
+test('an untracked file also makes the receipt INVALID', async () => {
+  const r = repo();
+  try {
+    writeFileSync(join(r.dir, 'stray.txt'), 'x');
+    assert.deepEqual((await produce(r)).entry.receipt.invalidReasons, ['DIRTY_TREE']);
+  } finally { r.cleanup(); }
+});
+
+test('wrong SHA: HEAD differs from the SHA the stage names, so the receipt is INVALID', async () => {
+  const r = repo();
+  try {
+    const named = 'f'.repeat(40);
+    const { entry } = await produce(r, { expectedCommit: named });
+    assert.deepEqual(entry.receipt.invalidReasons, ['HEAD_MISMATCH']);
+    assert.equal(entry.receipt.expectedCommit, named);
+    // Verifying the named SHA finds nothing: the receipt is keyed to the commit that actually ran.
+    const v = await verifyReceipt({ sha: named, stage: 'fixture', comments: [{ id: 1, body: entry.comment + upsertMarker(entry.key) }], facts: gitFacts(r.dir) });
+    assert.equal(v.verdict, 'NOT_FOUND');
+  } finally { r.cleanup(); }
+});
+
+test('a probe that changes the tree while running cannot produce a VALID receipt', async () => {
+  const r = repo();
+  try {
+    const { entry } = await produce(r, { overrides: { 'kit-self-check': async () => { writeFileSync(join(r.dir, 'built.o'), 'x'); return { status: 'pass', code: 'OK' }; } } });
+    assert.deepEqual(entry.receipt.invalidReasons, ['DIRTY_TREE']);
+  } finally { r.cleanup(); }
+});
+
+test('a crashing or hanging probe is a FAIL with a code, never a pass', async () => {
+  const r = repo();
+  try {
+    const { entry } = await produce(r, { overrides: { 'kit-self-check': async () => { throw new Error('/Users/ty/secret'); } } });
+    assert.deepEqual(entry.receipt.results[0], { id: 'kit-self-check', status: 'fail', code: 'PROBE_THREW', durationMs: entry.receipt.results[0].durationMs, metrics: {} });
+    assert.doesNotMatch(entry.comment, /Users/);
+  } finally { r.cleanup(); }
+});
+
+// ── Verifier rejections ───────────────────────────────────────────────────────────────────────────────────
+async function postedFixture(r) {
+  const { entry } = await produce(r);
+  return { entry, body: entry.comment + '\n\n' + upsertMarker(entry.key) };
+}
+
+test('verifier rejects a tampered result, a wrong tree, a wrong probe list and a mislabeled stage', async () => {
+  const r = repo();
+  try {
+    const { entry, body } = await postedFixture(r);
+    const facts = gitFacts(r.dir);
+    const swap = (fn) => { const { receipt } = extractReceipt(body); fn(receipt); return body.replace(/```json\n[\s\S]*\n```/, '```json\n' + JSON.stringify(receipt, null, 2) + '\n```'); };
+    const tampered = swap(x => { x.results[1].status = 'pass'; x.results[1].code = 'OK'; x.counts = { pass: 2, fail: 0, notRun: 1 }; });
+    let v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body: tampered }], facts });
+    assert.equal(v.verdict, 'REJECTED'); assert.ok(v.checks.find(c => c.name === 'payload-hash' && !c.ok));
+    v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body }], facts: { ...facts, treeOf: async () => 'e'.repeat(40) } });
+    assert.equal(v.verdict, 'REJECTED'); assert.ok(v.checks.find(c => c.name === 'tree' && !c.ok));
+    v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body }], facts: { ...facts, probeListAt: async () => Buffer.from('{}') } });
+    assert.equal(v.verdict, 'REJECTED'); assert.ok(v.checks.find(c => c.name === 'probe-list-hash' && !c.ok));
+    const rehashed = swap(x => { x.stage = 'other-stage'; x.payloadSha256 = payloadHash(x); });
+    v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body: rehashed }], facts });
+    assert.equal(v.verdict, 'REJECTED'); assert.ok(v.checks.find(c => c.name === 'stage' && !c.ok));
+    const extra = swap(x => { x.note = 'free text'; x.payloadSha256 = payloadHash(x); });
+    v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body: extra }], facts });
+    assert.equal(v.verdict, 'REJECTED'); assert.ok(v.checks.find(c => c.name === 'schema' && !c.ok));
+    assert.equal(entry.receipt.validity, 'VALID');
+  } finally { r.cleanup(); }
+});
+
+test('verifier reports two comments with one key as DUPLICATE', async () => {
+  const r = repo();
+  try {
+    const { body } = await postedFixture(r);
+    const v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: [{ id: 1, body }, { id: 2, body }], facts: gitFacts(r.dir) });
+    assert.equal(v.verdict, 'DUPLICATE');
+  } finally { r.cleanup(); }
+});
+
+// ── Posting through the existing mutation flow ────────────────────────────────────────────────────────────
+test('duplicate run: the same SHA and stage updates the one comment instead of adding another', async () => {
+  const r = repo(); const gh = fakeGitHub();
+  try {
+    const first = await produce(r);
+    const a = await postEntry({ service: gh.service, mutations: gh.mutations(), entry: first.entry, confirm: async p => { assert.equal(p.target, null); return true; } });
+    assert.equal(a.posted, true); assert.equal(a.updated, false);
+    const second = await produce(r);
+    assert.notEqual(second.entry.receipt.payloadSha256, first.entry.receipt.payloadSha256, 'a new run, new timings');
+    const b = await postEntry({ service: gh.service, mutations: gh.mutations(), entry: second.entry, confirm: async p => { assert.equal(p.target, a.commentId); return true; } });
+    assert.equal(b.posted, true); assert.equal(b.updated, true); assert.equal(b.commentId, a.commentId);
+    assert.equal(gh.comments.length, 1);
+    assert.deepEqual(gh.writes.map(w => w[0]), ['POST', 'PATCH']);
+    const v = await verifyReceipt({ sha: r.head, stage: 'fixture', comments: asVerifierComments(gh.comments), facts: gitFacts(r.dir) });
+    assert.equal(v.verdict, 'VERIFIED');
+    assert.equal(extractReceipt(gh.comments[0].body).receipt.payloadSha256, second.entry.receipt.payloadSha256, 'the comment holds the newest run');
+  } finally { r.cleanup(); }
+});
+
+test('a different stage on the same SHA gets its own comment', async () => {
+  const r = repo(); const gh = fakeGitHub();
+  try {
+    const one = await produce(r);
+    await postEntry({ service: gh.service, mutations: gh.mutations(), entry: one.entry, confirm: async () => true });
+    const other = { ...one.entry, key: receiptKey(r.head, 'other-stage') };
+    await postEntry({ service: gh.service, mutations: gh.mutations(), entry: other, confirm: async () => true });
+    assert.equal(gh.comments.length, 2);
+  } finally { r.cleanup(); }
+});
+
+test('nothing is written when the owner declines in Terminal or denies the native approval', async () => {
+  const r = repo(); const gh = fakeGitHub();
+  try {
+    const { entry } = await produce(r);
+    assert.deepEqual(await postEntry({ service: gh.service, mutations: gh.mutations(), entry, confirm: async () => false }), { posted: false, reason: 'OWNER_DECLINED' });
+    const denied = gh.mutations(async () => { throw new Error('denied'); });
+    await assert.rejects(() => postEntry({ service: gh.service, mutations: denied, entry, confirm: async () => true }));
+    assert.equal(gh.writes.length, 0);
+  } finally { r.cleanup(); }
+});
+
+test('a privacy finding blocks posting and nothing leaves the Mac', async () => {
+  const r = repo(); const gh = fakeGitHub();
+  try {
+    const { entry } = await produce(r);
+    const leaky = { ...entry, comment: entry.comment + '\n/Users/ty/Desktop' };
+    assert.deepEqual(await postEntry({ service: gh.service, mutations: gh.mutations(), entry: leaky, confirm: async () => true }), { posted: false, reason: 'PRIVACY_BLOCKED' });
+    assert.equal(gh.writes.length, 0);
+  } finally { r.cleanup(); }
+});
+
+test('the upsert operation refuses a malformed key and a stale target', async () => {
+  const gh = fakeGitHub(); const m = gh.mutations();
+  const version = (await gh.service.detail(97, { fresh: true })).version;
+  await assert.rejects(() => m.handle({ action: 'preview', operationId: 'probe-badkey-0001', expectedVersion: version, operation: { kind: 'upsert-comment', number: 97, key: 'Bad Key!', comment: 'x' } }));
+  const p = await m.handle({ action: 'preview', operationId: 'probe-stale-00001', expectedVersion: version, operation: { kind: 'upsert-comment', number: 97, key: 'probe:abc:stage', comment: 'x' } });
+  assert.equal(p.target, null);
+  // Someone else posts a comment with the same key between preview and approval: the issue version moves.
+  gh.comments.push({ id: 5, body: 'y ' + upsertMarker('probe:abc:stage'), user: { login: 'other' }, updated_at: '2026-11-06T15:00:00Z' });
+  await assert.rejects(() => m.handle({ action: 'approve', previewId: p.previewId, ownerApproved: true }));
+  assert.equal(gh.writes.length, 0);
+});
+
+// ── Command lines ─────────────────────────────────────────────────────────────────────────────────────────
+test('npm run probe --no-post prints the SHA and saves to the outbox; probe:verify reads a saved comment', async () => {
+  const r = repo();
+  try {
+    const lines = []; const log = l => lines.push(String(l));
+    const cwd = process.cwd();
+    assert.equal(await probeMain(['--stage', 'fixture', '--no-post', '--no-ask'], { root: r.dir, log }), 0);
+    assert.ok(lines.some(l => l === `Checked-out commit: ${r.head}`));
+    const entry = readOutbox(outboxPath(r.dir, r.head, 'fixture'));
+    assert.equal(entry.state, 'pending');
+    const file = join(r.dir, '.locai', 'comment.md');
+    writeFileSync(file, entry.comment + '\n\n' + upsertMarker(entry.key));
+    process.chdir(r.dir);
+    try {
+      const out = [];
+      assert.equal(await verifyMain(['--sha', r.head, '--stage', 'fixture', '--comment-file', file], { log: l => out.push(l) }), 0);
+      assert.match(out[0], /VERIFIED/);
+      assert.equal(await verifyMain(['--sha', 'a'.repeat(40), '--stage', 'fixture', '--comment-file', file], { log: () => {} }), 1);
+      assert.equal(await verifyMain(['--sha', 'short', '--stage', 'fixture'], { log: () => {} }), 2);
+    } finally { process.chdir(cwd); }
+    assert.equal(await probeMain(['--stage', 'BAD STAGE'], { root: r.dir, log: () => {} }), 2);
+  } finally { r.cleanup(); }
+});
+
+test('npm run probe shows the exact text and posts only after a yes', async () => {
+  const r = repo(); const gh = fakeGitHub();
+  try {
+    const lines = [];
+    const answers = ['y'];
+    assert.equal(await probeMain(['--stage', 'fixture', '--no-ask'], { root: r.dir, log: l => lines.push(String(l)), prompt: async () => answers.shift(), postWith: async () => ({ service: gh.service, mutations: gh.mutations() }) }), 0);
+    const entry = readOutbox(outboxPath(r.dir, r.head, 'fixture'));
+    assert.ok(lines.includes(entry.comment), 'the exact comment was shown');
+    assert.equal(entry.state, 'posted');
+    assert.equal(gh.comments.length, 1);
+    // Resend posts the saved receipt again without re-running: still one comment.
+    assert.equal(await probeMain(['--stage', 'fixture', '--resend'], { root: r.dir, log: () => {}, prompt: async () => 'y', postWith: async () => ({ service: gh.service, mutations: gh.mutations() }) }), 0);
+    assert.equal(gh.comments.length, 1);
+  } finally { r.cleanup(); }
+});
+
+test('#88 settings reader reports numbers only', () => {
+  assert.deepEqual(chromeSettings({ apps: [{ 'bundle-id': 'com.google.Chrome', flags: (1 << 25) | (1 << 3) }] }), { chromeListed: true, chromeFlags: (1 << 25) | (1 << 3), chromeAllowed: true, chromeAlertStyle: 1 });
+  assert.deepEqual(chromeSettings({ apps: [] }), { chromeListed: false });
+});
+
+test('the kit files never import the model, provider or UI code', () => {
+  for (const f of ['receipt.mjs', 'kit.mjs', 'post.mjs', 'verify.mjs', 'probe.mjs']) {
+    const src = readFileSync(join(KIT_ROOT, 'scripts/probe', f), 'utf8');
+    assert.doesNotMatch(src, /from '\.\.\/\.\.\/src\//, f);
+  }
+});

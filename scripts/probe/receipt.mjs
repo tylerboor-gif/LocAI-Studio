@@ -1,0 +1,199 @@
+// ── scripts/probe/receipt.mjs (v6.8.6.4 Gate 1b) — the exact-SHA probe receipt ──
+//
+// Pure functions only (no git, no network, no filesystem), so Linux CI can test every rule with fixtures.
+// The receipt is the deliverable: a machine-readable block that anyone can check without the owner.
+//
+// House rule 1: a receipt carries counts, timings, pass/fail and error codes. Nothing else is allowed in.
+// `sanitizeResult` drops every field it does not know, and `privacyFindings` is a last check on the rendered text.
+import { createHash } from 'node:crypto';
+
+export const RECEIPT_SCHEMA = 'locai.probe-receipt/1';
+export const KIT_VERSION = '1.0.0';
+export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
+export const STATUSES = Object.freeze(['pass', 'fail', 'not-run']);
+export const INVALID_REASONS = Object.freeze(['DIRTY_TREE', 'HEAD_MISMATCH', 'NOT_A_GIT_CHECKOUT']);
+
+const SHA40 = /^[0-9a-f]{40}$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+const STAGE = /^[a-z][a-z0-9-]{1,47}$/;
+const PROBE_ID = /^[a-z][a-z0-9-]{1,63}$/;
+const CODE = /^[A-Z][A-Z0-9_]{0,63}$/;
+const METRIC = /^[a-z][a-zA-Z0-9_]{0,47}$/;
+const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const MACOS = /^\d{1,3}(\.\d{1,3}){0,2}$/;
+const MACOS_BUILD = /^[0-9]{2}[A-Z][0-9]{1,5}[a-z]?$/;
+const CHIP = /^(Apple M\d{1,2}( Pro| Max| Ultra)?|Apple Silicon|Intel|unknown)$/;
+const VERSION = /^\d+(\.\d+){1,4}$/;
+const MAX_METRICS = 24;
+
+export const isSha = v => typeof v === 'string' && SHA40.test(v);
+export const isStage = v => typeof v === 'string' && STAGE.test(v);
+export const sha256 = v => createHash('sha256').update(v).digest('hex');
+
+/** Deterministic JSON: object keys sorted at every level. The payload hash is taken over this. */
+export function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${canonical(value[k])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+
+/** Hash of everything in the receipt except the hash itself. */
+export function payloadHash(receipt) {
+  const { payloadSha256: _ignored, ...rest } = receipt;
+  return sha256(canonical(rest));
+}
+
+/** The dedupe key: one comment per exact commit and stage. */
+export const receiptKey = (commit, stage) => `probe:${commit}:${stage}`;
+
+/** Only a known status, a code, a duration and numeric/boolean metrics survive. Anything else is dropped. */
+export function sanitizeResult(id, raw) {
+  const status = STATUSES.includes(raw?.status) ? raw.status : 'fail';
+  let code = typeof raw?.code === 'string' && CODE.test(raw.code) ? raw.code : (status === 'pass' ? 'OK' : 'UNSPECIFIED');
+  if (!STATUSES.includes(raw?.status)) code = 'BAD_PROBE_OUTPUT';
+  const durationMs = Number.isFinite(raw?.durationMs) && raw.durationMs >= 0 ? Math.round(raw.durationMs) : 0;
+  const metrics = {};
+  for (const [k, v] of Object.entries(raw?.metrics ?? {}).slice(0, MAX_METRICS)) {
+    if (!METRIC.test(k)) continue;
+    if (typeof v === 'boolean') metrics[k] = v;
+    else if (typeof v === 'number' && Number.isFinite(v)) metrics[k] = Math.round(v * 1000) / 1000;
+  }
+  return { id, status, code, durationMs, metrics };
+}
+
+/** Mac facts reduced to their allowed shapes; anything unexpected reads "unknown". */
+export function sanitizeMac(raw = {}) {
+  const pick = (v, re) => typeof v === 'string' && re.test(v.trim()) ? v.trim() : 'unknown';
+  return { macos: pick(raw.macos, MACOS), build: pick(raw.build, MACOS_BUILD), chip: pick(raw.chip, CHIP), locaiVersion: pick(raw.locaiVersion, VERSION), platform: raw.platform === 'darwin' ? 'darwin' : (typeof raw.platform === 'string' && /^[a-z0-9]{2,16}$/.test(raw.platform) ? raw.platform : 'unknown') };
+}
+
+export function countResults(results) {
+  return { pass: results.filter(r => r.status === 'pass').length, fail: results.filter(r => r.status === 'fail').length, notRun: results.filter(r => r.status === 'not-run').length };
+}
+
+/**
+ * Build a receipt. `identity` comes from git: { commit, tree, dirty, head, expectedCommit }.
+ * The receipt is INVALID (and says why) when the tree is dirty or HEAD is not the commit the stage names.
+ */
+export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt }) {
+  const reasons = [];
+  if (!isSha(identity?.commit)) reasons.push('NOT_A_GIT_CHECKOUT');
+  if (identity?.dirty) reasons.push('DIRTY_TREE');
+  if (identity?.expectedCommit && identity.expectedCommit !== identity.commit) reasons.push('HEAD_MISMATCH');
+  const clean = results.map(r => sanitizeResult(r.id, r));
+  const receipt = {
+    schema: RECEIPT_SCHEMA,
+    repo: REPOSITORY,
+    commit: isSha(identity?.commit) ? identity.commit : '0'.repeat(40),
+    expectedCommit: isSha(identity?.expectedCommit) ? identity.expectedCommit : null,
+    tree: isSha(identity?.tree) ? identity.tree : '0'.repeat(40),
+    stage,
+    kitVersion: KIT_VERSION,
+    probeListSha256,
+    validity: reasons.length ? 'INVALID' : 'VALID',
+    invalidReasons: reasons,
+    mac: sanitizeMac(mac),
+    startedAt,
+    finishedAt,
+    results: clean,
+    counts: countResults(clean),
+  };
+  receipt.payloadSha256 = payloadHash(receipt);
+  return receipt;
+}
+
+/** Strict shape check. Returns a list of problems (empty = well formed). Does not judge git facts. */
+export function receiptShapeProblems(r) {
+  const p = [];
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return ['NOT_AN_OBJECT'];
+  const keys = ['schema', 'repo', 'commit', 'expectedCommit', 'tree', 'stage', 'kitVersion', 'probeListSha256', 'validity', 'invalidReasons', 'mac', 'startedAt', 'finishedAt', 'results', 'counts', 'payloadSha256'];
+  for (const k of Object.keys(r)) if (!keys.includes(k)) p.push(`UNKNOWN_FIELD:${k}`);
+  for (const k of keys) if (!(k in r)) p.push(`MISSING_FIELD:${k}`);
+  if (r.schema !== RECEIPT_SCHEMA) p.push('SCHEMA');
+  if (r.repo !== REPOSITORY) p.push('REPO');
+  if (!isSha(r.commit)) p.push('COMMIT_FORMAT');
+  if (r.expectedCommit !== null && !isSha(r.expectedCommit)) p.push('EXPECTED_COMMIT_FORMAT');
+  if (!isSha(r.tree)) p.push('TREE_FORMAT');
+  if (!isStage(r.stage)) p.push('STAGE_FORMAT');
+  if (typeof r.kitVersion !== 'string' || !VERSION.test(r.kitVersion)) p.push('KIT_VERSION');
+  if (typeof r.probeListSha256 !== 'string' || !SHA256.test(r.probeListSha256)) p.push('PROBE_LIST_HASH_FORMAT');
+  if (!['VALID', 'INVALID'].includes(r.validity)) p.push('VALIDITY');
+  if (!Array.isArray(r.invalidReasons) || !r.invalidReasons.every(x => INVALID_REASONS.includes(x))) p.push('INVALID_REASONS');
+  else if ((r.validity === 'VALID') !== (r.invalidReasons.length === 0)) p.push('VALIDITY_REASONS_DISAGREE');
+  const mac = r.mac && typeof r.mac === 'object' ? r.mac : null;
+  if (!mac || JSON.stringify(sanitizeMac(mac)) !== JSON.stringify(Object.fromEntries(['macos', 'build', 'chip', 'locaiVersion', 'platform'].map(k => [k, mac[k]])))) p.push('MAC_FACTS');
+  else if (Object.keys(mac).length !== 5) p.push('MAC_FACTS');
+  if (typeof r.startedAt !== 'string' || !ISO.test(r.startedAt) || typeof r.finishedAt !== 'string' || !ISO.test(r.finishedAt)) p.push('TIMES');
+  else if (Date.parse(r.finishedAt) < Date.parse(r.startedAt)) p.push('TIMES_ORDER');
+  if (!Array.isArray(r.results)) p.push('RESULTS');
+  else {
+    const ids = new Set();
+    for (const x of r.results) {
+      if (!x || !PROBE_ID.test(x.id ?? '') || ids.has(x.id)) { p.push('RESULT_ID'); continue; }
+      ids.add(x.id);
+      if (JSON.stringify(sanitizeResult(x.id, x)) !== JSON.stringify({ id: x.id, status: x.status, code: x.code, durationMs: x.durationMs, metrics: x.metrics }) || Object.keys(x).length !== 5) p.push(`RESULT_SHAPE:${x.id}`);
+    }
+    if (JSON.stringify(countResults(r.results)) !== JSON.stringify(r.counts)) p.push('COUNTS');
+  }
+  if (typeof r.payloadSha256 !== 'string' || !SHA256.test(r.payloadSha256)) p.push('PAYLOAD_HASH_FORMAT');
+  return p;
+}
+
+const RECEIPT_OPEN = '<!-- locai:probe-receipt:begin -->';
+const RECEIPT_CLOSE = '<!-- locai:probe-receipt:end -->';
+
+/** The GitHub comment: a short human summary, then the fenced JSON receipt between markers. */
+export function renderComment(receipt, { titles = {} } = {}) {
+  const icon = { pass: 'PASS', fail: 'FAIL', 'not-run': 'NOT RUN' };
+  const head = receipt.validity === 'VALID'
+    ? `### LocAI probe receipt · stage \`${receipt.stage}\` · \`${receipt.commit.slice(0, 12)}\``
+    : `### INVALID LocAI probe receipt · stage \`${receipt.stage}\` · \`${receipt.commit.slice(0, 12)}\`\n\n**INVALID — not evidence of passing.** Reasons: ${receipt.invalidReasons.join(', ')}.`;
+  const rows = receipt.results.map(r => `| ${titles[r.id] ? `${titles[r.id]} (\`${r.id}\`)` : `\`${r.id}\``} | ${icon[r.status]} | \`${r.code}\` | ${r.durationMs} ms |`);
+  const { pass, fail, notRun } = receipt.counts;
+  return [
+    head,
+    '',
+    `macOS ${receipt.mac.macos} (${receipt.mac.build}) · ${receipt.mac.chip} · LocAI ${receipt.mac.locaiVersion} · ${pass} pass · ${fail} fail · ${notRun} not run`,
+    '',
+    '| Probe | Result | Code | Time |',
+    '|---|---|---|---|',
+    ...rows,
+    '',
+    'Counts, timings and codes only. Check this receipt without the owner: `npm run probe:verify -- --sha ' + receipt.commit + ' --stage ' + receipt.stage + '`',
+    '',
+    RECEIPT_OPEN,
+    '```json',
+    JSON.stringify(receipt, null, 2),
+    '```',
+    RECEIPT_CLOSE,
+  ].join('\n');
+}
+
+/** Pull the receipt back out of a comment body. Returns { receipt } or { error }. */
+export function extractReceipt(body) {
+  if (typeof body !== 'string') return { error: 'NO_BODY' };
+  const a = body.indexOf(RECEIPT_OPEN), b = body.indexOf(RECEIPT_CLOSE);
+  if (a < 0 || b < a) return { error: 'NO_RECEIPT_BLOCK' };
+  if (body.indexOf(RECEIPT_OPEN, a + 1) >= 0) return { error: 'MULTIPLE_RECEIPT_BLOCKS' };
+  const m = /^\s*```json\n([\s\S]*)\n```\s*$/.exec(body.slice(a + RECEIPT_OPEN.length, b));
+  if (!m) return { error: 'RECEIPT_NOT_FENCED_JSON' };
+  try { return { receipt: JSON.parse(m[1]) }; } catch { return { error: 'RECEIPT_JSON_PARSE' }; }
+}
+
+/**
+ * Last line of defence for house rule 1: refuse to post text that looks personal or secret.
+ * Returns finding codes (empty = nothing found). The receipt itself can't carry free text, so a finding here
+ * means a bug; the kit refuses to post rather than trusting itself.
+ */
+export function privacyFindings(text) {
+  const checks = [
+    ['HOME_PATH', /(\/Users\/[^/\s`]+|\/home\/[^/\s`]+|~\/[A-Za-z])/],
+    ['EMAIL', /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
+    ['GITHUB_TOKEN', /\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/],
+    ['API_KEY', /\b(sk-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,})\b/],
+    ['BEARER', /Bearer\s+[A-Za-z0-9._-]{12,}/i],
+    ['PRIVATE_KEY', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+    ['TAILNET_HOST', /\b[a-z0-9-]+\.[a-z0-9-]+\.ts\.net\b/i],
+  ];
+  return checks.filter(([, re]) => re.test(text)).map(([code]) => code);
+}

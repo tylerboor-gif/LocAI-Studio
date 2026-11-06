@@ -1,0 +1,100 @@
+{
+  "about": "LocAI probe list. Each build adds its own probes here and names them in a stage. The receipt records a sha256 of this file, so a receipt can be checked against the exact list it ran. See docs/PROBE_KIT.md.",
+  "trackingIssue": 97,
+  "probes": {
+    "kit-self-check": {
+      "title": "Probe kit can see the checkout",
+      "kind": "module",
+      "module": "scripts/probe/probes/self-check.mjs",
+      "platform": "any",
+      "timeoutSec": 30
+    },
+    "locai-launcher": {
+      "title": "Running LocAI launcher answers",
+      "kind": "module",
+      "module": "scripts/probe/probes/launcher.mjs",
+      "platform": "any",
+      "timeoutSec": 20
+    },
+    "swift-speech-helper-build": {
+      "title": "TAI speech helper builds",
+      "kind": "npm",
+      "script": "tai:speech:build",
+      "requires": ["swiftc"],
+      "platform": "darwin",
+      "timeoutSec": 600
+    },
+    "native-apps-build": {
+      "title": "LocAI Voice and LocAI Senses build",
+      "kind": "npm",
+      "script": "tai:native-build",
+      "requires": ["swiftc"],
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "native-check": {
+      "title": "Native apps launch, answer and restart",
+      "kind": "npm",
+      "script": "tai:native-check",
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "bargein-sim": {
+      "title": "Barge-in simulation",
+      "kind": "npm",
+      "script": "tai:bargein-sim",
+      "requires": ["swiftc"],
+      "platform": "any",
+      "timeoutSec": 600
+    },
+    "playback-sim": {
+      "title": "Generated playback simulation",
+      "kind": "npm",
+      "script": "tai:playback-sim",
+      "requires": ["swiftc"],
+      "platform": "any",
+      "timeoutSec": 600
+    },
+    "apple-tools-sim": {
+      "title": "Apple tool-call simulation",
+      "kind": "npm",
+      "script": "tai:apple-tools-sim",
+      "requires": ["swiftc"],
+      "platform": "any",
+      "timeoutSec": 600
+    },
+    "notification-banner": {
+      "title": "Mac notification banner (#88): requested vs. seen",
+      "kind": "module",
+      "module": "scripts/probe/probes/notification.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "echo-route": {
+      "title": "Echo experiment: playback through the listening engine (Gate 6)",
+      "kind": "module",
+      "module": "scripts/probe/probes/echo-route.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    }
+  },
+  "stages": {
+    "foundations-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "swift-speech-helper-build",
+      "native-apps-build",
+      "native-check",
+      "bargein-sim",
+      "playback-sim",
+      "apple-tools-sim",
+      "notification-banner",
+      "echo-route"
+    ],
+    "fixture": [
+      "kit-self-check",
+      "locai-launcher",
+      "notification-banner"
+    ]
+  }
+}

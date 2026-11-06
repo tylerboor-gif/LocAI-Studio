@@ -34,6 +34,9 @@
     "tai:playback-sim": "node scripts/tai-native/playback-sim.mjs",
     "tai:apple-tools-sim": "node scripts/tai-native/apple-tools-sim.mjs",
     "tai:guardrail-diff": "node scripts/tai-native/guardrail-diff.mjs",
+    "probe": "node scripts/probe/probe.mjs",
+    "probe:verify": "node scripts/probe/verify.mjs",
+    "probe:test": "node --test scripts/probe/probe.test.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",
     "test:all": "node scripts/run-suites.mjs"

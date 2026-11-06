@@ -1,0 +1,146 @@
+// ── scripts/probe/kit.mjs (v6.8.6.4 Gate 1b) — run a stage's probes on the owner's Mac ──
+//
+// Everything that touches git, the filesystem or child processes lives here, with each dependency injectable
+// so the Linux CI tests can drive it against a temporary repository.
+import { spawn, spawnSync } from 'node:child_process';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildReceipt, isSha, isStage, privacyFindings, receiptKey, renderComment, sha256 } from './receipt.mjs';
+
+export const KIT_ROOT = fileURLToPath(new URL('../..', import.meta.url));
+export const PROBE_LIST_PATH = 'scripts/probe/probe-list.json';
+const PROBE_ID = /^[a-z][a-z0-9-]{1,63}$/;
+
+const defaultExec = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 20000, ...opts });
+
+/** Load and check the probe list. Returns { list, bytes, sha256 }. */
+export function loadProbeList(root, { read = p => readFileSync(p) } = {}) {
+  const bytes = read(join(root, PROBE_LIST_PATH));
+  const list = JSON.parse(String(bytes));
+  const problems = probeListProblems(list);
+  if (problems.length) throw new Error(`Probe list is invalid: ${problems.join('; ')}`);
+  return { list, bytes, sha256: sha256(bytes) };
+}
+
+export function probeListProblems(list) {
+  const p = [];
+  if (!list || typeof list.probes !== 'object' || typeof list.stages !== 'object') return ['probes and stages are required'];
+  if (list.trackingIssue !== null && !(Number.isSafeInteger(list.trackingIssue) && list.trackingIssue > 0)) p.push('trackingIssue must be an issue number');
+  for (const [id, d] of Object.entries(list.probes)) {
+    if (!PROBE_ID.test(id)) p.push(`bad probe id ${id}`);
+    if (!['module', 'npm'].includes(d?.kind)) p.push(`${id}: kind must be module or npm`);
+    if (d?.kind === 'module' && !/^scripts\/probe\/probes\/[a-z0-9-]+\.mjs$/.test(d.module ?? '')) p.push(`${id}: module must live in scripts/probe/probes/`);
+    if (d?.kind === 'npm' && !/^[a-z0-9:-]+$/.test(d.script ?? '')) p.push(`${id}: bad npm script name`);
+    if (!['any', 'darwin', 'linux'].includes(d?.platform)) p.push(`${id}: platform must be any, darwin or linux`);
+    if (!(Number.isFinite(d?.timeoutSec) && d.timeoutSec > 0 && d.timeoutSec <= 3600)) p.push(`${id}: timeoutSec 1..3600`);
+  }
+  for (const [stage, ids] of Object.entries(list.stages)) {
+    if (!isStage(stage)) p.push(`bad stage name ${stage}`);
+    if (!Array.isArray(ids) || !ids.length) p.push(`${stage}: needs at least one probe`);
+    else for (const id of ids) if (!list.probes[id]) p.push(`${stage}: unknown probe ${id}`);
+  }
+  return p;
+}
+
+/** Git facts for the checkout: commit, tree, whether anything is uncommitted. */
+export function gitIdentity(root, { exec = defaultExec } = {}) {
+  const git = args => { const r = exec('git', args, { cwd: root }); return r.status === 0 ? String(r.stdout).trim() : null; };
+  const commit = git(['rev-parse', 'HEAD']);
+  const tree = commit ? git(['rev-parse', 'HEAD^{tree}']) : null;
+  // Untracked files count: they can change what a probe builds. .locai/ is git-ignored, so the outbox never dirties it.
+  const status = commit ? git(['status', '--porcelain', '--untracked-files=normal']) : null;
+  return { commit: isSha(commit) ? commit : null, tree: isSha(tree) ? tree : null, dirty: status === null ? true : status !== '' };
+}
+
+/** Mac facts: macOS version and build, chip, LocAI version. Non-personal by construction. */
+export function macFacts(root, { exec = defaultExec, platform = process.platform } = {}) {
+  let locaiVersion = 'unknown';
+  try { locaiVersion = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version; } catch { /* stays unknown */ }
+  if (platform !== 'darwin') return { platform, macos: 'unknown', build: 'unknown', chip: 'unknown', locaiVersion };
+  const out = (cmd, args) => { const r = exec(cmd, args); return r.status === 0 ? String(r.stdout).trim() : 'unknown'; };
+  return { platform, macos: out('sw_vers', ['-productVersion']), build: out('sw_vers', ['-buildVersion']), chip: out('sysctl', ['-n', 'machdep.cpu.brand_string']), locaiVersion };
+}
+
+const hasTool = (name, exec) => exec('sh', ['-c', `command -v ${name}`]).status === 0;
+
+/** Run one npm-script probe. Output goes to a local log only; the receipt gets exit status and time. */
+function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
+  return new Promise(resolve => {
+    const log = createWriteStream(logFile, { mode: 0o600 });
+    const child = spawnImpl('npm', ['run', '--silent', def.script], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+    child.stdout?.pipe(log, { end: false }); child.stderr?.pipe(log, { end: false });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 5000).unref?.(); }, def.timeoutSec * 1000);
+    const done = r => { clearTimeout(timer); log.end(); resolve(r); };
+    child.on('error', () => done({ status: 'fail', code: 'SPAWN_FAILED' }));
+    child.on('close', code => done(timedOut ? { status: 'fail', code: 'TIMEOUT' } : code === 0 ? { status: 'pass', code: 'OK' } : { status: 'fail', code: `EXIT_${Number.isInteger(code) ? code : 'SIGNAL'}` }));
+  });
+}
+
+async function runModuleProbe(def, ctx) {
+  const mod = await import(pathToFileURL(join(KIT_ROOT, def.module)).href);
+  let timer;
+  const timeout = new Promise(r => { timer = setTimeout(() => r({ status: 'fail', code: 'TIMEOUT' }), def.timeoutSec * 1000); timer.unref?.(); });
+  try { return await Promise.race([mod.run(ctx), timeout]); }
+  catch { return { status: 'fail', code: 'PROBE_THREW' }; }
+  finally { clearTimeout(timer); }
+}
+
+/**
+ * Run every probe in a stage, in order. Never throws for a probe: a crash is a FAIL with a code.
+ * `overrides` lets tests replace a probe's run function by id.
+ */
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {} }) {
+  const ids = list.stages[stage];
+  if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
+  mkdirSync(logDir, { recursive: true, mode: 0o700 });
+  const results = [];
+  for (const id of ids) {
+    const def = list.probes[id];
+    const t = now();
+    let r;
+    if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
+    else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
+    else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl }); } catch { r = { status: 'fail', code: 'PROBE_THREW' }; } }
+    else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
+    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl });
+    const result = { ...r, id, durationMs: now() - t };
+    results.push(result);
+    onResult(result, def);
+  }
+  return results;
+}
+
+export const outboxPath = (root, commit, stage) => join(root, '.locai', 'probe', 'outbox', `${commit}-${stage}.json`);
+
+/** Write the outbox entry first, so a lost connection loses nothing. Atomic replace. */
+export function writeOutbox(path, entry) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  writeFileSync(path + '.tmp', JSON.stringify(entry, null, 2) + '\n', { mode: 0o600 });
+  renameSync(path + '.tmp', path);
+}
+export const readOutbox = path => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+
+/** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList }) {
+  const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
+  if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
+  const id = gitIdentity(root, { exec });
+  const identity = { ...id, expectedCommit: expectedCommit ?? id.commit };
+  const startedAt = clock().toISOString();
+  const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult });
+  // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
+  const after = gitIdentity(root, { exec });
+  if (after.commit !== id.commit || after.dirty) identity.dirty = true;
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString() });
+  const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
+  const comment = renderComment(receipt, { titles });
+  const findings = privacyFindings(comment);
+  const target = issue ?? list.trackingIssue;
+  const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
+  const path = outboxPath(root, receipt.commit, stage);
+  writeOutbox(path, entry);
+  return { entry, path };
+}

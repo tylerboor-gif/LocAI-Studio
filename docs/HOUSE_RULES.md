@@ -1,0 +1,20 @@
+# LocAI house rules
+
+These are the permanent rules every build inherits, starting with v6.8.6.4. Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
+
+1. **Nothing personal leaves the Mac without the owner's say-so.** That covers provider egress, GitHub posts and logs.
+2. **Actions with side effects need approval, and the approval is bound to the exact action shown.** If the action changes after approval, the approval no longer applies.
+3. **Pause and Stop really stop.** No queued work resumes behind the owner's back.
+4. **TAI never claims he did something he didn't.** "Requested" is not "done."
+5. **Never download, delete, or replace the owner's models or voices.** The owner runs model changes himself (see `locai-voice-setup.sh`).
+6. **Read-only senses stay read-only.** Writing is a separate, approved capability.
+7. **Tests protect promises TAI makes today.** Old layouts and old paperwork are not promises.
+8. **Evidence images and run artifacts don't get committed to git.** They go to GitHub Actions artifacts (14-day retention) or stay on the Mac.
+9. **UI uses the shared building blocks** (`docs/DESIGN_RULES.md`, from v6.8.6.4 Gate 5). No raw checkboxes, native dropdowns, or one-off card styles.
+10. **Every build leaves `BUILD_STATE.md` and `RESUME.md` true.**
+
+## How the rules are used
+
+- **Protected invariants.** Tests that guard security, money, privacy or the Governor (approval binding, Pause and Stop, action truth, standing consents, triggers) can be kept, rewritten or held. Deleting one needs the owner's own note on that test. See `docs/TEST_DISPOSITION.md`.
+- **The probe kit follows rule 1.** It posts counts, timings, pass/fail and error codes only, shows the owner the exact post first, and asks for approval. See `docs/PROBE_KIT.md`.
+- **When a plan and the code disagree,** the builder takes the safer reading and writes the question in `RESUME.md` under "Questions for Ty."
