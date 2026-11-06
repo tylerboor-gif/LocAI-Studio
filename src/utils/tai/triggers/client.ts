@@ -37,6 +37,10 @@ export const runTriggerNow = (id: string) => call<TriggersView & { runId: string
 export const nextTriggerRun = (waitMs: number) => call<{ run: TriggerRun | null; trigger?: TaiTrigger }>(`/next?wait=${waitMs}`);
 export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
 export const fileTriggerPending = (p: { runId: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }> }) => call<{ id: string }>('/pending', p);
+export const claimTriggerPending = (id: string, decision: 'approved' | 'declined') => call<{ ok: true; pending: TriggerPending; claim?: string }>('/pending/claim', { id, decision });
+export const authorizeTriggerPending = (id: string, claim: string) => call<{ ok: true }>('/pending/authorize', { id, claim });
+export const completeTriggerPending = (id: string, claim: string, status: string, outcome: string, activityId?: string) => call<{ ok: true }>('/pending/complete', { id, claim, status, outcome, activityId });
+export const validateTriggerRun = (runId: string) => call<{ ok: true }>('/run/validate', { runId });
 export const resolveTriggerPending = (id: string, decision: 'approved' | 'declined', outcome?: string) => call<{ ok: true }>('/pending/resolve', { id, decision, outcome });
 export const fireCalendarTrigger = (triggerId: string, key: string, scheduledFor: number) => call<{ status: string }>('/fire', { triggerId, key, scheduledFor });
 export const triggerNotices = (channel: 'next' | 'remote') => call<{ notices: TriggerNotice[] }>(`/notices?channel=${channel}`).then(r => r.notices);

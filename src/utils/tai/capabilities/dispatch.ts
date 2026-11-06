@@ -41,7 +41,7 @@ export interface ExecContext { capability: TaiCapability; request: DispatchReque
 export interface ExecResult<T = unknown> { value: T; evidence?: Record<string, unknown> }
 export type Executor<T = unknown> = (args: Record<string, unknown>, ctx: ExecContext) => Promise<ExecResult<T>>;
 
-export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string }
+export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string; validate?: () => Promise<void> }
 export interface DispatchRequest {
   id: string;
   args?: Record<string, unknown>;
@@ -57,6 +57,8 @@ export interface DispatchRequest {
   callerAlwaysAsks?: boolean;
   /** A single-use confirmation the owner gave for exactly this run (confirmCapabilityRun). */
   confirmation?: string;
+  /** Trusted host lifecycle check, after queue/duplicate waits, immediately before execution. Never model-supplied. */
+  beforeExecute?: () => Promise<void>;
   /** The binding's implementation, injected by the module that owns it (tests use this). Never accepted from a model. */
   exec?: Executor;
   /** Skip the duplicate guard: the owner just answered "do it again" for this exact run. */
@@ -214,7 +216,7 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
     if (c.method === 'cloud-lane' && prefs.unreadable) return `${c.title} can’t run: ${cloudBlockedReason(prefs)}`;
   }
   if (req.requestedBy === 'apple-tool-call') {
-    if (req.exec || req.readinessCheckedByBinding) return 'A model cannot supply an implementation or skip readiness.';
+    if (req.exec || req.readinessCheckedByBinding || req.beforeExecute) return 'A model cannot supply an implementation or skip readiness.';
     if (!letTaiDecide) return 'Let TAI decide is off: TAI acts only on your explicit requests.';
     if (!c.modelCallable || c.effect !== 'read') return `${c.title} is not something TAI’s model may call. Only you can ask for it.`;
     if (c.readiness !== 'ready') return `${c.title} is not ready${c.readinessReason ? `: ${c.readinessReason}` : '.'}`;
@@ -233,7 +235,9 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   const remote = origin.kind === 'remote' ? origin : null, trigger = origin.kind === 'trigger' ? origin : null;
   const req: DispatchRequest = { ...request, origin: originLabel(origin), remoteLookAllowed: !!remote?.lookSenses };
   let waited = 0, execMs = 0, queuedMs = 0, journaled = false;
-  const args = { ...(req.args ?? {}) };
+  const args = structuredClone(req.args ?? {});
+  let approvalValidate: (() => Promise<void>) | undefined;
+  const confirmationExpiry = req.confirmation ? confirmations.get(req.confirmation)?.expiresAt : undefined;
   let refreshAfter = false;
   const done = (status: DispatchStatus, reason: string, c: TaiCapability | null, extra: Partial<DispatchOutcome<T>> = {}, approval: Phase2Record['approval'] = null): DispatchOutcome<T> => {
     if (refreshAfter) { refreshAfter = false; setTimeout(() => void refreshInputs().catch(() => undefined), 0); }
@@ -252,7 +256,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     const recordable = c && recordsActivity(c.effect) && phase2.size > 0;
     const runsVerification = c && status === 'ran' && phase2.size > 0;
     if (recordable || runsVerification) {
-      const record: Phase2Record = { capability: c!, request: { ...req, signal: undefined, exec: undefined, approve: undefined, args }, status, reason, ...(extra.result ? { result: extra.result as ExecResult } : {}),
+      const record: Phase2Record = { capability: c!, request: { ...req, signal: undefined, exec: undefined, approve: undefined, beforeExecute: undefined, args }, status, reason, ...(extra.result ? { result: extra.result as ExecResult } : {}),
         ...(extra.error ? { error: String((extra.error as Error)?.message ?? extra.error).slice(0, 400) } : {}), at, ms, approval, activityId };
       if (journaled) journalSafely(() => journal?.complete(record));
       pending = new Promise(resolve => setTimeout(resolve, 0)).then(() => Promise.allSettled([...phase2].map(f => Promise.resolve().then(() => f(record)))));
@@ -316,6 +320,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       // Gate F: an Ask TAI approval may be answered on another of the owner's paired devices (the Remote TAI page).
       const by = (answer.by?.startsWith('owner on ') ? answer.by : `owner on ${remote.deviceName}`).slice(0, 80);
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
+      approvalValidate = answer.validate;
       approval = { policy: c.approval.policy, by, at: Date.now() };
     } else if (req.approve) {
       const w = performance.now();
@@ -356,11 +361,19 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       if (hit) return done('duplicate', `You already have ${hit.title} from ${new Date(hit.at).toLocaleString()}. Do it again?`, c, { duplicate: hit }, approval);
     }
     if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
+    // Corrective TAI02/03/04: authority may expire or be revoked during ANY awaited work, including duplicate checks.
+    if (confirmationExpiry != null && Date.now() >= confirmationExpiry) return done('refused', 'That confirmation expired while waiting. Review the action again.', c, {}, approval);
+    try {
+      if (origin.kind !== 'local') await origin.validate?.();
+      await approvalValidate?.();
+      await req.beforeExecute?.();
+    } catch (e) { return done('refused', String((e as Error)?.message ?? e).slice(0, 300), c, {}, approval); }
+    if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
     // 6. execute through the binding. A recordable action is journaled first (A03): if LocAI stops mid-action, the
     //    journal still knows it started, and recovery records it as interrupted (never re-runs it).
     if (recordsActivity(c.effect) && phase2.size > 0 && journal) {
       const cap = c;
-      journalSafely(() => journal?.begin({ capability: cap, request: { ...req, signal: undefined, exec: undefined, approve: undefined, args }, status: 'ran', reason: 'started', at, ms: 0, approval, activityId }));
+      journalSafely(() => journal?.begin({ capability: cap, request: { ...req, signal: undefined, exec: undefined, approve: undefined, beforeExecute: undefined, args }, status: 'ran', reason: 'started', at, ms: 0, approval, activityId }));
       journaled = true;
     }
     track('executing');

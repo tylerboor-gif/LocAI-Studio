@@ -90,7 +90,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   }
   async function setEnabled(on, why) {
     state = { ...state, enabled: !!on, ...(on ? { killedAt: null } : why === 'kill' ? { killedAt: now() } : {}), changedAt: now() };
-    if (!on) { pairing = null; for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
+    if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
     save(); audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener();
   }
 
@@ -140,6 +140,8 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const d = gate.device;
     let body = {};
     if (req.method === 'POST') { const b = await readBody(req); if (b.error) return send(400, { error: 'Bad or oversized request.' }); body = b.body ?? {}; }
+    // The request body is awaited: revalidate revocation/kill after it arrives, too.
+    if (d && (!state.enabled || d.revokedAt)) return send(401, { error: 'Remote authority was removed.', reason: 'revoked' });
     switch (route) {
       case 'GET /remote': case 'GET /remote/': return send(200, REMOTE_PAGE, 'text/html; charset=utf-8');
       case 'POST /remote/api/pair': {
@@ -218,7 +220,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       case 'POST /remote/api/trigger': {
         if (!triggers) return send(503, { status: 'unavailable', reply: 'Triggers are not available in this LocAI.' });
         if (!relayOnline()) return send(503, { status: 'mac-offline', reply: 'LocAI is not open on your Mac, so the trigger cannot run.' });
-        const o = triggers.fireExternal(body.trigger ?? body.name ?? body.id, d.name); audit('trigger', { device: d.id, reason: o.body.status });
+        const o = triggers.fireExternal(body.trigger ?? body.name ?? body.id, d.name, d.id); audit('trigger', { device: d.id, reason: o.body.status });
         return send(o.code, o.body);
       }
       case 'GET /remote/api/notices': return send(200, { notices: triggers ? triggers.notices('remote').map(({ id, name, at, headline, text }) => ({ id, name, at, headline, text })) : [] });
@@ -249,9 +251,21 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const dev = state.devices.find((x) => x.id === id);
     if (!dev) return [404, { error: 'No such device.' }];
     if (!dev.revokedAt) { dev.revokedAt = now(); save(); audit('revoked', { device: id, by }); }
+    cancelDeviceWork(id, 'This device was removed from Remote TAI.');
     for (const a of approvals.values()) if (a.deviceId === id && !a.decision) settleApproval(a, false, 'device removed');
     return [200, { ok: true, device: publicDevice(dev) }];
   }
+  function cancelDeviceWork(deviceId, reason) {
+    for (const t of turns.values()) if ((!deviceId || t.deviceId === deviceId) && ['queued', 'running'].includes(t.status)) Object.assign(t, { status: 'cancelled', reason, doneAt: now() });
+    for (let i = inbox.length - 1; i >= 0; i--) if (turns.get(inbox[i].id)?.status === 'cancelled') inbox.splice(i, 1);
+    for (const a of approvals.values()) if ((!deviceId || a.deviceId === deviceId) && !a.claimedAt) { a.invalidatedAt = now(); if (!a.decision) settleApproval(a, false, reason); }
+    triggers?.cancelRemoteDevice?.(deviceId);
+    stopSeq++; for (const w of [...stopWaiters]) w();
+  }
+  const liveTurn = (id) => {
+    const t = turns.get(id), dev = t && state.devices.find(d => d.id === t.deviceId);
+    return !!(state.enabled && t?.status === 'running' && dev && !dev.revokedAt && now() - t.at < TURN_TTL_MS);
+  };
   function settleApproval(a, approved, by) { a.decision = approved ? 'approved' : 'declined'; a.by = by; a.decidedAt = now(); for (const w of a.waiters) w(); a.waiters.length = 0; }
   function push(item) { inbox.push(item); if (inbox.length > 20) inbox.shift(); for (const w of [...inboxWaiters]) w(true); }
   function prune() { for (const [k, t] of turns) if (now() - t.at > TURN_TTL_MS) turns.delete(k); for (const [k, a] of approvals) if (now() - a.at > APPROVAL_TTL_MS * 2) approvals.delete(k); }
@@ -289,7 +303,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       if (!inbox.length && wait && state.enabled) await new Promise((resolve) => { const t = setTimeout(() => { inboxWaiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(t); inboxWaiters.delete(done); resolve(); }; inboxWaiters.add(done); });
       relaySeenAt = now();
       const item = state.enabled ? inbox.shift() ?? null : null;
-      if (item?.kind === 'turn') { const t = turns.get(item.id); if (!t || t.status !== 'queued') { json(200, { item: null }); return true; } t.status = 'running'; }
+      if (item?.kind === 'turn') { const t = turns.get(item.id); if (!t || t.status !== 'queued' || !state.devices.some(d => d.id === t.deviceId && !d.revokedAt)) { json(200, { item: null }); return true; } t.status = 'running'; }
       json(200, { item, enabled: state.enabled }); return true;
     }
     if (get && p === 'stop') {
@@ -300,7 +314,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     }
     if (!get && p === 'outbox') {
       const t = turns.get(clean(body.id, 40));
-      if (!t) { json(404, { error: 'No such remote turn.' }); return true; }
+      if (!t || t.status !== 'running') { json(409, { error: 'That remote turn is no longer running.' }); return true; }
       const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
       Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
       json(200, { ok: true }); return true;
@@ -309,7 +323,8 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       const deviceId = clean(body.deviceId, 40), dev = state.devices.find((x) => x.id === deviceId && !x.revokedAt);
       if (!state.enabled || !dev) { json(409, { error: 'That device cannot answer approvals now.' }); return true; }
       const turn = turns.get(clean(body.turnId, 40));
-      const a = { id: `ra-${randomBytes(6).toString('hex')}`, deviceId, turnId: turn && turn.deviceId === deviceId ? turn.id : null, anyDevice: turn?.deviceId === deviceId && turn?.via === 'ask',
+      if (!turn || !liveTurn(turn.id) || turn.deviceId !== deviceId) { json(409, { error: 'That remote turn is no longer authorized.' }); return true; }
+      const a = { capabilityId: clean(body.capabilityId, 80), args: body.args ?? {}, id: `ra-${randomBytes(6).toString('hex')}`, deviceId, turnId: turn && turn.deviceId === deviceId ? turn.id : null, anyDevice: turn?.deviceId === deviceId && turn?.via === 'ask',
         title: clean(body.title, 120), effect: clean(body.effect, 20), summary: clean(body.summary, 600),
         // Stage 3 F0.1: the exact fields being approved, in words (a calendar event's title, start and end); read-only.
         fields: Array.isArray(body.fields) ? body.fields.slice(0, 8).map((f) => ({ label: clean(f?.label, 40), value: clean(f?.value, 200) })).filter((f) => f.label) : [],
@@ -323,6 +338,15 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       if (!a.decision && wait) await new Promise((resolve) => { const t = setTimeout(resolve, Math.min(wait, Math.max(0, a.expiresAt - now()))); a.waiters.push(() => { clearTimeout(t); resolve(); }); });
       if (!a.decision && now() >= a.expiresAt) settleApproval(a, false, 'no answer (remote)');
       json(200, { id: a.id, decision: a.decision ?? null, by: a.by ?? null }); return true;
+    }
+    if (!get && p === 'validate') {
+      if (!liveTurn(clean(body.turnId, 40))) { json(409, { error: 'This remote request was stopped, expired or revoked.' }); return true; }
+      json(200, { ok: true }); return true;
+    }
+    if (!get && p === 'approval/claim') {
+      const a = approvals.get(clean(body.id, 40));
+      if (!a || a.decision !== 'approved' || a.invalidatedAt || a.claimedAt || now() >= a.expiresAt || !liveTurn(a.turnId)) { json(409, { error: 'This remote approval is stale, expired or already used.' }); return true; }
+      a.claimedAt = now(); json(200, { ok: true }); return true;
     }
     if (!get && p === 'snapshot') {
       const items = Array.isArray(body.items) ? body.items.slice(0, 80).map((i) => ({ id: clean(i?.id, 80), title: clean(i?.title, 120), effect: clean(i?.effect, 20), enabled: i?.enabled === true, readiness: clean(i?.readiness, 40) })) : [];

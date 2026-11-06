@@ -14,9 +14,9 @@ export type Approver = (capability: TaiCapability, args: Record<string, unknown>
 export type TurnOrigin =
   | { kind: 'local' }
   /** A paired remote device (Remote TAI page or the Ask TAI shortcut). `deviceName` is the owner's own label. */
-  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask'; lookSenses: boolean; approve?: Approver }
+  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask'; lookSenses: boolean; approve?: Approver; validate?: () => Promise<void> }
   /** An owner-created trigger running unattended. `approve` never approves: it files a pending approval. */
-  | { kind: 'trigger'; triggerId: string; name: string; allowCloud: boolean; approve?: Approver };
+  | { kind: 'trigger'; triggerId: string; name: string; allowCloud: boolean; approve?: Approver; validate?: () => Promise<void> };
 
 const MAX = 400;
 const byTurn = new Map<string, { origin: TurnOrigin; at: number; open: boolean }>();

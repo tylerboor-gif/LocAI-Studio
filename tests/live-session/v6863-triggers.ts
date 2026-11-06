@@ -21,7 +21,7 @@ import { setTriggersTransportForTests, triggersView, saveTrigger, enableTrigger,
 import { executeTriggerRun, scanCalendarTriggers } from '../../src/utils/tai/triggers/runner';
 import { buildMorningBrief } from '../../src/utils/tai/triggers/brief';
 import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversation';
-import { confirmCapabilityRun } from '../../src/utils/tai/capabilities/dispatch';
+import { decideTriggerPending } from '../../src/utils/tai/triggers/approvals';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -130,9 +130,7 @@ await provesAsync({ ...C, id: 'v6863.g.unattended_authority_reads_run_asks_wait_
   await new Promise(r => setTimeout(r, 20));
   const rec = phase2.filter(r => r.capability.id === 'sense.calendar.create').at(-1)!; assert.equal(rec.status, 'declined'); assert.match(rec.request.origin!, /^trigger:trg-/); assert.match(rec.approval!.by, /pending approval filed/);
   // The owner approves later: one run, through the dispatcher, as the owner's own confirmed request.
-  const pend = p.find(x => x.id === pendingCreate)!;
-  const r = await dispatchCapability({ id: pend.capabilityId, args: pend.args, requestedBy: 'owner-intent', confirmation: confirmCapabilityRun(pend.capabilityId, pend.args), why: `Approved from trigger ${pend.name}` });
-  assert.equal(r.status, 'ran'); await resolveTriggerPending(pendingCreate, 'approved', r.status);
+  await decideTriggerPending(pendingCreate, true);
   assert.deepEqual(ran.map(x => x.id), ['sense.calendar.create']);
   await assert.rejects(resolveTriggerPending(pendingCreate, 'approved'), /no longer waiting/, 'single use');
   await resolveTriggerPending(p.find(x => x.capabilityId === 'sense.calendar.delete-created')!.id, 'declined'); assert.equal(ran.length, 1, 'declined: nothing ran');

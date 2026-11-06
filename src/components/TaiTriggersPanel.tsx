@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import * as api from '../utils/tai/triggers/client';
 import { triggerChoices } from '../utils/tai/triggers/runner';
-import { dispatchCapability, confirmCapabilityRun } from '../utils/tai/capabilities/dispatch';
+import { decideTriggerPending } from '../utils/tai/triggers/approvals';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const when = (t: number | null | undefined) => (t ? new Date(t).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
@@ -101,11 +101,7 @@ export function TaiTriggerApprovals() {
   const decide = async (p: api.TriggerPending, approve: boolean) => {
     setBusy(p.id);
     try {
-      if (!approve) { await api.resolveTriggerPending(p.id, 'declined'); setMsg(`Declined: ${p.title} (${p.name}). Nothing was done.`); return; }
-      // The owner's click here is the confirmation for exactly these arguments (single use, two minutes).
-      const r = await dispatchCapability({ id: p.capabilityId, args: p.args, requestedBy: 'owner-intent', confirmation: confirmCapabilityRun(p.capabilityId, p.args), why: `Approved from trigger ${p.name}` });
-      await api.resolveTriggerPending(p.id, 'approved', `${r.status}: ${r.reason}`);
-      setMsg(r.status === 'ran' ? `${p.title} ran (approved by you from ${p.name}). TAI Activity has the record.` : `${p.title}: ${r.reason}`);
+      setMsg(await decideTriggerPending(p.id, approve));
     } catch (e) { setMsg((e as Error).message); } finally { setBusy(''); void refresh(); }
   };
   return (

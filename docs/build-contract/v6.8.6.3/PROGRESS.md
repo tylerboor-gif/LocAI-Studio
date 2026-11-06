@@ -1,3 +1,7 @@
+# Corrective reissue active (owner directive, Nov 5)
+
+Separate branch `fix/v6.8.6.3-stage3-corrective-sol` from pinned `6560822`. Checkpoint A committed; B–D in progress. **Gate H remains unauthorized.** Current evidence, preserved owner results and resume steps: [corrective/README.md](corrective/README.md). Earlier stage records below are preserved.
+
 # v6.8.6.3 "Reach" — progress
 
 **Current stage: 3 (owner authorization, Nov 4: F0 → F → G → U, then STOP).** Stage 1 and Stage 2 evidence is kept below exactly as recorded; the owner's Nov 4 live Mac/iPhone results are in [Stage 2 owner live acceptance](#stage-2-owner-live-acceptance-nov-4-2026). Stage 2 is accepted as a development continuation baseline **with explicit exceptions** (D.5 functional fail → F0; D.10 persistent private Serve kept by owner decision), not as a qualified or released build. Status: **STAGE 3 CANDIDATE / OWNER FINAL SMOKE PENDING / QUALIFICATION IN PROGRESS / NOT RELEASED.** The builder is **STOPPED** after checkpoint U for the owner's final smoke ([STAGE3_HANDOFF.md](STAGE3_HANDOFF.md)). Gate H is **not** started and needs the owner's later authorization.

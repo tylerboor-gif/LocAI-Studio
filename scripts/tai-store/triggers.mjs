@@ -19,7 +19,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 export const TRIGGER_GRACE_MS = 10 * 60_000;
-const MAX_TRIGGERS = 30, MAX_RUNS = 200, MAX_NOTICES = 50, PENDING_TTL_MS = 24 * 3600_000, MAX_FIRED_KEYS = 200;
+const MAX_TRIGGERS = 30, MAX_RUNS = 200, MAX_NOTICES = 50, PENDING_TTL_MS = 24 * 3600_000, CLAIM_TTL_MS = 120_000, MAX_FIRED_KEYS = 200;
 const DAY = 86400000;
 // eslint-disable-next-line no-control-regex -- strip control characters from owner-entered labels
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);
@@ -108,6 +108,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       if (!out.triggers.some((t) => t.id === MORNING_BRIEF_ID)) out.triggers.unshift(MORNING_BRIEF(now()));
       // A run left "running" or "queued" by a stopped LocAI is never resumed: recorded as interrupted / missed.
       for (const r of out.runs) { if (r.status === 'running') Object.assign(r, { status: 'interrupted', summary: 'LocAI stopped while this run was in progress; it was not run again.', finishedAt: now() }); if (r.status === 'queued') Object.assign(r, { status: 'missed', summary: 'LocAI stopped before this run started; not run late.', finishedAt: now() }); }
+      for (const p of out.pending) if (['claimed', 'executing'].includes(p.status)) Object.assign(p, { status: p.status === 'executing' ? 'unknown' : 'cancelled', outcome: 'LocAI restarted; never automatically retried.', finishedAt: now() });
       return out;
     } catch { return { ...fresh, triggers: [], loadError: 'The triggers file could not be read, so no trigger runs. Fix or remove .locai/tai/triggers/triggers.json.' }; }
   }
@@ -119,6 +120,36 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     state.runs.unshift(r); if (state.runs.length > MAX_RUNS) state.runs.length = MAX_RUNS;
     if (r.status !== 'queued') t.lastRun = { at: r.at, status: r.status, summary: r.summary };
     return r;
+  }
+  // Pending decisions are canonical. Runs and lastRun are materialized summaries; transitions preserve initial evidence.
+  function syncRun(runId) {
+    const r = runOf(runId); if (!r) return;
+    const pending = state.pending.filter(p => p.runId === runId);
+    if (pending.length && r.status !== 'running') {
+      r.initialOutcome ??= { status: r.status, summary: r.summary, actions: structuredClone(r.actions), finishedAt: r.finishedAt };
+      const priority = ['executing', 'claimed', 'waiting', 'unknown', 'failed', 'refused', 'cancelled', 'expired', 'declined', 'verified', 'duplicate'];
+      const status = priority.find(st => pending.some(p => p.status === st)) ?? 'unknown';
+      r.status = status === 'waiting' ? 'waiting-approval' : status === 'claimed' ? 'approved' : status;
+      r.summary = status === 'declined' ? 'Declined — no action executed.' : status === 'waiting' ? 'Waiting for your approval.' : status === 'claimed' ? 'Approved; waiting to dispatch.' : status === 'executing' ? 'Approved; action in progress.' : status === 'verified' ? 'Executed and independently verified.' : status === 'unknown' ? 'Execution outcome unknown; inspect Activity before retrying.' : `${status[0].toUpperCase() + status.slice(1)} — see approval history.`;
+      r.approvalHistory = pending.map(({ id, capabilityId, status, decision, decidedAt, outcome, activityId, transitions }) => ({ pendingId: id, capabilityId, status, decision, decidedAt, outcome, activityId, transitions }));
+      r.actions = r.actions.map(a => { const p = pending.find(p => p.capabilityId === a.capabilityId); return p ? { ...a, state: p.status, detail: p.outcome ?? r.summary } : a; });
+    }
+    const t = state.triggers.find(t => t.id === r.triggerId);
+    // Resolving an old run must never replace a newer Last result (ties resolved by insertion order).
+    if (t && state.runs.find(x => x.triggerId === t.id) === r) t.lastRun = { id: r.id, at: r.at, status: r.status, summary: r.summary };
+  }
+  function transition(x, status, extra = {}) {
+    x.transitions ??= [];
+    x.transitions.push({ from: x.status, to: status, at: now(), ...extra });
+    Object.assign(x, { status, ...extra }); syncRun(x.runId);
+  }
+  function cancelUndispatched(triggerId, reason) {
+    for (const r of state.runs) if (r.triggerId === triggerId && ['queued', 'running'].includes(r.status)) {
+      r.cancelRequestedAt = now();
+      if (r.status === 'queued') Object.assign(r, { status: 'cancelled', summary: reason, finishedAt: now() });
+      syncRun(r.id);
+    }
+    for (const p of state.pending) if (p.triggerId === triggerId && ['waiting', 'claimed'].includes(p.status)) transition(p, 'cancelled', { decidedAt: now(), outcome: reason });
   }
   const busy = (t) => state.runs.some((r) => r.triggerId === t.id && (r.status === 'queued' || r.status === 'running'));
 
@@ -142,7 +173,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       addRun(t, { scheduledFor: due });
     }
     for (const r of state.runs) if (r.status === 'queued' && t0 - r.at > TRIGGER_GRACE_MS) { Object.assign(r, { status: 'missed', summary: 'No LocAI window on the Mac picked this run up in time; not run late.', finishedAt: t0 }); const t = state.triggers.find((x) => x.id === r.triggerId); if (t) t.lastRun = { at: r.at, status: 'missed', summary: r.summary }; changed = true; }
-    for (const p of state.pending) if (p.status === 'waiting' && t0 > p.expiresAt) { p.status = 'expired'; changed = true; }
+    for (const p of state.pending) if (['waiting', 'claimed'].includes(p.status) && t0 >= Math.min(p.expiresAt, p.claimExpiresAt ?? Infinity)) { transition(p, 'expired', { decidedAt: t0, outcome: 'Approval expired before execution.' }); changed = true; }
     if (changed) { save(); wake(); }
   }
   /** The runner asks for a calendar-relative firing (deduplicated per event and start). */
@@ -159,7 +190,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     save(); wake(); return { code: 200, body: { status: r.status, runId: r.id } };
   }
   /** An authenticated external call (Remote TAI, a paired device). Owner-named external triggers only; no stacking. */
-  function fireExternal(ref, by) {
+  function fireExternal(ref, by, deviceId = null) {
     const want = clean(ref, 80).toLowerCase();
     const t = state.triggers.find((x) => x.kind === 'external' && (x.id === want || x.name.toLowerCase() === want));
     if (!t) return { code: 404, body: { status: 'unknown', reply: 'There is no shortcut trigger with that name in TAI.' } };
@@ -168,13 +199,13 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     times.push(now()); ext.set(t.id, times);
     if (inQuietHours(t.quietHours, now())) { addRun(t, { scheduledFor: now(), status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now(), by: clean(by, 60) }); save(); return { code: 200, body: { status: 'held-quiet', reply: `${t.name} is in its quiet hours, so it didn’t run.` } }; }
     if (busy(t)) return { code: 409, body: { status: 'busy', reply: `${t.name} is already running.` } };
-    const r = addRun(t, { scheduledFor: now(), by: clean(by, 60) }); save(); wake();
+    const r = addRun(t, { scheduledFor: now(), by: clean(by, 60), deviceId }); save(); wake();
     return { code: 202, body: { status: 'queued', runId: r.id, reply: `${t.name} started on your Mac.` } };
   }
   /** Delivered text for a channel ('remote' | 'next'). */
   const notices = (channel) => state.notices.filter((n) => n.channel === channel && !n.consumedAt).slice(0, 10);
   const view = () => ({ triggers: state.triggers.map((t) => ({ ...t, nextRunAt: t.enabled && t.kind === 'schedule' && t.schedule ? nextDue(t.schedule, now()) : null, running: busy(t) })),
-    runs: state.runs.slice(0, 50), pending: state.pending.filter((p) => p.status === 'waiting' || now() - (p.decidedAt ?? p.at) < 7 * DAY).slice(0, 30), loadError: state.loadError ?? null, now: now() });
+    runs: state.runs.slice(0, 50), pending: state.pending.map(({ claim, ...p }) => p).filter((p) => p.status === 'waiting' || now() - (p.decidedAt ?? p.at) < 7 * DAY).slice(0, 30), loadError: state.loadError ?? null, now: now() });
 
   async function handleLocal(url, req, json, readBody) {
     if (!url.pathname.startsWith('/tai/triggers')) return false;
@@ -194,11 +225,13 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     if (!get && p === 'enable') {
       const t = state.triggers.find((x) => x.id === body.id); if (!t) { json(404, { error: 'No such trigger.' }); return true; }
       t.enabled = body.enabled === true; if (t.enabled) { t.enabledAt = now(); t.lastScheduledFor = null; } t.updatedAt = now();
-      save(); json(200, view()); return true;
+      if (!t.enabled) cancelUndispatched(t.id, 'Paused before dispatch; no queued action will run.');
+      save(); wake(); json(200, view()); return true;
     }
     if (!get && p === 'delete') {
       const t = state.triggers.find((x) => x.id === body.id); if (!t) { json(404, { error: 'No such trigger.' }); return true; }
       if (t.builtin) { json(409, { error: 'The morning brief is built in: pause it instead.' }); return true; }
+      cancelUndispatched(t.id, 'The trigger was deleted before dispatch.');
       state.triggers = state.triggers.filter((x) => x.id !== t.id); delete state.fired[t.id];
       for (const r of state.runs) if (r.triggerId === t.id && r.status === 'queued') Object.assign(r, { status: 'cancelled', summary: 'The trigger was deleted.', finishedAt: now() });
       for (const x of state.pending) if (x.triggerId === t.id && x.status === 'waiting') Object.assign(x, { status: 'cancelled', decidedAt: now() });
@@ -217,7 +250,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       if (!r && wait) { await new Promise((resolve) => { const tm = setTimeout(() => { waiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(tm); waiters.delete(done); resolve(); }; waiters.add(done); }); r = state.runs.slice().reverse().find((x) => x.status === 'queued'); }
       if (!r) { json(200, { run: null }); return true; }
       const t = state.triggers.find((x) => x.id === r.triggerId);
-      if (!t) { Object.assign(r, { status: 'cancelled', summary: 'The trigger no longer exists.', finishedAt: now() }); save(); json(200, { run: null }); return true; }
+      if (!t || (!t.enabled && r.by !== 'owner (Run now)')) { Object.assign(r, { status: 'cancelled', summary: 'The trigger no longer exists.', finishedAt: now() }); save(); json(200, { run: null }); return true; }
       Object.assign(r, { status: 'running', claimedAt: now() }); save();
       json(200, { run: r, trigger: t }); return true;
     }
@@ -232,30 +265,67 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), headline, text }); delivered.nextConversation = true; }
       if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;
       Object.assign(r, { status, summary: clean(body.summary, 600) || null, actions, delivered, finishedAt: now(), composedBy: clean(body.composedBy, 40) || null });
-      if (t) t.lastRun = { at: r.at, status, summary: r.summary };
+      syncRun(r.id);
       save(); json(200, { ok: true, run: r }); return true;
     }
     if (!get && p === 'fire') { const o = fireCalendar(clean(body.triggerId, 40), body.key, body.scheduledFor); json(o.code, o.body); return true; }
     if (!get && p === 'pending') {
-      const r = runOf(clean(body.runId, 40)); if (!r) { json(404, { error: 'No such run.' }); return true; }
+      const r = runOf(clean(body.runId, 40)); if (!r || r.status !== 'running' || r.cancelRequestedAt) { json(409, { error: 'That run can no longer request approval.' }); return true; }
       const x = { id: `pend-${randomBytes(5).toString('hex')}`, runId: r.id, triggerId: r.triggerId, name: r.name, capabilityId: clean(body.capabilityId, 80), title: clean(body.title, 120), effect: clean(body.effect, 20),
         args: body.args && typeof body.args === 'object' ? JSON.parse(JSON.stringify(body.args).slice(0, 4000)) : {}, summary: clean(body.summary, 600),
         fields: Array.isArray(body.fields) ? body.fields.slice(0, 8).map((f) => ({ label: clean(f?.label, 40), value: clean(f?.value, 200) })) : [], at: now(), expiresAt: now() + PENDING_TTL_MS, status: 'waiting' };
       state.pending.unshift(x); if (state.pending.length > 100) state.pending.length = 100; save(); json(200, { id: x.id }); return true;
     }
-    if (!get && p === 'pending/resolve') {
-      const x = state.pending.find((y) => y.id === clean(body.id, 40));
-      if (!x || x.status !== 'waiting') { json(404, { error: 'That approval is no longer waiting.' }); return true; }
-      if (now() > x.expiresAt) { x.status = 'expired'; save(); json(409, { error: 'That approval expired.' }); return true; }
-      x.status = body.decision === 'approved' ? 'approved' : 'declined'; x.decidedAt = now(); x.outcome = clean(body.outcome, 300) || null;
-      save(); json(200, { ok: true, pending: x }); return true;
+    if (!get && p === 'run/validate') {
+      const r = runOf(clean(body.runId, 40));
+      if (!r || r.status !== 'running' || r.cancelRequestedAt || !state.triggers.some(t => t.id === r.triggerId)) { json(409, { error: 'This automation was paused, cancelled or removed before dispatch.' }); return true; }
+      json(200, { ok: true }); return true;
+    }
+    if (!get && ['pending/claim', 'pending/authorize', 'pending/complete', 'pending/resolve'].includes(p)) {
+      const x = state.pending.find(y => y.id === clean(body.id, 40));
+      if (!x) { json(404, { error: 'That approval is no longer waiting.' }); return true; }
+      if (['waiting', 'claimed'].includes(x.status) && now() >= Math.min(x.expiresAt, x.claimExpiresAt ?? Infinity)) {
+        transition(x, 'expired', { decidedAt: now(), outcome: 'Approval expired before execution.' }); save();
+      }
+      if (p === 'pending/resolve' || p === 'pending/claim') {
+        if (x.status !== 'waiting') { json(409, { error: 'That approval is no longer waiting.' }); return true; }
+        if (body.decision !== 'approved' && body.decision !== 'declined') { json(422, { error: 'Choose approve or decline.' }); return true; }
+        // The legacy resolve endpoint may only decline: approval must be claimed BEFORE dispatch, never after.
+        if (p === 'pending/resolve' && body.decision === 'approved') { json(409, { error: 'Approval must be claimed before execution.' }); return true; }
+        if (body.decision === 'declined') transition(x, 'declined', { decision: 'declined', decidedAt: now(), outcome: 'Declined — no action executed.' });
+        else {
+          x.claim = randomBytes(24).toString('hex'); x.claimExpiresAt = Math.min(x.expiresAt, now() + CLAIM_TTL_MS);
+          transition(x, 'claimed', { decision: 'approved', decidedAt: now() });
+        }
+      } else {
+        if (!body.claim || body.claim !== x.claim) { json(409, { error: 'Invalid approval claim.' }); return true; }
+        if (p === 'pending/authorize') {
+          if (x.status !== 'claimed') { json(409, { error: 'That approval cannot execute again.' }); return true; }
+          transition(x, 'executing', { dispatchedAt: now() });
+        } else {
+          if (!['claimed', 'executing'].includes(x.status)) { json(409, { error: 'That approval is already complete.' }); return true; }
+          const status = ['verified', 'unknown', 'failed', 'refused', 'cancelled', 'duplicate'].includes(body.status) ? body.status : 'unknown';
+          transition(x, status, { outcome: clean(body.outcome, 300), activityId: clean(body.activityId, 80) || null, finishedAt: now() });
+        }
+      }
+      save(); wake(); json(200, { ok: true, pending: x, claim: p === 'pending/claim' ? x.claim : undefined }); return true;
     }
     if (get && p === 'notices') { json(200, { notices: notices(url.searchParams.get('channel') === 'remote' ? 'remote' : 'next') }); return true; }
     if (!get && p === 'notices/consume') { const n = state.notices.find((y) => y.id === clean(body.id, 40)); if (n && !n.consumedAt) { n.consumedAt = now(); save(); } json(200, { ok: true }); return true; }
     json(404, { error: 'Unknown triggers route.' }); return true;
   }
 
+  for (const r of state.runs) syncRun(r.id);
+  function cancelRemoteDevice(deviceId) {
+    for (const r of state.runs) if ((!deviceId || r.deviceId === deviceId) && r.deviceId && ['queued', 'running'].includes(r.status)) {
+      r.cancelRequestedAt = now();
+      if (r.status === 'queued') Object.assign(r, { status: 'cancelled', summary: 'The originating device was removed or Remote access was turned off.', finishedAt: now() });
+      syncRun(r.id);
+      for (const p of state.pending) if (p.runId === r.id && ['waiting', 'claimed'].includes(p.status)) transition(p, 'cancelled', { decidedAt: now(), outcome: 'Remote authority revoked before dispatch.' });
+    }
+    save(); wake();
+  }
   let timer = null;
   if (autoTick) { tick(); timer = setInterval(tick, tickMs); timer.unref?.(); }
-  return { handleLocal, tick, fireExternal, fireCalendar, notices, view, shutdown: () => { if (timer) clearInterval(timer); timer = null; }, _state: () => state };
+  return { handleLocal, tick, fireExternal, fireCalendar, cancelRemoteDevice, notices, view, shutdown: () => { if (timer) clearInterval(timer); timer = null; }, _state: () => state };
 }

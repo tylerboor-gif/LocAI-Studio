@@ -48,7 +48,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
     pendingFiled++;
     return { approved: false, by: 'unattended (trigger): pending approval filed' };
   };
-  const origin: TurnOrigin = { kind: 'trigger', triggerId: trigger.id, name: trigger.name, allowCloud: trigger.allowEgress === true, approve: approve as never };
+  const origin: TurnOrigin = { kind: 'trigger', triggerId: trigger.id, name: trigger.name, allowCloud: trigger.allowEgress === true, approve: approve as never, validate: async () => { await api.validateTriggerRun(run.id); } };
   bindTurnOrigin(turnId, origin);
   const actions = () => actionStatesFor(turnId).map(a => ({ capabilityId: a.capabilityId, title: a.title, state: a.state, ...(a.detail ? { detail: a.detail } : {}) }));
   try {
@@ -73,6 +73,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
       else if (r.status === 'declined' && pendingFiled) { status = 'waiting-approval'; summary = `${r.capability?.title ?? capabilityId} is waiting for your approval in TAI Activity.`; headline = summary; text = summary; }
       else { status = r.status === 'failed' ? 'failed' : 'refused'; summary = r.reason; headline = `${trigger.name}: not done. ${r.reason}`.slice(0, 280); text = headline; }
     }
+    await api.validateTriggerRun(run.id);
     const mac = trigger.delivery.mac && text ? (d.notify ?? browserNotify)(`TAI · ${trigger.name}`, headline || text.slice(0, 200)) : undefined;
     return { runId: run.id, status, summary, actions: actions(), text, headline, ...(mac ? { delivered: { mac } } : {}), ...(composedBy ? { composedBy } : {}) };
   } catch (e) {
