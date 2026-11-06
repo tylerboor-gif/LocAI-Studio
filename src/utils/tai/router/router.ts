@@ -9,7 +9,10 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { DEFAULT_FAST_SET, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
-import { queueDecisionRecord, routingRules, type RoutingRules } from '../telemetry/client';
+import { queueDecisionRecord, routingRules, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+
+/** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
+export const RULES_MAX_AGE_MS = 30_000;
 import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
@@ -30,6 +33,38 @@ export function keywordIntent(text: string): Intent {
   return 'unknown';
 }
 
+/** v6.8.6.3 Gate A (§3.5): turns LocAI recognizes deterministically take the fast path without the router model (about
+ *  1.5 s per turn on the owner's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
+ *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
+ *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
+const FRESH = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
+/** v6.8.6.3 Gate S round 2 (CORR-04): ordinary greetings and check-ins, as whole messages only ("Hi TAI, how is your day
+ *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
+ *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
+ *  fresh-information words, which only make sense for requests ("how are you today" is not asking about today). */
+const GREETING = "(hi|hello|hey|hiya|howdy|yo|morning|evening|good (morning|afternoon|evening|night|day)|hi there|hello there|hey there)";
+const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) tai|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
+const CLOSING = "(thanks?( you)?( so much| a lot| tai)?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
+const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(tai|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(tai|buddy|friend|mate))?[.!?]*$`);
+export function smallTalk(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(/^(ok |okay )?tai[,!.]?\s*/, '');
+  return !!t && t.length <= 80 && SMALL_TALK.test(t);
+}
+export function deterministicIntent(text: string): Intent | null {
+  if (smallTalk(text)) return 'small-talk';
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
+  if (!t || t.length > 120 || FRESH.test(t)) return null;
+  if (/^(what('s| is)|calculate|compute)?\s*-?\d[\d.,]*\s*(\+|-|\*|x|×|times|plus|minus|divided by|over|\/)\s*-?\d[\d.,]*\s*\??$/.test(t)) return 'math';
+  if (/^(convert\s+)?-?\d[\d.,]*\s*[a-z°]+\s+(to|in|into)\s+[a-z°]+\??$/.test(t) || /^how many [a-z ]{2,20} (are )?in (a |an |one |\d+ )?[a-z ]{2,20}\??$/.test(t)) return 'unit-conversion';
+  if (/^(define|what does [a-z' -]{1,40} mean|what's the meaning of [a-z' -]{1,40})\b[^?]{0,50}\??$/.test(t)) return 'definition';
+  return null;
+}
+
+/** v6.8.6.3 Gate S round 3 (TOOLS-01): a turn LocAI's own rule recognizes as simple (small talk, arithmetic, a unit
+ *  conversion, a definition). It needs no memory recall and no tools. */
+const SIMPLE: ReadonlySet<Intent> = new Set<Intent>(['small-talk', 'math', 'unit-conversion', 'definition'] as Intent[]);
+export function simpleTurn(text: string): boolean { const i = deterministicIntent(text); return !!i && SIMPLE.has(i); }
+
 /** Default set, minus adaptation demotions and Qwen pins, plus Apple pins. */
 export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
   const set = new Set<Intent>(DEFAULT_FAST_SET);
@@ -43,6 +78,14 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
 export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number } = {}): TurnRouter {
   const decide = deps.decide ?? appleDecide, getRules = deps.rules ?? routingRules, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
+  // v6.8.6.3 Gate A (§3.5): the fast path decides from the last routing rules read (pins, demotions) and refreshes them
+  // in the background, so it never waits on the launcher either.
+  // Freshness: a copy older than RULES_MAX_AGE_MS is re-read before deciding (bounded wait), and a pin or threshold change
+  // made in LocAI drops the copy at once. Adaptation the launcher makes from recorded outcomes is picked up by the
+  // background refresh that follows every fast-path decision.
+  let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
+  const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
+  onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
   return async (text: string, context: TaiResponderContext, state: { appleReady: boolean }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
@@ -57,9 +100,20 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     if (/^\s*(ask|use)\s+qwen\b/i.test(text)) return finish({ answer: 'qwen', tier: 'rules', reason: 'The owner asked for Qwen.' });
     if (/^\s*(ask|use)\s+apple\b/i.test(text) && state.appleReady) return finish({ answer: 'apple', tier: 'rules', reason: 'The owner asked for Apple Intelligence.' });
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
+    // (1b) v6.8.6.3: recognized light turns skip the router model (the owner's pins and demotions still apply).
+    const known = deterministicIntent(text);
+    if (known) {
+      if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);
+      else void refreshRules();
+      const rule = cachedRules?.rules.find(x => x.intent === known), fast = effectiveFastSet(cachedRules);
+      const answer: 'apple' | 'qwen' = rule?.pin === 'qwen' ? 'qwen' : rule?.pin === 'apple' || fast.has(known) ? 'apple' : 'qwen';
+      return finish({ answer, tier: 'rules', intent: known, fastLaneOk: true, needsFreshInformation: false, reasoningDepth: 'light', needsFrontier: false,
+        reason: rule?.pin ? `Recognized ${known} (LocAI rule, no router model); owner pinned it to ${rule.pin}.` : answer === 'apple' ? `Recognized ${known} (LocAI rule, no router model): fast lane.` : `Recognized ${known} (LocAI rule, no router model); not in the fast lane${rule?.demoted ? ' (demoted by recorded outcomes)' : ''}.` }, { fastPath: true });
+    }
     // (2) One typed Apple decision, overlapped with reading the current rules.
     const [d, r] = await Promise.allSettled([decide(text, context.signal), getRules()]);
     const rules = r.status === 'fulfilled' ? r.value : null;
+    if (rules) { cachedRules = rules; cachedAt = now(); }
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
       if (e?.code === 'cancelled') throw e;

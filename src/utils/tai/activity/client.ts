@@ -15,11 +15,12 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export type ActivityEffect = 'create' | 'send' | 'delete' | 'spend' | 'unknown';
-export type ActivityStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled';
+/** `interrupted` (v6.8.6.3 A03): LocAI stopped before the action finished; written only by recovery; outcome unknown. */
+export type ActivityStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled' | 'interrupted';
 export type VerificationOutcome = 'checking' | 'verified' | 'unverified' | 'failed' | 'needs-owner-look';
 export interface ActivityEntryInput {
   id: string; createdAt?: number; capabilityId: string; title: string; method: string; effect: ActivityEffect; status: ActivityStatus; reason: string;
-  why: { turnId: string | null; sessionId: string | null; paraphrase: string; requestedBy: string };
+  why: { turnId: string | null; sessionId: string | null; paraphrase: string; requestedBy: string; /** v6.8.6.3 Gate D: `local` or `remote:<device>` (older entries: absent). */ origin?: string };
   where: { app: string | null; shortcut: string | null; module: string | null };
   approval: { policy: string; by: string; at: number | null; what: string } | null;
   inputs: string;

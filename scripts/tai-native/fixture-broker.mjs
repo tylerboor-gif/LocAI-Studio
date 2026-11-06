@@ -267,7 +267,7 @@ const voice = {
         { const reply = typeof c.replyId === 'string' ? c.replyId : c.utteranceId;
           if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'synthesizer-range', cause: 'barge-in' }); break; }
           bump('segments'); speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null }; }
-        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.voiceId ?? '', voiceLabel: 'Apple (fixture)' }); speaking.timer = setTimeout(step, wordMs); break;
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.voiceId ?? '', voiceLabel: 'Apple (fixture)', rate: typeof c.rate === 'number' ? c.rate : 0.5 }); speaking.timer = setTimeout(step, wordMs); break;
       /* v6.8.6.1 Gate F — twin of Speaker's generated playback (Qwen3-TTS audio from the launcher): the same reply rules
          and playback facts as `speak`. A sentence for a reply the owner talked over is refused; while TAI yields, the
          sentence is held as text (twin simplification: it resumes as ordinary speech). */
@@ -284,7 +284,7 @@ const voice = {
         if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); endedGenerated.add(c.utteranceId); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'proportional-estimate', cause: 'barge-in' }); break; }
         bump('segments'); bump('generatedSegments');
         speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null, generated: true, last: c.last === true, samples: Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2 };
-        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: 'qwen3-tts', voiceLabel: 'Qwen3-TTS', generated: true });
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: 'qwen3-tts', voiceLabel: 'Qwen3-TTS', generated: true, speed: typeof c.speed === 'number' ? Math.max(0.75, Math.min(1.5, c.speed)) : 1 });
         speaking.timer = setTimeout(step, wordMs); break;
       }
       case 'replyEnd': break;

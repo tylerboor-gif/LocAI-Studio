@@ -16,7 +16,7 @@ import { explicitCloudLane, type CloudLane } from './cloudIntents';
 import { BRAIN_MANIFESTS } from './manifests';
 import { personaFor } from '../persona';
 import { loadTaiBehavior } from '../behaviorPrefs';
-import { loadCloudPrefs, type CloudPrefs } from '../cloudPrefs';
+import { loadCloudPrefs, cloudBlockedReason, type CloudPrefsRead } from '../cloudPrefs';
 import { lookRequest } from '../senses/look';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
@@ -51,7 +51,7 @@ export function laneFailureLabel(lane: CloudLane, outcome: CloudLaneError['outco
 }
 
 export interface CloudLaneDeps {
-  run?: typeof runShortcut; list?: typeof listTaiShortcuts; prefs?: () => CloudPrefs; now?: () => number;
+  run?: typeof runShortcut; list?: typeof listTaiShortcuts; prefs?: () => CloudPrefsRead; now?: () => number;
   /** Voice sessions speak a bridge line; text sessions never do. */
   voice?: boolean; bridgeDelayMs?: number; readinessTtlMs?: number;
 }
@@ -91,6 +91,10 @@ export async function runCloudLane(lane: CloudLane, text: string, context: TaiRe
   throw new CloudLaneError(lane, 'not-approved', reason, failed);
 }
 
+/* Test-only safety seam: focused cloud-policy tests can stop a lane after policy/dispatch and before shortcut invocation.
+   It proves both that no lane ran and that nothing could leave the Mac. */
+let transportIntercept: ((attempt: { lane: CloudLane; trigger: string }) => void) | null = null;
+export function setCloudTransportIntercept(f: ((attempt: { lane: CloudLane; trigger: string }) => void) | null): void { transportIntercept = f; }
 async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
   const deps = opts.deps ?? {}, now = deps.now ?? Date.now, prefs = (deps.prefs ?? loadCloudPrefs)();
   const name = LANE_SHORTCUTS[lane], startedAt = now();
@@ -107,6 +111,12 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
   }
   const facts: TaiCloudRoute = { ...base, memoryIncluded: prompt.memoryIncluded, sensoryIncluded: prompt.sensoryIncluded, memoryForm: prompt.memoryForm, promptChars: prompt.promptChars,
     droppedTurns: prompt.droppedTurns, excludedSensoryTurns: prompt.excludedSensoryTurns };
+  if (transportIntercept) {
+    transportIntercept({ lane, trigger: opts.trigger });
+    const reason = 'Stopped by the test transport interceptor before the shortcut ran: nothing left this Mac.', failed: TaiCloudRoute = { ...facts, state: 'failed', outcome: 'unavailable', reason, ms: 0, leftThisMac: false };
+    report(failed, { escalationReason: `escalation-failed: ${reason}` });
+    throw new CloudLaneError(lane, 'unavailable', reason, failed);
+  }
   report(facts, { reason: `${LANE_LABEL[lane]} (${opts.trigger}) · ${DESTINATION_COPY[LANE_DESTINATION[lane]]}` });
   // Voice only: one deterministic bridge line, unless the answer arrives first.
   let bridged = '';
@@ -165,6 +175,13 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
   }
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const lane = lookRequest(text) ? null : explicitCloudLane(text);
+    // v6.8.6.3 Gate A (A04): Zero-egress, or cloud settings that could not be read: no cloud lane runs, explicit or
+    // automatic; the local brain answers and the receipt says why. (The dispatcher refuses too: this is the plain path.)
+    const blocked = cloudBlockedReason(prefs());
+    if (blocked) {
+      if (lane) context.onRoute?.({ answeredBy: 'none', reason: `${LANE_LABEL[lane]} not used: ${blocked} Answered on this Mac.` });
+      return local(text, context);
+    }
     if (lane === 'macgpt' && responder.source === 'macgpt') return local(text, context);   // MacGPT is already the selected brain
     if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
     if (lane === 'apple-cloud') {
@@ -217,6 +234,14 @@ export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLa
         return local(text, context);
       }
       if (explicitCloudLane(text) === 'apple-cloud' && (deps.prefs ?? loadCloudPrefs)().appleCloud) return local(text, context);   // the outer wrapper already ran Apple Cloud
+      // v6.8.6.3 Gate A (A04): with Zero-egress on (or unreadable cloud settings), MacGPT is not reached; TAI says so once.
+      const blocked = cloudBlockedReason((deps.prefs ?? loadCloudPrefs)());
+      if (blocked) {
+        const notice = `MacGPT is off: ${blocked.replace(/ No cloud lane runs until you check them in What TAI can do\.$/, '')} I’ll answer here.`;
+        context.onRoute?.({ answeredBy: 'none', reason: `MacGPT not used: ${blocked}` });
+        context.onText?.(`${notice} `);
+        return `${notice} ${await local(text, context)}`;
+      }
       try { return await runCloudLane('macgpt', text, context, { trigger: 'selected', deps }); }
       catch (e) {
         if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;

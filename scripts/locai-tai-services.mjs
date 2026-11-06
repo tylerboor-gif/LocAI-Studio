@@ -78,14 +78,23 @@ const VERBS = {
     if (typeof c.voiceId !== 'string' || !/^qwen:(?:preset:[A-Za-z_]{1,40}|voice:v-[0-9a-f]{12})$/.test(c.voiceId)) throw new Error('speakGenerated needs a Qwen3-TTS voice id');
     if (c.text.length > 400) throw new Error('speakGenerated speaks one sentence (at most 400 characters)');
     return { ...base, voiceId: c.voiceId, ...(Number.isInteger(c.idleUnloadMin) && c.idleUnloadMin >= 1 && c.idleUnloadMin <= 120 ? { idleUnloadMin: c.idleUnloadMin } : {}), ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
-      firstAudioMs: Number.isInteger(c.firstAudioMs) ? Math.max(200, Math.min(10000, c.firstAudioMs)) : 1500 };
+      firstAudioMs: Number.isInteger(c.firstAudioMs) ? Math.max(200, Math.min(10000, c.firstAudioMs)) : 1500,
+      /* v6.8.6.3 Gate A (§3.2b): never switch voices inside a reply. 'wait' (TAI's default from this build): when the
+         chosen voice is not ready, the reply's first sentence waits up to waitMs, then TAI speaks in the chosen voice or
+         the reply stays silent with its text shown. 'apple' (only when the owner chose "Use the Apple voice while warming
+         up", and for older callers): a reply that needs the Apple voice keeps it to its end. speed: 0.75–1.5 playback. */
+      whenNotReady: c.whenNotReady === 'wait' ? 'wait' : 'apple',
+      waitMs: Number.isInteger(c.waitMs) ? Math.max(500, Math.min(10000, c.waitMs)) : 3000,
+      ...(typeof c.speed === 'number' && c.speed >= 0.75 && c.speed <= 1.5 && c.speed !== 1 ? { speed: c.speed } : {}) };
   },
   /* v6.8.6.1 Gate F: the next sentence of a reply, synthesized while the current one plays (one-sentence lookahead). */
   ttsPrefetch: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('ttsPrefetch needs a short utteranceId');
     if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 400) throw new Error('ttsPrefetch needs 1–400 characters');
     if (typeof c.voiceId !== 'string' || !/^qwen:/.test(c.voiceId)) throw new Error('ttsPrefetch needs a Qwen3-TTS voice id');
-    return { utteranceId: c.utteranceId, text: c.text, voiceId: c.voiceId };
+    // Stage 2 checkpoint V: the reply it belongs to, so a prefetch follows its reply's lifecycle (Apple took the reply,
+    // the reply ended) instead of occupying the serial worker for audio nobody will play.
+    return { utteranceId: c.utteranceId, text: c.text, voiceId: c.voiceId, ...(typeof c.replyId === 'string' && /^[\w.:-]{1,80}$/.test(c.replyId) ? { replyId: c.replyId } : {}) };
   },
   scribeStop: () => ({}),
   scribeCancel: () => ({}),
@@ -132,7 +141,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } } }));
   /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
-  const tts = createTtsService({ selfRoot, envValue, now, playPreview: async ({ pcm16, sampleRate, text }) => {
+  // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
+  const tts = createTtsService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }), playPreview: async ({ pcm16, sampleRate, text }) => {
     await native.ready('voice');
     const utteranceId = `tts-preview-${now()}`;
     // One native call's arguments are capped at 256 KiB (supervisor MAX_ARGS_BYTES) — about 4 s of base64 24 kHz PCM16 —
@@ -258,43 +268,129 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      partly or wholly buffered when its turn comes). LocAI Voice's playAudio receives the chunks in order and reports the
      same playback facts as Apple speech; interrupt/stop abort every job. */
   const jobs = jobsRef;
-  function startJob(f) {
-    const ac = new AbortController(), job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now() };
+  const heardReplies = new Set();   // v6.8.6.3: replies that already started playing generated audio
+  /* v6.8.6.3 Gate S round 3 (VOICE-01): a held sentence's synthesis is NOT cancelled. It finishes in the background (its
+     audio is discarded: the sentence was already shown as text) so the worker's own timings for it are recorded, bounded
+     by HELD_BACKGROUND_MS; interrupt and stop still cancel it. */
+  const HELD_BACKGROUND_MS = 20_000;
+  const heldJobs = new Set();
+  /* Stage 2 checkpoint V (TTS-SCHED-01) — the owner's Mac receipts: tts-3 waited 13.8 s and tts-5 4.6 s in the queue behind
+     a held first sentence still generating in the background, then missed their own deadlines although their first audio
+     took 0.7 s and 2.0 s. A held sentence's background synthesis now YIELDS: it is cancelled as soon as any other sentence
+     is waiting for the worker (its timings to that point stay on its receipt); it runs to the end only when nothing waits.
+     Prefetches follow their reply: none is started for a reply Apple took or that ended, and the reply's unclaimed
+     prefetches are cancelled when Apple takes it, when it ends, and when a newer reply starts speaking. */
+  const yieldHeld = (why) => { for (const j of [...heldJobs]) if (!j.done) { noteReceipt(j, { yieldedTo: why }); j.ac.abort('held-yield-to-queue'); } };
+  const endedReplies = new Set();
+  const markEnded = (rid) => { if (!rid) return; endedReplies.add(rid); while (endedReplies.size > 50) endedReplies.delete(endedReplies.values().next().value); };
+  function abortReplyJobs(match, why) { for (const [k, j] of [...jobs]) if (!j.claimed && match(j.info.replyId)) { j.ac.abort(why); j.wake?.(); jobs.delete(k); } }
+  function startJob(f, purpose) {
+    if (heldJobs.size) yieldHeld(purpose);
+    const ac = new AbortController(), info = { purpose, utteranceId: f.utteranceId, ...(f.replyId ? { replyId: f.replyId } : {}) };
+    const job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now(), info, claimed: false };
     const poke = () => { const w = job.wake; job.wake = null; w?.(); };
-    tts.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal)
-      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; poke(); });
+    tts.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
+      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; clearTimeout(job.heldTimer); heldJobs.delete(job); poke(); });
     jobs.set(job.id, job);
-    while (jobs.size > 4) { const [k, old] = jobs.entries().next().value; old.ac.abort(); jobs.delete(k); }
+    for (const [k, old] of [...jobs]) { if (jobs.size <= 4) break; if (old.claimed) continue; old.ac.abort('evicted'); jobs.delete(k); }   // never a sentence being played
     return job;
   }
-  function prefetch(f) { if (!jobs.has(f.utteranceId)) startJob(f); }
-  function abortGenerated() { for (const j of jobs.values()) { j.ac.abort(); j.wake?.(); } jobs.clear(); }
+  function prefetch(f) {
+    if (jobs.has(f.utteranceId)) return;
+    if (f.replyId && (replyVoice.get(f.replyId) === 'apple' || endedReplies.has(f.replyId))) return;
+    startJob(f, 'prefetch');
+  }
+  function abortGenerated(why = 'interrupt') { for (const j of [...jobs.values(), ...heldJobs]) { j.ac.abort(why); j.wake?.(); } jobs.clear(); heldJobs.clear(); }
+  /** The speech path's facts on this job's receipt (deadline, hold, playback acknowledgement). */
+  const noteReceipt = (job, facts) => { const r = job?.info?.receipt; if (r) Object.assign(r, facts); };
+  /* v6.8.6.3 Gate A (§3.2b): a reply keeps one voice. Apple mode (only when the owner chose it): once a reply was handed
+     to the Apple voice its later sentences stay Apple, never back to Qwen mid-reply. Bounded.
+     Gate S round 3 (VOICE-01): wait mode is no longer reply-sticky. "Never switch voices inside a reply" means never
+     Qwen → Apple; a held sentence shows as text and the reply's later sentences still speak in the chosen Qwen voice once
+     its audio is ready (round 2 A4.1: one late first sentence muted the whole reply). */
+  const replyVoice = new Map();   // replyId → 'apple'
+  const dueReplies = new Set();   // checkpoint V: replies whose first sentence already came due (heard OR held)
+  const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
     tts.setIdleMinutes(f.idleUnloadMin);
-    const job = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text ? jobs.get(f.utteranceId) : startJob(f);
     const meta = { utteranceId: f.utteranceId, text: f.text, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
+    // The sentence is not spoken (wait mode): LocAI Voice never received it, so the sentence is finished here, in the same
+    // shape as a spoken one, and the browser shows its text without audio. Its synthesis keeps running in the background.
+    const holdSilent = (reason, detail) => {
+      deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
+      deliver({ type: 'ttsEnded', utteranceId: f.utteranceId, completed: true, heardText: '', heardMs: 0, basis: 'synthesizer-range', held: true, at: now() });
+    };
+    const rid = f.replyId ?? f.utteranceId;
+    // Checkpoint V: a newer reply speaking means every older reply's unclaimed prefetch and held synthesis is stale.
+    if (f.replyId) { abortReplyJobs(r => !!r && r !== f.replyId, 'stale-reply'); for (const j of [...heldJobs]) if (j.info.replyId && j.info.replyId !== f.replyId && !j.done) j.ac.abort('stale-reply'); }
+    // Checkpoint V: "first of the reply" means the first sentence to come DUE, heard or held. Before, a reply whose first
+    // sentence was held counted its second sentence as first again (a second warming chip and a wrong receipt).
+    const firstOfReply = !dueReplies.has(rid);
+    dueReplies.add(rid); while (dueReplies.size > 50) dueReplies.delete(dueReplies.values().next().value);
+    if (replyVoice.get(f.replyId ?? '') === 'apple') {
+      const j = jobs.get(f.utteranceId); if (j) { j.ac.abort('apple-reply'); jobs.delete(j.id); }
+      try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
+      catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The Apple voice could not speak: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+      return;
+    }
+    const reused = jobs.get(f.utteranceId) && jobs.get(f.utteranceId).voiceId === f.voiceId && jobs.get(f.utteranceId).text === f.text;
+    const job = reused ? jobs.get(f.utteranceId) : startJob(f, 'live');
+    job.claimed = true;
+    const dueAt = now();
+    // Owner rule: never Qwen → Apple inside a reply. Apple may stand in only while nothing of this reply was heard in Qwen.
+    const heardInQwen = heardReplies.has(rid);
+    const appleAllowed = f.whenNotReady !== 'wait' && !heardInQwen;
     const fallback = async (reason, detail) => {
       if (job.ac.signal.aborted) return;
-      job.ac.abort(); jobs.delete(job.id);
-      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason, detail: detail ? String(detail).slice(0, 200) : undefined });
-      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
-      try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}) }); }
+      if (!appleAllowed) {
+        jobs.delete(job.id);
+        noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
+        noteReceipt(job, { spokenBy: 'text-only', ...(heardInQwen && f.whenNotReady !== 'wait' ? { appleRefused: 'reply-already-heard-in-qwen' } : {}) });
+        if (!job.done) {
+          // Checkpoint V: the background synthesis yields at once when another sentence already waits for the worker.
+          if ((tts.queueState?.().active ?? 0) > 1) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
+          else { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
+        }
+        tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
+        return holdSilent(reason, detail);
+      }
+      noteReplyVoice(f.replyId, 'apple');
+      job.ac.abort('apple-fallback'); jobs.delete(job.id);
+      noteReceipt(job, { spokenBy: 'apple', fallbackAtMs: now() - dueAt, fallbackReason: reason });
+      // Checkpoint V: Apple speaks the rest of this reply, so its prefetched Qwen sentences are cancelled now (owner Mac:
+      // tts-9/tts-10 kept their queue places and then failed busy behind the cancelled tts-8).
+      if (f.replyId) abortReplyJobs(r => r === f.replyId, 'reply-apple');
+      tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, atMs: now() - dueAt, detail: detail ? String(detail).slice(0, 200) : undefined });
+      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, replyId: f.replyId ?? null, atMs: now() - dueAt, reason, ...(reason === 'failed-mid-sentence' ? { partial: true } : {}), ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
+      try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
       catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The fallback voice could not speak either: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
     };
     const waitFor = (ms) => new Promise(resolve => { const t = setTimeout(() => { job.wake = null; resolve(false); }, ms); job.wake = () => { clearTimeout(t); resolve(true); }; });
-    // First audio within the bound, or the fallback speaks the sentence.
-    const deadline = (job.at ?? now()) + f.firstAudioMs;
+    // First audio within the bound, or the fallback speaks the sentence. Wait mode: the reply's FIRST sentence may wait
+    // up to waitMs for a voice that is still loading (the browser shows "TAI's voice is warming up"); later sentences
+    // keep the usual bound, measured from when they are due rather than from their prefetch.
+    if (f.whenNotReady === 'wait' && firstOfReply && !job.chunks.length && !job.done) deliver({ type: 'ttsWarming', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, waitMs: f.waitMs, at: now() });
+    // Apple mode keeps the owner's first-audio limit (from when the job started) while Apple may still take the reply;
+    // once the reply was heard in Qwen, a later sentence gets the wait-mode bound from when it is due, and a miss is shown
+    // as text rather than switching voices.
+    const bound = f.whenNotReady === 'wait' ? (firstOfReply ? f.waitMs : Math.max(f.firstAudioMs, f.waitMs)) : appleAllowed ? f.firstAudioMs : Math.max(f.firstAudioMs, f.waitMs);
+    const deadline = appleAllowed ? (job.at ?? dueAt) + f.firstAudioMs : dueAt + bound;
+    const startReceipt = () => noteReceipt(job, { purpose: 'live', ...(reused ? { prefetched: true } : {}), dueAtMs: job.info?.receipt ? dueAt - job.info.receipt.enqueuedAt : null, deadlineMs: bound, firstOfReply, ...(!firstOfReply ? { replyHeardBefore: heardInQwen } : {}), whenNotReady: f.whenNotReady });
+    startReceipt(); setTimeout(startReceipt, 0);   // the receipt exists once the job's plan resolved (one tick for a fresh job)
     while (!job.chunks.length && !job.done) { const left = deadline - now(); if (left <= 0 || !(await waitFor(left))) break; }
     if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;
-      return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message);
+      return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message ?? (job.done ? undefined : `no audio within ${bound} ms (${describeJob(job)})`));
     }
+    noteReceipt(job, { audioReadyMs: now() - dueAt, spokenBy: 'qwen' });
     let sent = 0;
+    if (f.replyId) { heardReplies.add(f.replyId); while (heardReplies.size > 50) heardReplies.delete(heardReplies.values().next().value); }
+    const speedField = f.speed ? { speed: f.speed } : {};
     try {
       for (;;) {
-        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); }
+        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); if (sent === 1) noteReceipt(job, { playAckMs: now() - dueAt }); }
         if (job.done || job.ac.signal.aborted) break;
         await waitFor(60_000);
         if (job.ac.signal.aborted && !job.done) break;
@@ -304,12 +400,21 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         job.replacing = true;
         await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, failed: true });
         job.replacing = false;
-        await fallback('failed-mid-sentence', job.error.message);
+        noteReceipt(job, { held: 'failed-mid-sentence' });
+        if (f.whenNotReady === 'wait') deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason: 'failed-mid-sentence', detail: String(job.error.message ?? '').slice(0, 200), at: now() });
+        else await fallback('failed-mid-sentence', job.error.message);
       } else {
         await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, ...(job.metrics ? { metrics: { ttfaMs: job.metrics.ttfaMs ?? null, rtf: job.metrics.rtf ?? null } } : {}) });
       }
     } catch (e) { deliver({ type: 'error', code: 'play-audio', message: `LocAI Voice could not play the generated audio: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
     finally { jobs.delete(job.id); }
+  }
+  /** Where a job was when its sentence's deadline passed (queued behind other work, loading, generating). No text. */
+  function describeJob(job) {
+    const r = job.info?.receipt;
+    if (!r) return 'not queued yet';
+    if (r.outcome === 'queued') return `queued behind ${r.jobsAhead} job${r.jobsAhead === 1 ? '' : 's'} for ${now() - r.enqueuedAt} ms`;
+    return `waited ${r.queueWaitMs ?? 0} ms in the queue, running ${now() - (r.dispatchedAt ?? now())} ms${r.qwenChatActiveAtStart ? ', Qwen chat generating' : ''}`;
   }
   async function retain({ ambient }) {
     const l = await liveStats(); if (!l) return;
@@ -421,6 +526,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         return { code: 202, body: { ok: true } };
       }
       if (verb === 'interrupt' || verb === 'stop') abortGenerated(verb);
+      // Checkpoint V: a finished reply's prefetched sentences that were never claimed are stale; cancel them.
+      if (verb === 'replyEnd' && typeof body?.replyId === 'string') { markEnded(body.replyId); abortReplyJobs(r => r === body.replyId, 'reply-ended'); }
       const buildFields = VERBS[verb] ?? (native.mode === 'fixture' && verb === 'simulate' ? (c) => ({ text: String(c.text ?? '').slice(0, 400), ...(c.music === true ? { music: true } : {}), ...(c.quiet === true ? { quiet: true } : {}), ...(Number.isFinite(c.holdMs) ? { holdMs: Math.max(0, Math.min(20000, Number(c.holdMs))) } : {}), ...(c.deviceLost === true ? { deviceLost: true } : {}),
         /* v6.8.6.1 Gate A (fixture only): scribe partials and a wordless stretch of input (seconds) for the gap rule. */
         ...(c.partial === true ? { partial: true } : {}), ...(Number.isFinite(c.gapSec) ? { gapSec: Math.max(0, Math.min(3600, Number(c.gapSec))) } : {}) }) : null);

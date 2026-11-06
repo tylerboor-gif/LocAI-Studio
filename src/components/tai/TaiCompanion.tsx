@@ -1,3 +1,4 @@
+import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
@@ -189,6 +190,8 @@ export interface TaiCompanionProps {
   appearance?: {
     saved: { appearance: Record<string, unknown>; savedAt: number | null } | null;
     onSave: (look: TaiAppearance) => Promise<{ ok: boolean; message: string }>;
+    /** v6.8.6.3 Gate C — the saved-appearance file view (host-built), shown in the graphics fold, mounted only when opened. */
+    panel?: ReactNode;
   };
   /** v6.8.6.1 Gate D — TAI is taking minutes (presentation only: the scribing state, low power). */
   scribing?: boolean;
@@ -625,6 +628,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
                     {!savedNormalized ? 'Not saved yet: after a restart TAI starts with the default look.' : sameAppearance(savedNormalized, currentLook) ? 'Saved. TAI comes back looking like this, mini and full.' : 'Unsaved changes. Save to keep them after a restart.'}
                   </p>}
                 <p className="tai-fine">Saves render quality, volatility, Calm motion and the Event Horizon. Automatic slow-frame step-downs and your system's reduced-motion setting are never saved.</p>
+                {appearance.panel && <SavedAppearanceFold>{appearance.panel}</SavedAppearanceFold>}
               </div>}
             </div>
   );
@@ -732,7 +736,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
       )}
 
       {mode === 'minimized' && (
-        <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
+        <div className="tai-dock" aria-label="TAI docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined}>
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>}
@@ -751,13 +755,15 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : conversation.session.privacy.egress === 'google-live' ? ' · Google' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : conversation.session.privacy.egress === 'google-live' ? ' · Google' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
-              {!whisperOpen && <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session" title="End session · Ctrl+Alt+.">Stop</button>}
             </span>
           )}
-          <div className="tai-dock-actions">
+          <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
+            {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
+              ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
+              : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}
             <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
             <button ref={moveButton} type="button" className="btn btn-ghost" data-tai-action="move" onClick={startMove} aria-label="Move TAI: choose where he rests" aria-haspopup="dialog" aria-expanded={!!moving}>Move</button>
             <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
@@ -790,6 +796,13 @@ const portalTo = (el: HTMLElement | undefined, node: ReactNode) => el ? createPo
    TAI is the unboxed centre. Around it, panes sit where a home screen would put them: what this experiment is
    (left), how TAI listens and speaks (right), and one floating composer under the orb. Presentation only: the
    session, composer and lifecycle are all owned by the host and arrive as nodes and callbacks. */
+/** v6.8.6.3 Gate C — saved appearances, moved here from the retired TAI Tuning → Appearance area. The file view mounts
+ *  only while this fold is open, so it reads the saved file exactly when the owner looks, as it did before. */
+function SavedAppearanceFold({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
+}
+
 function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, hud, honesty, lifecycle, context, renderSettings }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode;
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;

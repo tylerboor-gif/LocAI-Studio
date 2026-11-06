@@ -30,7 +30,7 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
  * Gathered on layout settle only (existing observers), never per frame, scroll or keystroke.
  */
 const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
-export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .floating-command-bar`;
+export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
 const SOFT = '[data-tai-soft], img, video, canvas, table, pre, p, li, h1, h2, h3, h4, [class*="card"], [class*="bubble"], [class*="message"]';
@@ -173,6 +173,19 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       claimOrbVoid(voidOwner, { x: cx - R, y: cy - R, w: 2 * R, h: 2 * R, r: R });
     };
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(queue);
+    // A floating Mini is outside the workbench's scroll ancestry. Wheel input
+    // over its orb should still scroll the Test Lab pane underneath, not die at body.
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || (e.target instanceof Element && e.target.closest('.tai-whisper'))) return;
+      const pane = document.querySelector<HTMLElement>('.test-lab [data-tl-scroll]');
+      if (!pane) return;
+      const r = pane.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? pane.clientHeight : 1, before = pane.scrollTop;
+      pane.scrollTop += e.deltaY * unit;
+      if (pane.scrollTop !== before) { e.preventDefault(); e.stopPropagation(); }
+    };
+    dock.addEventListener('wheel', wheel, { passive: false });
     const place = () => {
       const t0 = performance.now();
       const { hard, ownerHard, soft, hardEls } = gatherDockObstacles(document, dock);
@@ -196,19 +209,24 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       if (!plan) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
       last = { left: plan.left, top: plan.top, size: plan.size };
       const size = plan.size, f = footprint(size), overhang = (f.width - size) / 2;
-      animation?.cancel();
       dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
       dock.dataset.taiDockSize = String(size);
       const left = `${plan.left + overhang}px`, top = `${plan.top + (size * ring - size) / 2}px`;
-      if (dock.style.left === left && dock.style.top === top) { if (!animation || animation.playState !== 'running') claimOrb(); return; }
+      // CSSOM serializes e.g. 30.200000000000003px as 30.2px. Compare numeric
+      // geometry, otherwise a no-op observer cancels an actual owner's warp.
+      const samePixel = (a: string, b: number) => Math.abs(parseFloat(a) - b) < 0.01;
+      if (samePixel(dock.style.left, parseFloat(left)) && samePixel(dock.style.top, parseFloat(top)) && samePixel(oldWidth, size)) { dock.dataset.taiDockAnimation = animation?.playState ?? 'rest'; placed = true; if (!animation || animation.playState !== 'running') claimOrb(); return; }
+      if (animation?.playState === 'running') dock.dataset.taiDockAnimation = 'retargeted';
+      animation?.cancel();
       dock.style.right = dock.style.bottom = 'auto'; dock.style.left = left; dock.style.top = top;
       const next = dock.getBoundingClientRect();
       if (placed && !reduced && dock.animate && (first.left !== next.left || first.top !== next.top)) {
         const warp = moving ? TAI_MOVE_WARP : { duration: 280, easing: 'ease-out' };
         animation = dock.animate([{ transform: `translate(${first.left-next.left}px, ${first.top-next.top}px)` }, { transform: 'none' }], warp);
+        dock.dataset.taiDockAnimation = moving ? 'owner-warp' : 'layout-move';
         horizon.trackTransition(animation);
         releaseOrbVoid(voidOwner);
-        const landing = animation; landing.addEventListener('finish', () => { if (animation === landing) claimOrb(); }, { once: true });
+        const landing = animation; landing.addEventListener('finish', () => { if (animation === landing) { dock.dataset.taiDockAnimation = 'finished'; claimOrb(); } }, { once: true });
       } else claimOrb();
       placed = true;
     };
@@ -243,6 +261,6 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     let settle: number | null = null;
     const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
-    return () => { releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    return () => { dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

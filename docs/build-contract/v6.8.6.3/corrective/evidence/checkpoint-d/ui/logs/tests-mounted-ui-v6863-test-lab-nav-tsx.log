@@ -1,0 +1,5 @@
+PASS v6863.c.retired_ids_and_deep_links_map — source-static @ utils/tai/hostBridge resolveTestLabView / settingsAreaFor / TAI_SETTINGS_VIEWS
+PASS v6863.c.header_pills_open_their_areas_and_navigation_is_saved — production-mount+production-callsite @ TestLab TEST_LAB_TABS → TestLabShell → TaiAppHost portal(TaiTuningWorkspace area=facts.settingsArea) · NativeCapabilitiesLab · loadTestLabView/saveTestLabView
+PASS v6863.c.native_moved_not_copied_and_pills_never_wrap — source-static @ src/pages/DecisionLab.tsx · src/App.tsx · src/styles/76-v6863-stage1.css
+
+v6.8.6.3 Stage 2 Gate C — Test Lab navigation consolidation (no pixels, Mac display or theme rendering claimed): all production assertions passed. $0 — no provider, no network.

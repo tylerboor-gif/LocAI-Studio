@@ -91,16 +91,20 @@ const exec = (v: unknown = 'ok') => async (): Promise<ExecResult> => ({ value: v
 
 await provesAsync({ ...C, id: 'v6862.f.every_effect_path_recorded', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'dispatcher phase 2 → phase2.ts recorder → activity.mjs' }, async () => {
   const runs = [
-    await dispatchCapability({ id: 'mic.choose', args: { uid: 'x' }, requestedBy: 'owner-intent', turnId: 'turn-a', exec: exec() }),                                  // create, ran
+    // v6.8.6.3 Gate A §3.3 (PROGRESS R-01): mic.choose is now `configure` (LocAI's own settings) and is not recorded.
+    await dispatchCapability({ id: 'mic.choose', args: { uid: 'x' }, requestedBy: 'owner-intent', turnId: 'turn-a', exec: exec() }),                                  // configure, ran, not recorded
     await dispatchCapability({ id: 'shortcut:Text Sam', args: { input: 'hi' }, requestedBy: 'owner-intent', exec: exec() }),                                          // send without confirmation: refused
     await dispatchCapability({ id: 'shortcut:Wipe Cache', requestedBy: 'owner-intent', exec: exec(), approve: async () => ({ approved: false }) }),                   // delete, declined
     await dispatchCapability({ id: 'shortcut:Buy Coffee', requestedBy: 'owner-intent', exec: exec(), approve: async () => ({ approved: true }) }),                     // spend, refused
     await dispatchCapability({ id: 'projects.files.list', args: { project: 'Meetings' }, requestedBy: 'owner-intent', exec: exec([]) }),                              // read
+    // R-01: the create that carries the "why / approval / honestly unverified" assertions (formerly mic.choose).
+    await dispatchCapability({ id: 'scribe.start', args: { title: 'x' }, requestedBy: 'owner-intent', turnId: 'turn-a', exec: exec() }),                              // create, ran
   ];
   await Promise.all(runs.map(r => r.pendingVerification));
   const got = rec.list({ limit: 50 }).map((e: { capabilityId: string; status: string; effect: string }) => `${e.capabilityId}:${e.effect}:${e.status}`).sort();
-  assert.deepEqual(got, ['mic.choose:create:ran', 'shortcut:Buy Coffee:spend:refused', 'shortcut:Text Sam:send:refused', 'shortcut:Wipe Cache:delete:declined'], 'creates, sends, deletes and their refusals; spend refusals; never reads');
-  const mic = rec.get(runs[0].activityId);
+  assert.deepEqual(got, ['scribe.start:create:ran', 'shortcut:Buy Coffee:spend:refused', 'shortcut:Text Sam:send:refused', 'shortcut:Wipe Cache:delete:declined'], 'creates, sends, deletes and their refusals; spend refusals; never reads or settings changes');
+  assert.equal(rec.get(runs[0].activityId), null, 'the mic change (configure) is not in TAI Activity');
+  const mic = rec.get(runs[5].activityId);
   assert.equal(mic.why.turnId, 'turn-a'); assert.equal(mic.why.requestedBy, 'owner-intent'); assert.equal(mic.approval.policy, 'free');
   assert.equal(mic.outcome, 'unverified'); assert.equal(mic.verification.spec, null, 'no verifier: honestly unverified');
   assert.match(rec.get(runs[3].activityId).reason, /Spending arrives in a later build/);

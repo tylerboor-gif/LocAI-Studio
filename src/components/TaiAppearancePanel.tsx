@@ -1,5 +1,5 @@
-/** v6.8.5.1 #57 — TAI Tuning → Appearance: the saved look on this Mac. The controls stay where they are (TAI Companion →
- *  Visualization & advanced graphics, with "Save appearance" beside them): this view adds no second set of settings. It
+/** v6.8.5.1 #57 — the saved look on this Mac (v6.8.6.3 Gate C: shown in TAI Companion → Visualization & advanced graphics →
+ *  Saved appearance, beside "Save appearance"; it was TAI Tuning → Appearance). This view adds no second set of settings. It
  *  reads the saved file when opened (and only then), brings this browser's copy up to date, which restores the look
  *  when the copy was missing or older, and offers one step back to the previous save. */
 import { useEffect, useState } from 'react';
@@ -38,7 +38,7 @@ export function TaiAppearancePanel({ current, onDoc }: { current: SavedAppearanc
       {file?.source === 'unreadable' && <p className="ttune-banner is-warn" role="status">{file.note}</p>}
       {!!file?.dropped?.length && <p className="ttune-banner is-warn" role="status">Some saved values were not recognised by this version and were left out: {file.dropped.join(', ')}. Everything else was kept.</p>}
       {notice && <p className="ttune-banner" role="status">{notice}</p>}
-      <p className="tai-fine">Change TAI's look in TAI Companion → Visualization &amp; advanced graphics, then press <strong>Save appearance</strong> there. Mini and full TAI share it. Saved on this Mac in <code>.locai/tai/preferences/appearance.json</code>; the save before it is kept beside it.</p>
+      <p className="tai-fine">Change TAI's look with the graphics controls above, then press <strong>Save appearance</strong>. Mini and full TAI share it. Saved on this Mac in <code>.locai/tai/preferences/appearance.json</code>; the save before it is kept beside it.</p>
       <button type="button" className="btn btn-ghost" disabled={busy || !file?.hasPrevious} onClick={() => void restore()}>{file?.hasPrevious ? 'Restore previous save' : 'No previous save'}</button>
     </section>
   );

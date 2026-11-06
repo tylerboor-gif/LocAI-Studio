@@ -147,7 +147,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   const qwenOnly=local&&qwenOnlyVoices;   // the owner's Voice engines choice, read by the host (local persistence stays there)
   const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
-  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
+  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? value ? 'Saved voice · checking availability…' : 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
     : selected?.label??(value?'Unavailable selection':fallback);
   const close=(focus=false)=>{setOpen(false);if(focus)button.current?.focus();};
   useEffect(()=>{
@@ -194,7 +194,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
 /** Its passive result lives in the composer's shared horizontal footer. No readiness overlay or session authority. */
 export function ComposerReadiness({ mode, readiness, reason, onProbe }: { mode: TaiSessionMode; readiness?: TaiReadiness; reason?: string; onProbe: () => void }) {
   return <button type="button" className="btn btn-ghost" data-composer-readiness disabled={readiness==='checking'||['text','fixture'].includes(mode)}
-    title={reason??'Checks the selected transport. Never starts a session, recording, or consent.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
+    title={reason??'Prepares TAI for the selected option (native apps, model, voice) and reports each part. Never starts a session, the microphone, a consent change or a cloud call.'} onClick={onProbe} aria-label="Check Readiness"><span className="taui-label-roomy">Check Readiness</span><span className="taui-label-compact" aria-hidden="true">Check</span></button>;
 }
 
 export function useTaiConversationParts(p: TaiConversationProps) {
@@ -406,6 +406,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const turnExtras = (id: string) => { const i = s.turns.findIndex(t => t.id === id), turn = s.turns[i]; if (turn?.role !== 'assistant') return null;
     const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
     {asked && p.renderTurnChip?.(asked.id)}
+    {/* v6.8.6.3 Gate A (§3.2b): TAI's chosen voice is still loading for this reply, or this reply stayed text-only. */}
+    {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TAI’s voice is warming up</span>}
+    {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TAI’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TAI Voice.`}>Text only · voice not ready</span>}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
     {turn.route?.recipe && <div className="tai-recipe" data-tai-recipe={turn.responseId}><div className="tai-recipe-head"><strong>Draft recipe</strong>
       {p.onOpenShortcuts && <button type="button" className="locai-pill tai-pill-tertiary" onClick={p.onOpenShortcuts}>Open in Shortcuts</button>}</div>
@@ -416,12 +419,12 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     {turn.evidenceReceipts?.length ? <details><summary>Retrieval evidence</summary>{turn.evidenceReceipts.map((r,i) => <p key={i}>{r}</p>)}{turn.governorRecommendation && <pre>{JSON.stringify(turn.governorRecommendation,null,2)}</pre>}</details> : null}
   </>; };
   const inspector = inspect && p.renderVisionEvidence ? p.renderVisionEvidence(s, inspect, () => setInspect(null)) : null;
-  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
+  const streamer = <ol className="tai-streamer" aria-live="polite" aria-label="Live conversation" data-tai-streamer>{lines.map(l => <li key={l.id} data-who={l.who}{...(l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}{p.afterTurns}</ol>;
   const transcript = (
     <ol className="tai-transcript" aria-live="polite" aria-label="Conversation transcript">
       {lines.length === 0
         ? <li className="tai-empty">Type below or start a voice session. Plain text talks to TAI; “/” opens a destination.</li>
-        : lines.map((l) => <li key={l.id} data-who={l.who}><strong>{l.who}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
+        : lines.map((l) => <li key={l.id} data-who={l.who}{...(l.label !== l.who ? { 'data-from': l.label.slice(l.who.length + 3) } : {})}><strong>{l.label}</strong> <span>{l.text || '…'}</span> <small>{l.note}</small>{turnExtras(l.id)}</li>)}
       {p.afterTurns}
     </ol>
   );

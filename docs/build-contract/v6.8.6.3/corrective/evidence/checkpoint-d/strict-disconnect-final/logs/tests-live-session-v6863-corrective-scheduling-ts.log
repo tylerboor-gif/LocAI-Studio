@@ -1,0 +1,7 @@
+PASS corrective.strict_skip_after_five_minute_launcher_outage — production-behavior @ production strict schedule + live-window epoch / durable store
+PASS corrective.strict_skip_window_absent_launcher_alive — production-behavior @ production strict schedule + live-window epoch / durable store
+PASS corrective.disconnected_window_long_poll_cannot_claim_due_work — production-behavior @ production strict schedule + live-window epoch / durable store
+PASS corrective.real_http_abort_does_not_claim_scheduled_work — production-behavior @ production strict schedule + live-window epoch / durable store
+PASS corrective.live_window_executes_once_and_reopen_cannot_take_queue — production-behavior @ production strict schedule + live-window epoch / durable store
+
+Owner-selected strict skip policy: +5 minute outages, window closure, live delivery and exactly-once pickup.: all production assertions passed. $0 — no provider, no network.

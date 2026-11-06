@@ -1,11 +1,24 @@
-/** Uses the existing provider-neutral approval broker. Narrow read-only tools have no app action executor. */
+/** Uses the existing provider-neutral approval broker. Narrow read-only tools have no app action executor.
+ *  v6.8.6.3 Stage 3 F0.1: also TAI's calendar review (one event from a conversation): the exact title, start and end,
+ *  read-only; approving it lets the governed dispatcher create exactly that event (per-use grant bound to these fields). */
 import { useState, useSyncExternalStore } from 'react';
 import { getPendingApprovals, subscribeApprovals, settleApproval, type ApprovalRequest } from '../utils/toolApproval';
 import { WEATHER_TOOL_ID, WEATHER_DISCLOSURE } from '../utils/tai/freeWeather';
 import { SPOTLIGHT_TOOL_ID } from '../utils/tai/senses/spotlight';
+import { CALENDAR_REVIEW_TOOL } from '../utils/tai/senses/calendarIntent';
+import { approvalSummary } from '../utils/tai/origin/approvalSummary';
 function Approval({ request: r }: { request: ApprovalRequest }) {
   const [args, setArgs] = useState(r.args);
   const weather = r.name === WEATHER_TOOL_ID, spotlight = r.name === SPOTLIGHT_TOOL_ID;
+  if (r.name === CALENDAR_REVIEW_TOOL) {
+    const { fields } = approvalSummary({ id: 'sense.calendar.create', title: 'Add a calendar event' }, r.args);
+    return <article className="toolcard" data-tai-tool-approval={r.name} data-tai-calendar-review>
+      <strong>Add this event to your calendar?</strong><p className="tai-fine">Exactly this event, once, on this Mac. Nothing is written unless you approve.</p>
+      <dl className="ncl-facts">{fields.flatMap(f => [<dt key={`${f.label}-t`}>{f.label}</dt>, <dd key={`${f.label}-d`}>{f.value}</dd>])}</dl>
+      <div className="toolcard-actions"><button className="toolcard-btn" onClick={() => settleApproval(r.id, { approved: false, args: r.args })}>Decline</button>
+        <button className="toolcard-btn primary" data-tai-calendar-approve onClick={() => settleApproval(r.id, { approved: true, args: r.args })}>Add this event</button></div>
+    </article>;
+  }
   return <article className="toolcard" data-tai-tool-approval={r.name}>
     <strong>{r.name}</strong><p className="tai-fine">{r.providerLabel}</p>
     {weather ? <><p>{WEATHER_DISCLOSURE}</p>{(['latitude','longitude'] as const).map(k => <label key={k}>{k}<input aria-label={k} type="number" min={k === 'latitude' ? -90 : -180} max={k === 'latitude' ? 90 : 180} step="any" value={String(args[k])} onChange={e => setArgs(a => ({ ...a, [k]: e.target.value === '' ? '' : Number(e.target.value) }))}/></label>)}
@@ -21,5 +34,5 @@ function Approval({ request: r }: { request: ApprovalRequest }) {
 }
 export function TaiRetrievalApprovals() {
   const pending = useSyncExternalStore(subscribeApprovals,getPendingApprovals);
-  return <div aria-label="TAI read-only retrieval approvals">{pending.filter(r => r.provider === 'tai-local').map(r => <Approval key={r.id} request={r}/>)}</div>;
+  return <div aria-label="TAI approvals">{pending.filter(r => r.provider === 'tai-local').map(r => <Approval key={r.id} request={r}/>)}</div>;
 }

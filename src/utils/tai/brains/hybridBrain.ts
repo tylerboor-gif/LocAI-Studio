@@ -11,7 +11,8 @@ import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
-import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts } from '../senses/calendarRange';
+import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
+import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -37,8 +38,12 @@ export type HybridEvent =
   | { type: 'assisting'; kind: 'compaction' }
   | { type: 'assisted'; kind: 'compaction'; ms: number; charsSaved: number };
 
+/** v6.8.6.3 Gate S round 2 (CORR-04): intents that never need a tool when LocAI's own rule recognized them. */
+export const SIMPLE_INTENTS: ReadonlySet<string> = new Set(['small-talk', 'math', 'unit-conversion', 'definition']);
 /** Compaction assist: when the history Qwen would read is long, Apple summarizes the older turns. */
 export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 8, keepRecent: 6 });
+/** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
+export const ASSIST_REUSE_MAX_UNCOVERED = 4;
 const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
 
 /** M3 baseline router: every turn goes to Qwen (the typed router replaces this in M5). */
@@ -53,6 +58,7 @@ export interface HybridBrain extends Brain {
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
+  let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
   const route = opts.route ?? qwenOnlyRouter;
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
@@ -85,6 +91,40 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         context.onText?.(blocked);
         return blocked;
       }
+      // v6.8.6.3 Gate B (§4.2): a calendar question LocAI recognizes is read by the HOST first (governed dispatcher, the
+      // exact days named), then answered from that read: Apple streams it (no held reply), Qwen if Apple is unavailable or
+      // fails. Every sentence passes the date guard (A05). Unrecognized phrasings keep the model-tool path below.
+      if (calendarAsk && !calendarChangeRequest(text) && opts.senses) {
+        const hr = await hostReadCalendar(text, { ...opts.senses, calendarBlocked: undefined }, context.signal);
+        if (hr.kind === 'read') {
+          const useApple = appleReady, decisionId = `cal-${Date.now().toString(36)}`;
+          const decision: RouteDecision = { decisionId, answer: useApple ? 'apple' : 'qwen', tier: 'rules', intent: 'calendar',
+            reason: useApple ? 'A calendar question: LocAI read the calendar first (host-first); Apple Intelligence answers from that read.' : 'A calendar question: LocAI read the calendar first (host-first); Qwen answers from that read.' };
+          brain.onEvent?.({ type: 'routed', decision });
+          const { answer: _a, ...facts } = decision;
+          if (useApple) {
+            try {
+              const out = await answerFromHostRead(apple, text, { ...context, cloudAuto: undefined }, hr.read, { ...facts, answeredBy: 'apple' });
+              brain.onEvent?.({ type: 'answered', decisionId, by: 'apple' });
+              return out;
+            } catch (e) {
+              if (context.signal?.aborted) throw e;
+              if (e instanceof AppleUnavailable) appleReady = false;
+              const escalationReason = `Apple failed on a calendar question (${String((e as Error).message ?? e).slice(0, 120)}); Qwen answered from LocAI's read.`;
+              const out = await answerFromHostRead(qwen, text, await assisted({ ...context, cloudAuto: undefined }), hr.read, { ...facts, answeredBy: 'apple-then-qwen', escalationReason });
+              brain.onEvent?.({ type: 'answered', decisionId, by: 'apple-then-qwen', escalationReason });
+              return out;
+            }
+          }
+          const out = await answerFromHostRead(qwen, text, await assisted({ ...context, cloudAuto: undefined }), hr.read, { ...facts, answeredBy: 'qwen' });
+          brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
+          return out;
+        }
+        if (hr.kind === 'failed') {
+          context.onRoute?.({ answeredBy: 'qwen', tier: 'rules', intent: 'calendar', read: 'host-first', reason: `The calendar read failed (${hr.reason.slice(0, 120)}); Qwen says so.` });
+          return qwen.respond(text, { ...context, cloudAuto: undefined, hostRead: HOST_READ_FAILED });
+        }
+      }
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
@@ -93,7 +133,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             : { decisionId: `files-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'file-search', reason: "Finding files uses LocAI's Spotlight route with your approval, which Qwen runs." }
           : calendarAsk
             ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question (LocAI rule).' }
-            : await route(text, context, { appleReady });
+            // v6.8.6.3 Gate S round 2 (CORR-05): a calendar phrasing LocAI does not read host-first goes to Apple's calendar
+            // tool by LocAI's rule (below), not by the router model's guess.
+            : calendarToolRequest(text)
+              ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question LocAI does not read itself (LocAI rule): the model reads it with its tool.' }
+              : await route(text, context, { appleReady });
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
       // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
       const change = decision0.intent === 'calendar' && calendarChangeRequest(text);
@@ -120,8 +164,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // says it could not read), so TAI never presents an unread calendar as fact.
         let tools: Array<{ capability: string; outcome: string; range?: { start: string; end: string } }> = [];
         try {
-          const out = await apple.respond(text, { ...context, cloudAuto: undefined, onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
+          // Gate S round 3 (TOOLS-01): only the calendar tool may run, and the model is told to read now rather than answer
+          // from earlier turns (round 2 B.4: right after a host-first read of the same day, Apple answered without the tool).
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined, toolFocus: 'calendar', onText: undefined, onRoute: (r) => { if (r.tools) tools = r.tools; context.onRoute?.(r); } });
           const reads = tools.filter(t => t.capability === 'sense.calendar.read' && (t.outcome === 'ok' || t.outcome === 'repeat'));
+          if (reads.length) context.onRoute?.({ answeredBy: 'apple', read: 'model-tool' });   // v6.8.6.3: receipts say how the read happened
           // Gate S R2: the held reply must agree with what was read: a year or month outside every read range (and today)
           // is a contradiction, so the reply is not shown.
           const wrong = reads.length ? calendarReplyContradicts(out, reads.flatMap(t => t.range ? [t.range] : [])) : null;
@@ -139,7 +186,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         }
       } else if (decision.answer === 'apple' && appleReady) {
         try {
-          const out = await apple.respond(text, { ...context, cloudAuto: undefined });
+          // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn LocAI recognized (LocAI rule, no router model) gets no tools.
+          const simple = decision.tier === 'rules' && !!decision.intent && SIMPLE_INTENTS.has(decision.intent);
+          const out = await apple.respond(text, { ...context, cloudAuto: undefined, ...(simple ? { toolScope: 'none' as const } : {}) });
           brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
           return out;
         } catch (e) {
@@ -171,27 +220,40 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const turn: TaiTurnV1 | null = s.context ? { id: `sense-${s.context.kind}`, role: 'user', source: 'typed', recognizedOn: 'none', text: s.context.text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 } : null;
     return { ...context, capabilities: s.facts, ...(turn ? { history: [...(context.history ?? []), turn] } : {}) };
   }
-  /** Apple prepares context for Qwen. Each assist is recorded on the turn (kind, ms, characters saved, est. tokens). */
+  /** Apple prepares context for Qwen. Each assist is recorded on the turn (kind, ms, characters saved, est. tokens).
+   *  v6.8.6.3 Gate A (§3.5): the summary is never awaited on the turn's critical path any more. It is made in the
+   *  background and reused on later turns: the turns it covers are replaced by it, and the few older turns it does not yet
+   *  cover follow it verbatim. The first long turn reads the full history (as without an assist) while the summary is
+   *  made. Each use records whether it was reused and how many turns were uncovered. */
   async function assisted(context: TaiResponderContext): Promise<TaiResponderContext> {
     const history = context.history ?? [];
     if (opts.assists === false || !appleReady || history.length < ASSIST_COMPACTION.minTurns) return context;
     const older = history.slice(0, -ASSIST_COMPACTION.keepRecent), olderChars = older.reduce((n, t) => n + turnText(t).length, 0);
     if (olderChars + history.slice(-ASSIST_COMPACTION.keepRecent).reduce((n, t) => n + turnText(t).length, 0) < ASSIST_COMPACTION.minChars) return context;
-    brain.onEvent?.({ type: 'assisting', kind: 'compaction' });
-    try {
-      const transcript = older.map(t => `${t.role === 'user' ? 'Owner' : 'TAI'}: ${turnText(t)}`).join('\n');
-      const { summary, ms } = await apple.summarize(transcript, context.signal);
-      if (!summary.trim()) return context;
-      const charsSaved = Math.max(0, olderChars - summary.length);
-      const first = older[0];
-      const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (summary prepared by Apple Intelligence): ${summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
-      brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms, charsSaved });
-      context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true }] });
-      return { ...context, history: [summaryTurn, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
-    } catch (e) {
-      if (context.signal?.aborted) throw e;
-      return context;   // an assist is an optimisation: on failure Qwen reads the full history
+    const ids = older.map(t => t.id);
+    const cached = summaryCache && summaryCache.ids.length <= ids.length && summaryCache.ids.every((id, i) => ids[i] === id) ? summaryCache : null;
+    const uncovered = cached ? older.slice(cached.ids.length) : older;
+    if (!cached || uncovered.length > 0) summarizeInBackground(older);
+    if (!cached || uncovered.length > ASSIST_REUSE_MAX_UNCOVERED) {
+      context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved: 0, estQwenTokensSaved: 0, estimate: true, reused: false, awaited: false, uncoveredTurns: uncovered.length }] });
+      return context;   // full history this turn; the summary is ready for the next one
     }
+    const coveredChars = older.slice(0, cached.ids.length).reduce((n, t) => n + turnText(t).length, 0);
+    const charsSaved = Math.max(0, coveredChars - cached.summary.length);
+    const first = older[0];
+    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (summary prepared by Apple Intelligence): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
+    brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms: 0, charsSaved });
+    context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true, reused: true, awaited: false, uncoveredTurns: uncovered.length, summaryMs: cached.ms }] });
+    return { ...context, history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
+  }
+  function summarizeInBackground(older: TaiTurnV1[]) {
+    if (summarizing) return;
+    const ids = older.map(t => t.id);
+    brain.onEvent?.({ type: 'assisting', kind: 'compaction' });
+    const transcript = older.map(t => `${t.role === 'user' ? 'Owner' : 'TAI'}: ${turnText(t)}`).join('\n');
+    summarizing = apple.summarize(transcript, new AbortController().signal)
+      .then(({ summary, ms }) => { if (summary.trim()) summaryCache = { ids, summary, ms }; }, () => undefined)   // an assist is an optimisation
+      .finally(() => { summarizing = null; });
   }
   return brain;
 }

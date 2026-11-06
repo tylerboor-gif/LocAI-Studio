@@ -1,0 +1,19 @@
+PASS v6863.smoke.blocked_without_a_session_and_dependencies — production-behavior @ v6863Smoke.ts modeProblem / dependencyProblem / runSmokeCheck
+PASS v6863.smoke.r2_readiness_dry_run — production-callsite+production-behavior @ check R.1 → taiReadiness against the fixture launcher (native apps, Qwen, Apple, TTS readiness, consent)
+PASS v6863.smoke.section_A_dry_run — production-callsite+production-behavior @ checks A.1–A.3 against the fixture launcher (real controller, adapter, hybrid, Qwen worker)
+dry-run statuses: {"R.1":"Needs owner look","R.2":"Needs owner look","R.3":"Blocked","A.1":"Pass","A.2":"Needs owner look","A.3":"Pass","A2.1":"Pass","A2.2":"Pass","A2.3":"Unknown","A2.4":"Blocked","A3.1":"Blocked","A4.1":"Blocked","A4.2":"not run","A4.3":"not run","B.1":"Needs owner look","B.2":"Pass","B.3":"Blocked","B.4":"Blocked","B.5":"Blocked"}
+dry-run causes: {"R.1":{"overall":"partial","notReady":[{"id":"tai-voice","state":"warming","reason":"Loading and speaking one test phrase now; a held sentence is shown as text, never switched to another voice.","action":null,"started":true,"ms":156},{"id":"calendar","state":"degraded","reason":"Off: TAI will say he cannot read your calendar.","action":"Turn it on in Native capabilities if you want calendar answers (Check Readiness never turns it on).","started":false,"ms":112}]},"B.4":null,"B.5":null}
+
+── stderr ──
+FAIL v6863.smoke.section_A2_dry_run — v6863.smoke_panel: {"rows":[{"prompt":"think harder about this: why is the sky ","outcome":"interrupted","totalMs":7047,"firstAudioMs":767,"answeredBy":"qwen","tier":"apple-model","intent":"unknown","routeMs":14,"read":null,"dispatches":[],"promptTokens":1024,"cachedPromptTokens":0,"promptProcessingMs":null,"speech":null,"heldSpokenEvents":0,"escalationReason":null,"toolScope":null,"tools":[],"appleTtftMs":null,"cloud":null,"delivery":"interrupted","textOnlyReason":null,"dispatchesBy":[],"sessionAfter":{"state":"error","activeResponseId":null,"captureActive":false},"cloudRan":[],"cloudAnswered":false,"personalDa
+
+'Unknown' !== 'Pass'
+
+FAIL v6863.smoke.sections_A3_A4_dry_run — v6863.smoke_panel: complete data gives a verdict, not Unknown (Blocked: {"blocked":"Start the session first (it is error)."})
+FAIL v6863.smoke.section_B_dry_run — v6863.smoke_panel: {"blocked":"Start the session first (it is error)."}
+FAIL v6863.smoke.export_contract_and_one_at_a_time — v6863.smoke_panel: every check was dry-run
+
+2 !== 0
+
+
+v6.8.6.3 Gate S Stage 1 — smoke panel dry run against the fixture launcher: 4 production assertions failed.

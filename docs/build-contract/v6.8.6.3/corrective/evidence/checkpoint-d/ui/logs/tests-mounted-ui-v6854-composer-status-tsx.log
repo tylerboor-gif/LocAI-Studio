@@ -1,0 +1,9 @@
+PASS v6854.ii.status.existing_footer_alert_and_stop_preserved — production-mount+production-behavior @ Real LabComposer/useLabComposer footer: one row, passive capture facts, alerts, slash feedback, readiness and unchanged Stop
+
+── stderr ──
+FAIL v6854.ii.status.actual_capture_not_readiness — : The input was expected to not match the regular expression /waiting for your wake phrase/. Input:
+
+'Ambient microphone on · waiting for your wake phrase · audio stays on this Mac'
+
+
+Full composer status shares existing capture truth; no native capture or live provider call: 1 production assertion failed.

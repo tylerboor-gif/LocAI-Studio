@@ -48,6 +48,8 @@ for(const c of parseBuildPlanClaims(readFileSync('docs/build-contract/V6_8_5_2_Q
 for (const match of readFileSync('docs/build-contract/v6.8.6.1/CLAIM_MATRIX.md','utf8').matchAll(/^\| `(v6861\.[^`]+)` \|/gm)) PLAN_IDS.add(match[1]);
 // v6.8.6.2 follows the same versioned claim-matrix registration (Track I first; Track M extends it).
 for (const match of readFileSync('docs/build-contract/v6.8.6.2/CLAIM_MATRIX.md','utf8').matchAll(/^\| `(v6862\.[^`]+)` \|/gm)) PLAN_IDS.add(match[1]);
+// v6.8.6.3: the build's claim matrix (PROGRESS R-03, additive), the same rule as v6.8.6.2.
+for (const match of readFileSync('docs/build-contract/v6.8.6.3/CLAIM_MATRIX.md','utf8').matchAll(/^\| `(v6863\.[^`]+)` \|/gm)) PLAN_IDS.add(match[1]);
 const OWNER_SMOKE = new Set([...PLAN_IDS].filter(id => id.startsWith('smoke.')));   // Errata 1: pending owner resolutions; the suite hosts prerequisites only
 
 function claimsNamedBy(dir: string): Set<string> {

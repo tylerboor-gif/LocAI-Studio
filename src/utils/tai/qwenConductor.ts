@@ -102,7 +102,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       const consent = await nativeConsent().catch(() => null);
       const sp = consent?.capabilities.find(c => c.id === 'spotlight');
       if (!sp?.armed || !sp.scopes?.length) {
-        evidence = 'File search is off: the owner has not chosen folders for TAI to search. Nothing was searched. Explain that the owner can turn it on in Decision Lab → Native capabilities → Spotlight by choosing folders; do not guess file names or locations.';
+        evidence = 'File search is off: the owner has not chosen folders for TAI to search. Nothing was searched. Explain that the owner can turn it on in Test Lab → Native capabilities → Spotlight by choosing folders; do not guess file names or locations.';
         receipts.push(`${scope} · Spotlight · not run: no folders armed`);
       } else {
         let query = '';

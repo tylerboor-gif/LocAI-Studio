@@ -53,7 +53,9 @@ export function TestLabShell({
             {actions}
           </aside>
         )}
-        <main className={immersive ? "tl-workspace tl-stage-host" : "pane-glass tl-workspace"}>
+        <main className={immersive ? "tl-workspace tl-stage-host" : "pane-glass tl-workspace"}
+          data-tl-scroll={immersive ? true : undefined} data-tl-view={selected}
+          tabIndex={immersive ? 0 : undefined} aria-label={immersive ? `${experiment?.name ?? 'Test Lab'} workspace` : undefined}>
           {immersive && <div className="tai-layout-anchor" aria-hidden="true"><span data-tai-stage-anchor /></div>}
           {children}
         </main>

@@ -1,0 +1,112 @@
+[
+  {
+    "file": "smoke-panel-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "v6.8.6.3 Smoke (temporary): Stage 1 sections A, A2, A3, A4, B (nothing run)"
+  },
+  {
+    "file": "voice-delivery-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "How TAI speaks: readiness, speed, warm-up wait, Apple voice while warming"
+  },
+  {
+    "file": "zero-egress-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "What TAI can do: Zero-egress"
+  },
+  {
+    "file": "capability-consent-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "What TAI can do: consent line (kept on, since when, last used, Turn off)"
+  },
+  {
+    "file": "activity-unrecorded-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "TAI Activity: not recorded yet banner with Try again now"
+  },
+  {
+    "file": "reliability-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Diagnostics: Reliability card (zero-egress, cloud, unrecorded, Qwen worker, restarts, voice)"
+  },
+  {
+    "file": "native-calendar-consent-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Native capabilities: calendar reading kept on (standing), Turn off"
+  },
+  {
+    "file": "native-calendar-off-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Native capabilities: calendar reading off; Keep on until I turn it off / Turn on for today"
+  },
+  {
+    "file": "native-calendar-today-light-1440.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 1440,
+    "surface": "Native capabilities: on for today (temporary) with Keep this on"
+  },
+  {
+    "page": "light-1440",
+    "errors": [],
+    "horizontalOverflow": false
+  },
+  {
+    "file": "smoke-panel-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "v6.8.6.3 Smoke (temporary): Stage 1 sections A, A2, A3, A4, B (nothing run)"
+  },
+  {
+    "file": "voice-delivery-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "How TAI speaks: readiness, speed, warm-up wait, Apple voice while warming"
+  },
+  {
+    "file": "zero-egress-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "What TAI can do: Zero-egress"
+  },
+  {
+    "file": "capability-consent-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "What TAI can do: consent line (kept on, since when, last used, Turn off)"
+  },
+  {
+    "file": "activity-unrecorded-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "TAI Activity: not recorded yet banner with Try again now"
+  },
+  {
+    "file": "reliability-light-800.jpg",
+    "fixture": true,
+    "theme": "light",
+    "width": 800,
+    "surface": "Diagnostics: Reliability card (zero-egress, cloud, unrecorded, Qwen worker, restarts, voice)"
+  }
+]

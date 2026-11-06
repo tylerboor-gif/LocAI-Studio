@@ -1,0 +1,98 @@
+[
+  {
+    "view": "diagnostics",
+    "theme": "light",
+    "width": 1440,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-diagnostics-light-1440.png"
+  },
+  {
+    "view": "mini",
+    "theme": "light",
+    "width": 1440,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-mini-light-1440.png"
+  },
+  {
+    "view": "diagnostics",
+    "theme": "light",
+    "width": 800,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-diagnostics-light-800.png"
+  },
+  {
+    "view": "mini",
+    "theme": "light",
+    "width": 800,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-mini-light-800.png"
+  },
+  {
+    "view": "diagnostics",
+    "theme": "light",
+    "width": 390,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-diagnostics-light-390.png"
+  },
+  {
+    "view": "mini",
+    "theme": "light",
+    "width": 390,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-mini-light-390.png"
+  },
+  {
+    "view": "diagnostics",
+    "theme": "dark",
+    "width": 1440,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-diagnostics-dark-1440.png"
+  },
+  {
+    "view": "mini",
+    "theme": "dark",
+    "width": 1440,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-mini-dark-1440.png"
+  },
+  {
+    "view": "diagnostics",
+    "theme": "dark",
+    "width": 800,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-diagnostics-dark-800.png"
+  },
+  {
+    "view": "mini",
+    "theme": "dark",
+    "width": 800,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-mini-dark-800.png"
+  },
+  {
+    "view": "diagnostics",
+    "theme": "dark",
+    "width": 390,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-diagnostics-dark-390.png"
+  },
+  {
+    "view": "mini",
+    "theme": "dark",
+    "width": 390,
+    "overflow": false,
+    "pageErrors": [],
+    "file": "after-mini-dark-390.png"
+  }
+]

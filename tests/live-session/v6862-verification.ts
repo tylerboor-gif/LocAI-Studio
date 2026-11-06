@@ -136,9 +136,13 @@ const say = (text: string, turn: string) => { let reply = ''; return tai.respond
     const bad = await dispatchCapability({ id: 'sense.calendar.create', args: { title: 'Other', start: '2026-11-06T12:00:00.000Z', end: '2026-11-06T13:00:00.000Z' }, requestedBy: 'owner-intent', turnId: 'turn-c2', approve: async () => ({ approved: true }), exec: async () => { throw new Error('The event could not be saved.'); } });
     await bad.pendingVerification;
     assert.equal(bad.status, 'failed'); assert.equal(verificationChipFor('turn-c2')!.state, 'failed'); assert.equal(activity.get(bad.activityId).status, 'failed');
-    const mic = await dispatchCapability({ id: 'mic.choose', args: { uid: 'x' }, requestedBy: 'owner-intent', turnId: 'turn-m1', exec: async () => ({ value: 'x' }) });
+    // v6.8.6.3 (PROGRESS R-04): mic.choose is now `configure` (not recorded); scribe.start is the create with no verifier.
+    const mic = await dispatchCapability({ id: 'scribe.start', args: { title: 'x' }, requestedBy: 'owner-intent', turnId: 'turn-m1', exec: async () => ({ value: 'x' }) });
     await mic.pendingVerification;
     assert.equal(verificationChipFor('turn-m1'), null, 'no verifier: no chip'); assert.equal(activity.get(mic.activityId).outcome, 'unverified', 'recorded as unverified · no verifier');
+    const setting = await dispatchCapability({ id: 'mic.choose', args: { uid: 'x' }, requestedBy: 'owner-intent', turnId: 'turn-m2', exec: async () => ({ value: 'x' }) });
+    await setting.pendingVerification;
+    assert.equal(verificationChipFor('turn-m2'), null); assert.equal(activity.get(setting.activityId), null, 'a settings change (configure) is not recorded');
     assert.deepEqual(lines, ['Something about Add a calendar event needs your look: what I found isn’t exactly what you asked for. It’s in your Activity list.'], 'one line for the near match; none for the failure TAI already said, none for the unverifiable mic change');
     unsub();
   });

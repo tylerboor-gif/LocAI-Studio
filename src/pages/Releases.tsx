@@ -25,6 +25,9 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.6.3',date:'Nov 2, 2026',label:'Reach: Hardening, Latency & Voice · Staged development build (Stage 1) · Scoped owner-smoke acceptance pending · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
+    {type:'⚠️',text:'Built on the owner-accepted v6.8.6.2 development baseline (with exceptions). v6.8.6.3 is being built in stages; owner-Mac smoke and independent qualification have not run. The candidate is NOT RELEASED.'},
+  ]},
   {version:'v6.8.6.2',date:'Oct 31, 2026',label:'Capability Contract, Verification, Activity Ledger & Batch Integration · Development build · Scoped owner-smoke acceptance pending · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
     {type:'✨',text:'New Models can integrate several models at once: tick them, press Learn & Integrate selected, approve one batch card (each model keeps its own packet and $1 job), and get one combined integration plan with an Excluded section, ready for Self-Build. Nothing is applied automatically.'},
     {type:'⚠️',text:'Built on the owner-accepted v6.8.6.1 development baseline (with exceptions). The rest of v6.8.6.2 is in progress; owner-Mac smoke and independent qualification have not run. The candidate is NOT RELEASED.'},

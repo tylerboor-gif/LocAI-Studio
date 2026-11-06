@@ -33,7 +33,8 @@ function resizeComposerInput(input:HTMLTextAreaElement|null,quick:boolean,comman
  * TAI on the stage; `mini` is the summoned Whisper Dock beside the docked orb. Both are this one component on the same
  * LabComposerModel (one draft, one route parser, one send authority); only one is mounted at a time.
  */
-export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback, liveStatus, scribeStrip }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode; liveStatus?:TaiComposerStatus;
+export function LabComposer({ m, conversationHint, quick = false, presentation, autoFocus = false, controls, feedback, liveStatus, scribeStrip, replyActive = false, onStopReply }: { m: LabComposerModel; conversationHint: string; quick?: boolean; presentation?: 'full' | 'mini'; autoFocus?: boolean; controls?: ReactNode; feedback?: ReactNode; liveStatus?:TaiComposerStatus;
+  /** v6.8.6.3 Stage 3 U.3: TAI is producing a reply (from the session's lifecycle): the session control becomes Stop reply. */ replyActive?: boolean; onStopReply?: () => void;
   /** v6.8.6.1 Gate D — while TAI takes minutes, the scribing strip owns this footer's status slot (one row, never stage text). */
   scribeStrip?: ReactNode }) {
   const {input: composerInput, ...model} = m;
@@ -154,7 +155,11 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
               {model.error?<span role="alert" className="tl-error" title={model.error}>{model.error}</span>:model.notice?<span title={model.notice}>{model.notice}</span>:startNote?<span data-composer-start-note title={startNote}>{startNote}</span>:plan?<span title={`Draft ready · ${model.planLabel} · Not sent`}>Draft ready · Not sent</span>:slash&&parsed.status!=='ready'?<span data-composer-slash-note title={parsed.message}>{parsed.message}</span>:feedback??'No provider call'}
             </span>
           </div>}
-          {sessionAction.live && <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="Stop session" aria-keyshortcuts="Control+Alt+." title="End the TAI session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">■</span><span>Stop</span></button>}
+          {/* v6.8.6.3 Stage 3 U.3: ONE control, two actions by lifecycle: while TAI replies, Stop reply (the session stays
+              on; an approval still waiting is cancelled, never completed); between replies, End session. */}
+          {sessionAction.live && (replyActive && onStopReply
+            ? <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop-reply" data-tai-session="stop-reply" aria-label="Stop reply" title="Stop TAI's reply; the session stays on" onClick={() => onStopReply()}><span aria-hidden="true">■</span>{presentation !== 'mini' && <span>Stop reply</span>}</button>
+            : <button type="button" className="btn btn-ghost taui-stop" data-composer-session="stop" data-tai-session="stop" aria-label="End session" aria-keyshortcuts="Control+Alt+." title="End the TAI session · Ctrl+Alt+." onClick={() => requestTaiStop()}><span aria-hidden="true">⏻</span>{presentation !== 'mini' && <span>End session</span>}</button>)}
           {(model.conversational&&model.canSay)||executable ? primary : sessionSlot}
         </div>
       </div>

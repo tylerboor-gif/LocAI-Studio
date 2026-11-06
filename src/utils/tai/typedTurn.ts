@@ -1,0 +1,41 @@
+// ── typedTurn.ts (v6.8.6.3 Gate S round 2, CORR-03) — an owner's typed turn, from the Universal Composer ──
+//
+// Typing to TAI is explicit owner engagement. With a conversation running, the turn goes to it. With none running, the
+// selected LOCAL option is started for typed conversation only (`capture: false`: no microphone), then the turn is sent.
+// Paid and Live options keep their own explicit Start and approval; Notes only records the text as chosen. The composer
+// clears its draft only when the outcome is `accepted`. Round 1: typed prompts were silently recorded as notes (no
+// session) or lost, while spoken prompts worked.
+import type { TaiSessionController } from './sessionController';
+import type { TaiSessionMode } from './sessionProtocol';
+import { bindTurnOrigin, closeTurnOrigin, originPhrase, type TurnOrigin } from './origin/turnOrigin';
+
+export interface TypedTurnOutcome { accepted: boolean; reason?: string; /** v6.8.6.3 Gate D (the remote relay): the recorded turn and when its responder finished. */ turnId?: string; done?: Promise<void> }
+/** The options a typed turn may start by itself: the local brains, and MacGPT (the owner's own selected option, $0). */
+export const TYPED_START_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
+const ENDED = ['idle', 'stopped', 'error'];
+
+export async function submitTypedTurn(controller: Pick<TaiSessionController, 'getSnapshot' | 'say' | 'submitTyped'>, text: string, o: {
+  preferredMode: TaiSessionMode; label?: string;
+  /** Starts `mode` with no microphone (the host's own start, so its errors and settings apply). */
+  start: (mode: TaiSessionMode) => Promise<void>;
+  /** Shared across calls: a second typed turn while the first is still starting TAI is refused, not doubled. */
+  starting: { current: boolean };
+  /** v6.8.6.3 Stage 3 F0.2: who asked (the remote relay, the Ask TAI endpoint, a trigger); bound to this turn only. */
+  origin?: TurnOrigin;
+}): Promise<TypedTurnOutcome> {
+  if (!text.trim()) return { accepted: false, reason: 'Nothing to send.' };
+  let s = controller.getSnapshot();
+  if (ENDED.includes(s.state) || s.mode === 'text') {
+    const mode = o.preferredMode;
+    if (mode === 'text') return (await controller.say(text)) ? { accepted: true } : { accepted: false, reason: 'Notes did not record it.' };   // Notes only, as chosen
+    if (!TYPED_START_MODES.has(mode)) return { accepted: false, reason: `${o.label ?? mode} needs its own Start (and approval) first.` };
+    if (o.starting.current) return { accepted: false, reason: 'TAI is still starting.' };
+    o.starting.current = true;
+    try { await o.start(mode); } catch (e) { return { accepted: false, reason: String((e as Error)?.message ?? e) }; } finally { o.starting.current = false; }
+    s = controller.getSnapshot();
+    if (ENDED.includes(s.state) || s.mode !== mode) return { accepted: false, reason: s.error?.reason ?? 'TAI could not start.' };
+  }
+  const origin = o.origin ?? { kind: 'local' as const }, from = originPhrase(origin);
+  const out = await controller.submitTyped(text, { ...(from ? { from } : {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
+  return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason };
+}

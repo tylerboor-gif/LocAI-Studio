@@ -90,6 +90,7 @@ const AboutLocaiPage = lazy(() => import('./pages/AboutLocai').then(m=>({default
 const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.TestLab})));
 /* v6.8.5.3 Gate A — the one persistent TAI (Mini everywhere, the full stage inside Test Lab). Lazy: its own chunk. */
 const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
+import { requestTestLabView } from './utils/tai/hostBridge';
 const DecisionLabPage = lazy(() => import('./pages/DecisionLab').then(m => ({default:m.DecisionLab})));
 const TestBenchPage = lazy(() => import('./pages/TestBench').then(m => ({ default: m.TestBench })));
 type LiveBenchRun = import('./pages/TestBench').LiveBenchRun;
@@ -4687,7 +4688,7 @@ export default function App() {
           <Suspense fallback={<div className="hub-fine">Loading Decision Lab…</div>}>
             <DecisionLabPage active={page === 'hub-decision-lab'} apiKey={openaiKey}
               context={{catalogs:{openai:[...hubCatalogs.gpt,...gptModels.image],xai:[...hubCatalogs.xai,...IMAGE_MODELS,...VIDEO_MODELS],gemini:[...hubCatalogs.gemini,...(geminiModels.image.length?geminiModels.image:FALLBACK_IMAGE)],kimi:hubCatalogs.kimi,anthropic:hubCatalogs.anthropic,deepseek:hubCatalogs.deepseek,zai:hubCatalogs.zai,alibaba:hubCatalogs.alibaba},connections:providerConnections}}
-              onSpend={usd => addGptSpend(usd,{ledger:false})} />
+              onSpend={usd => addGptSpend(usd,{ledger:false})} onOpenTestLabView={view => { requestTestLabView(view); navigate('hub-test-lab'); }} />
           </Suspense>
         </KeepAlive>
         <KeepAlive show={page === 'hub-bench'} where="hub-bench" fill>

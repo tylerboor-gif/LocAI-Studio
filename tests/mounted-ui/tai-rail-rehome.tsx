@@ -12,6 +12,7 @@ import { NativeAppsPanel } from '../../src/components/TaiNativeRail';
 import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
+import { saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
 import { provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 
 const calls: string[] = [];
@@ -38,16 +39,21 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
   const root = createRoot(host);
   try {
+    saveTaiTransportPreference('qwen-apple');   // R-08: Ambient listening is shown on the local voice cards' settings
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
     // The rail: live controls and a status line, no diagnostics stack.
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), "TAI's session settings stay in the rail");
-    assert.ok(usage.querySelector('[data-tai-always-on]'), 'ambient listening and Always on stay beside TAI');
+    assert.ok(usage.querySelector('[data-tai-always-on]'), 'Background presence (Always on) stays beside TAI');
     assert.ok(usage.querySelector('[data-tai-rail-status]'), 'a short native status line');
     assert.equal(usage.querySelector('[data-tai-native-rail]'), null, 'the diagnostics stack left the rail');
     for (const s of [...DIAGNOSTICS, 'Apple probe', 'Benchmarks']) assert.ok(!summaries(usage).includes(s), `${s} is not in the rail`);
     assert.equal(calls.filter(c => /telemetry|receipts|perf|acceptance/.test(c)).length, 0, 'rendering reads no diagnostics');
     // "Hey Ty": a visible track and an On/Off word, not prose with an invisible checkbox over it.
-    const heyTy = usage.querySelector('input[aria-label="Also wake on Hey Ty"]') as HTMLInputElement;
+    // v6.8.6.3 Gate S round 2 (CORR-07, R-08): Ambient listening and its wake-phrase fold moved into TAI's settings rail,
+    // beneath Apple Cloud; Background presence stays beside TAI.
+    const heyTy = rail.querySelector('input[aria-label="Also wake on Hey Ty"]') as HTMLInputElement;
+    assert.ok(heyTy, 'the Hey Ty switch is in the settings rail (under Ambient listening)');
+    assert.equal(usage.querySelector('input[aria-label="Also wake on Hey Ty"]'), null, 'and no longer duplicated beside TAI');
     const label = heyTy.closest('label')!;
     assert.ok(label.querySelector('.gp-switch-track'), 'the switch is drawn');
     assert.equal(label.querySelector('[data-switch-state]')!.textContent, 'Off', 'never silently on');
@@ -63,21 +69,30 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     assert.ok(diag, 'diagnostics are in TAI Tuning');
     assert.deepEqual(summaries(diag), ['Speed · main-thread stalls', ...DIAGNOSTICS]);
     assert.ok(!summaries(diag).includes('Apple probe'), 'model judgement is in Decision Lab, not duplicated here');
-    // Areas: Voice calibration ↔ Diagnostics; the choice survives Companion ↔ Tuning.
-    await click(tuning.querySelector('button[data-ttune-area="voice"]'));
+    // v6.8.6.3 Gate C (R-13): the Test Lab header pills choose the area (TAI Voice ↔ TAI Diagnostics); the status line
+    // selected the TAI Diagnostics pill. Only the open area is mounted; switching to the Companion and back keeps it.
+    assert.equal(host.querySelector('[data-tl-experiment="tai-diagnostics"]')!.getAttribute('aria-selected'), 'true', 'the TAI Diagnostics pill is selected');
+    assert.equal(host.querySelector('[data-ttune-area]'), null, 'no second row of area pills inside the view');
+    await click(host.querySelector('[data-tl-experiment="tai-voice"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'voice');
     assert.equal(host.querySelector('[data-tai-tuning] [data-tai-native-rail]'), null, 'only the open area is mounted');
-    await click(host.querySelector('button[data-ttune-area="diagnostics"]'));
+    await click(host.querySelector('[data-tl-experiment="tai-diagnostics"]'));
     await click(host.querySelector('[data-tl-experiment="tai-companion"]'));
     assert.equal(host.querySelector('[data-tai-tuning]'), null);
-    await click(host.querySelector('[data-tl-experiment="tai-tuning"]'));
-    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'diagnostics', 'the area is remembered');
+    await click(host.querySelector('[data-tl-experiment="tai-diagnostics"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'diagnostics', 'the area is its pill');
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'and the rail still holds the session settings');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
 provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx' }, () => {
   const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
-  assert.match(lab, /mode === "Native capabilities" && <><NativeCapabilitiesLab \/>[\s\S]{0,400}data-dl-apple-bench[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  // v6.8.6.3 Gate C (R-13): Native capabilities itself moved to Test Lab (Decision Lab keeps a link); Apple probe and
+  // benchmarks compare models, so they stay in Decision Lab, once. Stage 3 U.7 (rewrite R-22): the "moved" notice is gone,
+  // the tab is named for what it holds ("Apple probe"), and the link to Native capabilities stays in its heading.
+  assert.match(lab, /mode === "Apple probe" && <>[\s\S]{0,300}data-dl-apple-bench[\s\S]{0,300}data-dl-open-native[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
+  assert.doesNotMatch(lab, /data-dl-native-moved|moved to Test Lab<\/h2>/, 'no transitional notice');
+  assert.doesNotMatch(lab, /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
   assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
 });
 
