@@ -44,6 +44,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Record exact source and toolchain (compile/simulation only; no owner hardware)
         run: |
@@ -55,6 +56,21 @@ jobs:
           xcrun --show-sdk-version >> corrective-native/runner.txt
       - name: Compile native apps
         run: node scripts/tai-native/build.mjs --force > corrective-native/build.log 2>&1
+      - name: Retain compiler diagnostics (including failed builds)
+        if: always()
+        run: |
+          cp .locai/native/report.json corrective-native/native-report.json
+          node --input-type=module - <<'JS'
+          import { readFileSync } from 'node:fs';
+          const r=JSON.parse(readFileSync('corrective-native/native-report.json','utf8'));
+          for(const [app,facts] of Object.entries(r.build?.apps ?? {})){
+            console.log(`${app}: ${facts.compilerOutput ?? facts.error ?? 'No compiler output'}`);
+            if(!facts.built){
+              const msg=(facts.compilerOutput || facts.error || 'Native build failed').slice(-12000).replaceAll('%','%25').replaceAll('\r','%0D').replaceAll('\n','%0A');
+              console.log(`::error title=${app} native compiler::${msg}`);
+            }
+          }
+          JS
       - name: Barge-in bookkeeping simulation (no acoustic claim)
         if: always()
         run: node scripts/tai-native/bargein-sim.mjs > corrective-native/bargein-sim.log 2>&1

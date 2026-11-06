@@ -110,3 +110,7 @@ D browser inspection exposed another **reproduced no-WebGL fallback defect** wit
 [Issue disposition](ISSUE_DISPOSITION.md) covers #86–94, Astra TAI01–04, A.2, R.3, strict Qwen, brief quality and board deferral. [Targeted resmoke and resume](RESMOKE_AND_RESUME.md) gives independent checks, evidence to retain and the stop gate. The source ZIP contains a versioned top-level directory; full-history Git bundle and SHA-256 manifest accompany it. These are corrective review/backup artifacts, not release assets.
 
 Confidence is high for the specifically reproduced cloud authority/lifecycle and browser defects. Remaining owner observations are open and explicitly bounded. No personal credentials, owner device, Serve/Funnel configuration, tag, merge, publication or version change was used.
+
+### Native diagnostic follow-up (PR #95)
+
+First bounded GitHub run `42147425238` at D source `e379aaa38289fb9db9980dc4a17d6d48eba9b5cf`: native compilation **FAILED**; barge-in and playback bookkeeping steps succeeded. Initial workflow retained only the build command's summary, which points at `.locai/native/report.json`; it omitted that report. GitHub artifact/log downloads redirect to an Azure host unavailable under this cloud's network allowlist. The check now retains the full native report and emits bounded compiler diagnostics as check annotations readable through GitHub's API. Failure is not waived or classified before those diagnostics are obtained. This is a check-observability follow-up; product source is unchanged from D.
