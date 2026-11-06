@@ -41,7 +41,7 @@ Validation: Node v24.19.0 / Linux, exact lockfile installed with `npm ci --ignor
 
 Test rewrite R-23: original `v6863-triggers` approval assertion used the insecure dispatch-then-resolve sequence. It now exercises `decideTriggerPending`; all policy/side-effect assertions preserved. No prior tests/claims removed.
 
-Remaining risks: a process lost after dispatch is **outcome unknown**, never automatically retried; owner inspects Activity/world before creating another action. Mac native permission enforcement and real owner approval smoke remain hardware obligations. The action-claim guard recognizes explicit action wording; it is evidence reporting, never execution authority. Owner scheduling policy #92 pending; 10-minute implementation preserved.
+Remaining risks at checkpoint A: a process lost after dispatch is **outcome unknown**, never automatically retried; owner inspects Activity/world before creating another action. Mac native permission enforcement and real owner approval smoke remain hardware obligations. The action-claim guard recognizes explicit action wording; it is evidence reporting, never execution authority. Owner scheduling policy was pending at A; checkpoint B below records the owner's strict-skip decision and supersedes the former 10-minute scheduled catch-up behavior.
 
 Next: checkpoint B (workspaces/Mini-TAI), C (delivery/voice), D (bounded qualification/artifacts), then STOP. No merge/tag/publication/version bump/full grid.
 
@@ -86,4 +86,27 @@ Validation: new delivery/voice **7/7**, startup **1/1**, authority now **8/8**; 
 
 R-25: trigger fixtures now create a fresh same-day notice and expect canonical complete brief sections rather than accepting an incomplete model summary or a week-old notice. R-26: smoke fixture distinguishes explicitly cold, fast speech from a held path; reports cold preparation and restored preferences. All prior policy assertions retained. Five new focused files explicitly registered in the existing version manifest and mapped to existing claim IDs; mounted UI adds bindings to existing `v6863.voice` / `v6863.u_corrections`. No broad new claim or full-grid run.
 
-Bounded GitHub PR checks added: Linux typecheck/build/focused tests, Apple Silicon native compile + barge-in/playback simulations, read-only token, no owner credentials/models/provider calls. Results are recorded at D. Local Swift compiler is unavailable, so local native compile/simulation is **BLOCKED**, never PASS. Actual Mac notification visibility, acoustic barge-in, TAI1/MLX contention, Mini motion/visuals, iPhone/Watch resmokes remain separately pending. **A4.1 strict FAILED. Gate H unauthorized.**
+Bounded GitHub PR checks added: Linux typecheck/build/focused tests, GitHub macOS native compile + barge-in/playback simulations, read-only token, no owner credentials/models/provider calls. Results are recorded at D. Local Swift compiler is unavailable, so local native compile/simulation is **BLOCKED**, never PASS. Actual Mac notification visibility, acoustic barge-in, TAI1/MLX contention, Mini motion/visuals, iPhone/Watch resmokes remain separately pending. **A4.1 strict FAILED. Gate H unauthorized.**
+
+## Checkpoint D — bounded qualification and candidate delivery
+
+**FOCUSED CORRECTIVE ONLY / NOT FULLY QUALIFIED / NOT RELEASED.** Full historical grid deliberately NOT RUN (no authorization). Owner-only acoustic/notification/MLX/visual checks remain pending; #87 acoustic failure and #88 missing OS banner are unresolved. A4.1 strict remains FAILED, F.6 deferred. Gate H has not started.
+
+Branch `fix/v6.8.6.3-stage3-corrective-sol`. Checkpoint C product source `52b4415e8dee6b83f7ce749ffdc94dc9e7219d79`; D adds the fallback containment correction, browser fixture, one fixture update, check configuration and handoff. Exact final SHA/tree and PR/CI outcomes are recorded in delivery artifacts and the subsequent CI receipt. Commit named `checkpoint D` is the stable resume point; no rebase or force-push.
+
+| Validation | Result and scope |
+|---|---|
+| Final focused live-session batch | **14 files / 14 PASS**, no reuse/skips/unknown, 52 s, clean source C. Authority, strict schedule, delivery, F0, Remote, Ask, hardening, triggers, session/turn integrity, voice, TTS scheduling, R3, U. Raw reports under `evidence/checkpoint-d/live/`. |
+| Final mounted dependency batch | **10 files / 9 PASS / 1 FAIL** initially, 40 s. Remaining fixture supplied a playback ID without an actual playing turn, incompatible with the intentional stale-pointer fix. |
+| Mounted status correction | **1/1 PASS**, 18 s. R-27 uses real reducer response/playback events and additionally checks terminal ambient state. Original microphone privacy and composer controls assertions retained. All 10 selected mounted files have fresh passing execution; not represented as a single clean 10/10 batch. CI repeats the bounded batch. |
+| Typecheck / production build | PASS, Node v24.19.0 / Linux / exact lockfile. Build rerun after fallback CSS change. Existing bundle chunk/dynamic import warnings retained; no new compile error. |
+| Version / metadata / historical authority | 6.8.6.3 PASS; preflight metadata PASS (396 inventory entries, **not 396 tests executed**); 500 inherited unresolved bindings and three dynamic expressions retained. Authority PASS, historical qualification blobs unchanged. |
+| Smoke dry run / control | Latest corrective smoke fixture PASS; untouched pinned baseline comparison PASS. Earlier intermittent corrective failure retained in C evidence, cause UNKNOWN. No real Mac smoke PASS inferred. |
+| Browser | Initial 24 production-workspace after checks passed light/dark × 1440/800/390, reduced motion, no overflow/page errors. D adds **12/12 PASS** across actual Diagnostics widgets and actual Mini fallback controls (36 total after checks, all with reduced motion requested); detailed results in `visuals/final-browser-checks.json`. |
+| Native | No local Swift compiler. Bounded GitHub macOS build/simulations requested through the draft PR; runner toolchain/architecture and outcomes recorded separately. No acoustic/owner-device acceptance inferred. |
+
+D browser inspection exposed another **reproduced no-WebGL fallback defect** within #86's changed surface: the persistent 100%-height scene host pushed the decorative SVG into the controls' area. Browser geometry showed SVG top 532/bottom 696 while Stop occupied 599–631; a pointer click could activate the orb/composer instead of Stop. The fallback is now absolutely contained in the orb, preserving the one persistent host and existing decorative pointer-events rule. This does not claim a WebGL or owner recording root cause. Browser pointer checks verify contextual controls and no duplicate control when the composer opens.
+
+[Issue disposition](ISSUE_DISPOSITION.md) covers #86–94, Astra TAI01–04, A.2, R.3, strict Qwen, brief quality and board deferral. [Targeted resmoke and resume](RESMOKE_AND_RESUME.md) gives independent checks, evidence to retain and the stop gate. The source ZIP contains a versioned top-level directory; full-history Git bundle and SHA-256 manifest accompany it. These are corrective review/backup artifacts, not release assets.
+
+Confidence is high for the specifically reproduced cloud authority/lifecycle and browser defects. Remaining owner observations are open and explicitly bounded. No personal credentials, owner device, Serve/Funnel configuration, tag, merge, publication or version change was used.

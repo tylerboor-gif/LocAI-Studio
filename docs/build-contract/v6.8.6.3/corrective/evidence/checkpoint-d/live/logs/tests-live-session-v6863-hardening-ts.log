@@ -1,0 +1,11 @@
+PASS v6863.a01.three_waiters_max_concurrency_one — production-behavior @ capabilities/dispatch.ts enterQueue (chained queue per capability id)
+PASS v6863.a01.duplicate_queued_behind_original_is_stopped — production-behavior @ dispatch.ts duplicate guard after the queue wait
+PASS v6863.a01.recheck_after_wait_and_cancel_while_queued — production-behavior @ dispatch.ts snapshotFor + refusalFor after the wait; abort while queued
+PASS v6863.a03.three_failed_appends_then_recovery_records_once_without_reexecution — production-behavior @ phase2.ts + pendingActivity.ts (journal before exec, unrecorded chip, recovery)
+PASS v6863.a03.success_clears_and_interrupted_and_already_exists — production-behavior @ pendingActivity.ts recoverPendingActivity
+PASS v6863.a04.unreadable_settings_fail_closed_saved_choice_kept — production-behavior @ cloudPrefs.ts loadCloudPrefs
+PASS v6863.a04.no_cloud_request_when_disabled_and_storage_fails — production-behavior @ cloudLane.ts withCloudLanes/createMacGptBrain + dispatch.ts refusalFor
+PASS v6863.a04.zero_egress_no_cloud_lane_under_any_prompt — production-behavior @ cloudPrefs.zeroEgress → dispatch.ts refusalFor (residency) + withCloudLanes
+PASS v6863.configure.free_not_recorded_mic_reclassified — production-behavior @ policy.ts EFFECT_POLICY.configure, recordsActivity; declared.ts mic.choose
+
+v6.8.6.3 Gate A hardening (A01 queue, A03 activity guarantee, A04 fail-closed cloud and Zero-egress, configure class): all production assertions passed. $0 — no provider, no network.

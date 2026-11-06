@@ -1,3 +1,7 @@
+# Stage 3 corrective candidate supersedes the instructions below
+
+Current branch: `fix/v6.8.6.3-stage3-corrective-sol`. Read [corrective resmoke and resume](corrective/RESMOKE_AND_RESUME.md), [checkpoint evidence](corrective/README.md) and [issue disposition](corrective/ISSUE_DISPOSITION.md). Native Swift **has changed** in the corrective; rebuild it before the targeted smoke. Existing Stage 3 owner PASS observations are preserved. **Gate H remains unauthorized; NOT RELEASED / NOT FULLY QUALIFIED.** The earlier handoff below is retained as historical context.
+
 # v6.8.6.3 — Stage 3 owner final smoke (checkpoints F0, F, G, U)
 
 **STAGE 3 CANDIDATE / OWNER FINAL SMOKE PENDING. QUALIFICATION IN PROGRESS / NOT RELEASED.** Branch `claude/elegant-bell-w7ohxz`. The builder is **STOPPED** after checkpoint U. **Gate H has not started** and needs your later authorization. The temporary smoke panel is still in place, and the version is unchanged (6.8.6.3).

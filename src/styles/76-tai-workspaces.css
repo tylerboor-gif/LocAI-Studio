@@ -69,6 +69,9 @@
 .tai-dock-actions{display:flex!important;justify-content:center;align-items:center;gap:4px!important;max-width:280px;flex-wrap:nowrap!important}
 .tai-dock-actions>.btn{min-height:32px;height:32px;padding:4px 8px!important;font-size:11px;flex:none;line-height:1}
 .tai-dock-actions>[data-tai-action="stop-reply"],.tai-dock-actions>[data-tai-action="end-session"]{width:32px;font-size:16px}
+/* The persistent scene host fills the orb even without WebGL. Keep the decorative
+   fallback in that same box instead of flowing below the host over the controls. */
+.tai-dock-orb>.tai-static{position:absolute;inset:0;pointer-events:none}
 .tai-void-mini .taui-stop{width:32px;min-width:32px;height:32px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:16px}
 .tai-void-mini .taui-composer-bar{flex-wrap:wrap;min-width:0;gap:5px}.tai-void-mini .taui-composer-status{min-width:0;flex-basis:0}
 .tai-remote-glyph{width:28px!important;height:30px!important;display:grid!important;place-items:center;border-radius:12px;color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 65%,var(--border));background:var(--bg2);box-shadow:0 0 16px color-mix(in srgb,var(--accent) 25%,transparent);transform:translate(-50%,-50%)}

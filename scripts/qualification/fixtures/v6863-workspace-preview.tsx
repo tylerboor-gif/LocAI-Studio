@@ -1,5 +1,5 @@
 // Browser qualification fixture: actual production widgets, synthetic launcher facts; no hardware or provider access.
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../../../src/index.css';
 import { TaiTuningWorkspace } from '../../../src/components/TaiTuningWorkspace';
@@ -9,7 +9,14 @@ import { TaiVoiceEngines } from '../../../src/components/TaiVoiceEngines';
 import { TaiActivityLedger } from '../../../src/components/TaiActivityLedger';
 import { TaiTranscriptHistory } from '../../../src/components/TaiTranscriptHistory';
 import { NativeCapabilitiesLab } from '../../../src/components/NativeCapabilitiesLab';
-import { newTaiSession } from '../../../src/utils/tai/sessionProtocol';
+import { newTaiSession, reduceTaiSession } from '../../../src/utils/tai/sessionProtocol';
+import { TaiVisionEvidence } from '../../../src/components/TaiVisionEvidence';
+import { TaiReliabilityCard } from '../../../src/components/TaiReliabilityCard';
+import { TaiNativeRail } from '../../../src/components/TaiNativeRail';
+import { TaiCompanion } from '../../../src/components/tai/TaiCompanion';
+import { LabComposer } from '../../../src/components/LabComposer';
+import { useLabComposer } from '../../../src/utils/testLab/useLabComposer';
+import { publishTaiStartAction, clearTaiStartAction } from '../../../src/utils/tai/sessionStartAction';
 import { createTuningSession } from '../../../src/utils/tai/tuning/tuningSession';
 import { VOICE_TUNING_DEFAULTS as values } from '../../../src/utils/tai/tuning/voiceTuning';
 const now=1793901600000;
@@ -29,10 +36,20 @@ window.fetch=async(input,init)=>{const path=String(input).replace('/launcher',''
  else if(path==='/tai/activity/status')body={entries:0,byEffect:{},retention:'forever'};
  else if(path==='/tai/native/receipts')body={receipts:[]};
  else if(path==='/tai/native/consent')body={capabilities:[]};
- else if(path==='/tai/native/status')body={apps:{},mode:'fixture'};
+ else if(path==='/tai/native/status')body={apps:{voice:{state:'stopped'},senses:{state:'stopped'}},mode:'fixture'};
+ else if(path==='/tai/local/status')body={state:'stopped',health:{features:{}},restarts:[],cancels:[]};
  return Response.json(body);
 };
 const session={...newTaiSession({sessionId:'visual-fixture',mode:'qwen-apple',at:now}),state:'listening',captureActive:true,connectedAt:now} as never;
 const area=new URLSearchParams(location.search).get('view')||'voice';
-const app=<main style={{padding:'28px',maxWidth:'1920px',margin:'auto'}}><TaiTuningWorkspace area={area as never} session={session} tuningSession={createTuningSession()} capabilities={<TaiTriggersPanel/>} native={<NativeCapabilitiesLab/>} activity={<div className="tai-activity-workspace"><TaiTranscriptHistory session={session} saveStatus="Visual fixture" flush={async()=>{}}/><TaiActivityLedger/></div>} diagnostics={<section className="ttune-card"><h3>Diagnostic observations</h3><p>Use the full app for live receipt inspection.</p></section>} voiceEngines={<section className="ttune-card"><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines/></section>} voiceStudio={<TaiVoiceStudio activeVoiceId={null} onUse={()=>{}}/>}/></main>;
+function MiniFixture(){
+ const [s,setS]=useState(()=>{let s={...newTaiSession({sessionId:'mini-fixture',mode:'apple-local',at:now}),state:'listening' as const,captureActive:true,connectedAt:now};
+  if(new URLSearchParams(location.search).get('reply')==='speaking'){s=reduceTaiSession(s,{type:'response.started',responseId:'fixture',source:'local-echo',epoch:s.epoch,at:now}) as typeof s;s=reduceTaiSession(s,{type:'playback.started',responseId:'fixture',epoch:s.epoch,at:now}) as typeof s;}return s;});
+ const stop=()=>setS(v=>reduceTaiSession(v,{type:'session.stopped',reason:'fixture owner control',epoch:v.epoch,at:now+1}) as typeof v),interrupt=()=>setS(v=>reduceTaiSession(v,{type:'response.cancelled',responseId:'fixture',remote:true,epoch:v.epoch,at:now+1}) as typeof v);
+ const m=useLabComposer({active:true,onNavigate:async()=> 'committed',onSay:async()=>{}});
+ useEffect(()=>{publishTaiStartAction({startable:false,voice:true,canStart:false,blocker:'',needsApproval:false,live:!['idle','stopped','error'].includes(s.state),liveMode:s.mode,busy:false,label:'Fixture'},{start(){},stop});return clearTaiStartAction;},[s]);
+ return <><p style={{padding:28}}>Production Mini controls · synthetic session · no microphone, audio or WebGL.</p><TaiCompanion active stageVisible={false} selected={false} webgl={false} conversation={{session:s,transports:[],voices:{},voiceIds:{},onVoice(){},onLoadVoices(){},onStart(){},onStop:stop,onInterrupt:interrupt,composer:null,renderComposer:p=><LabComposer m={m} conversationHint="Visual fixture" presentation={p} quick replyActive={s.activeResponseId!=null} onStopReply={interrupt}/>}}/></>;
+}
+const diagnostics=<><div className="ttune-diag-groups"><TaiVisionEvidence diagnostics session={session} onAsk={()=>{}}/><TaiReliabilityCard session={session} voiceId={null}/></div><TaiNativeRail/></>;
+const app=area==='mini'?<MiniFixture/>:<main style={{padding:'28px',maxWidth:'1920px',margin:'auto'}}><TaiTuningWorkspace area={area as never} session={session} tuningSession={createTuningSession()} capabilities={<TaiTriggersPanel/>} native={<NativeCapabilitiesLab/>} activity={<div className="tai-activity-workspace"><TaiTranscriptHistory session={session} saveStatus="Visual fixture" flush={async()=>{}}/><TaiActivityLedger/></div>} diagnostics={diagnostics} voiceEngines={<section className="ttune-card"><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines/></section>} voiceStudio={<TaiVoiceStudio activeVoiceId={null} onUse={()=>{}}/>}/></main>;
 createRoot(document.getElementById('root')!).render(app);

@@ -1,6 +1,6 @@
 # Corrective reissue active (owner directive, Nov 5)
 
-Separate branch `fix/v6.8.6.3-stage3-corrective-sol` from pinned `6560822`. Checkpoint A committed; B–D in progress. **Gate H remains unauthorized.** Current evidence, preserved owner results and resume steps: [corrective/README.md](corrective/README.md). Earlier stage records below are preserved.
+Separate branch `fix/v6.8.6.3-stage3-corrective-sol` from pinned `6560822`. Checkpoints A–C committed/pushed; D records bounded qualification and a reviewable corrective candidate. Targeted owner resmoke remains pending. **Gate H remains unauthorized.** Current evidence, preserved owner results and resume steps: [corrective/README.md](corrective/README.md). Earlier stage records below are preserved.
 
 # v6.8.6.3 "Reach" — progress
 

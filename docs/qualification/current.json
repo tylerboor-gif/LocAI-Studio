@@ -3,17 +3,18 @@
   "version": "6.8.6.3",
   "standing_decisions": "docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md",
   "current_work": {
-    "branch": "claude/elegant-bell-w7ohxz",
+    "branch": "fix/v6.8.6.3-stage3-corrective-sol",
     "logical_branch": "feat/v6.8.6.3-reach",
     "status": "IN_PROGRESS_NOT_QUALIFIED",
-    "source_identity": "v6.8.6.3 staged development on baseline d7af9b9da1c6afc23cc87af0cd10392aa0e9401a (main after PR #82, v6.8.6.2). The frozen SHA is recorded in docs/build-contract/v6.8.6.3/HANDOFF.md at Gate H.",
+    "source_identity": "Stage 3 corrective from pinned 6560822421b9def1573e3af207765870d0b007ca. Product checkpoint C 52b4415e8dee6b83f7ce749ffdc94dc9e7219d79; checkpoint D records focused checks and candidate handoff. Exact delivered HEAD/tree recorded in archive manifest, not a Gate H freeze.",
     "release_designation": "NOT_RELEASED",
-    "qualification": "NOT_STARTED",
-    "owner_mac": "V6863_STAGE_1_SMOKE_PENDING_V6862_AND_V6861_ITEMS_CARRIED",
+    "qualification": "FOCUSED_CORRECTIVE_ONLY_NOT_FULLY_QUALIFIED",
+    "owner_mac": "HISTORICAL_STAGE3_PASS_PRESERVED_TARGETED_CORRECTIVE_RESMOKE_PENDING",
     "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
     "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
     "progress": "docs/build-contract/v6.8.6.3/PROGRESS.md",
-    "status_explanation": "Builder phase of v6.8.6.3 (staged; Stage 1 = Gates 0, A, B). No v6.8.6.3 grid or qualification has run. The v6.8.6.2 and v6.8.6.1 records below remain as they were, except that v6.8.6.2 is now recorded as an owner-accepted development baseline."
+    "status_explanation": "A\u2013C implemented; D focused cloud qualification and handoff. Historical qualifications and owner evidence preserved. No full grid, Gate H, merge, version bump, tag or release. A4.1 strict FAILED; #87 acoustic and #88 OS banner remain unresolved owner checks.",
+    "corrective_handoff": "docs/build-contract/v6.8.6.3/corrective/RESMOKE_AND_RESUME.md"
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
