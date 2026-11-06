@@ -1,3 +1,4 @@
+import { TaiWorkspaceFrame } from './TaiWorkspaceFrame';
 /**
  * v6.8.5 voice closure — TAI Tuning · Voice Calibration (GitHub #60). A full-width Test Lab workspace beside TAI
  * Companion: the same TAI (one controller, one LocAI Voice capture, one companion canvas, docked while this view is
@@ -38,17 +39,17 @@ const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
 ];
 
 /** The settings area the Test Lab header pill selected. The host renders it into Test Lab's settings slot. */
-export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabilities, activity, native, voiceStudio, area: requested, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; voiceStudio?: ReactNode; area?: TuningArea;
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabilities, activity, native, voiceStudio, voiceEngines, area: requested, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode; area?: TuningArea;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
   const content: Partial<Record<TuningArea, ReactNode>> = { diagnostics, capabilities, activity, native };
   const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : 'voice';
-  if (area === 'voice') return <VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} onInterruptionPolicy={onInterruptionPolicy} />;
+  if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
   return (
-    <section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
+    <TaiWorkspaceFrame key={area} area={area}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
       <header className="ttune-head">
         <div className="ttune-title">
           <p className="ttune-eyebrow">Test Lab · TAI settings</p>
@@ -57,7 +58,7 @@ export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabi
         </div>
       </header>
       <div className={`ttune-${area}`}>{content[area]}</div>
-    </section>
+    </section></TaiWorkspaceFrame>
   );
 }
 
@@ -80,7 +81,7 @@ function modalBucket(counts: Record<string, number>, prefix: string): { bucket: 
   return best && total ? { bucket: best.bucket, n: total } : null;
 }
 
-function VoiceCalibration({ session, tuningSession, nav, voiceStudio, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; voiceStudio?: ReactNode; onInterruptionPolicy?: () => void }) {
+function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngines, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode; onInterruptionPolicy?: () => void }) {
   useSyncExternalStore(tuningSession.subscribe, tuningSession.version);
   const [tuning, setTuning] = useState<VoiceTuningState | null>(null);
   const [levels, setLevels] = useState<VoiceLevels | null>(null);
@@ -173,9 +174,10 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, onInterrup
       {tuning?.saved?.source === 'unreadable' && <p className="ttune-banner is-warn" role="status">{tuning.saved.note}</p>}
       {sessionLive && !localSession && <p className="ttune-banner" role="status">The current session is not a local voice option, so LocAI Voice is not listening. Calibration applies to Apple Intelligence · on-device, Qwen + Apple voice and Qwen + Apple Intelligence.</p>}
 
-      {voiceStudio}
       <div className="ttune-grid">
         <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
+        <aside className="ttune-voice-settings" aria-label="Voice engines and calibration">
+        {voiceEngines}
         <InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} />
 
         <section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
@@ -236,7 +238,9 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, onInterrup
             </ul>
           </details>
         </section>
+        </aside>
       </div>
+      <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>
 
       <section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
         <div className="ttune-card-head">

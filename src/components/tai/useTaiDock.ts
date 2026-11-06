@@ -196,19 +196,21 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       if (!plan) { dock.style.width = oldWidth; orb.style.width = oldOrbWidth; orb.style.height = oldOrbHeight; return; }
       last = { left: plan.left, top: plan.top, size: plan.size };
       const size = plan.size, f = footprint(size), overhang = (f.width - size) / 2;
-      animation?.cancel();
       dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
       dock.dataset.taiDockSize = String(size);
       const left = `${plan.left + overhang}px`, top = `${plan.top + (size * ring - size) / 2}px`;
-      if (dock.style.left === left && dock.style.top === top) { if (!animation || animation.playState !== 'running') claimOrb(); return; }
+      if (dock.style.left === left && dock.style.top === top && oldWidth === `${size}px`) { dock.dataset.taiDockAnimation = animation?.playState ?? 'rest'; placed = true; if (!animation || animation.playState !== 'running') claimOrb(); return; }
+      if (animation?.playState === 'running') dock.dataset.taiDockAnimation = 'retargeted';
+      animation?.cancel();
       dock.style.right = dock.style.bottom = 'auto'; dock.style.left = left; dock.style.top = top;
       const next = dock.getBoundingClientRect();
       if (placed && !reduced && dock.animate && (first.left !== next.left || first.top !== next.top)) {
         const warp = moving ? TAI_MOVE_WARP : { duration: 280, easing: 'ease-out' };
         animation = dock.animate([{ transform: `translate(${first.left-next.left}px, ${first.top-next.top}px)` }, { transform: 'none' }], warp);
+        dock.dataset.taiDockAnimation = moving ? 'owner-warp' : 'layout-move';
         horizon.trackTransition(animation);
         releaseOrbVoid(voidOwner);
-        const landing = animation; landing.addEventListener('finish', () => { if (animation === landing) claimOrb(); }, { once: true });
+        const landing = animation; landing.addEventListener('finish', () => { if (animation === landing) { dock.dataset.taiDockAnimation = 'finished'; claimOrb(); } }, { once: true });
       } else claimOrb();
       placed = true;
     };

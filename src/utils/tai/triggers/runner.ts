@@ -105,19 +105,20 @@ export async function scanCalendarTriggers(view: api.TriggersView, d: TriggerRun
 /** Start the runner in the LocAI window. Returns a stop function. Idle when the launcher has nothing. */
 export function startTriggerRunner(d: TriggerRunnerDeps = {}): () => void {
   let stopped = false, lastScan = 0;
+  const runnerId = `runner-${Math.random().toString(36).slice(2)}`;
   const pause = (ms: number) => new Promise<void>(r => { const t = setTimeout(r, ms) as unknown as { unref?: () => void }; t.unref?.(); });
   void (async () => {
     while (!stopped) {
       try {
         if (Date.now() - lastScan > (d.calendarScanMs ?? 5 * 60_000)) { lastScan = Date.now(); const v = await api.triggersView(); if (v.triggers.some(t => t.enabled && t.kind === 'calendar')) await scanCalendarTriggers(v, d); }
         const asked = Date.now();
-        const { run, trigger } = await api.nextTriggerRun(20_000);
+        const { run, trigger } = await api.nextTriggerRun(20_000, runnerId);
         if (run && trigger) { const out = await executeTriggerRun(run, trigger, d); await api.postTriggerOutcome(out); }
         else if (Date.now() - asked < 1000) await pause(1000);
       } catch { await pause(d.idleRetryMs ?? 15_000); }
     }
   })();
-  return () => { stopped = true; };
+  return () => { stopped = true; void api.stopTriggerRunner(runnerId).catch(() => undefined); };
 }
 /** The capabilities a trigger may be set to run, with what the owner should know (read runs; create follows its own
  *  policy; send/delete always wait for approval; spend never). */

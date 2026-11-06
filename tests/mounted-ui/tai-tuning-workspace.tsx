@@ -101,7 +101,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.equal(rail.querySelector('.ttune, [data-tai-tuning], [data-ttune-control]'), null, 'nothing is added to the settings rail');
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'the live session settings stay in the rail beside TAI');
     assert.match(rail.textContent!, /Active: fixture/);
-    assert.ok(host.querySelector('[data-tai-dock] button[aria-label="Stop TAI session"]'), 'Stop stays one click away on the docked TAI');
+    assert.ok(host.querySelector('[data-tai-dock] button:is([aria-label="Stop reply"],[aria-label="End session"])'), 'Stop stays one click away on the docked TAI');
     assert.equal(prompt().value, 'Speak briefly. UNSAVED-DRAFT-42', 'the unsaved behavior prompt is still there');
     assert.equal((host.querySelector('[data-taui]') as HTMLElement).hidden, true, 'the companion stage is hidden, not unmounted');
     assert.ok(host.querySelector('[data-tai-dock]'), 'TAI is docked, still the same TAI'); assert.ok(host.querySelector('[data-tai-dock-live]'), 'and still live');

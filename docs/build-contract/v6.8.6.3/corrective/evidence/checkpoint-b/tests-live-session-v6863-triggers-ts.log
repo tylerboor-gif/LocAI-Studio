@@ -1,0 +1,12 @@
+PASS v6863.g.schedule_math_quiet_hours_dst — production-behavior @ triggers.mjs lastDue / nextDue / inQuietHours
+PASS v6863.g.brief_built_in_off_and_schedule_fires_once — production-callsite+production-behavior @ triggers.mjs MORNING_BRIEF + tick + next/outcome; runner.executeTriggerRun; brief.buildMorningBrief
+PASS v6863.g.downtime_reports_one_missed_never_stacks — production-callsite+production-behavior @ triggers.mjs tick (grace, dueCount) + load() interrupted/missed
+PASS v6863.g.quiet_hours_hold — production-callsite+production-behavior @ triggers.mjs tick inQuietHours
+PASS v6863.g.unattended_authority_reads_run_asks_wait_spend_look_cloud_refused — production-callsite+production-behavior @ runner.executeTriggerRun → dispatch.ts trigger branch (origin trigger:<id>) + pending approvals
+PASS v6863.g.trigger_and_local_turns_never_share_authority — production-callsite+production-behavior @ origin per turn: runner binds trigger-<run>; a concurrent Mac dispatch keeps its own approval
+PASS v6863.g.brief_bounded_truthful_and_egress_gated — production-callsite+production-behavior @ brief.buildMorningBrief (sections, bounds, compose check) + dispatch trigger egress + standing read approval
+PASS v6863.g.next_conversation_and_remote_delivery — production-callsite+production-behavior @ triggers.mjs notices + nextConversation.withTriggerNotices + GET /remote/api/notices
+PASS v6863.g.calendar_relative_fires_once_per_event — production-callsite+production-behavior @ runner.scanCalendarTriggers → POST /tai/triggers/fire (dedupe by event)
+PASS v6863.g.external_trigger_over_remote_and_fail_closed_store — production-callsite+production-behavior @ remote-tai.mjs POST /remote/api/trigger → triggers.fireExternal; triggers.mjs load() fail closed
+
+v6.8.6.3 Stage 3 Gate G — triggers and the morning brief (launcher store + runner + real dispatcher + Remote TAI route on Linux, fake clock, stand-in capabilities; macOS notifications, the Apple model and Open-Meteo not claimed): all production assertions passed. $0 — no provider, no network.: all production assertions passed. $0 — no provider, no network.

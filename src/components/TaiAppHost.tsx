@@ -1,3 +1,4 @@
+import { TaiCapabilitiesWorkspace } from './TaiCapabilitiesWorkspace';
 import {taiSessionPresentation, replyInProgress} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
  * Mounted once by the app shell, outside every keep-alive page, so TAI's lifetime is LocAI's rather than Test Lab's.
@@ -86,9 +87,8 @@ import { configureScribe, useScribeState, sayHostLine } from '../utils/tai/scrib
 import { installCapabilityPhase2 } from '../utils/tai/capabilities/phase2';
 import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
-import { TaiCapabilitiesView } from './TaiCapabilitiesView';
 import { TaiActivityLedger } from './TaiActivityLedger';
-import { TaiTriggersPanel, TaiTriggerApprovals } from './TaiTriggersPanel';
+import { TaiTriggerApprovals } from './TaiTriggersPanel';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
@@ -558,14 +558,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
-        voiceStudio={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
+        voiceEngines={<section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>}
+        voiceStudio={<><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
           // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
           // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.
           const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next);
           if (isQwenVoice(id)) void ensureVoiceWarm(id);
           for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
         }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
-        capabilities={<><TaiCapabilitiesView /><TaiTriggersPanel /></>}
+        capabilities={<TaiCapabilitiesWorkspace />}
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace>
           {/* v6.8.6.3 Stage 3 U.5: two distinct records side by side. Conversations: this browser's transcript store and its
               retention. Actions: TAI Activity on this Mac (approvals, results, verification). Neither is copied into the other. */}

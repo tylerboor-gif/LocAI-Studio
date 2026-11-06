@@ -1,3 +1,4 @@
+import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
@@ -757,10 +758,12 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
               {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'none' ? '' : conversation.session.privacy.egress === 'google-live' ? ' · Google' : ' · xAI'}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
-              {!whisperOpen && <button type="button" className="btn btn-ghost" onClick={conversation.onStop} aria-label="Stop TAI session" title="End session · Ctrl+Alt+.">Stop</button>}
             </span>
           )}
-          <div className="tai-dock-actions">
+          <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
+            {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
+              ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
+              : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}
             <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
             <button ref={moveButton} type="button" className="btn btn-ghost" data-tai-action="move" onClick={startMove} aria-label="Move TAI: choose where he rests" aria-haspopup="dialog" aria-expanded={!!moving}>Move</button>
             <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>

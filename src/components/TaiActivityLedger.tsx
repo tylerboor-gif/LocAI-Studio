@@ -57,6 +57,20 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     const r = await deleteCreatedEvent(eventId, confirmCapabilityRun('sense.calendar.delete-created', { eventId }), { why: `Undo “${e.title}”` });
     setUndoing(null); setNote(r.deleted ? 'Deleted. The deletion is in your Activity list too.' : `Nothing was deleted: ${r.reason ?? 'unknown reason'}`); void load();
   };
+  const selectedEntry = shown.find(e => e.id === open);
+  const inspector = (e: ActivityEntry) => (<dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
+          <dt>Why</dt><dd>{e.why.paraphrase || '—'}{e.why.turnId ? ` · turn ${e.why.turnId.slice(0, 24)}` : ''} · asked by {e.why.requestedBy === 'owner-intent' ? 'you' : e.why.requestedBy} · {e.why.origin?.startsWith('remote:') ? `from ${e.why.origin.slice(7)}` : e.why.origin?.startsWith('trigger:') ? 'by a trigger' : 'at this Mac'}</dd>
+          <dt>Where</dt><dd>{[e.where.app && `LocAI ${e.where.app === 'senses' ? 'Senses' : e.where.app}`, e.where.module, e.where.shortcut && `shortcut “${e.where.shortcut}”`].filter(Boolean).join(' · ') || 'LocAI'}</dd>
+          <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
+          <dt>Result</dt><dd>{e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
+          <dt>Verification</dt><dd>{e.verification.spec ? `${outcomeLabel(e)}${e.outcomeReason ? ` · ${e.outcomeReason}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
+          <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TAI memory)</button></> : null}</dd>
+          <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId
+            ? (undoing === e.id
+              ? <span className="tai-activity-confirm" role="alertdialog" aria-label={`Delete ${e.title}`} data-tai-activity-undo-confirm>Delete “{e.title}” from your calendar? <button type="button" className="locai-pill tai-pill-danger" onClick={() => void undo(e)}>Delete</button><button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setUndoing(null)}>Keep</button></span>
+              : <button type="button" className="locai-pill" onClick={() => setUndoing(e.id)} data-tai-activity-undo={e.id}>Undo (asks first)</button>)
+            : 'Undo needs the event id; delete it in Calendar.'}</dd>
+        </dl>);
   return <section className="ttune-card tai-activity" aria-labelledby="tai-activity-h" data-tai-activity>
     <header className="tai-activity-head">
       <h3 id="tai-activity-h">TAI Activity</h3>
@@ -88,6 +102,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     {error && <p className="tai-fine" role="status">{error}</p>}
     {note && <p className="tai-fine" role="status">{note}</p>}
     {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches these filters.' : 'Nothing yet. When TAI creates, sends or deletes something for you, it appears here.'}</p>}
+    <div className="tai-activity-browser"><div className="tai-activity-browser-list">
     {days.map(([day, list]) => <div key={day} className="tai-activity-day" data-tai-activity-day={day}>
       <h4>{day}</h4>
       <ul className="tai-activity-list">{list.map(e => { const k = outcomeKey(e), isOpen = open === e.id; return <li key={e.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-open={isOpen ? 'true' : 'false'}>
@@ -97,20 +112,9 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
           <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{outcomeLabel(e)}</span>
           <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>
         </button>
-        {isOpen && <dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
-          <dt>Why</dt><dd>{e.why.paraphrase || '—'}{e.why.turnId ? ` · turn ${e.why.turnId.slice(0, 24)}` : ''} · asked by {e.why.requestedBy === 'owner-intent' ? 'you' : e.why.requestedBy} · {e.why.origin?.startsWith('remote:') ? `from ${e.why.origin.slice(7)}` : e.why.origin?.startsWith('trigger:') ? 'by a trigger' : 'at this Mac'}</dd>
-          <dt>Where</dt><dd>{[e.where.app && `LocAI ${e.where.app === 'senses' ? 'Senses' : e.where.app}`, e.where.module, e.where.shortcut && `shortcut “${e.where.shortcut}”`].filter(Boolean).join(' · ') || 'LocAI'}</dd>
-          <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
-          <dt>Result</dt><dd>{e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
-          <dt>Verification</dt><dd>{e.verification.spec ? `${outcomeLabel(e)}${e.outcomeReason ? ` · ${e.outcomeReason}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
-          <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TAI memory)</button></> : null}</dd>
-          <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId
-            ? (undoing === e.id
-              ? <span className="tai-activity-confirm" role="alertdialog" aria-label={`Delete ${e.title}`} data-tai-activity-undo-confirm>Delete “{e.title}” from your calendar? <button type="button" className="locai-pill tai-pill-danger" onClick={() => void undo(e)}>Delete</button><button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setUndoing(null)}>Keep</button></span>
-              : <button type="button" className="locai-pill" onClick={() => setUndoing(e.id)} data-tai-activity-undo={e.id}>Undo (asks first)</button>)
-            : 'Undo needs the event id; delete it in Calendar.'}</dd>
-        </dl>}
+
       </li>; })}</ul>
     </div>)}
+    </div><aside className="tai-activity-inspector" aria-label="Action inspector"><h4>{selectedEntry?.title ?? 'Action inspector'}</h4>{selectedEntry ? inspector(selectedEntry) : <p>Select an action to inspect its origin, exact approval, result, verification and undo.</p>}</aside></div>
   </section>;
 }

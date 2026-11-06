@@ -9,7 +9,7 @@ import { createPortal } from 'react-dom';
 import { remotePresence, subscribeRemotePresence } from '../../utils/tai/remote/remotePresence';
 import { horizonRingGeometry } from './horizon/horizonBus';
 
-const ANGLE = (14 * Math.PI) / 180;   // clockwise of 12 o'clock, clear of the microphone dot
+const ANGLE = (38 * Math.PI) / 180;   // clockwise of 12 o'clock, clear of the microphone dot
 export function TaiRemoteGlyph() {
   const p = useSyncExternalStore(subscribeRemotePresence, remotePresence, remotePresence);
   const el = useRef<HTMLDivElement | null>(null);
@@ -20,7 +20,12 @@ export function TaiRemoteGlyph() {
       const g = horizonRingGeometry(), n = el.current;
       if (n) {
         if (g) { n.style.left = `${g.cx + g.rh * Math.sin(ANGLE)}px`; n.style.top = `${g.cy - g.rh * Math.cos(ANGLE)}px`; n.dataset.anchor = 'ring'; }
-        else { n.style.left = ''; n.style.top = ''; n.dataset.anchor = 'stage'; }
+        else {
+          const orb = document.querySelector<HTMLElement>('[data-tai-dock] .tai-dock-orb, [data-tai-dock] .tai-summon, .tai-stage');
+          const r = orb?.getBoundingClientRect();
+          if (r && r.width > 0) { const radius = Math.min(r.width, r.height) * 0.55; n.style.left = `${r.left + r.width / 2 + radius * Math.sin(ANGLE)}px`; n.style.top = `${r.top + r.height / 2 - radius * Math.cos(ANGLE)}px`; n.dataset.anchor = 'orb'; }
+          else { n.style.left = ''; n.style.top = ''; n.dataset.anchor = 'stage'; }
+        }
       }
       raf = requestAnimationFrame(place);
     };
@@ -30,6 +35,6 @@ export function TaiRemoteGlyph() {
   if (p.phase === 'idle' || typeof document === 'undefined') return null;
   const label = p.phase === 'waiting' ? `${p.device ?? 'Your phone'} is talking to TAI · waiting` : `${p.device ?? 'Your phone'} is talking to TAI · TAI is answering`;
   return createPortal(<div ref={el} className="tai-remote-glyph" data-tai-remote-glyph={p.phase} role="status" aria-label={label} title={label}>
-    <svg viewBox="0 0 14 12" width="14" height="12" aria-hidden="true"><rect x="0.5" y="7.5" width="3" height="4" rx="0.8" /><rect x="5.5" y="4.5" width="3" height="7" rx="0.8" /><rect x="10.5" y="1" width="3" height="10.5" rx="0.8" /></svg>
+    <svg viewBox="0 0 18 22" width="18" height="22" aria-hidden="true" fill="none"><rect x="3" y="1.5" width="12" height="19" rx="3" stroke="currentColor" strokeWidth="1.8"/><path d="M7 17.5h4M7 4h4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/></svg>
   </div>, document.body);
 }

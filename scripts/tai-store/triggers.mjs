@@ -11,13 +11,14 @@
  * credential model).
  *
  * Downtime: a scheduled time that passed while LocAI (or its window) was not running is recorded ONCE as "missed"
- * (with how many times), never run late and never stacked. A queued run nobody picked up within the grace becomes
+ * (with how many times), never caught up after closure and never stacked. A live-window lease binds scheduled pickup; a queued run nobody picked up within the dispatch deadline becomes
  * missed. Quiet hours hold a run (recorded, not run). Everything is under .locai/tai/triggers/ (mode 600).
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
+// Dispatch deadline for already-queued manual/external work; NOT a catch-up policy for scheduled outages.
 export const TRIGGER_GRACE_MS = 10 * 60_000;
 const MAX_TRIGGERS = 30, MAX_RUNS = 200, MAX_NOTICES = 50, PENDING_TTL_MS = 24 * 3600_000, CLAIM_TTL_MS = 120_000, MAX_FIRED_KEYS = 200;
 const DAY = 86400000;
@@ -96,6 +97,15 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
   const file = join(dir, 'triggers.json');
   let state = load();
   const waiters = new Set();
+  const startedAt = now();
+  const RUNNER_LEASE_MS = 45_000;
+  let runner = null;
+  function runnerHeartbeat(id) {
+    const key = clean(id, 80); if (!key) return;
+    if (!runner || runner.id !== key || now() - runner.lastSeen > RUNNER_LEASE_MS) runner = { id: key, epoch: randomBytes(8).toString('hex'), since: now(), lastSeen: now() };
+    else runner.lastSeen = now();
+  }
+  const runnerWasPresent = due => runner && due >= startedAt && runner.since <= due && now() - runner.lastSeen <= RUNNER_LEASE_MS;
   const ext = new Map();   // external rate: triggerId → [times]
 
   function load() {
@@ -164,15 +174,15 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       if (due <= since) continue;
       t.lastScheduledFor = due; changed = true;
       if (inQuietHours(t.quietHours, due)) { addRun(t, { scheduledFor: due, status: 'held-quiet', summary: `Quiet hours (${t.quietHours.start}–${t.quietHours.end}): not run.`, finishedAt: t0 }); continue; }
-      if (t0 - due > TRIGGER_GRACE_MS) {
+      if (!runnerWasPresent(due)) {
         const n = dueCount(t.schedule, since, due);
         addRun(t, { scheduledFor: due, status: 'missed', summary: `LocAI wasn’t running at ${new Date(due).toLocaleString()}${n > 1 ? ` (missed ${n} times)` : ''}; not run late.`, finishedAt: t0 });
         continue;
       }
       if (busy(t)) { addRun(t, { scheduledFor: due, status: 'skipped', summary: 'The previous run had not finished; this one was skipped (no stacking).', finishedAt: t0 }); continue; }
-      addRun(t, { scheduledFor: due });
+      addRun(t, { scheduledFor: due, runnerEpoch: runner.epoch, schedulingDelayMs: t0 - due });
     }
-    for (const r of state.runs) if (r.status === 'queued' && t0 - r.at > TRIGGER_GRACE_MS) { Object.assign(r, { status: 'missed', summary: 'No LocAI window on the Mac picked this run up in time; not run late.', finishedAt: t0 }); const t = state.triggers.find((x) => x.id === r.triggerId); if (t) t.lastRun = { at: r.at, status: 'missed', summary: r.summary }; changed = true; }
+    for (const r of state.runs) if (r.status === 'queued' && ((r.runnerEpoch && (!runner || runner.epoch !== r.runnerEpoch || t0 - runner.lastSeen > RUNNER_LEASE_MS)) || t0 - r.at > TRIGGER_GRACE_MS)) { Object.assign(r, { status: 'missed', summary: 'No LocAI window on the Mac picked this run up in time; not run late.', finishedAt: t0 }); const t = state.triggers.find((x) => x.id === r.triggerId); if (t) t.lastRun = { at: r.at, status: 'missed', summary: r.summary }; changed = true; }
     for (const p of state.pending) if (['waiting', 'claimed'].includes(p.status) && t0 >= Math.min(p.expiresAt, p.claimExpiresAt ?? Infinity)) { transition(p, 'expired', { decidedAt: t0, outcome: 'Approval expired before execution.' }); changed = true; }
     if (changed) { save(); wake(); }
   }
@@ -213,6 +223,8 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     let body = {};
     if (!get) { if (req.method !== 'POST') { json(405, { error: 'GET or POST.' }); return true; } const b = await readBody(req); if (b.error) { json(400, { error: 'Bad or oversized request.' }); return true; } body = b.body ?? {}; }
     if (state.loadError && !(get && p === '')) { json(409, { error: state.loadError }); return true; }
+    if (!get && p === 'runner') { runnerHeartbeat(body.id); json(200, { ok: true }); return true; }
+    if (!get && p === 'runner/stop') { if (runner?.id === body.id) runner = null; tick(); save(); json(200, { ok: true }); return true; }
     if (get && p === '') { tick(); json(200, view()); return true; }
     if (!get && p === 'save') {
       const existing = body.id ? state.triggers.find((t) => t.id === body.id) : null;
@@ -244,10 +256,13 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     }
     // The trigger runner in the LocAI window.
     if (get && p === 'next') {
+      runnerHeartbeat(url.searchParams.get('runnerId'));
       tick();
       const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0));
       let r = state.runs.slice().reverse().find((x) => x.status === 'queued');
       if (!r && wait) { await new Promise((resolve) => { const tm = setTimeout(() => { waiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(tm); waiters.delete(done); resolve(); }; waiters.add(done); }); r = state.runs.slice().reverse().find((x) => x.status === 'queued'); }
+      tick();
+      if (r?.status !== 'queued') r = null;
       if (!r) { json(200, { run: null }); return true; }
       const t = state.triggers.find((x) => x.id === r.triggerId);
       if (!t || (!t.enabled && r.by !== 'owner (Run now)')) { Object.assign(r, { status: 'cancelled', summary: 'The trigger no longer exists.', finishedAt: now() }); save(); json(200, { run: null }); return true; }
@@ -327,5 +342,5 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
   }
   let timer = null;
   if (autoTick) { tick(); timer = setInterval(tick, tickMs); timer.unref?.(); }
-  return { handleLocal, tick, fireExternal, fireCalendar, cancelRemoteDevice, notices, view, shutdown: () => { if (timer) clearInterval(timer); timer = null; }, _state: () => state };
+  return { handleLocal, tick, runnerHeartbeat, fireExternal, fireCalendar, cancelRemoteDevice, notices, view, shutdown: () => { if (timer) clearInterval(timer); timer = null; }, _state: () => state };
 }

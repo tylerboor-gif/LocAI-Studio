@@ -57,8 +57,8 @@ export function NativeCapabilitiesLab() {
       <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
       {error && <p role="alert">{error}</p>}
       {!states && !error && <p>Reading LocAI Senses…</p>}
-      <div className="ncl-grid">
-        {states?.map(s => {
+      {(['Calendar', 'Vision & capture', 'Files & language'] as const).map(group => <section key={group} className="tai-native-group" aria-label={group}><h3>{group}</h3><div className="ncl-grid">
+        {states?.filter(s => (s.id.startsWith('calendar') ? 'Calendar' : /vision|screen|camera/.test(s.id) ? 'Vision & capture' : 'Files & language') === group).map(s => {
           const out = smoke[s.id], ledger = s.ledger;
           const recent = receipts.filter(r => r.module === s.spec.module).slice(-3).reverse();
           return (
@@ -104,7 +104,8 @@ export function NativeCapabilitiesLab() {
             </article>
           );
         })}
-      </div>
+      </div></section>)}
+      <section className="tai-native-group" aria-label="Model and integration tests"><h3>Model &amp; integration tests</h3><div className="ncl-grid">
       <article className="ncl-card" data-capability="apple-model">
         <h3>Apple model</h3>
         <p className="ncl-what">{MICRO_BENCHES['apple-model'].label}.</p>
@@ -120,6 +121,7 @@ export function NativeCapabilitiesLab() {
         {compose && 'answer' in compose && <p className="ncl-smoke" data-compose-answer={compose.answer}><strong>{compose.answer}</strong> — {compose.reason} · Vision {compose.visionMs} ms ({compose.lines} lines) · Apple {compose.appleMs} ms</p>}
         {compose && 'error' in compose && <p className="ncl-smoke" data-smoke-status="fail" role="alert">{compose.error}</p>}
       </article>
+      </div></section>
     </section>
   );
 }

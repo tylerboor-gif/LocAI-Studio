@@ -34,7 +34,10 @@ export const saveTrigger = (t: Partial<TaiTrigger>) => call<TriggersView>('/save
 export const enableTrigger = (id: string, enabled: boolean) => call<TriggersView>('/enable', { id, enabled });
 export const deleteTrigger = (id: string) => call<TriggersView>('/delete', { id });
 export const runTriggerNow = (id: string) => call<TriggersView & { runId: string }>('/run-now', { id });
-export const nextTriggerRun = (waitMs: number) => call<{ run: TriggerRun | null; trigger?: TaiTrigger }>(`/next?wait=${waitMs}`);
+const defaultRunnerId = `window-${Math.random().toString(36).slice(2)}`;
+export const heartbeatTriggerRunner = (id: string) => call<{ ok: true }>('/runner', { id });
+export const stopTriggerRunner = (id: string) => call<{ ok: true }>('/runner/stop', { id });
+export const nextTriggerRun = (waitMs: number, runnerId = defaultRunnerId) => call<{ run: TriggerRun | null; trigger?: TaiTrigger }>(`/next?wait=${waitMs}&runnerId=${encodeURIComponent(runnerId)}`);
 export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
 export const fileTriggerPending = (p: { runId: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }> }) => call<{ id: string }>('/pending', p);
 export const claimTriggerPending = (id: string, decision: 'approved' | 'declined') => call<{ ok: true; pending: TriggerPending; claim?: string }>('/pending/claim', { id, decision });

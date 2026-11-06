@@ -59,3 +59,5 @@ Every claim above is kept. Owner Stage 2 results (Nov 4) are in [PROGRESS.md](PR
 ## Corrective change impact (existing claim IDs retained)
 
 `v6863.g_triggers`, `v6863.f0_action_authority`, `v6863.d_remote_tai`, `v6863.f_ask_tai`, `v6863.a01_dispatcher_queue`: additional bounded `live-session/v6863-corrective-authority.ts` (7 production-path assertions); existing focused files retained. No new release-wide claims. See [corrective ledger](corrective/README.md) for precise source, test rewrites and separate owner obligations.
+
+Checkpoint B additionally maps `mounted-ui/v6863-corrective-workspaces.tsx` to existing `v6863.u_corrections` (widget identity, dialog export, animation lifecycle), and `live-session/v6863-corrective-scheduling.ts` to `v6863.g_triggers` (owner-selected strict skip, no outage catch-up). Existing owner visual PASS stays historical; changed surfaces require targeted visual acceptance. No full-grid trigger or new broad claim.

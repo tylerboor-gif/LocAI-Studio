@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useState, useRef, useEffect, useId, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   type ExportBundle, type ExportFormat, downloadConversation,
@@ -26,6 +26,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
   disabled?: boolean;
   compact?: boolean;
 }) {
+  const menuId = useId();
   const [open, setOpen] = useState(false);
   // v6.8.5.1 #61 — the outcome of the last press, shown beside the trigger. "Download started" is
   // the honest claim: the file was handed to the browser; whether it was saved is the browser's.
@@ -71,6 +72,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
   };
 
   const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); triggerRef.current?.focus(); return; }
     if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
     e.preventDefault();
     const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -94,6 +96,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
         }}
         disabled={disabled}
         aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
         aria-haspopup="menu"
         aria-label={label}
         title={disabled ? 'Nothing to export yet' : `${label} — ${FORMATS.filter(f => !formats || formats.includes(f.id)).map(f => f.label).join(', ')}`}
@@ -131,6 +134,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
       {open && createPortal((
         <div
           ref={menuRef}
+          id={menuId}
           role="menu"
           aria-label="Export format"
           onKeyDown={onMenuKey}
@@ -140,7 +144,8 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
             // never run off the top or the left edge of the window.
             top: Math.max(8, menuPos.top),
             left: Math.max(8, Math.min(menuPos.left, window.innerWidth - 240)),
-            zIndex: 400,
+            zIndex: 1400,
+            maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto',
             width: 232, padding: 6, borderRadius: 11,
             background: 'var(--bg2)', border: '1px solid var(--border)',
             boxShadow: '0 18px 44px -16px rgba(0,0,0,.55)',
@@ -171,7 +176,7 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
             {note ?? 'Images are left out — they are already in the Gallery, and inlining them would make a file no editor opens comfortably. Attachments are listed by name.'}
           </div>
         </div>
-      ), document.body)}
+      ), hostRef.current?.closest('[role="dialog"]') ?? document.body)}
     </div>
   );
 }

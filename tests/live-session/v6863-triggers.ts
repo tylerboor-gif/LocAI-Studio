@@ -17,7 +17,7 @@ import { declaredCapability } from '../../src/utils/tai/capabilities/declared';
 import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { loadShortcutPrefs } from '../../src/utils/tai/shortcutPrefs';
 import { loadCloudPrefs } from '../../src/utils/tai/cloudPrefs';
-import { setTriggersTransportForTests, triggersView, saveTrigger, enableTrigger, nextTriggerRun, postTriggerOutcome, resolveTriggerPending } from '../../src/utils/tai/triggers/client';
+import { setTriggersTransportForTests, triggersView, saveTrigger, enableTrigger, nextTriggerRun as nextTriggerRunAPI, postTriggerOutcome, resolveTriggerPending } from '../../src/utils/tai/triggers/client';
 import { executeTriggerRun, scanCalendarTriggers } from '../../src/utils/tai/triggers/runner';
 import { buildMorningBrief } from '../../src/utils/tai/triggers/brief';
 import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversation';
@@ -38,6 +38,9 @@ const shim = (s: ReturnType<typeof createTriggers> | ReturnType<typeof createRem
 }) as typeof fetch;
 setTriggersTransportForTests(shim(store));
 
+// R-24 (owner decision #92): online schedule fixtures maintain the actual runner lease. Outage fixtures do not.
+const nextTriggerRun = (wait: number) => nextTriggerRunAPI(wait, 'fixture-runner');
+function advanceClock(target: number) { store.runnerHeartbeat('fixture-runner'); while (clock < target) { clock = Math.min(target, clock + 30000); store.runnerHeartbeat('fixture-runner'); } }
 const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version: '1', operations: [] as string[], readiness: 'ready', readinessReason: '', permission: 'not-required', ...extra });
 const inputs = (): ResolverInputs => ({ asOf: Date.now(), native: { apps: { senses: { state: 'ready', modules: [mod('calendar', { operations: ['upcoming', 'create', 'deleteCreated'], permission: { calendar: 'granted' } }), mod('imageSource', { operations: ['look'] })] } } } as never,
   consent: { capabilities: [{ id: 'calendar-read', kind: 'standing', armed: true }] as never[] }, shortcuts: loadShortcutPrefs(), cloud: { ...loadCloudPrefs(), appleCloud: true }, reserved: { 'TAI Cloud': true }, navigator: true });
@@ -68,13 +71,13 @@ await provesAsync({ ...C, id: 'v6863.g.brief_built_in_off_and_schedule_fires_onc
   let v = await triggersView(); const brief = v.triggers.find(t => t.id === MORNING_BRIEF_ID)!;
   assert.equal(brief.enabled, false, 'the morning brief is off until the owner turns it on'); assert.equal(brief.action.kind, 'brief');
   await enableTrigger(MORNING_BRIEF_ID, true);
-  clock = new Date(2026, 10, 2, 7, 31).getTime(); v = await triggersView();
+  advanceClock(new Date(2026, 10, 2, 7, 31).getTime()); v = await triggersView();
   assert.deepEqual((await runs()).map(r => r.status), ['queued']);
   const out = (await claimAndRun())!;
   assert.equal(out.status, 'done'); assert.equal(out.composedBy, 'apple-on-device'); assert.match(out.text!, /Dentist/); assert.match(out.text!, /Weather is off for the brief/);
   assert.deepEqual(notified, ['TAI · Morning brief: You have the Dentist at 9:00 AM.']);
   v = await triggersView(); assert.equal(v.runs[0].status, 'done'); assert.equal(v.runs[0].delivered?.remote, true); assert.equal(v.runs[0].delivered?.nextConversation, true);
-  clock += 60_000; await triggersView(); assert.equal((await runs()).length, 1, 'a later tick does not fire again');
+  advanceClock(clock + 60_000); await triggersView(); assert.equal((await runs()).length, 1, 'a later tick does not fire again');
   await new Promise(r => setTimeout(r, 20));
   const calRead = phase2.filter(p => p.capability.id === 'sense.calendar.read').at(-1); assert.equal(calRead?.request.origin, `trigger:${MORNING_BRIEF_ID}`);
 });
@@ -86,10 +89,10 @@ await provesAsync({ ...C, id: 'v6863.g.downtime_reports_one_missed_never_stacks'
   assert.deepEqual(r.map(x => x.status), ['missed', 'done']); assert.match(r[0].summary!, /missed 3 times/); assert.match(r[0].summary!, /not run late/);
   assert.equal((await nextTriggerRun(0)).run, null, 'nothing to run late');
   // A queued run no window picked up becomes missed after the grace.
-  clock = new Date(2026, 10, 6, 7, 31).getTime(); await triggersView(); assert.equal((await runs())[0].status, 'queued');
+  advanceClock(new Date(2026, 10, 6, 7, 31).getTime()); await triggersView(); assert.equal((await runs())[0].status, 'queued');
   clock += 11 * 60_000; await triggersView(); assert.equal((await runs())[0].status, 'missed'); assert.match((await runs())[0].summary!, /No LocAI window/);
   // A restart with a run in progress records it as interrupted and never re-runs it.
-  clock = new Date(2026, 10, 9, 7, 31).getTime(); await triggersView(); await nextTriggerRun(0);
+  advanceClock(new Date(2026, 10, 9, 7, 31).getTime()); await triggersView(); await nextTriggerRun(0);
   store = createTriggers({ dir, now: () => clock, autoTick: false }); setTriggersTransportForTests(shim(store));
   assert.equal((await runs())[0].status, 'interrupted'); assert.equal((await nextTriggerRun(0)).run, null);
   await enableTrigger(MORNING_BRIEF_ID, false);
@@ -98,7 +101,7 @@ await provesAsync({ ...C, id: 'v6863.g.downtime_reports_one_missed_never_stacks'
 await provesAsync({ ...C, id: 'v6863.g.quiet_hours_hold', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs tick inQuietHours' }, async () => {
   const v = await saveTrigger({ name: 'Night note', kind: 'schedule', schedule: { time: '23:00', days: [0, 1, 2, 3, 4, 5, 6] }, action: { kind: 'instruction', text: 'Stretch.' }, quietHours: { start: '22:00', end: '07:00' }, enabled: true } as never);
   const t = v.triggers.find(x => x.name === 'Night note')!; await enableTrigger(t.id, true);
-  clock = new Date(2026, 10, 9, 23, 1).getTime(); await triggersView();
+  advanceClock(new Date(2026, 10, 9, 23, 1).getTime()); await triggersView();
   const r = (await runs()).find(x => x.triggerId === t.id)!; assert.equal(r.status, 'held-quiet'); assert.equal((await nextTriggerRun(0)).run, null, 'held: nothing runs');
   await enableTrigger(t.id, false);
 });
