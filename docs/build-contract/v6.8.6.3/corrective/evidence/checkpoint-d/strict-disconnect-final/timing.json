@@ -1,0 +1,42 @@
+[
+ {
+  "suite": "live-session",
+  "file": "tests/live-session/v6863-corrective-scheduling.ts",
+  "kind": "node/ts",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 38,
+  "runMs": 170,
+  "totalMs": 210,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 6,
+  "userCpuMs": 147,
+  "systemCpuMs": 37,
+  "maxRssKb": 48000,
+  "log": "/tmp/locai-strict-disconnect-final/logs/tests-live-session-v6863-corrective-scheduling-ts.log"
+ },
+ {
+  "suite": "live-session",
+  "file": "tests/live-session/v6863-triggers.ts",
+  "kind": "node/ts",
+  "status": "PASS",
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "compileMs": 239,
+  "runMs": 515,
+  "totalMs": 754,
+  "compileCache": "off",
+  "heapLimitMb": null,
+  "scope": "tree",
+  "inputs": 38,
+  "userCpuMs": 299,
+  "systemCpuMs": 197,
+  "maxRssKb": 66020,
+  "log": "/tmp/locai-strict-disconnect-final/logs/tests-live-session-v6863-triggers-ts.log"
+ }
+]

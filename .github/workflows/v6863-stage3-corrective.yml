@@ -46,6 +46,19 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Select installed Xcode with macOS 26 SDK (no SDK download or migration)
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re
+          apps=list(pathlib.Path('/Applications').glob('Xcode_26*.app'))
+          apps.sort(key=lambda p: tuple(map(int,re.findall(r'\d+',p.name))),reverse=True)
+          if not apps:
+              print('::error title=Native SDK unavailable::This runner has no installed Xcode 26. Native compile is blocked; no SDK was downloaded.')
+              raise SystemExit(1)
+          selected=apps[0]/'Contents/Developer'
+          with open(os.environ['GITHUB_ENV'],'a') as f: f.write(f'DEVELOPER_DIR={selected}\n')
+          print(f'::notice title=Native toolchain::{selected}')
+          PY
       - name: Record exact source and toolchain (compile/simulation only; no owner hardware)
         run: |
           mkdir -p corrective-native
@@ -54,6 +67,10 @@ jobs:
           uname -m >> corrective-native/runner.txt
           swiftc --version >> corrective-native/runner.txt
           xcrun --show-sdk-version >> corrective-native/runner.txt
+          node --input-type=module - <<'JS'
+          import {readFileSync} from 'node:fs';
+          console.log('::notice title=Native runner facts::'+readFileSync('corrective-native/runner.txt','utf8').replaceAll('\n','%0A'));
+          JS
       - name: Compile native apps
         run: node scripts/tai-native/build.mjs --force > corrective-native/build.log 2>&1
       - name: Retain compiler diagnostics (including failed builds)

@@ -256,11 +256,21 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     }
     // The trigger runner in the LocAI window.
     if (get && p === 'next') {
-      runnerHeartbeat(url.searchParams.get('runnerId'));
+      const runnerId = url.searchParams.get('runnerId');
+      // A long poll can outlive its browser window. Never claim work into a dead
+      // connection; invalidate its lease so scheduled work is recorded Missed.
+      const disconnected = () => {
+        if (!req.socket?.destroyed) return false;
+        if (runner?.id === runnerId) runner = null;
+        tick(); save(); return true;
+      };
+      if (disconnected()) { json(200, { run: null }); return true; }
+      runnerHeartbeat(runnerId);
       tick();
       const wait = Math.min(25_000, Math.max(0, Number(url.searchParams.get('wait')) || 0));
       let r = state.runs.slice().reverse().find((x) => x.status === 'queued');
       if (!r && wait) { await new Promise((resolve) => { const tm = setTimeout(() => { waiters.delete(done); resolve(); }, wait); const done = () => { clearTimeout(tm); waiters.delete(done); resolve(); }; waiters.add(done); }); r = state.runs.slice().reverse().find((x) => x.status === 'queued'); }
+      if (disconnected()) { json(200, { run: null }); return true; }
       tick();
       if (r?.status !== 'queued') r = null;
       if (!r) { json(200, { run: null }); return true; }
