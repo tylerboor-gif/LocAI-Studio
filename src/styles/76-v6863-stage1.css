@@ -23,13 +23,6 @@
 .ncl-consent-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .tai-capability-consent{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 
-/* TEMPORARY Gate S — the v6.8.6.3 smoke panel (removed at Gate H). Restored from the v6.8.6.2 panel's styles. */
-.tai-v6863-smoke{display:grid;gap:10px;min-width:0}
-.tai-v6863-section{display:grid;gap:6px;min-width:0}
-.tai-v6863-section h4{margin:0;font-size:13px}
-.tai-v6863-checks{margin:0;padding-left:18px;display:grid;gap:10px}
-.tai-v6863-check-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.tai-v6863-checks pre{max-height:240px;overflow:auto;font-size:11px;white-space:pre-wrap;overflow-wrap:anywhere}
 .tai-chip[data-state=blocked]{color:var(--warn,#c80)}
 
 /* v6.8.6.3 Stage 2 Gate C — Test Lab's header pills (TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI

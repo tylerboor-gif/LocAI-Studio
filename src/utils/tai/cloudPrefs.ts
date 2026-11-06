@@ -23,11 +23,8 @@ const FIELDS: readonly (keyof CloudPrefs)[] = ['appleCloud', 'autoEscalate', 'ma
 const listeners = new Set<() => void>();
 let revision = 0;
 
-/* ── TEMPORARY v6.8.6.3 Gate S round 2 (CORR-06): isolated settings for the smoke runner. Round 1's A2.3 damaged the
-   owner's real stored settings during a live turn; now the runner substitutes an in-memory record (`raw`, read exactly as
-   the stored one would be, so a damaged record still fails closed through the same parser) and/or explicit values
-   (`prefs`) for one check. Nothing is written to the owner's storage while isolated; clearing it restores the stored
-   record untouched. Removed with the smoke panel at Gate H. ── */
+/* Test-only safety seam: focused cloud-policy tests substitute a damaged or explicit in-memory record. Nothing is written
+   to browser storage while isolated; clearing it restores the stored record untouched. */
 let isolation: { raw?: string | null; prefs?: Partial<CloudPrefs> } | null = null;
 export function setCloudPrefsIsolation(o: { raw?: string | null; prefs?: Partial<CloudPrefs> } | null): void {
   isolation = o ? { ...o } : null;

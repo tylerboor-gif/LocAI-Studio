@@ -91,10 +91,8 @@ export async function runCloudLane(lane: CloudLane, text: string, context: TaiRe
   throw new CloudLaneError(lane, 'not-approved', reason, failed);
 }
 
-/* TEMPORARY v6.8.6.3 Gate S round 2 (CORR-06): the smoke runner's cloud-transport interception. While installed, a lane
-   that got this far (past the settings, the dispatcher and Zero-egress) is stopped HERE, before its shortcut runs: the
-   attempt is counted and nothing leaves this Mac. A04/Zero-egress proofs then show both "no lane ran" and "no request
-   could have escaped". Removed with the smoke panel at Gate H. */
+/* Test-only safety seam: focused cloud-policy tests can stop a lane after policy/dispatch and before shortcut invocation.
+   It proves both that no lane ran and that nothing could leave the Mac. */
 let transportIntercept: ((attempt: { lane: CloudLane; trigger: string }) => void) | null = null;
 export function setCloudTransportIntercept(f: ((attempt: { lane: CloudLane; trigger: string }) => void) | null): void { transportIntercept = f; }
 async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
@@ -115,7 +113,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     droppedTurns: prompt.droppedTurns, excludedSensoryTurns: prompt.excludedSensoryTurns };
   if (transportIntercept) {
     transportIntercept({ lane, trigger: opts.trigger });
-    const reason = 'Stopped by the LocAI smoke before the shortcut ran: nothing left this Mac.', failed: TaiCloudRoute = { ...facts, state: 'failed', outcome: 'unavailable', reason, ms: 0, leftThisMac: false };
+    const reason = 'Stopped by the test transport interceptor before the shortcut ran: nothing left this Mac.', failed: TaiCloudRoute = { ...facts, state: 'failed', outcome: 'unavailable', reason, ms: 0, leftThisMac: false };
     report(failed, { escalationReason: `escalation-failed: ${reason}` });
     throw new CloudLaneError(lane, 'unavailable', reason, failed);
   }

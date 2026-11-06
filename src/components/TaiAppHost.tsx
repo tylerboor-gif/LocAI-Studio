@@ -80,7 +80,6 @@ import { TaiVoiceStudio } from './TaiVoiceStudio';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
-import { TaiSmokeV6863 } from './TaiSmokeV6863';   // TEMPORARY Gate S (v6.8.6.3)
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
 import { hostFacts, setTaiPassageProbe, testLabFacts, type TaiTestLabFacts } from '../utils/tai/hostBridge';
@@ -330,17 +329,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     readinessRun.current = run;
     return run;
   }, [controller]);
-  /* TEMPORARY Gate S: R.1 presses the composer's real Check Readiness button and reads the report that click produced. */
-  const smokeHost = useMemo(() => ({ say: (t: string) => controller.say(t), session: () => controller.getSnapshot(), holdSpokenInput: (on: boolean) => controller.holdSpokenInput(on), interrupt: () => controller.interrupt('stop-control'),
-    readiness: async () => {
-      const button = globalThis.document?.querySelector<HTMLButtonElement>('button[data-composer-readiness]');
-      if (!button) throw new Error('The Check Readiness button is not on screen (open TAI with the composer visible).');
-      if (button.disabled) throw new Error('Check Readiness is disabled for the selected option (choose a local option).');
-      button.click();
-      await new Promise(r => setTimeout(r, 0));
-      if (!readinessRun.current) throw new Error('Clicking Check Readiness started no check.');
-      return readinessRun.current;
-    } }), [controller]);
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
   const openDiagnostics = useCallback(() => { facts.requestView?.('tai-diagnostics'); }, [facts]);
@@ -557,7 +545,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,
-          v6863SmokeFold: <TaiSmokeV6863 host={smokeHost} />,   // TEMPORARY Gate S (removed at v6.8.6.3 Gate H, when the owner says so)
         }}
       />
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}

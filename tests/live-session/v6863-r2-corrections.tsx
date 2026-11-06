@@ -31,7 +31,7 @@ import { dispatchLog, resetDispatcherForTests } from '../../src/utils/tai/capabi
 import { withCloudLanes, setCloudTransportIntercept, resetCloudLaneReadinessForTests } from '../../src/utils/tai/brains/cloudLane';
 import { loadCloudPrefs, saveCloudPrefs, setCloudPrefsIsolation } from '../../src/utils/tai/cloudPrefs';
 import { LANE_SHORTCUTS } from '../../src/utils/tai/senses/shortcuts';
-import { modelToolProof, type SmokeTurn } from '../../src/utils/tai/v6863Smoke';
+import { modelToolProof, type SmokeTurn } from '../support/v6863-claim-proofs';
 import { AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
 import { TaiModelSettings } from '../../src/components/TaiModelSettings';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -267,7 +267,7 @@ try {
     assert.match(String(invoked.find(x => x.op === 'respond')?.args.prompt), /No tools are needed for this/);
   });
 
-  await provesAsync({ claim: 'v6863.r2_smoke_verdicts', id: 'v6863.r2.verdicts_need_receipts_and_cloud_is_isolated', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'v6863Smoke.modelToolProof; cloudPrefs.setCloudPrefsIsolation; cloudLane.setCloudTransportIntercept (withCloudLanes → runCloudLane)' }, async () => {
+  await provesAsync({ claim: 'v6863.r2_smoke_verdicts', id: 'v6863.r2.verdicts_need_receipts_and_cloud_is_isolated', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'test support modelToolProof; cloudPrefs.setCloudPrefsIsolation; cloudLane.setCloudTransportIntercept (withCloudLanes → runCloudLane)' }, async () => {
     const t = (over: Partial<SmokeTurn>): SmokeTurn => ({ id: 'u', reply: null, ms: 1, firstAudioMs: 1, dispatches: [], outcome: 'completed', heldSpokenEvents: 0, ...over });
     const toolOk = [{ name: 'calendar_read', capability: 'sense.calendar.read', ms: 1, outcome: 'ok', resultChars: 5 }];
     assert.equal(modelToolProof(t({ route: { answeredBy: 'apple', intent: 'calendar', read: 'model-tool', tools: toolOk }, dispatchesBy: ['sense.calendar.read:ran:apple-tool-call'] })).proven, true);

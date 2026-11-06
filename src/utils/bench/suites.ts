@@ -177,7 +177,6 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6863-voice.ts',
       'tests/live-session/v6863-latency.ts',
       'tests/live-session/v6863-reads.ts',
-      'tests/live-session/v6863-smoke-panel.ts',
       // v6.8.6.3 Gate S round 2 (corrective reissue)
       'tests/live-session/v6863-r2-corrections.tsx',
       // v6.8.6.3 Gate S round 3 (corrective reissue)

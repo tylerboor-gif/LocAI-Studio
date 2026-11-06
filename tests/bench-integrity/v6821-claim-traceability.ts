@@ -37,6 +37,6 @@ provesStatic({ claim: undefined as never, id: 'v6821.trace.verbatim_and_honest',
   const current = readFileSync('BUILD_STATE.md','utf8').split('\n# ')[0];
   assert.match(current,/NOT RELEASED/i,'current candidate does not claim release');
   const pointer=JSON.parse(readFileSync('docs/qualification/current.json','utf8'));
-  assert.equal(pointer.current_work.status,'IN_PROGRESS_NOT_QUALIFIED','historical PASS does not qualify the current modernization source');
+  assert.ok(['IN_PROGRESS_NOT_QUALIFIED','ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED'].includes(pointer.current_work.status),'historical PASS does not qualify the current source');
 });
 finishEvidenceSuite('v6.8.2.1 claim traceability and honest disposition · $0');

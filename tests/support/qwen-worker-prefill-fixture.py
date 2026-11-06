@@ -18,15 +18,8 @@ spec.loader.exec_module(worker)
 CHUNK_S = 0.25
 
 
-# The smoke-panel dry run (tests/live-session/v6863-smoke-panel.ts) drives the PRODUCTION browser responder, which refuses a
-# fixture identity (correctly). Only that test sets LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY so the responder accepts this
-# test double; nothing in src/ or scripts/ reads the variable.
-_SHAPED = os.environ.get("LOCAI_TEST_PRODUCTION_SHAPED_IDENTITY") == "1"
-
-
 class PrefillFixture:
-    identity = ({"id": worker.MODEL, "runtime": "mlx-vlm", "runtimeVersion": "0.7.8", "configSha256": "f" * 64, "fixture": False, "contextTokens": worker.CONTEXT_TOKENS}
-                if _SHAPED else {"id": worker.MODEL, "runtime": "fixture", "runtimeVersion": "test-only", "fixture": True, "contextTokens": worker.CONTEXT_TOKENS})
+    identity = {"id": worker.MODEL, "runtime": "fixture", "runtimeVersion": "test-only", "fixture": True, "contextTokens": worker.CONTEXT_TOKENS}
     features = {"prefillAbort": {"enabled": True, "reason": "fixture"}, "prefixCache": {"enabled": False, "reason": "fixture"}}
 
     def __init__(self, path):

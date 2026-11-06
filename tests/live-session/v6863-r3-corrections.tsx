@@ -3,7 +3,7 @@
 //            synthesis in this voice within the limit, never weights in memory alone; a held sentence no longer mutes the
 //            rest of its reply (the adapter keeps prefetching and the reply is heard in the same Qwen voice);
 //   READY-01 one Check Readiness: the composer's button runs the shared coordinator (the option's own availability is one
-//            part of it); the rail only shows that report; the smoke check presses that same button;
+//            part of it); the rail only shows that report; the composer button remains the sole entry point;
 //   TOOLS-01 a model-selected personal-data tool runs only when the turn is about that data; simple turns recall no memory
 //            and carry no date line; a calendar question routed to Apple's tool may use only that tool;
 //   B4-01    the calendar smoke samples are classified separately (host-first, Apple's tool, Apple without it, fallback).
@@ -22,7 +22,7 @@ import { toolEligibility } from '../../src/utils/tai/capabilities/toolRelevance'
 import { registerCapabilityExecutor, resetDispatcherForTests, dispatchLog, setDispatchInputsForTests } from '../../src/utils/tai/capabilities/dispatch';
 import { withMemory } from '../../src/utils/tai/memory/withMemory';
 import { simpleTurn } from '../../src/utils/tai/router/router';
-import { calendarSampleClass, SMOKE_CHECKS as CHECKS, type SmokeTurn } from '../../src/utils/tai/v6863Smoke';
+import { calendarSampleClass, type SmokeTurn } from '../support/v6863-claim-proofs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
 import { ttsLauncher, until } from '../support/v6861-tts-launcher';
@@ -111,11 +111,10 @@ await provesAsync({ claim: 'v6863.r3_voice_evidence', id: 'v6863.r3.held_first_s
 });
 
 /* ── READY-01: one Check Readiness ── */
-await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_readiness_control', evidence: ['production-callsite', 'production-behavior', 'production-mount'], sourceRef: 'TaiAppHost checkReadiness (composer ComposerReadiness onProbe) → taiReadiness.checkTaiReadiness(transportAvailability); TaiReadinessReport (rail, no button); smokeHost.readiness clicks button[data-composer-readiness]' }, async () => {
+await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_readiness_control', evidence: ['production-callsite', 'production-behavior', 'production-mount'], sourceRef: 'TaiAppHost checkReadiness (composer ComposerReadiness onProbe) → taiReadiness.checkTaiReadiness(transportAvailability); TaiReadinessReport (rail, no button); readiness is invoked only by the visible composer button' }, async () => {
   const host = readFileSync('src/components/TaiAppHost.tsx', 'utf8');
   assert.ok(!/<TaiReadinessCheck\b/.test(host), 'the rail no longer mounts a second Check Readiness button');
   assert.match(host, /<ComposerReadiness [^>]*onProbe=\{\(\) => void checkReadiness\(composerMode\)/, 'the composer button runs the readiness coordinator');
-  assert.match(host, /querySelector<HTMLButtonElement>\('button\[data-composer-readiness\]'\)[\s\S]{0,400}button\.click\(\)/, 'the smoke check presses that same button');
   assert.match(host, /<TaiReadinessReport report=\{readiness\?\.mode === composerMode/, 'the rail shows the composer button’s report');
   // The coordinator includes the option's own availability (what the composer button used to run alone) as one part.
   let transportCalls = 0;
@@ -138,7 +137,6 @@ await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_r
   await act(async () => { r.update(<TaiReadinessReport report={null} modeLabel="Qwen + Apple Intelligence" />); });
   assert.match(JSON.stringify(r.toJSON()), /Check Readiness/, 'unchecked: it points at the composer button');
   r.unmount();
-  assert.ok(CHECKS.some(c => c.id === 'R.1' && /composer’s Check Readiness button/.test(c.how)), 'R.1 tells the owner it presses that button');
 });
 
 /* ── TOOLS-01: least privilege for model-selected personal-data tools ── */
@@ -200,7 +198,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
 });
 
 /* ── B4-01: calendar samples are classified, never merged into one verdict ── */
-await provesAsync({ claim: 'v6863.r3_smoke_verdicts', id: 'v6863.r3.calendar_samples_classified', evidence: 'production-behavior', sourceRef: 'v6863Smoke calendarSampleClass + B.4 order (model-tool first) + A2.4 leastPrivilege' }, async () => {
+await provesAsync({ claim: 'v6863.r3_smoke_verdicts', id: 'v6863.r3.calendar_samples_classified', evidence: 'production-behavior', sourceRef: 'test support calendarSampleClass; separate Stage 1 cloud-scope claim retained in historical smoke receipts' }, async () => {
   const base = { id: 'u', reply: null, ms: 1, dispatches: [], outcome: 'completed', heldSpokenEvents: 0 } as unknown as SmokeTurn;
   const tool = calendarSampleClass({ ...base, firstAudioMs: 900, route: { answeredBy: 'apple', read: 'model-tool', tools: [{ name: 'calendar_read', capability: 'sense.calendar.read', ms: 3, outcome: 'ok', resultChars: 9 }] }, dispatchesBy: ['sense.calendar.read:ran:apple-tool-call'] });
   assert.deepEqual(tool, { hostFirstRead: false, appleCalledTool: true, appleAnsweredWithoutTool: false, fallbackAnswered: false, firstAudioMeasurable: true });
@@ -208,10 +206,6 @@ await provesAsync({ claim: 'v6863.r3_smoke_verdicts', id: 'v6863.r3.calendar_sam
   assert.deepEqual(skipped, { hostFirstRead: false, appleCalledTool: false, appleAnsweredWithoutTool: true, fallbackAnswered: true, firstAudioMeasurable: true }, 'round 2 B.4’s second sample, as it was');
   const host = calendarSampleClass({ ...base, firstAudioMs: null, route: { answeredBy: 'apple', read: 'host-first' } });
   assert.equal(host.hostFirstRead, true); assert.equal(host.firstAudioMeasurable, false);
-  const b4 = CHECKS.find(c => c.id === 'B.4')!, a24 = CHECKS.find(c => c.id === 'A2.4')!;
-  assert.match(b4.how, /FIRST, then/); assert.match(a24.how, /least-privilege fact/, 'A2.4 (whose third prompt is round 2’s trigger) reports reads separately');
-  const src = readFileSync('src/utils/tai/v6863Smoke.ts', 'utf8'), b4src = src.slice(src.indexOf("case 'B.4':"), src.indexOf("case 'B.5':"));
-  assert.ok(b4src.indexOf("'What appointments are coming up tomorrow?'") < b4src.indexOf(`"What's on my calendar tomorrow?"`), 'the tool sample runs before the host-first one');
 });
 
 finishEvidenceSuite('v6.8.6.3 Gate S round 3 — corrective reissue');
