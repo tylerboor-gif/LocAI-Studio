@@ -1,3 +1,4 @@
+import { TaiBoard } from './TaiWorkspaceFrame';
 // ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
 // One card per native sense: readiness, macOS permission, LocAI consent (turn on / off, or "asked each time"), last
 // smoke, recent receipts, and a smoke button. Reads once when opened and on Refresh; no polling. The camera card shows
@@ -52,12 +53,12 @@ export function NativeCapabilitiesLab() {
   };
   return (
     <section className="dl-surface ncl" data-native-capabilities>
-      <h2>Native capabilities</h2>
+      <h2>Senses &amp; permissions</h2>
       <p>TAI's senses on this Mac, one card each. A macOS permission is not consent: each sense also needs your go-ahead in LocAI, either switched on for a while or asked every time. Nothing here runs until you click.</p>
       <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
       {error && <p role="alert">{error}</p>}
       {!states && !error && <p>Reading LocAI Senses…</p>}
-      {(['Calendar', 'Vision & capture', 'Files & language'] as const).map(group => <section key={group} className="tai-native-group" aria-label={group}><h3>{group}</h3><div className="ncl-grid">
+      <TaiBoard id="native-senses" panels={[...(['Calendar', 'Vision & capture', 'Files & language'] as const).map(group => ({id: group, title: group, span: 12 as const, content: <section key={group} className="tai-native-group" aria-label={group}><h3>{group}</h3><div className="ncl-grid">
         {states?.filter(s => (s.id.startsWith('calendar') ? 'Calendar' : /vision|screen|camera/.test(s.id) ? 'Vision & capture' : 'Files & language') === group).map(s => {
           const out = smoke[s.id], ledger = s.ledger;
           const recent = receipts.filter(r => r.module === s.spec.module).slice(-3).reverse();
@@ -104,7 +105,7 @@ export function NativeCapabilitiesLab() {
             </article>
           );
         })}
-      </div></section>)}
+      </div></section>})), {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
       <section className="tai-native-group" aria-label="Model and integration tests"><h3>Model &amp; integration tests</h3><div className="ncl-grid">
       <article className="ncl-card" data-capability="apple-model">
         <h3>Apple model</h3>
@@ -121,7 +122,7 @@ export function NativeCapabilitiesLab() {
         {compose && 'answer' in compose && <p className="ncl-smoke" data-compose-answer={compose.answer}><strong>{compose.answer}</strong> — {compose.reason} · Vision {compose.visionMs} ms ({compose.lines} lines) · Apple {compose.appleMs} ms</p>}
         {compose && 'error' in compose && <p className="ncl-smoke" data-smoke-status="fail" role="alert">{compose.error}</p>}
       </article>
-      </div></section>
+      </div></section>)}]} />
     </section>
   );
 }

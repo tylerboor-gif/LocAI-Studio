@@ -1,4 +1,4 @@
-import { TaiWorkspaceFrame } from './TaiWorkspaceFrame';
+import { TaiWorkspaceFrame, TaiBoard } from './TaiWorkspaceFrame';
 /**
  * v6.8.5 voice closure — TAI Tuning · Voice Calibration (GitHub #60). A full-width Test Lab workspace beside TAI
  * Companion: the same TAI (one controller, one LocAI Voice capture, one companion canvas, docked while this view is
@@ -158,8 +158,8 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
       <header className="ttune-head">
         <div className="ttune-title">
           <p className="ttune-eyebrow">Test Lab · TAI Voice</p>
-          <h2>Voice calibration</h2>
-          <p className="ttune-lede">See what LocAI Voice hears and adjust how readily you can talk over TAI. Changes apply while TAI runs: no reload, no restart, no microphone reconnection. On this Mac only, no cost.</p>
+          <h2>TAI Voice</h2>
+          <p className="ttune-lede">Live signal, interruption, engines and voice creation. Calibration applies without restarting capture.</p>
         </div>
         {nav}
         <dl className="ttune-status" aria-label="Status">
@@ -174,13 +174,11 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
       {tuning?.saved?.source === 'unreadable' && <p className="ttune-banner is-warn" role="status">{tuning.saved.note}</p>}
       {sessionLive && !localSession && <p className="ttune-banner" role="status">The current session is not a local voice option, so LocAI Voice is not listening. Calibration applies to Apple Intelligence · on-device, Qwen + Apple voice and Qwen + Apple Intelligence.</p>}
 
-      <div className="ttune-grid">
-        <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
-        <aside className="ttune-voice-settings" aria-label="Voice engines and calibration">
-        {voiceEngines}
-        <InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} />
-
-        <section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
+      <TaiBoard id="voice" panels={[
+        { id: 'readings', title: 'Live readings', span: 8, content: <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} /> },
+        { id: 'engines', title: 'Engines & interruption', span: 4, content: <div className="ttune-voice-settings">{voiceEngines}<InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} /></div> },
+        { id: 'studio', title: 'Voice Studio', span: 8, content: <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div> },
+        { id: 'calibration', title: 'Calibration', span: 4, content: (<section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
           <div className="ttune-card-head">
             <h3 id="ttune-controls-title">Calibration</h3>
             <p>Move a value, then Apply. TAI keeps talking; LocAI Voice takes the new values at the next pause in your speech.</p>
@@ -237,12 +235,8 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
               <li>Never adjustable: microphone consent, echo rejection, the two-word rule, “stop” commands, ambient privacy, tool approval and TAI’s authority. Talking over TAI is still decided by the same session controller.</li>
             </ul>
           </details>
-        </section>
-        </aside>
-      </div>
-      <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>
-
-      <section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
+        </section>) },
+        { id: 'acceptance', title: 'Mac acceptance', span: 12, content: (<section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
         <div className="ttune-card-head">
           <h3 id="ttune-accept-title">Mac acceptance · voice closure</h3>
           <p>Answer as you test. Unanswered items export as “not tested”. The report holds numbers and your answers only, no audio or words.</p>
@@ -263,7 +257,8 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
           })}
         </ol>
         <div className="ttune-actions"><button type="button" className="btn btn-primary" data-ttune-action="export" onClick={() => void exportReport()}>Export calibration report</button></div>
-      </section>
+      </section>) },
+      ]} />
     </section>
   );
 }

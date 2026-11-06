@@ -1,3 +1,4 @@
+import { TaiBoard } from './TaiWorkspaceFrame';
 import { TaiCapabilitiesWorkspace } from './TaiCapabilitiesWorkspace';
 import {taiSessionPresentation, replyInProgress} from './tai/sessionPresentation';
 /* ── TaiAppHost (v6.8.5.3 Gate A) — the one persistent TAI ─────────────────────────────────────────────────────────
@@ -571,32 +572,27 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
         }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
         capabilities={<TaiCapabilitiesWorkspace />}
-        activity={<div className="tai-activity-workspace" data-tai-activity-workspace>
-          {/* v6.8.6.3 Stage 3 U.5: two distinct records side by side. Conversations: this browser's transcript store and its
-              retention. Actions: TAI Activity on this Mac (approvals, results, verification). Neither is copied into the other. */}
-          <section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">
+        activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiBoard id="activity" panels={[
+          { id: 'conversations', title: 'Conversations', span: 4, content: (<section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">
             <header className="ttune-card-head"><h3 id="tai-activity-conv-h">Conversations</h3><p>What you and TAI said, kept in this browser under your retention settings. Read, export or delete.</p></header>
             <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />
-          </section>
-          <section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
+          </section>) },
+          { id: 'actions', title: 'Actions & inspector', span: 8, content: (<section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
             <TaiTriggerApprovals /><TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />
-          </section>
-        </div>}
+          </section>) },
+        ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        diagnostics={<>
-          {/* v6.8.5.3 Gate E reissue (F): grouped cards in the established TAI Tuning card style; nothing on the background. */}
-          <div className="ttune-diag-groups" data-ttune-diag-groups>
-            <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-fixtures" data-ttune-fixtures>
+        diagnostics={<TaiBoard id="diagnostics" panels={[
+          { id: 'reliability', title: 'Reliability & speed', span: 12, content: (<TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} />) },
+          { id: 'vision', title: 'Vision preferences & diagnostics', span: 8, content: <div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div> },
+          { id: 'fixtures', title: 'Session fixtures', span: 4, content: (<section className="ttune-card ttune-diag-card" aria-labelledby="ttune-fixtures" data-ttune-fixtures>
               <header className="ttune-card-head"><h3 id="ttune-fixtures">Session &amp; Test Fixtures</h3><p>Diagnostic-only rehearsal transports: no model, scripted dialogue.</p></header>
               <div ref={setRehearsalEl} data-tai-rehearsal-slot />
               <CapabilitySwitch glyph="◇" label="Deterministic fixture sessions" blurb="Rehearsal transports for diagnostics" hint="Shows the fixture transports in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
               <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · fixture transports are listed in the session rail (diagnostics only).' : 'Off · only real transports are listed.'}</p>
-            </section>
-            <TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />
-            <TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} />
-          </div>
-          <TaiNativeRail onRate={telemetry.rate} sessionLive={live} />
-        </>}
+            </section>) },
+          { id: 'tools', title: 'Diagnostic tools & evidence', span: 12, content: <TaiNativeRail onRate={telemetry.rate} sessionLive={live} /> },
+        ]} />}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>} />, facts.tuningEl)}
     </>
   );

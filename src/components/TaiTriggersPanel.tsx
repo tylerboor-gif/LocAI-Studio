@@ -1,3 +1,4 @@
+import { TaiBoard } from './TaiWorkspaceFrame';
 // ── TaiTriggersPanel.tsx (v6.8.6.3 Stage 3 Gate G) — What TAI can do → Triggers; TAI Activity → Waiting for your approval ──
 // The owner's triggers: create (when it starts, what TAI does, quiet hours, where it is delivered, whether anything may
 // leave this Mac), pause, run now, delete, next and last run, and the recent runs (missed, held by quiet hours, waiting
@@ -67,13 +68,12 @@ export function TaiTriggersPanel() {
   };
   return <section className="tai-automations" data-tai-triggers aria-labelledby={titleId}>
     <header className="tai-workbench-head"><div><p className="ttune-eyebrow">Personal workflows</p><h2 id={titleId}>Automations</h2><p>At the right moment, through the permissions you chose.</p></div><button type="button" className="btn btn-primary" onClick={() => setDraft({ ...blank, args: {} })}>New automation</button></header>
-    <div className="tai-automation-health" aria-label="Automation readiness">
-      <div><strong>Mac notifications</strong><p data-trigger-notify>{notifyState()}</p>{notifyState() === 'Not allowed yet' && <button type="button" className="btn btn-primary" onClick={() => void (globalThis as { Notification?: { requestPermission?: () => Promise<string> } }).Notification?.requestPermission?.().then(() => setMessage(`Notifications: ${notifyState()}`)).catch(e => setError(String(e)))}>Enable notifications</button>}<small>For visible banners, check this browser in macOS Notifications and Focus. Browser acceptance alone cannot confirm a banner appeared.</small></div>
-      <div><strong>Permissions &amp; execution</strong><p>LocAI and its window must be open. Calendar automations need your standing calendar read in Native capabilities.</p><small>Send and delete always wait for your approval. No microphone, screen, camera or spending. Scheduled runs missed while LocAI was closed are skipped.</small></div>
-    </div>
     {error && <p role="alert" className="ttune-banner is-error">{error}</p>}{v?.loadError && <p role="alert">{v.loadError}</p>}
     {message && <p role="status">{message}</p>}
-    {!v ? <p role="status">Reading automations…</p> : <div className="tai-automation-workbench">
+    <TaiBoard id="automations" panels={[
+      { id: 'notifications', title: 'Notification health', span: 6, content: <section className="tai-automation-health"><div><strong>Mac notifications</strong><p data-trigger-notify>{notifyState()}</p>{notifyState() === 'Not allowed yet' && <button type="button" className="btn btn-primary" onClick={() => void (globalThis as { Notification?: { requestPermission?: () => Promise<string> } }).Notification?.requestPermission?.().then(() => setMessage(`Notifications: ${notifyState()}`)).catch(e => setError(String(e)))}>Enable notifications</button>}<small>For visible banners, check this browser in macOS Notifications and Focus. Browser acceptance alone cannot confirm a banner appeared.</small></div></section> },
+      { id: 'execution', title: 'Execution & permissions', span: 6, content: <section className="tai-automation-health"><div><strong>Permissions &amp; execution</strong><p>LocAI and its window must be open. Calendar automations need your standing calendar read in Native capabilities.</p><small>Send and delete always wait for your approval. No microphone, screen, camera or spending. Scheduled runs missed while LocAI was closed are skipped.</small></div></section> },
+      { id: 'workflows', title: 'Automations & approvals', span: 12, content: (<>    {!v ? <p role="status">Reading automations…</p> : <div className="tai-automation-workbench">
       <nav className="tai-automation-list" aria-label="Your automations">
         {v.triggers.map(t => <button type="button" key={t.id} data-trigger={t.id} data-trigger-enabled={t.enabled ? 'on' : 'off'} aria-pressed={current?.id === t.id} onClick={() => { setSelected(t.id); setDraft(null); }}>
           <span className="tai-automation-name">{t.name}<span className="tai-chip">{t.enabled ? 'On' : 'Paused'}</span></span><span>{startsWith(t)}</span><small>{t.running ? 'Run in progress…' : t.lastRun ? STATUS[t.lastRun.status] ?? t.lastRun.status : 'No runs yet'}</small>
@@ -94,7 +94,8 @@ export function TaiTriggersPanel() {
           <section aria-label="Run history"><h4>Recent runs</h4><ul className="tai-automation-runs">{v.runs.filter(r => r.triggerId === current.id).slice(0, 20).map(r => <li key={r.id} data-trigger-run={r.status}><div><strong>{STATUS[r.status] ?? r.status}</strong><time>{when(r.at)}</time></div><p>{r.summary}</p><small>Scheduled: {when(r.scheduledFor)}{r.finishedAt ? ` · Finished: ${when(r.finishedAt)}` : ''}{r.by ? ` · ${r.by}` : ''}</small>{r.delivered?.mac && <p>Mac notification: {r.delivered.mac === 'shown' ? 'Legacy browser request accepted; visible delivery unconfirmed' : r.delivered.mac}</p>}{r.actions.map((a, i) => <details key={`${a.capabilityId}-${i}`}><summary>{a.title} · {a.state}</summary><p>{a.detail || 'See TAI Activity for the dispatcher receipt and verification.'}</p></details>)}</li>)}</ul>{!v.runs.some(r => r.triggerId === current.id) && <p>No runs yet. Run now uses the same permissions as a scheduled run.</p>}</section>
         </>}
       </div>
-    </div>}
+    </div>}</>) },
+    ]} />
   </section>;
 }
 

@@ -1,0 +1,514 @@
+[
+  {
+    "view": "tai-companion",
+    "before": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 481,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 473,
+        "scroll": 481,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      }
+    ],
+    "after": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 481,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 473,
+        "scroll": 481,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      }
+    ],
+    "errors": []
+  },
+  {
+    "view": "tai-voice",
+    "before": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 5289,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 5289,
+        "scroll": 5289,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 5516.515625
+      }
+    ],
+    "after": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 5289,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 5289,
+        "scroll": 5289,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 5516.515625
+      }
+    ],
+    "errors": []
+  },
+  {
+    "view": "tai-capabilities",
+    "before": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 2345,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 2345,
+        "scroll": 2345,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 2572.25
+      }
+    ],
+    "after": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 2345,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 2345,
+        "scroll": 2345,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 2572.25
+      }
+    ],
+    "errors": []
+  },
+  {
+    "view": "tai-activity",
+    "before": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 730,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 730,
+        "scroll": 730,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 956.875
+      }
+    ],
+    "after": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 730,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 730,
+        "scroll": 730,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 956.875
+      }
+    ],
+    "errors": []
+  },
+  {
+    "view": "tai-diagnostics",
+    "before": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 2323,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 2323,
+        "scroll": 2323,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 2550.640625
+      }
+    ],
+    "after": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 2323,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 2323,
+        "scroll": 2323,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 2550.640625
+      }
+    ],
+    "errors": []
+  },
+  {
+    "view": "tai-native",
+    "before": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 2919,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 2919,
+        "scroll": 2919,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 3146.25
+      }
+    ],
+    "after": [
+      {
+        "cls": "test-lab",
+        "client": 493,
+        "scroll": 493,
+        "top": 0,
+        "overflow": "auto",
+        "bottom": 712
+      },
+      {
+        "cls": "tl-layout tl-immersive",
+        "client": 473,
+        "scroll": 473,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 700
+      },
+      {
+        "cls": "tl-workspace tl-stage-host",
+        "client": 473,
+        "scroll": 2919,
+        "top": 0,
+        "overflow": "hidden",
+        "bottom": 700
+      },
+      {
+        "cls": "tai-panel",
+        "client": 0,
+        "scroll": 0,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 0
+      },
+      {
+        "cls": "tai-workspace",
+        "client": 2919,
+        "scroll": 2919,
+        "top": 0,
+        "overflow": "visible",
+        "bottom": 3146.25
+      }
+    ],
+    "errors": []
+  }
+]

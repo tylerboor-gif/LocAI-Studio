@@ -1,3 +1,9 @@
+**Wrap-up at owner request:** UI checkpoint pushed for inspection; exact-SHA UI CI, remaining manual full-page review, and owner acceptance are outstanding. Gallery work skipped. [Completed checks and resume items](corrective/UI_ACCEPTANCE_REISSUE.md#wrap-up-checkpoint--owner-requested-push-now).
+
+# Stage 3 UI acceptance corrective (Nov 6)
+
+Owner rejected `1d980da`: **UI FAIL / BLOCKED**, not accepted for smoke. The corrective branch now carries the scoped Test Lab scrolling/board/Mini reissue. See [verified causes, evidence and owner instructions](corrective/UI_ACCEPTANCE_REISSUE.md). Prior authority/lifecycle and native evidence are preserved. Current UI candidate awaits owner inspection. **Gate H remains unauthorized.**
+
 # Corrective reissue active (owner directive, Nov 5)
 
 Separate branch `fix/v6.8.6.3-stage3-corrective-sol` from pinned `6560822`. Checkpoints A–C committed/pushed; D records bounded qualification and a reviewable corrective candidate. Targeted owner resmoke remains pending. **Gate H remains unauthorized.** Current evidence, preserved owner results and resume steps: [corrective/README.md](corrective/README.md). Earlier stage records below are preserved.

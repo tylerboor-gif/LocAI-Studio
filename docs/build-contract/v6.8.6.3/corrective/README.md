@@ -1,3 +1,7 @@
+# UI acceptance reissue — owner rejected 1d980da
+
+The owner marked the prior UI **FAIL / BLOCKED**. Read [UI_ACCEPTANCE_REISSUE.md](UI_ACCEPTANCE_REISSUE.md) for the verified scrolling and CSSOM warp causes, real board controls, current browser verification and UI-first resmoke. Earlier source/test receipts below are preserved; their standalone horizontal checks did not establish Test Lab scrolling. Authority/lifecycle and unchanged native evidence remain intact. **New UI candidate pending owner inspection; NOT RELEASED; STOP before Gate H.**
+
 # Stage 3 corrective candidate — v6.8.6.3
 
 **Not qualified / not released. Gate H remains unauthorized.** Branch `fix/v6.8.6.3-stage3-corrective-sol`, pinned baseline `6560822421b9def1573e3af207765870d0b007ca` (verified against GitHub branch head). Separate worktree; original branch/evidence preserved. Version unchanged.

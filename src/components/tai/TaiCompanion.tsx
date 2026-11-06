@@ -736,7 +736,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
       )}
 
       {mode === 'minimized' && (
-        <div className="tai-dock" aria-label="TAI docked" data-tai-dock>
+        <div className="tai-dock" aria-label="TAI docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined}>
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
             : <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>}

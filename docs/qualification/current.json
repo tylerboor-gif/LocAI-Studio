@@ -6,15 +6,15 @@
     "branch": "fix/v6.8.6.3-stage3-corrective-sol",
     "logical_branch": "feat/v6.8.6.3-reach",
     "status": "IN_PROGRESS_NOT_QUALIFIED",
-    "source_identity": "Stage 3 corrective from pinned 6560822421b9def1573e3af207765870d0b007ca. Product checkpoint C 52b4415e8dee6b83f7ce749ffdc94dc9e7219d79; checkpoint D records focused checks and candidate handoff. Exact delivered HEAD/tree recorded in archive manifest, not a Gate H freeze.",
+    "source_identity": "Stage 3 UI acceptance corrective on the existing branch, after owner-rejected 1d980dae53ac98bc78ae1c7e6461419c47f3b8c0. Stable UI checkpoint and exact final source/CI are recorded in PR #95 and corrective/UI_ACCEPTANCE_REISSUE.md. Gate H not started.",
     "release_designation": "NOT_RELEASED",
-    "qualification": "FOCUSED_CORRECTIVE_ONLY_NOT_FULLY_QUALIFIED",
-    "owner_mac": "HISTORICAL_STAGE3_PASS_PRESERVED_TARGETED_CORRECTIVE_RESMOKE_PENDING",
+    "qualification": "FOCUSED_UI_CORRECTIVE_ONLY_PRIOR_AUTHORITY_NATIVE_EVIDENCE_PRESERVED",
+    "owner_mac": "UI_FAIL_AT_1D980DA_NEW_UI_CANDIDATE_PENDING_OWNER_INSPECTION",
     "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
     "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
     "progress": "docs/build-contract/v6.8.6.3/PROGRESS.md",
-    "status_explanation": "A\u2013C implemented; D focused cloud qualification and handoff. Historical qualifications and owner evidence preserved. No full grid, Gate H, merge, version bump, tag or release. A4.1 strict FAILED; #87 acoustic and #88 OS banner remain unresolved owner checks.",
-    "corrective_handoff": "docs/build-contract/v6.8.6.3/corrective/RESMOKE_AND_RESUME.md"
+    "status_explanation": "Owner rejected the prior UI before functional smoke. Scoped scrolling, arrangement, hierarchy and active Mini corrective; changed UI dependencies and typecheck/build only. No historical full grid or authority/native rewrite. Prior owner and cloud PASS evidence preserved for unchanged code; #87 acoustic, #88 actual Mac banner and A4.1 strict Qwen remain unresolved. NOT RELEASED; Gate H unauthorized.",
+    "corrective_handoff": "docs/build-contract/v6.8.6.3/corrective/UI_ACCEPTANCE_REISSUE.md"
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",

@@ -1,3 +1,9 @@
+**Wrap-up at owner request:** UI checkpoint pushed for inspection; exact-SHA UI CI, remaining manual full-page review, and owner acceptance are outstanding. Gallery work skipped. [Completed checks and resume items](corrective/UI_ACCEPTANCE_REISSUE.md#wrap-up-checkpoint--owner-requested-push-now).
+
+# UI acceptance must precede functional resmoke
+
+`1d980da` was rejected by the owner for blocked Test Lab scrolling and underdelivered UI. Start with the current [UI corrective resmoke](corrective/UI_ACCEPTANCE_REISSUE.md), then continue remaining functional items only after UI acceptance. The earlier instructions and PASS evidence below are historical. Version 6.8.6.3; Gate H unauthorized.
+
 # Stage 3 corrective candidate supersedes the instructions below
 
 Current branch: `fix/v6.8.6.3-stage3-corrective-sol`. Read [corrective resmoke and resume](corrective/RESMOKE_AND_RESUME.md), [checkpoint evidence](corrective/README.md) and [issue disposition](corrective/ISSUE_DISPOSITION.md). Native Swift **has changed** in the corrective; rebuild it before the targeted smoke. Existing Stage 3 owner PASS observations are preserved. **Gate H remains unauthorized; NOT RELEASED / NOT FULLY QUALIFIED.** The earlier handoff below is retained as historical context.
