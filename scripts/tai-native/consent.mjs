@@ -8,14 +8,22 @@
 // Every arm, disarm, grant, use, refusal and expiry is appended to `.locai/tai/consent/ledger.jsonl` with counts and
 // hashes only (no event titles, paths, image or screen content).
 //
+// v6.8.6.3 Gate B (owner decision OWNER-PREF-01 / D-26) — STANDING READ CONSENTS. A read sense (`calendar-read`,
+// `spotlight`) may be switched on until the owner turns it off: it survives restarts and new days, and ends only when
+// the owner revokes it. It is kept on this Mac only (`.locai/tai/consent/standing.json`: which sense, since when, the
+// chosen folders, when it was last used; nothing read). A temporary arm stays temporary (end of day, LocAI closing)
+// until the owner taps "Keep this on"; nothing converts automatically. Create, send and delete keep their per-use grants.
+//
 // Honest limit: the boundary is LocAI's own UI on loopback. Any process running as the owner can reach the launcher,
 // exactly as it can reach the broker socket.
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync, renameSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
+/** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight']);
 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
 export const CONSENT_CAPABILITIES = Object.freeze({
@@ -26,7 +34,7 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'camera-look':     { kind: 'per-use',  label: 'Show TAI one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TAI answers', purposes: ['owner-look'] },
   'screen-look':     { kind: 'per-use',  label: 'Show TAI one window or display you chose', how: 'Asked every time: one capture, discarded after TAI answers' },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
-  'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on; it turns off at the end of the day' },
+  'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
   // v6.8.6.2 Gate E: the undo of an event TAI created (never any other event), asked every time.
   'calendar-delete': { kind: 'per-use',  label: 'Delete one event TAI created, after you confirm', how: 'Asked every time; only events TAI created' },
@@ -79,8 +87,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
  *  names begin with a dot (the plan's `.locai/native/smoke/` could never be found). Git-ignored; holds no owner content. */
 export const smokeDirFor = (selfRoot) => join(selfRoot, 'locai-spotlight-smoke');
 
-export function createConsentLedger({ selfRoot, now = () => Date.now(), write = true } = {}) {
+export function createConsentLedger({ selfRoot, now = () => Date.now(), write = true, persist = write } = {}) {
   const dir = join(selfRoot, '.locai', 'tai', 'consent');
+  const standingFile = join(dir, 'standing.json');
   const smokeDir = smokeDirFor(selfRoot);
   const standing = new Map();   // capability → { armedAt, expiresAt, scopes? }
   const grants = new Map();     // consentRef → { capability, purpose, binding, expiresAt }
@@ -88,6 +97,35 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
   const listeners = new Set();
   const changed = (e) => { for (const fn of listeners) { try { fn(e); } catch { /* a listener never breaks the ledger */ } } };
   for (const [id, c] of Object.entries(CONSENT_CAPABILITIES)) if (c.defaultArmed) standing.set(id, { armedAt: now(), expiresAt: null, byDefault: true });
+  /* v6.8.6.3 Gate B: standing read consents from earlier runs (local only). A damaged file turns nothing on. */
+  const lastUsed = new Map();
+  let standingError = null;
+  if (persist) {
+    try {
+      if (existsSync(standingFile)) {
+        const doc = JSON.parse(readFileSync(standingFile, 'utf8'));
+        for (const [cap, v] of Object.entries(doc?.consents ?? {})) {
+          if (!STANDING_READS.includes(cap) || !v || typeof v !== 'object' || !Number.isFinite(v.armedAt)) continue;
+          const scopes = Array.isArray(v.scopes) ? v.scopes.filter(x => typeof x === 'string' && x.startsWith('/')).map(x => resolve(x)).slice(0, 20) : null;
+          if (CONSENT_CAPABILITIES[cap].needsScopes && !scopes?.length) continue;
+          standing.set(cap, { armedAt: v.armedAt, expiresAt: null, standing: true, ...(scopes ? { scopes } : {}) });
+          if (Number.isFinite(v.lastUsedAt)) lastUsed.set(cap, v.lastUsedAt);
+        }
+      }
+    } catch (e) { standingError = `LocAI could not read its saved consents (${String(e?.message ?? e).slice(0, 80)}); nothing was turned on.`; }
+  }
+  function saveStanding() {
+    if (!persist) return;
+    const consents = {};
+    for (const [cap, s] of standing) if (s.standing) consents[cap] = { armedAt: s.armedAt, ...(s.scopes ? { scopes: s.scopes } : {}), ...(lastUsed.has(cap) ? { lastUsedAt: lastUsed.get(cap) } : {}) };
+    try { mkdirSync(dir, { recursive: true }); const tmp = `${standingFile}.tmp`; writeFileSync(tmp, JSON.stringify({ version: 1, consents }, null, 2)); renameSync(tmp, standingFile); standingError = null; }
+    catch (e) { standingError = `LocAI could not save your standing consent (${String(e?.message ?? e).slice(0, 80)}); it lasts until LocAI closes.`; }
+  }
+  let usedTimer = null;
+  const noteUse = (cap) => {
+    lastUsed.set(cap, now());
+    if (standing.get(cap)?.standing && !usedTimer) { usedTimer = setTimeout(() => { usedTimer = null; saveStanding(); }, 2000); usedTimer.unref?.(); }
+  };
 
   function log(entry) {
     const row = { at: now(), ...entry };
@@ -104,26 +142,52 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
   }
 
   return {
-    /** Arm a standing capability. Spotlight needs the owner's folders. */
-    arm(cap, { minutes, scopes } = {}) {
+    /** Arm a standing capability. Spotlight needs the owner's folders. v6.8.6.3: `standing: true` (read senses only)
+     *  keeps it on until the owner turns it off. */
+    arm(cap, { minutes, scopes, standing: keep = false } = {}) {
       if (!known(cap) || CONSENT_CAPABILITIES[cap].kind !== 'standing') return { error: `${cap} is not something you arm; it is asked each time.` };
+      if (keep && !STANDING_READS.includes(cap)) return { error: `${CONSENT_CAPABILITIES[cap].label} cannot stay on: only reading senses can.` };
       let folders;
       if (CONSENT_CAPABILITIES[cap].needsScopes) {
         folders = Array.isArray(scopes) ? scopes.filter(s => typeof s === 'string' && s.startsWith('/') && s.length <= 1024).map(s => resolve(s)).slice(0, 20) : [];
         if (!folders.length) return { error: 'Choose at least one folder to search.' };
       }
       const t = now(), def = CONSENT_CAPABILITIES[cap];
+      if (keep) {
+        standing.set(cap, { armedAt: t, expiresAt: null, standing: true, ...(folders ? { scopes: folders } : {}) });
+        saveStanding();
+        log({ action: 'arm', capability: cap, expiresAt: null, standing: true, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}) });
+        changed({ action: 'arm', capability: cap, expiresAt: null, standing: true });
+        return { ok: true, expiresAt: null, standing: true, ...(standingError ? { warning: standingError } : {}) };
+      }
       const wanted = Number.isFinite(minutes) && minutes > 0 ? minutes : def.defaultMinutes;
-      // Never past the end of today: "end of day" disarms every standing consent.
+      // Never past the end of today: "end of day" disarms every temporary consent.
       const expiresAt = wanted ? Math.min(t + Math.min(wanted, MAX_STANDING_MINUTES) * 60000, endOfToday(t)) : endOfToday(t);
+      const wasStanding = standing.get(cap)?.standing;
       standing.set(cap, { armedAt: t, expiresAt, ...(folders ? { scopes: folders } : {}) });
+      if (wasStanding) saveStanding();
       log({ action: 'arm', capability: cap, expiresAt, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}) });
       changed({ action: 'arm', capability: cap, expiresAt });
       return { ok: true, expiresAt };
     },
+    /** v6.8.6.3 Gate B: the owner's "Keep this on" for a read sense that is on temporarily. Keeps its folders and its
+     *  since-when; never runs on its own. */
+    keepOn(cap) {
+      if (!known(cap) || !STANDING_READS.includes(cap)) return { error: 'Only reading senses can stay on.' };
+      const s = expireStanding(cap);
+      if (!s) return { error: `${CONSENT_CAPABILITIES[cap].label} is off. Turn it on first.` };
+      if (s.standing) return { ok: true, already: true, standing: true };
+      standing.set(cap, { armedAt: s.armedAt, expiresAt: null, standing: true, ...(s.scopes ? { scopes: s.scopes } : {}) });
+      saveStanding();
+      log({ action: 'keep-on', capability: cap });
+      changed({ action: 'arm', capability: cap, expiresAt: null, standing: true });
+      return { ok: true, standing: true, ...(standingError ? { warning: standingError } : {}) };
+    },
     disarm(cap, reason = 'owner') {
       if (!known(cap)) return { error: 'Unknown capability.' };
+      const wasStanding = standing.get(cap)?.standing;
       const had = standing.delete(cap);
+      if (wasStanding) saveStanding();
       for (const [ref, g] of grants) if (g.capability === cap) grants.delete(ref);
       log({ action: 'disarm', capability: cap, reason });
       changed({ action: 'disarm', capability: cap, reason });
@@ -162,7 +226,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
           if (!inside) { log({ action: 'refuse', capability: need, reason: 'outside-scopes' }); return { ok: false, code: 'consent', error: 'That folder is not one you chose for TAI to search.' }; }
           out = { ...args, scopes: asked };
         }
-        return { ok: true, args: out, capability: need, consume: () => log({ action: 'use', capability: need, op }) };
+        return { ok: true, args: out, capability: need, consume: () => { noteUse(need); log({ action: 'use', capability: need, op }); } };
       }
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
       if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TAI cannot use the camera on his own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
@@ -180,12 +244,20 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
         const last = [...recent].reverse().find(r => r.capability === id && (r.action === 'use' || r.action === 'refuse'));
         return { id, label: c.label, kind: c.kind, how: c.how, armed: c.kind === 'standing' ? !!s : null, expiresAt: s?.expiresAt ?? null,
           byDefault: !!s?.byDefault, scopes: s?.scopes ?? null, pendingGrants: [...grants.values()].filter(g => g.capability === id && g.expiresAt > t).length,
-          lastUse: last ? { at: last.at, action: last.action, reason: last.reason ?? null } : null };
+          lastUse: last ? { at: last.at, action: last.action, reason: last.reason ?? null } : null,
+          // v6.8.6.3 Gate B: on until the owner turns it off, since when, when it was last used (kept across restarts).
+          standing: !!s?.standing, canStand: STANDING_READS.includes(id), armedAt: s?.armedAt ?? null, lastUsedAt: lastUsed.get(id) ?? null };
       });
     },
     log: () => recent.slice(-50),
-    /** LocAI closing: everything armed is disarmed. */
-    disarmAll(reason = 'launcher-closed') { for (const cap of [...standing.keys()]) { standing.delete(cap); log({ action: 'disarm', capability: cap, reason }); changed({ action: 'disarm', capability: cap, reason }); } grants.clear(); },
+    standingError: () => standingError,
+    /** LocAI closing: everything armed temporarily is disarmed. v6.8.6.3: a standing read consent is kept (it is saved
+     *  and comes back when LocAI starts; only the owner turns it off). */
+    disarmAll(reason = 'launcher-closed') {
+      if (usedTimer) { clearTimeout(usedTimer); usedTimer = null; saveStanding(); }
+      for (const [cap, s] of [...standing.entries()]) { if (s.standing) continue; standing.delete(cap); log({ action: 'disarm', capability: cap, reason }); changed({ action: 'disarm', capability: cap, reason }); }
+      grants.clear();
+    },
     /** When a standing consent ends: expiry is noticed here at its time by whoever scheduled it (see expireDue). */
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Expire anything past its time now (the launcher calls this from a timer set at the expiry). */

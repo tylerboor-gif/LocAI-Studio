@@ -4,7 +4,7 @@
  * settings are not TAI's personality and carry no LocAI authority. Turn settings apply from the next owner turn; session
  * settings show as pending while a session runs and apply only when a new session is started by the owner.
  */
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import {
   MODEL_CARDS, SECTION_LABEL, DEFAULT_VALUES, cardForMode, controlsFor, configReceipt, saveModelSection, restoreSectionDefaults,
   modelConfigValues, loadModelConfig, subscribeModelConfig, modelConfigVersion, appleGuardrailSupport, subscribeModelCapabilities, modelCapabilitiesVersion,
@@ -18,7 +18,9 @@ const snap = (c: { min: number; step: number }, x: number) => Number((Math.round
 const STATE_LABEL: Record<TaiFact['state'], string> = { fixed: 'Fixed', unwired: 'Not wired here', unsupported: 'Unsupported', 'sdk-dependent': 'Depends on this Mac' };
 const fmt = (c: TaiControl, v: unknown) => v === null ? ('nullLabel' in c && c.nullLabel) || 'Default' : c.kind === 'choice' ? c.options.find(o => o.value === v)?.label ?? String(v) : `${v}${c.kind === 'number' && c.unit ? ` ${c.unit}` : ''}`;
 
-export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSessionMode; live: boolean; startedWith?: TaiConfigValues | null }) {
+export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: TaiSessionMode; live: boolean; startedWith?: TaiConfigValues | null;
+  /** v6.8.6.3 Gate S round 2 (CORR-07): the Ambient listening card, shown directly beneath Apple Cloud on the local voice cards. */
+  ambient?: ReactNode }) {
   useSyncExternalStore(subscribeModelConfig, modelConfigVersion);
   useSyncExternalStore(subscribeModelCapabilities, modelCapabilitiesVersion);
   const cardId = cardForMode(mode), card = MODEL_CARDS.find(c => c.id === cardId);
@@ -38,6 +40,7 @@ export function TaiModelSettings({ mode, live, startedWith }: { mode: TaiSession
     </div>
     {/* v6.8.6 Gate B: TAI's Shortcuts cloud lanes. Apple Cloud is an escalation inside the local modes; MacGPT is its own card. */}
     {card.id === 'macgpt' ? <MacGptSettings /> : card.family !== 'cloud' && <AppleCloudSettings />}
+    {ambient && card.id !== 'macgpt' && card.family !== 'cloud' && mode !== 'qwen-text' && ambient}
     {restored.length > 0 && <p className="tai-fine" role="status">Saved settings for {restored.join(', ')} were not valid and the defaults are in use.</p>}
     {error && <p className="tn-error" role="alert">{error}</p>}
   </section>;

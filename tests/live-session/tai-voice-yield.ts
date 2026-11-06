@@ -67,6 +67,10 @@ const brain = (n = 4): TaiResponder => ({ source: 'qwen-local', label: 'Qwen (te
   async respond(_t, ctx) { const all = Array.from({ length: n }, (_, i) => sentence(i + 1)).join(' '); ctx.onText?.(all); return all; } });
 const reply = (c: TaiSessionController) => [...c.getSnapshot().turns].reverse().find(t => t.role === 'assistant') as TaiAssistantTurnV1;
 const kinds = (t: TaiAssistantTurnV1) => (t.interruptions ?? []).map(m => m.kind);
+/* v6.8.6.3 Gate S round 2 (rewrite R-09): the interrupted reply by its id. Since CORR-01 a finished or interrupted reply is
+   not interrupted a second time, so the owner's next reply starts within milliseconds and "the latest reply" may already
+   be the new one when the test looks. */
+const byId = (c: TaiSessionController, id: string) => c.getSnapshot().turns.find(t => t.role === 'assistant' && t.responseId === id) as TaiAssistantTurnV1;
 
 const L = await launcher({ LOCAI_TAI_SPEECH_FIXTURE: '1', LOCAI_TAI_VOICE_PATH: 'broker', LOCAI_TAI_NATIVE_FIXTURE_BEHAVE: 'yield-fast' });
 const bridge = launcherSpeechBridge(L.localFetch);
@@ -104,9 +108,10 @@ try {
     const c = make(); await c.start('qwen-local');
     let said = c.say('Tell me something long.');
     await until(() => reply(c)?.delivery === 'playing', 'playing');
+    const cut = reply(c).responseId;
     await simulate('TAI wait skip that');
-    await until(() => reply(c).endedBy === 'barge-in', 'an addressed interruption stops the reply at once');
-    assert.deepEqual(kinds(reply(c)), [], 'no yield first');
+    await until(() => byId(c, cut).endedBy === 'barge-in', 'an addressed interruption stops the reply at once');
+    assert.deepEqual(kinds(byId(c, cut)), [], 'no yield first');
     await said.catch(() => undefined);
     await until(() => c.getSnapshot().turns.some(t => t.role === 'user' && t.text === 'TAI wait skip that'), 'served as the owner\'s turn');
     await until(() => reply(c)?.delivery === 'heard' || reply(c)?.delivery === 'playing', 'the new reply');
@@ -148,10 +153,11 @@ try {
       await until(() => c.getSnapshot().interruptionPolicy === 'immediate', 'confirmed');
       const said = c.say('Tell me something long.');
       await until(() => reply(c)?.delivery === 'playing', 'playing');
+      const cut = reply(c).responseId;
       await simulate('can I have a snack please');
-      await until(() => reply(c).endedBy === 'barge-in', 'cut off');
+      await until(() => byId(c, cut).endedBy === 'barge-in', 'cut off');
       await said.catch(() => undefined);
-      assert.deepEqual(kinds(reply(c)), []);
+      assert.deepEqual(kinds(byId(c, cut)), []);
       await c.stop();
     } finally { saveInterruptionPolicy('conversational'); }
   });

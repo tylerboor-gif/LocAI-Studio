@@ -5,6 +5,8 @@
 // execution (hiding a control is not enforcement).
 //
 //   read     auto when the capability's own consent is in place; otherwise its existing approval card (or refused)
+//   configure changes LocAI's own settings only (TAI's mic, voice, switches): free; not recorded in TAI Activity, not
+//            verified, no chip (v6.8.6.3 Gate A, §3.3)
 //   create   the owner's choice for that capability (free / ask); a capability declares its default
 //   send     always-ask, per run, no remembered consent
 //   delete   always-ask, per run, no remembered consent
@@ -30,6 +32,7 @@ export interface EffectRule {
 
 export const EFFECT_POLICY: Readonly<Record<CapabilityEffect, EffectRule>> = Object.freeze({
   read:   { base: 'consent', note: 'Looks something up. Runs on its own once its consent is in place.', rememberable: true },
+  configure: { base: 'free', note: 'Changes LocAI’s own settings only. Runs freely; not recorded in TAI Activity.', rememberable: true },
   create: { base: 'owner-choice', note: 'Creates something. Runs freely or asks first, as you choose.', rememberable: true },
   send:   { base: 'always-ask', note: 'Sends something to someone. Asks every time.', rememberable: false },
   delete: { base: 'always-ask', note: 'Deletes something. Asks every time.', rememberable: false },
@@ -77,6 +80,10 @@ export function deriveApproval(input: PolicyInput): DerivedApproval {
   }
   return stricter(out, input.ownerStricter, input.choiceSource ?? 'your setting');
 }
+
+/** Is a run of this effect recorded in TAI's Activity Ledger? Reads stay on the turn receipt; configure changes only
+ *  LocAI's own settings and is not recorded (a settings history is a later owner decision). */
+export const recordsActivity = (effect: CapabilityEffect | 'unknown'): boolean => { const e = policyEffect(effect); return e !== 'read' && e !== 'configure'; };
 
 /** Does this policy, at execution, need the owner's yes for this run? */
 export const policyNeedsAsk = (p: ApprovalPolicy) => p === 'ask' || p === 'always-ask';

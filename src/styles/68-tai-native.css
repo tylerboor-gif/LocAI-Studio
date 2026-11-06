@@ -211,3 +211,6 @@
 .ttune-diag-card .tai-vision-preferred .tn-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .ttune-diag-card .tai-vision-preferred select{max-width:100%}
 .ttune-diag-card>.btn{align-self:flex-start}
+/* v6.8.6.3 Gate S round 2 (CORR-02): Check Readiness report rows (existing chip and fine-print styles). */
+.tai-readiness-items{list-style:none;margin:0;padding:0;display:grid;gap:4px;min-width:0}
+.tai-readiness-items li{min-width:0;overflow-wrap:anywhere;font-size:12px}

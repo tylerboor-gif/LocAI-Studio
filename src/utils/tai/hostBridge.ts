@@ -4,22 +4,54 @@
  * slots its context and owner-evaluation panes portal into). Nothing here starts, stops, routes, speaks or spends.
  */
 
+/** v6.8.6.3 Stage 2 Gate C — Test Lab's header pills are TAI's settings home: TAI Companion · TAI Voice · What TAI can
+ *  do · TAI Activity · TAI Diagnostics · Native capabilities. Every pill after the first is one area of the same TAI
+ *  settings view (the former TAI Tuning). Ids are stable; `tai-tuning` (the retired pill) maps to TAI Voice. */
+export type TaiSettingsArea = 'voice' | 'capabilities' | 'activity' | 'diagnostics' | 'native';
+export const TAI_SETTINGS_VIEWS = [
+  { id: 'tai-voice', area: 'voice', name: 'TAI Voice', description: 'How TAI sounds and listens: voice calibration, voice engines, voice delivery and the voice studio.' },
+  { id: 'tai-capabilities', area: 'capabilities', name: 'What TAI can do', description: 'Everything TAI can do for you, how each one runs, what leaves this Mac and how it is approved.' },
+  { id: 'tai-activity', area: 'activity', name: 'TAI Activity', description: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it.' },
+  { id: 'tai-diagnostics', area: 'diagnostics', name: 'TAI Diagnostics', description: 'Speed, voice receipts, intelligence, memory, native apps, telemetry and Mac acceptance.' },
+  { id: 'tai-native', area: 'native', name: 'Native capabilities', description: "TAI's senses and permissions on this Mac: macOS permission, LocAI consent, last used and one-tap revoke." },
+] as const satisfies ReadonlyArray<{ id: string; area: TaiSettingsArea; name: string; description: string }>;
+export type TaiSettingsViewId = (typeof TAI_SETTINGS_VIEWS)[number]['id'];
+/** Retired ids (deep links, saved navigation) → their new home. Unknown ids → null (the caller keeps its default). */
+const RETIRED_VIEWS: Record<string, TaiSettingsViewId> = { 'tai-tuning': 'tai-voice', 'tai-personality': 'tai-voice', 'tai-appearance': 'tai-voice' };
+export function resolveTestLabView(id: string | null | undefined): string | null {
+  if (!id) return null;
+  if (id === 'tai-companion' || TAI_SETTINGS_VIEWS.some(v => v.id === id)) return id;
+  return RETIRED_VIEWS[id] ?? null;
+}
+export const settingsAreaFor = (id: string | null | undefined): TaiSettingsArea | null => TAI_SETTINGS_VIEWS.find(v => v.id === id)?.area ?? null;
+export const settingsViewFor = (area: TaiSettingsArea): TaiSettingsViewId => TAI_SETTINGS_VIEWS.find(v => v.area === area)!.id;
+/** Saved navigation (this browser): the last Test Lab view. Storage failures never break navigation. */
+const VIEW_KEY = 'test-lab:view:v1';
+export function loadTestLabView(): string | null { try { return resolveTestLabView(globalThis.localStorage?.getItem(VIEW_KEY)); } catch { return null; } }
+export function saveTestLabView(id: string): void { try { globalThis.localStorage?.setItem(VIEW_KEY, id); } catch { /* per-browser convenience only */ } }
+/** A cross-page request ("Open in Test Lab" from Decision Lab): Test Lab takes it when it is next active. */
+let pendingView: string | null = null;
+export function requestTestLabView(id: string): void { pendingView = resolveTestLabView(id); saveTestLabView(pendingView ?? id); }
+export function takeRequestedTestLabView(): string | null { const v = pendingView; pendingView = null; return v; }
+
 /** What Test Lab tells the host. Elements are where the host renders TAI's Test Lab presentation. */
 export interface TaiTestLabFacts {
   /** Test Lab is the visible page. Ambient listening, rail controls and readiness probes exist only while it is. */
   active: boolean;
   /** The TAI experiment tab is selected (its full stage is the Test Lab view). */
   selected: boolean;
-  /** TAI Tuning is the selected Test Lab view. */
+  /** A TAI settings pill (TAI Voice … Native capabilities) is the selected Test Lab view. */
   tuningView: boolean;
+  /** Gate C: which settings area that pill shows (null when the TAI Companion is selected). */
+  settingsArea: TaiSettingsArea | null;
   /** The TAI experiment is the immersive stage (not archived, record loaded). */
   stageMode: boolean;
   /** The TAI experiment exists and is not archived; null while Test Lab's records load. */
   taiMounted: boolean | null;
   stageEl: HTMLElement | null; tuningEl: HTMLElement | null;
   settingsRailEl: HTMLElement | null; usageRailEl: HTMLElement | null;
-  /** Switch Test Lab to a view (the rail's "Open diagnostics"). */
-  requestView: ((id: 'tai-tuning') => void) | null;
+  /** Switch Test Lab to a view (the rail's "Open diagnostics", a turn chip opening TAI Activity). */
+  requestView: ((id: TaiSettingsViewId | 'tai-tuning') => void) | null;
 }
 /** What the host tells Test Lab. */
 export interface TaiHostFacts {
@@ -29,7 +61,7 @@ export interface TaiHostFacts {
 }
 
 export const TEST_LAB_DEFAULTS: Readonly<TaiTestLabFacts> = Object.freeze({
-  active: false, selected: false, tuningView: false, stageMode: false, taiMounted: null,
+  active: false, selected: false, tuningView: false, settingsArea: null, stageMode: false, taiMounted: null,
   stageEl: null, tuningEl: null, settingsRailEl: null, usageRailEl: null, requestView: null,
 });
 const HOST_DEFAULTS: Readonly<TaiHostFacts> = Object.freeze({ error: '', contextEl: null, lifecycleEl: null, refreshComposer: null });

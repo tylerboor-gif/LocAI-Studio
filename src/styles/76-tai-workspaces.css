@@ -1,0 +1,178 @@
+/* Stage 3 corrective: stable, composed workspaces over existing working widgets. No authority styles. */
+/* Test Lab's immersive grid bounds this pane to the viewport. Its old hidden
+   overflow clipped every settings workspace; the pane is now the one scroll owner. */
+.test-lab .tl-workspace[data-tl-scroll]{overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;scroll-padding:20px;min-width:0;outline-offset:-3px}
+.test-lab .tl-workspace[data-tl-scroll][data-tl-view="tai-companion"]>.tai-panel{min-height:560px}
+.tai-workspace{--workspace-gap:20px;min-width:0;width:100%;color:var(--text);font-size:13px;line-height:1.55}
+.tai-workspace[data-layout-density="compact"]{--workspace-gap:12px}
+.tai-workspace-tools{display:flex;justify-content:flex-end;align-items:center;gap:12px;margin:0 0 16px;color:var(--text-dimmer);font-size:12px}
+.tai-workspace-customize{padding:18px;margin-bottom:20px;border:1px solid var(--border);border-radius:var(--radius-lg);background:var(--bg2);display:flex;align-items:end;flex-wrap:wrap;gap:16px}
+.tai-workspace-customize[hidden],.tai-trigger-form fieldset[hidden]{display:none}
+.tai-workspace-customize>p{flex:1 1 100%;margin:0}
+.tai-workspace-customize label{display:grid;gap:6px;min-width:180px}
+.tai-workspace-content{min-width:0;margin-inline:auto;width:100%}
+.tai-workspace[data-layout-width="balanced"]>.tai-workspace-content{max-width:1360px}
+.tai-workspace .ttune{max-width:none;width:100%;gap:var(--workspace-gap)}
+.tai-workspace .ttune-head{grid-template-columns:1fr;margin:0}
+.tai-workspace .ttune-title h2{font-size:clamp(23px,2vw,30px);font-weight:620;letter-spacing:-.025em}
+.tai-workspace .ttune-lede{font-size:14px;max-width:85ch;color:var(--text-dim)}
+.tai-workspace .ttune-card{border-radius:18px;padding:22px;gap:16px;background:color-mix(in srgb,var(--bg2) 93%,transparent)}
+.tai-workspace .ttune-card-head h3{font-size:17px;letter-spacing:-.015em}
+.tai-workspace .ttune-card-head p{font-size:13px;color:var(--text-dim)}
+.tai-workspace .ttune-grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(310px,1fr);gap:var(--workspace-gap);align-items:start}
+.tai-workspace .ttune-live{position:sticky;top:20px;min-height:560px;width:100%}
+.tai-workspace .ttune-meter{padding-block:12px}.tai-workspace .ttune-track{height:16px}
+.ttune-voice-settings{display:grid;gap:var(--workspace-gap);min-width:0}
+.ttune-studio{display:grid;grid-template-columns:minmax(260px,.7fr) minmax(0,1.8fr);gap:var(--workspace-gap);align-items:start;margin-block:var(--workspace-gap)}
+.ttune-studio>*{min-width:0}.ttune-studio>.ttune-card:last-child{max-width:none}
+.tai-workspace .ttune-diag-groups{max-width:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--workspace-gap)}
+.tai-workspace .ttune-diag-card{max-width:none}
+.tai-workspace .ttune-diag-groups>[data-tai-reliability]{grid-column:1/-1}
+.tai-workspace .tn-rail{font-size:13px;max-width:none}
+.tai-workspace .ttune-diagnostics>.tn-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--workspace-gap)}
+.tai-workspace .ttune-diagnostics>.tn-rail>details:nth-of-type(-n+2){grid-column:1/-1}
+.tai-workspace .ttune-diagnostics .tn-panel{padding:18px;font-size:13px}
+.tai-workbench-tabs{display:flex;gap:8px;padding-bottom:20px;flex-wrap:wrap}.tai-workbench-tabs [aria-pressed="true"]{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--bg2))}
+.tai-workbench-head{display:flex;gap:18px;align-items:start;justify-content:space-between;margin-bottom:20px}
+.tai-workbench-head h2,.tai-workbench-head h3{font-size:24px;line-height:1.2;letter-spacing:-.025em;margin:3px 0 8px}
+.tai-workbench-head p{margin:0;color:var(--text-dim)}
+.tai-automation-health{display:grid;grid-template-columns:1fr 1fr;gap:var(--workspace-gap);margin-bottom:24px}
+.tai-automation-health>div{min-width:0;background:color-mix(in srgb,var(--accent) 5%,var(--bg2));border:1px solid var(--border);border-radius:16px;padding:18px}
+.tai-automation-health strong{font-size:14px}.tai-automation-health small{display:block;color:var(--text-dim);margin-top:10px}
+.tai-automation-workbench{display:grid;grid-template-columns:minmax(240px,.75fr) minmax(0,2fr);gap:var(--workspace-gap);align-items:start}
+.tai-automation-list{display:grid;gap:8px;min-width:0}
+.tai-automation-list>button[data-trigger]{display:grid;gap:7px;text-align:left;border:1px solid var(--border);border-radius:14px;background:var(--bg2);padding:16px;color:var(--text);font:inherit;cursor:pointer;overflow-wrap:anywhere}
+.tai-automation-list>button[aria-pressed="true"]{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--bg2));box-shadow:inset 3px 0 var(--accent)}
+.tai-automation-list small{color:var(--text-dim)}.tai-automation-name{display:flex;justify-content:space-between;gap:10px;font-weight:620;font-size:15px;align-items:center}
+.tai-automation-detail{min-width:0;background:var(--bg2);border:1px solid var(--border);border-radius:20px;padding:24px}
+.tai-automation-facts{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:20px 0}
+.tai-automation-facts>div{min-width:0}.tai-automation-facts dt{font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dimmer)}.tai-automation-facts dd{margin:5px 0 0;overflow-wrap:anywhere}.tai-automation-facts dd>p{margin:6px 0;color:var(--text-dim)}
+.tai-workspace .tl-actions{display:flex;gap:8px;flex-wrap:wrap;margin-block:14px}
+.tai-automation-runs{list-style:none;padding:0;margin:12px 0;display:grid;gap:10px}
+.tai-automation-runs>li{padding:16px;background:var(--bg3);border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}
+.tai-automation-runs>li>div:first-child{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}.tai-automation-runs p{margin:6px 0}.tai-automation-runs small,.tai-automation-runs time{color:var(--text-dim);font-size:12px}
+.tai-automation-approvals{margin:24px 0;padding:18px;border:1px solid color-mix(in srgb,var(--amber) 50%,var(--border));border-radius:16px;background:color-mix(in srgb,var(--amber) 5%,var(--bg2))}.tai-automation-approvals h3{margin:0;font-size:17px}
+.tai-workspace .tai-trigger-form{display:grid;gap:20px;max-width:none;margin:0;padding:0;border:0}
+.tai-automation-steps{display:flex;flex-wrap:wrap;list-style:none;padding:0;gap:8px;margin:10px 0 20px}.tai-automation-steps button{padding:8px 14px;border:1px solid var(--border);border-radius:999px;background:var(--bg3);font:inherit;color:var(--text-dim);cursor:pointer}.tai-automation-steps [aria-current="step"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.tai-workspace .tai-trigger-form fieldset{border:0;padding:0;display:grid;gap:16px;min-width:0}.tai-trigger-form legend{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text-dimmer);margin-bottom:14px}
+.tai-workspace .tai-trigger-form label{display:grid;gap:7px;font-size:13px;color:var(--text)}
+.tai-workspace .tai-trigger-form label:has(input[type="checkbox"]){display:flex;gap:10px;align-items:center;line-height:1.5}
+.tai-workspace input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),.tai-workspace select,.tai-workspace textarea{min-height:40px;box-sizing:border-box;max-width:100%;min-width:0;border:1px solid var(--border);border-radius:9px;padding:9px 11px;background:var(--bg3);color:var(--text);font:inherit}
+.tai-workspace input[type="checkbox"],.tai-workspace input[type="radio"]{width:18px;height:18px;flex:none;accent-color:var(--accent)}
+.tai-automation-days{display:flex;gap:12px;flex-wrap:wrap}.tai-automation-network{padding:14px;border:1px solid var(--border);border-radius:10px}
+.tai-workspace .tai-activity-workspace{display:grid;grid-template-columns:minmax(260px,.65fr) minmax(0,2fr);gap:var(--workspace-gap);max-width:none;align-items:start}
+.tai-workspace .tai-activity-col{min-width:0}.tai-workspace .tai-activity-controls{display:flex;flex-wrap:wrap;gap:12px}
+.tai-activity-browser{display:grid;grid-template-columns:minmax(220px,1fr) minmax(0,1.2fr);gap:18px;align-items:start}
+.tai-activity-browser-list{min-width:0;max-height:800px;overflow:auto;scrollbar-gutter:stable}
+.tai-activity-inspector{min-width:0;padding:18px;background:var(--bg3);border:1px solid var(--border);border-radius:14px;position:sticky;top:20px}.tai-activity-inspector h4{margin:0 0 14px;font-size:15px}.tai-activity-inspector .tai-activity-detail{padding:0;display:block}.tai-activity-inspector dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--text-dimmer);margin-top:14px}.tai-activity-inspector dd{margin:5px 0;overflow-wrap:anywhere;font-size:13px;line-height:1.6}
+.tai-workspace .tai-activity-summary{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px;padding:12px}.tai-workspace .tai-activity-title{flex:1 1 100%;font-size:14px;white-space:normal}.tai-workspace .tai-activity-time{margin-left:auto}
+.tai-workspace .tai-history-list{max-height:520px;overflow:auto}.tai-workspace .tai-history-review pre{overflow:auto;max-width:100%}
+.tai-workspace .ttune-native{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--workspace-gap)}
+.tai-native-group{margin-top:26px}.tai-native-group>h3{font-size:18px;margin:0 0 14px}.tai-workspace .ncl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--workspace-gap)}
+.tai-workspace .ncl-card{min-width:0;padding:22px;border-radius:16px;font-size:13px;line-height:1.6}.tai-workspace .ncl-card h3{font-size:16px}.tai-workspace .ncl-card dl{grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);gap:8px 12px}.tai-workspace .ncl-card dd{overflow-wrap:anywhere}.tai-workspace .ncl-what,.tai-workspace .ncl-fine{font-size:13px;color:var(--text-dim)}
+.tai-dock-actions{display:flex!important;justify-content:center;align-items:center;gap:4px!important;max-width:280px;flex-wrap:nowrap!important}
+.tai-dock-actions>.btn{min-height:32px;height:32px;padding:4px 8px!important;font-size:11px;flex:none;line-height:1}
+.tai-dock-actions>[data-tai-action="stop-reply"],.tai-dock-actions>[data-tai-action="end-session"]{width:32px;font-size:16px}
+/* The persistent scene host fills the orb even without WebGL. Keep the decorative
+   fallback in that same box instead of flowing below the host over the controls. */
+.tai-dock-orb>.tai-static{position:absolute;inset:0;pointer-events:none}
+.tai-void-mini .taui-stop{width:32px;min-width:32px;height:32px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:16px}
+.tai-void-mini .taui-composer-bar{flex-wrap:wrap;min-width:0;gap:5px}.tai-void-mini .taui-composer-status{min-width:0;flex-basis:0}
+.tai-remote-glyph{width:28px!important;height:30px!important;display:grid!important;place-items:center;border-radius:12px;color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 65%,var(--border));background:var(--bg2);box-shadow:0 0 16px color-mix(in srgb,var(--accent) 25%,transparent);transform:translate(-50%,-50%)}
+.tai-remote-glyph svg{fill:none!important}.tai-remote-glyph[data-anchor="orb"]{position:fixed}
+.tai-workspace :is(button,input,select,summary,a):focus-visible,.tai-dock-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:1250px){.tai-workspace .tai-activity-workspace{grid-template-columns:1fr}.tai-workspace .ttune-grid{grid-template-columns:minmax(0,1.65fr) minmax(290px,1fr)}}
+@media(max-width:950px){.tai-workspace .ttune-grid,.ttune-studio{grid-template-columns:minmax(0,1fr)}.tai-workspace .ttune-live{position:static}.tai-workspace .ttune-diagnostics>.tn-rail{grid-template-columns:1fr}.tai-workspace .ttune-diag-groups{grid-template-columns:1fr}.tai-automation-workbench{grid-template-columns:1fr}.tai-automation-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}.tai-workspace .ncl-grid{grid-template-columns:1fr}}
+@media(max-width:600px){.tai-workspace{--workspace-gap:12px}.tai-automation-health,.tai-automation-facts,.tai-activity-browser{grid-template-columns:1fr}.tai-automation-detail,.tai-workspace .ttune-card{padding:16px}.tai-workbench-head{flex-wrap:wrap}.tai-workspace .ncl-card dl{grid-template-columns:1fr}.tai-workspace .ncl-card dd{margin:0 0 10px}.tai-activity-inspector{position:static}.tai-workspace-customize{align-items:stretch}.tai-workspace-customize label{min-width:0;flex:1 1 100%}.tai-workspace .ttune-live{min-height:0}.tai-workspace-tools{justify-content:space-between}}
+@media(prefers-reduced-motion:reduce){.tai-remote-glyph,.tai-remote-glyph *{animation:none!important;transition:none!important}}
+.tai-workspace [data-ttune-view="voice"] > *{max-width:none}
+
+/* UI acceptance reissue: real technical boards and a single vertical work area. */
+.tai-dock[data-tai-whisper-open="true"]{z-index:80} /* Open composer above the inspector; collapsed Mini remains at 48. */
+.tai-workspace{--workspace-gap:24px;font-size:14px;line-height:1.6;container-type:inline-size;padding:4px 8px 32px}
+.tai-workspace-content{min-height:0}
+.tai-workspace .ttune{gap:24px}
+.tai-workspace .ttune-head{padding:0 0 22px;border-bottom:1px solid var(--border);gap:16px}
+.tai-workspace .ttune-title h2{font-size:30px;line-height:1.15;margin:5px 0 10px}
+.tai-workspace .ttune-lede{font-size:14px;line-height:1.6;max-width:92ch;margin:0}
+.tai-workspace .ttune-status{display:flex;flex-wrap:wrap;gap:18px 32px;margin:0;padding:0;background:none;border:0}
+.tai-workspace .ttune-status>div{min-width:140px}
+.tai-workspace-tools{margin-bottom:18px;justify-content:space-between;font-size:12px}
+.tai-workspace-tools>span{font-weight:600;text-transform:uppercase;letter-spacing:.07em}
+.tai-workspace :is(p,label,select,input,textarea){font-size:14px}
+.tai-workspace :is(button,summary){font-size:13px}
+.tai-workspace :is(button,select,input:not([type="range"])){min-height:34px}
+.tai-workspace :is(h3,.ttune-card-head h3){font-size:18px;line-height:1.3}
+.tai-workspace .ttune-card{padding:24px;border:1px solid var(--border);border-radius:18px;box-shadow:0 2px 10px color-mix(in srgb,var(--text) 3%,transparent)}
+.tai-board{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--workspace-gap);align-items:start;min-width:0}
+.tai-board-panel{grid-column:span var(--tai-panel-span,12);min-width:0;max-width:100%;scroll-margin-block:20px}
+.tai-board-panel>.ttune-card{height:auto;max-width:none;margin:0}
+.tai-panel-arrange{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:12px;border:1px dashed var(--accent);background:color-mix(in srgb,var(--accent) 6%,var(--bg2));border-radius:12px;margin-bottom:10px}
+.tai-panel-arrange>strong{flex:1 1 100%;font-size:13px}
+.tai-panel-arrange label{display:flex;align-items:center;gap:8px;margin:0}
+.tai-panel-arrange select{width:auto;max-width:160px;font:inherit}
+.tai-workspace-customize{align-items:center;padding:20px;gap:16px}
+.tai-workspace-customize>.tl-actions{margin:0}
+.tai-workspace .ttune-live{position:static;min-height:0}
+.tai-workspace .ttune-meter{padding:16px 0}
+.tai-workspace .ttune-track{height:18px}
+.tai-workspace .ttune-studio{display:flex;flex-direction:column;gap:24px;margin:0}
+.tai-workspace .ttune-studio>*{width:100%;max-width:none}
+.tai-workspace .ttune-control{padding-block:16px}
+.tai-workspace .ttune-control-head label{font-weight:600;line-height:1.4}
+.tai-workspace .ttune-control-head output{font-size:14px}
+.tai-workspace .ttune-help{line-height:1.6;font-size:13px}
+.tai-workspace .ttune-group{padding-top:16px;margin-top:20px}
+.tai-workspace .ttune-group legend{font-size:16px}
+.tai-workspace .ttune-group legend span{font-size:13px;line-height:1.5}
+.tai-workspace .tai-activity-workspace{display:block}
+.tai-workspace .tai-activity-col{min-width:0;padding:22px;border:1px solid var(--border);border-radius:18px;background:var(--bg2)}
+.tai-workspace [data-tai-activity-actions]{padding:0;border:0;background:none}
+.tai-workspace .tai-activity-browser{grid-template-columns:minmax(0,1.1fr) minmax(230px,1fr);align-items:start}
+.tai-workspace .tai-activity-browser-list,.tai-workspace .tai-history-list{max-height:none;overflow:visible}
+.tai-workspace .tai-activity-inspector{position:static;background:var(--bg3);padding:18px}
+.tai-workspace .tai-activity-summary{padding:16px;gap:10px}
+.tai-workspace .tai-activity-title{font-size:15px;line-height:1.45}
+.tai-workspace .tai-activity-detail{font-size:14px}
+.tai-workspace .tai-native-group{margin:0}
+.tai-workspace .tai-native-group>h3{font-size:20px;margin:4px 0 18px}
+.tai-workspace .ncl{padding:0;background:none;border:0;max-width:none;display:grid;gap:20px}
+.tai-workspace .ncl-card{padding:24px;font-size:14px;min-height:0}
+.tai-workspace .ncl-card h3{font-size:18px}
+.tai-workspace .ncl-card :is(.ncl-what,.ncl-fine){font-size:14px;line-height:1.6}
+.tai-workspace .ncl-card dl{margin-block:20px;gap:12px}
+.tai-workspace .ttune-diag-groups{grid-template-columns:1fr}
+.tai-workspace .tn-rail :is(details,.tn-panel){max-width:none}
+.tai-workspace .tn-rail>details{padding:16px;border:1px solid var(--border);border-radius:12px}
+.tai-workspace .tn-rail>details>summary{font-size:15px;line-height:1.5}
+.tai-workspace .tn-diagnostics>details[open]{grid-column:1/-1}
+.tai-workspace .tai-automation-health{gap:20px;margin-bottom:24px}
+.tai-workspace .tai-automation-health>div{padding:22px}
+.tai-workspace .tai-automation-workbench{grid-template-columns:minmax(260px,.8fr) minmax(0,2fr)}
+.tai-workspace .tai-automation-list>button[data-trigger]{padding:20px}
+.tai-workspace .tai-automation-detail{padding:28px}
+.tai-workspace .tai-trigger-form{font-size:14px;max-width:none}
+.tai-workspace .tai-trigger-form fieldset{padding:22px}
+@container(max-width:1040px){.tai-board-panel{grid-column:1/-1}.tai-workspace .tai-activity-browser{grid-template-columns:minmax(0,1fr) minmax(250px,1fr)}.tai-workspace .tai-automation-workbench{grid-template-columns:1fr}.tai-workspace .tai-automation-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}}
+@container(max-width:720px){.tai-workspace .ncl-grid,.tai-workspace .tai-activity-browser,.tai-workspace .tai-automation-health,.tai-workspace .tai-automation-facts{grid-template-columns:1fr}.tai-workspace .ttune-card,.tai-workspace .tai-activity-col,.tai-workspace .tai-automation-detail{padding:18px}.tai-workspace .ttune-title h2{font-size:26px}}
+.tai-workspace{position:relative}
+.tai-workspace:not([data-customizing="true"])>.tai-workspace-tools{position:absolute;right:8px;top:2px;z-index:2;margin:0}
+.tai-workspace:not([data-customizing="true"])>.tai-workspace-tools>span{display:none}
+.tai-workspace .ttune-head{padding-top:0;padding-right:140px;padding-bottom:18px;gap:12px}
+.tai-workspace .ttune-title h2{font-size:28px;margin:3px 0 8px}
+.tai-workspace .ttune-eyebrow{font-size:11px;line-height:1.4;margin:0 0 4px}
+.tai-workspace .ttune-status>div{padding:8px 12px;min-width:0}
+.tai-workspace .ttune-status dt{font-size:11px}
+.tai-workspace .ttune-status dd{font-size:13px}
+@container(min-width:1041px){.tai-workspace [data-ttune-view="voice"]>.ttune-head{grid-template-columns:minmax(0,1fr) minmax(440px,.9fr);align-items:center}.tai-workspace [data-ttune-view="voice"] .ttune-status{gap:8px;justify-content:flex-end}.tai-workspace [data-ttune-view="voice"] .ttune-title .ttune-lede{max-width:60ch}}
+@container(max-width:720px){.tai-workspace .ttune-head{padding-right:0;padding-top:42px}}
+.tai-workspace .tai-board-panel>.tai-automation-health{display:block;margin:0}
+.tai-workspace .tai-board-panel>.tai-automation-health>div{height:100%}
+.tai-workspace .tai-automations>.tai-board{margin-block:24px}
+.tai-board-panel{container-type:inline-size}
+/* Use the same bounded scroll boundary below the old desktop-only breakpoint. */
+.app-shell[data-page="hub-test-lab"] .test-lab:has([data-tl-scroll]){display:flex;flex-direction:column;overflow:hidden;padding:8px 16px 12px;min-height:0}
+.test-lab .tl-layout:has(>[data-tl-scroll]){display:grid;flex:1;min-height:0;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);align-items:stretch}
+.tai-workspace .ttune-head{border:0;border-bottom:1px solid var(--border);border-radius:0;background:none}
+@container(min-width:1041px){.tai-workspace [data-ttune-view="voice"] .ttune-status{grid-column:auto}}
+@container(max-width:720px){.tai-workspace .ttune-status{gap:6px}.tai-workspace .ttune-status>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex:1 1 100%;padding:6px 8px}.tai-workspace .ttune-status dt{margin:0}.tai-workspace .ttune-status dd{font-size:12px}}

@@ -17,6 +17,8 @@ export interface TaiResponderContext {
   sessionId?: string;
   behaviorText?: string;
   onText?: (delta: string) => void;
+  /** Observe completion of a leading host notice, using the transport's actual delivery facts. */
+  onDelivery?: (text: string, delivered: (basis: 'spoken' | 'text-shown') => void) => void;
   onReceipt?: (receipt: TaiLocalGenerationReceipt) => void;
   onEvidence?: (receipts: string[], recommendation?: import('../governor/protocol').AuditionResult) => void;
   /** v6.8.5 — routing facts for this turn (Apple Intelligence brains). Merged into the turn's record. */
@@ -32,6 +34,17 @@ export interface TaiResponderContext {
    *  its typed route. Resolves the answer when Apple Cloud answered, or null to answer as usual (not escalated, or the
    *  lane failed and the failure is already recorded). Absent: no automatic escalation for this turn. */
   cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean }) => Promise<string | null>;
+  /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
+   *  exact days read. The brain answers from it; its reply is checked against it (A05). */
+  hostRead?: string;
+  /** v6.8.6.3 Gate S round 2 (CORR-04): 'none' for a turn LocAI recognized as simple (small talk, arithmetic, a unit
+   *  conversion, a definition). The model's tool calls are refused for it (recorded `out-of-scope`, nothing dispatched),
+   *  so "what is 17 times 23" can no longer read Projects or the calendar. Absent: the offered tools, each gated by its
+   *  relevance to this turn (round 3, capabilities/toolRelevance.ts). */
+  toolScope?: 'none';
+  /** v6.8.6.3 Gate S round 3 (TOOLS-01): 'calendar' for a calendar question LocAI sent to Apple's calendar tool: only that
+   *  tool may run, and the model is told to read now rather than answer from earlier turns. */
+  toolFocus?: 'calendar';
 }
 
 export interface TaiResponder {

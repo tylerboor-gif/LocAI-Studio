@@ -1,4 +1,8 @@
 import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lane.mjs';
+import { ingressDecision, benchInputPath } from './launcher-boundary.mjs';
+import { createRemoteTai, remoteDirFor, REMOTE_PORT } from './remote/remote-tai.mjs';
+import { createTriggers, triggersDirFor } from './tai-store/triggers.mjs';
+import { readBoundedJson } from './locai-local-services.mjs';
 import {createRemoteCoordinator} from './heal/remote-coordinator.mjs';
 import {createPublisher} from './github/publisher.mjs';
 import {createGitHubMutations} from './github/mutations.mjs';
@@ -352,7 +356,10 @@ import { createServer } from 'node:http';
 /* v6.8.3 — guarded local services (Laya Governor worker, TAI speech/xAI broker). */
 import { createLocalServices } from './locai-local-services.mjs';
 import { nativePreflight } from './native-preflight.mjs';
+// v6.8.6.3 Gate D0: tests start the REAL launcher on another loopback port, without Vite (the security contract runs
+// against this process, not a copy). Never set in normal use; the Vite proxy targets 8890.
 const LAUNCHER_PORT = 8890;
+const LISTEN_PORT = /^\d{4,5}$/.test(process.env.LOCAI_LAUNCHER_TEST_PORT ?? '') ? Number(process.env.LOCAI_LAUNCHER_TEST_PORT) : LAUNCHER_PORT;
 
 async function startForge() {
   const dir = findBackend();
@@ -929,7 +936,7 @@ async function repoRoute(url, req, json) {
   return json(404, { error: 'unknown repo route' });
 }
 
-let localServices = null;
+let localServices = null, remoteTai = null, triggers = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials});
@@ -938,6 +945,11 @@ function startLauncher() {
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
+  // v6.8.6.3 Stage 3 Gate G — TAI's triggers (durable records, schedule, missed runs, quiet hours, pending approvals).
+  triggers = createTriggers({ dir: process.env.LOCAI_TAI_TRIGGERS_DIR_FOR_TESTS || triggersDirFor(SELF_ROOT), log: (m) => console.log(dim(m)) });
+  // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
+  remoteTai = createRemoteTai({ triggers, dir: process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
+    activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   if (process.platform === 'darwin') void localServices.taiReady
     .then(tai => nativePreflight({ selfRoot: SELF_ROOT, build: () => tai.native.build(), log: m => console.log(dim(m)) }))
     .catch(e => console.error('Native startup build failed:', e.message));
@@ -946,10 +958,15 @@ function startLauncher() {
     res.setHeader('Content-Type', 'application/json');
     const url = new URL(req.url || '/', 'http://127.0.0.1');
     const json = (code, body) => { res.statusCode = code; res.end(JSON.stringify(body)); };
+    // v6.8.6.3 Stage 2 Gate D0 (audit A02): one ingress boundary before EVERY route (scripts/launcher-boundary.mjs).
+    const gate = ingressDecision(req, { port: LISTEN_PORT });
+    if (!gate.ok) return json(gate.code, { error: gate.error, boundary: gate.reason });
     if (await githubRoutes.handle(url, req, json)) return;
     if (url.pathname === '/status') {
       return json(200, { comfy: await pingComfyPort(), forge: await ping(), ollama: await pingOllamaPort(), launching: !!backend, ollamaLaunching: !!ollamaProcess, ollamaError, repo: true });
     }
+    if (await remoteTai.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Gate D: owner controls + the Mac relay
+    if (await triggers.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Stage 3 Gate G: triggers + their runner
     if (await localServices.handle(url, req, json, res)) return;   // v6.8.3 guarded /governor/* and /tai/*
     if (url.pathname.startsWith('/source/')) {
       const body=req.method==='POST'?await readJsonBody(req):{};
@@ -1117,11 +1134,10 @@ function startLauncher() {
       return json(200, { ok: true, path: relative(SELF_ROOT, out), archiveSha256: sha, bytes: bytes.length });
     }
     if (url.pathname === '/bench/input' && req.method === 'GET') {
-      const abs = resolve(SELF_ROOT, String(url.searchParams.get('path') || ''));
-      if (abs !== SELF_ROOT && !abs.startsWith(SELF_ROOT + sep)) return json(400, { error: 'Bench inputs must stay inside this LocAI tree.' });
-      if (!existsSync(abs) || !statSync(abs).isFile()) return json(404, { error: `No Bench input at ${url.searchParams.get('path')}.` });
-      if (statSync(abs).size > 4 * 1024 * 1024) return json(413, { error: 'That Bench input is too large to read as text.' });
-      return json(200, { ok: true, text: readFileSync(abs, 'utf8') });
+      // Gate D0: approved inputs only (staged Bench inputs, build-contract documents); was any text file in the tree.
+      const allowed = benchInputPath(SELF_ROOT, url.searchParams.get('path'));
+      if (!allowed.ok) return json(allowed.code, { error: allowed.error });
+      return json(200, { ok: true, text: readFileSync(allowed.path, 'utf8') });
     }
     if (url.pathname === '/bench/status' && req.method === 'GET') {
       const token = String(url.searchParams.get('token') || '');
@@ -1185,14 +1201,15 @@ function startLauncher() {
     }
     json(404, { error: 'unknown' });
   });
-  server.listen(LAUNCHER_PORT, '127.0.0.1', () => {
-    console.log(dim(`[launcher] listening on 127.0.0.1:${LAUNCHER_PORT} — local backends and Ollama are available on demand`));
+  server.listen(LISTEN_PORT, '127.0.0.1', () => {
+    console.log(dim(`[launcher] listening on 127.0.0.1:${LISTEN_PORT} — local backends and Ollama are available on demand`));
   });
 }
 
 async function main() {
   const auto = (envValue('AUTOSTART') || '').toLowerCase();
   startLauncher();
+  if (process.env.LOCAI_LAUNCHER_TEST_PORT && process.env.LOCAI_LAUNCHER_ONLY === '1') return;   // Gate D0 tests: launcher only
   if (auto === 'comfy') backend = await startComfy();
   else if (auto === 'forge') await startForge();
   startVite();

@@ -1,0 +1,10 @@
+PASS corrective.approval_claim_atomic_and_stale_no_dispatch — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.decline_sync_restart_and_latest_run — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.pause_cancel_claimed_and_queued_work — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.expiry_after_queue_and_duplicate_guard — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.failed_and_restart_unknown_never_retry — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.failed_unknown_and_cancelled_are_not_success_evidence — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.streamed_unsupported_claim_never_reaches_output — production-behavior @ triggers store → approvals → governed dispatcher
+PASS corrective.revoked_remote_queue_and_external_run — production-behavior @ triggers store → approvals → governed dispatcher
+
+Stage 3 corrective authority: store/dispatcher regressions passed; hardware acceptance pending.: all production assertions passed. $0 — no provider, no network.

@@ -1,0 +1,12 @@
+{
+  "status": "PREFLIGHT_METADATA_PASS",
+  "assessed_source": "52b4415e8dee6b83f7ce749ffdc94dc9e7219d79",
+  "original_source": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
+  "tests": 396,
+  "inherited_unresolved_bindings": 500,
+  "inherited_dynamic_expressions": 3,
+  "registry_reconciliation": "PENDING_SEMANTIC_REVIEW; no new unknown or removed binding allowed",
+  "native": "NOT_RUN",
+  "product_grid": "NOT_RUN",
+  "ms": 19671
+}

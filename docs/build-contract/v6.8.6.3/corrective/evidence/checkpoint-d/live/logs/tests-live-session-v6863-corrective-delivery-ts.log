@@ -1,0 +1,9 @@
+PASS corrective.reminder_leads_and_interrupted_stays_pending — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+PASS corrective.brief_only_explicit_or_greeting_and_consumed_once — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+PASS corrective.notification_requested_is_not_os_visible — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+PASS corrective.brief_facts_once_current_followups_and_neutral_evening — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+PASS corrective.native_reply_ids_gate_bargein_and_delivery — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+PASS corrective_terminal_playback_returns_to_rest — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+PASS corrective_cold_qualification_suppresses_prewarm_without_removing_receipts — production-behavior @ prepared notices + actual adapter delivery callback + brief builder + Notification API contract
+
+Stage 3 corrective delivery/voice lifecycle: cloud fixtures only, actual speech and notification visibility remain owner-only.: all production assertions passed. $0 — no provider, no network.

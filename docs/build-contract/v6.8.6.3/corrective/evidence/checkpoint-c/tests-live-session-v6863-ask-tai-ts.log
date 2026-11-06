@@ -1,0 +1,8 @@
+PASS v6863.f.ask_is_allowlisted_and_needs_identity_and_credential — production-callsite+production-behavior @ remote-tai.mjs REMOTE_ROUTES + authorize (POST /remote/api/ask)
+PASS v6863.f.test_ping_is_shown_on_the_mac — production-callsite+production-behavior @ POST /remote/api/ask {ping} → view().askPing → TaiRemoteAccessPanel
+PASS v6863.f.short_reply_link_and_origin — production-callsite+production-behavior @ ask → queueTurn(via ask) → relay → typed turn → outbox → shortReply / linkFor
+PASS v6863.f.replay_key_never_runs_twice — production-callsite+production-behavior @ remote-tai.mjs ask nonces (requestId)
+PASS v6863.f.approval_is_pending_never_auto_approved_then_answered_on_the_page — production-callsite+production-behavior @ ask → calendarIntent → dispatcher remote approval (turnId, anyDevice) → GET/POST /remote/api/approvals on the page device
+PASS v6863.f.rate_limit_revocation_and_off — production-callsite+production-behavior @ remote-tai.mjs limited(ask) / revoke / setEnabled
+
+v6.8.6.3 Stage 3 Gate F — Ask TAI endpoint (real launcher + relay + dispatcher + calendar host rule on Linux; Shortcuts, Siri, the Action button, the Watch and cellular not claimed): all production assertions passed. $0 — no provider, no network.: all production assertions passed. $0 — no provider, no network.

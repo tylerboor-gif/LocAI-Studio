@@ -7,7 +7,7 @@ def need(condition, code):
 def validate(data, read_bytes, blob):
     need(data.get('schema')==1, 'SCHEMA')
     current=data['current_work']; qualified=data['latest_qualified_baseline']
-    need(current['status']=='IN_PROGRESS_NOT_QUALIFIED' and current['release_designation']=='NOT_RELEASED','CURRENT_SCOPE')
+    need(current['status'] in ('IN_PROGRESS_NOT_QUALIFIED','ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED') and current['release_designation']=='NOT_RELEASED','CURRENT_SCOPE')
     need(qualified['integrated_commit']==BASE,'BASELINE_IDENTITY')
     need(qualified['qualified_commit']=='e4627cc43aeac1619432317b71da84bee8f4b3cb','QUALIFIED_IDENTITY')
     need(qualified['product_test_fingerprint']=='5cf3f3d60e1bbd433010d9ce9c1c3450c87133209038080371dc0d9f781efc70','FINGERPRINT')
@@ -49,6 +49,10 @@ def main():
         need(pathlib.Path(path).read_bytes()==original(path),'HISTORY_CHANGED')
     for path in ['BUILD_STATE.md','RESUME.md','docs/LocAI_START_HERE.md']:
         text=pathlib.Path(path).read_text()
+        if data.get('version')=='6.8.6.3' and data['current_work']['status']=='ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED':
+            top=text.split('\n# ')[0]
+            need('NOT FULLY QUALIFIED' in top and 'baseline' in top and 'NOT RELEASED' in top,'ENTRYPOINT_SCOPE')
+            continue
         if not text.endswith(original(path).decode()):
             ledger=json.loads(pathlib.Path('docs/engineering/modernization/RETIREMENT.json').read_text())
             receipt=json.loads(pathlib.Path('docs/engineering/modernization/ARCHIVE_RECEIPT.json').read_text())
@@ -64,6 +68,9 @@ def main():
             need('INTEGRATION CANDIDATE' in top and 'NOT QUALIFIED' in top
                  and 'NOT RELEASED' in top and 'baseline' in top
                  and 'v6.8.6.1' in top,'ENTRYPOINT_SCOPE')
+        elif data.get('version')=='6.8.6.3' and current['status']=='ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED':
+            need(('ENGINEERING CLOSED' in top or 'Engineering closed' in top)
+                 and 'NOT FULLY QUALIFIED' in top and 'baseline' in top,'ENTRYPOINT_SCOPE')
         else:
             need('QUALIFICATION IN PROGRESS / NOT RELEASED' in top
                  and 'baseline' in top,'ENTRYPOINT_SCOPE')

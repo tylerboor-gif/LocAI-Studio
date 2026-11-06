@@ -1,0 +1,4 @@
+PASS v6854.ii.status.actual_capture_not_readiness — production-behavior @ Same existing runtime capture projection, passive presentation only; synthetic session facts are not native microphone acceptance
+PASS v6854.ii.status.existing_footer_alert_and_stop_preserved — production-mount+production-behavior @ Real LabComposer/useLabComposer footer: one row, passive capture facts, alerts, slash feedback, readiness and unchanged Stop
+
+Full composer status shares existing capture truth; no native capture or live provider call: all production assertions passed. $0 — no provider, no network.

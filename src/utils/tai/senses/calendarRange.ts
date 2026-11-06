@@ -88,6 +88,19 @@ export function calendarReadRequest(text: string): boolean {
     || /\b(am i (free|busy)|do i have (any )?(meetings?|events?|appointments?)|any (meetings?|events?|appointments?))\b/.test(t);
 }
 
+/** v6.8.6.3 Gate S round 2 (CORR-05): a calendar question LocAI does NOT read host-first, but which is still clearly about
+ *  the owner's calendar ("What appointments are coming up tomorrow?", "Anything on my plate for Friday?", "Am I booked this
+ *  afternoon?"). It is routed as `calendar` by LocAI's rule, so it reaches Apple's calendar tool (model-tool path, held and
+ *  checked as before) instead of depending on the router model's guess (round 1 B.5: the router said `unknown`, Qwen
+ *  answered with no read). Never a change request, never a host-first question. */
+export function calendarToolRequest(text: string): boolean {
+  const t = text.toLowerCase().replace(/[’']/g, "'");
+  if (calendarChangeRequest(text) || calendarReadRequest(text)) return false;
+  const when = /\b(today|tonight|tomorrow|this (morning|afternoon|evening|week|weekend)|next (week|weekend|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|on (monday|tuesday|wednesday|thursday|friday|saturday|sunday)|monday|tuesday|wednesday|thursday|friday|saturday|sunday|coming up|later|upcoming)\b/;
+  const what = /\b(appointments?|meetings?|events?|plans?|on my plate|booked|commitments?|engagements?)\b|\bam i (booked|free|busy)\b/;
+  return what.test(t) && when.test(t) && /\?\s*$|^(what|whats|what's|any|anything|do|am|is|are|when|tell|show)\b/.test(t.trim());
+}
+
 /** Gate S R2: does a calendar reply name a year or month that none of the calendar reads covered (nor today)? Round 2:
  *  Apple read November 2026 and answered "February 2025". Deterministic; used on Apple's held calendar reply. */
 const MONTH_RE = /\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\.?\s+\d{1,2}(?:st|nd|rd|th)?\b/g;

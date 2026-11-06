@@ -90,8 +90,12 @@ export interface RoutingRules {
   changes: Array<{ id: string; at: number; intent: string; change: string; by: 'owner' | 'adaptation'; reason: string; evidence: Record<string, unknown> | null }>;
 }
 export const routingRules = () => getJson<RoutingRules>('rules');
-export const pinIntent = (intent: string, pin: 'apple' | 'qwen' | 'auto', reason?: string) => postJson<RoutingRules>('rules', { intent, pin, reason });
-export const setAdaptationThresholds = (t: Partial<RoutingRules['thresholds']>) => postJson<RoutingRules>('thresholds', t);
+/** v6.8.6.3 Gate A (§3.5): the router's fast path keeps a copy of the routing rules; a change made here drops it at once. */
+const rulesListeners = new Set<() => void>();
+export const onRoutingRulesChanged = (f: () => void) => { rulesListeners.add(f); return () => { rulesListeners.delete(f); }; };
+const rulesChanged = <T>(p: Promise<T>) => p.finally(() => { for (const f of [...rulesListeners]) { try { f(); } catch { /* never breaks a pin */ } } });
+export const pinIntent = (intent: string, pin: 'apple' | 'qwen' | 'auto', reason?: string) => rulesChanged(postJson<RoutingRules>('rules', { intent, pin, reason }));
+export const setAdaptationThresholds = (t: Partial<RoutingRules['thresholds']>) => rulesChanged(postJson<RoutingRules>('thresholds', t));
 export const decisionRecords = (limit = 100, kind?: string) => getJson<{ decisions: Array<Record<string, unknown>> }>(`decisions?limit=${limit}${kind ? `&kind=${kind}` : ''}`);
 
 const pendingDecisions: Array<Record<string, unknown>> = [];

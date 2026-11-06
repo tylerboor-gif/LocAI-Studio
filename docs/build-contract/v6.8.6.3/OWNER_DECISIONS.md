@@ -1,0 +1,32 @@
+# v6.8.6.3 owner decision register
+
+This closeout preserves the authoritative decisions D-25 through D-36 from `PROGRESS.md` without reopening them. They are copied below from the historical ledger. The current closure adds D-37.
+
+## Operative policies
+
+- **Remote transport:** private Tailscale Serve reaches the dedicated loopback listener only while enabled; tailnet identity plus a paired device credential are required on every request. The identity header alone is insufficient. Remote turns use the normal controller and governed dispatcher, retain remote provenance, and use their own Stop/approval channel. Funnel remains prohibited. Owner-approved persistent private Serve and existing Shortcut credentials remain untouched.
+- **Standing consent:** only owner-selected read senses may remain on until revoked. Consent stays local with its provenance/last-use metadata. Create, send and delete continue to require per-use grants. Damaged consent state fails closed.
+- **Configure class:** configuration changes LocAI settings only. They do not create recordable TAI actions or imply data access, external effects, or approval.
+- **Triggers:** records and schedule live in the launcher; the LocAI window dispatches due work with `trigger:<id>` origin. Per-trigger approval is limited to the approved read and saved arguments, and respects egress permission. Runs missed while LocAI is closed are skipped, never caught up late or stacked. Background presence remains an independent prerequisite/switch.
+- **Authority:** creation stays review-bound; conversational move/change/delete remains refused. The created-event deletion capability stays limited to eligible TAI-created events with an exact target and per-use grant. This closeout does not broaden Governor authority.
+
+## D-25 through D-36 — preserved verbatim
+
+| ID | Decision |
+|---|---|
+| D-25 | **Stage 2 authorization (owner, Nov 3):** continue development through Stage 2 with the Stage 1 issues carried forward explicitly. B.4 is PASS on the owner's round 3 receipt. A4.1 strict (Qwen first sentence in time, 5 of 5) stays **FAILED**; the owner-authorized operational criterion is "complete audible replies through the chosen Qwen voice **or** the owner's Apple fallback (Daniel (Enhanced)), with no mid-reply switching, lost replies or blocked sessions". The 1,500 ms first-audio fallback limit is an owner choice and is not changed. |
+| D-26 | **D-21 amended (checkpoint V):** a held sentence's background synthesis runs to the end only while nothing else waits for the worker; as soon as another sentence is queued it is cancelled (`held-yield-to-queue`), its timings so far kept on its receipt. Owner Mac: the held tts-2 kept tts-3 waiting 13.8 s. |
+| D-27 | **Apple fallback scope (checkpoint V):** in "Use the Apple voice while warming up" mode, Apple may take a reply only while none of it has been heard in Qwen; then Apple speaks the whole rest of that reply and the reply's Qwen prefetches are cancelled. A later sentence of a reply already heard in Qwen that misses is shown as text (never Qwen → Apple). The next reply retries Qwen. |
+| D-28 | Remote TAI: Tailscale Serve → a separate loopback listener (8891), only while on, with a code-declared allowlist. Owner tailnet login AND a paired device credential on every request. The identity header is a second factor, never sufficient. |
+| D-29 | Remote turns are typed turns run by the Mac's relay through the same controller and governed dispatcher. The dispatcher's remote context adds provenance, the look-senses rule and phone approvals. Stop has its own channel. |
+| D-30 | **Stage 3 authorization (owner, Nov 4):** F0 → F → G → U in one pass, then STOP for one final owner smoke; Gate H only after a later authorization. No version bump, no merge, tag or release; no Funnel; no reclassification of create/send/delete/spend (a broader approval review is a separate post-v6.8.6.3 decision). |
+| D-31 | **Origin is bound to the turn (F0.2),** never module-global: the controller's caller binds it to the turn id and the adapter binds the turn's abort signal; the dispatcher resolves from those only. While a remote or trigger turn is in flight, an unattributable request that needs approval or looks at the Mac is refused. |
+| D-32 | **Conversational calendar creation (F0.1)** is a host rule producing an exact draft or an honest "I need …", through the existing `sense.calendar.create` contract (default Ask, per-use grant bound to the reviewed fields). AM/PM, the day and the title are never guessed; only an unstated length is assumed (30 minutes) and said. Moving, changing or deleting events from a conversation is refused honestly (the Activity undo stays). |
+| D-33 | **Action truth (F0.3):** the dispatcher sets each recordable action's state on its turn (waiting for approval, approved, doing it, verified, not done, failed, outcome unknown); a reply that claims an action no dispatcher run backs gets a correction. |
+| D-34 | **Ask TAI (F):** its own paired credential (revocable), shown once on the Remote TAI page; Ask TAI approvals are answered on the owner's Remote TAI page, never by the shortcut. |
+| D-35 | **Triggers (G):** the launcher keeps records and schedule; the LocAI window runs them through the dispatcher with origin `trigger:<id>`. Downtime → one "missed (N times)" record, never late or stacked runs. A trigger's standing approval may cover only a read with the owner's saved arguments (the brief's weather coordinates), and only when that trigger allows egress. Background presence keeps its switch; triggers show it as a prerequisite (full merge left for a later owner decision). |
+| D-36 | **Voice receipts (U.1):** reply ids are unique per session; what spoke a reply comes from LocAI Voice's per-sentence report; `apple-unannounced` / `unknown` are shown as defects or unknowns, never as `none`. |
+
+## D-37 — Gate H closure (owner directive, Nov 6, 2026)
+
+Complete engineering closure at version 6.8.6.3 after bounded cleanup. Remove only temporary smoke UI/runner/instrumentation and preserve reusable production functionality and historical evidence. Record known failures and deferrals without promotion to PASS. Stop after pushing the candidate; the independent planning/review assistant owns final qualification. No merge, tag, release, version bump, full historical grid, Kokoro, Knowing, or Mac-probe implementation. Missed scheduled runs while LocAI is closed are **skipped**, not executed during a later catch-up window.

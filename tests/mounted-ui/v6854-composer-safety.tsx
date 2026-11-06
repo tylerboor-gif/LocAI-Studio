@@ -35,7 +35,7 @@ await provesAsync({claim:undefined as never,id:`v6854.c.stop_during_drafts_menus
     for(const draft of ['', 'An unsent draft', '/', '/hub', '/not-a-route']) {
       await type(host,draft);
       assert.equal(host.querySelectorAll('[data-composer-session=stop]').length,1);
-      assert.equal(stop().disabled,false); assert.equal(stop().getAttribute('aria-label'),'Stop session');
+      assert.equal(stop().disabled,false); assert.equal(stop().getAttribute('aria-label'),'End session');   // v6.8.6.3 U.3 (rewrite R-20): owner wording; between replies the one control ends the session
       assert.ok(stop().closest('.taui-composer-bar'));
       await act(async()=>stop().click());
       assert.equal((host.querySelector('#tl-command') as HTMLTextAreaElement).value,draft,'Stop never clears an unsent draft');
@@ -99,7 +99,7 @@ await provesAsync({claim:undefined as never,id:'v6854.c.real_session_emergency_s
   await act(async()=>window.dispatchEvent(emergency));await settle();
   assert.equal(emergency.defaultPrevented,true);assert.equal(taiStartAction().live,false,'keyboard emergency route ends the actual same controller session');
   assert.equal((host.querySelector('#tl-command') as HTMLTextAreaElement).value,'Keep this draft through emergency Stop');
-  await click('[data-tl-experiment=tai-tuning]');await click('[data-ttune-area=diagnostics]');
+  await click('[data-tl-experiment=tai-diagnostics]');   // v6.8.6.3 Gate C (R-15): the TAI Diagnostics header pill
   const diagnostics=host.querySelector('[data-tai-rehearsal]');assert.ok(diagnostics,'unique reaction previews are retained in Diagnostics');
   assert.equal(diagnostics.querySelectorAll('button').length,6);
   const deliberate=[...diagnostics.querySelectorAll('button')].find(b=>b.textContent==='Deliberate')!;

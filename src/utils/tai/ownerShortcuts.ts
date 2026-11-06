@@ -23,7 +23,7 @@ export async function fileInputProblem(path: string, consent: typeof nativeConse
   const p = path.trim();
   if (!p.startsWith('/') || p.length > 1024 || /(^|\/)\.\.(\/|$)/.test(p)) return 'That needs the full path of a file, like /Users/you/Documents/report.pdf.';
   const scopes = (await consent().catch(() => null))?.capabilities.find(c => c.id === 'spotlight')?.scopes ?? [];
-  if (!scopes.length) return 'Choose the folders TAI may use first (Decision Lab → Native capabilities → Spotlight).';
+  if (!scopes.length) return 'Choose the folders TAI may use first (Test Lab → Native capabilities → Spotlight).';
   return scopes.some(f => p === f || p.startsWith(f.endsWith('/') ? f : `${f}/`)) ? null : 'That file is not in a folder you chose for TAI.';
 }
 import { runCloudLane, laneReadiness, laneFailureNotice, CloudLaneError, type CloudLaneDeps } from './brains/cloudLane';

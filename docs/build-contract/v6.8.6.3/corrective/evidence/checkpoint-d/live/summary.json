@@ -1,0 +1,84 @@
+{
+ "runner": "tqe-3",
+ "startedAt": "2026-11-06T01:46:44.340Z",
+ "commit": "52b4415e8dee6b83f7ce749ffdc94dc9e7219d79",
+ "dirty": false,
+ "treeHash": "91c0f177f0aa318869639be8adca97dd0e5ae45d22a92c53aa046948f5bee208",
+ "env": {
+  "node": "v24.19.0",
+  "platform": "linux",
+  "arch": "x64",
+  "esbuild": "0.28.2",
+  "runner": "tqe-3",
+  "vars": [
+   "LANG=C.UTF-8",
+   "LC_ALL=C.UTF-8",
+   "PATH=/home/agent/.local/bin:/opt/codex/runtimes/codex-primary-runtime/dependencies/bin/override:/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin:/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin:/opt/codex/runtimes/codex-primary-runtime/dependencies/bin:/opt/codex/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/home/agent/.local/bin:/opt/codex/runtimes/codex-primary-runtime/dependencies/bin/fallback"
+  ]
+ },
+ "argv": [
+  "--suite",
+  "live-session",
+  "v6863-corrective",
+  "v6863-triggers",
+  "v6863-f0-actions",
+  "v6863-hardening",
+  "v6863-remote-tai",
+  "v6863-ask-tai",
+  "v6863-voice",
+  "v6863-tts-scheduling",
+  "v6863-u-corrections",
+  "v6863-r3-corrections",
+  "session-contract",
+  "v6853-speech-turn-integrity",
+  "--report",
+  "--report-dir",
+  "/tmp/locai-gate-d-live",
+  "--timeout",
+  "150"
+ ],
+ "mode": {
+  "impacted": false,
+  "since": null,
+  "reusePasses": false,
+  "compileCache": false,
+  "analyzeOnly": false,
+  "noCache": false,
+  "timeoutMs": 150000
+ },
+ "knownNondeterministic": [
+  {
+   "file": "tests/hub-execution/502-complete-job.tsx",
+   "issue": "HX-502 — root cause found 2026-10-11 (fixed 50 ms sleep raced a delayed successful model reply); replaced by a bounded condition wait. OPEN until the final full grid confirms; never reused until then."
+  }
+ ],
+ "wallMs": 52086,
+ "finishedAt": "2026-11-06T01:47:38.656Z",
+ "complete": true,
+ "counts": {
+  "EXECUTED": 14,
+  "PASSED": 14,
+  "REUSED": 0,
+  "SKIPPED": 0,
+  "FAILED": 0,
+  "UNKNOWN": 0,
+  "NOT_RUN": 0,
+  "ANALYZED": 0
+ },
+ "unqualified": [],
+ "totals": {
+  "compileMs": 6306,
+  "runMs": 45613,
+  "totalMs": 51939
+ },
+ "environment": {
+  "at": "2026-11-06T01:46:46.504Z",
+  "node": "v24.19.0",
+  "execPath": "/opt/codex/runtimes/codex-primary-runtime/dependencies/node/bin/node",
+  "nestedNode": "ok",
+  "freeDiskMb": 5933,
+  "freeMemMb": 7726
+ },
+ "stopReason": null,
+ "failureClasses": {}
+}

@@ -12,9 +12,10 @@
 // Phase 2 survives the end of the session: it only needs the launcher. An action that happened is always recorded.
 // The duplicate guard (dispatcher phase 1) is the Activity Ledger lookup: local, model-free, bounded.
 import type { TaiCapability } from '../contracts';
-import { onCapabilityPhase2, setDuplicateGuard, type Phase2Record } from './dispatch';
-import { policyEffect } from './policy';
-import { verifyAfterAct, setVerificationChip, followUpLine, emitFollowUp, type VerificationResult } from './verify';
+import { onCapabilityPhase2, setDuplicateGuard, setPendingJournal, type Phase2Record } from './dispatch';
+import { policyEffect, recordsActivity } from './policy';
+import { verifyAfterAct, setVerificationChip, followUpLine, emitFollowUp, setRecordingIssue, clearRecordingIssue, type VerificationResult } from './verify';
+import { pendingBegin, pendingEnd, pendingUnrecorded, pendingClear, pendingSummary, recoverPendingActivity } from './pendingActivity';
 import { putVerifiedMemory, verifiedMemoryOn } from './verifiedMemory';
 import { activityAppend, activityEvent, activityDuplicate, activityEntry, activityList, type ActivityEntryInput } from '../activity/client';
 import { normalizeText } from './verify';
@@ -37,7 +38,7 @@ export function activityEntryFor(r: Phase2Record, key: string | null): ActivityE
   const undoArgs = c.undo?.kind === 'capability' && r.result?.evidence?.eventId ? { eventId: String(r.result.evidence.eventId) } : null;
   return {
     id: r.activityId, createdAt: r.at, capabilityId: c.id, title: c.title, method: c.method, effect: eff as ActivityEntryInput['effect'], status: r.status, reason: r.error ?? r.reason,
-    why: { turnId: r.request.turnId ?? null, sessionId: r.request.sessionId ?? null, paraphrase: (r.request.why ?? c.title).slice(0, 200), requestedBy: r.request.requestedBy },
+    why: { turnId: r.request.turnId ?? null, sessionId: r.request.sessionId ?? null, paraphrase: (r.request.why ?? c.title).slice(0, 200), requestedBy: r.request.requestedBy, origin: r.request.origin ?? 'local' },
     where: { app: c.binding.app ?? null, shortcut: c.binding.shortcutName ?? null, module: c.binding.module ?? null },
     approval: r.approval ? { policy: r.approval.policy, by: r.approval.by, at: r.approval.at, what: brief(r.request.args ?? {}) } : null,
     inputs: brief(r.request.args ?? {}),
@@ -56,6 +57,8 @@ export interface Phase2Deps {
   forgetEvent?: (eventId: string) => Promise<string[]>;
   append?: typeof activityAppend; event?: typeof activityEvent; duplicate?: typeof activityDuplicate;
   remember?: typeof putVerifiedMemory; sleep?: (ms: number) => Promise<void>;
+  /** v6.8.6.3 A03: run the background recovery sweep (production default: yes when no other deps are given). */
+  recoverySweep?: boolean;
 }
 
 /** The production existence check: an event TAI created (its undo target) is looked up through LocAI Senses' record of
@@ -125,13 +128,33 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
     if (stillExists === false) return null;
     return { at: m.at, title: `“${String(args.title ?? m.title).slice(0, 80)}”`, stillExists };
   });
+  // A03: the dispatcher journals every recordable action before it executes and completes the record when it ends.
+  setPendingJournal({
+    begin: (r) => pendingBegin(activityEntryFor(r, duplicateKeyOf(r.capability, r.request.args ?? {})), r.request.turnId ?? null),
+    complete: (r) => pendingEnd(activityEntryFor(r, duplicateKeyOf(r.capability, r.request.args ?? {})), r.request.turnId ?? null),
+  });
   const off = onCapabilityPhase2(async (r) => {
     const c = r.capability, effect = policyEffect(c.effect);
-    if (effect === 'read') return;   // reads: turn receipt only
+    if (!recordsActivity(c.effect)) return;   // reads: turn receipt only; configure: LocAI's own settings, not recorded
     const key = duplicateKeyOf(c, r.request.args ?? {});
-    let recorded = false;
-    for (let i = 0; i < 3 && !recorded; i++) { try { await append(activityEntryFor(r, key)); recorded = true; } catch { await (deps.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(500 * (i + 1)); } }
+    const entry = activityEntryFor(r, key);
+    let recorded = false, lastError = '';
+    for (let i = 0; i < 3 && !recorded; i++) {
+      try { await append(entry); recorded = true; }
+      catch (e) {
+        // "Already exists" means an earlier attempt landed (its answer was lost): that is recorded.
+        if (/already exists/i.test(String((e as Error)?.message ?? e))) { recorded = true; break; }
+        lastError = String((e as Error)?.message ?? e);
+        if (i < 2) await (deps.sleep ?? (ms => new Promise(res => setTimeout(res, ms))))(500 * (i + 1));
+      }
+    }
     const turnId = r.request.turnId ?? null;
+    if (recorded) pendingClear(r.activityId);
+    else {
+      // Never silent: kept durably for recovery, a chip on the turn, a banner in TAI Activity.
+      pendingUnrecorded(entry, turnId, lastError || 'TAI Activity did not answer.');
+      if (turnId) setRecordingIssue({ turnId, activityId: r.activityId, title: c.title, reason: `Not in TAI Activity yet: ${(lastError || 'TAI Activity did not answer').slice(0, 160)}. LocAI kept it on this Mac and will add it.` });
+    }
     // A failed act is already said in TAI's reply; its chip says Failed (no second line).
     if (r.status === 'failed' && turnId && c.verification) setVerificationChip({ turnId, activityId: r.activityId, capabilityId: c.id, title: c.title, state: 'failed', reason: r.error ?? r.reason, retrying: false, followUp: null });
     // Gate S R2: an event TAI created was deleted (or was already gone): its verified memory no longer describes the
@@ -157,7 +180,17 @@ export function installCapabilityPhase2(deps: Phase2Deps = {}): () => void {
     }
   });
   // Once per host start, in the background: earlier builds' memories of events now confirmed gone (CORR-03).
-  const sweep = Object.keys(deps).length ? null : setTimeout(() => void reconcileCalendarMemories().catch(() => undefined), 5000);
-  installed = () => { off(); if (sweep) clearTimeout(sweep); setDuplicateGuard(null); installed = null; };
+  const production = Object.keys(deps).length === 0;
+  const sweep = production ? setTimeout(() => void reconcileCalendarMemories().catch(() => undefined), 5000) : null;
+  // A03 recovery: at host start, then every minute while anything is still unrecorded. Records, never re-runs.
+  let recovering = false;
+  const recover = async () => {
+    if (recovering) return; recovering = true;
+    try { await recoverPendingActivity(append, rec => clearRecordingIssue(rec.activityId)); } catch { /* retried on the next tick */ } finally { recovering = false; }
+  };
+  const runSweep = deps.recoverySweep ?? production;
+  const firstRecovery = runSweep ? setTimeout(() => void recover(), 3000) : null;
+  const recoveryTick = runSweep ? setInterval(() => { if (pendingSummary().unrecorded > 0) void recover(); }, 60000) : null;
+  installed = () => { off(); if (sweep) clearTimeout(sweep); if (firstRecovery) clearTimeout(firstRecovery); if (recoveryTick) clearInterval(recoveryTick); setDuplicateGuard(null); setPendingJournal(null); installed = null; };
   return installed;
 }

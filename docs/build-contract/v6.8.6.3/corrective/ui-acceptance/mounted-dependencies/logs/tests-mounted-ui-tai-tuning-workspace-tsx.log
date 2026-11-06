@@ -1,0 +1,4 @@
+PASS v685.tuning.one_tai_two_views — production-mount+production-callsite @ TestLab → TestLabShell tabs (TAI Companion | TAI Voice …) → one TaiCompanion + TaiTuningWorkspace sharing the controller session; createTuningSession drafts
+PASS v685.tuning.layout_contract — source-static @ src/styles/68-tai-native.css (.ttune …)
+
+v6.8.5 voice closure: TAI Tuning mounted in Test Lab — one TAI, two views; no WebGL pixels, mic or Mac layout claimed: all production assertions passed. $0 — no provider, no network.

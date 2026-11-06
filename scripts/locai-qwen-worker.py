@@ -37,6 +37,7 @@ MODEL = "mlx-community/Qwen3.5-4B-MLX-4bit"
 CONTEXT_TOKENS = 16384
 MAX_BODY = 256 * 1024
 MAX_OUTPUT_TOKENS = 768
+PREFIX_CACHE_MAX_GB = 1.0   # v6.8.6.3: the memory-only prefix cache's ceiling (16 GB Mac; the model stays resident)
 # v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
 DEFAULT_TEMPERATURE, DEFAULT_TOP_P = 0.6, 0.95
 TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)
@@ -55,6 +56,29 @@ IMAGE_MIN_PROCESSOR_PIXELS = 65_536    # Qwen3.5's published processor floor (25
 IMAGE_BLANK_SPREAD = 2.0               # grey-level spread (0-255) of a 64x36 thumbnail below which an image is blank
 IMAGE_MEMORY_HEADROOM_GB = 1.5         # transient budget for one image; replace with the owner-Mac measurement
 B64 = re.compile(r"^[A-Za-z0-9+/]*={0,2}$")
+
+
+class PrefillCancelled(Exception):
+    """v6.8.6.3 Gate A (§3.1): raised at the next prefill chunk boundary once a cancellation is set."""
+
+
+class CancelAwareCache(list):
+    """v6.8.6.3 Gate A (§3.1): the model's own KV-cache list, passed to mlx-vlm so prefill can be interrupted.
+
+    mlx-vlm 0.7.8 prefills in `prefill_step_size` chunks and iterates the prompt cache at every chunk boundary
+    (`mx.eval([c.state for c in prompt_cache])`, and the model's forward pass zips its layers with the cache). Iterating
+    after a cancellation raises PrefillCancelled, so a cancelled prefill stops within one chunk instead of running to the
+    end (which used to outlive the launcher's 2 s grace and stop the whole worker). The cache entries are untouched.
+    """
+
+    def __init__(self, items, cancelled):
+        super().__init__(items)
+        self._cancelled = cancelled
+
+    def __iter__(self):
+        if self._cancelled.is_set():
+            raise PrefillCancelled()
+        return super().__iter__()
 
 
 class WorkerError(Exception):
@@ -285,6 +309,12 @@ class MlxRuntime:
         self.model, self.processor = load(str(self.path), lazy=False, strict=True, local_files_only=True, trust_remote_code=False)
         self.tokenizer = getattr(self.processor, "tokenizer", self.processor)
         self.identity = {"id": MODEL, "runtime": "mlx-vlm", "runtimeVersion": "0.7.8", "configSha256": self.config_hash, "contextTokens": CONTEXT_TOKENS, "fixture": False}
+        from mlx_vlm.models import cache as mlx_cache
+        self.mlx_cache = mlx_cache
+        # v6.8.6.3 Gate A: each feature runs only after its own probe passed on this Mac (probe_features, at load).
+        self.prefill_abort = False
+        self.apc = None
+        self.features = {"prefillAbort": {"enabled": False, "reason": "not probed"}, "prefixCache": {"enabled": False, "reason": "not probed"}}
 
     def prompt(self, messages, max_tokens, image_tokens=0):
         selected = list(messages)
@@ -316,8 +346,10 @@ class MlxRuntime:
             raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
-    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None):
+    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None):
         sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P}
+        use_abort = self.prefill_abort if _abort is None else _abort
+        apc = (self.apc if _apc is None else _apc) if image is None else None   # images never enter the prefix cache
         pil, facts = image if image is not None else (None, None)
         budget = self.memory_budget() if pil is not None else None
         prompt, count, dropped = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0)
@@ -331,10 +363,18 @@ class MlxRuntime:
         last = None
         begun, first_token = time.perf_counter(), None
         media = {"image": [pil]} if pil is not None else {}
+        extra, decoding = {}, False
+        if use_abort:
+            extra["prompt_cache"] = CancelAwareCache(self.mlx_cache.make_prompt_cache(self.model.language_model, max_kv_size=CONTEXT_TOKENS), cancelled)
+        if apc is not None and apc is not False:
+            extra["apc_manager"] = apc
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
                                       temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
-                                      prefill_step_size=512, enable_thinking=False, skip_special_tokens=True, **media):
+                                      prefill_step_size=512, enable_thinking=False, skip_special_tokens=True, **media, **extra):
+                if not decoding:
+                    decoding = True
+                    yield {"type": "phase", "phase": "decode"}   # internal: prefill is over (never forwarded to the browser)
                 if cancelled.is_set():
                     break
                 if first_token is None and packet.generation_tokens > 0:
@@ -343,6 +383,8 @@ class MlxRuntime:
                 text = filt.feed(packet.text, packet.finish_reason is not None)
                 if text:
                     yield {"type": "text", "text": text}
+        except PrefillCancelled:
+            last = None   # cancelled at a prefill chunk boundary: nothing was generated
         finally:
             media.clear(); pil = image = None
             if facts: gc.collect()
@@ -352,15 +394,57 @@ class MlxRuntime:
                        "mlxPeakMemoryGb": last.peak_memory, "mlxActiveMemoryGb": self.mx.get_active_memory() / 1e9,
                        "firstGeneratedTokenMs": None if first_token is None else (first_token - begun) * 1000,
                        "promptProcessingMs": 1000 * last.prompt_tokens / last.prompt_tps if last.prompt_tps else None,
+                       "cachedPromptTokens": int(getattr(last, "cached_tokens", 0) or 0),
                        "finishReason": last.finish_reason}
             if facts: metrics["imageDiscarded"] = True
             yield metrics
         self.mx.clear_cache()  # release temporary allocator cache, not the resident model weights
 
     def self_check(self):
-        result = list(self.generate([{"role": "user", "content": "Hello."}], 1, threading.Event()))
+        result = list(self.generate([{"role": "user", "content": "Hello."}], 1, threading.Event(), _abort=False, _apc=False))
         if not any(x["type"] == "metrics" and x.get("outputTokens", 0) >= 1 for x in result):
             raise WorkerError("self-check", "The loaded runtime did not produce a real token.", 424)
+
+    def probe_features(self):
+        """v6.8.6.3 Gate A: prove each latency/cancellation feature on THIS runtime before using it. A feature that fails
+        its probe stays off and says why; the conversation path is then exactly the v6.8.6.2 one."""
+        long_text = " ".join(f"Fact {i}: the probe value is {i * 7}." for i in range(160))   # about 1,300 tokens
+        # 1. Prefill abort: a pre-set cancellation must stop before the first token; an unset one must not interfere.
+        try:
+            stop = threading.Event(); stop.set()
+            t0 = time.perf_counter()
+            stopped = list(self.generate([{"role": "user", "content": long_text}], 4, stop, _abort=True, _apc=False))
+            ok_stop = not any(x["type"] in ("text", "metrics") for x in stopped)
+            normal = list(self.generate([{"role": "user", "content": "Say OK."}], 2, threading.Event(), _abort=True, _apc=False))
+            ok_run = any(x["type"] == "metrics" and x.get("outputTokens", 0) >= 1 for x in normal)
+            self.prefill_abort = ok_stop and ok_run
+            self.features["prefillAbort"] = {"enabled": self.prefill_abort, "probeMs": round((time.perf_counter() - t0) * 1000),
+                                             "reason": "probe passed" if self.prefill_abort else ("a cancelled prefill still produced output" if not ok_stop else "generation failed with the cancel-aware cache")}
+        except Exception as e:
+            self.prefill_abort = False
+            self.features["prefillAbort"] = {"enabled": False, "reason": f"probe error: {str(e)[:160]}"}
+        # 2. Prefix cache (mlx-vlm APC, memory only, never on disk): its own layout self-check, then a warm hit on a
+        #    second prompt that shares a long prefix with the first.
+        try:
+            from mlx_vlm import apc as mlx_apc
+            check = mlx_apc.self_check_model_apc(self.model, log=False)
+            if not check.ok:
+                raise RuntimeError("layout self-check failed: " + "; ".join(str(u) for u in check.unsupported)[:160])
+            manager = mlx_apc.APCManager(num_blocks=2048, block_size=16, disk=None,
+                                         overrides={"memory_max_gb": PREFIX_CACHE_MAX_GB, "checkpoint_entries": 8, "checkpoint_interval_tokens": 512})
+            t0 = time.perf_counter()
+            base = [{"role": "system", "content": long_text}]
+            list(self.generate(base + [{"role": "user", "content": "First question?"}], 2, threading.Event(), _abort=False, _apc=manager))
+            warm = list(self.generate(base + [{"role": "user", "content": "A different second question?"}], 2, threading.Event(), _abort=False, _apc=manager))
+            cached = max([x.get("cachedPromptTokens", 0) for x in warm if x["type"] == "metrics"] or [0])
+            if cached < 256:
+                raise RuntimeError(f"no warm reuse on the probe ({cached} cached tokens)")
+            self.apc = manager
+            self.features["prefixCache"] = {"enabled": True, "probeMs": round((time.perf_counter() - t0) * 1000), "probeCachedTokens": cached,
+                                            "mode": getattr(check, "apc_mode", None), "memoryMaxGb": PREFIX_CACHE_MAX_GB, "reason": "probe passed (memory only)"}
+        except Exception as e:
+            self.apc = None
+            self.features["prefixCache"] = {"enabled": False, "reason": f"{str(e)[:200]}"}
 
     def vision_check(self, cancelled):
         """The real loaded model on two synthetic images: a known answer and a blank-image hallucination control."""
@@ -390,7 +474,10 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
              "selfCheckMs": None, "activeRequestId": None, "requests": 0, "lastMetrics": None, "error": None,
              "image": {"protocol": IMAGE_PROTOCOL, "perRequest": 1, "formats": sorted(IMAGE_FORMATS), "sources": list(IMAGE_SOURCES),
                        "maxBytes": IMAGE_MAX_BYTES, "maxPixels": IMAGE_MAX_PIXELS},
-             "visionCheck": None}
+             "visionCheck": None,
+             # v6.8.6.3 Gate A (§3.1): what the active request is doing, so the launcher can tell a prefill that will stop
+             # at its next chunk from a worker that is stuck; and which features passed their probes.
+             "phase": None, "phaseStartedAt": None, "features": {}}
     runtime = None
     inference_lock = threading.Lock()
     cancel = threading.Event()
@@ -462,6 +549,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             cancel.clear(); cancel_at = None
             state["activeRequestId"] = request_id
             state["lastMetrics"] = None
+            state["phase"], state["phaseStartedAt"] = "prefill", time.time() * 1000
             begun, first = time.perf_counter(), None
             shown = 0
             self.send_response(200); self.send_header("Content-Type", "application/x-ndjson"); self.send_header("Cache-Control", "no-store"); self.end_headers()
@@ -473,6 +561,9 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 emit({"type": "started", "identity": state["identity"], "sampling": {**sampling, "maxTokens": maximum}})
                 stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}))
                 for packet in stream:
+                    if packet["type"] == "phase":
+                        state["phase"], state["phaseStartedAt"] = packet["phase"], time.time() * 1000
+                        continue
                     if cancel.is_set(): break
                     if packet["type"] == "text":
                         shown += len(packet["text"])
@@ -497,6 +588,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     stream.close()   # a cancelled image turn releases its image now, not at garbage collection
                 prepared = stream = None   # the decoded image is discarded with this request
                 state["activeRequestId"] = None
+                state["phase"] = state["phaseStartedAt"] = None
                 inference_lock.release()
 
         def vision_check(self):
@@ -527,7 +619,10 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             runtime = runtime_factory(model_path)
             state["loadMs"] = (time.perf_counter() - started) * 1000
             check = time.perf_counter(); runtime.self_check()
-            state.update(state="ready", identity=runtime.identity, selfCheckMs=(time.perf_counter() - check) * 1000)
+            probe = getattr(runtime, "probe_features", None)
+            if probe: probe()
+            state.update(state="ready", identity=runtime.identity, selfCheckMs=(time.perf_counter() - check) * 1000,
+                         features=dict(getattr(runtime, "features", {}) or {}))
         except Exception as e:
             state.update(state="failed", error={"code": getattr(e, "code", "runtime-unavailable"), "message": str(e)[:300]})
     threading.Thread(target=load, daemon=True).start()

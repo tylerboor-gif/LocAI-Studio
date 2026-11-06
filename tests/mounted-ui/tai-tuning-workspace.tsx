@@ -57,7 +57,7 @@ const settle = async (ms = 60) => { await act(async () => { await new Promise(r 
 const props = (el: Element) => (el as unknown as Record<string, { onChange?: (e: unknown) => void; onClick?: () => void; onKeyDown?: (e: unknown) => void }>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
 
-await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_tai_two_views', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TestLab → TestLabShell tabs (TAI Companion | TAI Tuning) → one TaiCompanion + TaiTuningWorkspace sharing the controller session; createTuningSession drafts' }, async () => {
+await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_tai_two_views', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TestLab → TestLabShell tabs (TAI Companion | TAI Voice …) → one TaiCompanion + TaiTuningWorkspace sharing the controller session; createTuningSession drafts' }, async () => {
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
   const root = createRoot(host); let isActive = true;
@@ -65,9 +65,12 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
   try {
     await act(async () => root.render(page())); await settle();
     // The pill sits beside TAI Companion in the Test Lab header (LocalSurfaceHeader → the page-header banner), not in the rail.
-    assert.ok(host.querySelector('.studio-banner [data-page-header-nav="test-lab"] [data-tl-experiment="tai-tuning"]'), 'in the page header nav');
+    // v6.8.6.3 Gate C (R-11): TAI Tuning is retired into the header's settings pills; voice calibration is TAI Voice.
+    assert.ok(host.querySelector('.studio-banner [data-page-header-nav="test-lab"] [data-tl-experiment="tai-voice"]'), 'in the page header nav');
     const tabs = [...host.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent);
-    assert.deepEqual(tabs, ['TAI Companion', 'TAI Tuning']);
+    assert.deepEqual(tabs, ['TAI Companion', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities']);
+    assert.equal(host.querySelectorAll('[data-page-header-nav="test-lab"] [aria-selected="true"]').length, 1, 'one selected pill');
+    assert.equal(host.querySelector('.is-planned'), null, 'no placeholder pills');
     assert.equal(companionHosts(), 1, 'one companion');
     assert.deepEqual(tuningCalls(), [], 'rendering Test Lab reads no tuning or levels');
 
@@ -91,14 +94,14 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     await act(async () => props(prompt()).onChange!({ target: { value: 'Speak briefly. UNSAVED-DRAFT-42' } })); await settle();
 
     // → TAI Tuning, while TAI speaks.
-    await click(host.querySelector('[data-tl-experiment="tai-tuning"]'));
+    await click(host.querySelector('[data-tl-experiment="tai-voice"]'));
     await settle(400);
     const ws = host.querySelector('[data-tai-tuning]');
     assert.ok(ws, 'the tuning workspace is in the main area');
     assert.equal(rail.querySelector('.ttune, [data-tai-tuning], [data-ttune-control]'), null, 'nothing is added to the settings rail');
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'the live session settings stay in the rail beside TAI');
     assert.match(rail.textContent!, /Active: fixture/);
-    assert.ok(host.querySelector('[data-tai-dock] button[aria-label="Stop TAI session"]'), 'Stop stays one click away on the docked TAI');
+    assert.ok(host.querySelector('[data-tai-dock] button:is([aria-label="Stop reply"],[aria-label="End session"])'), 'Stop stays one click away on the docked TAI');
     assert.equal(prompt().value, 'Speak briefly. UNSAVED-DRAFT-42', 'the unsaved behavior prompt is still there');
     assert.equal((host.querySelector('[data-taui]') as HTMLElement).hidden, true, 'the companion stage is hidden, not unmounted');
     assert.ok(host.querySelector('[data-tai-dock]'), 'TAI is docked, still the same TAI'); assert.ok(host.querySelector('[data-tai-dock-live]'), 'and still live');
@@ -128,7 +131,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.equal(companionHosts(), 1, 'still the same companion');
     assert.match(host.textContent!, /Tell me a long story please/, 'the conversation is intact'); assert.match(host.textContent!, /Fixture reply 1/);
 
-    await click(host.querySelector('[data-tl-experiment="tai-tuning"]'));
+    await click(host.querySelector('[data-tl-experiment="tai-voice"]'));
     await settle(150);
     assert.equal(host.querySelector('[data-ttune-control="speechHoldMs"] [data-ttune-value]')!.textContent, '260 ms', 'the unsaved change is still there');
 

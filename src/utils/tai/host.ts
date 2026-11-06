@@ -1,13 +1,18 @@
+import { loadCloudPrefs } from './cloudPrefs';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
 import { brainForMode } from './brains/manifests';
 import { createSenseContext, type HybridSenses } from './senses/senseContext';
+import { withHostFirstReads } from './senses/hostFirst';
 import { withMemory } from './memory/withMemory';
 import { withNavigation } from './navIntent';
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts } from './ownerShortcuts';
 import { withMicChoice } from './micIntent';
+import { withCalendarRequests } from './senses/calendarIntent';
+import { withActionTruth } from './capabilities/actionTruth';
+import { withTriggerNotices } from './triggers/nextConversation';
 import { withScribe } from './scribe/scribeSession';
 import { createLocalTextAdapter } from './localTextAdapter';
 /**
@@ -43,6 +48,8 @@ export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-i
 export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
 export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
 
+/** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
+const zeroEgressBlocksSession = () => loadCloudPrefs().zeroEgress ? 'Zero-egress is on, so nothing leaves this Mac: this cloud voice session was not connected. Turn Zero-egress off in What TAI can do to use it.' : null;
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
   /** v6.8.5.2 — the TAI model-card settings (defaults to the saved ones). Per-turn values are read at each turn; session-bound
    *  ones (Apple guardrails, Gemini activity detection) are read when a session's adapter is created, i.e. at Start. */
@@ -74,17 +81,17 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     'apple-local': () => createAppleSpeechAdapter(),
     // v6.8.6 Gate B: every local option carries TAI's cloud lanes (explicit phrases; the hybrid also escalates
     // automatically from its typed route), inside withMemory so a lane gets the same recall. Text sessions never bridge.
-    'qwen-text':()=>createLocalTextAdapter(withScribe(withNavigation(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false })))))),
+    'qwen-text':()=>createLocalTextAdapter(withActionTruth(withScribe(withTriggerNotices(withNavigation(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false }))))))))),
     // v6.8.6.1 Gate B: every local option starts scribe mode from "TAI, take minutes" (host action), and while scribing
     // no turn reaches a brain (scribeSession.ts withScribe).
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true })))))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createAppleBrain({ config: apple, tools: true }), { voice: true })))))) }),
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true })))))) }),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true }))))))))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true }))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true }))))))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
-    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withScribe(withNavigation(withMicChoice(withShortcuts(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true })))))) }),
+    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true }))))))))) }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),
     'xai-realtime': () => createXaiRealtimeAdapter({
@@ -97,7 +104,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
-  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, observe: (e, s) => {
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, onClosed: recordVoiceReceipt, egressBlocked: zeroEgressBlocksSession, observe: (e, s) => {
     opts.observe?.(e, s);
     if (e.type === 'error' && s.state === 'error' && endsOnError.has(s.mode)) queueMicrotask(() => void controller.stop('Adapter connection ended'));
   } });

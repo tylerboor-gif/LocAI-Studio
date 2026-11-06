@@ -1,5 +1,5 @@
 // ── senses/calendar.ts (v6.8.5 M6) — read upcoming events; create one only through a preview the owner confirms ──
-// Reading needs the owner to turn on "Read upcoming calendar events" (it turns off at the end of the day). Creating
+// Reading needs the owner to turn on "Read upcoming calendar events" (for today, or until the owner turns it off). Creating
 // needs a confirmed preview: the launcher's grant is bound to exactly the previewed fields, so a changed event is
 // refused and nothing is written. No edits; the only delete is the undo of an event TAI itself created (v6.8.6.2).
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';

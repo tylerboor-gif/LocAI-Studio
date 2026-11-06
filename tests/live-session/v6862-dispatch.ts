@@ -189,7 +189,12 @@ await provesAsync({ ...C, id: 'v6862.b.wrappers_through_dispatcher', evidence: [
   const said = await mic.respond('use my iPhone mic', { turnIndex: 1 });
   assert.match(said, /^Okay, I’ll use Ty’s iPhone Microphone from the next time the mic starts\./);
   const mem = withMemory(brain, { search: async () => ({ basis: 'keyword', model: null, hits: [] }) });
+  // TEST-R3-01 (rewrite R-17, Stage 3): "hello" is a simple turn, which recalls nothing since Gate S round 3 (TOOLS-01,
+  // claim v6863.r3_tool_relevance). The property kept: a turn that does recall goes through the dispatcher.
+  const before = dispatchLog().filter(e => e.id === 'memory.recall').length;
   assert.equal(await mem.respond('hello', { turnIndex: 2 }), 'brain');
+  assert.equal(dispatchLog().filter(e => e.id === 'memory.recall').length, before, 'a simple turn recalls nothing');
+  assert.equal(await mem.respond('what did I decide about the garden studio last week?', { turnIndex: 3 }), 'brain');
   const ids = dispatchLog().map(e => `${e.id}:${e.status}`);
   for (const want of ['nav.open:ran', 'nav.open:refused', 'mic.choose:ran', 'memory.recall:ran']) assert.ok(ids.includes(want), `${want} in ${ids.join(', ')}`);
 });

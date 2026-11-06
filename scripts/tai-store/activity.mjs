@@ -15,7 +15,8 @@ import { openStore } from './sqlite.mjs';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
 export const ACTIVITY_EFFECTS = Object.freeze(['create', 'send', 'delete', 'spend', 'unknown']);
-export const ACTIVITY_STATUSES = Object.freeze(['ran', 'failed', 'refused', 'declined', 'duplicate', 'cancelled']);
+// v6.8.6.3 Gate A (A03): `interrupted` = LocAI stopped before the action finished (written by recovery; outcome unknown).
+export const ACTIVITY_STATUSES = Object.freeze(['ran', 'failed', 'refused', 'declined', 'duplicate', 'cancelled', 'interrupted']);
 export const VERIFICATION_OUTCOMES = Object.freeze(['checking', 'verified', 'unverified', 'failed', 'needs-owner-look']);
 export const RETENTION_CHOICES = Object.freeze({ '90-days': 90, '1-year': 365, forever: null });
 const MAX_ENTRIES = 50000, MAX_TEXT = 600;
@@ -48,7 +49,7 @@ function validateEntry(e) {
   return {
     id: e.id, createdAt: Number.isFinite(e.createdAt) ? Math.round(e.createdAt) : null,
     capabilityId: e.capabilityId, title: str(e.title, 200), method: str(e.method, 40), effect: e.effect, status: e.status, reason: str(e.reason, 400),
-    why: { turnId: e.why?.turnId ? str(e.why.turnId, 120) : null, sessionId: e.why?.sessionId ? str(e.why.sessionId, 120) : null, paraphrase: str(e.why?.paraphrase, 200), requestedBy: str(e.why?.requestedBy, 40) },
+    why: { turnId: e.why?.turnId ? str(e.why.turnId, 120) : null, sessionId: e.why?.sessionId ? str(e.why.sessionId, 120) : null, paraphrase: str(e.why?.paraphrase, 200), requestedBy: str(e.why?.requestedBy, 40), origin: e.why?.origin ? str(e.why.origin, 60) : 'local' },
     where: { app: e.where?.app ? str(e.where.app, 40) : null, shortcut: e.where?.shortcut ? str(e.where.shortcut, 255) : null, module: e.where?.module ? str(e.where.module, 60) : null, merchant: null },
     approval: e.approval ? { policy: str(e.approval.policy, 20), by: str(e.approval.by, 80), at: Number.isFinite(e.approval.at) ? e.approval.at : null, what: str(e.approval.what, 300) } : null,
     inputs: str(e.inputs, 400),

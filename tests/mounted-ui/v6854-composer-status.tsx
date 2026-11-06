@@ -5,7 +5,7 @@ import {createRoot} from 'react-dom/client';
 import {LabComposer} from '../../src/components/LabComposer';
 import {useLabComposer} from '../../src/utils/testLab/useLabComposer';
 import {taiSessionPresentation} from '../../src/components/tai/sessionPresentation';
-import {newTaiSession,type TaiSessionV1} from '../../src/utils/tai/sessionProtocol';
+import {newTaiSession,reduceTaiSession,type TaiSessionV1} from '../../src/utils/tai/sessionProtocol';
 import {publishTaiStartAction,clearTaiStartAction} from '../../src/utils/tai/sessionStartAction';
 import {proves,provesAsync,finishEvidenceSuite} from '../support/evidence';
 const base=newTaiSession({sessionId:'presentation-fixture',mode:'apple-local',at:1});
@@ -13,7 +13,9 @@ proves({claim:undefined as never,id:'v6854.ii.status.actual_capture_not_readines
  for(const state of ['listening','responding','speaking','requesting-permission'] as const){const s={...base,state,connectedAt:2,captureActive:false};assert.equal(taiSessionPresentation(s).micOn,false);}
  for(const egress of ['none','google-live','xai-realtime'] as const){const s={...base,state:'listening' as const,captureActive:true,privacy:{...base.privacy,egress}};const p=taiSessionPresentation(s);assert.equal(p.micOn,true);assert.match(p.privacy,/Microphone on/);assert.equal(p.destination,egress==='none'?'Local':egress==='google-live'?'Google':'xAI');}
  const pending=taiSessionPresentation({...base,state:'requesting-permission',privacy:{...base.privacy,microphone:'requested'}});assert.equal(pending.micOn,false);assert.equal(pending.label,'Permission pending');
- const playback={...base,state:'speaking' as const,captureActive:true,playbackResponseId:'fixture-playback'};assert.doesNotMatch(taiSessionPresentation(playback,'hot').privacy,/waiting for your wake phrase/);assert.equal(taiSessionPresentation(playback,'hot').micOn,true);
+ const started=reduceTaiSession(base,{type:'response.started',responseId:'fixture-playback',source:'local-echo',epoch:base.epoch,at:2});
+ const playback={...reduceTaiSession(started,{type:'playback.started',responseId:'fixture-playback',epoch:base.epoch,at:3}),captureActive:true};assert.doesNotMatch(taiSessionPresentation(playback,'hot').privacy,/waiting for your wake phrase/);assert.equal(taiSessionPresentation(playback,'hot').micOn,true);
+ const ended=reduceTaiSession(playback,{type:'response.cancelled',responseId:'fixture-playback',remote:true,epoch:base.epoch,at:4});assert.match(taiSessionPresentation(ended,'hot').privacy,/waiting for your wake phrase/,'terminal reply cannot leave the ambient microphone visually speaking');
  assert.equal(taiSessionPresentation({...base,state:'listening',mode:'fixture',captureActive:true}).micOn,false);
 });
 await provesAsync({claim:undefined as never,id:'v6854.ii.status.existing_footer_alert_and_stop_preserved',evidence:['production-mount','production-behavior'],sourceRef:'Real LabComposer/useLabComposer footer: one row, passive capture facts, alerts, slash feedback, readiness and unchanged Stop'},async()=>{

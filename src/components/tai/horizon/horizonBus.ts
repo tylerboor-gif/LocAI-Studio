@@ -335,6 +335,10 @@ const smooth01 = (x: number) => { const t = Math.min(1, Math.max(0, x)); return 
 const TAU = Math.PI * 2;
 const KEYS: (keyof StateProfile)[] = ['lens', 'size', 'drag', 'osc', 'ring', 'ringWidth', 'beam', 'inflow'];
 
+/** v6.8.6.3 Stage 3 U.4: where the photon ring is on screen (CSS px, viewport), from the last drawn frame; null when the
+ *  horizon is not drawn in full (Mini, reduced/static rendering, off). Read-only presentation geometry. */
+let lastRing: { cx: number; cy: number; rh: number } | null = null;
+export const horizonRingGeometry = () => lastRing;
 export function horizonFrame(now: number): HorizonFrame {
   const dt = sim.lastMs < 0 ? 0 : Math.min(0.05, Math.max(0, (now - sim.lastMs) / 1000));
   sim.lastMs = now;
@@ -477,6 +481,7 @@ export function horizonFrame(now: number): HorizonFrame {
   const rip = new Float32Array(16);
   sim.ripples.forEach((r, i) => rip.set([r.x, r.y, sim.time - r.t0, r.kind + Math.min(0.999, r.s)], i * 4));
 
+  lastRing = sim.on > 0.05 && pub.mode === 'full' ? { cx, cy, rh } : null;   // v6.8.6.3 U.4: for the remote glyph overlay
   const u: HorizonUniforms = {
     c: [cx, cy], rh, win: [wx, wy], on: sim.on,
     lens: S.bend * I * sim.prof.lens * (1 + 0.1 * E) * sim.on * miniKeep,

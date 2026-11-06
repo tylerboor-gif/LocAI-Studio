@@ -12,6 +12,16 @@ export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
  *  "busy" refusal while the launcher drains a cancelled request. One request at a time stays the worker's rule; this is
  *  not a queue: one waiter, bounded, and it gives up with the launcher's own refusal. */
 export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RETRY_TOTAL_MS = 4500;
+/** v6.8.6.3 Gate A (§3.1): how long a turn waits for a worker LocAI is restarting by itself, and the one line TAI says
+ *  when a reply was lost to a worker loss (only then; a cancellation the owner caused says nothing). */
+export const QWEN_RESTART_WAIT_MS = 30_000;
+/** v6.8.6.3 Gate A (§3.5): earlier conversation is capped by size (≈ 3,000 tokens at about 4 characters per token), not
+ *  by turn count: prompt processing time grows with every token, and older turns drop first (whole turns, never the
+ *  current one). In the hybrid mode Apple's summary of older turns usually keeps the history well under it. */
+export const QWEN_HISTORY_BUDGET_CHARS = 12_000;
+export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
+export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
+const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
 type Message = { role: 'system' | 'user' | 'assistant'; content: string };
 type Identity = { id: string; runtime: string; runtimeVersion: string; configSha256: string; fixture: boolean; contextTokens: number };
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -47,6 +57,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const now = opts.now ?? (() => Date.now());
   let identity: Identity | null = null, prepared = false;
   let previousRequest: Promise<void> = Promise.resolve();
+  /** v6.8.6.3: the request still in flight (if any). A new turn names it as `supersedes`, so the launcher replaces it cleanly. */
+  let inFlight: string | null = null;
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
     const stop = () => { done(); reject(abortError()); };
@@ -146,11 +158,18 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const facts = [...(context.capabilities ?? []), ...snapshotFacts.filter(f => !(context.capabilities ?? []).some(c => c.id === f.id))];
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, facts.length ? facts : context.capabilities).text;
       // Gate S R2: the owner's actual date and time, fresh each turn (after the persona, so its hash is unchanged).
-      const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}`;
+      // v6.8.6.3 Gate B: what LocAI read for this turn before the model ran (host-first), after the date line.
+      const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}${context.hostRead ? `\n\n${context.hostRead}` : ''}`;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...prior.messages, { role: 'user', content: look ? lookText : userText }];
-      let clientDroppedMessages = 0;
+      let clientDroppedMessages = 0, historyBudgetDropped = 0;
+      const historyChars = () => messages.slice(1, -1).reduce((n, m) => n + m.content.length, 0);
+      while (messages.length > 2 && historyChars() > QWEN_HISTORY_BUDGET_CHARS) {
+        messages.splice(1, 1); historyIds.splice(0, 1); historyBudgetDropped++;
+        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); historyIds.splice(0, 1); historyBudgetDropped++; }
+      }
+      clientDroppedMessages += historyBudgetDropped;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
         messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++;
@@ -161,14 +180,17 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
-      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history };
+      const promptSections = { personaChars: persona.length, contextChars: system.length - persona.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: (look ? lookText : userText).length };
+      let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
+        promptSections, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.
         ...(look.capture.source === 'camera' ? (look.targetLabel ? { target: look.targetLabel.slice(0, 80) } : {}) : { target: String(look.capture.target ?? '').startsWith('window-') ? 'window' : 'display' }) } : null;
       const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };
-      const cancel = () => { void call('cancel', { requestId }).catch(() => undefined); };
+      const cancel = () => { void call('cancel', { requestId, cause: 'browser' }).catch(() => undefined); };
+      const supersedes = inFlight; inFlight = requestId;
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       const earlier = previousRequest; let ended: () => void = () => {};
@@ -179,8 +201,20 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         await Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]);
         if (signal.aborted) throw abortError();
         const body = { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
-          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}) };
+          ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         let r = await call('generate', body, signal);
+        // v6.8.6.3 Gate A (§3.1): the launcher is bringing a lost worker back by itself: wait for it (bounded), once.
+        if (r.status === 503 && (await r.clone().json().catch(() => ({}))).code === 'restarting') {
+          const until = now() + QWEN_RESTART_WAIT_MS;
+          for (;;) {
+            if (signal.aborted) throw abortError();
+            const st = await status(signal).catch(() => null);
+            if (st?.state === 'ready' && verifiedIdentity(st.health?.identity)) { identity = st.health.identity; break; }
+            if (now() > until || st?.state === 'failed') break;
+            await pause(500, signal);
+          }
+          r = await call('generate', body, signal);
+        }
         // The launcher still owns a cancelled request until the worker confirms it stopped. Its "busy" refusal comes
         // before any image slot is taken, so retrying the SAME request (same image reference, same grant) is safe.
         for (const end = now() + QWEN_BUSY_RETRY_TOTAL_MS; r.status === 409 && now() < end;) {
@@ -237,7 +271,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (image && e.type === 'metrics' && e.imageDiscarded === true) { image.discarded = true; withImage(); }
           if (e.type === 'context' || e.type === 'metrics' || e.type === 'completed') {
             const m = e.type === 'completed' ? e.metrics : e;
-            for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs'] as const)
+            for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs','cachedPromptTokens'] as const)
               if (typeof m?.[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0) receipt = { ...receipt, [k]: m[k] };
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
             receipt.firstUserVisibleTextMs = firstText;
@@ -261,6 +295,17 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         }
         return text;
       } catch (e) {
+        // v6.8.6.3 Gate A (§3.1): a reply lost because the worker went away (not because the owner cancelled) gets one
+        // plain line; the launcher restarts the worker quietly. Nothing falls back to a provider.
+        if (!image && !finished && !signal.aborted && (e as Error)?.name !== 'AbortError' && workerLost(String((e as Error)?.message ?? e))) {
+          const st = await status().catch(() => null);
+          if (st?.restarting || st?.lastError?.code === 'crash' || st?.lastError?.code === 'cancel-timeout' || st?.state !== 'ready') {
+            const line = text.trim() ? QWEN_LOST_REST_LINE : QWEN_LOST_REPLY_LINE;
+            context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `The local model stopped mid-reply (${String((e as Error)?.message ?? e).slice(0, 120)}); LocAI is restarting it. Nothing fell back to a provider.` });
+            context.onText?.(line);
+            return text + line;
+          }
+        }
         if (image && image.outcome !== 'answered' && !finished) {
           const cancelled = signal.aborted || (e as Error)?.name === 'AbortError';
           // The launcher slot was taken by this request; the worker drops the decoded image when its request ends.
@@ -272,6 +317,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();
+        if (inFlight === requestId) inFlight = null;
         ended();
       }
     },

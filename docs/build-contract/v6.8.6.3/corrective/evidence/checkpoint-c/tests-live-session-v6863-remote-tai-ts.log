@@ -1,0 +1,12 @@
+PASS v6863.d.off_by_default_and_off_denies — production-callsite+production-behavior @ remote-tai.mjs createRemoteTai DEFAULT_STATE / syncListener; dev-local wiring
+PASS v6863.d.identity_and_device_required — production-callsite+production-behavior @ remote-tai.mjs authorize
+PASS v6863.d.pairing_is_one_time_and_bound_to_the_mac — production-callsite+production-behavior @ remote-tai.mjs pair/start + POST /remote/api/pair
+PASS v6863.d.allowlist_cannot_be_escaped — production-callsite+production-behavior @ remote-tai.mjs REMOTE_ROUTES / handleRemote path normalisation
+PASS v6863.d.paired_device_converses_through_the_typed_path — production-callsite+production-behavior @ POST /remote/api/say → inbox → remoteRelay.handle → submit (typed turn) → outbox → GET /remote/api/turn
+PASS v6863.d.approval_round_trip_keeps_authority_and_provenance — production-callsite+production-behavior @ dispatch.ts remote approval branch + origin; remoteRelay approverFor; /tai/remote/approval; GET/POST /remote/api/approvals
+PASS v6863.d.mac_look_senses_off_remotely_unless_allowed — production-callsite+production-behavior @ dispatch.ts refusalFor LOOK_SENSE_IDS + remoteLookAllowed; remote-tai lookSenses
+PASS v6863.d.remote_stop_is_prompt — production-callsite+production-behavior @ POST /remote/api/stop → stop channel (/tai/remote/stop) → relay stop watcher → controller.interrupt
+PASS v6863.d.revoked_device_refused_at_once_rate_limit_and_kill_switch — production-callsite+production-behavior @ remote-tai.mjs revoke / limited / POST /remote/api/kill → setEnabled(false)
+PASS v6863.d.loopback_only_no_funnel_no_external_page_resources — source-static @ scripts/remote/remote-tai.mjs · remote-page.mjs · TaiRemoteAccessPanel.tsx
+
+v6.8.6.3 Stage 2 Gate D — Remote TAI (real launcher + relay + dispatcher on Linux; Tailscale Serve, iPhone and cellular not claimed): all production assertions passed. $0 — no provider, no network.

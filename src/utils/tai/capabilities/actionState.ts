@@ -1,0 +1,46 @@
+// ── capabilities/actionState.ts (v6.8.6.3 Stage 3 F0.3) — what actually happened to an action, never what TAI said ──────
+// One vocabulary for every action that changes something (create, send, delete), set by the governed dispatcher and by
+// verification, never by a model's words:
+//   proposed → awaiting-approval → authorized → executing → verified | refused | failed | unknown
+// `refused` covers the owner declining (`by: owner`) and a rule refusing (`by: policy`); `unknown` means it ran but LocAI
+// could not confirm the result (or the result could not be checked yet). Kept per turn for the turn's chip, the remote
+// page and the Ask TAI reply; bounded; no arguments or data (titles only).
+export type TaiActionState = 'proposed' | 'awaiting-approval' | 'authorized' | 'executing' | 'verified' | 'refused' | 'failed' | 'unknown';
+export interface TaiActionRecord { turnId: string; capabilityId: string; title: string; state: TaiActionState; by?: 'owner' | 'policy' | 'no answer' | 'unattended'; detail?: string; activityId?: string; at: number }
+export const ACTION_STATE_LABEL: Record<TaiActionState, string> = {
+  proposed: 'Proposed', 'awaiting-approval': 'Waiting for your approval', authorized: 'Approved', executing: 'Doing it…',
+  verified: 'Done · verified', refused: 'Not done', failed: 'Failed', unknown: 'Outcome unknown',
+};
+const records = new Map<string, TaiActionRecord[]>();
+const listeners = new Set<() => void>();
+let revision = 0;
+const notify = () => { revision++; for (const l of [...listeners]) { try { l(); } catch { /* one listener never stops others */ } } };
+export const subscribeActionStates = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+export const actionStatesRevision = () => revision;
+export const actionStatesFor = (turnId: string): readonly TaiActionRecord[] => records.get(turnId) ?? [];
+/** Set (or advance) the state of one capability's action on a turn. A terminal state is never overwritten by an earlier one. */
+const TERMINAL: ReadonlySet<TaiActionState> = new Set(['verified', 'refused', 'failed']);
+export function setActionState(r: Omit<TaiActionRecord, 'at'> & { at?: number }): void {
+  const list = records.get(r.turnId) ?? [];
+  const i = list.findIndex(x => x.capabilityId === r.capabilityId && (!r.activityId || !x.activityId || x.activityId === r.activityId));
+  const next: TaiActionRecord = { ...r, at: r.at ?? Date.now(), detail: r.detail?.slice(0, 200) };
+  if (i >= 0) { if (TERMINAL.has(list[i].state) && !TERMINAL.has(next.state) && list[i].activityId === next.activityId) return; list[i] = { ...list[i], ...next }; } else list.push(next);
+  records.set(r.turnId, list);
+  while (records.size > 200) records.delete(records.keys().next().value!);
+  notify();
+}
+/** A short, truthful sentence for a reply or the remote page. */
+export function actionSentence(a: TaiActionRecord): string {
+  switch (a.state) {
+    case 'verified': return `${a.title}: done, and LocAI checked it.`;
+    case 'unknown': return `${a.title}: it ran, but LocAI hasn’t confirmed the result${a.detail ? ` (${a.detail})` : ''}.`;
+    case 'refused': return a.by === 'owner' ? `${a.title}: not done; you declined.` : a.by === 'no answer' ? `${a.title}: not done; no one approved it in time.` : `${a.title}: not done${a.detail ? `: ${a.detail}` : '.'}`;
+    case 'failed': return `${a.title}: failed${a.detail ? `: ${a.detail}` : '.'}`;
+    case 'awaiting-approval': return `${a.title}: waiting for your approval.`;
+    default: return `${a.title}: ${ACTION_STATE_LABEL[a.state].toLowerCase()}.`;
+  }
+}
+/** A reply that CLAIMS an action happened ("I've added…", "Done, I scheduled…") when no action ran on this turn. */
+const CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i went ahead and|done[,!.]?\s+i|all set[,!.]?\s+i|okay[,!.]?\s+i(?:'|’)?ve)\s+(?:gone ahead and\s+)?(added|created|scheduled|booked|put|sent|deleted|removed|cancell?ed|saved|set up|emailed|texted|messaged)\b/i;
+export function claimsAction(reply: string): string | null { const m = CLAIM.exec(reply); return m ? m[1].toLowerCase() : null; }
+export function resetActionStatesForTests(): void { records.clear(); notify(); }

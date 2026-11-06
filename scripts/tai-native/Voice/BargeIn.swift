@@ -383,12 +383,14 @@ final class VoiceTurnEngine {
         // Conversational: speech TAI cannot attribute yields at the sentence boundary instead of stopping the reply.
         if interrupt && policy == .conversational && decision == "interrupt-speech" && !VoiceTurnEngine.addressed(text) {
             if yieldReplyId == nil || yieldReplyId != episodeId { startYield(at: t) }
+            emit("interruptionDecision", ["replyId": episodeId ?? "", "decision": "yield-unattributed", "accepted": false, "policy": policy.rawValue, "wordCount": count, "echo": echo, "energyAgeMs": age.map { Int($0) } ?? -1, "detectedAt": Int(t)])
             bump("decision.yield"); trace("yield", playback, true, count, echo, age, false)
             interrupt = false
             return "yield"
         }
         if playback || turnDuringPlayback { bump("decision.\(decision)") }
         if decision == "energy-not-qualified" { explainNotQualified(at: t) }
+        if playback || turnDuringPlayback { emit("interruptionDecision", ["replyId": episodeId ?? "", "decision": decision, "accepted": interrupt, "policy": policy.rawValue, "wordCount": count, "echo": echo, "energyAgeMs": age.map { Int($0) } ?? -1, "detectedAt": Int(t)]) }
         trace(decision, playback, true, count, echo, age, interrupt)
         if interrupt {
             if let a = age { bump("align.energyAgeMs.\(msBucket(a))") }
