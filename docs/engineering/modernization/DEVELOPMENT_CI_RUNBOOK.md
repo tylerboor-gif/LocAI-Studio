@@ -45,3 +45,40 @@ gh workflow run milestone-full-grid.yml --ref main \
 - Private-repository GitHub-hosted runners consume GitHub Actions allowance and may incur billable minutes, especially macOS. Check **Settings → Billing and licensing → Actions** (exact settings labels may vary) and configure spending alerts/limits appropriate to the account.
 - A CI PASS never approves a product release: native hardware/owner privacy, paid-provider results, scope and release authority are separately documented. For GitHub workspaces with restricted Actions policy, an admin must enable GitHub-owned actions (`actions/checkout`, `actions/setup-node`, `actions/upload-artifact`). No new GitHub secrets are needed.
 - No local Mac command, including `npm run tai:native-build`, is necessary to register or invoke these GitHub-hosted workflows. Only run that command for a real local native-code change or when a specific owner-smoke procedure demands it.
+
+
+## Independent qualification launcher guard — F/R freezes (2026-11-06)
+
+**Audience:** next planner / independent qualifier, not the builder. This is a reusable launch guard, **not new full-grid authorization**. Read it alongside the exact-version `QUALIFIER_RUNBOOK.md` and `docs/qualification/current.json` before using any GitHub Actions compute.
+
+### 1. Choose the right checkout before the expensive grid
+
+Gate H may produce a **source freeze F** followed by a **documentation/authority record R**, with `R^ = F`. In v6.8.6.3:
+
+- F: `40277d3e50455393a65d4c16815afd56a9dd6c45`; frozen tree `daac0c54a2a94742cd60b678832f120f5ce87b55`.
+- R: `813a27efdbaa63a089b8bef2d4368d3441fabaa6`; documentation-only child of F, final `ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED` authority state.
+
+Read the *latest* handoff and record. If R exists, **checkout R for version/authority preflight and the grid**, verify that `R^ = F`, verify the exact F tree/fingerprint, and ensure `F..R` contains only enumerated documentation/authority changes. Diff `src/`, `tests/`, `scripts/`, `.github/workflows/`, package/lock and configuration to confirm no executable changes. If there are any, **STOP**: it is not a documentation-only record and needs a new freeze. The grid's checkout receipt identifies **R**, while its unchanged product/test source is **F**. Record both explicitly. If the versioned contract specifies no R, follow its exact SHA instead.
+
+**Why:** The v6.8.6.3 checker's in-progress path at F contained a latent undefined local `current` in `scripts/check-current-authority.py`. Directly qualifying F crashed with `NameError: name 'current' is not defined` in [#42294882844](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42294882844). R contains finalized engineering-closeout metadata and follows a different guarded path. Do not rewrite application source or weaken the authority validator to hide this error; track the latent code defect separately if it remains relevant.
+
+### 2. Validate the launcher before authorizing GitHub compute
+
+1. **Prefer the existing `workflow_dispatch` workflow on `main`** with the owner's exact authorization and requested candidate SHA. Workflow registration on `main` does not mean `main` is the tested source.
+2. If the connected GitHub interface cannot dispatch, an **isolated CI-only push-trigger branch** can reproduce the prior planner's approach ([v6.8.6.2 run #41471731249](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/41471731249)). Keep it distinct from application branches and never merge it into product code. Bind checkout, R/F identities and exact expected tree rather than treating its trigger commit as the tested source.
+3. **Verify every pinned GitHub Action SHA against the action's upstream commit**, especially `actions/checkout`, `actions/setup-node` and `actions/upload-artifact`. Copying a near-matching hash from another workflow is not verification. An invalid `actions/setup-node` SHA caused [#42291300556](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42291300556) to fail during **Set up job** before checkout.
+4. Require a **cheap, separate preflight on the intended record checkout**: identity/tree/diff, version, claims/manifest, authority validator, then requisite typecheck/build. Only after it passes should an expensive **uncached** full grid start. Do not use a full-grid run itself as the diagnostic loop.
+5. Do not dispatch duplicate concurrent jobs or repeatedly rerun failures without an identified root cause. Keep workflow trigger SHA, R checkout SHA, F frozen SHA, job ID and artifact identity distinct in every receipt.
+
+### 3. Classify failure without manufacturing qualification
+
+| Failure point | True outcome | Action |
+|---|---|---|
+| Workflow action download/job setup | **INFRASTRUCTURE FAIL; grid NOT RUN** | Repair the exact CI-only action pin, not product code |
+| Checkout, metadata, authority, typecheck or build | **PREFLIGHT FAIL; grid NOT RUN** | Diagnose F/R record and the exact assertion before any full grid |
+| Manifest actually executed, with failure/unknown | **EXECUTED FAIL/UNKNOWN** | Preserve test-file outcomes; bounded dependency-based investigation |
+| Full manifest completed and verified fresh at exact SHA | **AUTOMATED PASS ONLY** | Reconcile owner Mac, acoustic, notification, authority exceptions; no automatic RELEASE |
+
+Both [#42291300556](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42291300556) and [#42294882844](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42294882844) ran **zero full-grid test files**. The corrected F/R-bound qualification was started as [#42295435120](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42295435120); **check its final artifacts/result live, rather than inferring an outcome from this note**. All attempts remain distinct, auditable receipts. None authorized a merge, tag, version bump or full RELEASE claim.
+
+**Planner standard:** Validate (1) the GitHub launcher/action pins, (2) exact R/F source identity and authority records, and (3) cheap readiness **before** full-grid budget is spent. A red infrastructure/preflight check is not an application test failure.
