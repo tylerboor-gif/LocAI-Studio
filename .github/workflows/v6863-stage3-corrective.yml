@@ -49,13 +49,16 @@ jobs:
       - name: Select installed Xcode with macOS 26 SDK (no SDK download or migration)
         run: |
           python3 - <<'PY'
-          import os, pathlib, re
+          import os, pathlib, re, subprocess
           apps=list(pathlib.Path('/Applications').glob('Xcode_26*.app'))
           apps.sort(key=lambda p: tuple(map(int,re.findall(r'\d+',p.name))),reverse=True)
           if not apps:
               print('::error title=Native SDK unavailable::This runner has no installed Xcode 26. Native compile is blocked; no SDK was downloaded.')
               raise SystemExit(1)
           selected=apps[0]/'Contents/Developer'
+          # The native launcher intentionally forwards only PATH/HOME to tools;
+          # select the SDK at runner level so its scrubbed children use it too.
+          subprocess.run(['sudo','xcode-select','--switch',str(selected)],check=True)
           with open(os.environ['GITHUB_ENV'],'a') as f: f.write(f'DEVELOPER_DIR={selected}\n')
           print(f'::notice title=Native toolchain::{selected}')
           PY
