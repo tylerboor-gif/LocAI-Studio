@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**Gates 1–8 done. At OWNER STOP C** (Ty runs `foundations-c` and smokes Reminders and Mail; merge decision). Candidate: the commit that adds this line; the milestone run's result is recorded in a docs-only commit after it (see Gate 8).
+**Gates 1–8 done. At OWNER STOP C** (Ty runs `foundations-c` and smokes Reminders and Mail; merge decision). Candidate: the branch head, which differs from code commit `fa44b8d` only in `RESUME.md` and `BUILD_STATE.md`. See Gate 8 "Milestone result".
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
@@ -241,7 +241,11 @@ So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streamin
 ## Gate 8 report (close)
 
 - **macOS compile of the new Swift modules:** the first two runs **failed** and were fixed: `a58079b` (an untyped empty literal and a heterogeneous dictionary in `map`, [run 42398722303](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398722303)) and `2aef6a4` (the reader modules lacked `BrokerModule.shutdown()`, [run 42398873558](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398873558)). **PASS on `c31b4dd`** ([run 42398974741](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398974741)): LocAI Voice and LocAI Senses built and signed ad-hoc; `playback-sim` and `apple-tools-sim` PASS. A failed native compile now prints its first error lines in the CI log (`build.mjs`).
-- **Milestone lane:** one run on the exact candidate SHA (below). Result recorded under "Milestone result".
+- **Milestone lane, one run on `18966c0`** ([run 42399104167](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42399104167)): **EXECUTED 388 (PASS 384) · REUSED 0 · SKIPPED 0 · FAILED 4 · UNKNOWN 0 · NOT RUN 0 · wall 1010 s. Verdict: UNQUALIFIED.**
+  - Held (#102, non-blocking as listed): `tests/mounted-ui/tai-vision-evidence.tsx`, `tests/mounted-ui/tai-vision-turn-evidence.tsx`.
+  - **Blocking:** `tests/mounted-ui/v6863-corrective-startup.tsx` (`corrective.saved_voice_discovered_before_dropdown_opens`) and `tests/live-session/v6863-voice.ts` (`saved_voice_use_warms_and_persists`, `adapter_policy_speed_lookahead_and_timing`). Both test the kept Qwen path with a saved Qwen voice; the Owner Stop B retirement changed that premise (a saved Qwen voice now reads as Paul). The quick lane had deferred them (over its time budget), so the grid caught them.
+  - **Fixed in `fa44b8d`** (test-only): both opt into the kept rollback path, as the other Qwen tests do (commented). Both pass locally; no product code changed.
+  - **Not re-run:** you asked for one milestone run. The full grid has **not** been re-run on `fa44b8d`, so this candidate is not milestone-qualified. Re-run before merge if you want that (command below).
 - **Exceptions, plainly:**
   - #88 notification banner: **FAIL** (`OWNER_NO_BANNER`), known exception, open.
   - Echo experiment: **not shipped**; `foundations-b` said `LISTENING_ROUTE_NOT_USED` (inconclusive). The probe now names its cause and reruns in `foundations-c`. If it still can't be exercised cleanly there, it is **deferred** with the code it reports.
@@ -255,10 +259,16 @@ So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streamin
 
 ### OWNER STOP C — what Ty runs
 
-Check out the candidate:
+Optional, before merge: re-run the milestone lane on the code commit (about 17 minutes in GitHub Actions; Actions › "LocAI milestone full grid" › Run workflow, sha `fa44b8dad8231e5a528851887901fa691892f576`, authorization `AUTHORIZE_FULL_GRID`).
+
+Check out the candidate (the branch head):
 
 ```bash
-git fetch origin && git checkout <candidate-sha>
+git fetch origin && git checkout origin/claude/v6-8-6-4-build-plan-g9yzvo
+```
+
+```bash
+git rev-parse HEAD
 ```
 
 Restart LocAI (so the rebuilt LocAI Senses with Reminders and Mail is used), then in **TAI › What TAI can do › Reminders and Mail**: switch on Reminders (press "Ask macOS for Reminders access" if shown), switch on Mail: iCloud (macOS asks once to let LocAI Senses control Mail; keep the Mail app open).
@@ -266,7 +276,7 @@ Restart LocAI (so the rebuilt LocAI Senses with Reminders and Mail is used), the
 Run the stage (posts counts and codes only, after showing you the post):
 
 ```bash
-npm run probe -- --stage foundations-c --sha <candidate-sha>
+npm run probe -- --stage foundations-c --sha <the SHA printed above>
 ```
 
 Then smoke in real use: ask TAI "what's on my list?", "what's overdue?", "anything due today?", "any new email?", "emails from <someone>", "summarize the email from <someone>". Check TAI Activity shows each read as a count only. Gmail: once you add it in Mail › Settings › Accounts, press Refresh in the panel and switch it on (no new build). Then the merge decision.
