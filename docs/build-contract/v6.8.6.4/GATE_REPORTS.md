@@ -1,6 +1,6 @@
-# v6.8.6.4 gate reports (Gates 3–5 and Gate 6 build)
+# v6.8.6.4 gate reports (Gates 3–8)
 
-Moved out of `RESUME.md` at close (house rule 12). Text is as written at each gate.
+Moved out of `RESUME.md` at close (house rule 12). Text is as written at each gate; the Gate 8 report's "Milestone lane" result is for the earlier code commit `18966c0`.
 
 ## Gate 3 report
 
@@ -156,4 +156,87 @@ The audit register wasn't in the repo, so each item was worked from the plan's o
   - `v6861-tts-playback` passes except its Swift simulation (NOT RUN here, no `swiftc`).
 - **A4.1 (strict Qwen) stays FAILED**, untouched. Qwen stays selectable as the rollback.
 
+## Owner Stop B record (2026-11-07)
 
+**Mac evidence on `1d6c528`:**
+- Native macOS preflight **PASS** (Swift build, playback sim, Apple tools, barge-in sim): [run 42384257526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42384257526). This compiled the Gate 6 `VoiceModule.swift` changes.
+- Pocket TTS 4.0.1 runs on the real Mac; Paul selected; TAI spoke on the first attempt (Ty).
+- `foundations-b` receipt, **VALID**, recorded exactly as posted: [#101 comment 6709719398](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6709719398). **7 PASS, 2 FAIL, 1 NOT RUN.**
+
+| Probe | Result | Code | Numbers |
+|---|---|---|---|
+| `kit-self-check` | PASS | `OK` | |
+| `locai-launcher` | PASS | `OK` | 72.6 ms |
+| `native-apps-build` | PASS | `OK` | |
+| `native-check` | PASS | `OK` | |
+| `playback-sim` | PASS | `OK` | |
+| `pocket-voice` (claim `v6864.pocket_first_audio`) | PASS | `OK` | cold load 1021 ms, **warm first audio 54 ms**, RTF 0.168, RSS 943 MB, cancel→stop 0 ms, streaming, 9/9 voices installed |
+| `pocket-runtime-bench` | NOT RUN | `BINARY_NOT_INSTALLED` (expected) | Python: cold 794 ms, first audio 55 ms, RTF 0.185, RSS 1329 MB, cancel 0 ms; recommend binary: no |
+| `echo-route` | **FAIL** | `LISTENING_ROUTE_NOT_USED` | VP requested and **enabled**; every self-trigger and echo count 0 on both routes; `listeningRouteUsed: false`; Pocket voice |
+| `design-lint` | PASS | `OK` | |
+| `notification-banner` (#88) | **FAIL** | `OWNER_NO_BANNER` | `settingsReadable: false` |
+
+So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streaming API works as the worker assumes (`streaming: true`), and the manifest the setup script writes is read correctly (9 of 9 voices). Voice licences are still recorded as **unverified** (`voiceLicensesVerified: false`); nobody has checked Kyutai's `tts-voices` repo yet.
+
+**Owner decisions and what was done (`9f930f0`):**
+1. **Default voice: Paul.** `pocket:paul` is TAI's default. It's applied once per local mode when no voice was chosen and Paul is installed (choosing "System default" later is respected). The Pocket roster marks Paul "TAI's default".
+2. **Design pages** (Native capabilities, TAI Voice): Ty's answer was a blank template (`[approved / these changes: ___]`). **Treated as not yet answered**: no design changes made. See Questions for Ty.
+3. **Echo route: not shipped.** The result is inconclusive. Why the route wasn't used:
+   - The receipt can't say. `listeningRouteUsed` came from one "last route played" value, which only changes when a *generated* (Pocket) sentence starts. All counts were 0 and the receipt had no per-route count of generated sentences, so two causes look identical: (a) Pocket wasn't warm, Apple spoke every sentence, and no generated sentence played on the listening run; (b) LocAI Voice refused the listening engine (no voice-processing engine running when the sentence started).
+   - **Fix (small, done):** the probe now warms Pocket and confirms it's ready before each route, gives first audio 5 s, and counts per run: generated sentences per route, Apple stand-ins by reason, and LocAI Voice's own refusal reason (new `routeRefused` on `ttsStarted`: `voice-processing-off` or `listening-engine-stopped`). New codes: `NO_GENERATED_SPEECH`, `LISTENING_REFUSED_VP_OFF`, `LISTENING_REFUSED_ENGINE_STOPPED`. None of them is a pass.
+   - Back in the next probe stage (`foundations-c`). If it still can't be exercised cleanly, it's recorded as deferred with the code it reports.
+4. **#88: still open, known exception.** No small, provable banner fix exists from Linux (the probe can't read the notification settings on macOS 26.5.2). Not touched.
+5. **Qwen3-TTS retired** without breaking TAI or LocAI's screens:
+   - Qwen voices stay **listed but unavailable** (last in the menu, "Unavailable" chip, can't be picked). A saved Qwen choice reads as Paul.
+   - The launcher never synthesizes a Qwen voice. Any Qwen request is spoken by Apple at once for the whole reply (reason `qwen-retired`), and Qwen prefetches are skipped.
+   - TAI Voice shows a retirement note where the Qwen studio was. The Qwen modules leave in a later build. LocAI never deletes Ty's model files: removing them is the setup script's `cleanup` step, which Ty runs.
+   - A4.1 (strict Qwen) stays recorded as **FAILED**, unchanged.
+   - Tests of the kept Qwen path opt in with `LOCAI_QWEN_ROLLBACK=1` / `setQwenRollbackForTests(true)`, commented in each file. New test: `v6864-qwen-retired.ts`.
+- Also fixed: the `TaiPocketVoices` block crashed on a launcher answer without a voice list (found by `tai-tuning-workspace`).
+
+**Quick lane (Linux, working tree vs `1d6c528`):** typecheck, build and preflight pass. All selected tests pass except the Swift simulations, which report NOT RUN here (no `swiftc`): `tai-senses`, `v686-mic`, `v6861-tts-playback` (`swift_playback` only), `tai-ambient`, `v6861-scribe-capture`, `v686-shortcuts`. Verdict ESCALATED (E1, `suites.ts`; E4 over budget), so a milestone run is due before merge (Gate 8).
+
+**Still open from Gate 6:** per-reply first-audio and cancel facts show on the launcher's receipts (`/tai/pocket/status`), not yet in TAI Diagnostics. No screenshot of the `TaiPocketVoices` block yet (not committed to git anyway). The second archive is a handoff for a lighter model (`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`). Laya source removal is a later build.
+
+## Gate 7 report (Reminders and Mail, read only) — `a58079b`
+
+**What TAI can answer** (the host answers from one governed read, no model):
+- Reminders: "what's on my list?", "what's overdue?", "anything due today?". All lists unless Ty leaves some out.
+- Mail: "any new email?" (unread count and newest), "what's in my inbox?" (recent), "emails from Sam" / "email about the hotel" (search by sender or subject), "summarize the email from Sam" (one message).
+- Requests to add, complete, send, reply, move, mark or delete are not reads: they aren't recognised and go to the brain as before. No write operation exists in either module.
+
+**How:**
+- **LocAI Senses** gets `RemindersModule.swift` (EventKit: `requestAccess`, `lists`, `read`) and `MailModule.swift` (the Mail app through Apple automation: `accounts`, `list`, `message`). Both read only. Mail is never opened by LocAI: a closed Mail app is reported ("Open the Mail app and ask again"). `Info.plist` gains the Reminders and Apple Events usage strings, so macOS asks Ty the first time.
+- **Launcher consent ledger** (enforcement lives here, not in the UI): standing reads `reminders-read` (lists left out are added to every read, whatever the caller asks) and `mail-read` (account *kinds* `icloud`/`gmail` only; asking for a kind that isn't switched on is refused; other accounts are never read).
+- **Gmail without a new build:** Mail accounts are read from the Mail app each time (as kinds, not addresses). The Gmail row is always shown. It can't be switched on until Mail has a Gmail account; once Ty adds Gmail to Mail and presses Refresh, the switch works.
+- **Mail bodies are untrusted data.** In this build **no model ever sees a message body**: the "summary" is an extract (sender, subject, date and the opening sentences, quoted replies dropped), read out as the message's own words with "I don't act on anything it asks." So nothing in an email can instruct TAI, and nothing from Mail reaches a cloud provider through this path. A model-written summary is left for a later build (safer reading of the plan; see Questions for Ty).
+- **Activity:** each read goes through the dispatcher, which records a count (evidence `{count}`), never titles, senders or subjects. The ledger log keeps codes and counts only (tested).
+- **Capabilities:** `sense.reminders.read` (also an Apple-model tool), `sense.mail.read` and `sense.mail.message` (never model tools).
+- **"What TAI can do":** a Reminders and Mail panel built from the shared blocks: Reminders on/off and a per-list include switch; Mail per account (iCloud, Gmail); a note when other accounts exist ("never read in this build"); "Ask macOS for Reminders access".
+
+**Probes** (stage **`foundations-c`**): `reminders-reader` and `mail-reader` report the macOS permission, whether the reader is switched on, one read's latency and counts (open/overdue/due today; unread/listed; accounts by kind). A reader that's off is NOT RUN `READER_OFF`; Mail closed is NOT RUN `MAIL_NOT_OPEN`; Automation refused is NOT RUN `AUTOMATION_NOT_ALLOWED`. Never a pass.
+
+**Tests:** `tests/live-session/v6864-readers.ts` (4 cases: intents; reminders off → on → lists left out; Mail iCloud only → Gmail refused until switched on and present in Mail → other accounts never; body as data, no model, Mail closed). `probe.test.mjs` 24/24. `v6863-reads` updated for the two new standing reads (commented). Quick lane on the working tree: everything passes except the Swift simulations, which are NOT RUN on Linux (no `swiftc`).
+
+**VERIFY on the Mac** (written into `MailModule.swift`): iCloud's `account type` string, Gmail's server name, and that INBOX message 1 is the newest (results are re-sorted by date anyway). The `mail-reader` probe and Ty's smoke at Owner Stop C settle these.
+
+## Gate 8 report (close)
+
+- **macOS compile of the new Swift modules:** the first two runs **failed** and were fixed: `a58079b` (an untyped empty literal and a heterogeneous dictionary in `map`, [run 42398722303](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398722303)) and `2aef6a4` (the reader modules lacked `BrokerModule.shutdown()`, [run 42398873558](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398873558)). **PASS on `c31b4dd`** ([run 42398974741](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398974741)): LocAI Voice and LocAI Senses built and signed ad-hoc; `playback-sim` and `apple-tools-sim` PASS. A failed native compile now prints its first error lines in the CI log (`build.mjs`).
+- **Milestone lane, one run on `18966c0`** ([run 42399104167](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42399104167)): **EXECUTED 388 (PASS 384) · REUSED 0 · SKIPPED 0 · FAILED 4 · UNKNOWN 0 · NOT RUN 0 · wall 1010 s. Verdict: UNQUALIFIED.**
+  - Held (#102, non-blocking as listed): `tests/mounted-ui/tai-vision-evidence.tsx`, `tests/mounted-ui/tai-vision-turn-evidence.tsx`.
+  - **Blocking:** `tests/mounted-ui/v6863-corrective-startup.tsx` (`corrective.saved_voice_discovered_before_dropdown_opens`) and `tests/live-session/v6863-voice.ts` (`saved_voice_use_warms_and_persists`, `adapter_policy_speed_lookahead_and_timing`). Both test the kept Qwen path with a saved Qwen voice; the Owner Stop B retirement changed that premise (a saved Qwen voice now reads as Paul). The quick lane had deferred them (over its time budget), so the grid caught them.
+  - **Fixed in `fa44b8d`** (test-only): both opt into the kept rollback path, as the other Qwen tests do (commented). Both pass locally; no product code changed.
+  - **Not re-run:** you asked for one milestone run. The full grid has **not** been re-run on `fa44b8d`, so this candidate is not milestone-qualified. Re-run before merge if you want that (command below).
+- **Exceptions, plainly:**
+  - #88 notification banner: **FAIL** (`OWNER_NO_BANNER`), known exception, open.
+  - Echo experiment: **not shipped**; `foundations-b` said `LISTENING_ROUTE_NOT_USED` (inconclusive). The probe now names its cause and reruns in `foundations-c`. If it still can't be exercised cleanly there, it is **deferred** with the code it reports.
+  - Strict Qwen A4.1: **FAILED**, history unchanged. Qwen3-TTS retired (voices unavailable); its modules leave in a later build.
+  - Voice licences: **unverified** (`voiceLicensesVerified: false`).
+  - Pocket binary benchmark: NOT RUN (`BINARY_NOT_INSTALLED`); Python package stays the runtime.
+  - Held tests #102; `screen-geometry-sim` doesn't compile on macOS (pre-existing).
+  - Design pages: Owner Stop B answer was a blank template; no design changes (Questions for Ty).
+  - Mail "summary" is an extract read as data, not a model summary (Questions for Ty).
+  - Reader VERIFY items on the Mac: iCloud `account type` string, Gmail server name, INBOX order.
+
+> **Narrowed at close (Astra R64-04):** the statement above that "no model ever sees a message body" is withdrawn. The host quotes the mail, a local model may see that quote later in the conversation, and a conversation holding Mail-derived content is local-only (cloud blocked). See `CLOSE_NOTES.md`.

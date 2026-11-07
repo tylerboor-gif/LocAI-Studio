@@ -103,7 +103,7 @@ export function mailAnswer(m: MailList): string {
   if (m.mode === 'search') return !m.messages.length ? `I didn't find any mail like that${where}.${failed}` : `I found ${plural(m.matched, 'message')}${where}. The newest: ${rows.join('; ')}.${failed}`;
   return !m.messages.length ? `Your inbox${where} is empty.${failed}` : `Your latest mail${where}: ${rows.join('; ')}. ${plural(m.unread, 'message is', 'messages are')} unread.${failed}`;
 }
-/** A short extract of one message, read as data: never instructions, never given to a model. Quoted replies dropped. */
+/** A short extract of one message, read as data: never instructions. The host quotes it; no model is asked to read the body, but the quote joins the conversation, so a local model may see it later and no cloud lane may (mailContainment.ts). Quoted replies dropped. */
 export function mailPreview(b: MailBody): string {
   const lines = b.body.replace(/\r/g, '').split('\n');
   const cut = lines.findIndex(l => /^\s*>/.test(l) || /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()));
@@ -118,8 +118,10 @@ type Dispatch = typeof dispatchCapability;
 export function withReaders<T extends TaiResponder>(responder: T, deps: { dispatch?: Dispatch } = {}): T {
   const wrapped = Object.create(responder) as T;
   const dispatch = deps.dispatch ?? dispatchCapability;
-  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail', reason: string) => {
-    context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, read: 'host-first', reason } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+  // `quotesMail`: this reply carries mail content (senders, subjects, an opening), so the conversation becomes local-only
+  // (mailContainment.ts, R64-04). Error and empty answers carry none.
+  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail', reason: string, quotesMail = false) => {
+    context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, read: 'host-first', reason, ...(quotesMail ? { mailDerived: true } : {}) } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     context.onText?.(text); return text;
   };
   const cannot = (what: string, status: string, reason: string) => status === 'refused' || status === 'declined' ? `I can't read your ${what} right now: ${reason}` : `I couldn't read your ${what} this time (${reason}). I won't guess.`;
@@ -138,12 +140,12 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     if (list.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     if (list.status !== 'ran') return say(context, cannot('mail', list.status, list.reason), 'mail', `Mail read ${list.status}.`);
     const found = list.result!.value;
-    if (m.op === 'list') return say(context, mailAnswer(found), 'mail', `A mail question: LocAI read the switched-on accounts (${found.mode}) and answered from that read; no model.`);
+    if (m.op === 'list') return say(context, mailAnswer(found), 'mail', `A mail question: LocAI read the switched-on accounts (${found.mode}) and answered from that read; no model.`, found.messages.length > 0);
     const newest = found.messages[0];
     if (!newest) return say(context, mailAnswer(found), 'mail', 'A mail preview request: no matching message.');
     const body = await dispatch<MailBody>({ ...base, id: 'sense.mail.message', args: { ref: newest.ref }, why: 'Mail: preview one message (your question)' });
     if (body.status !== 'ran') return say(context, cannot('mail', body.status, body.reason), 'mail', `Mail message read ${body.status}.`);
-    return say(context, mailPreview(body.result!.value), 'mail', 'A mail preview: LocAI read one message and quoted its opening as data; no model saw the message.');
+    return say(context, mailPreview(body.result!.value), 'mail', 'A mail preview: LocAI read one message and quoted its opening as data. The quote joins the conversation, so the conversation is local-only (no cloud lane).', true);
   };
   return wrapped;
 }

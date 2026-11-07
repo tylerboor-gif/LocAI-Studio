@@ -9,8 +9,9 @@ import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { CLOUD_PREF_DEFAULTS, type CloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { LANE_SHORTCUTS, type ShortcutRunResult } from '../../src/utils/tai/senses/shortcuts';
 import { conversationHasMail, MAIL_LOCAL_ONLY_NOTICE } from '../../src/utils/tai/mailContainment';
+import { withReaders } from '../../src/utils/tai/senses/readers';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
-import type { TaiTurnRoute, TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { newTaiSession, reduceTaiSession, type TaiTurnRoute, type TaiTurnV1, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 const SENTINEL = 'ZEBRA-QUARTZ-7731: the wire for the mixing desk goes out Friday';
@@ -72,6 +73,34 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.sentinel_n
   }
   assert.deepEqual(sent, []);
   assert.ok(!sent.some(s => s.includes('ZEBRA-QUARTZ-7731')), 'the sentinel never reached the mocked transport');
+});
+
+await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.reader_marks_the_turn_end_to_end', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'senses/readers.ts withReaders → response.route → reduceTaiSession → conversationHasMail → withCloudLanes' }, async () => {
+  // The real Mail host wrapper quotes a message; the real reducer folds its route into the session; the follow-up goes to the cloud lane wrapper.
+  const list = { mode: 'search', accounts: ['icloud'], unread: 1, matched: 1, messages: [{ ref: 'm1', account: 'icloud', from: 'Sam <sam@example.com>', subject: 'Desk wire', date: new Date().toISOString(), unread: true }] };
+  const body = { ref: 'm1', from: 'Sam <sam@example.com>', subject: 'Desk wire', date: new Date().toISOString(), account: 'icloud', truncated: false, body: `${SENTINEL}. Thanks.` };
+  const dispatch = (async (req: { id: string }) => ({ status: 'ran', result: { value: req.id === 'sense.mail.read' ? list : body } })) as never;
+  const reader = withReaders(qwen, { dispatch });
+  const routes: TaiTurnRoute[] = [];
+  const said = await reader.respond('summarize the email from Sam', { turnIndex: 1, onRoute: r => routes.push(r) });
+  assert.ok(said.includes('ZEBRA-QUARTZ-7731'), 'the host quoted the mail');
+  assert.ok(routes.some(r => r.mailDerived === true), 'the reply is marked Mail-derived');
+  let ss = newTaiSession({ sessionId: 's', mode: 'qwen-local', at: 1 });
+  const step = (e: Record<string, unknown>) => { ss = reduceTaiSession(ss, { epoch: ss.epoch, at: 2, ...e } as TaiSessionEvent); };
+  step({ type: 'response.started', responseId: 'r1', source: 'qwen-local' });
+  step({ type: 'response.generated', responseId: 'r1', text: said, cumulative: true });
+  for (const r of routes) step({ type: 'response.route', responseId: 'r1', route: r });
+  assert.ok(ss.turns.some(t => t.role === 'assistant' && t.mailDerived === true), 'the reducer marks the assistant turn');
+  assert.equal(conversationHasMail(ss.turns), true);
+  // A reminders answer carries no mail, so it does not taint the conversation.
+  const rr: TaiTurnRoute[] = [];
+  const remDispatch = (async () => ({ status: 'ran', result: { value: { scope: 'today', items: [], counts: { open: 0, overdue: 0, today: 0 }, lists: 1 } } })) as never;
+  await withReaders(qwen, { dispatch: remDispatch }).respond('anything due today?', { turnIndex: 1, onRoute: r => rr.push(r) });
+  assert.ok(!rr.some(r => r.mailDerived), 'reminders are not Mail-derived');
+  // The follow-up through the mocked cloud transport.
+  reset();
+  const out = await withCloudLanes(hybrid(), deps()).respond('Think harder about parallel compression', { turnIndex: 2, history: ss.turns });
+  assert.deepEqual(sent, [], 'nothing reached the cloud transport'); assert.match(out, /Local|Apple local/);
 });
 
 await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.clean_conversations_unchanged', evidence: 'production-behavior', sourceRef: 'cloudLane.ts (control: no Mail, the lane still runs)' }, async () => {

@@ -10,4 +10,4 @@ import type { TaiTurnV1 } from './sessionProtocol';
 export const MAIL_LOCAL_ONLY_NOTICE = 'This conversation includes mail, so I’m answering on this Mac only.';
 
 /** True when any turn in the conversation carries Mail-derived content. */
-export const conversationHasMail = (history: readonly TaiTurnV1[] | undefined): boolean => !!history?.some(t => t.mailDerived === true);
+export const conversationHasMail = (history: readonly TaiTurnV1[] | undefined): boolean => !!history?.some(t => t.mailDerived === true || (t.role === 'assistant' && t.route?.mailDerived === true));

@@ -16,12 +16,13 @@ Owner decisions and answers recorded at close (2026-11-07). The earlier owner an
 
 ## Held tests (owner-approved)
 
-`tests/live-session/v6863-voice.ts` and `tests/mounted-ui/v6863-corrective-startup.tsx`: their Qwen saved-voice premise changed when the owner retired Qwen's voice at Stop B. Held, linked to the v6.8.6.6 Qwen cleanup. Both are in `HELD_TESTS` (`suites.ts`): run in the milestone lane, reported, not blocking.
+`tests/live-session/v6863-voice.ts` and `tests/mounted-ui/v6863-corrective-startup.tsx`: their Qwen saved-voice premise changed when the owner retired Qwen's voice at Stop B. Held, linked to the v6.8.6.6 Qwen cleanup. Both are in `HELD_TESTS` (`suites.ts`): run in the milestone lane, reported, not blocking. Note: the earlier milestone run (`18966c0`) failed both; `fa44b8d` then made them pass test-only by opting into the kept Qwen rollback path. They stay held on the owner's instruction until the v6.8.6.6 cleanup rewrites or removes them.
 
 ## Mail containment (Astra R64-04)
 
 - A turn carries `mailDerived` when the host quotes mail. Any conversation holding such a turn is local-only: every cloud lane is blocked (Apple Private Cloud Compute, MacGPT, selected MacGPT, recipes), with one line: "This conversation includes mail, so I'm answering on this Mac only."
 - Choke points: `withCloudLanes`, `createMacGptBrain`, `runCloudLane` (refuses whatever called it), `ownerShortcuts` recipes. Code: `src/utils/tai/mailContainment.ts`.
 - Fixture: `tests/live-session/v6864-mail-containment.ts` puts a sentinel sentence in a mail-marked history, then runs non-Mail follow-ups through a mocked Shortcuts transport on every route. The sentinel and every request never reach it.
-- **Not built:** Gate 7's Mail reader does not exist in this build, so nothing sets `mailDerived` yet. The reader (v6.8.6.5) must set it wherever it quotes mail. Realtime cloud voice (Grok, Gemini) does not carry TAI history, so it is outside this guard; the fuller fix covers it.
+- **Wired to the reader:** `withReaders` (`senses/readers.ts`) marks the route `mailDerived` on any answer that carries mail (a list with messages, or a preview); the session reducer sets `mailDerived` on that assistant turn. Reminders and error answers don't taint. The end-to-end test runs the real reader, the real reducer and the cloud wrapper.
+- **Outside this guard:** realtime cloud voice (Grok, Gemini) does not carry TAI history. Turn-level taint tracking beyond whole conversations is the fuller fix (v6.8.6.5).
 - The plan's claim "no model ever reads a mail body" is narrowed: the host quotes the mail, local models may see that quote later, and cloud is blocked.
