@@ -1,5 +1,7 @@
 # v6.8.6.4 Foundations — resume pointer
 
+**Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
+
 **Gate 3 done.** Next: Gate 4 (carry-forward fixes), then Gate 5, Gate 6 and **OWNER STOP B**.
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
