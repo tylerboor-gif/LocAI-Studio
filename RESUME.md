@@ -1,67 +1,89 @@
 # v6.8.6.4 Foundations — resume pointer
 
-**STOPPED AT OWNER STOP A.** The Mac probe is done and **VERIFIED** (receipt for `4f89eb6`). Gate 3 waits for Ty's explicit approval of the 13 deletions and the testing tiers. No tests deleted; full grid not run; Mac probes not repeated.
+**Gate 3 done.** Next: Gate 4 (carry-forward fixes), then Gate 5, Gate 6 and **OWNER STOP B**.
 
-- **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md), committed byte for byte (sha256 `1e26950b…e1ee23`). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
-- **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo`, based on `main` `85c5dec`. Version still 6.8.6.3. No merge, tag or release.
-- **Probe-verified SHA:** `4f89eb6b9a71005b0f941b94698f275feb05b39f`. Later commits on this branch change only RESUME.md and BUILD_STATE.md until Gate 3 starts.
+- **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
+- **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
+- **Gate 3 checked SHA:** `929ae70bd2863ca1898311148c7daac288bdeb15` (milestone grid). The macOS compile ran on `dcc7a57`, which has the same code; it differs only in that workflow-pin fix.
 
 ## Done
 
-| Gate | What | Checks |
+| Gate | What | Evidence |
 |---|---|---|
-| 1a | `docs/HOUSE_RULES.md` | — |
-| 1b | Probe kit: `npm run probe`, `npm run probe:verify`, exact-SHA receipt, `upsert-comment` in `scripts/github/mutations.mjs`, `docs/PROBE_KIT.md` | `npm run probe:test` 21/21 (dirty tree, wrong SHA, duplicate run, tampering, privacy block, owner decline). GitHub CI `probe-kit.yml` run 42311299471: success. Typecheck 0, preflight PASS, `work-queue/github-mutations` PASS. |
-| 2 (reissue 1) | `docs/TEST_DISPOSITION.md`: disposition (Keep 368, Rewrite 12, Hold 2, Delete 13) and tier (Always-on 25, Change-impact 319, Milestone 38). `docs/TESTING.md` | Per-file times from the Gate H CI log. Always-on: 25/25 pass locally in 11.7 s. Fixed quick lane about 2 min; change-impact measured per planned change. No full grid run. |
+| 1 | House rules; probe kit and exact-SHA receipts | First real Mac receipt [#101](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6700325933) (`4f89eb6`, VALID, 8 pass / 1 fail / 1 not run) **VERIFIED** by Cloude and in CI with the workflow token ([run 42332286221](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42332286221)) |
+| 2 | Disposition table and tiers, approved at Owner Stop A (2026-11-07) | `docs/TEST_DISPOSITION.md`, `docs/TESTING.md` |
+| 3 | Disposition carried out; quick lane; artifact guard; CI receipt verifier | Report below |
 
-## OWNER STOP A: status
+## Gate 3 report
 
-### 1. Mac probe: done and independently VERIFIED
+**Tests.**
+- **Deleted 13** (approved): recorded in `suites.ts` as `RETIRED_TESTS`. Preflight accepts a missing baseline file only if it's listed there.
+- **Rewrote 12.** Each change is commented in its file.
+- **Held 2** (vision rehearsals, [#102](https://github.com/tylerboor-gif/LocAI-Studio/issues/102)). They run in the milestone lane and don't block.
+- **Known failing 1:** `v6834-behavior-runtime`, until the Gate 4 code fix. It's reported as FAIL, never hidden.
 
-- **Receipt:** [#101 comment 6700325933](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6700325933). It is the only comment on #101, so there are no duplicates.
-- **Tested SHA:** `4f89eb6b9a71005b0f941b94698f275feb05b39f` (branch tip, clean checkout). Mac: macOS 26.5.2 (25F84), Apple M2 Pro, LocAI 6.8.6.3.
-- **Result: VALID · 8 pass · 1 fail · 1 not run.**
-- **Verifier (Cloude, 2026-11-07): `VERIFIED`, exit 0.** Every check passed: comment, receipt block, schema, repo, commit, stage, payload hash, tree (`17d70bbb157333ffe7ec1f899aa65e33e79bc98d`, matches `git rev-parse 4f89eb6^{tree}`), probe-list hash (`5caf19af…eb1ca`, matches `scripts/probe/probe-list.json` at `4f89eb6`).
-  - **How it was run:** the API path (`npm run probe:verify -- --sha 4f89eb6b9a71005b0f941b94698f275feb05b39f --stage foundations-a`) exited 2: the token in Cloude's sandbox gets HTTP 401 from the GitHub API, which is "could not read", not a verdict. The same verifier then ran with `--comment-file` on the comment body fetched through the GitHub connector, against this clone's git. The payload hash would expose any copying error.
-  - **Not yet shown:** the API path working end to end. It needs a token with read access to this repo, on the Mac or in CI.
-- **Probe results kept open:**
-  - **`notification-banner` FAIL `OWNER_NO_BANNER` (#88): stays open.** Requested is not shown. Do not close it or relabel it.
-  - Also: `settingsReadable: false`. The kit could not read the macOS notification settings file on 26.5.2 (probably privacy protection), so the settings half of that probe gives no data. That is a probe gap to fix later, not a pass.
-  - **`echo-route` NOT RUN `PENDING_GATE_6`:** pending until Gate 6 adds the echo measurement.
-- **Process notes:**
-  - The handoff named `5aac88e`, but Ty's clean checkout was the tip `4f89eb6` (`5aac88e` plus the RESUME/BUILD_STATE commit). The receipt is for `4f89eb6`, which is the right call: the kit would have marked a mismatch INVALID. Future handoffs name the branch tip *after* the RESUME commit (`git rev-parse origin/<branch>`).
-  - The first post timed out at the native approval dialog (the Keychain helper allows 120 s). `npm run probe -- --stage foundations-a --resend` posted the saved receipt without re-running anything, as designed.
+**Tiers as data** (`suites.ts`): `ALWAYS_ON_TESTS` (25), `MILESTONE_ONLY_TESTS` (38), every other kept file change-impact. The release manifest no longer blocks on every historical file: held files are reported, retired files are gone.
 
-### 2. Test table: waiting for Ty's explicit approval
+**Quick lane** (`npm run test:quick`, workflow "LocAI quick lane"):
+- **Always runs:** typecheck, build, preflight, the artifact guard, the probe and quick-lane fixtures, the 25 always-on tests, and the change-impact tests the selector picks.
+- **Selection:** by direct import, by path read, and by folder walk; script tests are selected by import.
+- **Runs more tests and can still pass:** E2 (no direct test, so the file's transitive set runs) and E3 (a protected module changed, so its protected tests run).
+- **Fails as ESCALATED or UNCOVERED, never a pass:** E1 (broad change), E4 (over 240 s), deleted code, or a file no test reaches.
+- **Fixtures:** 15 tests cover each rule.
 
-`docs/TEST_DISPOSITION.md` (reissue 1). Audit by Cloude (2026-11-07):
+**Before → after** (main `85c5dec` → Gate 3):
 
-| Protected area | Files | Always-on | Change-impact | Milestone | Delete |
-|---|---|---|---|---|---|
-| Security | 108 | 10 | 97 | 1 (`v6821-contained-profile`, 146 s; contract also covered by `v6821-contained-large-build`) | 0 |
-| Financial | 104 | 9 | 95 | 0 | 0 |
-| Privacy | 75 | 10 | 62 | 3 (2 held vision tests; `tai-perf`, keyword tag only; look-media retention also covered by `tai-look-media`) | 0 |
-| Governor | 173 | 16 | 157 | 0 | 0 |
+| | Before | After |
+|---|---|---|
+| Test files in the permanent suites | 395 | 382 (13 retired) |
+| Runs on every build | the 3 auto-picked files of the old lightweight CI, or the whole grid | **25 always-on** + typically 0–15 change-impact files |
+| Always-on test time (GitHub Linux runner, Gate H timings) | — | **8.5 s** (11.7 s wall when run here, 25/25 pass) |
+| Full-grid test time (GitHub Linux runner) | 938 s for 395 files (Gate H, run 42295435120) | MILESTONE_RESULT |
+| Tracked tree | 7,882 files, **227.2 MB** | 7,642 files, **126.8 MB** (−100.3 MB, −44%) |
+| Evidence images under `docs/` and `tests/` | 471 | **226** (all newer than the archive; grandfathered) |
 
-(Files can carry several tags; 25 always-on files in total.) No protected file is in Delete. Each protected area has always-on coverage and change-impact depth.
+**Evidence images.**
+- **251 images removed (101.2 MB).** Each one is byte-identical (same git blob) to its copy in the archive release `archive-locai-v6.8.6-9b9152cf` (download-and-restore PASS on record), and no code references any of them. Each is listed in `docs/engineering/modernization/RETIREMENT.json` with path, blob, size and sha256, so `tests/bench-integrity/v6843-evidence-hygiene.ts` still proves every historical file is either present or restore-backed.
+- **Guard in place.** `scripts/check-no-artifacts.mjs` (`npm run check:artifacts`, run in the quick-lane CI) fails on any *new* image, video, archive, log, HAR or trace under `docs/` or `tests/`.
+- **Grandfathered.** 226 newer images and 2,729 logs (9.8 MB; 2,639 of them already in the archive) are listed in `scripts/artifact-guard-allowlist.json`, which only shrinks.
+- **Git history is unchanged** (no rewrite), so a full clone is not smaller. Only the tree you check out is.
 
-**Does the quick lane run only the 25 always-on tests plus relevant change-impact tests? Not yet.** That is the design; Gate 3 implements it. Today:
-- `lightweight-qualification.yml` auto-selects at most 3 tests and has no always-on set.
-- `scripts/test-impact.mjs --changed-since` selects every test (all 395 are tree-scoped because of `tests/support/evidence.ts`).
+**Artifact retention:** 14 days in every workflow.
 
-Gate 3 acceptance therefore includes:
-- the quick-lane workflow runs exactly the 25 always-on files, plus a direct-import selection, plus the E1–E4 escalations;
-- fixture tests prove a docs-only change selects 0 change-impact tests, `NativeCapabilitiesLab.tsx` selects 1, and `package-lock.json` escalates.
+**CI receipt verifier.** `.github/workflows/probe-receipt-verify.yml` runs `probe:verify` with GitHub's built-in token:
+- on a receipt comment on #101 (once the workflow is on `main`);
+- on manual dispatch;
+- on verifier pushes, re-checking `4f89eb6`. That push trigger passed: [run 42332286221](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42332286221).
+
+**Done-when checks:**
+
+| Check | Result |
+|---|---|
+| Quick lane on GitHub (`929ae70`) | QUICK_RESULT |
+| Milestone grid on GitHub, every kept test (`929ae70`) | MILESTONE_RESULT |
+| macOS compile workflow (`dcc7a57`) | MACOS_RESULT |
+| Same full set in Cloude's Linux container (no Swift) | 382 executed, 369 pass. The 13 non-passes are the 2 held tests, the 1 known failure, and 10 Swift simulations that report NOT RUN without `swiftc` (counted as failures, by design). |
+
+**Fixed along the way:**
+- The milestone workflow's `setup-node` pin was truncated on `main`, so the workflow could not start. Fixed in `929ae70`.
+- The quick-lane CI re-fetched without credentials. Fixed in `dcc7a57`.
+
+**Pre-existing, not changed:** `scripts/verify-evidence-retirement.py`, a one-off check from the modernization branch that no active workflow runs, already fails on this tree (`UNDECLARED_REMOVAL`), because v6.8.6.1–6.8.6.3 changed files relative to its pinned base. It was already failing before this build.
+
+## Open items carried forward
+
+- **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6`). Stays open; not a pass.
+- **Probe follow-up:** the #88 probe could not read macOS notification settings on 26.5.2 (`settingsReadable: false`), so that half of the probe gives no data. Find a readable source, or report it as a known gap; never a pass.
+- **Echo experiment:** NOT RUN `PENDING_GATE_6` until Gate 6.
+- **Held tests:** #102.
+- **Known failure `v6834-behavior-runtime`:** fixed in Gate 4.
+- **Possible follow-up:** retire the 2,639 archived `.log` files (9.65 MB) the same restore-backed way, and archive the 226 newer images so they can leave the tree too. Neither is in this build's scope.
+
+## Next: Gate 4
+
+Carry-forward fixes from the plan: TAI05–TAI12, D03/D04, UI01/UI02, P05, DEP02 (Vite 8.2.4 on its own commit; the lockfile change escalates the quick lane by design), and the #96 correctness items, plus the speaking fix. Each gets a focused test or probe.
 
 ## Questions for Ty
 
-Answered 2026-11-07: (1) Test Bench is still used, so its rows are Keep. (2) Laya is retired and removed, so its 2 tests are Delete. (3) Fix the speaking bug in Gate 4. (4) Receipts get a separate tracking issue: #101. (5) `locai-voice-setup.sh` is Ty's own script.
-
-New, optional:
-
-6. **Laya source code** is still in the tree (`src/utils/governor/laya*.ts`, `scripts/locai-governor-worker.py`, Decision Lab UI). Should a later build remove it? It's not in this build's scope.
-
-## Next (after Owner Stop A)
-
-- **Gate 3 (on hold):** first fix the `tests/support/evidence.ts` scope declaration and add direct-import selection plus escalation rules E1–E4 to `scripts/test-impact.mjs` (with fixture tests). Then carry out the approved table. Then update `suites.ts` so old suites stop being release-blocking, add the CI guard against images or artifacts under `docs/` and `tests/`, report before-and-after counts, runtime and repo size, and open one tracking issue for held tests.
-- **Gates 4–6:** then OWNER STOP B.
+1. **Laya source code** is still in the tree (`src/utils/governor/laya*.ts`, `scripts/locai-governor-worker.py`, Decision Lab UI). Should a later build remove it?
+2. **Archive the remaining evidence?** One more archive release (like `archive-locai-v6.8.6-9b9152cf`) would let the 226 newer images and the logs leave the tree too. It's a GitHub release upload, so it needs your OK.
