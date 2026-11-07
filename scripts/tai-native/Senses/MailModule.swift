@@ -93,6 +93,8 @@ final class MailModule: BrokerModule {
         return (rows, nil, nil)
     }
 
+    func shutdown() {}   // nothing held between calls
+
     func invoke(_ call: BrokerCall) {
         guard mailOpen else { call.fail("mail-not-open", "Mail isn't open. Open the Mail app and ask again; LocAI doesn't open it for you.", .unavailable); return }
         switch call.op {

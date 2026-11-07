@@ -35,6 +35,8 @@ final class RemindersModule: BrokerModule {
         store.fetchReminders(matching: predicate) { found in done(found ?? []) }
     }
 
+    func shutdown() {}   // nothing held between calls
+
     func invoke(_ call: BrokerCall) {
         switch call.op {
         case "requestAccess":
