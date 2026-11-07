@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 on the owner-accepted v6.8.6.3 baseline (with its known exceptions), at its close. Gates 1–8 are done; the app version is 6.8.6.4. Waiting on the owner: `foundations-c`, then one milestone run on the candidate SHA. No merge, tag or release.
 
-- **Candidate SHA for the milestone run:** `PENDING_SHA`
+- **Candidate SHA for the milestone run:** `f41fe578dab9e0af91abae93f6ff4160bb99f0da` (the one commit after it changes only `RESUME.md`, to record this SHA)
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older documents.
 - **Gate reports (moved at close):** [`GATE_REPORTS.md`](docs/build-contract/v6.8.6.4/GATE_REPORTS.md). **Owner answers, holds, licences, Mail containment:** [`CLOSE_NOTES.md`](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md).
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`).
