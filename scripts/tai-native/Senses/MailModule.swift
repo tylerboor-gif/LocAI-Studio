@@ -99,7 +99,8 @@ final class MailModule: BrokerModule {
         case "accounts":
             let (rows, code, message) = accounts()
             if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
-            call.finish(["accounts": rows.map { ["kind": $0.kind, "name": $0.name, "enabled": $0.enabled, "supported": MAIL_KINDS.contains($0.kind)] }], receiptExtra: ["count": rows.count])
+            let out: [[String: Any]] = rows.map { ["kind": $0.kind, "name": $0.name, "enabled": $0.enabled, "supported": MAIL_KINDS.contains($0.kind)] }
+            call.finish(["accounts": out], receiptExtra: ["count": rows.count])
         case "list":
             let kinds = Set(((call.args["accounts"] as? [String]) ?? []).filter { MAIL_KINDS.contains($0) })
             guard !kinds.isEmpty else { call.fail("consent", "No Mail account is switched on for TAI.", .refused); return }
@@ -155,7 +156,7 @@ final class MailModule: BrokerModule {
             }
             messages.sort { ($0["date"] as? String ?? "") > ($1["date"] as? String ?? "") }
             let shown = Array(messages.prefix(limit))
-            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind }, "failures": failures], receiptExtra: ["count": shown.count])
+            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "failures": failures], receiptExtra: ["count": shown.count])
         case "message":
             let kinds = Set(((call.args["accounts"] as? [String]) ?? []).filter { MAIL_KINDS.contains($0) })
             let ref = (call.args["ref"] as? String) ?? ""

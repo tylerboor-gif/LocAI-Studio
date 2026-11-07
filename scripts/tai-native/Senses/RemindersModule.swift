@@ -57,7 +57,7 @@ final class RemindersModule: BrokerModule {
             let limit = max(1, min((call.args["limit"] as? Int) ?? 30, 100))
             let excluded = Set((call.args["excludeLists"] as? [String]) ?? [])
             let lists = store.calendars(for: .reminder).filter { !excluded.contains($0.calendarIdentifier) }
-            if lists.isEmpty { call.finish(["items": [], "scope": scope, "counts": ["open": 0, "overdue": 0, "today": 0], "lists": 0], receiptExtra: ["count": 0]); return }
+            if lists.isEmpty { call.finish(["items": [] as [[String: Any]], "scope": scope, "counts": ["open": 0, "overdue": 0, "today": 0], "lists": 0], receiptExtra: ["count": 0]); return }
             let cal = Calendar.current, now = Date()
             let startOfToday = cal.startOfDay(for: now), startOfTomorrow = cal.date(byAdding: .day, value: 1, to: startOfToday) ?? now
             fetchOpen(lists) { [iso] open in
