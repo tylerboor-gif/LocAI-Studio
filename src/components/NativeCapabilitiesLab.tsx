@@ -1,8 +1,10 @@
 import { TaiBoard } from './TaiWorkspaceFrame';
+import { Surface, SurfaceHead, Button, ButtonRow, Disclosure, Field, TextArea, Select, SettingRow } from './ui';
 // ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
 // One card per native sense: readiness, macOS permission, LocAI consent (turn on / off, or "asked each time"), last
 // smoke, recent receipts, and a smoke button. Reads once when opened and on Refresh; no polling. The camera card shows
 // its status only; its smoke runs from Test Lab → Acceptance.
+// v6.8.6.4 Gate 5: built from the shared blocks (Surface, Button set, Select, Field, Disclosure). Same data hooks.
 import { useCallback, useEffect, useState } from 'react';
 import { nativeConsentArm, nativeConsentDisarm, nativeConsentKeepOn, nativeReceipts, type NativeReceipt } from '../utils/tai/nativeClient';
 import { senseStates, type SenseState } from '../utils/tai/senses/capabilities';
@@ -36,8 +38,8 @@ export function NativeCapabilitiesLab() {
     catch (e) { setBench(m => ({ ...m, [id]: { error: (e as Error).message } })); }
   };
   const runCompose = async () => { setCompose({ running: true }); try { setCompose(await composeVisionQuestion(composeQ, composeSrc)); } catch (e) { setCompose({ error: (e as Error).message }); } };
-  const benchView = (id: string) => { const b = bench[id]; if (!b) return null; if ('running' in b) return <p className="ncl-fine">Measuring…</p>; if ('error' in b) return <p className="ncl-smoke" data-smoke-status="fail" role="alert">{b.error}</p>;
-    return <p className="ncl-fine" data-micro-bench={id}>{Object.entries(b.metrics).map(([k, m]) => `${k} ${m.value} ${m.unit}${m.p90 != null ? ` (p90 ${m.p90})` : ''} · n=${m.n}`).join(' · ')} · saved to benchmarks</p>; };
+  const benchView = (id: string) => { const b = bench[id]; if (!b) return null; if ('running' in b) return <p className="ui-note">Measuring…</p>; if ('error' in b) return <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{b.error}</p>;
+    return <p className="ui-note" data-micro-bench={id}>{Object.entries(b.metrics).map(([k, m]) => `${k} ${m.value} ${m.unit}${m.p90 != null ? ` (p90 ${m.p90})` : ''} · n=${m.n}`).join(' · ')} · saved to benchmarks</p>; };
   const [error, setError] = useState('');
   const refresh = useCallback(async () => {
     try { const [s, r] = await Promise.all([senseStates(), nativeReceipts()]); setStates(s); setReceipts(r.receipts); setError(''); }
@@ -52,77 +54,78 @@ export function NativeCapabilitiesLab() {
     void refresh();
   };
   return (
-    <section className="dl-surface ncl" data-native-capabilities>
-      <h2>Senses &amp; permissions</h2>
-      <p>TAI's senses on this Mac, one card each. A macOS permission is not consent: each sense also needs your go-ahead in LocAI, either switched on for a while or asked every time. Nothing here runs until you click.</p>
-      <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
-      {error && <p role="alert">{error}</p>}
-      {!states && !error && <p>Reading LocAI Senses…</p>}
-      <TaiBoard id="native-senses" panels={[...(['Calendar', 'Vision & capture', 'Files & language'] as const).map(group => ({id: group, title: group, span: 12 as const, content: <section key={group} className="tai-native-group" aria-label={group}><h3>{group}</h3><div className="ncl-grid">
+    <Surface className="ncl" data-native-capabilities aria-labelledby="ncl-h">
+      <SurfaceHead id="ncl-h" level={2} title="Senses & permissions"
+        help="TAI's senses on this Mac. macOS permission is not enough: each sense also needs your go-ahead here, either on for a while or asked every time. Nothing runs until you click."
+        actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
+      {error && <p role="alert" className="ui-alert">{error}</p>}
+      {!states && !error && <p className="ui-note">Reading LocAI Senses…</p>}
+      <TaiBoard id="native-senses" panels={[...(['Calendar', 'Vision & capture', 'Files & language'] as const).map(group => ({id: group, title: group, span: 12 as const, content: <section key={group} className="tai-native-group" aria-label={group}><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>{group}</h3><div className="ui-grid-2">
         {states?.filter(s => (s.id.startsWith('calendar') ? 'Calendar' : /vision|screen|camera/.test(s.id) ? 'Vision & capture' : 'Files & language') === group).map(s => {
           const out = smoke[s.id], ledger = s.ledger;
           const recent = receipts.filter(r => r.module === s.spec.module).slice(-3).reverse();
           return (
-            <article key={s.id} className="ncl-card" data-capability={s.id} data-readiness={s.readiness}>
-              <h3>{s.spec.title}</h3>
-              <p className="ncl-what">{s.spec.what}</p>
-              <dl>
+            <Surface level={2} as="article" key={s.id} data-capability={s.id} data-readiness={s.readiness}>
+              <SurfaceHead level={4} title={s.spec.title} help={s.spec.what} />
+              <dl className="ui-facts">
                 <dt>Ready</dt><dd>{readinessText(s)}</dd>
                 <dt>macOS permission</dt><dd>{s.permission}</dd>
-                <dt>LocAI consent</dt><dd data-consent={s.consent} data-consent-standing={ledger?.standing ? 'standing' : ledger?.armed ? 'today' : 'off'}>{s.policyBlocked ? 'Not available to TAI' : ledger?.kind === 'per-use' ? 'Asked each time' : ledger ? consentWords(ledger) : 'off'}</dd>
+                <dt>Your go-ahead</dt><dd data-consent={s.consent} data-consent-standing={ledger?.standing ? 'standing' : ledger?.armed ? 'today' : 'off'}>{s.policyBlocked ? 'Not available to TAI' : ledger?.kind === 'per-use' ? 'Asked each time' : ledger ? consentWords(ledger) : 'off'}</dd>
                 {ledger?.canStand && <><dt>Last used</dt><dd data-consent-last-used>{ledger.lastUsedAt ? since(ledger.lastUsedAt) : 'not yet'}</dd></>}
                 {ledger?.lastUse && <><dt>Last decision</dt><dd>{ledger.lastUse.action}{ledger.lastUse.reason ? ` (${ledger.lastUse.reason})` : ''} · {new Date(ledger.lastUse.at).toLocaleTimeString()}</dd></>}
               </dl>
               {ledger?.kind === 'standing' && !s.policyBlocked && (ledger.armed
-                ? <div className="ncl-consent-actions">
+                ? <ButtonRow className="ncl-consent-actions" style={{ marginTop: 12 }}>
                     {/* v6.8.6.3 Gate B: one tap turns it off; a read sense on for today stays temporary until you tap Keep this on. */}
-                    <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentDisarm(ledger.id))} data-consent-revoke={ledger.id}>Turn off</button>
-                    {ledger.canStand && !ledger.standing && <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentKeepOn(ledger.id))} data-consent-keep-on={ledger.id}>Keep this on</button>}
-                  </div>
+                    <Button size="sm" variant="danger" onClick={() => void act(() => nativeConsentDisarm(ledger.id))} data-consent-revoke={ledger.id}>Turn off</Button>
+                    {ledger.canStand && !ledger.standing && <Button size="sm" onClick={() => void act(() => nativeConsentKeepOn(ledger.id))} data-consent-keep-on={ledger.id}>Keep this on</Button>}
+                  </ButtonRow>
                 : s.id === 'spotlight'
-                  ? <div className="ncl-folders"><label>Folders TAI may search (one per line)<textarea rows={2} value={folders} onChange={e => setFolders(e.target.value)} placeholder="/Users/you/Music/Projects" /></label>
-                      <div className="ncl-consent-actions">
-                        <button type="button" className="tai-pill" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean), standing: true }))} data-consent-standing-on="spotlight">Keep on until I turn it off</button>
-                        <button type="button" className="tai-pill tai-pill-tertiary" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean) }))}>Turn on for today</button>
-                      </div></div>
-                  : <div className="ncl-consent-actions">
-                      {ledger.canStand && <button type="button" className="tai-pill" onClick={() => void act(() => nativeConsentArm(ledger.id, { standing: true }))} data-consent-standing-on={ledger.id}>Keep on until I turn it off</button>}
-                      <button type="button" className={`tai-pill${ledger.canStand ? ' tai-pill-tertiary' : ''}`} onClick={() => void act(() => nativeConsentArm(ledger.id))}>Turn on for today</button>
-                    </div>)}
-              {ledger?.canStand && <p className="ncl-fine">Reading only. Kept on this Mac; LocAI never turns it on by itself. Adding, sending and deleting still ask each time.</p>}
-              {s.id === 'calendar-read' && s.permission !== 'granted' && s.appState === 'ready' && <button type="button" className="tai-pill" onClick={() => void act(requestCalendarAccess)}>Ask macOS for calendar access</button>}
-              {ledger?.scopes && <p className="ncl-fine">{ledger.scopes.length} folder{ledger.scopes.length === 1 ? '' : 's'} chosen</p>}
-              {SMOKES[s.id] && <button type="button" className="btn btn-ghost" disabled={!!out && 'running' in out} onClick={() => void run(s.id)}>{out && 'running' in out ? 'Running…' : 'Run smoke'}</button>}
-              {MICRO_BENCHES[s.id] && <button type="button" className="btn btn-ghost" disabled={!!bench[s.id] && 'running' in bench[s.id]} onClick={() => void runBench(s.id)} title={MICRO_BENCHES[s.id].label}>Run micro-bench</button>}
+                  ? <div className="ncl-folders" style={{ marginTop: 12 }}>
+                      <SettingRow label="Folders TAI may search" help="One per line." htmlFor="ncl-folders" control={null} />
+                      <TextArea id="ncl-folders" width="full" rows={2} value={folders} onChange={e => setFolders(e.target.value)} placeholder="/Users/you/Music/Projects" />
+                      <ButtonRow className="ncl-consent-actions" style={{ marginTop: 8 }}>
+                        <Button size="sm" variant="primary" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean), standing: true }))} data-consent-standing-on="spotlight">Keep on until I turn it off</Button>
+                        <Button size="sm" disabled={!folders.trim()} onClick={() => void act(() => nativeConsentArm('spotlight', { scopes: folders.split('\n').map(f => f.trim()).filter(Boolean) }))}>Turn on for today</Button>
+                      </ButtonRow></div>
+                  : <ButtonRow className="ncl-consent-actions" style={{ marginTop: 12 }}>
+                      {ledger.canStand && <Button size="sm" variant="primary" onClick={() => void act(() => nativeConsentArm(ledger.id, { standing: true }))} data-consent-standing-on={ledger.id}>Keep on until I turn it off</Button>}
+                      <Button size="sm" onClick={() => void act(() => nativeConsentArm(ledger.id))}>Turn on for today</Button>
+                    </ButtonRow>)}
+              {ledger?.canStand && <p className="ui-note">Reading only. Kept on this Mac; LocAI never turns it on by itself. Adding, sending and deleting still ask each time.</p>}
+              {s.id === 'calendar-read' && s.permission !== 'granted' && s.appState === 'ready' && <ButtonRow style={{ marginTop: 8 }}><Button size="sm" onClick={() => void act(requestCalendarAccess)}>Ask macOS for calendar access</Button></ButtonRow>}
+              {ledger?.scopes && <p className="ui-note">{ledger.scopes.length} folder{ledger.scopes.length === 1 ? '' : 's'} chosen</p>}
+              {(SMOKES[s.id] || MICRO_BENCHES[s.id]) && <ButtonRow style={{ marginTop: 10 }}>
+                {SMOKES[s.id] && <Button size="sm" variant="quiet" disabled={!!out && 'running' in out} onClick={() => void run(s.id)}>{out && 'running' in out ? 'Running…' : 'Run smoke'}</Button>}
+                {MICRO_BENCHES[s.id] && <Button size="sm" variant="quiet" disabled={!!bench[s.id] && 'running' in bench[s.id]} onClick={() => void runBench(s.id)} title={MICRO_BENCHES[s.id].label}>Run micro-bench</Button>}
+              </ButtonRow>}
               {benchView(s.id)}
-              {s.id === 'camera' && <p className="ncl-fine">The camera smoke runs from Test Lab → Acceptance (Mac loop C).</p>}
+              {s.id === 'camera' && <p className="ui-note">The camera smoke runs from Test Lab → Acceptance (Mac loop C).</p>}
               {out && 'status' in out && <div className="ncl-smoke" data-smoke-status={out.status}><strong>{out.status === 'needs-owner' ? 'Check this' : out.status}</strong> {out.detail}
                 {out.view?.events && <ul>{out.view.events.map((e, i) => <li key={i}>{new Date(e.start).toLocaleString()} · {e.title}</li>)}</ul>}
                 {out.view?.preview && <CalendarPreviewCard preview={out.view.preview} />}
                 {out.view?.text && <pre>{out.view.text}</pre>}</div>}
-              {out && 'error' in out && <p className="ncl-smoke" data-smoke-status="fail" role="alert">{out.error}</p>}
-              {recent.length > 0 && <details className="ncl-receipt-details"><summary>Latest: {recent[0].op} · {recent[0].resultClass} · {recent[0].ms} ms</summary><ul className="ncl-receipts">{recent.map(r => <li key={r.callId}>{r.op} · {r.resultClass} · {r.ms} ms{r.consentRef ? ' · with consent' : ''}</li>)}</ul></details>}
-            </article>
+              {out && 'error' in out && <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{out.error}</p>}
+              {recent.length > 0 && <Disclosure className="ncl-receipt-details" title={`Latest: ${recent[0].op} · ${recent[0].resultClass} · ${recent[0].ms} ms`}><ul className="ncl-receipts">{recent.map(r => <li key={r.callId}>{r.op} · {r.resultClass} · {r.ms} ms{r.consentRef ? ' · with consent' : ''}</li>)}</ul></Disclosure>}
+            </Surface>
           );
         })}
       </div></section>})), {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
-      <section className="tai-native-group" aria-label="Model and integration tests"><h3>Model &amp; integration tests</h3><div className="ncl-grid">
-      <article className="ncl-card" data-capability="apple-model">
-        <h3>Apple model</h3>
-        <p className="ncl-what">{MICRO_BENCHES['apple-model'].label}.</p>
-        <button type="button" className="btn btn-ghost" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</button>
+      <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
+      <Surface level={2} as="article" data-capability="apple-model">
+        <SurfaceHead level={4} title="Apple model" help={`${MICRO_BENCHES['apple-model'].label}.`} />
+        <ButtonRow><Button size="sm" variant="quiet" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</Button></ButtonRow>
         {benchView('apple-model')}
-      </article>
-      <article className="ncl-card" data-compose-test>
-        <h3>Compose test</h3>
-        <p className="ncl-what">Vision reads an image, then Apple's model answers one typed question about the text. Both stages are timed and saved.</p>
-        <label>Question<input value={composeQ} onChange={e => setComposeQ(e.target.value)} /></label>
-        <label>Image<select value={composeSrc} onChange={e => setComposeSrc(e.target.value as 'fixture' | 'screen')}><option value="fixture">Bundled test image</option><option value="screen">Capture my main display (asked each time)</option></select></label>
-        <button type="button" className="btn btn-ghost" disabled={!!compose && 'running' in compose} onClick={() => void runCompose()}>Run compose test</button>
+      </Surface>
+      <Surface level={2} as="article" data-compose-test>
+        <SurfaceHead level={4} title="Compose test" help="Vision reads an image, then Apple's model answers one typed question about its text. Both stages are timed and saved." />
+        <SettingRow label="Question" htmlFor="ncl-compose-q" control={<Field id="ncl-compose-q" width="md" value={composeQ} onChange={e => setComposeQ(e.target.value)} />} />
+        <SettingRow label="Image" control={<Select label="Image" width="md" value={composeSrc} onChange={setComposeSrc} options={[{ value: 'fixture', label: 'Bundled test image' }, { value: 'screen', label: 'My main display', hint: 'Asked each time' }]} />} />
+        <ButtonRow style={{ marginTop: 8 }}><Button size="sm" variant="quiet" disabled={!!compose && 'running' in compose} onClick={() => void runCompose()}>Run compose test</Button></ButtonRow>
         {compose && 'answer' in compose && <p className="ncl-smoke" data-compose-answer={compose.answer}><strong>{compose.answer}</strong> — {compose.reason} · Vision {compose.visionMs} ms ({compose.lines} lines) · Apple {compose.appleMs} ms</p>}
-        {compose && 'error' in compose && <p className="ncl-smoke" data-smoke-status="fail" role="alert">{compose.error}</p>}
-      </article>
+        {compose && 'error' in compose && <p className="ncl-smoke ui-alert" data-smoke-status="fail" role="alert">{compose.error}</p>}
+      </Surface>
       </div></section>)}]} />
-    </section>
+    </Surface>
   );
 }

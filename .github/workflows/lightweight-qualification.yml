@@ -60,11 +60,12 @@ jobs:
         run: node scripts/preflight.mjs
       - name: No evidence images or run artifacts under docs/ or tests/ (house rule 8)
         run: node scripts/check-no-artifacts.mjs
-      - name: Probe-kit, quick-lane and Vite denied-file fixtures
+      - name: Probe-kit, quick-lane, Vite denied-file and design-lint fixtures
         run: |
           node --test scripts/probe/probe.test.mjs
           node --test scripts/quick-lane.test.mjs
           node --test scripts/vite-denied-files.test.mjs
+          node --test scripts/check-design-rules.test.mjs
       - name: Quick lane — always-on + change-impact (fails closed)
         shell: bash
         env:

@@ -43,11 +43,4 @@
 .tai-trigger-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: end; }
 .tai-trigger-row label { display: inline-flex; gap: 4px; align-items: center; }
 
-/* U.4 the remote-device glyph, on the photon ring just clockwise of 12 o'clock (the microphone dot stays clear). */
-.tai-remote-glyph { position: fixed; z-index: 30; transform: translate(-50%, -50%); pointer-events: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 999px;
-  color: color-mix(in srgb, var(--text) 82%, transparent); background: color-mix(in srgb, var(--bg) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--border) 80%, transparent); }
-.tai-remote-glyph svg { fill: currentColor; display: block; }
-.tai-remote-glyph[data-anchor="stage"] { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); }
-.tai-remote-glyph[data-tai-remote-glyph="responding"] { animation: tai-remote-pulse 1.6s ease-in-out infinite; }
-@keyframes tai-remote-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
-@media (prefers-reduced-motion: reduce) { .tai-remote-glyph[data-tai-remote-glyph="responding"] { animation: none; } }
+/* U.4's remote-device glyph was replaced by the v6.8.6.4 signal bars (78-ui-blocks.css, .tai-signal-bars). */

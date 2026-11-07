@@ -78,13 +78,10 @@
 .tai-dock-orb>.tai-static{position:absolute;inset:0;pointer-events:none}
 .tai-void-mini .taui-stop{width:32px;min-width:32px;height:32px;padding:0!important;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:16px}
 .tai-void-mini .taui-composer-bar{flex-wrap:wrap;min-width:0;gap:5px}.tai-void-mini .taui-composer-status{min-width:0;flex-basis:0}
-.tai-remote-glyph{width:28px!important;height:30px!important;display:grid!important;place-items:center;border-radius:12px;color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 65%,var(--border));background:var(--bg2);box-shadow:0 0 16px color-mix(in srgb,var(--accent) 25%,transparent);transform:translate(-50%,-50%)}
-.tai-remote-glyph svg{fill:none!important}.tai-remote-glyph[data-anchor="orb"]{position:fixed}
 .tai-workspace :is(button,input,select,summary,a):focus-visible,.tai-dock-actions button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:1250px){.tai-workspace .tai-activity-workspace{grid-template-columns:1fr}.tai-workspace .ttune-grid{grid-template-columns:minmax(0,1.65fr) minmax(290px,1fr)}}
 @media(max-width:950px){.tai-workspace .ttune-grid,.ttune-studio{grid-template-columns:minmax(0,1fr)}.tai-workspace .ttune-live{position:static}.tai-workspace .ttune-diagnostics>.tn-rail{grid-template-columns:1fr}.tai-workspace .ttune-diag-groups{grid-template-columns:1fr}.tai-automation-workbench{grid-template-columns:1fr}.tai-automation-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}.tai-workspace .ncl-grid{grid-template-columns:1fr}}
 @media(max-width:600px){.tai-workspace{--workspace-gap:12px}.tai-automation-health,.tai-automation-facts,.tai-activity-browser{grid-template-columns:1fr}.tai-automation-detail,.tai-workspace .ttune-card{padding:16px}.tai-workbench-head{flex-wrap:wrap}.tai-workspace .ncl-card dl{grid-template-columns:1fr}.tai-workspace .ncl-card dd{margin:0 0 10px}.tai-activity-inspector{position:static}.tai-workspace-customize{align-items:stretch}.tai-workspace-customize label{min-width:0;flex:1 1 100%}.tai-workspace .ttune-live{min-height:0}.tai-workspace-tools{justify-content:space-between}}
-@media(prefers-reduced-motion:reduce){.tai-remote-glyph,.tai-remote-glyph *{animation:none!important;transition:none!important}}
 .tai-workspace [data-ttune-view="voice"] > *{max-width:none}
 
 /* UI acceptance reissue: real technical boards and a single vertical work area. */

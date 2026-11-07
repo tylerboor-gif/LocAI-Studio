@@ -14,7 +14,7 @@
     "dev:sandbox": "node scripts/with-app-env.mjs vite --host 0.0.0.0 --port 8080 --strictPort",
     "check:version": "node scripts/check-version.mjs",
     "lint": "eslint src",
-    "build": "node scripts/build-local.mjs",
+    "build": "node scripts/check-design-rules.mjs && node scripts/build-local.mjs",
     "preview": "node scripts/with-app-env.mjs vite preview",
     "preview:restart": "node scripts/preview.mjs restart",
     "preview:stop": "node scripts/preview.mjs stop",
@@ -40,6 +40,7 @@
     "test:quick": "node scripts/quick-lane.mjs",
     "test:quick:plan": "node scripts/quick-lane.mjs --plan-only",
     "check:artifacts": "node scripts/check-no-artifacts.mjs",
+    "check:design": "node scripts/check-design-rules.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",
     "test:all": "node scripts/run-suites.mjs"

@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { createConfirmedEvent, createConfirmedEventAgain, type CalendarPreview } from '../utils/tai/senses/calendar';
 import { activityEntry } from '../utils/tai/activity/client';
+import { SettingRow, Toggle } from './ui';
 
 export function CalendarPreviewCard({ preview, onCreated }: { preview: CalendarPreview; onCreated?: (calendar: string) => void }) {
   const [real, setReal] = useState(false);
@@ -29,7 +30,8 @@ export function CalendarPreviewCard({ preview, onCreated }: { preview: CalendarP
       <p><strong>{preview.title}</strong></p>
       <p>{preview.summary.split(' · ').slice(1).join(' · ')}</p>
       {preview.notes && <p className="ncl-fine">{preview.notes}</p>}
-      <label><input type="checkbox" checked={real} disabled={state.phase === 'writing' || state.phase === 'done'} onChange={e => setReal(e.target.checked)} /> Create a real event in my calendar</label>
+      {/* v6.8.6.4 Gate 5: the shared Toggle, not a raw checkbox. */}
+      <SettingRow label="Create a real event in my calendar" control={<Toggle label="Create a real event in my calendar" checked={real} disabled={state.phase === 'writing' || state.phase === 'done'} onChange={setReal} />} />
       <button type="button" className="tai-pill" disabled={!real || state.phase === 'writing' || state.phase === 'done'} onClick={() => void confirm()}>{state.phase === 'writing' ? 'Creating…' : 'Confirm and create'}</button>
       {state.text && <p role="status" data-calendar-result={state.phase}>{state.text}{check && <> <span className="tai-chip" data-calendar-check>{check}</span></>}</p>}
       {state.phase === 'duplicate' && <span className="ncl-actions"><button type="button" className="tai-pill" onClick={() => void again()}>Add it again</button><button type="button" className="tai-pill" onClick={() => setState({ phase: 'idle', text: '' })}>Keep the one I have</button></span>}

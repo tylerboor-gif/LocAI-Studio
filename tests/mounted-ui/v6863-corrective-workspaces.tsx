@@ -30,7 +30,8 @@ await provesAsync({...C,id:'corrective.board_order_width_save_cancel_reset_prese
  const render=()=> <TaiWorkspaceFrame area="board-fixture"><TaiBoard id="instruments" panels={[{id:'live',title:'Live instrument',span:8,content:<Instrument/>},{id:'tools',title:'Tools',span:4,content:<button>Existing governed action</button>}]}/></TaiWorkspaceFrame>;
  try{await act(async()=>root.render(render()));const input=host.querySelector('input');await click(named('Customize'));
  await click(host.querySelector('[aria-label="Move Live instrument later"]'));assert.equal(host.querySelector('[data-tai-panel]')!.getAttribute('data-tai-panel'),'tools');
- const width=host.querySelector('[aria-label="Live instrument panel width"]')!;const key=Object.keys(width).find(k=>k.startsWith('__reactProps'))!;await act(async()=>(width as any)[key].onChange({target:{value:'12'}}));
+ /* v6.8.6.4 Gate 5 rewrite: the panel width is the shared Select menu (a button that opens a listbox), not a native <select>. */
+ await click(host.querySelector('[aria-label^="Live instrument panel width"]'));await click(host.querySelector('[role="listbox"] [data-value="12"]'));
  assert.equal(String(host.querySelector<HTMLElement>('[data-tai-panel="live"]')!.style.getPropertyValue('--tai-panel-span')),'12');assert.equal(host.querySelector('input'),input);assert.equal(mounts,1);
  await click(named('Cancel'));assert.equal(host.querySelector('[data-tai-panel]')!.getAttribute('data-tai-panel'),'live');assert.equal(host.querySelector('input'),input);
  await click(named('Customize'));await click(host.querySelector('[aria-label="Move Live instrument later"]'));await click(named('Save layout'));assert.deepEqual(JSON.parse(localStorage.getItem('locai.tai.workspace.board-fixture.v1')!).boards.instruments.order,['tools','live']);

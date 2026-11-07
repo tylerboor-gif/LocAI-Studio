@@ -3,7 +3,10 @@
 // may use it, pairing a device (a short one-time code), paired devices with last seen and Remove, and whether remote
 // requests may use the senses that look at this Mac. It reads the launcher's remote state when opened and on Refresh;
 // nothing here contacts Tailscale or changes Tailscale settings: the owner runs `tailscale serve` themselves.
+// v6.8.6.4 Gate 5: built from the shared blocks (Surface, SettingRow, Toggle, Field, Button, Disclosure): no raw
+// checkbox, no full-bleed text field, no bare caret, styled device rows. Behaviour and data hooks unchanged.
 import { useCallback, useEffect, useState } from 'react';
+import { Surface, SurfaceHead, SettingRow, Toggle, Field, Button, Disclosure } from './ui';
 
 type Device = { id: string; name: string; pairedAt: number; lastSeenAt: number | null; revokedAt: number | null };
 type RemoteState = { enabled: boolean; listening: boolean; port: number; ownerLogin: string | null; lookSenses: boolean; devices: Device[]; killedAt: number | null; pairing: { active: boolean; expiresAt?: number }; relayOnline: boolean; loadError: string | null; askPing?: { at: number; device: string } | null };
@@ -24,40 +27,42 @@ export function TaiRemoteAccessPanel() {
     finally { setBusy(false); await refresh(); }
   };
   const active = s?.devices.filter(d => !d.revokedAt) ?? [];
+  const status = !s ? '' : s.enabled ? (s.listening ? 'On · this Mac only (loopback) until you run Tailscale Serve' : 'On · not listening yet') : s.killedAt ? `Off · turned off from your phone ${when(s.killedAt)}` : 'Off';
   return (
-    <section className="dl-surface ncl" data-tai-remote-access aria-labelledby="tai-remote-h">
-      <h2 id="tai-remote-h">Remote access</h2>
-      <p>Talk to TAI from your phone over your own Tailscale network. Off until you turn it on. Only your Tailscale identity, on a device you paired here, can use it, and only for TAI's remote page: never Hub, spending, model accounts, settings, Self-Build or files.</p>
-      {error && <p role="alert" className="ncl-smoke" data-smoke-status="fail">{error}</p>}
-      {!s ? <p>Reading…</p> : <>
-        {s.loadError && <p role="alert">{s.loadError}</p>}
-        <dl className="ncl-facts">
-          <dt>Remote access</dt><dd data-remote-enabled={s.enabled ? 'on' : 'off'}>{s.enabled ? (s.listening ? `On · listening on 127.0.0.1:${s.port} (loopback only)` : 'On · not listening') : s.killedAt ? `Off · turned off from a phone ${when(s.killedAt)}` : 'Off'}</dd>
-          <dt>Your Tailscale login</dt><dd>{s.ownerLogin ?? 'Not set'}</dd>
-          <dt>Ask TAI shortcut</dt><dd data-remote-ask-ping>{s.askPing ? `Last test ping ${when(s.askPing.at)} from ${s.askPing.device}` : 'No test ping yet (run the shortcut’s test, or see the setup recipe)'}</dd>
-          <dt>This window answers</dt><dd data-remote-relay={s.relayOnline ? 'online' : 'offline'}>{s.relayOnline ? 'Yes · TAI here runs your phone’s messages' : 'Not yet (keep LocAI open on this Mac)'}</dd>
-        </dl>
-        <label className="ncl-fine">Tailscale login allowed to use Remote TAI
-          <input type="email" value={login} onChange={e => setLogin(e.target.value)} placeholder="you@example.com" aria-label="Your Tailscale login" />
-        </label>
-        <div className="tl-actions">
-          <button type="button" className="btn btn-ghost" disabled={busy || login.trim().toLowerCase() === (s.ownerLogin ?? '')} onClick={() => void post('settings', { ownerLogin: login.trim() })}>Save login</button>
-          <button type="button" className="btn btn-primary" data-remote-toggle disabled={busy || (!s.enabled && !s.ownerLogin)} onClick={() => void post('settings', { enabled: !s.enabled })}>{s.enabled ? 'Turn off remote access' : 'Turn on remote access'}</button>
-          <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
-        </div>
-        <label className="ncl-fine"><input type="checkbox" checked={s.lookSenses} disabled={busy} onChange={e => void post('settings', { lookSenses: e.target.checked })} data-remote-look /> Let remote requests look at this Mac (screen or camera). Off by default; when on, the phone says so on every reply.</label>
-        <h3>Devices</h3>
-        <div className="tl-actions">
-          <button type="button" className="btn btn-ghost" data-remote-pair disabled={busy || !s.enabled} onClick={async () => { const b = await post('pair/start', {}); if (b?.code) setCode({ code: b.code, expiresAt: b.expiresAt }); }}>Pair a device</button>
-        </div>
-        {code && s.pairing.active && <p data-remote-code>On your phone, open <strong>https://&lt;this Mac&gt;.&lt;tailnet&gt;.ts.net/remote/</strong> and enter <strong style={{ letterSpacing: '0.15em' }}>{code.code}</strong> (valid until {when(code.expiresAt)}, once).</p>}
-        <ul className="ncl-list">{active.length ? active.map(d => <li key={d.id} data-remote-device={d.id}>{d.name} · paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)} <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void post('devices/revoke', { id: d.id })}>Remove</button></li>) : <li>No paired devices.</li>}</ul>
-        <details className="taui-fold"><summary>Set up Tailscale Serve (you run this)</summary>
-          <p className="tai-fine">LocAI never changes Tailscale. Run the read-only check first (<code>bash scripts/remote/tailscale-probe.sh</code>), then, on this Mac:</p>
+    <Surface className="ncl" data-tai-remote-access aria-labelledby="tai-remote-h">
+      <SurfaceHead id="tai-remote-h" level={2} title="Remote access"
+        help="Talk to TAI from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it, and only for TAI: never Hub, spending, model accounts, settings, Self-Build or files."
+        actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
+      {error && <p role="alert" className="ui-alert" data-smoke-status="fail">{error}</p>}
+      {!s ? <p className="ui-note">Reading…</p> : <>
+        {s.loadError && <p role="alert" className="ui-alert">{s.loadError}</p>}
+        <SettingRow label="Remote access" help={<span data-remote-enabled={s.enabled ? 'on' : 'off'}>{status}</span>}
+          control={<Toggle label="Remote access" checked={s.enabled} disabled={busy || (!s.enabled && !s.ownerLogin)} data-remote-toggle onChange={on => void post('settings', { enabled: on })} />} />
+        <SettingRow label="Your Tailscale login" htmlFor="tai-remote-login" help={s.ownerLogin ? `Allowed now: ${s.ownerLogin}` : 'Needed before you can turn Remote access on.'}
+          control={<><Field id="tai-remote-login" type="email" width="md" value={login} onChange={e => setLogin(e.target.value)} placeholder="you@example.com" aria-label="Your Tailscale login" />
+            <Button size="sm" disabled={busy || login.trim().toLowerCase() === (s.ownerLogin ?? '')} onClick={() => void post('settings', { ownerLogin: login.trim() })}>Save</Button></>} />
+        <SettingRow label="Let your phone look at this Mac" help="Screen or camera, for remote requests. Off by default; when on, your phone says so on every reply."
+          control={<Toggle label="Let your phone look at this Mac" checked={s.lookSenses} disabled={busy} data-remote-look onChange={on => void post('settings', { lookSenses: on })} />} />
+        <SettingRow label="Ask TAI shortcut" help={<span data-remote-ask-ping>{s.askPing ? `Last test ${when(s.askPing.at)} from ${s.askPing.device}` : 'No test yet. Run the shortcut’s test, or see the setup steps below.'}</span>} control={null} />
+        <SettingRow label="This window answers your phone" help={<span data-remote-relay={s.relayOnline ? 'online' : 'offline'}>{s.relayOnline ? 'Yes. Keep LocAI open on this Mac.' : 'Not yet. Keep LocAI open on this Mac.'}</span>} control={null} />
+
+        <Surface level={2} as="div" aria-labelledby="tai-remote-devices-h" style={{ marginTop: 12 }}>
+          <SurfaceHead id="tai-remote-devices-h" level={4} title="Paired phones" help={s.enabled ? 'Pair a phone with a one-time code.' : 'Turn Remote access on to pair a phone.'}
+            actions={<Button size="sm" variant="primary" data-remote-pair disabled={busy || !s.enabled} onClick={async () => { const b = await post('pair/start', {}); if (b?.code) setCode({ code: b.code, expiresAt: b.expiresAt }); }}>Pair a phone</Button>} />
+          {code && s.pairing.active && <p className="ui-note" data-remote-code>On your phone, open <strong>https://&lt;this Mac&gt;.&lt;tailnet&gt;.ts.net/remote/</strong> and enter <strong style={{ letterSpacing: '0.15em' }}>{code.code}</strong>. It works once, until {when(code.expiresAt)}.</p>}
+          <ul className="ui-list">{active.length ? active.map(d => (
+            <li key={d.id} className="ui-list-row" data-remote-device={d.id}>
+              <div><div className="ui-list-title">{d.name}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div></div>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => void post('devices/revoke', { id: d.id })}>Remove</Button>
+            </li>)) : <li className="ui-list-row"><span className="ui-list-meta">No paired phones.</span></li>}</ul>
+        </Surface>
+
+        <Disclosure title="Set up Tailscale Serve" hint="You run this once" style={{ marginTop: 10 }}>
+          <p>LocAI never changes Tailscale. Run the read-only check first (<code>bash scripts/remote/tailscale-probe.sh</code>), then, on this Mac:</p>
           <pre><code>tailscale serve --bg --https=443 http://127.0.0.1:{s.port}</code></pre>
-          <p className="tai-fine">That makes Remote TAI reachable only on your tailnet, at your Mac's <code>*.ts.net</code> address, with HTTPS. Never use <code>tailscale funnel</code> (public internet). To stop: <code>tailscale serve --https=443 off</code>.</p>
-        </details>
+          <p>That makes Remote TAI reachable only on your tailnet, at your Mac's <code>*.ts.net</code> address, with HTTPS. Never use <code>tailscale funnel</code> (the public internet). To stop: <code>tailscale serve --https=443 off</code>.</p>
+        </Disclosure>
       </>}
-    </section>
+    </Surface>
   );
 }
