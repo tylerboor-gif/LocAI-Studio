@@ -49,7 +49,7 @@ jobs:
           printf '%s\n' "$actual" > "$REPORT/source-sha.txt"
           git rev-parse HEAD^{tree} > "$REPORT/tree-sha.txt"
           { echo "run=$GITHUB_RUN_ID"; echo "attempt=$GITHUB_RUN_ATTEMPT"; echo "runner=$RUNNER_OS/$RUNNER_ARCH"; date -u +'%Y-%m-%dT%H:%M:%SZ'; } > "$REPORT/runner.txt"
-      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Install locked test dependencies, no production-native postinstall
