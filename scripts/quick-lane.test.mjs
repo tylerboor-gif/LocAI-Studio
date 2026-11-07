@@ -20,7 +20,8 @@ test('tier data is consistent: 25 always-on, held and milestone never always-on,
   for (const f of suites.MILESTONE_ONLY_TESTS) assert.ok(tests.includes(f) && !suites.ALWAYS_ON_TESTS.includes(f), f);
   for (const h of suites.HELD_TESTS) assert.ok(suites.MILESTONE_ONLY_TESTS.includes(h.file), `held ${h.file} is milestone-only`);
   for (const r of suites.RETIRED_TESTS) assert.ok(!tests.includes(r.file), `retired ${r.file} is gone`);
-  assert.equal(bundled.length, 382);
+  // 382 kept files at Gate 3; later gates add focused files (v6864-*). The suite only grows by new files, never by the retired.
+  assert.ok(bundled.length >= 382, `${bundled.length} permanent test files`);
   for (const f of suites.ALWAYS_ON_TESTS) assert.ok((data.timingsMs[f] ?? 1e9) < 2000, `always-on ${f} is fast`);
   assert.ok(suites.ALWAYS_ON_TESTS.reduce((s, f) => s + data.timingsMs[f], 0) < 15_000, 'always-on set under 15 s of test time');
 });
