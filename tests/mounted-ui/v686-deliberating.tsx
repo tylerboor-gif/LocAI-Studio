@@ -28,16 +28,18 @@ const cloud = (c: Partial<TaiCloudRoute> = {}): TaiCloudRoute => ({ lane: 'apple
 const reply = (c?: TaiCloudRoute, extra: Partial<TaiAssistantTurnV1> = {}): TaiAssistantTurnV1 => ({ id: 'a-r1', role: 'assistant', responseId: 'r1', source: 'qwen-apple', generatedText: '', heardText: '', heardMs: 0, delivery: 'generated', startedAt: 1, updatedAt: 2, ...(c ? { route: { answeredBy: 'cloud', cloud: c } } : {}), ...extra });
 const live = (s: Partial<TaiSessionV1>, c?: TaiCloudRoute, extra?: Partial<TaiAssistantTurnV1>): TaiSessionV1 => ({ ...base, state: 'responding', captureActive: true, activeResponseId: 'r1', turns: [reply(c, extra)], ...s });
 
+// v6.8.6.4 rewrite: since v6.8.6.3 (52b4415) "speaking" needs the reply's delivery to be 'playing' (audio actually playing), so the
+// speaking cases set it; deliberating precedence is unchanged.
 proves({ claim: ['v686.deliberating_state'], id: 'v686.c.runtime_state_mapping', evidence: 'production-behavior', sourceRef: 'taiModel.taiRuntimeVisual over TaiSessionV1 (route.cloud from the lane heartbeats)' }, () => {
   assert.equal(taiRuntimeVisual({ ...base, state: 'listening', captureActive: true }).state, 'listening');
   assert.equal(taiRuntimeVisual(live({})).state, 'processing', 'hot mic + processing shows processing');
   const d = taiRuntimeVisual(live({}, cloud()));
   assert.equal(d.state, 'deliberating'); assert.equal(d.micOn, true); assert.deepEqual(d.escalation, { lane: 'apple-cloud', shortcut: 'TAI Cloud', elapsedMs: 14200 });
   assert.equal(taiRuntimeVisual(live({ playbackResponseId: 'r1' }, cloud())).state, 'deliberating', 'a bridge line playing does not end deliberating');
-  assert.equal(taiRuntimeVisual(live({ playbackResponseId: 'r1' }, cloud({ state: 'answered', ms: 15000 }))).state, 'speaking', 'the answer speaking');
+  assert.equal(taiRuntimeVisual(live({ playbackResponseId: 'r1' }, cloud({ state: 'answered', ms: 15000 }), { delivery: 'playing' })).state, 'speaking', 'the answer speaking');
   const f = taiRuntimeVisual(live({}, cloud({ state: 'failed', reason: 'Apple Cloud unavailable (may be the daily limit)' })));
   assert.equal(f.state, 'error', 'broken never looks like slow'); assert.equal(f.escalation?.failed, 'Apple Cloud unavailable (may be the daily limit)');
-  assert.equal(taiRuntimeVisual(live({ playbackResponseId: 'r1' }, cloud({ state: 'failed' }))).state, 'speaking', 'then the fallback answer speaks');
+  assert.equal(taiRuntimeVisual(live({ playbackResponseId: 'r1' }, cloud({ state: 'failed' }), { delivery: 'playing' })).state, 'speaking', 'then the fallback answer speaks');
   assert.equal(taiRuntimeVisual(live({}, cloud({ state: 'failed' }), { delivery: 'text-only' })).state, 'processing', 'a completed fallback is no longer an error');
   assert.equal(taiRuntimeVisual(live({ state: 'transcribing' })).state, 'transcribing');
   assert.equal(taiRuntimeVisual(live({ state: 'interrupted', activeResponseId: null })).state, 'interrupted');

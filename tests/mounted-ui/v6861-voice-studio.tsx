@@ -25,7 +25,7 @@ try{
   const design=sent.find(r=>r.path.endsWith('/design'))!;assert.equal(design.body.text,'A new design sentence with enough words to save.');assert.equal(design.body.play,true);
   await act(async()=>button('Save as voice').click());await waitFor(()=>host.querySelectorAll('[data-saved-voice]').length===1);
   const save=sent.find(r=>r.path.endsWith('/voices')&&r.body?.origin==='designed')!;assert.equal(save.body.refText,design.body.text);assert.ok(save.body.audioBase64);
-  await act(async()=>button('Lock in').click());assert.match(selected,/qwen:voice:/);await waitFor(()=>host.textContent!.includes('Active voice'));
+  await act(async()=>button('Lock in').click());assert.match(selected,/qwen:voice:/);/* v6.8.6.4 rewrite: v6.8.6.3 U.1 renamed the chip "Active voice" → "TAI's voice" ("… from the next session" while one is live). */await waitFor(()=>host.textContent!.includes('TAI’s voice'));
   const row=host.querySelector('[data-saved-voice]')!;assert.equal((Array.from(row.querySelectorAll('button')).find(b=>b.textContent==='Delete') as HTMLButtonElement).disabled,true);
   await change('Shared preview sentence','These are entirely new words for the cloned voice.');await act(async()=>button('Play clone').click());await waitFor(()=>sent.some(r=>r.path.endsWith('/preview')));assert.equal(sent.find(r=>r.path.endsWith('/preview'))?.body.text,'These are entirely new words for the cloned voice.');
   await waitFor(()=>!host.textContent!.includes('preview…'));

@@ -14,7 +14,7 @@ import { createRoot } from 'react-dom/client';
 import { horizon, horizonFrame, __resetHorizonForTests, __setHorizonTimeForTests, HORIZON_DEFAULTS, ringTint, liveMicMarker, STATE_PROFILES, type HorizonState } from '../../src/components/tai/horizon/horizonBus';
 import { horizonStateFor } from '../../src/components/tai/horizon/useTaiHorizon';
 import { taiRuntimeVisual, withScribing } from '../../src/components/tai/taiModel';
-import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
+import { newTaiSession, type TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { ScribeStrip, ScribeStatusRow, ScribePreview, MinutesCard, MinutesCards, MinutesViewer, TaiMinutesSettings, ProjectMinutesNote, elapsedLabel } from '../../src/components/TaiMinutes';
 import { configureScribe, resetScribeForTests, startScribe, noteScribeEvent, scribeState, subscribeScribe } from '../../src/utils/tai/scribe/scribeSession';
 import { createTranscript, appendSegments, finishTranscript } from '../../src/utils/tai/library/taiLibrary';
@@ -33,10 +33,12 @@ const seg = (seq: number, text = `Line ${seq} of the meeting.`): ScribeSegment =
 
 proves({ claim: ['v6861.scribing_visual'], id: 'v6861.d.visual_state_mapping', evidence: 'production-behavior', sourceRef: 'taiModel.withScribing + horizonBus ringTint/liveMicMarker/STATE_PROFILES' }, () => {
   const base = newTaiSession({ sessionId: 's', mode: 'qwen-apple', at: 1 });
+  // v6.8.6.4 rewrite: since v6.8.6.3 (52b4415) "speaking" needs the reply's delivery to be 'playing'.
+  const playing = { id: 'a-r', role: 'assistant', responseId: 'r', source: 'qwen-apple', generatedText: 'Taking minutes.', heardText: '', heardMs: 0, delivery: 'playing', startedAt: 1, updatedAt: 1 } as unknown as TaiSessionV1['turns'][number];
   assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'idle' }), true).state, 'scribing');
   assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'idle' }), true).micOn, true, 'LocAI Voice is capturing for the minutes');
   assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'listening', captureActive: true }), true).state, 'scribing');
-  assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'responding', playbackResponseId: 'r', activeResponseId: 'r' }), true).state, 'speaking', 'a status line being spoken shows speaking');
+  assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'responding', playbackResponseId: 'r', activeResponseId: 'r', turns: [playing] }), true).state, 'speaking', 'a status line being spoken shows speaking');
   assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'error' }), true).state, 'error');
   assert.equal(withScribing(taiRuntimeVisual({ ...base, state: 'listening', captureActive: true }), false).state, 'listening', 'no scribing → unchanged');
   assert.equal(horizonStateFor('scribing', true), 'scribing', 'ambient never masks scribing');

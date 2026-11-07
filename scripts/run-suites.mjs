@@ -36,7 +36,7 @@ const flag = (n) => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefi
 const has = (n) => argv.includes(`--${n}`);
 const positional = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--') && VALUE_FLAGS.has(argv[i - 1].slice(2))));
 
-const { PERMANENT_SUITES, releaseManifest, releaseManifestProblems, isExecutableTestPath, UNQUALIFIED_EXIT, KNOWN_NONDETERMINISTIC = [] } = await loadSuites();
+const { PERMANENT_SUITES, releaseManifest, releaseManifestProblems, isExecutableTestPath, UNQUALIFIED_EXIT, KNOWN_NONDETERMINISTIC = [], DEVELOPMENT_RELEASE } = await loadSuites();
 
 export function suiteFiles(dir) {
   const root = `tests/${dir}`;
@@ -48,7 +48,7 @@ const allFiles = () => readdirSync('tests').filter(d => d !== 'support' && statS
 
 let suites = PERMANENT_SUITES;
 let release = flag('release');
-if (release === 'current') release = JSON.parse(readFileSync('package.json', 'utf8')).version;
+if (release === 'current') release = DEVELOPMENT_RELEASE ?? JSON.parse(readFileSync('package.json', 'utf8')).version;
 if (release) {
   const m = releaseManifest(release);
   if (!m) { console.error(`No release manifest for ${release} in src/utils/bench/suites.ts`); process.exit(2); }

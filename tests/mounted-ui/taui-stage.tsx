@@ -175,7 +175,9 @@ await provesAsync({ claim: ["v6831.tai.paid_consent_explicit", "v6831.tai.limit_
   await act(async () => one("data-tai-mode-option", "apple-local").props.onClick()); await settle(30);
   // Compact pill remains truthful when the Mac reports nothing more.
   const pill = r.root.findAll((n) => n.props?.["data-taui-voice"] === "apple-local")[0].find((n) => n.type === "button");
-  assert.match(pill.props["aria-label"], /Voice · Choose…/, "an undiscovered roster does not imply a native default");
+  // v6.8.6.4 rewrite: the wording changed in v6.8.6.3 ("Voice unavailable"); the promise is that no default voice is implied.
+  assert.match(pill.props["aria-label"], /Voice · Choose…|Voice unavailable/, "an undiscovered roster does not imply a native default");
+  assert.doesNotMatch(pill.props["aria-label"], /Samantha|Daniel|Alex|Siri|Enhanced|Premium|default/i, "no named or default voice is claimed");
   assert.equal(pill.props["aria-expanded"], false, "the undiscovered voice pill is closed until explicitly opened");
   // The actual DOM portal, empty-roster copy, retry and keyboard lifecycle are exercised by tai-stabilization.tsx.
   assert.equal(foreign, 0, "nothing paid or remote was contacted");

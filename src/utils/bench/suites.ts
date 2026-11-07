@@ -163,14 +163,8 @@ const V6862_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6862-capability-contract.ts',
 ];
 
-export const RELEASE_MANIFESTS: ReleaseManifest[] = [
-  {
-    version: '6.8.6.3',
-    note: 'Reach: Hardening, Latency & Voice (staged development build on the owner-accepted v6.8.6.2 baseline with exceptions). Stage 1: dispatcher queueing, durable activity recording, fail-closed cloud settings and Zero-egress mode, Qwen cancellation hardening, the configure effect class, TAI voice warm start and speed, everyday latency, standing read consents, host-first reads and the reply date guard. Remote access, navigation, iPhone presence and triggers follow in later stages. All permanent suites remain blocking; the focused v6.8.6.3 files are listed below as they are added.',
-    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
-    newRegressions: [
-      ...V6861_REGRESSIONS,
-      ...V6862_REGRESSIONS,
+/** v6.8.6.3's focused files, carried forward by the v6.8.6.4 development manifest. */
+const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
       'tests/live-session/v6863-qwen-cancel.ts',
@@ -196,6 +190,147 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v6863-corrective-delivery.ts',
       'tests/mounted-ui/v6863-corrective-workspaces.tsx',
       'tests/mounted-ui/v6863-corrective-startup.tsx',
+];
+
+// ── v6.8.6.4 Gate 3 — test tiers, retirements and holds (docs/TEST_DISPOSITION.md, owner-approved 2026-11-07) ──
+//
+// A test's DISPOSITION (keep / rewrite / hold / delete) is separate from its EXECUTION TIER (when it runs):
+//   always-on      every build, automatically (the quick lane's critical preflight)
+//   change-impact  automatically, only when the build touches something the test imports directly (the default)
+//   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
+
+/** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
+export const DEVELOPMENT_RELEASE = '6.8.6.4';
+
+export type TestTier = 'always-on' | 'change-impact' | 'milestone';
+
+/** Always-on critical preflight: 25 files, ~8.5 s of test time on the Linux runner. Keep it small and fast. */
+export const ALWAYS_ON_TESTS: readonly string[] = [
+  'tests/artifact-contracts/sim-not-run-fails-the-file.ts',
+  'tests/bench-integrity/evidence-integrity.ts',
+  'tests/bench-integrity/permanent-suites.ts',
+  'tests/live-session/session-contract.ts',
+  'tests/live-session/tai-ended-by.ts',
+  'tests/live-session/v686-shortcuts-boundary.ts',
+  'tests/live-session/v6862-capability-contract.ts',
+  'tests/live-session/v6862-dispatch.ts',
+  'tests/live-session/v6863-corrective-authority.ts',
+  'tests/live-session/v6863-corrective-scheduling.ts',
+  'tests/live-session/v6863-f0-actions.ts',
+  'tests/live-session/v6863-hardening.ts',
+  'tests/live-session/v6863-reads.ts',
+  'tests/live-session/v6863-triggers.ts',
+  'tests/pricing/frontier-pricing.ts',
+  'tests/provider-wire/billing-allowance.ts',
+  'tests/provider-wire/canonical-cost-authority.ts',
+  'tests/provider-wire/github-service.ts',
+  'tests/provider-wire/shared-spend-admission.tsx',
+  'tests/provider-wire/v6822-spend-posture.ts',
+  'tests/storage-integrity/tai-memory-store.ts',
+  'tests/storage-integrity/v684-tai-transcripts.ts',
+  'tests/storage-integrity/v6863-launcher-boundary.ts',
+  'tests/ui-honesty/lifecycle-actions.tsx',
+  'tests/work-queue/github-mutations.ts',
+];
+
+/** Milestone-only: held, end-to-end canaries, slow-and-unprotected, or unprotected presentation tests. */
+export const MILESTONE_ONLY_TESTS: readonly string[] = [
+  'tests/benchmark-canaries/chess-vs-grok.ts',
+  'tests/hub-execution/v6821-contained-profile.ts',
+  'tests/live-session/tai-perf.ts',
+  'tests/live-session/v6863-voice.ts',
+  'tests/mounted-ui/about-locai.tsx',
+  'tests/mounted-ui/code-setup.tsx',
+  'tests/mounted-ui/cohesion-polish.tsx',
+  'tests/mounted-ui/decision-lab-apple-candidate.tsx',
+  'tests/mounted-ui/draft-header-pill.tsx',
+  'tests/mounted-ui/governor-apple-preferences.tsx',
+  'tests/mounted-ui/hub-toolbar-consolidation.tsx',
+  'tests/mounted-ui/mission-crew-waveform.tsx',
+  'tests/mounted-ui/provider-store-popover.tsx',
+  'tests/mounted-ui/radial-slot-closure.tsx',
+  'tests/mounted-ui/radial-wheel.tsx',
+  'tests/mounted-ui/roundtable-notes.tsx',
+  'tests/mounted-ui/tai-always-on-panel.tsx',
+  'tests/mounted-ui/tai-appearance-save.tsx',
+  'tests/mounted-ui/tai-native-rail.tsx',
+  'tests/mounted-ui/tai-rail-rehome.tsx',
+  'tests/mounted-ui/tai-vision-evidence.tsx',
+  'tests/mounted-ui/tai-vision-turn-evidence.tsx',
+  'tests/mounted-ui/tai-void-composer.tsx',
+  'tests/mounted-ui/v6821-preview-quality.tsx',
+  'tests/mounted-ui/v6831-controls.tsx',
+  'tests/mounted-ui/v6834-gallery-production.tsx',
+  'tests/mounted-ui/v684-tai-stage.tsx',
+  'tests/mounted-ui/v6842-r1-transaction-rows.tsx',
+  'tests/mounted-ui/v6853-composer-fidelity.tsx',
+  'tests/mounted-ui/v6853-dock-placement.tsx',
+  'tests/mounted-ui/v6853-horizon-phase-continuity.ts',
+  'tests/mounted-ui/v6854-test-lab-header.tsx',
+  'tests/mounted-ui/v6854-ticket-context.tsx',
+  'tests/mounted-ui/v6861-voice-engines.tsx',
+  'tests/mounted-ui/v6861-voice-studio.tsx',
+  'tests/mounted-ui/v6863-corrective-startup.tsx',
+  'tests/mounted-ui/v6863-test-lab-nav.tsx',
+  'tests/surface-parity/gemini-defaults.ts',
+];
+
+export function testTier(path: string): TestTier {
+  const p = path.replace(/\\/g, '/');
+  return ALWAYS_ON_TESTS.includes(p) ? 'always-on' : MILESTONE_ONLY_TESTS.includes(p) ? 'milestone' : 'change-impact';
+}
+
+export interface RetiredTest { file: string; retiredIn: string; authorization: string; reason: string }
+/** Deleted from the tree under the owner-approved disposition table. Git history keeps them. Older manifests that
+ *  list them stay as written; validation accepts a retired path only while it is absent from the tree. */
+export const RETIRED_TESTS: readonly RetiredTest[] = [
+  { file: 'tests/bench-integrity/owner-plan-authority.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: old build-plan and BUILD_STATE wording" },
+  { file: 'tests/bench-integrity/plan-intent.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: claim IDs vs. historical v6.7.x plans (planIntent.ts data stays; preflight still uses it)" },
+  { file: 'tests/bench-integrity/v6842-engineering-handoff.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.4.2 handoff receipts" },
+  { file: 'tests/bench-integrity/v6842-r1-engineering-handoff.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.4.2 R1 handoff receipts" },
+  { file: 'tests/bench-integrity/amended-authoring-claims.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: frozen v6.7.9.1 plan claims" },
+  { file: 'tests/bench-integrity/v681-claim-traceability.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.1 plan-to-test traceability" },
+  { file: 'tests/bench-integrity/v6821-claim-traceability.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.2.1 traceability wording" },
+  { file: 'tests/bench-integrity/v684-engineering-handoff.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.4 handoff manifest wording" },
+  { file: 'tests/live-session/v686-closeout.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.6 temporary smoke panel removed" },
+  { file: 'tests/live-session/v6861-closeout.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.6.1 temporary smoke panel removed" },
+  { file: 'tests/live-session/v6862-closeout.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Paperwork: v6.8.6.2 temporary smoke panel removed" },
+  { file: 'tests/live-session/laya-governor.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
+  { file: 'tests/live-session/laya-result-truth.tsx', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
+];
+export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
+
+/** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
+export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
+  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: null, reason: 'Camera-look rehearsal cannot find its Stop control after the v6.8.6.3 Stop reply / End session split; selector drift or a real lifecycle change is not yet known.' },
+  { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: null, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
+];
+export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
+
+/** Kept and expected to fail until a named fix lands. Reported as FAIL, never skipped or counted as a pass. */
+export const KNOWN_FAILING: readonly { file: string; until: string; reason: string }[] = [
+  { file: 'tests/live-session/v6834-behavior-runtime.tsx', until: 'v6.8.6.4 Gate 4', reason: 'Since 52b4415 a barge-in that is only detected drops "speaking" before playback ends. The test is right; Gate 4 fixes the code.' },
+];
+
+export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.6.4',
+    note: 'Foundations (development build on the owner-accepted v6.8.6.3 baseline with exceptions). Probe kit and exact-SHA receipts; owner-approved test disposition: 13 paperwork/retired tests deleted, 12 rewritten, 2 held; tiers always-on / change-impact / milestone. Release-blocking = every kept or rewritten file in the permanent suites; held files are reported but do not block while held; retired files are gone.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      ...V6862_REGRESSIONS,
+      ...V6863_REGRESSIONS,
+    ].filter(f => !isRetiredTest(f)),
+  },
+  {
+    version: '6.8.6.3',
+    note: 'Reach: Hardening, Latency & Voice (staged development build on the owner-accepted v6.8.6.2 baseline with exceptions). Stage 1: dispatcher queueing, durable activity recording, fail-closed cloud settings and Zero-egress mode, Qwen cancellation hardening, the configure effect class, TAI voice warm start and speed, everyday latency, standing read consents, host-first reads and the reply date guard. Remote access, navigation, iPhone presence and triggers follow in later stages. All permanent suites remain blocking; the focused v6.8.6.3 files are listed below as they are added.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      ...V6862_REGRESSIONS,
+      ...V6863_REGRESSIONS,
     ],
   },
   {
@@ -437,9 +572,10 @@ export function releaseManifestProblems(m: ReleaseManifest, testFiles: string[])
   const onDisk = new Set(testFiles.map(f => f.replace(/\\/g, '/')));
   for (const id of m.releaseBlocking) if (!permanentSuite(id)) problems.push(`release-blocking suite "${id}" is not a permanent suite`);
   for (const r of m.newRegressions) {
-    if (!onDisk.has(r)) problems.push(`new regression ${r} does not exist`);
+    if (!onDisk.has(r)) { if (!isRetiredTest(r)) problems.push(`new regression ${r} does not exist`); }
     else if (!suiteForTestPath(r)) problems.push(`new regression ${r} is not inside a permanent suite folder`);
   }
+  for (const r of RETIRED_TESTS) if (onDisk.has(r.file)) problems.push(`retired test ${r.file} is still in the tree`);
   /* Scoped to EXECUTABLE test locations only: an archived pile under
      docs/archive/tests, or a fixture folder that happens to be version-named,
      is not something the runner executes and is not a version pile. */

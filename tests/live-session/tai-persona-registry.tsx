@@ -61,7 +61,8 @@ proves({ claim: ['v685.instruction_registry'], id: 'v685.m2.every_instruction_si
   resetInstructionOverridesForTests();
   const entries = instructionEntries(), sources = new Set(entries.map(e => e.source));
   const exempt = new Set(['src/utils/tai/persona.ts', 'src/utils/instructions/registry.ts', 'src/utils/governor/instructions.ts']);
-  const sites = [...files('src'), ...files('scripts')].map(f => f.replace(/\\/g, '/')).filter(f => SCAN.test(readFileSync(f, 'utf8')) && !exempt.has(f));
+  // v6.8.6.4 rewrite: browser qualification fixtures (synthetic data, no provider path) are test inputs, not model-facing product text.
+  const sites = [...files('src'), ...files('scripts')].map(f => f.replace(/\\/g, '/')).filter(f => !f.startsWith('scripts/qualification/fixtures/') && SCAN.test(readFileSync(f, 'utf8')) && !exempt.has(f));
   const missing = sites.filter(f => !sources.has(f));
   assert.deepEqual(missing, [], 'every file that sends model-facing text has a registry entry');
   for (const part of Object.values(PERSONA_PARTS)) assert.ok(entries.some(e => e.id === part), part);
