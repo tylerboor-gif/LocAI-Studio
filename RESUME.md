@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**Gates 1–6 done; Owner Stop B passed (2026-11-07).** Next: Gate 7 (Reminders and Mail readers, read-only), Gate 8 (close), then **OWNER STOP C**.
+**Gates 1–7 done; Owner Stop B passed (2026-11-07).** Gate 8 (close) in progress, then **OWNER STOP C**.
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
@@ -18,6 +18,7 @@
 | 4 | Carry-forward fixes, #96 and the speaking bug | Gate 4 report below |
 | 5 | Design building blocks, lint, signal bars, two pages converted | Gate 5 report below |
 | 6 | Kyutai Pocket TTS, picker, Apple fallback, receipts, echo experiment, `foundations-b` probes | Owner Stop B record below |
+| 7 | Reminders and Mail readers, read only (Mail: iCloud first; Gmail once it is in the Mail app) | Gate 7 report below |
 
 ## Gate 3 report
 
@@ -215,6 +216,28 @@ So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streamin
 
 **Still open from Gate 6:** per-reply first-audio and cancel facts show on the launcher's receipts (`/tai/pocket/status`), not yet in TAI Diagnostics. No screenshot of the `TaiPocketVoices` block yet (not committed to git anyway). The second archive is a handoff for a lighter model (`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`). Laya source removal is a later build.
 
+## Gate 7 report (Reminders and Mail, read only) — `a58079b`
+
+**What TAI can answer** (the host answers from one governed read, no model):
+- Reminders: "what's on my list?", "what's overdue?", "anything due today?". All lists unless Ty leaves some out.
+- Mail: "any new email?" (unread count and newest), "what's in my inbox?" (recent), "emails from Sam" / "email about the hotel" (search by sender or subject), "summarize the email from Sam" (one message).
+- Requests to add, complete, send, reply, move, mark or delete are not reads: they aren't recognised and go to the brain as before. No write operation exists in either module.
+
+**How:**
+- **LocAI Senses** gets `RemindersModule.swift` (EventKit: `requestAccess`, `lists`, `read`) and `MailModule.swift` (the Mail app through Apple automation: `accounts`, `list`, `message`). Both read only. Mail is never opened by LocAI: a closed Mail app is reported ("Open the Mail app and ask again"). `Info.plist` gains the Reminders and Apple Events usage strings, so macOS asks Ty the first time.
+- **Launcher consent ledger** (enforcement lives here, not in the UI): standing reads `reminders-read` (lists left out are added to every read, whatever the caller asks) and `mail-read` (account *kinds* `icloud`/`gmail` only; asking for a kind that isn't switched on is refused; other accounts are never read).
+- **Gmail without a new build:** Mail accounts are read from the Mail app each time (as kinds, not addresses). The Gmail row is always shown. It can't be switched on until Mail has a Gmail account; once Ty adds Gmail to Mail and presses Refresh, the switch works.
+- **Mail bodies are untrusted data.** In this build **no model ever sees a message body**: the "summary" is an extract (sender, subject, date and the opening sentences, quoted replies dropped), read out as the message's own words with "I don't act on anything it asks." So nothing in an email can instruct TAI, and nothing from Mail reaches a cloud provider through this path. A model-written summary is left for a later build (safer reading of the plan; see Questions for Ty).
+- **Activity:** each read goes through the dispatcher, which records a count (evidence `{count}`), never titles, senders or subjects. The ledger log keeps codes and counts only (tested).
+- **Capabilities:** `sense.reminders.read` (also an Apple-model tool), `sense.mail.read` and `sense.mail.message` (never model tools).
+- **"What TAI can do":** a Reminders and Mail panel built from the shared blocks: Reminders on/off and a per-list include switch; Mail per account (iCloud, Gmail); a note when other accounts exist ("never read in this build"); "Ask macOS for Reminders access".
+
+**Probes** (stage **`foundations-c`**): `reminders-reader` and `mail-reader` report the macOS permission, whether the reader is switched on, one read's latency and counts (open/overdue/due today; unread/listed; accounts by kind). A reader that's off is NOT RUN `READER_OFF`; Mail closed is NOT RUN `MAIL_NOT_OPEN`; Automation refused is NOT RUN `AUTOMATION_NOT_ALLOWED`. Never a pass.
+
+**Tests:** `tests/live-session/v6864-readers.ts` (4 cases: intents; reminders off → on → lists left out; Mail iCloud only → Gmail refused until switched on and present in Mail → other accounts never; body as data, no model, Mail closed). `probe.test.mjs` 24/24. `v6863-reads` updated for the two new standing reads (commented). Quick lane on the working tree: everything passes except the Swift simulations, which are NOT RUN on Linux (no `swiftc`).
+
+**VERIFY on the Mac** (written into `MailModule.swift`): iCloud's `account type` string, Gmail's server name, and that INBOX message 1 is the newest (results are re-sorted by date anyway). The `mail-reader` probe and Ty's smoke at Owner Stop C settle these.
+
 ## Open items carried forward
 
 - **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6` and on `1d6c528`). Known exception; stays open; not a pass.
@@ -226,7 +249,7 @@ So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streamin
 
 ## Next
 
-Gate 7 (Reminders and Mail readers, read-only; Mail iCloud first, Gmail shown but not reachable until Ty adds it to the Mail app), Gate 8 (close; milestone run on the candidate SHA; `foundations-c` stage), then **OWNER STOP C**.
+Gate 8 (close): macOS compile of the new Swift modules, one milestone run on the candidate SHA, then **OWNER STOP C**.
 
 ## Owner answers (2026-11-07, after Gate 3)
 
@@ -239,3 +262,4 @@ Gate 7 (Reminders and Mail readers, read-only; Mail iCloud first, Gmail shown bu
 1. **Audit register not in the repo.** The plan says to read "the audit register" for detail on TAI05–TAI12, D03/D04, UI01/UI02, P05 and DEP02. It isn't in the repo or in issues #96/#97. Gate 4 works from the plan's one-line descriptions plus the code. If the register has acceptance criteria that differ, please attach it.
 2. **Design pages (Owner Stop B item 2).** The answer came through as the blank template "[approved / these changes: ___]". Nothing was changed. Please say "approved" or list the changes for Native capabilities and TAI Voice.
 3. **Voice licences.** Still `voiceLicensesVerified: false`. Someone with web access should check Kyutai's `tts-voices` repo and set the flag in the manifest.
+4. **Mail summary.** In this build "summarize the email from Sam" quotes the message's opening as data instead of a model summary, so no model ever reads a mail body. Is that enough, or do you want a local-only (Qwen/Apple, never cloud) model summary in a later build?

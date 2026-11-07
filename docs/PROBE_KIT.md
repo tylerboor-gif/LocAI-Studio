@@ -117,6 +117,8 @@ Probes are listed in `scripts/probe/probe-list.json`. Each build adds its probes
 Current stages:
 
 - `foundations-a` (Owner Stop A): kit self-check, launcher, Swift helper and native builds, native check, three Swift simulations, the #88 notification banner check, and the Gate 6 echo experiment (NOT RUN `PENDING_GATE_6` until Gate 6 lands).
+- `foundations-b` (Owner Stop B): launcher, native builds and check, playback sim, Pocket voice (claim `v6864.pocket_first_audio`), Pocket runtime bench, the echo experiment, design lint, #88.
+- `foundations-c` (Owner Stop C): launcher, native builds and check, playback and Apple-tools sims, Pocket voice, the echo experiment (now names its cause: `NO_GENERATED_SPEECH`, `LISTENING_REFUSED_*`), the Reminders and Mail readers (`reminders-reader`, `mail-reader`: permission, switch, latency, counts; `READER_OFF` is NOT RUN), design lint, #88.
 - `fixture`: used by the Linux tests.
 
 **Tests:** `npm run probe:test` (also run by `.github/workflows/probe-kit.yml`).
