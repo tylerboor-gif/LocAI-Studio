@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**Gates 4 and 5 done.** Next: Gate 6 (Kyutai Pocket TTS and the echo experiment), then **OWNER STOP B**.
+**Gates 4 and 5 done. Gate 6 is built but NOT closed** (session budget ran out). The open Gate 6 work is listed under "Handoff: Gate 6 open work" below. Then **OWNER STOP B**.
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
@@ -136,6 +136,66 @@ The audit register wasn't in the repo, so each item was worked from the plan's o
 - `screen-geometry-sim` fails to compile on macOS: its scenario file's `CGRect(x:…)` calls resolve to a no-argument type there. It's unchanged since `main` and passes on Linux. It's pre-existing and not in the default macOS checks; noted as a follow-up.
 - The quick lane escalates by design (`suites.ts`, `package.json`). A milestone run is needed before merge.
 
+## Gate 6 (Kyutai Pocket TTS): what is built
+
+- **Service** `scripts/locai-pocket-service.mjs`:
+  - reads the owner's handshake `~/locai-pocket/pocket-voices.json` (override: `LOCAI_POCKET_MANIFEST`);
+  - never downloads or deletes anything; the worker runs with `HF_HUB_OFFLINE=1`;
+  - routes `/tai/pocket/{status,voices,readiness,warm,settings,measure}`, with the same loopback guard as `/tai/tts/`;
+  - gives every job a receipt with engine, voice, first audio, cancel and fallback reason;
+  - keeps model and voice warm until the idle unload;
+  - has a fixture twin, `LOCAI_POCKET_FIXTURE=1`.
+- **Worker** `scripts/locai-pocket-worker.py`, on the Pocket venv: loopback with a token, one generation at a time, cancel at the next chunk, the worker stays loaded.
+- **Speech path** (`locai-tai-services.mjs`):
+  - `pocket:<voice>` ids route to Pocket.
+  - **Immediate Apple fallback**: not warm or failed before first audio → Apple speaks the whole reply at once, with no "wait for TAI's voice" step.
+  - Never a switch mid-reply.
+  - `spokenBy` is set only when Pocket audio actually played.
+  - `playAudio` carries `engine`. LocAI Voice (Swift and fixture twin) now reports `pocket-tts`/`Kyutai Pocket TTS` on `ttsStarted`.
+- **Browser:**
+  - `ttsPrefs` gains `isPocketVoice`, `isGeneratedVoice`, `engineOfVoice` and `pocketPreload` (start or first session).
+  - Pocket voices lead the voice menu; Qwen and Apple stay.
+  - `voiceReadiness` reads the worker's real state.
+  - TAI Voice gets a new **`TaiPocketVoices`** block: installed voices, missing ones said plainly, licence and "personal use only" for Jean, "licence not yet verified", Use for TAI, a preload choice, and a credit line.
+- **Echo experiment:**
+  - `VoiceModule.swift` can play generated speech through the listening engine (`start {playbackRoute:'listening'}`). It's used only while voice processing is really on, and reports the route on every `ttsStarted`. Default stays `separate`.
+  - The launcher keeps the last voice-processing report (requested vs enabled) and route in `retained-stats`.
+- **Probes**, new stage **`foundations-b`**:
+  - `pocket-voice`: claim `v6864.pocket_first_audio`, reported but not gated.
+  - `pocket-runtime-bench`: Python vs binary; the binary probe is NOT RUN when it isn't installed.
+  - `echo-route`: real now. It asks first, has TAI say 8 fixed sentences, and compares self-triggers and echo rejections per route.
+  - `design-lint`.
+- **Tests:**
+  - `tests/live-session/v6864-pocket-voice.ts` (5 cases, all pass);
+  - `scripts/probe/probe.test.mjs` (23 pass);
+  - `v6863-tts-scheduling` and `v6863-voice` still pass;
+  - `v6861-tts-playback` passes except its Swift simulation (NOT RUN here, no `swiftc`).
+- **A4.1 (strict Qwen) stays FAILED**, untouched. Qwen stays selectable as the rollback.
+
+## Handoff: Gate 6 open work (do these before Owner Stop B)
+
+1. **Commit state:** everything above is committed and pushed (last commit "v6.8.6.4 Gate 6 (built, not closed)"). Run the macOS compile workflow on that SHA: `VoiceModule.swift` changed (new `ensureGenEngine` host switching, `playAudio` engine label, `start` `playbackRoute`). It's not compiled yet. Also run the quick lane, which will escalate (E1, `suites.ts`), and one **milestone full grid** on the candidate SHA before the merge decision (Gates 4–6 all escalated).
+2. **pocket-tts 4.0.1 API is VERIFY.** The worker assumes `TTSModel.load_model(language=…)`, `get_state_for_audio_prompt(prompt)`, `generate_audio_stream(state, text)` and `sample_rate`, falling back to `generate_audio()`. The `pocket-voice` probe reports `streaming` and fails clearly if the API differs. Fix the worker from the first Mac receipt.
+3. **Manifest schema is assumed.** `readPocketManifest` accepts `python` / `engine.python` / `enginePath`, `version`, `language`, `runtime`, `binary`, `voices` (strings or `{id, installed, path, prompt, source, license}`) and `voiceLicensesVerified`. Check against the file Ty's `locai-voice-setup.sh install` actually writes, and adjust if field names differ.
+4. **Voice licences are NOT verified.** huggingface.co was unreachable from this container (proxy 403 and DNS). The planner's findings are recorded with `voiceLicensesVerified: false`: VCTK voices CC BY 4.0, jean EARS CC BY-NC 4.0, Pocket TTS CC BY 4.0. A builder with web access, or Ty, should check Kyutai's `tts-voices` repo and set the manifest flag.
+5. **Binary benchmark CLI flags are VERIFY** (`generate --voice --text --output-path`). The probe reports `BINARY_CLI_UNVERIFIED` on a non-zero exit. Recommend the binary only if it wins clearly *and* streams and cancels (not measurable from a file-writing CLI, so currently no).
+6. **Not yet done:**
+   - Pocket's credit line is in TAI Voice only (the plan allows "TAI Voice or About", so this is fine).
+   - Per-reply audio receipts in the browser show `spokenBy: 'pocket'` and `spokenVoice`. The receipt's first-audio and cancel facts are on the launcher receipts (`/tai/pocket/status`), not yet surfaced in TAI Diagnostics.
+   - No screenshot of the new `TaiPocketVoices` block yet; take one with the Gate 5 Playwright recipe (fixture launcher, `LOCAI_POCKET_FIXTURE=1`).
+7. **Close Gate 6:** update this file and `BUILD_STATE.md`, push, then **OWNER STOP B**. Ty runs:
+
+   ```bash
+   git fetch origin && git checkout <sha>
+   ```
+
+   ```bash
+   npm run probe -- --stage foundations-b --sha <sha>
+   ```
+
+   Then Ty picks TAI's default voice by ear, reviews the two converted pages in light and dark (Gate 5 before/after screenshots, rendered locally with a fixture launcher; they go in the PR description when a PR is opened), and decides whether the echo route ships (behind a setting only on a clear win).
+8. **Follow-ups noted earlier:** `screen-geometry-sim` doesn't compile on macOS (pre-existing). The #88 notification probe can't read settings (`settingsReadable: false`). The second archive is a handoff for a lighter model (`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`). Laya source removal is a later build.
+
 ## Open items carried forward
 
 - **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6`). Stays open; not a pass.
@@ -145,9 +205,9 @@ The audit register wasn't in the repo, so each item was worked from the plan's o
 - **Pre-existing:** `screen-geometry-sim` doesn't compile on macOS (Linux passes).
 - **Possible follow-up:** retire the 2,639 archived `.log` files (9.65 MB) the same restore-backed way, and archive the 226 newer images so they can leave the tree too. Neither is in this build's scope.
 
-## Next: Gate 6
+## Next
 
-Kyutai Pocket TTS backend beside Qwen, voice picker, immediate Apple fallback, cancellation, warm readiness, audio receipts, per-voice license check, benchmark and echo probes, then **OWNER STOP B**.
+Finish the Gate 6 open work above, then **OWNER STOP B**.
 
 ## Owner answers (2026-11-07, after Gate 3)
 

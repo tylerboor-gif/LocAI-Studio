@@ -15,8 +15,11 @@ const KEY = 'locai:tai:voice-engines:v1';
  *                       it (default 3 s) before the reply stays silent with its text shown.
  *   appleWhileWarming   "Use the Apple voice while warming up" (off by default): only then may an Apple voice stand in, and
  *                       then for the whole reply (a reply never switches voices). */
-export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean }
-export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false });
+/** v6.8.6.4 Gate 6 adds:
+ *   pocketPreload      when Kyutai Pocket TTS and TAI's Pocket voice load: at LocAI start, or with the first voice session
+ *                      (default). Either way they stay warm until the idle unload. */
+export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean; pocketPreload: 'start' | 'first-session' }
+export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false, pocketPreload: 'first-session' });
 export const SPEED_MIN = 0.75, SPEED_MAX = 1.5;
 /** AVSpeechUtterance's default rate is 0.5 (its range is 0–1); TAI's speed scales it. 1.0× sends no rate (unchanged path). */
 export const appleRateFor = (speed: number): number | null => speed === 1 ? null : Math.max(0.1, Math.min(1, 0.5 * speed));
@@ -25,12 +28,13 @@ let cache: TtsPrefs | null = null, revision = 0;
 function normalize(v: Partial<TtsPrefs>): TtsPrefs {
   return {
     engines: v.engines === 'apple' || v.engines === 'qwen' || v.engines === 'both' ? v.engines : null,
-    fallbackAppleVoice: typeof v.fallbackAppleVoice === 'string' && v.fallbackAppleVoice.length <= 200 && !v.fallbackAppleVoice.startsWith('qwen:') ? v.fallbackAppleVoice : null,
+    fallbackAppleVoice: typeof v.fallbackAppleVoice === 'string' && v.fallbackAppleVoice.length <= 200 && !v.fallbackAppleVoice.startsWith('qwen:') && !v.fallbackAppleVoice.startsWith('pocket:') ? v.fallbackAppleVoice : null,
     firstAudioMs: Number.isInteger(v.firstAudioMs) && (v.firstAudioMs as number) >= 500 && (v.firstAudioMs as number) <= 5000 ? v.firstAudioMs as number : TTS_DEFAULTS.firstAudioMs,
     idleUnloadMin: Number.isInteger(v.idleUnloadMin) && (v.idleUnloadMin as number) >= 1 && (v.idleUnloadMin as number) <= 120 ? v.idleUnloadMin as number : TTS_DEFAULTS.idleUnloadMin,
     speed: typeof v.speed === 'number' && v.speed >= SPEED_MIN && v.speed <= SPEED_MAX ? Math.round(v.speed * 20) / 20 : TTS_DEFAULTS.speed,
     warmWaitMs: Number.isInteger(v.warmWaitMs) && (v.warmWaitMs as number) >= 1000 && (v.warmWaitMs as number) <= 10000 ? v.warmWaitMs as number : TTS_DEFAULTS.warmWaitMs,
     appleWhileWarming: v.appleWhileWarming === true,
+    pocketPreload: v.pocketPreload === 'start' ? 'start' : 'first-session',
   };
 }
 export function loadTtsPrefs(): TtsPrefs {
@@ -54,10 +58,17 @@ let savedVoiceCount = (() => { try { const n = Number(globalThis.localStorage?.g
 export function noteSavedVoiceCount(n: number) { if (savedVoiceCount !== n) { savedVoiceCount = n; try { globalThis.localStorage?.setItem(COUNT_KEY, String(n)); } catch { /* page only */ } revision++; for (const f of listeners) f(); } }
 export const effectiveEngines = (savedQwenVoices = savedVoiceCount): VoiceEngines => loadTtsPrefs().engines ?? (savedQwenVoices > 0 ? 'both' : 'apple');
 export const isQwenVoice = (id: string | null | undefined) => typeof id === 'string' && /^qwen:/.test(id);
+/** v6.8.6.4 Gate 6: a Kyutai Pocket TTS voice (pocket:<voice>), and any voice LocAI synthesizes (Pocket or Qwen). */
+export const isPocketVoice = (id: string | null | undefined) => typeof id === 'string' && /^pocket:[a-z][a-z0-9_-]{0,39}$/.test(id);
+export const isGeneratedVoice = (id: string | null | undefined) => isQwenVoice(id) || isPocketVoice(id);
+/** Which engine a voice id belongs to. */
+export const engineOfVoice = (id: string | null | undefined): 'pocket' | 'qwen' | 'apple' => isPocketVoice(id) ? 'pocket' : isQwenVoice(id) ? 'qwen' : 'apple';
 
 /** The voice menu for one mode: Apple voices and/or Qwen3-TTS voices, by the engine selection. Order: Qwen first when on. */
-export function voicesForEngines<T extends { id: string; engine?: 'apple' | 'qwen' }>(apple: readonly T[], qwen: readonly T[], engines: VoiceEngines): T[] {
-  return engines === 'apple' ? [...apple] : engines === 'qwen' ? [...qwen] : [...qwen, ...apple];
+/** v6.8.6.4 Gate 6: installed Kyutai Pocket TTS voices lead the menu whatever the Apple/Qwen choice (TAI's new voice);
+ *  Apple voices stay (fallback), and Qwen stays selectable as a rollback until the owner runs the setup script's cleanup. */
+export function voicesForEngines<T extends { id: string; engine?: 'apple' | 'qwen' | 'pocket' }>(apple: readonly T[], qwen: readonly T[], engines: VoiceEngines, pocket: readonly T[] = []): T[] {
+  return [...pocket, ...(engines === 'apple' ? [...apple] : engines === 'qwen' ? [...qwen] : [...qwen, ...apple])];
 }
 
 /* ── fallback receipts (bounded; reasons only, never text) ── */
@@ -73,4 +84,7 @@ export const FALLBACK_COPY: Readonly<Record<string, string>> = Object.freeze({
   'synthesis-failed': 'Qwen3-TTS failed, so Apple spoke this sentence',
   'failed-mid-sentence': 'Qwen3-TTS stopped mid-sentence; Apple repeated the sentence',
   'no-audio': 'Qwen3-TTS produced no audio, so Apple spoke',
+  'pocket-not-ready': 'Kyutai Pocket TTS was not loaded yet, so Apple spoke this whole reply',
+  'voice-missing': 'That Pocket voice is not installed, so Apple spoke this whole reply',
+  'voice-unknown': 'That Pocket voice is not in your voice manifest, so Apple spoke this whole reply',
 });

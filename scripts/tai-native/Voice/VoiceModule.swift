@@ -98,6 +98,17 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     /// changes tempo independently of pitch). 1.0 leaves the audio untouched. Set per sentence from playAudio's `speed`.
     let genPitch = AVAudioUnitTimePitch()
     var genFormat: AVAudioFormat?
+    /// v6.8.6.4 Gate 6 (echo experiment): where generated speech plays. "separate" (default) is genEngine above;
+    /// "listening" plays through the listening engine, so Apple's voice processing can subtract audio it rendered itself.
+    /// The suspected cause of TAI hearing himself is VERIFY, not fact: the probe kit compares the two routes. "listening"
+    /// is used only while that engine is running with voice processing on; otherwise playback stays separate, and every
+    /// ttsStarted says which route actually played.
+    var playbackRoute = "separate"
+    var listeningEngine: (() -> AVAudioEngine?)?
+    private var genHost: AVAudioEngine?
+    private(set) var genRouteUsed = "separate"
+    /// v6.8.6.4 Gate 6: which engine produced the audio of the current sentence (from playAudio), for honest receipts.
+    var genEngineId = "qwen3-tts", genEngineLabel = "Qwen3-TTS"
     var generated: GeneratedSentence?
     var heldGen: (sentence: GeneratedSentence, buffers: [AVAudioPCMBuffer])?
     var endedGenerated = EndedSentences()
@@ -228,18 +239,33 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         if let turn = ambientTurnId { ambientStarted?(turn) }
         for b in buffers { schedule(b, id: s.id) }
         genNode.play()
-        emit("ttsStarted", ["utteranceId": s.id, "voiceId": "qwen3-tts", "voiceLabel": "Qwen3-TTS", "generated": true, "speed": Double(genPitch.rate)])
+        emit("ttsStarted", ["utteranceId": s.id, "voiceId": genEngineId, "voiceLabel": genEngineLabel, "generated": true, "speed": Double(genPitch.rate), "playbackRoute": genRouteUsed])
         startGenProgress()
         if s.complete { finish(completed: true) }
     }
     private func ensureGenEngine(sampleRate: Double) -> Bool {
-        if genFormat?.sampleRate != sampleRate || !genEngine.isRunning {
+        // v6.8.6.4 Gate 6: pick the host engine for this sentence; move the player and time-pitch nodes when it changes.
+        let listening = playbackRoute == "listening" ? listeningEngine?() : nil
+        let host = (listening?.isRunning == true) ? listening! : genEngine
+        if genHost !== host {
+            if let old = genHost {
+                genNode.stop()
+                old.disconnectNodeOutput(genNode); old.disconnectNodeOutput(genPitch)
+                old.detach(genNode); old.detach(genPitch)
+            } else {
+                genEngine.detach(genNode); genEngine.detach(genPitch)
+            }
+            host.attach(genNode); host.attach(genPitch)
+            genHost = host; genFormat = nil
+        }
+        genRouteUsed = host === genEngine ? "separate" : "listening"
+        if genFormat?.sampleRate != sampleRate || !host.isRunning {
             guard let f = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false) else { return false }
             if genFormat?.sampleRate != sampleRate {
-                genEngine.disconnectNodeOutput(genNode); genEngine.disconnectNodeOutput(genPitch)
-                genEngine.connect(genNode, to: genPitch, format: f); genEngine.connect(genPitch, to: genEngine.mainMixerNode, format: f); genFormat = f
+                host.disconnectNodeOutput(genNode); host.disconnectNodeOutput(genPitch)
+                host.connect(genNode, to: genPitch, format: f); host.connect(genPitch, to: host.mainMixerNode, format: f); genFormat = f
             }
-            if !genEngine.isRunning { genEngine.prepare(); do { try genEngine.start() } catch { return false } }
+            if !host.isRunning { host.prepare(); do { try host.start() } catch { return false } }
         }
         return true
     }
@@ -898,7 +924,11 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
     let version = "1"
     let speaker = Speaker()
     let listener = Listener()
-    init() { listener.speaker = speaker }
+    init() {
+        listener.speaker = speaker
+        let l = listener
+        speaker.listeningEngine = { [weak l] in guard let l, l.voiceProcessingOn else { return nil }; return l.engine }
+    }
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
@@ -935,6 +965,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             // v6.8.6 Gate E: the owner's microphone (UID) and the echo-cancellation test; both apply at this capture start.
             let inputUID = (cmd["inputUID"] as? String).flatMap { $0.count <= 200 && !$0.isEmpty ? $0 : nil }
             let vp = (cmd["voiceProcessing"] as? Bool) == true
+            // v6.8.6.4 Gate 6 (echo experiment): which engine plays generated speech during this capture.
+            speaker.playbackRoute = (cmd["playbackRoute"] as? String) == "listening" ? "listening" : "separate"
             Task { @MainActor in await l.start(localeId: locale, maxSeconds: maxSeconds, ambientWake: wake, inputUID: inputUID, voiceProcessing: vp) }
         case "stop":
             let l = listener
@@ -975,6 +1007,13 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             guard (8000...48000).contains(rate), pcm.count <= 4 * 1024 * 1024 else { call.fail("bad-play", "playAudio: sample rate 8–48 kHz, chunk at most 4 MB", .invalid); return }
             let text = (cmd["text"] as? String).flatMap { $0.count <= 4000 ? $0 : nil }
             if text != nil { speaker.ambientTurnId = cmd["ambientTurnId"] as? String }
+            // v6.8.6.4 Gate 6: the launcher names the engine that synthesized this audio (Pocket or Qwen); first chunk only.
+            if text != nil {
+                switch cmd["engine"] as? String {
+                case "pocket": speaker.genEngineId = "pocket-tts"; speaker.genEngineLabel = "Kyutai Pocket TTS"
+                default: speaker.genEngineId = "qwen3-tts"; speaker.genEngineLabel = "Qwen3-TTS"
+                }
+            }
             speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
                                   sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true,
                                   speed: Float((cmd["speed"] as? Double) ?? 1))

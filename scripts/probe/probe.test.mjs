@@ -19,6 +19,7 @@ import { chromeSettings } from './probes/notification.mjs';
 import { run as runSelfCheck } from './probes/self-check.mjs';
 import { run as runLauncher, LAUNCHER_URL } from './probes/launcher.mjs';
 import { run as runEcho } from './probes/echo-route.mjs';
+import { run as runPocketVoice } from './probes/pocket-voice.mjs';
 
 const LIST = readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'));
 
@@ -326,5 +327,36 @@ test('seeded probes: self-check, launcher states, echo pending', async () => {
   const ok = await runLauncher({ fetchImpl: async (u, init) => { asked = [u, init.headers['x-locai-client']]; return new Response(JSON.stringify({ repo: true, ollama: false })); } });
   assert.equal(ok.status, 'pass'); assert.deepEqual(asked, [LAUNCHER_URL, 'locai-app']);
   assert.equal((await runLauncher({ fetchImpl: async () => new Response('{}', { status: 403 }) })).code, 'HTTP_403');
-  assert.deepEqual(await runEcho(), { status: 'not-run', code: 'PENDING_GATE_6' });
+  // v6.8.6.4 Gate 6: the echo experiment is real now. Without LocAI it is NOT RUN; without the owner it is NOT RUN.
+  assert.deepEqual(await runEcho({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  assert.deepEqual(await runEcho({ fetchImpl: async () => new Response('{}'), ask: null }), { status: 'not-run', code: 'OWNER_CHECK_NEEDED' });
+});
+
+test('Gate 6 probes: echo routes compared from LocAI Voice counters; Pocket numbers reported, never gated', async () => {
+  // A scripted launcher: counters grow while TAI speaks; the listening route self-triggers less.
+  let route = null, self = 0, echo = 0;
+  const fetchImpl = async (u, init) => {
+    const path = new URL(u).pathname, body = init?.body ? JSON.parse(init.body) : null;
+    if (path === '/tai/speech/retained-stats') return new Response(JSON.stringify({ bargeIn: { bargeIn: self, echoSuppressed: echo }, voiceProcessing: { requested: true, enabled: true }, playbackRoute: route }));
+    if (path === '/tai/speech/command' && body.cmd === 'start') { route = body.playbackRoute; return new Response('{}'); }
+    if (path === '/tai/speech/command' && (body.cmd === 'speak' || body.cmd === 'speakGenerated')) { if (route === 'separate') self += 2; else echo += 1; return new Response('{}'); }
+    if (path === '/tai/pocket/voices') return new Response(JSON.stringify({ ok: false }));
+    return new Response('{}');
+  };
+  const realSetTimeout = globalThis.setTimeout; globalThis.setTimeout = (f) => realSetTimeout(f, 0);
+  try {
+    const r = await runEcho({ fetchImpl, ask: async () => 'y' });
+    assert.equal(r.status, 'pass'); assert.equal(r.code, 'LISTENING_FEWER_SELF_TRIGGERS');
+    assert.equal(r.metrics.separate_selfTriggers, 8); assert.equal(r.metrics.listening_selfTriggers, 0); assert.equal(r.metrics.listening_echoRejected, 4);
+    assert.equal(r.metrics.vpEnabled, true); assert.equal(r.metrics.listeningRouteUsed, true); assert.equal(r.metrics.pocketVoice, false);
+    assert.deepEqual(await runEcho({ fetchImpl, ask: async () => 's' }), { status: 'not-run', code: 'OWNER_SKIPPED' });
+  } finally { globalThis.setTimeout = realSetTimeout; }
+  const pocketLauncher = (measure) => async (u) => { const path = new URL(u).pathname;
+    if (path === '/tai/pocket/voices') return new Response(JSON.stringify({ ok: true, voices: [{ id: 'pocket:jane', installed: true }, { id: 'pocket:vera', installed: false }] }));
+    if (path === '/tai/pocket/measure') return new Response(JSON.stringify(measure));
+    return new Response('{}'); };
+  const pv = await runPocketVoice({ fetchImpl: pocketLauncher({ ok: true, coldLoadMs: 1800, warmFirstAudioMs: 210, rtf: 0.31, rssMb: 410, cancelToStopMs: 40, streaming: true }) });
+  assert.deepEqual(pv, { status: 'pass', code: 'OK', metrics: { coldLoadMs: 1800, warmFirstAudioMs: 210, rtf: 0.31, rssMb: 410, cancelToStopMs: 40, streaming: true, voicesInstalled: 1, voicesListed: 2 } });
+  assert.equal((await runPocketVoice({ fetchImpl: async () => new Response(JSON.stringify({ ok: false })) })).code, 'POCKET_NOT_SET_UP');
+  assert.deepEqual(await runPocketVoice({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
 });

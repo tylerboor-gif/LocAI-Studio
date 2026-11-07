@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
+import { createPocketService, isPocketVoiceId } from './locai-pocket-service.mjs';
 import { createNativeServices } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
@@ -49,7 +50,10 @@ const VERBS = {
     ...(c.ambient && typeof c.ambient === 'object' ? { ambient: { wakePhrases: (Array.isArray(c.ambient.wakePhrases) ? c.ambient.wakePhrases : []).filter(w => typeof w === 'string' && w.trim() && w.length <= 40 && !isOwnerNameAlone(w)).slice(0, 5) } } : {}),
     /* v6.8.6 Gate E: TAI's own microphone (a Core Audio UID; absent = the system default) and the echo-cancellation test. */
     ...(typeof c.inputUID === 'string' && c.inputUID.length >= 1 && c.inputUID.length <= 200 && !/[\u0000-\u001f]/.test(c.inputUID) ? { inputUID: c.inputUID } : {}),
-    ...(c.voiceProcessing === true ? { voiceProcessing: true } : {}) }),
+    ...(c.voiceProcessing === true ? { voiceProcessing: true } : {}),
+    /* v6.8.6.4 Gate 6 (echo experiment): play generated speech through the listening engine. LocAI Voice uses it only
+       while voice processing is really on, and reports the route it used on every ttsStarted. Off unless asked. */
+    ...(c.playbackRoute === 'listening' ? { playbackRoute: 'listening' } : {}) }),
   stop: () => ({}),
   speak: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('speak needs a short utteranceId');
@@ -75,7 +79,7 @@ const VERBS = {
      by the owner's fallback Apple voice instead and a ttsFallback event says why (no silent gap). */
   speakGenerated: (c) => {
     const base = VERBS.speak(c);
-    if (typeof c.voiceId !== 'string' || !/^qwen:(?:preset:[A-Za-z_]{1,40}|voice:v-[0-9a-f]{12})$/.test(c.voiceId)) throw new Error('speakGenerated needs a Qwen3-TTS voice id');
+    if (typeof c.voiceId !== 'string' || !(/^qwen:(?:preset:[A-Za-z_]{1,40}|voice:v-[0-9a-f]{12})$/.test(c.voiceId) || isPocketVoiceId(c.voiceId))) throw new Error('speakGenerated needs a Qwen3-TTS or Kyutai Pocket TTS voice id');
     if (c.text.length > 400) throw new Error('speakGenerated speaks one sentence (at most 400 characters)');
     return { ...base, voiceId: c.voiceId, ...(Number.isInteger(c.idleUnloadMin) && c.idleUnloadMin >= 1 && c.idleUnloadMin <= 120 ? { idleUnloadMin: c.idleUnloadMin } : {}), ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
       firstAudioMs: Number.isInteger(c.firstAudioMs) ? Math.max(200, Math.min(10000, c.firstAudioMs)) : 1500,
@@ -91,7 +95,7 @@ const VERBS = {
   ttsPrefetch: (c) => {
     if (typeof c.utteranceId !== 'string' || !/^[\w.:-]{1,80}$/.test(c.utteranceId)) throw new Error('ttsPrefetch needs a short utteranceId');
     if (typeof c.text !== 'string' || !c.text.trim() || c.text.length > 400) throw new Error('ttsPrefetch needs 1–400 characters');
-    if (typeof c.voiceId !== 'string' || !/^qwen:/.test(c.voiceId)) throw new Error('ttsPrefetch needs a Qwen3-TTS voice id');
+    if (typeof c.voiceId !== 'string' || !(/^qwen:/.test(c.voiceId) || isPocketVoiceId(c.voiceId))) throw new Error('ttsPrefetch needs a Qwen3-TTS or Kyutai Pocket TTS voice id');
     // Stage 2 checkpoint V: the reply it belongs to, so a prefetch follows its reply's lifecycle (Apple took the reply,
     // the reply ended) instead of occupying the serial worker for audio nobody will play.
     return { utteranceId: c.utteranceId, text: c.text, voiceId: c.voiceId, ...(typeof c.replyId === 'string' && /^[\w.:-]{1,80}$/.test(c.replyId) ? { replyId: c.replyId } : {}) };
@@ -142,6 +146,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
   // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
+  /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS (a second generated-speech engine; LOCAI_POCKET_FIXTURE=1 in tests). */
+  const pocket = createPocketService({ selfRoot, envValue, now });
   const tts = createTtsService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }), playPreview: async ({ pcm16, sampleRate, text }) => {
     await native.ready('voice');
     const utteranceId = `tts-preview-${now()}`;
@@ -213,7 +219,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     try { stream.write(text, (err) => { if (err) fault(kind, err); }); return true; }
     catch (err) { fault(kind, err); return false; }
   };
+  /* v6.8.6.4 Gate 6 (echo experiment): the last capture start's voice-processing report (requested vs enabled, input) and
+     the last route generated speech played through, readable by the probe kit from retained-stats (scalars only). */
+  let lastVoiceProcessing = null, lastPlaybackRoute = null;
   const deliver = (event) => {
+    if (event?.type === 'micStarted' && event.voiceProcessing && typeof event.voiceProcessing === 'object') lastVoiceProcessing = { requested: event.voiceProcessing.requested === true, enabled: event.voiceProcessing.enabled === true, at: now() };
+    if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate';
     // Replacing failed partial synthesis with Apple keeps this sentence's browser waiter alive.
     if (event?.type === 'ttsEnded' && event.cause === 'synthesis-failed' && jobsRef.get(event.utteranceId)?.replacing) return;
     // v6.8.6.1: a generated sentence LocAI Voice stopped (barge-in, Stop) stops being generated too.
@@ -289,7 +300,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const ac = new AbortController(), info = { purpose, utteranceId: f.utteranceId, ...(f.replyId ? { replyId: f.replyId } : {}) };
     const job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now(), info, claimed: false };
     const poke = () => { const w = job.wake; job.wake = null; w?.(); };
-    tts.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
+    // v6.8.6.4 Gate 6: the engine is the voice's own: pocket:<voice> → Kyutai Pocket TTS, qwen:… → Qwen3-TTS.
+    (isPocketVoiceId(f.voiceId) ? pocket : tts).synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
       .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; clearTimeout(job.heldTimer); heldJobs.delete(job); poke(); });
     jobs.set(job.id, job);
     for (const [k, old] of [...jobs]) { if (jobs.size <= 4) break; if (old.claimed) continue; old.ac.abort('evicted'); jobs.delete(k); }   // never a sentence being played
@@ -313,8 +325,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
-    tts.setIdleMinutes(f.idleUnloadMin);
-    const meta = { utteranceId: f.utteranceId, text: f.text, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
+    const isPocket = isPocketVoiceId(f.voiceId), engine = isPocket ? 'pocket' : 'qwen';
+    if (isPocket) pocket.setIdleMinutes(f.idleUnloadMin); else tts.setIdleMinutes(f.idleUnloadMin);
+    const meta = { utteranceId: f.utteranceId, text: f.text, engine, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
     // The sentence is not spoken (wait mode): LocAI Voice never received it, so the sentence is finished here, in the same
     // shape as a spoken one, and the browser shows its text without audio. Its synthesis keeps running in the background.
     const holdSilent = (reason, detail) => {
@@ -340,7 +353,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const dueAt = now();
     // Owner rule: never Qwen → Apple inside a reply. Apple may stand in only while nothing of this reply was heard in Qwen.
     const heardInQwen = heardReplies.has(rid);
-    const appleAllowed = f.whenNotReady !== 'wait' && !heardInQwen;
+    /* v6.8.6.4 Gate 6: a Pocket voice always falls back to Apple at once (no "wait for TAI's voice": that setting is Qwen's,
+       kept while Qwen is selectable as a rollback), but only while nothing of this reply was heard in Pocket. */
+    const appleAllowed = (isPocket || f.whenNotReady !== 'wait') && !heardInQwen;
     const fallback = async (reason, detail) => {
       if (job.ac.signal.aborted) return;
       if (!appleAllowed) {
@@ -357,7 +372,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       }
       noteReplyVoice(f.replyId, 'apple');
       job.ac.abort('apple-fallback'); jobs.delete(job.id);
-      noteReceipt(job, { spokenBy: 'apple', fallbackAtMs: now() - dueAt, fallbackReason: reason });
+      noteReceipt(job, { spokenBy: 'apple', requestedEngine: engine, fallbackAtMs: now() - dueAt, fallbackReason: reason });
       // Checkpoint V: Apple speaks the rest of this reply, so its prefetched Qwen sentences are cancelled now (owner Mac:
       // tts-9/tts-10 kept their queue places and then failed busy behind the cancelled tts-8).
       if (f.replyId) abortReplyJobs(r => r === f.replyId, 'reply-apple');
@@ -370,7 +385,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // First audio within the bound, or the fallback speaks the sentence. Wait mode: the reply's FIRST sentence may wait
     // up to waitMs for a voice that is still loading (the browser shows "TAI's voice is warming up"); later sentences
     // keep the usual bound, measured from when they are due rather than from their prefetch.
-    if (f.whenNotReady === 'wait' && firstOfReply && !job.chunks.length && !job.done) deliver({ type: 'ttsWarming', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, waitMs: f.waitMs, at: now() });
+    // v6.8.6.4 Gate 6: Pocket not warm at reply time → the Apple voice starts right away and keeps the whole reply.
+    if (isPocket && appleAllowed && !job.chunks.length && !pocket.isWarm(f.voiceId)) {
+      const r = await pocket.readiness(f.voiceId).catch(() => null);
+      if (r?.state !== 'ready') { void pocket.warm(f.voiceId); return fallback('pocket-not-ready', r?.reason ?? 'Kyutai Pocket TTS was not loaded.'); }
+    }
+    if (!isPocket && f.whenNotReady === 'wait' && firstOfReply && !job.chunks.length && !job.done) deliver({ type: 'ttsWarming', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, waitMs: f.waitMs, at: now() });
     // Apple mode keeps the owner's first-audio limit (from when the job started) while Apple may still take the reply;
     // once the reply was heard in Qwen, a later sentence gets the wait-mode bound from when it is due, and a miss is shown
     // as text rather than switching voices.
@@ -384,7 +404,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (job.error && job.error.code === 'cancelled') return;
       return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message ?? (job.done ? undefined : `no audio within ${bound} ms (${describeJob(job)})`));
     }
-    noteReceipt(job, { audioReadyMs: now() - dueAt, spokenBy: 'qwen' });
+    noteReceipt(job, { audioReadyMs: now() - dueAt, spokenBy: engine });
     let sent = 0;
     if (f.replyId) { heardReplies.add(f.replyId); while (heardReplies.size > 50) heardReplies.delete(heardReplies.values().next().value); }
     const speedField = f.speed ? { speed: f.speed } : {};
@@ -422,7 +442,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     addInto(retained.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn);
   }
   async function retainedStats() {
-    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient },
+    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient }, voiceProcessing: lastVoiceProcessing, playbackRoute: lastPlaybackRoute,
       bargeInByMode: Object.fromEntries(Object.entries(retained.bargeInByMode).map(([m, c]) => [m, { ...c }])), basis: 'scalar counts from LocAI Voice since LocAI started; no words or audio' };
     if (l) { addInto(out.bargeIn, l.bargeIn); addInto(out.ambient, l.ambient); addInto(out.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn); }
     return out;
@@ -671,6 +691,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, res, readBoundedJson, guardRequest);
+    if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET');
@@ -705,5 +726,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, memory: () => memoryStore(), activity: () => activityStore(), background, shutdown: () => { tts.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, memory: () => memoryStore(), activity: () => activityStore(), background, shutdown: () => { tts.shutdown(); pocket.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

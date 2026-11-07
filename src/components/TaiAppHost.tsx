@@ -79,6 +79,7 @@ import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiVoiceStudio } from './TaiVoiceStudio';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
+import { TaiPocketVoices } from './TaiPocketVoices';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
@@ -94,7 +95,7 @@ import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { activityList } from '../utils/tai/activity/client';
 import '../utils/tai/capabilities/bindings';
-import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice } from '../utils/tai/ttsPrefs';
+import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, isPocketVoice, isGeneratedVoice } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
 import { deliverMinutes, loadMinutes, loadMinutesIndex } from '../utils/tai/scribe/minutesDelivery';
 import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
@@ -433,9 +434,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     if (preferredMode === 'qwen-apple' || preferredMode === 'apple-intelligence') void nativeEnsure('senses').catch(() => undefined);
   };
   // v6.8.6.3 Gate A (§3.2): choosing a Qwen3-TTS voice loads it now, so TAI's first reply is already in that voice.
-  const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isQwenVoice(id)) void ensureVoiceWarm(id); };
-  // …and at LocAI start, when the preferred mode already has one.
-  useEffect(() => { const id = voiceIds[preferredMode]; if (isQwenVoice(id)) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // v6.8.6.4 Gate 6: choosing a Kyutai Pocket TTS voice loads it too (model and voice state, kept warm).
+  const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
+  // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
+  // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
+  useEffect(() => { const id = voiceIds[preferredMode]; if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   const composerMode = composerLive ? session.mode : preferredMode;
@@ -552,12 +555,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceEngines={<section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>}
-        voiceDelivery={<TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} />}
+        voiceDelivery={<><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={voiceIds[preferredMode] ?? null} onUse={id => chooseVoice(preferredMode, id)} /></>}
         voiceStudio={<><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
           // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
           // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.
           const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next);
-          if (isQwenVoice(id)) void ensureVoiceWarm(id);
+          if (isGeneratedVoice(id)) void ensureVoiceWarm(id);
           for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true);
         }} onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></>}
         capabilities={<TaiCapabilitiesWorkspace />}

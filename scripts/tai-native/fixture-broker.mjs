@@ -132,7 +132,7 @@ function step() {
   else s.timer = setTimeout(step, wordMs);
 }
 /* v6.8.6 Gate E — fixture microphones: a Mac mini has no built-in one. `mic-iphone-gone` removes the iPhone microphone. */
-let chosenInput = null, voiceProcessingOn = false;
+let chosenInput = null, voiceProcessingOn = false, playbackRoute = 'separate';   // v6.8.6.4 Gate 6: the echo experiment's route
 /* Round 5: `mic-iphone-default` — the iPhone is macOS's default input. A simulated device loss takes the chosen device
    away until the next `simulate { deviceBack: true }` (twin of the iPhone walking away and coming back). */
 const gone = new Set();
@@ -224,6 +224,7 @@ const voice = {
         const route = !requested ? 'system-default' : !found ? 'system-default' : found.uid === sysDefault ? 'preferred-is-default' : 'explicit';
         const vpRequested = c.voiceProcessing === true, overrides = vpRequested && !!chosenInput && behave.has('mic-vp-override');
         voiceProcessingOn = vpRequested && !overrides;
+        playbackRoute = c.playbackRoute === 'listening' ? 'listening' : 'separate';
         const actual = chosenInput ?? sysDefault ?? 'fixture-usb-interface';
         /* Owner-Mac round 3 twin: `mic-iphone-silent` — the iPhone microphone opens but no audio reaches the recognizer;
            LocAI Voice says so (input-silent) instead of a silent session. */
@@ -284,7 +285,10 @@ const voice = {
         if (reply === bargedReply) { bump('segmentsRefusedAfterBargeIn'); endedGenerated.add(c.utteranceId); voiceEvent('ttsEnded', { utteranceId: c.utteranceId, completed: false, heardText: '', heardMs: 0, basis: 'proportional-estimate', cause: 'barge-in' }); break; }
         bump('segments'); bump('generatedSegments');
         speaking = { id: c.utteranceId, reply, words: String(c.text).split(/\s+/), i: 0, started: now(), timer: null, generated: true, last: c.last === true, samples: Buffer.byteLength(String(c.pcm16 ?? ''), 'base64') / 2 };
-        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: 'qwen3-tts', voiceLabel: 'Qwen3-TTS', generated: true, speed: typeof c.speed === 'number' ? Math.max(0.75, Math.min(1.5, c.speed)) : 1 });
+        // v6.8.6.4 Gate 6, twin of Speaker: the engine that synthesized the audio, and the route it played through
+        // (listening only while voice processing is on, as in VoiceModule.ensureGenEngine).
+        voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.engine === 'pocket' ? 'pocket-tts' : 'qwen3-tts', voiceLabel: c.engine === 'pocket' ? 'Kyutai Pocket TTS' : 'Qwen3-TTS', generated: true, speed: typeof c.speed === 'number' ? Math.max(0.75, Math.min(1.5, c.speed)) : 1,
+          playbackRoute: playbackRoute === 'listening' && voiceProcessingOn ? 'listening' : 'separate' });
         speaking.timer = setTimeout(step, wordMs); break;
       }
       case 'replyEnd': break;

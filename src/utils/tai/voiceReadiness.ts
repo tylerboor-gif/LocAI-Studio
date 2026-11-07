@@ -8,7 +8,7 @@
 //   - readiness is shown in TAI Voice and Diagnostics: ready · warming · cold (loads before TAI speaks) · unavailable
 //     (with the exact reason, e.g. the Base model is not downloaded or the saved voice was deleted).
 // Owner-invoked launcher calls only; no work on import.
-import { isQwenVoice, loadTtsPrefs } from './ttsPrefs';
+import { isQwenVoice, isPocketVoice, isGeneratedVoice, loadTtsPrefs } from './ttsPrefs';
 
 /** Gate S round 3 (VOICE-01): `ready` means a real synthesis in this voice succeeded recently with first audio inside the
  *  live limit (the launcher's evidence comes with it). `loaded`: the model is in memory but this voice has not been heard
@@ -33,6 +33,7 @@ const put = (r: VoiceReadiness) => { latest.set(r.voiceId ?? '', r); changed(); 
 
 /** Ask the launcher. An Apple voice (or none) is always ready: Apple speech needs no load. */
 export async function checkVoiceReadiness(voiceId: string | null | undefined): Promise<VoiceReadiness> {
+  if (isPocketVoice(voiceId)) return checkPocket(voiceId!);
   if (!isQwenVoice(voiceId)) return { voiceId: voiceId ?? null, state: 'apple', at: Date.now() };
   try {
     const r = await fetchImpl(`/launcher/tai/tts/readiness?voiceId=${encodeURIComponent(voiceId!)}&boundMs=${Math.round(loadTtsPrefs().warmWaitMs)}`, { headers: HEADERS });
@@ -50,7 +51,7 @@ export async function checkVoiceReadiness(voiceId: string | null | undefined): P
 const coldChecks = new Set<string>();
 const inFlight = new Map<string, Promise<VoiceReadiness>>();
 export function ensureVoiceWarm(voiceId: string | null | undefined): Promise<VoiceReadiness> {
-  if (!isQwenVoice(voiceId)) return checkVoiceReadiness(voiceId);
+  if (!isGeneratedVoice(voiceId)) return checkVoiceReadiness(voiceId);
   if (coldChecks.has(voiceId!)) return Promise.resolve({ voiceId: voiceId!, state: 'cold', reason: 'Explicit cold-start check; prewarming held until the live sentence.', at: Date.now() });
   const pending = inFlight.get(voiceId!);
   if (pending) return pending;
@@ -58,8 +59,27 @@ export function ensureVoiceWarm(voiceId: string | null | undefined): Promise<Voi
   inFlight.set(voiceId!, p);
   return p;
 }
+/** v6.8.6.4 Gate 6 — Kyutai Pocket TTS: the worker's REAL state for this voice (ready = model and voice loaded now). */
+async function checkPocket(voiceId: string): Promise<VoiceReadiness> {
+  try {
+    const r = await fetchImpl(`/launcher/tai/pocket/readiness?voiceId=${encodeURIComponent(voiceId)}`, { headers: HEADERS });
+    const b = await r.json().catch(() => ({}));
+    if (!r.ok) return put({ voiceId, state: 'unknown', reason: String(b.error ?? `Pocket HTTP ${r.status}`).slice(0, 200), at: Date.now() });
+    const state: VoiceReadinessState = ['ready', 'warming', 'cold', 'unavailable'].includes(b.state) ? b.state : 'unknown';
+    return put({ voiceId, state, ...(b.reason ? { reason: String(b.reason).slice(0, 200) } : {}), ...(b.code ? { code: String(b.code) } : {}), at: Date.now(), warmMs: null });
+  } catch (e) { return put({ voiceId, state: 'unknown', reason: `LocAI could not reach Kyutai Pocket TTS (${String((e as Error)?.message ?? e).slice(0, 120)}).`, at: Date.now() }); }
+}
 async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadiness> {
   const now = await checkVoiceReadiness(voiceId);
+  if (isPocketVoice(voiceId)) {
+    if (now.state !== 'cold') return now;
+    try {
+      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok || b.ok === false) return put({ voiceId: voiceId!, state: 'unavailable', reason: String(b.reason ?? b.error ?? `Pocket HTTP ${r.status}`).slice(0, 200), ...(b.code ? { code: String(b.code) } : {}), at: Date.now() });
+      return checkPocket(voiceId!);
+    } catch (e) { return put({ voiceId: voiceId!, state: 'unknown', reason: String((e as Error)?.message ?? e).slice(0, 160), at: Date.now() }); }
+  }
   if (now.state !== 'cold' && now.state !== 'loaded') return now;   // loaded but unheard: one short real synthesis proves it
   try {
     const r = await fetchImpl('/launcher/tai/tts/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
@@ -78,7 +98,7 @@ export function voiceReadinessLabel(r: VoiceReadiness | null): string {
     case 'loaded': return 'Loaded, not yet heard · TAI checks it before he speaks';
     case 'slow': return `Slow · ${r.reason ?? 'its last sentence missed the time limit'}`;
     case 'warming': return 'Warming up…';
-    case 'cold': return 'Not loaded yet · loads before TAI speaks';
+    case 'cold': return isPocketVoice(r.voiceId) ? 'Not loaded yet · the Apple voice speaks until it is' : 'Not loaded yet · loads before TAI speaks';
     case 'unavailable': return `Unavailable · ${r.reason ?? 'unknown reason'}`;
     default: return `Unknown · ${r.reason ?? 'not checked'}`;
   }

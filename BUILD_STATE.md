@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**IN PROGRESS.** Gates 1–5 are done on branch `claude/v6-8-6-4-build-plan-g9yzvo`; Gate 6 is next, then Owner Stop B. The version is still 6.8.6.3: no version bump, merge, tag or release. The plan is [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). Permanent rules are in [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md).
+**IN PROGRESS.** Gates 1–5 are done on branch `claude/v6-8-6-4-build-plan-g9yzvo`; Gate 6 is built but not closed (open work in `RESUME.md`), then Owner Stop B. The version is still 6.8.6.3: no version bump, merge, tag or release. The plan is [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). Permanent rules are in [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -12,7 +12,8 @@
 | 3 Execute the disposition | **Done** | 13 tests retired, 12 rewritten, 2 held (#102). Tiers are data in `suites.ts`. Quick lane `scripts/quick-lane.mjs` and its CI; artifact guard; 251 archived evidence images removed (tracked tree 227.2 → 126.8 MB); 14-day retention; CI receipt verifier (workflow token) passed. Full report and done-when results in `RESUME.md`. |
 | 4 Carry-forward fixes | **Done** | #96 items, speaking bug, TAI05–12, D03/D04, UI01/UI02, P05, DEP02 (+ dev-server key leak fixed). `RESUME.md` |
 | 5 Design building blocks | **Done** | `src/components/ui`, `docs/DESIGN_RULES.md`, `npm run check:design`, signal bars, two pages converted |
-| 6–8 | Not started | |
+| 6 Kyutai Pocket TTS + echo experiment | **Built, not closed** | Service, worker, speech path, picker, probes (`foundations-b`), tests. Open: macOS compile of `VoiceModule.swift`, pocket-tts API and manifest schema VERIFY, voice licences unverified. `RESUME.md` handoff |
+| 7–8 | Not started | |
 
 **Known facts carried from v6.8.6.3** (unchanged by this build so far): the Gate H full grid had 20 failures out of 395, all classified in `docs/TEST_DISPOSITION.md`. Other open items: #87 real spoken barge-in, #88 OS-visible notification banners (**still FAILS** on the owner Mac: probe `OWNER_NO_BANNER` on `4f89eb6`; stays open), strict Qwen A4.1 stays **FAILED**, and the #96 items scheduled for Gate 4. The v6.8.6.3 record is in `docs/build-contract/v6.8.6.3/GATE_H_CLOSURE.md`.
 

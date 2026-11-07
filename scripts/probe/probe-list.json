@@ -20,7 +20,9 @@
       "title": "TAI speech helper builds",
       "kind": "npm",
       "script": "tai:speech:build",
-      "requires": ["swiftc"],
+      "requires": [
+        "swiftc"
+      ],
       "platform": "darwin",
       "timeoutSec": 600
     },
@@ -28,7 +30,9 @@
       "title": "LocAI Voice and LocAI Senses build",
       "kind": "npm",
       "script": "tai:native-build",
-      "requires": ["swiftc"],
+      "requires": [
+        "swiftc"
+      ],
       "platform": "darwin",
       "timeoutSec": 900
     },
@@ -43,7 +47,9 @@
       "title": "Barge-in simulation",
       "kind": "npm",
       "script": "tai:bargein-sim",
-      "requires": ["swiftc"],
+      "requires": [
+        "swiftc"
+      ],
       "platform": "any",
       "timeoutSec": 600
     },
@@ -51,7 +57,9 @@
       "title": "Generated playback simulation",
       "kind": "npm",
       "script": "tai:playback-sim",
-      "requires": ["swiftc"],
+      "requires": [
+        "swiftc"
+      ],
       "platform": "any",
       "timeoutSec": 600
     },
@@ -59,7 +67,9 @@
       "title": "Apple tool-call simulation",
       "kind": "npm",
       "script": "tai:apple-tools-sim",
-      "requires": ["swiftc"],
+      "requires": [
+        "swiftc"
+      ],
       "platform": "any",
       "timeoutSec": 600
     },
@@ -71,11 +81,32 @@
       "timeoutSec": 300
     },
     "echo-route": {
-      "title": "Echo experiment: playback through the listening engine (Gate 6)",
+      "title": "Echo experiment: TAI speaking through the listening engine vs. the separate engine (Gate 6)",
       "kind": "module",
       "module": "scripts/probe/probes/echo-route.mjs",
       "platform": "darwin",
+      "timeoutSec": 420
+    },
+    "pocket-voice": {
+      "title": "Kyutai Pocket TTS on this Mac: warm first audio, load, speed, memory, cancel (claim v6864.pocket_first_audio)",
+      "kind": "module",
+      "module": "scripts/probe/probes/pocket-voice.mjs",
+      "platform": "darwin",
       "timeoutSec": 300
+    },
+    "pocket-runtime-bench": {
+      "title": "Pocket runtime: Python package vs. standalone binary (binary only if you installed it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/pocket-runtime-bench.mjs",
+      "platform": "darwin",
+      "timeoutSec": 600
+    },
+    "design-lint": {
+      "title": "Design rules: no new raw checkboxes, native selects or ad-hoc cards",
+      "kind": "npm",
+      "script": "check:design",
+      "platform": "any",
+      "timeoutSec": 120
     }
   },
   "stages": {
@@ -94,6 +125,18 @@
     "fixture": [
       "kit-self-check",
       "locai-launcher",
+      "notification-banner"
+    ],
+    "foundations-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "playback-sim",
+      "pocket-voice",
+      "pocket-runtime-bench",
+      "echo-route",
+      "design-lint",
       "notification-banner"
     ]
   }
