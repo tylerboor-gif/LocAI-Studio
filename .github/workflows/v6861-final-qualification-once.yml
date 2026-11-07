@@ -134,7 +134,7 @@ jobs:
         with:
           name: v6861-full-qualification-${{ github.run_id }}
           path: ${{ runner.temp }}/v6861-final
-          retention-days: 90
+          retention-days: 14
           if-no-files-found: error
   permanent-evidence:
     if: "${{ always() && github.event.head_commit.message == 'ci: execute owner-authorized single v6.8.6.1 grid' }}"

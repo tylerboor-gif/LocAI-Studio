@@ -16,6 +16,9 @@ import { createGitHubService } from '../github/service.mjs';
 import { createGitHubMutations, upsertMarker } from '../github/mutations.mjs';
 import { memoryJournal } from '../github/journal.mjs';
 import { chromeSettings } from './probes/notification.mjs';
+import { run as runSelfCheck } from './probes/self-check.mjs';
+import { run as runLauncher, LAUNCHER_URL } from './probes/launcher.mjs';
+import { run as runEcho } from './probes/echo-route.mjs';
 
 const LIST = readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'));
 
@@ -313,4 +316,15 @@ test('the kit files never import the model, provider or UI code', () => {
     const src = readFileSync(join(KIT_ROOT, 'scripts/probe', f), 'utf8');
     assert.doesNotMatch(src, /from '\.\.\/\.\.\/src\//, f);
   }
+});
+
+test('seeded probes: self-check, launcher states, echo pending', async () => {
+  assert.deepEqual(await runSelfCheck({ identity: null }), { status: 'fail', code: 'NO_GIT_IDENTITY', metrics: { nodeMajor: Number(process.versions.node.split('.')[0]) } });
+  assert.equal((await runSelfCheck({ identity: { commit: 'a'.repeat(40), dirty: false } })).status, 'pass');
+  assert.deepEqual(await runLauncher({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  let asked;
+  const ok = await runLauncher({ fetchImpl: async (u, init) => { asked = [u, init.headers['x-locai-client']]; return new Response(JSON.stringify({ repo: true, ollama: false })); } });
+  assert.equal(ok.status, 'pass'); assert.deepEqual(asked, [LAUNCHER_URL, 'locai-app']);
+  assert.equal((await runLauncher({ fetchImpl: async () => new Response('{}', { status: 403 }) })).code, 'HTTP_403');
+  assert.deepEqual(await runEcho(), { status: 'not-run', code: 'PENDING_GATE_6' });
 });

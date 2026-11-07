@@ -71,5 +71,5 @@ jobs:
         with:
           name: v6861-seven-failure-repair-${{ github.run_id }}
           path: ${{ runner.temp }}/repair-seven
-          retention-days: 90
+          retention-days: 14
           if-no-files-found: error

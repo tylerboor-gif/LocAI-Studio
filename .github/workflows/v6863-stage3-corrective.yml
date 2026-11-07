@@ -63,4 +63,4 @@ jobs:
         with:
           name: ui-acceptance-${{ github.event.pull_request.head.sha }}
           path: ui-evidence/
-          retention-days: 30
+          retention-days: 14

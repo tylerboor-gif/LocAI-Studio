@@ -302,8 +302,8 @@ export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file ==
 
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
-  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: null, reason: 'Camera-look rehearsal cannot find its Stop control after the v6.8.6.3 Stop reply / End session split; selector drift or a real lifecycle change is not yet known.' },
-  { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: null, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
+  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'Camera-look rehearsal cannot find its Stop control after the v6.8.6.3 Stop reply / End session split; selector drift or a real lifecycle change is not yet known.' },
+  { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: 102, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
 ];
 export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
 

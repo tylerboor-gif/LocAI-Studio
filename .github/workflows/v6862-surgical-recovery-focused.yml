@@ -53,5 +53,5 @@ jobs:
         with:
           name: v6862-surgical-recovery-${{ github.run_id }}
           path: ${{ runner.temp }}/v6862-recovery
-          retention-days: 90
+          retention-days: 14
           if-no-files-found: error

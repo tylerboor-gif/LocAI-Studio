@@ -37,6 +37,9 @@
     "probe": "node scripts/probe/probe.mjs",
     "probe:verify": "node scripts/probe/verify.mjs",
     "probe:test": "node --test scripts/probe/probe.test.mjs",
+    "test:quick": "node scripts/quick-lane.mjs",
+    "test:quick:plan": "node scripts/quick-lane.mjs --plan-only",
+    "check:artifacts": "node scripts/check-no-artifacts.mjs",
     "test": "node scripts/run-suites.mjs --release current",
     "test:suite": "node scripts/run-suites.mjs --suite",
     "test:all": "node scripts/run-suites.mjs"

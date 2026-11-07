@@ -1,0 +1,233 @@
+// ── scripts/quick-lane.mjs (v6.8.6.4 Gate 3) — the quick lane: always-on + change-impact, fail closed ──
+//
+//   npm run test:quick                          plan against origin/main, then run
+//   npm run test:quick -- --base <ref>          plan against another base (CI passes the PR base or the pushed "before")
+//   npm run test:quick -- --plan-only [--json]  print the plan; run nothing
+//
+// Tiers and holds are data in src/utils/bench/suites.ts; timings and protected tags in scripts/quick-lane-data.json;
+// the disposition of every file is in docs/TEST_DISPOSITION.md. Rules (docs/TESTING.md):
+//   always-on      the 25 ALWAYS_ON_TESTS run on every build
+//   change-impact  a test runs when the change touches the test itself, a file it imports by name (or through a
+//                  tests/support helper), or a path it reads by name (incl. a folder it walks, e.g. 'src')
+//   E1 broad       package files, runner, suites.ts, shared harness, tsconfig/vite config → ESCALATED (milestone run)
+//   E2 no direct   a changed code file no test imports directly → run its transitive set; none → UNCOVERED
+//   E3 protected   a protected module changed → also run its transitive protected tests
+//   E4 budget      selection over 240 s → protected tests first, the rest deferred → ESCALATED
+//   deleted code   a deleted src/scripts code file → ESCALATED (typecheck + milestone)
+// Exit: 0 PASS (known failures listed), 1 a test failed, 3 ESCALATED / UNCOVERED (never a pass), 2 usage error.
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BROAD_TRIGGERS, CRITICAL_TRIGGERS } from './test-impact.mjs';
+
+export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+export const BUDGET_MS = 240_000;
+export const DEFAULT_TEST_MS = 5_000;
+const CODE = /\.(ts|tsx|mts|mjs|js|cjs|jsx|css)$/;
+const CODE_ROOTS = /^(src|scripts|tests|server|migrations|public)\//;
+const SCAN_ROOTS = ['src', 'scripts', 'tests', 'server'];
+
+/** Modules whose change also runs every protected test that reaches them (E3). */
+export const PROTECTED_MODULES = [
+  ...CRITICAL_TRIGGERS,
+  /^scripts\/(launcher-boundary|check-auth-invariant)\.mjs$/, /^scripts\/github\//, /^scripts\/remote\//,
+  /^scripts\/tai-native\/consent\.mjs$/, /^scripts\/tai-store\/(activity|telemetry|triggers)\.mjs$/,
+  /^src\/utils\/tai\/(capabilities|activity|triggers|remote)\//,
+  /^src\/utils\/(durableBudget|budgetErrors|fullSendAuthority|hubSpendTruth|launcherCredential|pricing|spendPosture|creativeSpend|roundtableSpend|ledgerHistory)\.ts$/,
+  /(^|\/)[^/]*(egress|consent|approval|credential|keychain|Consent|Approval|Credential|Egress)[^/]*$/,
+];
+
+// ── import graph (no bundler: static specifiers only; non-literal imports are the runner's job) ──────────────────
+const SPEC = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+|\brequire\s*\(\s*|@import\s+(?:url\()?)['"]([^'"\n]+)['"]/g;
+const EXT = ['', '.ts', '.tsx', '.mts', '.mjs', '.js', '.cjs', '.jsx', '/index.ts', '/index.tsx', '/index.mjs', '/index.js'];
+const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+
+export function listFiles(root = ROOT, dirs = SCAN_ROOTS) {
+  const out = [];
+  const walk = d => { if (!existsSync(join(root, d))) return; for (const n of readdirSync(join(root, d))) { if (n === 'node_modules' || n.startsWith('.')) continue; const r = `${d}/${n}`; const st = statSync(join(root, r)); if (st.isDirectory()) walk(r); else if (CODE.test(n)) out.push(r); } };
+  for (const d of dirs) walk(d);
+  return out.sort();
+}
+
+export function buildGraph(root = ROOT, files = listFiles(root)) {
+  const set = new Set(files), edges = new Map(), text = new Map();
+  const resolveSpec = (from, spec) => {
+    if (!spec.startsWith('.')) return null;
+    const base = relative(root, resolve(root, dirname(from), spec)).replace(/\\/g, '/');
+    for (const e of EXT) if (set.has(base + e)) return base + e;
+    return null;
+  };
+  for (const f of files) {
+    const src = readFileSync(join(root, f), 'utf8');
+    text.set(f, src);
+    edges.set(f, [...new Set([...src.matchAll(SPEC)].map(m => resolveSpec(f, m[1])).filter(Boolean))]);
+  }
+  return { edges, text, files: set };
+}
+
+/** Files a test uses directly: its own imports, plus everything reached through tests/support helpers. */
+export function directInputs(graph, test) {
+  const out = new Set(), seen = new Set([test]), queue = [...(graph.edges.get(test) ?? [])];
+  while (queue.length) {
+    const f = queue.shift(); if (seen.has(f)) continue; seen.add(f); out.add(f);
+    if (f.startsWith('tests/support/')) queue.push(...(graph.edges.get(f) ?? []));
+  }
+  return out;
+}
+
+export function transitiveInputs(graph, test, memo = new Map()) {
+  if (memo.has(test)) return memo.get(test);
+  const out = new Set(), stack = [...(graph.edges.get(test) ?? [])];
+  while (stack.length) { const f = stack.pop(); if (out.has(f)) continue; out.add(f); stack.push(...(graph.edges.get(f) ?? [])); }
+  memo.set(test, out);
+  return out;
+}
+
+/** Repository paths a test names in string literals (comments stripped): 'docs/x.md', 'src/styles', join('scripts','tai-native') …
+ *  A bare top folder ('src', 'scripts', …) counts only where the test walks it (readdirSync/walk/files/glob). */
+const ROOT_DIR = '(?:src|scripts|tests|docs|public|server)';
+export function pathTokens(source) {
+  const code = stripComments(source), tokens = new Set();
+  for (const m of code.matchAll(new RegExp(`['"\`](${ROOT_DIR}/[A-Za-z0-9._@\\-/]*)['"\`]`, 'g'))) { const t = m[1].replace(/\/+$/, ''); if (t.includes('/')) tokens.add(t); }   // 'docs/' alone is a prefix check, not a read
+  for (const m of code.matchAll(new RegExp(`\\b(?:join|resolve)\\(\\s*((?:['"\`][A-Za-z0-9._@\\-/]+['"\`]\\s*,\\s*)+['"\`][A-Za-z0-9._@\\-/]+['"\`])`, 'g'))) {
+    const parts = [...m[1].matchAll(/['"`]([^'"`]+)['"`]/g)].map(x => x[1]);
+    if (new RegExp(`^${ROOT_DIR}$`).test(parts[0])) tokens.add(parts.join('/').replace(/\/+/g, '/').replace(/\/+$/, ''));
+  }
+  for (const m of code.matchAll(new RegExp(`\\b(?:readdirSync|readdir|walk\\w*|files|listFiles|sourceFiles|glob\\w*)\\(\\s*['"\`](${ROOT_DIR})['"\`]`, 'g'))) tokens.add(m[1]);
+  return tokens;
+}
+const tokenCovers = (token, file) => file === token || file.startsWith(token + '/');
+
+// ── the plan ────────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * @param changed  [{ path, deleted? }] repository-relative
+ * @param suites   { ALWAYS_ON_TESTS, MILESTONE_ONLY_TESTS, HELD_TESTS, KNOWN_FAILING, RETIRED_TESTS }
+ * @param tests    executable test files on disk
+ * @param data     { timingsMs, protected }
+ */
+export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS }) {
+  const tier = f => suites.ALWAYS_ON_TESTS.includes(f) ? 'always-on' : suites.MILESTONE_ONLY_TESTS.includes(f) ? 'milestone' : 'change-impact';
+  const held = new Set(suites.HELD_TESTS.map(h => h.file));
+  const ms = f => data.timingsMs[f] ?? DEFAULT_TEST_MS;
+  const isProtected = f => (data.protected[f] ?? []).length > 0;
+  const memo = new Map();
+  const direct = new Map(tests.map(t => [t, directInputs(graph, t)]));
+  // Script tests (*.test.mjs) carry paths as fixture data, so they are selected by import only.
+  const tokens = new Map(tests.map(t => [t, t.endsWith('.test.mjs') ? new Set() : pathTokens(graph.text.get(t) ?? '')]));
+  const selected = new Map();   // test → reason
+  const deferred = new Map();   // milestone-tier or held tests the change touches (not run here)
+  const escalations = [];
+  const notes = [];
+  const pick = (t, why) => {
+    if (held.has(t)) { deferred.set(t, `held: ${why}`); return; }
+    if (tier(t) === 'milestone') { deferred.set(t, `milestone tier: ${why}`); return; }
+    if (tier(t) === 'always-on') return;   // already running
+    if (!selected.has(t)) selected.set(t, why);
+  };
+  for (const { path, deleted } of changed) {
+    const broad = BROAD_TRIGGERS.find(r => r.test(path));
+    if (broad) { escalations.push({ code: 'E1', path, detail: 'broad change: every test may be affected' }); continue; }
+    if (deleted && CODE_ROOTS.test(path) && CODE.test(path) && !path.startsWith('tests/')) { escalations.push({ code: 'DELETED', path, detail: 'deleted code file: rely on typecheck and the milestone lane' }); continue; }
+    // A changed test file always runs (held ones too, as information; milestone ones too, because they changed).
+    if (tests.includes(path)) { if (held.has(path)) deferred.set(path, 'held test changed'); else selected.set(path, 'test file changed'); continue; }
+    let hits = 0;   // tests that run in this lane (always-on or change-impact) and touch the file
+    for (const t of tests) {
+      const runnable = !held.has(t) && tier(t) !== 'milestone';
+      if (direct.get(t).has(path)) { pick(t, `imports ${path}`); if (runnable) hits++; continue; }
+      const tok = [...tokens.get(t)].find(k => tokenCovers(k, path));
+      // A folder walk ('src', 'src/styles') selects the test but is not coverage of this file, so E2 can still apply.
+      // Exception: a stylesheet has no import graph, so tests that read the whole cascade folder (src/styles) cover it.
+      if (tok) { pick(t, `reads ${tok === path ? path : `${tok}/`} by path`); if (runnable && (tok === path || (path.endsWith('.css') && tok.includes('/')))) hits++; }
+    }
+    const code = CODE_ROOTS.test(path) && CODE.test(path) && !deleted;
+    if (code && hits === 0) {
+      const reach = tests.filter(t => !held.has(t) && tier(t) !== 'milestone' && transitiveInputs(graph, t, memo).has(path));
+      if (!reach.length) escalations.push({ code: 'UNCOVERED', path, detail: 'no always-on or change-impact test reaches this file' });
+      else { notes.push({ code: 'E2', path, detail: `no direct test; running ${reach.length} transitive` }); for (const t of reach) pick(t, `transitively reaches ${path} (E2)`); }
+    }
+    if (code && PROTECTED_MODULES.some(r => r.test(path))) {
+      const reach = tests.filter(t => isProtected(t) && transitiveInputs(graph, t, memo).has(path));
+      notes.push({ code: 'E3', path, detail: `protected module; running ${reach.length} protected tests that reach it` });
+      for (const t of reach) pick(t, `protected test reaching ${path} (E3)`);
+    }
+  }
+  let run = [...selected.keys()];
+  const total = run.reduce((s, t) => s + ms(t), 0);
+  if (total > budgetMs) {
+    const prot = run.filter(isProtected).sort((a, b) => ms(a) - ms(b));
+    const kept = []; let spent = 0;
+    for (const t of prot) { if (spent + ms(t) > budgetMs && kept.length) break; kept.push(t); spent += ms(t); }
+    for (const t of run.filter(t => !kept.includes(t))) deferred.set(t, `over budget (E4): ${selected.get(t)}`);
+    escalations.push({ code: 'E4', path: null, detail: `selection ${Math.round(total / 1000)} s > ${budgetMs / 1000} s budget; ran ${kept.length} protected tests, deferred ${run.length - kept.length}` });
+    run = kept;
+  }
+  const alwaysOn = [...suites.ALWAYS_ON_TESTS];
+  return {
+    alwaysOn,
+    changeImpact: run.map(t => ({ file: t, why: selected.get(t), protected: isProtected(t) })),
+    deferred: [...deferred].map(([file, why]) => ({ file, why })),
+    escalations, notes,
+    estimateMs: [...alwaysOn, ...run].reduce((s, t) => s + ms(t), 0),
+    verdictCap: escalations.length ? (escalations.every(e => e.code === 'UNCOVERED') ? 'UNCOVERED' : 'ESCALATED') : 'PASS_ELIGIBLE',
+  };
+}
+
+// ── inputs from git and the suites module ───────────────────────────────────────────────────────────────────────
+export function changedFiles(base, { root = ROOT, includeWorkingTree = true } = {}) {
+  const git = args => { const r = spawnSync('git', args, { cwd: root, encoding: 'utf8' }); if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${r.stderr.trim()}`); return r.stdout; };
+  const rows = git(['diff', '--name-status', '--no-renames', `${base}...HEAD`]).split('\n').filter(Boolean).map(l => l.split('\t'));
+  const out = new Map(rows.map(([s, p]) => [p, { path: p, deleted: s === 'D' }]));
+  if (includeWorkingTree) for (const l of git(['status', '--porcelain', '--no-renames', '--untracked-files=all']).split('\n').filter(Boolean)) { const p = l.slice(3); out.set(p, { path: p, deleted: l.slice(0, 2).includes('D') }); }
+  return [...out.values()].sort((a, b) => a.path.localeCompare(b.path));
+}
+
+export async function loadSuites(root = ROOT) {
+  const { build } = await import('esbuild');
+  const r = await build({ entryPoints: [join(root, 'src/utils/bench/suites.ts')], bundle: true, format: 'esm', platform: 'node', write: false });
+  return import('data:text/javascript;base64,' + Buffer.from(r.outputFiles[0].text).toString('base64'));
+}
+export const executableTests = (suites, root = ROOT) => listFiles(root, ['tests']).filter(f => suites.isExecutableTestPath(f));
+/** Node test files beside the scripts they test (`node --test`); change-impact like any other test. */
+export const scriptTests = (root = ROOT) => listFiles(root, ['scripts']).filter(f => f.endsWith('.test.mjs'));
+
+// ── CLI ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+async function main(argv = process.argv.slice(2)) {
+  const flag = n => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefined : argv[i + 1]; };
+  const base = flag('base') ?? 'origin/main';
+  const suites = await loadSuites();
+  const data = JSON.parse(readFileSync(join(ROOT, 'scripts/quick-lane-data.json'), 'utf8'));
+  const tests = [...executableTests(suites), ...scriptTests()];
+  const changed = changedFiles(base, { includeWorkingTree: !argv.includes('--committed-only') });
+  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data });
+  if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan }, null, 2));
+  else {
+    console.log(`Quick lane vs ${base}: ${changed.length} changed file(s) · ${plan.alwaysOn.length} always-on · ${plan.changeImpact.length} change-impact · ~${Math.round(plan.estimateMs / 1000)} s`);
+    for (const n of plan.notes) console.log(`  ${n.code} ${n.path}: ${n.detail}`);
+    for (const e of plan.escalations) console.log(`  ${e.code} ${e.path ?? ''} ${e.detail}`);
+    for (const c of plan.changeImpact) console.log(`  + ${c.file}  (${c.why})`);
+    for (const d of plan.deferred) console.log(`  · deferred ${d.file}  (${d.why})`);
+  }
+  if (argv.includes('--plan-only')) return plan.verdictCap === 'PASS_ELIGIBLE' ? 0 : 3;
+  const { runBundledTest } = await import('./run-bundled-test.mjs');
+  const known = new Map(suites.KNOWN_FAILING.map(k => [k.file, k]));
+  const failed = [], knownFailed = [], nowPassing = [];
+  for (const f of [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)]) {
+    console.log(`\n━━ ${f} ━━`);
+    let code = 1;
+    try {
+      code = f.endsWith('.test.mjs') ? (spawnSync(process.execPath, ['--test', f], { cwd: ROOT, stdio: 'inherit', timeout: 600_000 }).status ?? 1) : await runBundledTest(f, `quick-${f.replace(/\W+/g, '-')}`);
+    } catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); }
+    if (code !== 0) (known.has(f) ? knownFailed : failed).push(f);
+    else if (known.has(f)) nowPassing.push(f);
+  }
+  console.log('\n══ Quick lane ══');
+  for (const f of knownFailed) console.log(`KNOWN FAIL ${f} (until ${known.get(f).until}): ${known.get(f).reason}`);
+  for (const f of nowPassing) console.log(`NOTE ${f} is listed in KNOWN_FAILING but passed; remove it from the list.`);
+  if (failed.length) { console.log(`FAIL: ${failed.join(', ')}`); return 1; }
+  if (plan.verdictCap !== 'PASS_ELIGIBLE') { console.log(`${plan.verdictCap}: the tests that ran passed, but this change needs a milestone run (${plan.escalations.map(e => e.code).join(', ')}). Not a pass.`); return 3; }
+  console.log(`PASS: ${plan.alwaysOn.length + plan.changeImpact.length} files${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}${plan.deferred.length ? `; ${plan.deferred.length} milestone/held files touched, run before merge` : ''}.`);
+  return 0;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) process.exit(await main());

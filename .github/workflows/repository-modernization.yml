@@ -108,7 +108,7 @@ jobs:
         with:
           name: modernization-verification-${{ github.run_id }}
           path: ${{ runner.temp }}/modernization-*
-          retention-days: 30
+          retention-days: 14
           if-no-files-found: warn
   preserve-verification:
     needs: gate-a
@@ -174,7 +174,7 @@ jobs:
         with:
           name: full-qualification-${{ github.run_id }}
           path: ${{ runner.temp }}/full-qualification
-          retention-days: 90
+          retention-days: 14
           if-no-files-found: error
   preserve-full-qualification:
     needs: full-release-qualification
@@ -250,4 +250,4 @@ jobs:
         with:
           name: vision-diagnosis-${{ github.run_id }}
           path: ${{ runner.temp }}/vision-diagnosis
-          retention-days: 90
+          retention-days: 14
