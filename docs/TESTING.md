@@ -56,9 +56,17 @@ It selects a test when the test itself changed, when the change touches a file t
 All Keep and Rewrite tests, plus the held tests, run uncached on GitHub against one exact commit:
 
 - Workflow **"LocAI milestone full grid (manual only, NOT release)"** (`.github/workflows/milestone-full-grid.yml`). Start it by hand with the 40-character SHA and `AUTHORIZE_FULL_GRID`.
-- It's required at least once per build on the candidate SHA before the merge decision, and after any escalated quick lane.
+- It's required at least once per build on the candidate SHA before the merge decision, once per build, after all escalations are batched.
 - Held tests (`HELD_TESTS`, issue #102) and named known failures (`KNOWN_FAILING`) are executed and reported, but they don't block while listed. Everything else must pass.
 - A green milestone run is automated evidence only. Mac, device and paid-provider checks are separate; the probe kit (`docs/PROBE_KIT.md`) covers the Mac.
+
+## Builder test budget
+
+- Run the quick lane while you work; it's your only routine test.
+- An escalation doesn't trigger a run. Note it in `RESUME.md` and keep going. All escalations are answered by one milestone run at the end of the build.
+- Never trigger the milestone grid yourself. Ty triggers it once, on the final candidate SHA.
+- Afterward, read only the verifier's verdict and the names of any failing files. Don't read raw grid logs.
+- For each failure, re-run that one file. If the cause isn't clear after one focused look, mark it Hold with what's unknown, and move on.
 
 ## Mac checks
 

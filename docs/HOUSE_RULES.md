@@ -12,6 +12,9 @@ These are the permanent rules every build inherits, starting with v6.8.6.4. Wher
 8. **Evidence images and run artifacts don't get committed to git.** They go to GitHub Actions artifacts (14-day retention) or stay on the Mac.
 9. **UI uses the shared building blocks** (`docs/DESIGN_RULES.md`, from v6.8.6.4 Gate 5). No raw checkboxes, native dropdowns, or one-off card styles.
 10. **Every build leaves `BUILD_STATE.md` and `RESUME.md` true.**
+11. **One folder per build.** A build's plan, reports and owner notes live in `docs/build-contract/<version>/`. Nothing new goes in the `docs/` root. The existing root-level `V6_8_x` files are legacy; leave them be.
+12. **`RESUME.md` stays short:** status, next steps, open questions and links. Finished gate reports move to the build's folder at close.
+13. **No new paperwork tests.** Tests check behavior, not the wording of documents.
 
 ## How the rules are used
 
