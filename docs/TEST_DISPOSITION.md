@@ -32,9 +32,9 @@ All times are measured, not estimated. Per-file times are compile plus run from 
 
 | Disposition | Files |
 |---|---|
-| Keep | 368 |
+| Keep | 366 |
 | Rewrite | 12 |
-| Hold | 2 |
+| Hold | 4 |
 | Delete | 13 |
 
 ### Quick-lane runtime
@@ -320,7 +320,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6863-triggers.ts` | Keep | Always-on | Financial, Privacy, Governor | 0.4 s | **Always-on:** Trigger schedule: downtime reports one missed run, never stacks; quiet hours. Protects: triggers and the morning brief. |
 | `v6863-tts-scheduling.ts` | Keep | Change-impact | Governor | 18.5 s | Protects: Qwen3-TTS scheduling, cancellation and queue recovery, from the owner's real-Mac receipts (tts-2..tts-5 held behind a slow first sentence; tts-8…. |
 | `v6863-u-corrections.tsx` | Keep | Change-impact | Privacy, Governor | 0.6 s | Protects: voice binding and truthful voice receipts (U.1), Stop reply vs End session and the microphone label (U.3), the remote-origin presence that drives…. |
-| `v6863-voice.ts` | Keep | Milestone | — | 12.9 s | *Milestone: slow (12.9 s) and not protected.* Protects: TAI's voice: the saved-voice report, warm start, never switching voices inside a reply, the speed slider and sentence gaps. |
+| `v6863-voice.ts` | **Hold** (owner, v6.8.6.4 close; link v6.8.6.6 Qwen cleanup) | Milestone | — | 12.9 s | *Milestone: slow (12.9 s) and not protected.* Protects: TAI's voice: the saved-voice report, warm start, never switching voices inside a reply, the speed slider and sentence gaps. |
 | `xai-realtime.ts` | Keep | Change-impact | Security | 0.2 s | Protects: Grok voice wire contract with a scripted socket and fake audio. |
 
 ### model-discovery (9 files: 0 always-on, 9 change-impact, 0 milestone, 0 delete)
@@ -430,7 +430,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6861-voice-engines.tsx` | Keep | Milestone | — | 0.3 s | *Milestone: presentation/composition, not protected.* Protects: engine settings ui. |
 | `v6861-voice-studio.tsx` ✗ | **Rewrite** | Milestone | — | 7.5 s | *Milestone: slow (7.5 s) and not protected.* Copy drift: v6.8.6.3 U.1 renamed the saved-voice chip from "Active voice" to "TAI's voice" / "Speaking in this session". Design, save, lock and preview behavior is unchanged. |
 | `v6862-capability-surfaces.tsx` | Keep | Change-impact | Governor | 1.0 s | Protects: the owner-facing surfaces, mounted: the turn's verification chip inside the existing turn row (with its one follow-up line beside it and a tap…. |
-| `v6863-corrective-startup.tsx` | Keep | Milestone | — | 1.2 s | *Milestone: presentation/composition, not protected.* Protects: saved voice discovered before dropdown opens. |
+| `v6863-corrective-startup.tsx` | **Hold** (owner, v6.8.6.4 close; link v6.8.6.6 Qwen cleanup) | Milestone | — | 1.2 s | *Milestone: presentation/composition, not protected.* Protects: saved voice discovered before dropdown opens. |
 | `v6863-corrective-workspaces.tsx` | Keep | Change-impact | Security, Governor | 0.7 s | Protects: customize save cancel reset preserve widget; board order width save cancel reset preserve live widget; export menu stays in dialog escape preserves preview. |
 | `v6863-test-lab-nav.tsx` | Keep | Milestone | — | 2.4 s | *Milestone: presentation/composition, not protected.* Protects: Test Lab's header is TAI's settings home: TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics · Native capabilities. |
 | `workspace-recovery.tsx` | Keep | Change-impact | Security, Privacy | 1.2 s | Protects: receipt execution controls; async error scope; project completion warning not thinking. |

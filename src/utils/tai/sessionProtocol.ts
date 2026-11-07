@@ -124,6 +124,8 @@ export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encodin
 export interface TaiUserTurnV1 {
   id: string;
   role: 'user';
+  /** v6.8.6.4 close (R64-04): the host quoted mail in this turn. Any conversation holding such a turn is local-only (`mailContainment.ts`). */
+  mailDerived?: boolean;
   source: TaiUtteranceSource;
   /** Where speech was recognized. `typed` turns are `none`. */
   recognizedOn: 'none' | 'on-device' | 'remote-provider';
@@ -166,6 +168,8 @@ export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; ma
 export interface TaiAssistantTurnV1 {
   id: string;
   role: 'assistant';
+  /** v6.8.6.4 close (R64-04): this reply quotes mail. See `TaiUserTurnV1.mailDerived`. */
+  mailDerived?: boolean;
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };

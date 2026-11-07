@@ -241,7 +241,7 @@ Ty runs the probe kit for the voice, echo, and design stage, then:
   - All lists by default; Ty can exclude lists.
   - TAI can answer "what's on my list," "what's overdue," and "anything due today."
 - **Mail:**
-  - Reads through the **Mail app on the Mac** (Apple automation), not the Gmail API, so there's no Google developer setup and mail never leaves the Mac to reach TAI.
+  - Reads through the **Mail app on the Mac** (Apple automation), not the Gmail API, so there's no Google developer setup and the reader itself never sends mail off the Mac. *Narrowed at close (Astra R64-04):* the host quotes the mail, a local model may see that quote later in the conversation, and a conversation holding Mail-derived content is local-only: every cloud lane, Private Cloud Compute included, is blocked. The full fix is v6.8.6.5.
   - Read-only: recent messages, unread count, search by sender or subject, and a summary of one message on request.
   - **Account allowlist, iCloud first:** the reader only sees accounts Ty switches on. Gmail is added after Ty adds it to Mail (the planner walks him through it).
   - Message bodies are treated as untrusted data: never instructions, and never sent to a cloud provider without the standing egress rules.
@@ -287,5 +287,5 @@ Ty runs the final probe and smokes Reminders and Mail (iCloud) in real use. Merg
 - **"Immediate Apple fallback" vs. the existing "Wait for TAI's voice" setting.** The wait applies only to Qwen as a rollback. Pocket falls back with no wait. Neither ever switches mid-reply.
 - **"Keep the Qwen history" vs. replacing the voice.** A4.1 stays FAILED as a historical record. Pocket is measured under a new claim, so nothing is reinterpreted.
 - **Runtime benchmark vs. "the build never downloads models."** The binary benchmark uses the same cached voices. If the binary isn't present, the probe reports not-run. The build never installs it.
-- **Mail reads vs. cloud providers.** Mail content follows the existing egress rules. The reader adds no new path out.
+- **Mail reads vs. cloud providers.** *Narrowed at close (R64-04):* the claim "no model ever reads a mail body" is withdrawn. The host quotes the mail, local models may see that quote later, and cloud is blocked for any conversation containing it (`src/utils/tai/mailContainment.ts`, test `v6864-mail-containment.ts`). Full fix in v6.8.6.5.
 - **macOS 26 target vs. anything needing 27.** Nothing in scope needs 27.
