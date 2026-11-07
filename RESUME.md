@@ -88,7 +88,12 @@
 
 Carry-forward fixes from the plan: TAI05–TAI12, D03/D04, UI01/UI02, P05, DEP02 (Vite 8.2.4 on its own commit; the lockfile change escalates the quick lane by design), and the #96 correctness items, plus the speaking fix. Each gets a focused test or probe.
 
+## Owner answers (2026-11-07, after Gate 3)
+
+1. **Laya source:** leave it for a later build to remove.
+2. **Second archive:** delegated to a lighter model. Instructions: [`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`](docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md). Not part of this build's gates.
+3. **Continue through to Owner Stop B.**
+
 ## Questions for Ty
 
-1. **Laya source code** is still in the tree (`src/utils/governor/laya*.ts`, `scripts/locai-governor-worker.py`, Decision Lab UI). Should a later build remove it?
-2. **Archive the remaining evidence?** One more archive release (like `archive-locai-v6.8.6-9b9152cf`) would let the 226 newer images and the logs leave the tree too. It's a GitHub release upload, so it needs your OK.
+1. **Audit register not in the repo.** The plan says to read "the audit register" for detail on TAI05–TAI12, D03/D04, UI01/UI02, P05 and DEP02. It isn't in the repo or in issues #96/#97. Gate 4 works from the plan's one-line descriptions plus the code. If the register has acceptance criteria that differ, please attach it.
