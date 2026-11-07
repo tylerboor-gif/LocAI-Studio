@@ -42,13 +42,13 @@ const produce = (r, extra = {}) => produceReceipt({ root: r.dir, stage: 'fixture
 // ── A fake GitHub issue API that service.mjs talks to ──────────────────────────────────────────────────────
 function fakeGitHub() {
   let nextId = 1000; const comments = []; const writes = [];
-  const issue = { number: 97, state: 'open', title: 'Probe receipts', body: '', labels: [], updated_at: '2026-11-06T00:00:00Z', created_at: '2026-11-01T00:00:00Z' };
+  const issue = { number: 101, state: 'open', title: 'Probe receipts', body: '', labels: [], updated_at: '2026-11-06T00:00:00Z', created_at: '2026-11-01T00:00:00Z' };
   const reply = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
   const fetchImpl = async (url, init) => {
     const u = new URL(url); const path = u.pathname.replace('/repos/tylerboor-gif/LocAI-Studio', ''); const method = init.method;
-    if (method === 'GET' && path === '/issues/97') return reply(200, issue);
-    if (method === 'GET' && path === '/issues/97/comments') { const page = Number(u.searchParams.get('page')); return reply(200, page === 1 ? comments.map(c => ({ ...c })) : []); }
-    if (method === 'POST' && path === '/issues/97/comments') { const c = { id: nextId++, body: JSON.parse(init.body).body, user: { login: 'owner' }, updated_at: new Date(Date.UTC(2026, 10, 6, 13, 0, nextId)).toISOString() }; comments.push(c); writes.push(['POST', c.id]); return reply(201, c); }
+    if (method === 'GET' && path === '/issues/101') return reply(200, issue);
+    if (method === 'GET' && path === '/issues/101/comments') { const page = Number(u.searchParams.get('page')); return reply(200, page === 1 ? comments.map(c => ({ ...c })) : []); }
+    if (method === 'POST' && path === '/issues/101/comments') { const c = { id: nextId++, body: JSON.parse(init.body).body, user: { login: 'owner' }, updated_at: new Date(Date.UTC(2026, 10, 6, 13, 0, nextId)).toISOString() }; comments.push(c); writes.push(['POST', c.id]); return reply(201, c); }
     const m = /^\/issues\/comments\/(\d+)$/.exec(path);
     if (method === 'PATCH' && m) { const c = comments.find(x => x.id === Number(m[1])); if (!c) return reply(404, {}); c.body = JSON.parse(init.body).body; c.updated_at = new Date(Date.UTC(2026, 10, 6, 14, 0, nextId++)).toISOString(); writes.push(['PATCH', c.id]); return reply(200, c); }
     return reply(404, {});
@@ -253,9 +253,9 @@ test('a privacy finding blocks posting and nothing leaves the Mac', async () => 
 
 test('the upsert operation refuses a malformed key and a stale target', async () => {
   const gh = fakeGitHub(); const m = gh.mutations();
-  const version = (await gh.service.detail(97, { fresh: true })).version;
-  await assert.rejects(() => m.handle({ action: 'preview', operationId: 'probe-badkey-0001', expectedVersion: version, operation: { kind: 'upsert-comment', number: 97, key: 'Bad Key!', comment: 'x' } }));
-  const p = await m.handle({ action: 'preview', operationId: 'probe-stale-00001', expectedVersion: version, operation: { kind: 'upsert-comment', number: 97, key: 'probe:abc:stage', comment: 'x' } });
+  const version = (await gh.service.detail(101, { fresh: true })).version;
+  await assert.rejects(() => m.handle({ action: 'preview', operationId: 'probe-badkey-0001', expectedVersion: version, operation: { kind: 'upsert-comment', number: 101, key: 'Bad Key!', comment: 'x' } }));
+  const p = await m.handle({ action: 'preview', operationId: 'probe-stale-00001', expectedVersion: version, operation: { kind: 'upsert-comment', number: 101, key: 'probe:abc:stage', comment: 'x' } });
   assert.equal(p.target, null);
   // Someone else posts a comment with the same key between preview and approval: the issue version moves.
   gh.comments.push({ id: 5, body: 'y ' + upsertMarker('probe:abc:stage'), user: { login: 'other' }, updated_at: '2026-11-06T15:00:00Z' });

@@ -26,7 +26,7 @@ Other options:
 |---|---|
 | `npm run probe -- --stage <name> --no-post` | Runs and saves to the outbox, posts nothing. |
 | `npm run probe -- --stage <name> --resend` | Posts the saved receipt for the current commit again, without re-running (for example after a lost connection). |
-| `--issue <N>` | Posts to a different issue. By default it uses `trackingIssue` in the probe list (currently #97). |
+| `--issue <N>` | Posts to a different issue. By default it uses `trackingIssue` in the probe list (currently #101, "v6.8.6.4 probe receipts"). |
 | `--no-ask` | Skips the questions that need you to look at something, such as whether a notification banner appeared. Those probes then report NOT RUN. |
 
 Posting uses LocAI's existing GitHub connection: the Keychain credential, the "Approve this exact GitHub issue write?" dialog, and `scripts/github/mutations.mjs`. LocAI doesn't have to be running to post. The `locai-launcher` probe does need it running; if it isn't, that probe reports NOT RUN.

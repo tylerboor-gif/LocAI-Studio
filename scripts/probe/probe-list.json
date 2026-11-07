@@ -1,6 +1,6 @@
 {
   "about": "LocAI probe list. Each build adds its own probes here and names them in a stage. The receipt records a sha256 of this file, so a receipt can be checked against the exact list it ran. See docs/PROBE_KIT.md.",
-  "trackingIssue": 97,
+  "trackingIssue": 101,
   "probes": {
     "kit-self-check": {
       "title": "Probe kit can see the checkout",
