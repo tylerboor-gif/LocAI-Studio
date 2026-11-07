@@ -30,7 +30,10 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
  * Gathered on layout settle only (existing observers), never per frame, scroll or keystroke.
  */
 const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
-export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar`;
+/* v6.8.6.4 Gate 5: on workspace pages the Mini orb never covers a control (owner, 11-06 screenshots: Restore/Move/Close
+ * sat on top of Native capabilities' switches). The shared blocks' control areas are hard obstacles; prose stays soft. */
+const PAGE_CONTROLS = '.tai-workspace-content :is(.ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
+export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
 const SOFT = '[data-tai-soft], img, video, canvas, table, pre, p, li, h1, h2, h3, h4, [class*="card"], [class*="bubble"], [class*="message"]';

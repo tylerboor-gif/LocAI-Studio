@@ -51,7 +51,6 @@
 }
 .ui-surface--1 { background: var(--ui-glass-1); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); }
 .ui-surface--2 { background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); padding: 14px 16px; box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.06); }
-.ui-surface + .ui-surface { margin-top: var(--ui-gap); }
 .ui-surface-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .ui-surface-title { font-size: 15px; font-weight: 650; letter-spacing: -0.005em; margin: 0; }
 h4.ui-surface-title { font-size: 13.5px; }
@@ -141,12 +140,16 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-disclosure-body pre { margin: 8px 0; padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow-x: auto; font-size: 12px; }
 
 /* ── SettingRow ──────────────────────────────────────────────────────────── */
-.ui-setting-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; padding: 11px 0; border-top: 1px solid var(--ui-glass-border); }
+/* Flex with wrap: label and help take the room they need (at least 14rem); the control sits beside them, or below when
+   the column is narrow. A label never collapses to one letter per line. */
+.ui-setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; padding: 11px 0; border-top: 1px solid var(--ui-glass-border); }
+.ui-setting-text { flex: 1 1 14rem; min-width: 0; }
+.ui-setting-control { flex: 0 1 auto; max-width: 100%; }
 .ui-setting-row:first-of-type { border-top: 0; }
 .ui-setting-label { display: block; font-size: 13.5px; font-weight: 580; color: var(--text); }
 .ui-setting-help { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); max-width: 62ch; }
 .ui-setting-control { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
-@media (max-width: 640px) { .ui-setting-row { grid-template-columns: minmax(0, 1fr); } .ui-setting-control { justify-content: flex-start; } }
+
 
 /* ── Readout ─────────────────────────────────────────────────────────────── */
 .ui-readout-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }

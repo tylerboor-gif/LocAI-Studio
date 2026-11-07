@@ -54,7 +54,7 @@ export function NativeCapabilitiesLab() {
     void refresh();
   };
   return (
-    <Surface className="ncl" data-native-capabilities aria-labelledby="ncl-h">
+    <Surface data-native-capabilities aria-labelledby="ncl-h">
       <SurfaceHead id="ncl-h" level={2} title="Senses & permissions"
         help="TAI's senses on this Mac. macOS permission is not enough: each sense also needs your go-ahead here, either on for a while or asked every time. Nothing runs until you click."
         actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />

@@ -29,7 +29,7 @@ export function TaiRemoteAccessPanel() {
   const active = s?.devices.filter(d => !d.revokedAt) ?? [];
   const status = !s ? '' : s.enabled ? (s.listening ? 'On · this Mac only (loopback) until you run Tailscale Serve' : 'On · not listening yet') : s.killedAt ? `Off · turned off from your phone ${when(s.killedAt)}` : 'Off';
   return (
-    <Surface className="ncl" data-tai-remote-access aria-labelledby="tai-remote-h">
+    <Surface data-tai-remote-access aria-labelledby="tai-remote-h">
       <SurfaceHead id="tai-remote-h" level={2} title="Remote access"
         help="Talk to TAI from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it, and only for TAI: never Hub, spending, model accounts, settings, Self-Build or files."
         actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
