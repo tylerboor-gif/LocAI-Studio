@@ -9,7 +9,7 @@ import { Surface, SurfaceHead, SettingRow, Select, Button, Disclosure } from './
 import { loadTtsPrefs, saveTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
 import { lastVoiceReadiness, subscribeVoiceReadiness, voiceReadinessRevision, voiceReadinessLabel, checkVoiceReadiness } from '../utils/tai/voiceReadiness';
 
-type PocketVoice = { id: string; name: string; gender: string | null; source: string | null; license: string | null; nonCommercial: boolean; licenseVerified: boolean; installed: boolean; warm: boolean };
+type PocketVoice = { id: string; name: string; gender: string | null; source: string | null; license: string | null; nonCommercial: boolean; licenseVerified: boolean; installed: boolean; warm: boolean; default?: boolean };
 type Roster = { ok: boolean; reason?: string; version?: string; language?: string; voiceLicensesVerified?: boolean; credit: string; voices: PocketVoice[] };
 const H = { 'X-LocAI-Client': 'locai-app' };
 
@@ -24,7 +24,7 @@ export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: stri
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
   useEffect(() => { if (activeVoiceId?.startsWith('pocket:')) void checkVoiceReadiness(activeVoiceId); }, [activeVoiceId]);
   const p = loadTtsPrefs();
-  const installed = roster?.voices.filter(v => v.installed) ?? [], missing = roster?.voices.filter(v => !v.installed) ?? [];
+  const listed = Array.isArray(roster?.voices) ? roster!.voices : [], installed = listed.filter(v => v.installed), missing = listed.filter(v => !v.installed);   // an answer without a voice list never crashes the page
   const active = activeVoiceId?.startsWith('pocket:') ? lastVoiceReadiness(activeVoiceId) : null;
   return (
     <Surface data-tai-pocket-voices aria-labelledby="tai-pocket-h">
@@ -37,7 +37,7 @@ export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: stri
           <li key={v.id} className="ui-list-row" data-pocket-voice={v.id} data-installed="yes">
             <div>
               <div className="ui-list-title">{v.name}{v.id === activeVoiceId ? ' · TAI’s voice' : ''}</div>
-              <div className="ui-list-meta">{[v.gender === 'man' ? 'Man' : v.gender === 'woman' ? 'Woman' : null, v.source, v.license].filter(Boolean).join(' · ')}{v.nonCommercial ? ' · personal use only' : ''}{v.licenseVerified ? '' : ' · licence not yet verified'}</div>
+              <div className="ui-list-meta">{[v.gender === 'man' ? 'Man' : v.gender === 'woman' ? 'Woman' : null, v.source, v.license].filter(Boolean).join(' · ')}{v.default ? ' · TAI\'s default' : ''}{v.nonCommercial ? ' · personal use only' : ''}{v.licenseVerified ? '' : ' · licence not yet verified'}</div>
             </div>
             <Button size="sm" variant={v.id === activeVoiceId ? 'quiet' : 'secondary'} disabled={!onUse || v.id === activeVoiceId} onClick={() => onUse?.(v.id)}>{v.id === activeVoiceId ? 'In use' : 'Use for TAI'}</Button>
           </li>))}

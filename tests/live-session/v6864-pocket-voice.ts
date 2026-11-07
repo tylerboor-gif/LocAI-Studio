@@ -40,7 +40,7 @@ await provesAsync({ ...C, id: 'v6864.p.manifest_voices_missing_and_licences', ev
   } finally { await L.close(); }
   // The menu: installed Pocket voices lead; Apple stays; Qwen stays selectable as the rollback.
   const menu = voicesForEngines([{ id: 'apple.ava', engine: 'apple' as const }], [{ id: 'qwen:preset:Ryan', engine: 'qwen' as const }], 'both', [{ id: 'pocket:jane', engine: 'pocket' as const }]);
-  assert.deepEqual(menu.map(x => x.id), ['pocket:jane', 'qwen:preset:Ryan', 'apple.ava']);
+  assert.deepEqual(menu.map(x => x.id), ['pocket:jane', 'apple.ava', 'qwen:preset:Ryan']);   // Owner Stop B: retired Qwen voices are listed last (unavailable)
   assert.ok(isPocketVoice('pocket:jane') && isGeneratedVoice('pocket:jane') && engineOfVoice('pocket:jane') === 'pocket' && !isPocketVoice('pocket:../x'));
 });
 

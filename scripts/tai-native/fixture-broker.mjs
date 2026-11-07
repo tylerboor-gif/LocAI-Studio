@@ -288,7 +288,8 @@ const voice = {
         // v6.8.6.4 Gate 6, twin of Speaker: the engine that synthesized the audio, and the route it played through
         // (listening only while voice processing is on, as in VoiceModule.ensureGenEngine).
         voiceEvent('ttsStarted', { utteranceId: c.utteranceId, voiceId: c.engine === 'pocket' ? 'pocket-tts' : 'qwen3-tts', voiceLabel: c.engine === 'pocket' ? 'Kyutai Pocket TTS' : 'Qwen3-TTS', generated: true, speed: typeof c.speed === 'number' ? Math.max(0.75, Math.min(1.5, c.speed)) : 1,
-          playbackRoute: playbackRoute === 'listening' && voiceProcessingOn ? 'listening' : 'separate' });
+          playbackRoute: playbackRoute === 'listening' && voiceProcessingOn ? 'listening' : 'separate', routeRequested: playbackRoute,
+          routeRefused: playbackRoute === 'listening' && !voiceProcessingOn ? 'voice-processing-off' : null });
         speaking.timer = setTimeout(step, wordMs); break;
       }
       case 'replyEnd': break;

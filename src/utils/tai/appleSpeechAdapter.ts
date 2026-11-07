@@ -21,7 +21,7 @@ import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
-import { loadTtsPrefs, noteTtsFallback, voicesForEngines, effectiveEngines, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice } from './ttsPrefs';
+import { loadTtsPrefs, noteTtsFallback, voicesForEngines, effectiveEngines, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, qwenRetired, QWEN_RETIRED_NOTE, usableVoiceId } from './ttsPrefs';
 import { ensureVoiceWarm, noteVoiceDiagnostic } from './voiceReadiness';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
@@ -624,8 +624,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       const q = await bridge.get('/tai/tts/voices').catch(() => null);
       const saved = q?.ok && Array.isArray(q.body.saved) ? q.body.saved as Array<{ id: string; name: string; origin: string }> : [];
       const presets = q?.ok && Array.isArray(q.body.presets) ? (q.body.presets as Array<{ id: string; name: string; description: string; downloaded: boolean }>).filter(p => p.downloaded) : [];
-      const qwen: TaiVoice[] = q?.ok ? [...saved.map(v => ({ id: v.id, label: v.name, engine: 'qwen' as const, quality: v.origin, ...(q.body.baseReady ? {} : { note: 'Base model not downloaded: Apple speaks instead' }) })),
-        ...presets.map(p => ({ id: p.id, label: p.name, engine: 'qwen' as const, quality: 'preset', locale: p.description }))] : [];
+      const qwen: TaiVoice[] = (q?.ok ? [...saved.map(v => ({ id: v.id, label: v.name, engine: 'qwen' as const, quality: v.origin, ...(q.body.baseReady ? {} : { note: 'Base model not downloaded: Apple speaks instead' }) })),
+        ...presets.map(p => ({ id: p.id, label: p.name, engine: 'qwen' as const, quality: 'preset', locale: p.description }))] : [] as TaiVoice[])
+        .map(v => qwenRetired() ? { ...v, unavailable: true, note: QWEN_RETIRED_NOTE } : v);   // Owner Stop B: listed, never selectable
       // v6.8.6.4 Gate 6: installed Kyutai Pocket TTS voices (from the owner's manifest) lead the menu.
       const pk = await bridge.get('/tai/pocket/voices').catch(() => null);
       const pocket: TaiVoice[] = pk?.ok && Array.isArray(pk.body.voices) ? (pk.body.voices as Array<{ id: string; name: string; installed: boolean; nonCommercial?: boolean; source?: string }>).filter(v => v.installed)
@@ -633,7 +634,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       return voicesForEngines(apple, qwen, effectiveEngines(saved.length), pocket);
     },
     async connect(c) {
-      ctx = c; voiceId = c.voiceId; sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
+      ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
       if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');

@@ -292,7 +292,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     const m = manifest();
     if (!m.ok) return { ok: false, code: m.code, reason: m.reason, voices: [], credit: POCKET_CREDIT };
     return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT,
-      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`) })) };
+      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === 'paul' ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
   }
   async function status() {
     const m = manifest(), h = await backend.health().catch(() => null);

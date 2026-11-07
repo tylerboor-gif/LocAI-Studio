@@ -114,6 +114,9 @@ export const isOwnerNameAlone = (phrase) => String(phrase).toLowerCase().split(/
 
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform, qwen = null }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
+  /* v6.8.6.4 Owner Stop B (2026-11-07): Qwen3-TTS voices are retired (listed as unavailable; never synthesized). Tests of
+     the kept Qwen path (its modules leave in a later build) set LOCAI_QWEN_ROLLBACK=1. */
+  const qwenRetired = () => envValue('LOCAI_QWEN_ROLLBACK') !== '1';
   const pathSetting = envValue('LOCAI_TAI_VOICE_PATH');
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
   // Tests only: fixture-twin behaviours (the supervisor passes them to the fixture broker alone, never to a native app).
@@ -222,9 +225,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.6.4 Gate 6 (echo experiment): the last capture start's voice-processing report (requested vs enabled, input) and
      the last route generated speech played through, readable by the probe kit from retained-stats (scalars only). */
   let lastVoiceProcessing = null, lastPlaybackRoute = null;
+  /* Owner Stop B (echo experiment fix): the foundations-b receipt said LISTENING_ROUTE_NOT_USED but could not say why
+     (no generated sentence played at all, i.e. Apple stood in, vs. LocAI Voice refusing the listening engine). Cumulative
+     counts, so the probe diffs them per run: generated sentences started per route, LocAI Voice's last refusal of the
+     listening route, and generated sentences Apple spoke instead (by reason code). Counts and codes only. */
+  const routeStarts = { separate: 0, listening: 0 }, genFallbacks = {};
+  let lastRouteRefusal = null;
   const deliver = (event) => {
     if (event?.type === 'micStarted' && event.voiceProcessing && typeof event.voiceProcessing === 'object') lastVoiceProcessing = { requested: event.voiceProcessing.requested === true, enabled: event.voiceProcessing.enabled === true, at: now() };
-    if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate';
+    if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') {
+      lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate'; routeStarts[lastPlaybackRoute]++;
+      if (typeof event.routeRefused === 'string' && /^[a-z-]{1,40}$/.test(event.routeRefused)) lastRouteRefusal = event.routeRefused;
+    }
+    if (event?.type === 'ttsFallback' && typeof event.reason === 'string') { const k = /^[a-z:-]{1,40}$/.test(event.reason) ? event.reason : 'other'; genFallbacks[k] = (genFallbacks[k] ?? 0) + 1; }
     // Replacing failed partial synthesis with Apple keeps this sentence's browser waiter alive.
     if (event?.type === 'ttsEnded' && event.cause === 'synthesis-failed' && jobsRef.get(event.utteranceId)?.replacing) return;
     // v6.8.6.1: a generated sentence LocAI Voice stopped (barge-in, Stop) stops being generated too.
@@ -334,6 +347,16 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
       deliver({ type: 'ttsEnded', utteranceId: f.utteranceId, completed: true, heardText: '', heardMs: 0, basis: 'synthesizer-range', held: true, at: now() });
     };
+    /* v6.8.6.4 Owner Stop B: Qwen3-TTS is retired. A Qwen voice id (an old saved choice or an old caller) is never
+       synthesized: Apple speaks the whole reply at once, said with reason 'qwen-retired'. The Qwen service code leaves in a
+       later build; the owner's model files are his to remove (setup script cleanup), never LocAI's. */
+    if (!isPocket && qwenRetired()) {
+      noteReplyVoice(f.replyId, 'apple');
+      deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, replyId: f.replyId ?? null, atMs: 0, reason: 'qwen-retired', at: now() });
+      try { await voiceInvoke('speak', { ...meta, engine: 'apple', ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
+      catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The Apple voice could not speak: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+      return;
+    }
     const rid = f.replyId ?? f.utteranceId;
     // Checkpoint V: a newer reply speaking means every older reply's unclaimed prefetch and held synthesis is stale.
     if (f.replyId) { abortReplyJobs(r => !!r && r !== f.replyId, 'stale-reply'); for (const j of [...heldJobs]) if (j.info.replyId && j.info.replyId !== f.replyId && !j.done) j.ac.abort('stale-reply'); }
@@ -442,7 +465,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     addInto(retained.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn);
   }
   async function retainedStats() {
-    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient }, voiceProcessing: lastVoiceProcessing, playbackRoute: lastPlaybackRoute,
+    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient }, voiceProcessing: lastVoiceProcessing, playbackRoute: lastPlaybackRoute, playbackRoutes: { ...routeStarts }, routeRefused: lastRouteRefusal, generatedFallbacks: { ...genFallbacks },
       bargeInByMode: Object.fromEntries(Object.entries(retained.bargeInByMode).map(([m, c]) => [m, { ...c }])), basis: 'scalar counts from LocAI Voice since LocAI started; no words or audio' };
     if (l) { addInto(out.bargeIn, l.bargeIn); addInto(out.ambient, l.ambient); addInto(out.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn); }
     return out;
@@ -541,7 +564,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
         if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
-        if (verb === 'ttsPrefetch') { prefetch(f); return { code: 202, body: { ok: true } }; }
+        if (verb === 'ttsPrefetch') { if (qwenRetired() && !isPocketVoiceId(f.voiceId)) return { code: 202, body: { ok: true, skipped: 'qwen-retired' } }; prefetch(f); return { code: 202, body: { ok: true } }; }
         void speakGenerated(f);
         return { code: 202, body: { ok: true } };
       }

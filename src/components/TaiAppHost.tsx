@@ -95,7 +95,7 @@ import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { activityList } from '../utils/tai/activity/client';
 import '../utils/tai/capabilities/bindings';
-import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, isPocketVoice, isGeneratedVoice } from '../utils/tai/ttsPrefs';
+import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, isPocketVoice, isGeneratedVoice, qwenRetired, DEFAULT_TAI_VOICE } from '../utils/tai/ttsPrefs';
 import { productionMinutesBrains } from '../utils/tai/scribe/minutesBrains';
 import { deliverMinutes, loadMinutes, loadMinutesIndex } from '../utils/tai/scribe/minutesDelivery';
 import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
@@ -240,7 +240,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
      schedule (hourly and now), and the Apple Cloud polish offered only when the "TAI Cloud" lane is set up. */
   const scribe = useScribeState();
   useSyncExternalStore(subscribeTtsPrefs, ttsPrefsRevision, ttsPrefsRevision);
-  const qwenOnlyVoices = loadTtsPrefs().engines === 'qwen';
+  const qwenOnlyVoices = !qwenRetired() && loadTtsPrefs().engines === 'qwen';
   /* The polish is offered while the owner's Apple Cloud lane is on (v6.8.6 smoke: it works from LocAI Senses). Nothing is
      probed on render; whether the lane answers is learned when the minutes are written, and a failure is said there. */
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
@@ -435,7 +435,20 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   };
   // v6.8.6.3 Gate A (§3.2): choosing a Qwen3-TTS voice loads it now, so TAI's first reply is already in that voice.
   // v6.8.6.4 Gate 6: choosing a Kyutai Pocket TTS voice loads it too (model and voice state, kept warm).
-  const chooseVoice = (mode: TaiSessionMode, id: string) => { const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
+  /* v6.8.6.4 Owner Stop B: Paul (Kyutai Pocket TTS) is TAI's default voice. Applied ONCE per local mode, only where no voice
+     was chosen and Paul is installed (listed by the owner's manifest); choosing "System default" afterwards is respected. */
+  useEffect(() => {
+    let applied: string[] = []; try { applied = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
+    const next = { ...voiceIds }; let changed = false;
+    for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) {
+      if (applied.includes(mode) || !voices[mode]) continue;
+      if (!next[mode] && voices[mode]!.some(v => v.id === DEFAULT_TAI_VOICE)) { next[mode] = DEFAULT_TAI_VOICE; changed = true; applied.push(mode); }
+      else if (next[mode]) applied.push(mode);
+    }
+    try { globalThis.localStorage?.setItem(DEFAULT_APPLIED_KEY, JSON.stringify(applied)); } catch { /* page only */ }
+    if (changed) { setVoiceIds(next); saveVoicePrefs(next); }
+  }, [voices]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const chooseVoice = (mode: TaiSessionMode, id: string) => { if (qwenRetired() && isQwenVoice(id)) return; const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
   // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
   // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
   useEffect(() => { const id = voiceIds[preferredMode]; if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -556,7 +569,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceEngines={<section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={voiceIds[preferredMode] ?? null} onUse={id => chooseVoice(preferredMode, id)} /></>}
-        voiceStudio={<><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
+        voiceStudio={qwenRetired() ? <QwenRetiredNotice /> : <><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
           // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
           // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.
           const next = { ...voiceIds }; for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) next[mode] = id; setVoiceIds(next); saveVoicePrefs(next);
@@ -588,4 +601,13 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>} />, facts.tuningEl)}
     </>
   );
+}
+
+const DEFAULT_APPLIED_KEY = 'locai:tai:default-voice-applied:v1';
+/** v6.8.6.4 Owner Stop B: the Qwen3-TTS studio is retired. Its voices show as unavailable; its code leaves in a later build. */
+function QwenRetiredNotice() {
+  return <section className="tai-qwen-retired" data-qwen-retired role="note">
+    <h3>Qwen3-TTS voices are retired</h3>
+    <p className="tai-fine">TAI speaks with Kyutai Pocket TTS (Paul by default). Qwen voices are still listed as unavailable and can't be chosen; the Qwen studio and its code are removed in a later build. LocAI never deletes your model files: removing them is the voice setup script's cleanup step, which you run yourself.</p>
+  </section>;
 }

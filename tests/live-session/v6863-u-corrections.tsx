@@ -9,7 +9,9 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
-import { resetTtsPrefsForTests, saveTtsPrefs } from '../../src/utils/tai/ttsPrefs';
+import { resetTtsPrefsForTests, saveTtsPrefs, setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
+// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
+setQwenRollbackForTests(true);
 import { reduceTaiSession, newTaiSession, transcriptLines, type TaiSessionV1, type TaiSpeechPlayback } from '../../src/utils/tai/sessionProtocol';
 import { taiTranscriptRecord } from '../../src/utils/tai/transcriptStore';
 import { taiSessionPresentation, replyInProgress } from '../../src/components/tai/sessionPresentation';

@@ -107,6 +107,9 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
     var listeningEngine: (() -> AVAudioEngine?)?
     private var genHost: AVAudioEngine?
     private(set) var genRouteUsed = "separate"
+    /// Owner Stop B (echo experiment fix): why the listening route was NOT used when it was asked for, on each ttsStarted:
+    /// "voice-processing-off" (no listening engine with voice processing on) or "listening-engine-stopped". nil otherwise.
+    private(set) var genRouteRefused: String?
     /// v6.8.6.4 Gate 6: which engine produced the audio of the current sentence (from playAudio), for honest receipts.
     var genEngineId = "qwen3-tts", genEngineLabel = "Qwen3-TTS"
     var generated: GeneratedSentence?
@@ -239,7 +242,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         if let turn = ambientTurnId { ambientStarted?(turn) }
         for b in buffers { schedule(b, id: s.id) }
         genNode.play()
-        emit("ttsStarted", ["utteranceId": s.id, "voiceId": genEngineId, "voiceLabel": genEngineLabel, "generated": true, "speed": Double(genPitch.rate), "playbackRoute": genRouteUsed])
+        emit("ttsStarted", ["utteranceId": s.id, "voiceId": genEngineId, "voiceLabel": genEngineLabel, "generated": true, "speed": Double(genPitch.rate), "playbackRoute": genRouteUsed, "routeRequested": playbackRoute, "routeRefused": genRouteRefused ?? NSNull()])
         startGenProgress()
         if s.complete { finish(completed: true) }
     }
@@ -247,6 +250,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate, @unchecked Sendable 
         // v6.8.6.4 Gate 6: pick the host engine for this sentence; move the player and time-pitch nodes when it changes.
         let listening = playbackRoute == "listening" ? listeningEngine?() : nil
         let host = (listening?.isRunning == true) ? listening! : genEngine
+        genRouteRefused = playbackRoute != "listening" ? nil : listening == nil ? "voice-processing-off" : listening?.isRunning != true ? "listening-engine-stopped" : nil
         if genHost !== host {
             if let old = genHost {
                 genNode.stop()

@@ -32,7 +32,7 @@ await provesAsync({ ...C, id: 'v6863.v.worker_cancel_is_step_level_and_job_scope
 
 /* ── 2. the launcher queue never dispatches into a busy worker ──────────────────────────────────────────────────────── */
 function workerService(granularity: 'step' | 'chunk') {
-  const env: Record<string, string> = { LOCAI_TTS_PYTHON: process.execPath };   // any existing file: the spawn below replaces the interpreter
+  const env: Record<string, string> = { LOCAI_TTS_PYTHON: process.execPath, LOCAI_QWEN_ROLLBACK: '1' };   // v6.8.6.4 Owner Stop B: Qwen is retired; this tests its kept rollback path   // any existing file: the spawn below replaces the interpreter
   return createTtsService({ selfRoot: process.cwd(), envValue: (k: string) => env[k],
     spawnImpl: ((_py: string, _args: string[], opts: { env: Record<string, string> }) => spawn('python3', ['tests/support/tts-worker-sched.py', 'serve'], { ...opts, env: { ...opts.env, FAKE_GRANULARITY: granularity } })) as never });
 }

@@ -351,6 +351,24 @@ test('Gate 6 probes: echo routes compared from LocAI Voice counters; Pocket numb
     assert.equal(r.metrics.vpEnabled, true); assert.equal(r.metrics.listeningRouteUsed, true); assert.equal(r.metrics.pocketVoice, false);
     assert.deepEqual(await runEcho({ fetchImpl, ask: async () => 's' }), { status: 'not-run', code: 'OWNER_SKIPPED' });
   } finally { globalThis.setTimeout = realSetTimeout; }
+  // Owner Stop B: the run counts generated sentences per route, so a NOT-USED result names its cause.
+  const counted = ({ refuse = null, apple = false }) => { let r = null, vp = true, starts = { separate: 0, listening: 0 }, fb = {};
+    return async (u, init) => { const path = new URL(u).pathname, body = init?.body ? JSON.parse(init.body) : null;
+      if (path === '/tai/speech/retained-stats') return new Response(JSON.stringify({ bargeIn: {}, voiceProcessing: { requested: true, enabled: vp }, playbackRoute: null, playbackRoutes: { ...starts }, generatedFallbacks: { ...fb }, routeRefused: refuse }));
+      if (path === '/tai/pocket/voices') return new Response(JSON.stringify({ ok: true, voices: [{ id: 'pocket:paul', installed: true }] }));
+      if (path === '/tai/pocket/readiness') return new Response(JSON.stringify({ state: 'ready' }));
+      if (path === '/tai/speech/command' && body.cmd === 'start') { r = body.playbackRoute; return new Response('{}'); }
+      if (path === '/tai/speech/command' && body.cmd === 'speakGenerated') { if (apple) fb['pocket-not-ready'] = (fb['pocket-not-ready'] ?? 0) + 1; else starts[refuse ? 'separate' : r]++; return new Response('{}'); }
+      return new Response('{}'); }; };
+  globalThis.setTimeout = (f) => realSetTimeout(f, 0);
+  try {
+    const ok = await runEcho({ fetchImpl: counted({}), ask: async () => 'y' });
+    assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'NO_DIFFERENCE'); assert.equal(ok.metrics.listening_onListening, 4); assert.equal(ok.metrics.pocketWarm, true);
+    const appleOnly = await runEcho({ fetchImpl: counted({ apple: true }), ask: async () => 'y' });
+    assert.equal(appleOnly.status, 'fail'); assert.equal(appleOnly.code, 'NO_GENERATED_SPEECH'); assert.equal(appleOnly.metrics.listening_appleStoodIn, 4);
+    const refused = await runEcho({ fetchImpl: counted({ refuse: 'listening-engine-stopped' }), ask: async () => 'y' });
+    assert.equal(refused.status, 'fail'); assert.equal(refused.code, 'LISTENING_REFUSED_ENGINE_STOPPED');
+  } finally { globalThis.setTimeout = realSetTimeout; }
   const pocketLauncher = (measure) => async (u) => { const path = new URL(u).pathname;
     if (path === '/tai/pocket/voices') return new Response(JSON.stringify({ ok: true, voices: [{ id: 'pocket:jane', installed: true }, { id: 'pocket:vera', installed: false }] }));
     if (path === '/tai/pocket/measure') return new Response(JSON.stringify(measure));
