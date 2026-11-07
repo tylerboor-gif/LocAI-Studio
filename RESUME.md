@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**Gate 3 done.** Next: Gate 4 (carry-forward fixes), then Gate 5, Gate 6 and **OWNER STOP B**.
+**Gates 4 and 5 done.** Next: Gate 6 (Kyutai Pocket TTS and the echo experiment), then **OWNER STOP B**.
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
@@ -15,6 +15,8 @@
 | 1 | House rules; probe kit and exact-SHA receipts | First real Mac receipt [#101](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6700325933) (`4f89eb6`, VALID, 8 pass / 1 fail / 1 not run) **VERIFIED** by Cloude and in CI with the workflow token ([run 42332286221](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42332286221)) |
 | 2 | Disposition table and tiers, approved at Owner Stop A (2026-11-07) | `docs/TEST_DISPOSITION.md`, `docs/TESTING.md` |
 | 3 | Disposition carried out; quick lane; artifact guard; CI receipt verifier | Report below |
+| 4 | Carry-forward fixes, #96 and the speaking bug | Gate 4 report below |
+| 5 | Design building blocks, lint, signal bars, two pages converted | Gate 5 report below |
 
 ## Gate 3 report
 
@@ -75,18 +77,77 @@
 
 **Pre-existing, not changed:** `scripts/verify-evidence-retirement.py`, a one-off check from the modernization branch that no active workflow runs, already fails on this tree (`UNDECLARED_REMOVAL`), because v6.8.6.1–6.8.6.3 changed files relative to its pinned base. It was already failing before this build.
 
+## Gate 4 report (carry-forward fixes)
+
+The audit register wasn't in the repo, so each item was worked from the plan's one-line description plus the code.
+
+**Speaking bug.** The orb kept "speaking" while a barge-in was only *detected* and the audio was still audible (`taiModel.ts`). `v6834-behavior-runtime` passes and is no longer in `KNOWN_FAILING`.
+
+**#96:**
+- **Weather never gets a pending calendar-deletion reply.** An automation's outcome is now a `status` notice. It's said only on a greeting or "any updates?". Only your own reminders lead an unrelated answer (`triggers.mjs`, `nextConversation.ts`).
+- **Morning brief.** Carried events are named from the saved title. An unnamed one is left out instead of "You added  yesterday". One already listed under Today is marked "(TAI added it yesterday)", not repeated.
+- **Calendar delete across sessions.**
+  - Cause: EventKit can change an event's id after it syncs.
+  - Fix: the ledger now also keeps the stable item id (and external id). Delete accepts a new id only when it resolves to an event with the same item id and the same saved start, then re-keys the ledger.
+  - Strict ownership is kept: a look-alike event with another item id is refused (test).
+  - Events created before this build whose id already changed are still refused (no stable id was recorded then).
+
+**TAI05–TAI12:**
+- TAI05: the phone gets the final text when it's written, not after the Mac finishes speaking.
+- TAI06: the hybrid summary is made from what was delivered (only the heard part of an interrupted reply).
+- TAI07: the history trim drops the oldest turns first and keeps Apple's summary.
+- TAI08: a cached summary carries over when old turns scroll away.
+- TAI09: Apple's session gets a bounded, labelled catch-up of turns it didn't answer.
+- TAI10: memory recall no longer waits for indexing; not-yet-indexed memories are found by keyword.
+- TAI11: the router's rules read is light and capped at 400 ms.
+- TAI12: a chosen camera that disappeared is reported, never swapped.
+
+**D03/D04, UI01/UI02, P05:**
+- D03: routing decisions (raw text) follow retention and "clear all".
+- D04: every decision batch is drained.
+- UI01: link `href`s are quote-escaped; only http(s) and mailto become links.
+- UI02: with Zero-egress on, remote images and videos in messages aren't loaded.
+- P05: the backup filter now catches the real names `grok_mgmt_key`, `grok_studio_kimi_key`, `xai_api_key` and key-shaped values.
+
+**DEP02.** Vite 8.2.4 is on its own commit (`94bcdd4`, `package.json` and lockfile only).
+- **Denied-file canaries found a real leak first.** The dev server served `.grok/app-env.json`, which holds provider keys, directly and through `?raw`/`%2e`/`/@fs/`.
+- **Fixed in its own commit** (`3ec777e`): `server.fs.deny` now also covers `.grok/` and `.locai/`. `scripts/vite-denied-files.test.mjs` runs in the quick lane.
+
+**Tests:** `v6864-gate4-corrections.ts`, `v6864-gate4-carry-forward.ts` and an extended `v6862-gate-s-r1.ts`.
+
+## Gate 5 report (design)
+
+- **Blocks:** `src/components/ui/`, styled by `src/styles/78-ui-blocks.css` in both themes (Surface, Toggle, Select, Disclosure, SettingRow, Field, Button set, Readout, PageColumns). Rules are in `docs/DESIGN_RULES.md`.
+- **Lint:** `npm run check:design` runs before every `npm run build` and in CI. It fails on a new raw checkbox, native select or ad-hoc card style. Code from before is grandfathered per file in a shrink-only allowlist (88 checkboxes, 211 selects, 22 inline cards, 92 card classes).
+- **Signal bars.** Four bars at 12 o'clock, just outside the ring so the mic dot stays visible.
+  - They light in sequence while a request arrives or TAI thinks, hold steady while he answers, then fade.
+  - Reduced motion shows a static mark; the accessible name is "Answering your phone".
+  - Driven only by real remote events.
+- **Native capabilities.**
+  - Remote access: a Toggle for "Let your phone look at this Mac", a sized login field, a Disclosure for Tailscale Serve, styled phone rows, copy for Ty.
+  - Senses: glass cards and the button set.
+- **TAI Voice.** One two-column layout from top to bottom. "How TAI speaks" is its own block in the side column, sized to its content. Engines, studio and the workspace frame have no native selects.
+- **Mini orb.** On workspace pages, controls are hard obstacles for the dock (it moved off Remote access and the speed slider in the rendered check). Pages also reserve space at the bottom.
+- **Screenshots:** before and after, light and dark, rendered with Playwright against a fixture launcher. They go in the PR description, not git.
+- **Tests:** `v6864-design-blocks.tsx` (new). Three mounted tests were updated for Select and Toggle, each commented.
+
+**CI for Gates 4 and 5:**
+- macOS build passes with the Swift changes (run 42379706573).
+- `screen-geometry-sim` fails to compile on macOS: its scenario file's `CGRect(x:…)` calls resolve to a no-argument type there. It's unchanged since `main` and passes on Linux. It's pre-existing and not in the default macOS checks; noted as a follow-up.
+- The quick lane escalates by design (`suites.ts`, `package.json`). A milestone run is needed before merge.
+
 ## Open items carried forward
 
 - **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6`). Stays open; not a pass.
 - **Probe follow-up:** the #88 probe could not read macOS notification settings on 26.5.2 (`settingsReadable: false`), so that half of the probe gives no data. Find a readable source, or report it as a known gap; never a pass.
 - **Echo experiment:** NOT RUN `PENDING_GATE_6` until Gate 6.
 - **Held tests:** #102.
-- **Known failure `v6834-behavior-runtime`:** fixed in Gate 4.
+- **Pre-existing:** `screen-geometry-sim` doesn't compile on macOS (Linux passes).
 - **Possible follow-up:** retire the 2,639 archived `.log` files (9.65 MB) the same restore-backed way, and archive the 226 newer images so they can leave the tree too. Neither is in this build's scope.
 
-## Next: Gate 4
+## Next: Gate 6
 
-Carry-forward fixes from the plan: TAI05–TAI12, D03/D04, UI01/UI02, P05, DEP02 (Vite 8.2.4 on its own commit; the lockfile change escalates the quick lane by design), and the #96 correctness items, plus the speaking fix. Each gets a focused test or probe.
+Kyutai Pocket TTS backend beside Qwen, voice picker, immediate Apple fallback, cancellation, warm readiness, audio receipts, per-voice license check, benchmark and echo probes, then **OWNER STOP B**.
 
 ## Owner answers (2026-11-07, after Gate 3)
 
