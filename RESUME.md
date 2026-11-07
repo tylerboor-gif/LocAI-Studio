@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**Gates 1–7 done; Owner Stop B passed (2026-11-07).** Gate 8 (close) in progress, then **OWNER STOP C**.
+**Gates 1–8 done. At OWNER STOP C** (Ty runs `foundations-c` and smokes Reminders and Mail; merge decision). Candidate: the commit that adds this line; the milestone run's result is recorded in a docs-only commit after it (see Gate 8).
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
@@ -238,6 +238,39 @@ So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streamin
 
 **VERIFY on the Mac** (written into `MailModule.swift`): iCloud's `account type` string, Gmail's server name, and that INBOX message 1 is the newest (results are re-sorted by date anyway). The `mail-reader` probe and Ty's smoke at Owner Stop C settle these.
 
+## Gate 8 report (close)
+
+- **macOS compile of the new Swift modules:** the first two runs **failed** and were fixed: `a58079b` (an untyped empty literal and a heterogeneous dictionary in `map`, [run 42398722303](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398722303)) and `2aef6a4` (the reader modules lacked `BrokerModule.shutdown()`, [run 42398873558](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398873558)). **PASS on `c31b4dd`** ([run 42398974741](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42398974741)): LocAI Voice and LocAI Senses built and signed ad-hoc; `playback-sim` and `apple-tools-sim` PASS. A failed native compile now prints its first error lines in the CI log (`build.mjs`).
+- **Milestone lane:** one run on the exact candidate SHA (below). Result recorded under "Milestone result".
+- **Exceptions, plainly:**
+  - #88 notification banner: **FAIL** (`OWNER_NO_BANNER`), known exception, open.
+  - Echo experiment: **not shipped**; `foundations-b` said `LISTENING_ROUTE_NOT_USED` (inconclusive). The probe now names its cause and reruns in `foundations-c`. If it still can't be exercised cleanly there, it is **deferred** with the code it reports.
+  - Strict Qwen A4.1: **FAILED**, history unchanged. Qwen3-TTS retired (voices unavailable); its modules leave in a later build.
+  - Voice licences: **unverified** (`voiceLicensesVerified: false`).
+  - Pocket binary benchmark: NOT RUN (`BINARY_NOT_INSTALLED`); Python package stays the runtime.
+  - Held tests #102; `screen-geometry-sim` doesn't compile on macOS (pre-existing).
+  - Design pages: Owner Stop B answer was a blank template; no design changes (Questions for Ty).
+  - Mail "summary" is an extract read as data, not a model summary (Questions for Ty).
+  - Reader VERIFY items on the Mac: iCloud `account type` string, Gmail server name, INBOX order.
+
+### OWNER STOP C — what Ty runs
+
+Check out the candidate:
+
+```bash
+git fetch origin && git checkout <candidate-sha>
+```
+
+Restart LocAI (so the rebuilt LocAI Senses with Reminders and Mail is used), then in **TAI › What TAI can do › Reminders and Mail**: switch on Reminders (press "Ask macOS for Reminders access" if shown), switch on Mail: iCloud (macOS asks once to let LocAI Senses control Mail; keep the Mail app open).
+
+Run the stage (posts counts and codes only, after showing you the post):
+
+```bash
+npm run probe -- --stage foundations-c --sha <candidate-sha>
+```
+
+Then smoke in real use: ask TAI "what's on my list?", "what's overdue?", "anything due today?", "any new email?", "emails from <someone>", "summarize the email from <someone>". Check TAI Activity shows each read as a count only. Gmail: once you add it in Mail › Settings › Accounts, press Refresh in the panel and switch it on (no new build). Then the merge decision.
+
 ## Open items carried forward
 
 - **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6` and on `1d6c528`). Known exception; stays open; not a pass.
@@ -249,7 +282,7 @@ So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streamin
 
 ## Next
 
-Gate 8 (close): macOS compile of the new Swift modules, one milestone run on the candidate SHA, then **OWNER STOP C**.
+**OWNER STOP C** (above). After it: the merge decision; then a later build removes the Qwen modules and the Laya source.
 
 ## Owner answers (2026-11-07, after Gate 3)
 

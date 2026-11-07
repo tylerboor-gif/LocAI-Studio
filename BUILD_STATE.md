@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**IN PROGRESS.** Gates 1–7 are done on branch `claude/v6-8-6-4-build-plan-g9yzvo` and Owner Stop B passed (2026-11-07). Gate 8 (close) in progress, then Owner Stop C. The version is still 6.8.6.3: no version bump, merge, tag or release. The plan is [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). Permanent rules are in [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md).
+**AT OWNER STOP C.** Gates 1–8 are done on branch `claude/v6-8-6-4-build-plan-g9yzvo`; Owner Stop B passed (2026-11-07). Ty runs `foundations-c` and smokes Reminders and Mail; then the merge decision. The version is still 6.8.6.3: no version bump, merge, tag or release. The plan is [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). Permanent rules are in [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 5 Design building blocks | **Done** | `src/components/ui`, `docs/DESIGN_RULES.md`, `npm run check:design`, signal bars, two pages converted |
 | 6 Kyutai Pocket TTS + echo experiment | **Done; Owner Stop B passed** | macOS preflight PASS on `1d6c528` ([run 42384257526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42384257526)). `foundations-b` receipt VALID, 7 pass / 2 fail / 1 not run ([#101](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6709719398)): Pocket warm first audio 54 ms PASS; echo-route FAIL `LISTENING_ROUTE_NOT_USED` (inconclusive, not shipped, probe fixed); #88 FAIL `OWNER_NO_BANNER`; binary bench NOT RUN `BINARY_NOT_INSTALLED`. Default voice Paul. Qwen3-TTS retired (voices listed unavailable; modules leave later). Voice licences unverified. |
 | 7 Reminders and Mail readers | **Done** (`a58079b`) | Read only. Reminders (EventKit, all lists minus left-out ones) and Mail (the Mail app; iCloud first, Gmail switchable once it's in Mail; other accounts never). Host answers from a governed read; no model sees a mail body. Probes `reminders-reader`, `mail-reader` in stage `foundations-c`. Test `v6864-readers.ts`. |
-| 8 Close | Not started | |
+| 8 Close | **Done** | macOS compile PASS on `c31b4dd` (run 42398974741) after two fixed failures; one milestone run on the candidate SHA (result in `RESUME.md`); exceptions listed in `RESUME.md` Gate 8. |
 
 **Known facts carried from v6.8.6.3** (unchanged by this build so far): the Gate H full grid had 20 failures out of 395, all classified in `docs/TEST_DISPOSITION.md`. Other open items: #87 real spoken barge-in, #88 OS-visible notification banners (**still FAILS** on the owner Mac: probe `OWNER_NO_BANNER` on `4f89eb6` and `1d6c528`; known exception, stays open), strict Qwen A4.1 stays **FAILED**, and the #96 items scheduled for Gate 4. The v6.8.6.3 record is in `docs/build-contract/v6.8.6.3/GATE_H_CLOSURE.md`.
 
