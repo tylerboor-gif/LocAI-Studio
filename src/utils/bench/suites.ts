@@ -171,6 +171,7 @@ const V6864_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6864-design-blocks.tsx',
   'tests/live-session/v6864-pocket-voice.ts',
   'tests/live-session/v6864-qwen-retired.ts',
+  'tests/live-session/v6864-readers.ts',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

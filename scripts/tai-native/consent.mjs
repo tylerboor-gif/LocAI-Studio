@@ -23,7 +23,12 @@ import { createHash, randomBytes } from 'node:crypto';
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
 /** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
-export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight']);
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read']);
+/** v6.8.6.4 Gate 7: the Mail account kinds the reader can be switched on for. iCloud first; Gmail can be switched on once
+ *  Ty has added it to the Mail app (no LocAI update needed). Any other account is never read in this build. */
+export const MAIL_KINDS = Object.freeze(['icloud', 'gmail']);
+const cleanKinds = (v) => Array.isArray(v) ? [...new Set(v.filter(k => MAIL_KINDS.includes(k)))] : [];
+const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && x.length >= 1 && x.length <= 200))].slice(0, 100) : [];
 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
 export const CONSENT_CAPABILITIES = Object.freeze({
@@ -39,6 +44,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.6.2 Gate E: the undo of an event TAI created (never any other event), asked every time.
   'calendar-delete': { kind: 'per-use',  label: 'Delete one event TAI created, after you confirm', how: 'Asked every time; only events TAI created' },
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
+  // v6.8.6.4 Gate 7: the first readers. Read only: nothing is ever created, changed, moved, marked or deleted.
+  'reminders-read':  { kind: 'standing', label: 'Read your reminders', how: 'All lists unless you leave some out; read only', excludes: true },
+  'mail-read':       { kind: 'standing', label: 'Read your Mail', how: 'Only the accounts you switch on (iCloud first); read only, through the Mail app on this Mac', needsAccounts: true },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
 
@@ -70,6 +78,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.
+    // v6.8.6.4 Gate 7: lists/accounts describe what exists (names of lists, kinds of accounts), never items or messages.
+    case 'reminders': return op === 'requestAccess' || op === 'lists' ? null : op === 'read' ? 'reminders-read' : { refuse: `reminders has no governed operation ${op}.` };
+    case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
     case 'spotlight': {
@@ -108,7 +119,10 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
           if (!STANDING_READS.includes(cap) || !v || typeof v !== 'object' || !Number.isFinite(v.armedAt)) continue;
           const scopes = Array.isArray(v.scopes) ? v.scopes.filter(x => typeof x === 'string' && x.startsWith('/')).map(x => resolve(x)).slice(0, 20) : null;
           if (CONSENT_CAPABILITIES[cap].needsScopes && !scopes?.length) continue;
-          standing.set(cap, { armedAt: v.armedAt, expiresAt: null, standing: true, ...(scopes ? { scopes } : {}) });
+          const accounts = CONSENT_CAPABILITIES[cap].needsAccounts ? cleanKinds(v.accounts) : null;
+          if (accounts && !accounts.length) continue;
+          const exclude = CONSENT_CAPABILITIES[cap].excludes ? cleanLists(v.exclude) : null;
+          standing.set(cap, { armedAt: v.armedAt, expiresAt: null, standing: true, ...(scopes ? { scopes } : {}), ...(accounts ? { accounts } : {}), ...(exclude ? { exclude } : {}) });
           if (Number.isFinite(v.lastUsedAt)) lastUsed.set(cap, v.lastUsedAt);
         }
       }
@@ -117,7 +131,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
   function saveStanding() {
     if (!persist) return;
     const consents = {};
-    for (const [cap, s] of standing) if (s.standing) consents[cap] = { armedAt: s.armedAt, ...(s.scopes ? { scopes: s.scopes } : {}), ...(lastUsed.has(cap) ? { lastUsedAt: lastUsed.get(cap) } : {}) };
+    for (const [cap, s] of standing) if (s.standing) consents[cap] = { armedAt: s.armedAt, ...(s.scopes ? { scopes: s.scopes } : {}), ...(s.accounts ? { accounts: s.accounts } : {}), ...(s.exclude ? { exclude: s.exclude } : {}), ...(lastUsed.has(cap) ? { lastUsedAt: lastUsed.get(cap) } : {}) };
     try { mkdirSync(dir, { recursive: true }); const tmp = `${standingFile}.tmp`; writeFileSync(tmp, JSON.stringify({ version: 1, consents }, null, 2)); renameSync(tmp, standingFile); standingError = null; }
     catch (e) { standingError = `LocAI could not save your standing consent (${String(e?.message ?? e).slice(0, 80)}); it lasts until LocAI closes.`; }
   }
@@ -144,7 +158,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
   return {
     /** Arm a standing capability. Spotlight needs the owner's folders. v6.8.6.3: `standing: true` (read senses only)
      *  keeps it on until the owner turns it off. */
-    arm(cap, { minutes, scopes, standing: keep = false } = {}) {
+    arm(cap, { minutes, scopes, accounts, exclude, standing: keep = false } = {}) {
       if (!known(cap) || CONSENT_CAPABILITIES[cap].kind !== 'standing') return { error: `${cap} is not something you arm; it is asked each time.` };
       if (keep && !STANDING_READS.includes(cap)) return { error: `${CONSENT_CAPABILITIES[cap].label} cannot stay on: only reading senses can.` };
       let folders;
@@ -152,11 +166,16 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
         folders = Array.isArray(scopes) ? scopes.filter(s => typeof s === 'string' && s.startsWith('/') && s.length <= 1024).map(s => resolve(s)).slice(0, 20) : [];
         if (!folders.length) return { error: 'Choose at least one folder to search.' };
       }
+      // v6.8.6.4 Gate 7: Mail needs at least one switched-on account kind; Reminders keeps the lists left out.
+      const kinds = CONSENT_CAPABILITIES[cap].needsAccounts ? cleanKinds(accounts) : null;
+      if (kinds && !kinds.length) return { error: 'Switch on at least one Mail account (iCloud or Gmail).' };
+      const left = CONSENT_CAPABILITIES[cap].excludes ? cleanLists(exclude) : null;
+      const extra = { ...(kinds ? { accounts: kinds } : {}), ...(left ? { exclude: left } : {}) };
       const t = now(), def = CONSENT_CAPABILITIES[cap];
       if (keep) {
-        standing.set(cap, { armedAt: t, expiresAt: null, standing: true, ...(folders ? { scopes: folders } : {}) });
+        standing.set(cap, { armedAt: t, expiresAt: null, standing: true, ...(folders ? { scopes: folders } : {}), ...extra });
         saveStanding();
-        log({ action: 'arm', capability: cap, expiresAt: null, standing: true, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}) });
+        log({ action: 'arm', capability: cap, expiresAt: null, standing: true, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}), ...(kinds ? { accounts: kinds } : {}), ...(left ? { excluded: left.length } : {}) });
         changed({ action: 'arm', capability: cap, expiresAt: null, standing: true });
         return { ok: true, expiresAt: null, standing: true, ...(standingError ? { warning: standingError } : {}) };
       }
@@ -164,7 +183,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       // Never past the end of today: "end of day" disarms every temporary consent.
       const expiresAt = wanted ? Math.min(t + Math.min(wanted, MAX_STANDING_MINUTES) * 60000, endOfToday(t)) : endOfToday(t);
       const wasStanding = standing.get(cap)?.standing;
-      standing.set(cap, { armedAt: t, expiresAt, ...(folders ? { scopes: folders } : {}) });
+      standing.set(cap, { armedAt: t, expiresAt, ...(folders ? { scopes: folders } : {}), ...extra });
       if (wasStanding) saveStanding();
       log({ action: 'arm', capability: cap, expiresAt, ...(folders ? { scopes: folders.length, scopesHash: hash(folders) } : {}) });
       changed({ action: 'arm', capability: cap, expiresAt });
@@ -177,7 +196,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const s = expireStanding(cap);
       if (!s) return { error: `${CONSENT_CAPABILITIES[cap].label} is off. Turn it on first.` };
       if (s.standing) return { ok: true, already: true, standing: true };
-      standing.set(cap, { armedAt: s.armedAt, expiresAt: null, standing: true, ...(s.scopes ? { scopes: s.scopes } : {}) });
+      standing.set(cap, { armedAt: s.armedAt, expiresAt: null, standing: true, ...(s.scopes ? { scopes: s.scopes } : {}), ...(s.accounts ? { accounts: s.accounts } : {}), ...(s.exclude ? { exclude: s.exclude } : {}) });
       saveStanding();
       log({ action: 'keep-on', capability: cap });
       changed({ action: 'arm', capability: cap, expiresAt: null, standing: true });
@@ -226,6 +245,14 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
           if (!inside) { log({ action: 'refuse', capability: need, reason: 'outside-scopes' }); return { ok: false, code: 'consent', error: 'That folder is not one you chose for TAI to search.' }; }
           out = { ...args, scopes: asked };
         }
+        // v6.8.6.4 Gate 7: the reader sees exactly what the owner switched on, whatever the caller asked for. Mail: only the
+        // armed account kinds (a request for another kind is refused). Reminders: the owner's left-out lists always apply.
+        if (def.needsAccounts) {
+          const asked = Array.isArray(args?.accounts) && args.accounts.length ? cleanKinds(args.accounts) : s.accounts;
+          if (!asked.length || !asked.every(k => s.accounts.includes(k))) { log({ action: 'refuse', capability: need, reason: 'account-not-on' }); return { ok: false, code: 'consent', error: 'That Mail account is not one you switched on for TAI.' }; }
+          out = { ...out, accounts: asked };
+        }
+        if (def.excludes) out = { ...out, excludeLists: [...new Set([...cleanLists(args?.excludeLists), ...(s.exclude ?? [])])] };
         return { ok: true, args: out, capability: need, consume: () => { noteUse(need); log({ action: 'use', capability: need, op }); } };
       }
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
@@ -243,7 +270,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
         const s = c.kind === 'standing' ? expireStanding(id) : null;
         const last = [...recent].reverse().find(r => r.capability === id && (r.action === 'use' || r.action === 'refuse'));
         return { id, label: c.label, kind: c.kind, how: c.how, armed: c.kind === 'standing' ? !!s : null, expiresAt: s?.expiresAt ?? null,
-          byDefault: !!s?.byDefault, scopes: s?.scopes ?? null, pendingGrants: [...grants.values()].filter(g => g.capability === id && g.expiresAt > t).length,
+          byDefault: !!s?.byDefault, scopes: s?.scopes ?? null, accounts: s?.accounts ?? null, exclude: s?.exclude ?? null, pendingGrants: [...grants.values()].filter(g => g.capability === id && g.expiresAt > t).length,
           lastUse: last ? { at: last.at, action: last.action, reason: last.reason ?? null } : null,
           // v6.8.6.3 Gate B: on until the owner turns it off, since when, when it was last used (kept across restarts).
           standing: !!s?.standing, canStand: STANDING_READS.includes(id), armedAt: s?.armedAt ?? null, lastUsedAt: lastUsed.get(id) ?? null };

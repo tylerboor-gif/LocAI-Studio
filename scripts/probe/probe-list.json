@@ -107,6 +107,20 @@
       "script": "check:design",
       "platform": "any",
       "timeoutSec": 120
+    },
+    "reminders-reader": {
+      "title": "Reminders reader (Gate 7): permission, switched on, read latency and counts (read only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/reminders-reader.mjs",
+      "platform": "darwin",
+      "timeoutSec": 120
+    },
+    "mail-reader": {
+      "title": "Mail reader (Gate 7): Mail open, Automation allowed, accounts switched on, read latency and counts (read only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/mail-reader.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
     }
   },
   "stages": {
@@ -136,6 +150,20 @@
       "pocket-voice",
       "pocket-runtime-bench",
       "echo-route",
+      "design-lint",
+      "notification-banner"
+    ],
+    "foundations-c": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "playback-sim",
+      "apple-tools-sim",
+      "pocket-voice",
+      "echo-route",
+      "reminders-reader",
+      "mail-reader",
       "design-lint",
       "notification-banner"
     ]

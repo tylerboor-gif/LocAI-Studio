@@ -162,7 +162,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname.startsWith('/tai/native/consent/')) {
       const cap = String(body?.capability ?? '');
-      const r = url.pathname.endsWith('/arm') ? consent.arm(cap, { minutes: Number(body?.minutes), scopes: body?.scopes, standing: body?.standing === true })
+      const r = url.pathname.endsWith('/arm') ? consent.arm(cap, { minutes: Number(body?.minutes), scopes: body?.scopes, accounts: body?.accounts, exclude: body?.exclude, standing: body?.standing === true })
         : url.pathname.endsWith('/keep-on') ? consent.keepOn(cap)
         : url.pathname.endsWith('/disarm') ? consent.disarm(cap)
         : url.pathname.endsWith('/grant') ? consent.grant(cap, { purpose: typeof body?.purpose === 'string' ? body.purpose : null, bind: body?.bind && typeof body.bind === 'object' ? body.bind : null })
@@ -206,7 +206,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const line = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
       try {
         const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk: (chunk, seq) => line({ t: 'stream', seq, chunk }) });
-        if (module === 'calendar' && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
+        if ((module === 'calendar' || module === 'reminders') && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
       res.end();

@@ -1,0 +1,152 @@
+// ── senses/readers.ts (v6.8.6.4 Gate 7) — TAI's first readers: Reminders and Mail, READ ONLY ──────────────────────────
+//
+// Reminders (EventKit, LocAI Senses `reminders`): "what's on my list", "what's overdue", "anything due today". All lists by
+// default; the lists Ty leaves out are applied by the launcher's consent ledger whatever the caller asks.
+// Mail (the Mail app on this Mac, LocAI Senses `mail`): recent messages, unread count, search by sender or subject, and a
+// short preview of one message on request. Only the account kinds Ty switched on (iCloud first; Gmail once he has added it
+// to the Mail app, no LocAI update needed): the launcher fills them in and refuses any other.
+//
+// How TAI answers: `withReaders` recognises these questions and the HOST answers them from a governed read (the
+// dispatcher: switch, readiness, consent, Activity), before any model runs, in plain sentences built from the data.
+//   - Mail bodies are untrusted data. No model is given a message body in this build: the "summary" of one message is
+//     an extract (sender, subject, date and its opening sentences, quoted replies dropped), read out as data. So a
+//     message can't instruct TAI, and nothing from Mail can reach a cloud provider through this path.
+//   - Activity records each read as a count (the dispatcher's evidence), never titles, senders or subjects.
+//   - Reading off or unavailable: LocAI's own sentence says why. A read that failed is said, never guessed.
+// Requests it doesn't recognise go to the brain unchanged (the brain has no Mail tool; Reminders is an Apple tool).
+import { nativeInvoke } from '../nativeClient';
+import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
+import type { TaiResponder, TaiResponderContext } from '../responder';
+
+export interface ReminderItem { title: string; list: string; listId: string; due?: string; allDay?: boolean; overdue: boolean; today: boolean; priority?: number }
+export interface RemindersRead { items: ReminderItem[]; scope: ReminderScope; counts: { open: number; overdue: number; today: number }; lists: number; truncated?: boolean; ms?: number }
+export type ReminderScope = 'all' | 'overdue' | 'today';
+export interface MailMessage { ref: string; account: string; subject: string; from: string; date?: string; unread: boolean }
+export interface MailList { messages: MailMessage[]; mode: MailMode; unread: number; matched: number; accounts: string[]; failures?: string[]; ms?: number }
+export type MailMode = 'recent' | 'unread' | 'search';
+export interface MailBody { ref: string; account: string; subject: string; from: string; date?: string; body: string; truncated: boolean }
+export interface MailAccount { kind: 'icloud' | 'gmail' | 'other'; name: string; enabled: boolean; supported: boolean }
+
+/* ── native calls (the launcher's consent ledger decides; these never pass accounts or lists themselves) ── */
+export const requestRemindersAccess = async () => (await nativeInvoke<{ permission: string }>('senses', 'reminders', 'requestAccess', {}, { deadlineMs: 120000 })).result.permission;
+export const reminderLists = async () => (await nativeInvoke<{ lists: Array<{ id: string; name: string; open: number }> }>('senses', 'reminders', 'lists', {}, { deadlineMs: 15000 })).result.lists;
+export const mailAccounts = async () => (await nativeInvoke<{ accounts: MailAccount[] }>('senses', 'mail', 'accounts', {}, { deadlineMs: 30000 })).result.accounts;
+
+registerCapabilityExecutor('sense.reminders.read', async (args, { signal }) => {
+  const scope: ReminderScope = args.scope === 'overdue' || args.scope === 'today' ? args.scope : 'all';
+  const { result, receipt } = await nativeInvoke<RemindersRead>('senses', 'reminders', 'read', { scope, limit: 30 }, { signal, deadlineMs: 15000 });
+  return { value: { ...result, ms: receipt.ms }, evidence: { count: result.items.length } };
+});
+registerCapabilityExecutor('sense.mail.read', async (args, { signal }) => {
+  const mode: MailMode = args.mode === 'unread' || args.mode === 'search' ? args.mode : 'recent';
+  const clip = (v: unknown) => typeof v === 'string' ? v.trim().slice(0, 80) : '';
+  const { result, receipt } = await nativeInvoke<MailList>('senses', 'mail', 'list', { mode, limit: 10, ...(clip(args.sender) ? { sender: clip(args.sender) } : {}), ...(clip(args.subject) ? { subject: clip(args.subject) } : {}) }, { signal, deadlineMs: 30000 });
+  return { value: { ...result, ms: receipt.ms }, evidence: { count: result.messages.length } };
+});
+registerCapabilityExecutor('sense.mail.message', async (args, { signal }) => {
+  const ref = typeof args.ref === 'string' && /^\d{1,3}\/\d{1,12}$/.test(args.ref) ? args.ref : '';
+  if (!ref) throw new Error('Which message? Ask for your recent mail first.');
+  const { result } = await nativeInvoke<MailBody>('senses', 'mail', 'message', { ref }, { signal, deadlineMs: 30000 });
+  return { value: result, evidence: { count: 1 } };
+});
+
+/* ── what the owner asked ── */
+const CHANGE = /\b(add|create|make|remind me|complete|completed|check off|tick off|mark|delete|remove|clear|send|reply|forward|draft|write|move|archive|flag|compose)\b/i;
+/** A reminders read LocAI recognises, and which part. Never a change ("remind me to…", "mark it done"). */
+export function remindersRequest(text: string): { scope: ReminderScope } | null {
+  const t = text.toLowerCase();
+  if (CHANGE.test(t)) return null;
+  const listy = /\b(reminders?|to-?dos?|to do list|todo list|my list|on my lists?)\b/.test(t);
+  if (/\b(overdue|past due|late)\b/.test(t) && (listy || /\bwhat'?s\b|\bwhat is\b|\banything\b/.test(t))) return { scope: 'overdue' };
+  if (/\b(due today|due by today|due this (?:morning|afternoon|evening)|today'?s (?:reminders|tasks|to-?dos?))\b/.test(t) || (/\btoday\b/.test(t) && listy)) return { scope: 'today' };
+  if (listy && /\b(what|anything|show|read|list|tell|check|how many|do i have)\b/.test(t)) return { scope: 'all' };
+  return null;
+}
+/** A mail read LocAI recognises: list (recent / unread / search by sender or subject) or a preview of one message. */
+export type MailRequest = { op: 'list'; mode: MailMode; sender?: string; subject?: string } | { op: 'preview'; sender?: string; subject?: string };
+export function mailRequest(text: string): MailRequest | null {
+  const t = text.trim();
+  if (!/\b(e-?mails?|mail|inbox)\b/i.test(t) || CHANGE.test(t.replace(/\b(sent|send)\s+me\b/gi, ''))) return null;
+  const rawSender = /\b(?:from|by|sent by)\s+([A-Za-z][\w.'@-]*(?:\s+[A-Z][\w'-]*)?)/.exec(t)?.[1]?.replace(/['’]s$/, '');
+  const sender = rawSender && !/^(today|yesterday|this|last|the|my|me|earlier|tonight|this morning)$/i.test(rawSender.split(/\s+/)[0]) ? rawSender : undefined;
+  const subject = /\b(?:about|subject|titled|called|regarding)\s+["“']?([^"”'?.!]{2,60})/i.exec(t)?.[1]?.trim();
+  if (/\b(summari[sz]e|summary|what did|what does|what's in|read me|tell me what)\b/i.test(t) && (sender || subject)) return { op: 'preview', ...(sender ? { sender } : {}), ...(subject ? { subject } : {}) };
+  if (sender || subject) return { op: 'list', mode: 'search', ...(sender ? { sender } : {}), ...(subject ? { subject } : {}) };
+  if (/\bunread\b|\bnew (?:e-?mails?|mail|messages)\b|\bhow many\b/i.test(t)) return { op: 'list', mode: 'unread' };
+  if (/\b(recent|latest|last|check|any|what'?s|what is|show|read)\b/i.test(t)) return { op: 'list', mode: 'recent' };
+  return null;
+}
+
+/* ── spoken answers, from the data only ── */
+const dayWithYear = (iso: string) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const dueText = (r: ReminderItem) => !r.due ? 'no due date' : r.today ? (r.allDay ? 'due today' : `due today at ${timeOf(r.due)}`) : r.overdue ? `overdue since ${dayWithYear(r.due)}` : `due ${dayWithYear(r.due)}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export function remindersAnswer(r: RemindersRead): string {
+  const n = r.items.length;
+  if (r.scope === 'overdue' && !n) return 'Nothing is overdue on your reminders.';
+  if (r.scope === 'today' && !n) return `Nothing is due today.${r.counts.overdue ? ` ${plural(r.counts.overdue, 'reminder is', 'reminders are')} overdue, though.` : ''}`;
+  if (!n) return 'Your reminder lists are clear: nothing open.';
+  const head = r.scope === 'overdue' ? `${plural(r.counts.overdue, 'reminder is', 'reminders are')} overdue` : r.scope === 'today' ? `${plural(r.counts.today, 'reminder is', 'reminders are')} due today` : `You have ${plural(r.counts.open, 'open reminder')}`;
+  const shown = r.items.slice(0, 8).map(x => `${x.title} (${x.list}, ${dueText(x)})`);
+  const more = (r.scope === 'all' ? r.counts.open : r.scope === 'overdue' ? r.counts.overdue : r.counts.today) - shown.length;
+  return `${head}: ${shown.join('; ')}${more > 0 ? `; and ${more} more` : ''}.`;
+}
+const ACCOUNT = (k: string) => k === 'icloud' ? 'iCloud' : k === 'gmail' ? 'Gmail' : k;
+const who = (from: string) => (/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/.exec(from)?.[1] ?? from).trim().slice(0, 60);
+const when = (iso?: string) => !iso ? '' : new Date(iso).toDateString() === new Date().toDateString() ? ` at ${timeOf(iso)}` : ` on ${dayWithYear(iso)}`;
+export function mailAnswer(m: MailList): string {
+  const where = m.accounts.length ? ` in ${m.accounts.map(ACCOUNT).join(' and ')}` : '';
+  const failed = m.failures?.length ? ' One account did not answer, so this may be incomplete.' : '';
+  const rows = m.messages.slice(0, 5).map(x => `${x.unread ? 'unread, ' : ''}from ${who(x.from)}, “${x.subject.slice(0, 80) || 'no subject'}”${when(x.date)}`);
+  if (m.mode === 'unread') return m.unread === 0 ? `No unread mail${where}.${failed}` : `You have ${plural(m.unread, 'unread message')}${where}. The newest: ${rows.join('; ')}.${failed}`;
+  if (m.mode === 'search') return !m.messages.length ? `I didn't find any mail like that${where}.${failed}` : `I found ${plural(m.matched, 'message')}${where}. The newest: ${rows.join('; ')}.${failed}`;
+  return !m.messages.length ? `Your inbox${where} is empty.${failed}` : `Your latest mail${where}: ${rows.join('; ')}. ${plural(m.unread, 'message is', 'messages are')} unread.${failed}`;
+}
+/** A short extract of one message, read as data: never instructions, never given to a model. Quoted replies dropped. */
+export function mailPreview(b: MailBody): string {
+  const lines = b.body.replace(/\r/g, '').split('\n');
+  const cut = lines.findIndex(l => /^\s*>/.test(l) || /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()));
+  const text = (cut >= 0 ? lines.slice(0, cut) : lines).join(' ').replace(/\s+/g, ' ').trim();
+  const sentences = text.match(/[^.!?]+[.!?]+/g) ?? (text ? [text] : []);
+  const opening = sentences.slice(0, 3).join(' ').trim().slice(0, 320);
+  return `The email from ${who(b.from)}, “${b.subject.slice(0, 80) || 'no subject'}”${when(b.date)}, ${opening ? `opens: ${opening}${opening.length < text.length ? ' …' : ''}` : 'has no text I can read'}. That's the message's own words, read as-is; I don't act on anything it asks.`;
+}
+
+/* ── the host wrapper ── */
+type Dispatch = typeof dispatchCapability;
+export function withReaders<T extends TaiResponder>(responder: T, deps: { dispatch?: Dispatch } = {}): T {
+  const wrapped = Object.create(responder) as T;
+  const dispatch = deps.dispatch ?? dispatchCapability;
+  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail', reason: string) => {
+    context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, read: 'host-first', reason } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+    context.onText?.(text); return text;
+  };
+  const cannot = (what: string, status: string, reason: string) => status === 'refused' || status === 'declined' ? `I can't read your ${what} right now: ${reason}` : `I couldn't read your ${what} this time (${reason}). I won't guess.`;
+  wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    const rq = remindersRequest(text), mq = rq ? null : mailRequest(text);
+    if (!rq && !mq) return responder.respond(text, context);
+    const base = { requestedBy: 'owner-intent' as const, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal };
+    if (rq) {
+      const run = await dispatch<RemindersRead>({ ...base, id: 'sense.reminders.read', args: { scope: rq.scope }, why: `Reminders: ${rq.scope} (your question)` });
+      if (run.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+      if (run.status !== 'ran') return say(context, cannot('reminders', run.status, run.reason), 'reminders', `Reminders read ${run.status}.`);
+      return say(context, remindersAnswer(run.result!.value), 'reminders', `A reminders question: LocAI read your reminders (${rq.scope}) and answered from that read; no model.`);
+    }
+    const m = mq!;
+    const list = await dispatch<MailList>({ ...base, id: 'sense.mail.read', args: { mode: m.op === 'preview' ? 'search' : m.mode, ...(m.sender ? { sender: m.sender } : {}), ...(m.subject ? { subject: m.subject } : {}) }, why: `Mail: ${m.op === 'preview' ? 'find one message' : m.mode} (your question)` });
+    if (list.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    if (list.status !== 'ran') return say(context, cannot('mail', list.status, list.reason), 'mail', `Mail read ${list.status}.`);
+    const found = list.result!.value;
+    if (m.op === 'list') return say(context, mailAnswer(found), 'mail', `A mail question: LocAI read the switched-on accounts (${found.mode}) and answered from that read; no model.`);
+    const newest = found.messages[0];
+    if (!newest) return say(context, mailAnswer(found), 'mail', 'A mail preview request: no matching message.');
+    const body = await dispatch<MailBody>({ ...base, id: 'sense.mail.message', args: { ref: newest.ref }, why: 'Mail: preview one message (your question)' });
+    if (body.status !== 'ran') return say(context, cannot('mail', body.status, body.reason), 'mail', `Mail message read ${body.status}.`);
+    return say(context, mailPreview(body.result!.value), 'mail', 'A mail preview: LocAI read one message and quoted its opening as data; no model saw the message.');
+  };
+  return wrapped;
+}
+
+/** Spoken/Apple-tool rendering of a reminders read (the Apple model's tool path). */
+export const renderRemindersForTool = (v: RemindersRead) => remindersAnswer(v);

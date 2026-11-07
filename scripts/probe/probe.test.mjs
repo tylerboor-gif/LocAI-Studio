@@ -20,6 +20,9 @@ import { run as runSelfCheck } from './probes/self-check.mjs';
 import { run as runLauncher, LAUNCHER_URL } from './probes/launcher.mjs';
 import { run as runEcho } from './probes/echo-route.mjs';
 import { run as runPocketVoice } from './probes/pocket-voice.mjs';
+import { runReminders, runMail } from './probes/readers.mjs';
+import { run as remindersEntry } from './probes/reminders-reader.mjs';
+import { run as mailEntry } from './probes/mail-reader.mjs';
 
 const LIST = readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'));
 
@@ -377,4 +380,36 @@ test('Gate 6 probes: echo routes compared from LocAI Voice counters; Pocket numb
   assert.deepEqual(pv, { status: 'pass', code: 'OK', metrics: { coldLoadMs: 1800, warmFirstAudioMs: 210, rtf: 0.31, rssMb: 410, cancelToStopMs: 40, streaming: true, voicesInstalled: 1, voicesListed: 2 } });
   assert.equal((await runPocketVoice({ fetchImpl: async () => new Response(JSON.stringify({ ok: false })) })).code, 'POCKET_NOT_SET_UP');
   assert.deepEqual(await runPocketVoice({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
+test('Gate 7 probes: Reminders and Mail readers report permission, switch, latency and counts only', async () => {
+  const launcherWith = ({ remPerm = 'granted', consent = {}, mailCode = null }) => async (u, init) => {
+    const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null;
+    if (url.pathname === '/tai/native/capabilities') return new Response(JSON.stringify({ apps: { senses: { state: 'ready', modules: [{ id: 'reminders', permission: { reminders: remPerm } }, { id: 'mail', permission: { automation: 'asked-on-first-use' } }] } } }));
+    if (url.pathname === '/tai/native/consent') return new Response(JSON.stringify({ capabilities: Object.entries(consent).map(([id, v]) => ({ id, armed: true, ...v })) }));
+    if (url.pathname === '/tai/native/invoke') {
+      if (body.module === 'mail' && mailCode) return new Response(JSON.stringify({ t: 'error', code: mailCode }));
+      if (body.module === 'reminders') return new Response(JSON.stringify({ t: 'result', result: { items: [{ title: 'Secret plan' }], counts: { open: 4, overdue: 1, today: 2 }, lists: 3 } }));
+      if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', name: 'ty@icloud.com', supported: true }, { kind: 'other', name: 'Work', supported: false }] } }));
+      return new Response(JSON.stringify({ t: 'result', result: { unread: 3, messages: [{ subject: 'Private', from: 'Sam' }], failures: [] } }));
+    }
+    return new Response('{}');
+  };
+  assert.deepEqual(await runReminders({ fetchImpl: async () => { throw Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } }); } }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  assert.equal((await runReminders({ fetchImpl: launcherWith({ remPerm: 'not-requested' }) })).code, 'PERMISSION_NOT_REQUESTED');
+  assert.equal((await runReminders({ fetchImpl: launcherWith({}) })).code, 'READER_OFF', 'switched off is NOT RUN, never a pass');
+  const rem = await runReminders({ fetchImpl: launcherWith({ consent: { 'reminders-read': { exclude: ['x'] } } }) });
+  assert.equal(rem.status, 'pass'); assert.equal(rem.metrics.open, 4); assert.equal(rem.metrics.overdue, 1); assert.equal(rem.metrics.dueToday, 2); assert.equal(rem.metrics.listsLeftOut, 1);
+  assert.equal((await runMail({ fetchImpl: launcherWith({ mailCode: 'mail-not-open' }) })).code, 'MAIL_NOT_OPEN');
+  assert.equal((await runMail({ fetchImpl: launcherWith({ mailCode: 'permission' }) })).code, 'AUTOMATION_NOT_ALLOWED');
+  const mail = await runMail({ fetchImpl: launcherWith({ consent: { 'mail-read': { accounts: ['icloud'] } } }) });
+  assert.equal(mail.status, 'pass'); assert.equal(mail.metrics.unread, 3); assert.equal(mail.metrics.icloudOn, true); assert.equal(mail.metrics.gmailInMail, false); assert.equal(mail.metrics.otherAccounts, 1);
+  // Only numbers and booleans: no title, subject, sender or account name can reach the receipt.
+  const flat = JSON.stringify([rem, mail]);
+  for (const secret of ['Secret plan', 'Private', 'Sam', 'icloud.com', 'Work']) assert.ok(!flat.includes(secret), secret);
+  for (const v of Object.values({ ...rem.metrics, ...mail.metrics })) assert.ok(typeof v === 'number' || typeof v === 'boolean');
+  assert.equal(remindersEntry, runReminders); assert.equal(mailEntry, runMail);   // the probe list's entry files
+  const { list } = loadProbeList(KIT_ROOT);   // throws if the list is invalid
+  assert.deepEqual(probeListProblems(list), []);
+  assert.ok(['reminders-reader', 'mail-reader', 'echo-route', 'pocket-voice'].every(id => list.stages['foundations-c'].includes(id)));
 });
