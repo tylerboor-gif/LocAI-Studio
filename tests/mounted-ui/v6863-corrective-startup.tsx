@@ -6,7 +6,9 @@ import { TestLab } from '../../src/pages/TestLab';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { idbPutStrict } from '../../src/utils/idb';
 import { saveVoicePrefs, saveTaiTransportPreference } from '../../src/utils/tai/voicePrefs';
-import { saveTtsPrefs } from '../../src/utils/tai/ttsPrefs';
+import { saveTtsPrefs, setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
+// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
+setQwenRollbackForTests(true);
 import { ttsLauncher } from '../support/v6861-tts-launcher';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 await provesAsync({claim:'v6863.voice',id:'corrective.saved_voice_discovered_before_dropdown_opens',evidence:['production-mount','production-callsite'],sourceRef:'actual TestLab → TaiAppHost startup useTaiVoices → fixture launcher → closed VoicePill'},async()=>{
