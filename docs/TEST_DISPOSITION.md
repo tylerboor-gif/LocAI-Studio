@@ -1,6 +1,12 @@
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
 
-**Status: DRAFT, waiting for Ty's approval.** Nothing has been deleted, rewritten or re-suited. Gate 3 is on hold. The full grid has not been run. This reissue replaces the first table (commit `1515487`), which gave one label and made 360 of 395 tests "Core, always runs."
+**Status: APPROVED by Ty at Owner Stop A (2026-11-07), including the 13 deletions and the tiers. Carried out in Gate 3:**
+- the 13 deletions are recorded in `suites.ts` as `RETIRED_TESTS`;
+- the 12 rewrites pass;
+- the 2 held tests are tracked in #102;
+- tiers are data in `suites.ts`, and the quick lane is `scripts/quick-lane.mjs`.
+
+The table below is the approved record. This reissue replaces the first table (commit `1515487`), which gave one label and made 360 of 395 tests "Core, always runs."
 
 Every test file now has two independent labels:
 

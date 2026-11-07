@@ -70,7 +70,8 @@ jobs:
           BASE_REF: ${{ github.base_ref || 'main' }}
         run: |
           set -uo pipefail
-          git fetch --quiet origin "$BASE_REF"
+          # fetch-depth: 0 already brought origin/<base>; the checkout keeps no credentials, so never fetch again.
+          git rev-parse --verify --quiet "origin/$BASE_REF" >/dev/null || { echo "::error::origin/$BASE_REF missing from the checkout"; exit 2; }
           node scripts/quick-lane.mjs --base "origin/$BASE_REF" --committed-only --plan-only --json > "$OUT/plan.json" || true
           node scripts/quick-lane.mjs --base "origin/$BASE_REF" --committed-only 2>&1 | tee "$OUT/quick-lane.log"
           code=${PIPESTATUS[0]}

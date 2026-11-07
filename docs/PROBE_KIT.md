@@ -94,6 +94,13 @@ It reads the tracking issue's comments through the GitHub API, using `GITHUB_TOK
 | `DUPLICATE` | More than one comment carries the same commit-and-stage key. | 1 |
 | `NOT_FOUND` | No receipt for that commit and stage. | 1 |
 
+**In CI, without anyone's connector:** the workflow `.github/workflows/probe-receipt-verify.yml` runs the same verifier with GitHub's built-in workflow token:
+- **automatically,** when a receipt comment is posted or edited on #101 (once the workflow is on `main`; GitHub runs comment-triggered workflows from the default branch);
+- **by hand,** from Actions → "LocAI probe receipt verify" → Run workflow, with the SHA and stage;
+- **as a smoke test,** on any push that changes the verifier, re-checking the first real receipt (`4f89eb6`, `foundations-a`).
+
+The verdict appears in the run summary.
+
 ## Adding probes (builders)
 
 Probes are listed in `scripts/probe/probe-list.json`. Each build adds its probes there and names them in a stage.
