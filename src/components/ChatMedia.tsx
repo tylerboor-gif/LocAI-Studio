@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { loadCloudPrefs } from '../utils/tai/cloudPrefs';
 
 // ── Chat media (v3.9.6) ──────────────────────────────────────────────────────
 // Grok 4.5 with "Imagine in chat" enabled does NOT return an image part or a
@@ -60,6 +61,16 @@ export function hasMedia(text: string): boolean {
   return splitMedia(text).some(s => s.type !== 'text');
 }
 
+/** v6.8.6.4 Gate 4 (UI02): the zero-egress boundary for message media and previews. Showing a remote image or clip
+ *  is a network request (it tells that host this Mac's address and whatever the URL carries), so with Zero-egress on,
+ *  only media already on this Mac renders: data: and blob: URLs and this app's own origin. A remote one is shown as
+ *  a plain, unloaded placeholder with its address as text, never fetched, never a live link. */
+export function mediaLoadAllowed(url: string, zeroEgress: boolean = loadCloudPrefs().zeroEgress, origin: string = typeof location !== 'undefined' ? location.origin : ''): boolean {
+  if (url.startsWith('data:image/') || url.startsWith('data:video/') || url.startsWith('blob:')) return true;
+  if (!zeroEgress) return true;
+  try { const u = new URL(url, origin || undefined); return !!origin && u.origin === origin; } catch { return false; }
+}
+
 /** One rendered image or clip, with the two things you always want next. */
 /* v5.5.1 — `onRemove` lets a generated image be dropped from a turn. Note for
    the record: generated images already live in `generatedImages`, not in
@@ -68,6 +79,14 @@ export function hasMedia(text: string): boolean {
 export function MediaBlock({ seg, onRemove }: { seg: MediaSegment; onRemove?: () => void }): ReactNode {
   const [broken, setBroken] = useState(false);
   if (seg.type === 'text') return null;
+  if (!mediaLoadAllowed(seg.url)) {
+    return (
+      <div data-media-egress="blocked" style={{ margin: '8px 0', padding: '9px 12px', borderRadius: 10, background: 'var(--bg3)', fontSize: 11.5, color: 'var(--text-dim)', lineHeight: 1.5 }}>
+        <div>Remote {seg.type} not loaded: Zero-egress is on, so nothing leaves this Mac{seg.alt ? ` (“${seg.alt}”)` : ''}.</div>
+        <div style={{ color: 'var(--text-dimmer)', marginTop: 3, wordBreak: 'break-all' }}>{seg.url}</div>
+      </div>
+    );
+  }
 
   // A model without the image tool enabled will still answer with a
   // plausible-looking URL it invented. That 404s, and a broken-image glyph with

@@ -69,7 +69,13 @@ export const telemetryEnvironment = () => getJson<{ locaiCommit: string; node: s
 export const putFingerprint = (fingerprint: EnvironmentFingerprint) => postJson<{ id: string }>('fingerprint', { fingerprint });
 export const putBenchRun = (run: Record<string, unknown>) => postJson<{ stored: string }>('bench', { run });
 export const benchRuns = (suite?: string) => getJson<{ runs: Array<Record<string, unknown>>; fingerprints: Array<EnvironmentFingerprint & { id: string }> }>(`bench${suite ? `?suite=${encodeURIComponent(suite)}` : ''}`);
-export const clearTelemetry = (kind: 'bench' | 'turns' | 'all') => postJson<{ cleared: string }>('clear', { kind });
+/** v6.8.6.4 Gate 4 (D03): clearing everything (or decisions) also drops decision records still queued in this window, so a
+ *  later flush cannot put raw turn text back after the owner cleared it. */
+export const clearTelemetry = (kind: 'bench' | 'turns' | 'decisions' | 'all') => {
+  if (kind === 'all' || kind === 'decisions') pendingDecisions.length = 0;
+  if (kind === 'all' || kind === 'turns') pending.clear();
+  return postJson<{ cleared: string }>('clear', { kind });
+};
 export const telemetryRetention = () => getJson<{ days: number }>('retention');
 export const setTelemetryRetention = (days: number) => postJson<{ days: number }>('retention', { days });
 export const telemetryExportUrl = (kind: 'turns' | 'bench', format: 'json' | 'csv') => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}`;
@@ -90,6 +96,8 @@ export interface RoutingRules {
   changes: Array<{ id: string; at: number; intent: string; change: string; by: 'owner' | 'adaptation'; reason: string; evidence: Record<string, unknown> | null }>;
 }
 export const routingRules = () => getJson<RoutingRules>('rules');
+/** v6.8.6.4 Gate 4 (TAI11): the router's light read (no change log). */
+export const routingRulesForRouter = () => getJson<RoutingRules>('rules?changes=0');
 /** v6.8.6.3 Gate A (§3.5): the router's fast path keeps a copy of the routing rules; a change made here drops it at once. */
 const rulesListeners = new Set<() => void>();
 export const onRoutingRulesChanged = (f: () => void) => { rulesListeners.add(f); return () => { rulesListeners.delete(f); }; };
@@ -106,10 +114,14 @@ export function queueDecisionRecord(d: Record<string, unknown>): void {
   if (pendingDecisions.length > 500) pendingDecisions.splice(0, pendingDecisions.length - 500);
   if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; idle(() => void flushDecisions(), 2000); }, 250);
 }
+/** v6.8.6.4 Gate 4 (D04): drains every queued batch, not just the first 100 (up to 500 can be queued); a failure keeps the
+ *  rest and retries. A page close flushes decisions too, not only turn records. */
 export async function flushDecisions(): Promise<void> {
-  const batch = pendingDecisions.splice(0, 100);
-  if (!batch.length) return;
-  try { await postJson('decisions', { records: batch }); }
-  catch { pendingDecisions.unshift(...batch); if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; void flushDecisions(); }, 5000); }
+  while (pendingDecisions.length) {
+    const batch = pendingDecisions.splice(0, 100);
+    try { await postJson('decisions', { records: batch }); }
+    catch { pendingDecisions.unshift(...batch); if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; void flushDecisions(); }, 5000); return; }
+  }
 }
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => { void flushDecisions(); });
 export const pendingDecisionRecords = () => pendingDecisions.length;

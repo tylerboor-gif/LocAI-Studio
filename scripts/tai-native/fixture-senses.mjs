@@ -60,6 +60,8 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     if (id === 'camera') {
       if (!(FIXTURE_TAI_CAMERA_USE || args.purpose === CAMERA_SMOKE_PURPOSE || args.purpose === CAMERA_LOOK_PURPOSE)) throw { code: 'refused', message: 'TAI cannot use the camera on his own. Only the owner\'s camera smoke or Look click can take one still.', cls: 'refused' };
       if (!camera.length) throw { code: 'unavailable', message: 'No camera is connected.', cls: 'unavailable' };
+      // v6.8.6.4 Gate 4 (TAI12), twin of CameraSource.device: a chosen camera that disappeared is reported, never replaced.
+      if (args.deviceId && !camera.some(c => c.id === String(args.deviceId))) throw { code: 'unavailable', message: "The camera you chose is no longer connected, so I didn't switch to another one. Nothing was captured.", cls: 'unavailable' };
       // v6.8.6 Gate F: Continuity can't stream the iPhone camera while iPhone Mirroring uses the phone (VERIFY the real text).
       if (behave.has('continuity-conflict') && /^fixture-(continuity|desk-view)$/.test(String(args.deviceId ?? ''))) throw { code: 'unavailable', message: 'The iPhone camera is unavailable while iPhone Mirroring is in use.', cls: 'unavailable' };
       counters.cameraStills++;

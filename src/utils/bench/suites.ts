@@ -167,6 +167,7 @@ const V6862_REGRESSIONS: readonly string[] = [
 /** v6.8.6.4 focused files, added gate by gate. */
 const V6864_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6864-gate4-corrections.ts',
+  'tests/live-session/v6864-gate4-carry-forward.ts',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

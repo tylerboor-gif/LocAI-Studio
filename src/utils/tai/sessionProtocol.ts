@@ -189,6 +189,9 @@ export interface TaiAssistantTurnV1 {
   cancelledRemotely?: boolean;
   heardBasis?: TaiHeardBasis;
   playbackStartedAt?: number;
+  /** v6.8.6.4 Gate 4 (TAI05): when the responder finished the text (response.completed), audible or not. A remote phone
+   *  gets the final text at this point instead of after the Mac has finished speaking it. */
+  textCompletedAt?: number;
   /** Interruption request → audible stop, as measured by the playing adapter. */
   stopLatencyMs?: number;
   /** v6.8.5 — why an unfinished reply ended, so a barge-in, the Stop/interrupt control and ending the session are never presented alike. Absent: unknown. */
@@ -548,11 +551,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'response.completed': {
       const a = assistant(s, e.responseId);
       if (!a || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
-      if (e.audible) return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'generated' ? 'queued' : t.delivery, updatedAt: e.at })) };
+      if (e.audible) return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'generated' ? 'queued' : t.delivery, textCompletedAt: t.textCompletedAt ?? e.at, updatedAt: e.at })) };
       /* Text-only delivery: what was shown is what was "heard". */
       return { ...s, state: s.activeResponseId === e.responseId || !s.activeResponseId ? 'listening' : s.state, activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
         playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
-        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', updatedAt: e.at })) };
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', textCompletedAt: t.textCompletedAt ?? e.at, updatedAt: e.at })) };
     }
     case 'response.text-only': {
       const a = assistant(s, e.responseId);

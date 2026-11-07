@@ -59,8 +59,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const cutoff = now() - days * 86400000;
     db.prepare('DELETE FROM turns WHERE at < ?').run(cutoff);
     db.prepare("DELETE FROM bench WHERE at < ? AND kind = 'probe'").run(cutoff);
+    // v6.8.6.4 Gate 4 (D03): routing decision records carry the turn's raw text, so they follow the same retention.
+    db.prepare('DELETE FROM decisions WHERE at < ?').run(cutoff);
   }
   prune();
+  let lastPrune = now();
 
   function validRecord(r) {
     if (!r || typeof r !== 'object' || Array.isArray(r)) return 'record must be an object';
@@ -135,6 +138,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (!Array.isArray(records) || !records.length || records.length > 100) throw Object.assign(new Error('Send 1–100 decision records.'), { code: 'invalid' });
     const ins = db.prepare('INSERT INTO decisions(id,at,kind,turn_id,json) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json');
     tx(db, () => { for (const r of records) { if (!r || typeof r.id !== 'string' || typeof r.kind !== 'string') throw Object.assign(new Error('decision needs id and kind'), { code: 'invalid' }); ins.run(r.id, Number(r.at) || now(), r.kind, r.turnId ?? null, JSON.stringify(r)); } });
+    if (now() - lastPrune > 3600_000) { lastPrune = now(); prune(); }   // D03: retention also applies while LocAI stays open
     return { stored: records.length };
   }
   const decisions = ({ limit = 100, kind = null } = {}) => (kind
@@ -147,9 +151,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     putDecisions([{ id: `adapt-${id}`, kind: 'adaptation', at: now(), intent, change, by, reason, evidence }]);
     return id;
   }
-  function rules() {
-    const rows = db.prepare('SELECT intent, pin, demoted, updated_at, reason FROM routing_rules').all();
-    const changes = db.prepare('SELECT * FROM rule_changes ORDER BY at DESC LIMIT 100').all().map((c) => ({ ...c, evidence: c.evidence ? JSON.parse(c.evidence) : null }));
+  /** v6.8.6.4 Gate 4 (TAI11): the router's per-turn read asks for `changes: false` (pins, demotions and thresholds only;
+   *  at most 200 rows). The change log stays on the owner's Routing view. */
+  function rules({ changes: withChanges = true } = {}) {
+    const rows = db.prepare('SELECT intent, pin, demoted, updated_at, reason FROM routing_rules LIMIT 200').all();
+    const changes = withChanges ? db.prepare('SELECT * FROM rule_changes ORDER BY at DESC LIMIT 100').all().map((c) => ({ ...c, evidence: c.evidence ? JSON.parse(c.evidence) : null })) : [];
     return { thresholds: thresholds(), rules: rows.map((r) => ({ intent: r.intent, pin: r.pin, demoted: !!r.demoted, updatedAt: r.updated_at, reason: r.reason })), changes };
   }
   function setPin(intent, pin, reason = 'Owner pin') {
@@ -187,8 +193,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   function clear(kind) {
     if (kind === 'bench') db.exec('DELETE FROM bench');
     else if (kind === 'turns') db.exec('DELETE FROM turns');
-    else if (kind === 'all') db.exec('DELETE FROM bench; DELETE FROM turns; DELETE FROM fingerprints;');
-    else throw Object.assign(new Error("kind must be 'bench', 'turns' or 'all'"), { code: 'invalid' });
+    // v6.8.6.4 Gate 4 (D03): "clear all" also removes routing decision records (raw turn text) and the evidence copied
+    // into rule changes. Owner pins and demotions (routing_rules) are settings, not telemetry, and stay.
+    else if (kind === 'decisions') db.exec('DELETE FROM decisions;');
+    else if (kind === 'all') db.exec('DELETE FROM bench; DELETE FROM turns; DELETE FROM fingerprints; DELETE FROM decisions; UPDATE rule_changes SET evidence = NULL;');
+    else throw Object.assign(new Error("kind must be 'bench', 'turns', 'decisions' or 'all'"), { code: 'invalid' });
     return { cleared: kind };
   }
   const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId'];
@@ -217,7 +226,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
         if (p === 'environment') { json(200, environment()); return true; }
         if (p === 'decisions') { json(200, { decisions: decisions({ limit: Number(url.searchParams.get('limit')) || 100, kind: url.searchParams.get('kind') }) }); return true; }
-        if (p === 'rules') { json(200, rules()); return true; }
+        if (p === 'rules') { json(200, rules({ changes: url.searchParams.get('changes') !== '0' })); return true; }
         if (p === 'export') {
           const kind = url.searchParams.get('kind') === 'bench' ? 'bench' : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
           const out = exportData(kind, format);

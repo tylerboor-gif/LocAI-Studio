@@ -182,20 +182,26 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
     let qv = Array.isArray(vector) && model ? { v: vector, model } : null;
     if (!qv && backend() === 'apple-nl' && embedder && q.trim()) {
-      try { await indexing; const out = await embedder.embed([q]); if (out.model === currentModel()) qv = { v: out.vectors[0], model: out.model }; }
+      // v6.8.6.4 Gate 4 (TAI10): recall never waits behind indexing (a full re-index after a macOS update can take minutes).
+      // The query is embedded now; memories not yet embedded are still found by keyword, below.
+      try { const out = await embedder.embed([q]); if (out.model === currentModel()) qv = { v: out.vectors[0], model: out.model }; }
       catch (e) { log(`[tai-memory] query embedding unavailable: ${e.message}`); }
     }
     if (qv) {
       const vecs = vectorsFor(qv.model);
       if (vecs.size) {
-        return { basis: 'embedding', model: qv.model, hits: live.filter(m => vecs.has(m.id)).map(m => ({ memory: m, score: cosine(qv.v, vecs.get(m.id)), basis: 'embedding' }))
-          .filter(h => h.score > 0.2).sort((a, b) => b.score - a.score).slice(0, cap) };
+        const embedded = live.filter(m => vecs.has(m.id)).map(m => ({ memory: m, score: cosine(qv.v, vecs.get(m.id)), basis: 'embedding' })).filter(h => h.score > 0.2);
+        const pending = live.filter(m => !vecs.has(m.id));
+        const extra = pending.length ? keywordHits(q, pending) : [];
+        return { basis: 'embedding', model: qv.model, hits: [...embedded, ...extra].sort((a, b) => b.score - a.score).slice(0, cap), ...(pending.length ? { notYetIndexed: pending.length } : {}) };
       }
     }
+    return { basis: 'keyword', model: null, hits: keywordHits(q, live).slice(0, cap) };
+  }
+  function keywordHits(q, live) {
     const qw = new Set(words(q));
-    const hits = live.map(m => { const mw = words(m.text); const overlap = mw.filter(w => qw.has(w)).length; return { memory: m, score: qw.size ? overlap / Math.sqrt(qw.size * Math.max(1, mw.length)) : 0, basis: 'keyword' }; })
-      .filter(h => h.score > 0).sort((a, b) => b.score - a.score).slice(0, cap);
-    return { basis: 'keyword', model: null, hits };
+    return live.map(m => { const mw = words(m.text); const overlap = mw.filter(w => qw.has(w)).length; return { memory: m, score: qw.size ? overlap / Math.sqrt(qw.size * Math.max(1, mw.length)) : 0, basis: 'keyword' }; })
+      .filter(h => h.score > 0).sort((a, b) => b.score - a.score);
   }
 
   function setBackend(b) {

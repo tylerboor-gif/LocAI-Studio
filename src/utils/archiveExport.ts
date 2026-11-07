@@ -40,8 +40,24 @@ type Tier = typeof TIER_PREFIXES[number];
    migration — were filtered out with the API keys. Spend is not a secret.
    An API key in this app is stored under a name ending in `-key` or `-api-key`;
    nothing else is. Anchored, not substring. */
+/* v6.8.6.4 Gate 4 (P05): the anchored rule only knew `-key`, so the real names `grok_mgmt_key` (xAI management key),
+   `grok_studio_kimi_key` (Kimi) and `xai_api_key` went into backups. Now: the real credential names by name, any name
+   ending in key/token/secret/password/credential after `-`, `_`, `.` or a camelCase boundary, and any VALUE shaped like
+   a provider key. Spend totals (`…spend…`, `…total…`) still travel. Every PROVIDER_CONNECTIONS credentialKey is
+   checked against this in tests. */
+export const KNOWN_CREDENTIAL_STORAGE_NAMES: readonly string[] = [
+  'grok_mgmt_key', 'xai_api_key', 'grok_studio_kimi_key', 'grok-studio-openai-key', 'grok-studio-gemini-key', 'locai-anthropic-key',
+  'locai-provider-deepseek-key', 'locai-provider-zai-key', 'locai-provider-alibaba-key',
+];
 export function isSecretKeyName(k: string): boolean {
-  return /(-|^)(api-)?key$/i.test(k) || /token$|secret$|-auth$/i.test(k);
+  if (KNOWN_CREDENTIAL_STORAGE_NAMES.includes(k)) return true;
+  if (/(^|[-_.:])(api[-_]?)?key$/i.test(k) || /[a-z0-9](Api)?Key$/.test(k)) return true;
+  return /(^|[-_.:]|[a-z0-9](?=[A-Z]))(token|secret|password|passwd|credentials?|bearer)$/i.test(k) || /-auth$/i.test(k);
+}
+/** P05: a value that is itself a provider credential, whatever it is stored under. */
+export function looksLikeSecretValue(v: string): boolean {
+  const t = v.trim();
+  return /^(?:xai-|sk-|sk-ant-|AIza|ghp_|gho_|github_pat_|xoxb-|xoxp-)[A-Za-z0-9_-]{16,}$/.test(t);
 }
 
 const MEDIA_TIERS: Tier[] = ['thumb', 'prev', 'prev-in', 'out', 'in'];
@@ -306,7 +322,7 @@ export async function planExport(
       const key = localStorage.key(i);
       if (!key || isSecretKeyName(key)) continue;
       const v = localStorage.getItem(key);
-      if (v) settings.push({ key, value: v });
+      if (v && !looksLikeSecretValue(v)) settings.push({ key, value: v });
     }
   } catch { /* storage unavailable — the rest of the export is still valid */ }
 
@@ -791,7 +807,7 @@ export async function importArchivePart(
     for (const r of parseRows(settingsFile)) {
       // Belt and braces: the export excludes secrets, and the import refuses
       // them too, in case an older or hand-edited zip carries one.
-      if (r?.key && !isSecretKeyName(r.key) && typeof r.value === 'string') {
+      if (r?.key && !isSecretKeyName(r.key) && typeof r.value === 'string' && !looksLikeSecretValue(r.value)) {
         localStorage.setItem(r.key, r.value);
         restoredSettings += 1;
       }

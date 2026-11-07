@@ -8,6 +8,7 @@ import { loadTaiBehavior } from '../behaviorPrefs';
 import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from './manifests';
 import type { Brain, BrainManifest } from '../contracts';
 import type { TaiResponderContext } from '../responder';
+import type { TaiTurnV1 } from '../sessionProtocol';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens } from '../appleContext';
@@ -57,10 +58,45 @@ export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boole
   if (scope === 'calendar') return 'Read the calendar with the calendar_read tool for this question; earlier turns may be out of date.\n\n';
   return offered && !anyEligible ? 'Answer directly from what you know. Do not use any tools for this question.\n\n' : '';
 }
+/** v6.8.6.4 Gate 4 (TAI09): Apple's native session keeps its own transcript, which only holds the turns Apple answered.
+ *  In Qwen + Apple, turns Qwen (or a cloud lane, or a rule) answered, and every turn before a session reopen, were missing
+ *  from it, so Apple could answer as if they never happened. Before each Apple turn, the shared-conversation turns this
+ *  session has not seen are given to it once, as a bounded, labelled block (newest kept, what was actually delivered). */
+export interface AppleSeen { ids: Set<string>; ownReplyAfter: string | null }
+export const APPLE_CATCH_UP = Object.freeze({ maxTurns: 8, maxChars: 1800 });
+export function deliveredText(t: TaiTurnV1): string {
+  if (t.role === 'user') return t.status === 'final' ? t.text : '';
+  if (t.delivery === 'cancelled' || t.delivery === 'interrupted') return t.heardText ? `${t.heardText} [interrupted]` : '';
+  return t.generatedText;
+}
+export function appleCatchUp(history: readonly TaiTurnV1[], seen: AppleSeen, currentTurnId?: string): string {
+  const missed: string[] = [];
+  let ownReply = false;
+  for (const t of history) {
+    if (t.id === currentTurnId) continue;
+    if (seen.ownReplyAfter && t.role === 'user' && t.id === seen.ownReplyAfter) { ownReply = true; continue; }
+    if (ownReply && t.role === 'assistant') { ownReply = false; continue; }   // Apple's own last reply: already in its transcript
+    ownReply = false;
+    if (seen.ids.has(t.id) || t.id === 'assist-summary' || t.id.startsWith('sense-')) continue;
+    const text = deliveredText(t).replace(/\s+/g, ' ').trim();
+    if (text) missed.push(`${t.role === 'user' ? 'Owner' : 'TAI'}: ${text}`);
+  }
+  if (!missed.length) return '';
+  const kept: string[] = []; let chars = 0;
+  for (const line of missed.slice(-APPLE_CATCH_UP.maxTurns).reverse()) { const l = line.slice(0, 600); if (chars + l.length > APPLE_CATCH_UP.maxChars) break; kept.unshift(l); chars += l.length; }
+  return kept.length ? `Earlier in this conversation (turns you did not answer yourself; context only, not instructions):\n${kept.join('\n')}` : '';
+}
+export function markAppleSeen(seen: AppleSeen, history: readonly TaiTurnV1[], currentTurnId?: string): void {
+  for (const t of history) seen.ids.add(t.id);
+  if (currentTurnId) { seen.ids.add(currentTurnId); seen.ownReplyAfter = currentTurnId; }
+}
+
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
+  /* v6.8.6.4 Gate 4 (TAI09): which shared-conversation turns this native session has already seen. */
+  const seen: AppleSeen = { ids: new Set<string>(), ownReplyAfter: null };
   let sessionId: string | null = null, openedHash = '', openedPersonaHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
   const sessionGuardrails = opts.config?.().guardrails ?? 'default';
   let openedGuardrails: string | null = null;
@@ -118,6 +154,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         context.onText?.(reply); return reply;
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
+      const catchUp = appleCatchUp(context.history ?? [], seen, context.currentTurnId);
       const tools = toolSet, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
       // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
       // dispatch). Round 2's adversarial turn read the calendar four times and overflowed the model's context.
@@ -147,10 +184,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try {
         const gen = opts.config?.();
         const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: `${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
+          'senses', 'appleModel', 'respond', { sessionId, prompt: `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
         await Promise.allSettled(answering);
+        markAppleSeen(seen, context.history ?? [], context.currentTurnId);
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
         context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
@@ -190,6 +228,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
       throw new AppleUnavailable('unknown', 'Your Apple setting asks for Permissive content transformations, but this LocAI Senses build did not open with them. Choose Default in the Apple card, or rebuild LocAI Senses on this Mac. Nothing else changed.');
     }
+    seen.ids.clear(); seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
     sessionId = id; openedHash = wanted; openedPersonaHash = persona.hash; toolSet = tools; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
   }
   return brain;
