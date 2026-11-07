@@ -30,16 +30,35 @@ const cut = (s: string) => (s.length > LINE ? `${s.slice(0, LINE - 1)}…` : s);
 const bound = (lines: string[]) => lines.length > LINES ? [...lines.slice(0, LINES - 1).map(cut), `and ${lines.length - LINES + 1} more`] : lines.map(cut);
 const WMO: Record<number, string> = { 0: 'clear', 1: 'mainly clear', 2: 'partly cloudy', 3: 'overcast', 45: 'fog', 48: 'fog', 51: 'light drizzle', 53: 'drizzle', 55: 'heavy drizzle', 61: 'light rain', 63: 'rain', 65: 'heavy rain', 71: 'light snow', 73: 'snow', 75: 'heavy snow', 80: 'rain showers', 81: 'rain showers', 82: 'heavy showers', 95: 'thunderstorms' };
 
+/** A carried event's name: the saved title from the create receipt, else a real name after the Activity prefix, else ''. */
+export function carriedName(activityTitle: string, savedTitle: unknown): string {
+  const saved = typeof savedTitle === 'string' ? savedTitle.replace(/\s+/g, ' ').trim() : '';
+  if (saved) return saved.slice(0, 120);
+  const rest = String(activityTitle ?? '').replace(/^Add (?:a |an )?(?:calendar )?event:?\s*/i, '').replace(/^[“”"'\s:–—-]+|[“”"'\s]+$/g, '').trim();
+  return rest && !/^add (?:a |an )?(?:calendar )?event$/i.test(rest) ? rest.slice(0, 120) : '';
+}
+
 export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
   const now = d.now ?? new Date(), notes: string[] = [];
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()), end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 1);
   const sections: BriefSection[] = [];
+  // TAI Activity (LocAI's own record; no capability needed), read first so carried events can be matched to today's list.
+  let entries: ActivityEntry[] = [];
+  try { entries = d.activity ? await d.activity() : []; } catch { notes.push('TAI Activity could not be read.'); }
+  const yStart = start.getTime() - 86400000;
+  const carriedLines = entries.filter(e => e.capabilityId === 'sense.calendar.create' && e.status === 'ran' && e.outcome === 'verified' && e.createdAt >= yStart && e.createdAt < start.getTime())
+    .map(e => { const ev = ((e as unknown as { evidence?: Record<string, unknown> }).evidence ?? {}); return { e, s: String(ev.savedStart ?? ''), eventId: String(ev.eventId ?? ''), name: carriedName(e.title, ev.savedTitle) }; })
+    .filter(x => x.s && x.name && Date.parse(x.s) >= start.getTime() && Date.parse(x.s) < end.getTime())
+    .map(x => ({ eventId: x.eventId, line: `You added ${x.name} yesterday for ${time(x.s)} today.` }));
+  const carriedIds = new Set(carriedLines.map(x => x.eventId).filter(Boolean));
+  let todayEvents: CalendarEvent[] = [];
   // 1. Calendar (standing read consent; never asked unattended)
   const cal = await d.dispatch<{ events: CalendarEvent[]; ms: number }>({ id: 'sense.calendar.read', requestedBy: 'system', turnId: d.turnId, signal: d.signal, args: { start: start.toISOString(), end: end.toISOString() }, why: 'Morning brief: today’s calendar' });
   if (cal.status === 'ran') {
     const seen = new Set<string>();
     const ev = [...(cal.result?.value.events ?? [])].filter(e => { const key = `${e.eventId ?? e.title}|${e.start}`; if (seen.has(key)) return false; seen.add(key); return true; }).sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
-    sections.push({ id: 'calendar', title: 'Today', status: ev.length ? 'read' : 'empty', lines: ev.length ? bound(ev.map(e => e.allDay ? `All day: ${e.title}` : `${time(e.start)} ${e.title}${e.location ? ` (${e.location})` : ''}`)) : ['Nothing on your calendar today.'] });
+    todayEvents = ev;
+    sections.push({ id: 'calendar', title: 'Today', status: ev.length ? 'read' : 'empty', lines: ev.length ? bound(ev.map(e => (e.allDay ? `All day: ${e.title}` : `${time(e.start)} ${e.title}${e.location ? ` (${e.location})` : ''}`) + (e.eventId && carriedIds.has(e.eventId) ? ' (TAI added it yesterday)' : ''))) : ['Nothing on your calendar today.'] });
   } else sections.push({ id: 'calendar', title: 'Today', status: cal.status === 'failed' ? 'failed' : 'off', lines: [`Calendar not read: ${cal.reason}`] });
   // 2. Weather (only if the owner turned it on for the brief; zero egress otherwise)
   if (d.weather) {
@@ -49,9 +68,7 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
     if (w.status === 'ran') { const c = w.result!.value.current as Record<string, number>; sections.push({ id: 'weather', title: 'Weather', status: 'read', lines: [`Now ${Math.round(c.temperature_2m)}°, ${WMO[c.weather_code] ?? 'conditions unknown'}, wind ${Math.round(c.wind_speed_10m)} km/h (Open-Meteo).`] }); }
     else sections.push({ id: 'weather', title: 'Weather', status: w.status === 'failed' ? 'failed' : 'off', lines: [`Weather not included: ${w.reason}`] });
   } else notes.push('Weather is off for the brief (turn it on with your coordinates in the brief’s settings; the coordinates then go to Open-Meteo).');
-  // 3–4. TAI Activity (LocAI's own record; no capability needed)
-  let entries: ActivityEntry[] = [];
-  try { entries = d.activity ? await d.activity() : []; } catch { notes.push('TAI Activity could not be read.'); }
+  // 3–4. Follow-ups and carried events from TAI Activity (read above)
   const week = now.getTime() - 7 * 86400000;
   const seenTargets = new Set<string>();
   const follow = entries.slice().sort((a, b) => b.createdAt - a.createdAt).filter(e => {
@@ -61,10 +78,10 @@ export async function buildMorningBrief(d: BriefDeps): Promise<MorningBrief> {
   }).slice(0, 3).map(e => `Check: ${e.title} (${e.outcome === 'needs-owner-look' ? 'needs your look' : e.outcome})`);
   if (d.pendingApprovals) follow.push(`${d.pendingApprovals} trigger action${d.pendingApprovals === 1 ? '' : 's'} waiting for your approval in TAI Activity`);
   sections.push({ id: 'follow-ups', title: 'Follow-ups', status: follow.length ? 'read' : 'empty', lines: follow.length ? bound(follow) : ['Nothing waiting on you in TAI Activity.'] });
-  const yStart = start.getTime() - 86400000;
-  const carried = entries.filter(e => e.capabilityId === 'sense.calendar.create' && e.status === 'ran' && e.outcome === 'verified' && e.createdAt >= yStart && e.createdAt < start.getTime())
-    .map(e => ({ e, s: String((e as unknown as { evidence?: Record<string, unknown> }).evidence?.savedStart ?? '') })).filter(x => x.s && Date.parse(x.s) >= start.getTime() && Date.parse(x.s) < end.getTime())
-    .map(x => `You added ${x.e.title.replace(/^Add a calendar event:?\s*/i, '')} yesterday for ${time(x.s)} today.`);
+  /* v6.8.6.4 Gate 4 (#96): an event named only by its Activity title ("Add a calendar event") produced "You added  yesterday".
+   * The name comes from the saved title in the create receipt (or a real name after the Activity prefix); an unnamed
+   * event is left out rather than described badly, and one already listed under Today is marked there, not repeated. */
+  const carried = carriedLines.filter(x => !(x.eventId && todayEvents.some(e => e.eventId === x.eventId))).map(x => x.line);
   if (carried.length) sections.push({ id: 'carried', title: 'From yesterday', status: 'read', lines: bound(carried) });
 
   let facts = sections.map(s => `${s.title}:\n${s.lines.map(l => `- ${l}`).join('\n')}`).join('\n\n');

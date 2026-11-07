@@ -164,6 +164,10 @@ const V6862_REGRESSIONS: readonly string[] = [
 ];
 
 /** v6.8.6.3's focused files, carried forward by the v6.8.6.4 development manifest. */
+/** v6.8.6.4 focused files, added gate by gate. */
+const V6864_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6864-gate4-corrections.ts',
+];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
@@ -309,7 +313,7 @@ export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path
 
 /** Kept and expected to fail until a named fix lands. Reported as FAIL, never skipped or counted as a pass. */
 export const KNOWN_FAILING: readonly { file: string; until: string; reason: string }[] = [
-  { file: 'tests/live-session/v6834-behavior-runtime.tsx', until: 'v6.8.6.4 Gate 4', reason: 'Since 52b4415 a barge-in that is only detected drops "speaking" before playback ends. The test is right; Gate 4 fixes the code.' },
+  /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in); none listed now. */
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
@@ -321,6 +325,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       ...V6861_REGRESSIONS,
       ...V6862_REGRESSIONS,
       ...V6863_REGRESSIONS,
+      ...V6864_REGRESSIONS,
     ].filter(f => !isRetiredTest(f)),
   },
   {

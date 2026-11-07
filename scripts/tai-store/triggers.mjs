@@ -279,6 +279,10 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       Object.assign(r, { status: 'running', claimedAt: now() }); save();
       json(200, { run: r, trigger: t }); return true;
     }
+    /* v6.8.6.4 Gate 4 (#96): only an owner's own reminder text (`instruction`) may lead an unrelated answer. A
+     * capability run's outcome (ran, failed, waiting for approval) is a `status` notice: it waits for a greeting or an
+     * explicit "any updates?", so "What's the temperature?" can never be answered with a pending calendar deletion. */
+    const noticeKind = (t) => t.action.kind === 'brief' ? 'brief' : t.action.kind === 'instruction' ? 'reminder' : 'status';
     if (!get && p === 'outcome') {
       const r = runOf(clean(body.runId, 40)); if (!r || r.status !== 'running') { json(404, { error: 'No such running trigger run.' }); return true; }
       const status = ['done', 'failed', 'waiting-approval', 'refused'].includes(body.status) ? body.status : 'failed';
@@ -286,8 +290,8 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       const text = body.text == null ? null : String(body.text).slice(0, 6000), headline = clean(body.headline, 300);
       const t = state.triggers.find((x) => x.id === r.triggerId);
       const delivered = { mac: clean(body.delivered?.mac, 60) || null, macVisible: 'unconfirmed', macPermission: clean(body.delivered?.permission, 30) || null, macRequestedAt: body.delivered?.mac === 'requested' ? now() : null, remote: false, nextConversation: false };
-      if (text && t?.delivery?.remote) { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), kind: t.action.kind === 'brief' ? 'brief' : 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.remote = true; }
-      if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), kind: t.action.kind === 'brief' ? 'brief' : 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.nextConversation = true; }
+      if (text && t?.delivery?.remote) { state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'remote', triggerId: r.triggerId, name: r.name, at: now(), kind: noticeKind(t), expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.remote = true; }
+      if (text && t?.delivery?.nextConversation) { for (const n of state.notices) if (n.channel === 'next' && n.triggerId === r.triggerId && !n.consumedAt) n.consumedAt = now(); state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: r.triggerId, name: r.name, at: now(), kind: noticeKind(t), expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline, text }); delivered.nextConversation = true; }
       if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;
       Object.assign(r, { status, summary: clean(body.summary, 600) || null, actions, delivered, finishedAt: now(), composedBy: clean(body.composedBy, 40) || null });
       syncRun(r.id);

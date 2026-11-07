@@ -46,7 +46,10 @@ export function taiRuntimeVisual(s?:import('../../utils/tai/sessionProtocol').Ta
  const fixture=s?.mode==='fixture';const live=!!s&&!['idle','stopped','error'].includes(s.state);
  const micOn=live&&!fixture&&s?.mode!=='text'&&s?.captureActive===true;
  const playback=s?.turns.find(t=>t.role==='assistant'&&t.responseId===s.playbackResponseId);
- const speaking=live&&!fixture&&!!s?.playbackResponseId&&playback?.role==='assistant'&&playback.delivery==='playing';
+ /* v6.8.6.4 Gate 4: a barge-in that is only *detected* marks the reply `interrupted` before the audio has stopped.
+  *  The playback id is cleared only by playback.ended / response.cancelled, so while it is still set that audio is
+  *  still audible and TAI is still speaking. Queued or generated text never counts (v6.8.6.3 rule kept). */
+ const speaking=live&&!fixture&&!!s?.playbackResponseId&&playback?.role==='assistant'&&(playback.delivery==='playing'||(playback.delivery==='interrupted'&&playback.playbackStartedAt!=null));
  const reply=live&&s?.activeResponseId?s.turns.find((t):t is import('../../utils/tai/sessionProtocol').TaiAssistantTurnV1=>t.role==='assistant'&&t.responseId===s.activeResponseId):undefined;
  const cloud=reply?.route?.cloud;
  const deliberating=cloud?.state==='running';

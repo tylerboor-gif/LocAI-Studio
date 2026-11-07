@@ -159,6 +159,19 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   let calendarPermission = behave.has('calendar-denied') ? 'denied' : readJson(permFile, { permission: 'not-requested' }).permission;
   const reload = () => { if (storeFile) { created.length = 0; created.push(...readJson(storeFile, [])); } };
   const iso = (ms) => new Date(ms).toISOString();
+  // v6.8.6.4 Gate 4 (#96), twin of CalendarModule.ownedId(for:): a synced event can come back under a new eventId. An id not
+  // in the ledger is accepted only when it resolves to an event whose stable itemId equals a ledger row's AND whose start
+  // equals the saved start; the ledger is then re-keyed. Tests re-key an event in the store file to simulate the sync.
+  const ownedId = (asked) => {
+    if (typeof asked !== 'string' || !asked) return null;
+    if (createdIds[asked]) return asked;
+    const ev = created.find(x => x.eventId === asked);
+    if (!ev || !ev.itemId) return null;
+    const hit = Object.entries(createdIds).find(([, row]) => row.itemId && row.itemId === ev.itemId && row.start === ev.start);
+    if (!hit) return null;
+    createdIds[asked] = { ...hit[1], rekeyedFrom: hit[0] }; delete createdIds[hit[0]]; persist();
+    return asked;
+  };
   const calendar = {
     manifest: () => ({ id: 'calendar', version: '3', operations: ['requestAccess', 'upcoming', 'create', 'deleteCreated', 'createdStatus'], readiness: 'ready', readinessReason: '', permission: { calendar: calendarPermission }, osGating: { minimum: '26.0' }, writes: 'create-only-after-preview', fixture: true }),
     invoke(call) {
@@ -186,15 +199,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (typeof a.consentRef !== 'string') return call.fail('consent', "Creating an event needs the owner's confirmation.", 'refused');
         const s = Date.parse(a.start), e = Date.parse(a.end);
         if (typeof a.title !== 'string' || !a.title || a.title.length > 200 || !(e > s)) return call.fail('invalid', 'create needs a title and a start before its end (ISO 8601).', 'invalid');
-        const eventId = `fixture-event-${randomBytes(4).toString('hex')}-${s}`;
-        created.push({ title: a.title, start: iso(s), end: iso(e), allDay: false, calendar: 'Studio', location: '', eventId });
-        createdIds[eventId] = { start: iso(s), end: iso(e), createdAt: iso(now()) }; persist();
+        const eventId = `fixture-event-${randomBytes(4).toString('hex')}-${s}`, itemId = `fixture-item-${randomBytes(4).toString('hex')}`;
+        created.push({ title: a.title, start: iso(s), end: iso(e), allDay: false, calendar: 'Studio', location: '', eventId, itemId });
+        createdIds[eventId] = { start: iso(s), end: iso(e), createdAt: iso(now()), itemId }; persist();
         return call.finish({ created: true, calendar: 'Studio', eventId, start: iso(s), end: iso(e), timeZone: 'America/New_York', fixture: true });
       }
       if (call.op === 'deleteCreated') {
         if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
         if (typeof a.consentRef !== 'string') return call.fail('consent', 'Deleting an event needs the owner’s confirmation.', 'refused');
-        if (!createdIds[a.eventId]) return call.fail('not-found', 'That event is not one TAI created, so it was not touched.', 'invalid');
+        if (!ownedId(a.eventId)) return call.fail('not-found', 'That event is not one TAI created, so it was not touched.', 'invalid');
         const i = created.findIndex(x => x.eventId === a.eventId);
         delete createdIds[a.eventId];
         if (i < 0) { persist(); return call.finish({ deleted: false, alreadyGone: true, fixture: true }); }
@@ -205,7 +218,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (calendarPermission !== 'granted') return call.fail('permission', `Calendar access is ${calendarPermission} for LocAI Senses.`, 'denied');
         const asked = Array.isArray(a.eventIds) ? a.eventIds.slice(0, 50).map(String) : Object.keys(createdIds);
         const events = asked.map(id => {
-          const saved = createdIds[id];
+          const saved = ownedId(id) ? createdIds[id] : undefined;
           if (!saved) return { eventId: id, ours: false };
           const e = created.find(x => x.eventId === id);
           return e ? { eventId: id, ours: true, exists: true, start: e.start, end: e.end, savedStart: saved.start, savedEnd: saved.end, timeZone: 'America/New_York' } : { eventId: id, ours: true, exists: false, savedStart: saved.start, savedEnd: saved.end };

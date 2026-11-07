@@ -93,7 +93,7 @@ registerCapabilityExecutor('sense.calendar.create', async (args) => {
   const bind = { title: String(args.title ?? ''), start: String(args.start ?? ''), end: String(args.end ?? ''), notes: String(args.notes ?? '') };
   const grant = await nativeConsentGrant('calendar-create', { bind });
   const result = (await nativeInvoke<CreatedEvent>('senses', 'calendar', 'create', bind, { consentRef: grant.consentRef, deadlineMs: 15000 })).result;
-  return { value: result, evidence: { created: result.created, eventId: result.eventId ?? '', calendar: result.calendar, savedStart: result.start ?? '', savedEnd: result.end ?? '' } };
+  return { value: result, evidence: { created: result.created, eventId: result.eventId ?? '', calendar: result.calendar, savedStart: result.start ?? '', savedEnd: result.end ?? '', savedTitle: bind.title.slice(0, 200) } };
 });
 registerCapabilityExecutor('sense.calendar.delete-created', async (args) => {
   const eventId = String(args.eventId ?? '');

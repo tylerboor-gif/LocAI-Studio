@@ -139,6 +139,21 @@ try {
     assert.deepEqual((await createdEventStatus([other.eventId!])).events.map(e => [e.ours, e.exists]), [[true, false]]);
     const gone = await deleteCreatedEvent(other.eventId!, confirmCapabilityRun('sense.calendar.delete-created', { eventId: other.eventId! }));
     assert.equal(gone.deleted, false); assert.equal(gone.alreadyGone, true); assert.equal(gone.confirmedGone, true); assert.match(String(gone.reason), /already gone/);
+    // v6.8.6.4 Gate 4 (#96): an event TAI created in an earlier session that came back under a new eventId after a sync
+    // (same stable item id, same start) is still TAI's and can be deleted; a look-alike with another item id cannot.
+    const synced = await createConfirmedEvent(previewEvent({ title: 'G4 synced event', start: new Date(day.getTime() + 5400000), end: new Date(day.getTime() + 6300000) }));
+    await L.tai.native.supervisor.stop('senses');
+    const rows = JSON.parse(readFileSync(store, 'utf8')) as Array<{ eventId: string; itemId?: string; start: string; title: string; end: string }>;
+    const row = rows.find(e => e.eventId === synced.eventId)!; const newId = `${synced.eventId}-synced`; row.eventId = newId;
+    rows.push({ ...row, eventId: 'lookalike-not-tais', itemId: 'someone-elses-item' });
+    writeFileSync(store, JSON.stringify(rows));
+    assert.deepEqual((await createdEventStatus(['lookalike-not-tais'])).events, [{ eventId: 'lookalike-not-tais', ours: false }], 'same title and time but another item: not TAI’s');
+    const refused = await deleteCreatedEvent('lookalike-not-tais', confirmCapabilityRun('sense.calendar.delete-created', { eventId: 'lookalike-not-tais' }));
+    assert.equal(refused.deleted, false); assert.match(String(refused.reason), /not one TAI created/);
+    const resynced = await deleteCreatedEvent(newId, confirmCapabilityRun('sense.calendar.delete-created', { eventId: newId }));
+    assert.equal(resynced.deleted, true, 'a prior-session event under its new id is found and deleted');
+    assert.deepEqual((await createdEventStatus([newId])).events.map(e => [e.ours, e.exists]), [[false, undefined]], 'removed from the ledger after deletion');
+    writeFileSync(store, JSON.stringify((JSON.parse(readFileSync(store, 'utf8')) as Array<{ eventId: string }>).filter(e => e.eventId !== 'lookalike-not-tais')));
     // Not TAI's: never touched, never read.
     assert.deepEqual((await createdEventStatus(['someone-elses-event'])).events, [{ eventId: 'someone-elses-event', ours: false }]);
     const foreign = await deleteCreatedEvent('someone-elses-event', confirmCapabilityRun('sense.calendar.delete-created', { eventId: 'someone-elses-event' }));
