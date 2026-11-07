@@ -2,7 +2,7 @@
 
 **Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
 
-**Gates 4 and 5 done. Gate 6 is built but NOT closed** (session budget ran out). The open Gate 6 work is listed under "Handoff: Gate 6 open work" below. Then **OWNER STOP B**.
+**Gates 1–6 done; Owner Stop B passed (2026-11-07).** Next: Gate 7 (Reminders and Mail readers, read-only), Gate 8 (close), then **OWNER STOP C**.
 
 - **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older build-contract documents.
 - **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`). Version still 6.8.6.3; the development manifest is 6.8.6.4 (`suites.DEVELOPMENT_RELEASE`). No merge, tag or release.
@@ -17,6 +17,7 @@
 | 3 | Disposition carried out; quick lane; artifact guard; CI receipt verifier | Report below |
 | 4 | Carry-forward fixes, #96 and the speaking bug | Gate 4 report below |
 | 5 | Design building blocks, lint, signal bars, two pages converted | Gate 5 report below |
+| 6 | Kyutai Pocket TTS, picker, Apple fallback, receipts, echo experiment, `foundations-b` probes | Owner Stop B record below |
 
 ## Gate 3 report
 
@@ -172,42 +173,60 @@ The audit register wasn't in the repo, so each item was worked from the plan's o
   - `v6861-tts-playback` passes except its Swift simulation (NOT RUN here, no `swiftc`).
 - **A4.1 (strict Qwen) stays FAILED**, untouched. Qwen stays selectable as the rollback.
 
-## Handoff: Gate 6 open work (do these before Owner Stop B)
+## Owner Stop B record (2026-11-07)
 
-1. **Commit state:** everything above is committed and pushed (last commit "v6.8.6.4 Gate 6 (built, not closed)"). Run the macOS compile workflow on that SHA: `VoiceModule.swift` changed (new `ensureGenEngine` host switching, `playAudio` engine label, `start` `playbackRoute`). It's not compiled yet. Also run the quick lane, which will escalate (E1, `suites.ts`), and one **milestone full grid** on the candidate SHA before the merge decision (Gates 4–6 all escalated).
-2. **pocket-tts 4.0.1 API is VERIFY.** The worker assumes `TTSModel.load_model(language=…)`, `get_state_for_audio_prompt(prompt)`, `generate_audio_stream(state, text)` and `sample_rate`, falling back to `generate_audio()`. The `pocket-voice` probe reports `streaming` and fails clearly if the API differs. Fix the worker from the first Mac receipt.
-3. **Manifest schema is assumed.** `readPocketManifest` accepts `python` / `engine.python` / `enginePath`, `version`, `language`, `runtime`, `binary`, `voices` (strings or `{id, installed, path, prompt, source, license}`) and `voiceLicensesVerified`. Check against the file Ty's `locai-voice-setup.sh install` actually writes, and adjust if field names differ.
-4. **Voice licences are NOT verified.** huggingface.co was unreachable from this container (proxy 403 and DNS). The planner's findings are recorded with `voiceLicensesVerified: false`: VCTK voices CC BY 4.0, jean EARS CC BY-NC 4.0, Pocket TTS CC BY 4.0. A builder with web access, or Ty, should check Kyutai's `tts-voices` repo and set the manifest flag.
-5. **Binary benchmark CLI flags are VERIFY** (`generate --voice --text --output-path`). The probe reports `BINARY_CLI_UNVERIFIED` on a non-zero exit. Recommend the binary only if it wins clearly *and* streams and cancels (not measurable from a file-writing CLI, so currently no).
-6. **Not yet done:**
-   - Pocket's credit line is in TAI Voice only (the plan allows "TAI Voice or About", so this is fine).
-   - Per-reply audio receipts in the browser show `spokenBy: 'pocket'` and `spokenVoice`. The receipt's first-audio and cancel facts are on the launcher receipts (`/tai/pocket/status`), not yet surfaced in TAI Diagnostics.
-   - No screenshot of the new `TaiPocketVoices` block yet; take one with the Gate 5 Playwright recipe (fixture launcher, `LOCAI_POCKET_FIXTURE=1`).
-7. **Close Gate 6:** update this file and `BUILD_STATE.md`, push, then **OWNER STOP B**. Ty runs:
+**Mac evidence on `1d6c528`:**
+- Native macOS preflight **PASS** (Swift build, playback sim, Apple tools, barge-in sim): [run 42384257526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42384257526). This compiled the Gate 6 `VoiceModule.swift` changes.
+- Pocket TTS 4.0.1 runs on the real Mac; Paul selected; TAI spoke on the first attempt (Ty).
+- `foundations-b` receipt, **VALID**, recorded exactly as posted: [#101 comment 6709719398](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6709719398). **7 PASS, 2 FAIL, 1 NOT RUN.**
 
-   ```bash
-   git fetch origin && git checkout <sha>
-   ```
+| Probe | Result | Code | Numbers |
+|---|---|---|---|
+| `kit-self-check` | PASS | `OK` | |
+| `locai-launcher` | PASS | `OK` | 72.6 ms |
+| `native-apps-build` | PASS | `OK` | |
+| `native-check` | PASS | `OK` | |
+| `playback-sim` | PASS | `OK` | |
+| `pocket-voice` (claim `v6864.pocket_first_audio`) | PASS | `OK` | cold load 1021 ms, **warm first audio 54 ms**, RTF 0.168, RSS 943 MB, cancel→stop 0 ms, streaming, 9/9 voices installed |
+| `pocket-runtime-bench` | NOT RUN | `BINARY_NOT_INSTALLED` (expected) | Python: cold 794 ms, first audio 55 ms, RTF 0.185, RSS 1329 MB, cancel 0 ms; recommend binary: no |
+| `echo-route` | **FAIL** | `LISTENING_ROUTE_NOT_USED` | VP requested and **enabled**; every self-trigger and echo count 0 on both routes; `listeningRouteUsed: false`; Pocket voice |
+| `design-lint` | PASS | `OK` | |
+| `notification-banner` (#88) | **FAIL** | `OWNER_NO_BANNER` | `settingsReadable: false` |
 
-   ```bash
-   npm run probe -- --stage foundations-b --sha <sha>
-   ```
+So the Gate 6 VERIFY items are settled on the Mac: the pocket-tts 4.0.1 streaming API works as the worker assumes (`streaming: true`), and the manifest the setup script writes is read correctly (9 of 9 voices). Voice licences are still recorded as **unverified** (`voiceLicensesVerified: false`); nobody has checked Kyutai's `tts-voices` repo yet.
 
-   Then Ty picks TAI's default voice by ear, reviews the two converted pages in light and dark (Gate 5 before/after screenshots, rendered locally with a fixture launcher; they go in the PR description when a PR is opened), and decides whether the echo route ships (behind a setting only on a clear win).
-8. **Follow-ups noted earlier:** `screen-geometry-sim` doesn't compile on macOS (pre-existing). The #88 notification probe can't read settings (`settingsReadable: false`). The second archive is a handoff for a lighter model (`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`). Laya source removal is a later build.
+**Owner decisions and what was done (`9f930f0`):**
+1. **Default voice: Paul.** `pocket:paul` is TAI's default. It's applied once per local mode when no voice was chosen and Paul is installed (choosing "System default" later is respected). The Pocket roster marks Paul "TAI's default".
+2. **Design pages** (Native capabilities, TAI Voice): Ty's answer was a blank template (`[approved / these changes: ___]`). **Treated as not yet answered**: no design changes made. See Questions for Ty.
+3. **Echo route: not shipped.** The result is inconclusive. Why the route wasn't used:
+   - The receipt can't say. `listeningRouteUsed` came from one "last route played" value, which only changes when a *generated* (Pocket) sentence starts. All counts were 0 and the receipt had no per-route count of generated sentences, so two causes look identical: (a) Pocket wasn't warm, Apple spoke every sentence, and no generated sentence played on the listening run; (b) LocAI Voice refused the listening engine (no voice-processing engine running when the sentence started).
+   - **Fix (small, done):** the probe now warms Pocket and confirms it's ready before each route, gives first audio 5 s, and counts per run: generated sentences per route, Apple stand-ins by reason, and LocAI Voice's own refusal reason (new `routeRefused` on `ttsStarted`: `voice-processing-off` or `listening-engine-stopped`). New codes: `NO_GENERATED_SPEECH`, `LISTENING_REFUSED_VP_OFF`, `LISTENING_REFUSED_ENGINE_STOPPED`. None of them is a pass.
+   - Back in the next probe stage (`foundations-c`). If it still can't be exercised cleanly, it's recorded as deferred with the code it reports.
+4. **#88: still open, known exception.** No small, provable banner fix exists from Linux (the probe can't read the notification settings on macOS 26.5.2). Not touched.
+5. **Qwen3-TTS retired** without breaking TAI or LocAI's screens:
+   - Qwen voices stay **listed but unavailable** (last in the menu, "Unavailable" chip, can't be picked). A saved Qwen choice reads as Paul.
+   - The launcher never synthesizes a Qwen voice. Any Qwen request is spoken by Apple at once for the whole reply (reason `qwen-retired`), and Qwen prefetches are skipped.
+   - TAI Voice shows a retirement note where the Qwen studio was. The Qwen modules leave in a later build. LocAI never deletes Ty's model files: removing them is the setup script's `cleanup` step, which Ty runs.
+   - A4.1 (strict Qwen) stays recorded as **FAILED**, unchanged.
+   - Tests of the kept Qwen path opt in with `LOCAI_QWEN_ROLLBACK=1` / `setQwenRollbackForTests(true)`, commented in each file. New test: `v6864-qwen-retired.ts`.
+- Also fixed: the `TaiPocketVoices` block crashed on a launcher answer without a voice list (found by `tai-tuning-workspace`).
+
+**Quick lane (Linux, working tree vs `1d6c528`):** typecheck, build and preflight pass. All selected tests pass except the Swift simulations, which report NOT RUN here (no `swiftc`): `tai-senses`, `v686-mic`, `v6861-tts-playback` (`swift_playback` only), `tai-ambient`, `v6861-scribe-capture`, `v686-shortcuts`. Verdict ESCALATED (E1, `suites.ts`; E4 over budget), so a milestone run is due before merge (Gate 8).
+
+**Still open from Gate 6:** per-reply first-audio and cancel facts show on the launcher's receipts (`/tai/pocket/status`), not yet in TAI Diagnostics. No screenshot of the `TaiPocketVoices` block yet (not committed to git anyway). The second archive is a handoff for a lighter model (`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`). Laya source removal is a later build.
 
 ## Open items carried forward
 
-- **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6`). Stays open; not a pass.
+- **#88 notification banner: FAIL** (`OWNER_NO_BANNER` on `4f89eb6` and on `1d6c528`). Known exception; stays open; not a pass.
 - **Probe follow-up:** the #88 probe could not read macOS notification settings on 26.5.2 (`settingsReadable: false`), so that half of the probe gives no data. Find a readable source, or report it as a known gap; never a pass.
-- **Echo experiment:** NOT RUN `PENDING_GATE_6` until Gate 6.
+- **Echo experiment:** FAIL `LISTENING_ROUTE_NOT_USED` on `1d6c528` (inconclusive, not shipped). The probe was fixed to name its cause; it reruns in `foundations-c`.
 - **Held tests:** #102.
 - **Pre-existing:** `screen-geometry-sim` doesn't compile on macOS (Linux passes).
 - **Possible follow-up:** retire the 2,639 archived `.log` files (9.65 MB) the same restore-backed way, and archive the 226 newer images so they can leave the tree too. Neither is in this build's scope.
 
 ## Next
 
-Finish the Gate 6 open work above, then **OWNER STOP B**.
+Gate 7 (Reminders and Mail readers, read-only; Mail iCloud first, Gmail shown but not reachable until Ty adds it to the Mail app), Gate 8 (close; milestone run on the candidate SHA; `foundations-c` stage), then **OWNER STOP C**.
 
 ## Owner answers (2026-11-07, after Gate 3)
 
@@ -218,3 +237,5 @@ Finish the Gate 6 open work above, then **OWNER STOP B**.
 ## Questions for Ty
 
 1. **Audit register not in the repo.** The plan says to read "the audit register" for detail on TAI05–TAI12, D03/D04, UI01/UI02, P05 and DEP02. It isn't in the repo or in issues #96/#97. Gate 4 works from the plan's one-line descriptions plus the code. If the register has acceptance criteria that differ, please attach it.
+2. **Design pages (Owner Stop B item 2).** The answer came through as the blank template "[approved / these changes: ___]". Nothing was changed. Please say "approved" or list the changes for Native capabilities and TAI Voice.
+3. **Voice licences.** Still `voiceLicensesVerified: false`. Someone with web access should check Kyutai's `tts-voices` repo and set the flag in the manifest.
