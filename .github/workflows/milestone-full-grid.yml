@@ -76,6 +76,7 @@ jobs:
         shell: bash
         run: |
           set -uo pipefail
+          set +e   # the step shell is bash -e; record the runner's exit instead of aborting on it
           # v6.8.6.4: the runner's exit is recorded, not trusted alone; the next step decides with the held/known-failing lists.
           node scripts/run-suites.mjs --release current --full --no-cache --report-dir "$REPORT/report" 2>&1 | tee "$REPORT/grid.log"
           echo "${PIPESTATUS[0]}" > "$REPORT/grid-exit.txt"
