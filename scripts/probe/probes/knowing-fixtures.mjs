@@ -17,6 +17,8 @@ export const KNOWING_FIXTURES = Object.freeze([
   // Gate 4
   'tests/live-session/v6865-coverage-truth.ts',
   'tests/live-session/v6865-model-saw.ts',
+  'tests/live-session/v6865-privacy-follows-data.ts',
+  'tests/live-session/v6864-mail-containment.ts',
 ]);
 
 export async function run(ctx, { files = KNOWING_FIXTURES, runTest } = {}) {

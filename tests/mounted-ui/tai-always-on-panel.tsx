@@ -7,7 +7,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import TestRenderer, { act } from 'react-test-renderer';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
-import { setBackgroundRetiredTransportForTests } from '../../src/utils/tai/ambient/backgroundRetired';
+import { setBackgroundRetiredTransportForTests, launcherSaysBackgroundPresenceWasOn } from '../../src/utils/tai/ambient/backgroundRetired';
 import { armAmbient, getAmbient, noteAmbientEnded, resetAmbientForTests, type AmbientState } from '../../src/utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../../src/utils/tai/ambient/useAmbientLifecycle';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -78,31 +78,25 @@ try {
   await provesAsync({ claim: ['v6865.background_presence_retired'], id: 'v6865.g1b.background_presence_retired_notice', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.BackgroundPresenceRetiredNotice → backgroundRetired client → /tai/retired/background-presence (recorded stub)' }, async () => {
     const notice = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => n.props['data-tai-background-presence-retired'] !== undefined);
     let r!: TestRenderer.ReactTestRenderer;
-    // Never on (launcher says so): no notice, and the answer is remembered, so later renders read nothing.
-    localStorage.clear(); calls.length = 0; wasOn = false;
-    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
-    assert.equal(notice(r).length, 0); assert.equal(calls.length, 1);
-    await act(async () => r.unmount());
-    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
-    assert.equal(calls.length, 1, 'resolved: no second read'); await act(async () => r.unmount());
-    // On in the launcher's saved state: the notice names calendar triggers and where to make one.
+    // Never on in this browser: no notice, and rendering reads nothing from the launcher.
     localStorage.clear(); calls.length = 0; wasOn = true;
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 0); assert.equal(calls.length, 0, 'no launcher read on render');
+    await act(async () => r.unmount());
+    // On in this browser: the notice names calendar triggers and where to make one.
+    localStorage.setItem('locai.tai.alwaysOn', '1');
     await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
     assert.equal(notice(r).length, 1);
     assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under What TAI can do › Automations (for example, 10 minutes before each event).');
-    assert.ok(calls.every(c => c.method === 'GET'), 'reads only: no trigger is created and nothing is written');
+    assert.equal(calls.length, 0, 'reads nothing: no trigger is created and nothing is written');
     // Dismissed: gone, and not shown again.
     await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
     assert.equal(notice(r).length, 0); await act(async () => r.unmount());
     await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
     assert.equal(notice(r).length, 0, 'once only'); await act(async () => r.unmount());
-    // The old browser hint alone (launcher unreachable) also shows it once.
-    localStorage.clear(); localStorage.setItem('locai.tai.alwaysOn', '1'); wasOn = false; calls.length = 0;
-    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
-    assert.equal(notice(r).length, 1); assert.equal(calls.length, 0, 'the hint is enough');
-    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
-    assert.equal(localStorage.getItem('locai.tai.alwaysOn'), null);
-    await act(async () => r.unmount());
+    assert.equal(localStorage.getItem('locai.tai.alwaysOn'), null, 'dismissing clears the old hint');
+    wasOn = true; assert.equal(await launcherSaysBackgroundPresenceWasOn(), true, 'the launcher\'s saved state, read on demand');
+    assert.ok(calls.every(c => c.method === 'GET'));
   });
 
   await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.m9.test_lab_ambient_lifecycle', evidence: ['production-mount', 'production-behavior'], sourceRef: 'useAmbientLifecycle (TestLab): Test Lab hidden / tab hidden / session ended / launcher ended → disarm (+ stop the ambient session); later live sessions untouched' }, async () => {

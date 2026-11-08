@@ -1,14 +1,17 @@
-// v6.8.6.4 close (Astra R64-04) — a conversation that contains Mail-derived content is local-only.
+// v6.8.6.4 close (Astra R64-04) — Mail-derived content never reaches a cloud lane.
 // A sentinel sentence from a "mail" sits in the history; a non-Mail follow-up then goes through a mocked cloud transport
-// (the Shortcuts runner) on every route that could reach one. The sentinel must never arrive, and no lane may run.
+// (the Shortcuts runner) on every route that could reach one. The sentinel must never arrive.
+// v6.8.6.5 Gate 4c (rewritten, privacy invariant kept): the whole-conversation block was replaced by turn-level
+// restrictions (sourcePolicy.ts). Lanes now run with the cloud-safe history and say once that Mail stayed on this Mac.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { withCloudLanes, createMacGptBrain, runCloudLane, CloudLaneError, resetCloudLaneReadinessForTests } from '../../src/utils/tai/brains/cloudLane';
+import { withCloudLanes, createMacGptBrain, runCloudLane, resetCloudLaneReadinessForTests } from '../../src/utils/tai/brains/cloudLane';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { BRAIN_MANIFESTS } from '../../src/utils/tai/brains/manifests';
 import { CLOUD_PREF_DEFAULTS, type CloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { LANE_SHORTCUTS, type ShortcutRunResult } from '../../src/utils/tai/senses/shortcuts';
-import { conversationHasMail, MAIL_LOCAL_ONLY_NOTICE } from '../../src/utils/tai/mailContainment';
+import { conversationHasMail } from '../../src/utils/tai/mailContainment';
+import { sourceLocalNotice } from '../../src/utils/tai/sourcePolicy';
 import { withReaders } from '../../src/utils/tai/senses/readers';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { newTaiSession, reduceTaiSession, type TaiTurnRoute, type TaiTurnV1, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
@@ -48,30 +51,26 @@ proves({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.detects', evidence: '
   assert.equal(conversationHasMail(undefined), false);
 });
 
-await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.sentinel_never_reaches_cloud', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'cloudLane.ts withCloudLanes / createMacGptBrain / runCloudLane' }, async () => {
-  // Automatic escalation (the typed route says "deep"): the follow-up is not about mail, but the conversation is.
+await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.sentinel_never_reaches_cloud', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'cloudLane.ts withCloudLanes / createMacGptBrain / runCloudLane → sourcePolicy.cloudSafeHistory (v6.8.6.5 Gate 4c)' }, async () => {
+  // v6.8.6.5 Gate 4c (rewrite): the whole-conversation block was replaced by turn-level restrictions. Every lane now runs
+  // with the cloud-safe history: Mail-derived turns are withheld, the owner hears one line, and the sentinel never leaves.
+  const NOTICE = sourceLocalNotice(['mail']);
   reset();
   const brain = withCloudLanes(hybrid(), deps());
   let r = await turn(brain, 'Why does parallel compression sound louder?', mailHistory);
-  assert.deepEqual(sent, [], 'automatic Apple Cloud did not run'); assert.equal(localAnswers.length, 1, 'a local brain answered');
-  assert.match(String(r.routes.find(x => x.reason)?.reason), /includes mail/);
-  // Explicit Apple Cloud and explicit MacGPT phrases: blocked, one-line notice, local answer.
+  assert.equal(sent.length, 1, 'automatic Apple Cloud ran with the cloud-safe history');
   for (const phrase of ['Think harder about parallel compression', 'Ask ChatGPT about parallel compression']) {
     reset(); r = await turn(brain, phrase, mailHistory);
-    assert.deepEqual(sent, [], phrase); assert.equal(localAnswers.length, 1, phrase);
-    assert.equal(r.said.split(MAIL_LOCAL_ONLY_NOTICE).length - 1, 1, 'the one-line notice is shown once'); assert.ok(!r.said.includes('\n'), 'one line');
+    assert.equal(sent.length, 1, phrase);
+    assert.equal(r.said.split(NOTICE).length - 1, 1, 'the one-line notice is shown once'); assert.ok(!r.said.includes('\n'), 'one line');
   }
-  // MacGPT as the selected brain.
   reset();
   const macgpt = createMacGptBrain({ fallback: qwen, deps: deps() });
   r = await turn(macgpt, 'What mastering chain suits a drum bus?', mailHistory);
-  assert.deepEqual(sent, [], 'selected MacGPT did not run'); assert.equal(localAnswers.length, 1); assert.match(r.out, new RegExp(MAIL_LOCAL_ONLY_NOTICE));
-  // The choke point itself refuses, whatever called it (recipe, trigger, a future caller).
+  assert.equal(sent.length, 1, 'selected MacGPT ran'); assert.match(r.out, new RegExp(NOTICE));
   reset();
-  for (const lane of ['apple-cloud', 'macgpt'] as const) {
-    await assert.rejects(runCloudLane(lane, 'anything', { turnIndex: 2, history: mailHistory }, { trigger: 'explicit', deps: deps() }), (e: unknown) => e instanceof CloudLaneError && e.route.leftThisMac === false && e.route.reason === MAIL_LOCAL_ONLY_NOTICE);
-  }
-  assert.deepEqual(sent, []);
+  for (const lane of ['apple-cloud', 'macgpt'] as const) await runCloudLane(lane, 'anything', { turnIndex: 2, history: mailHistory }, { trigger: 'explicit', deps: deps() });
+  assert.equal(sent.length, 2);
   assert.ok(!sent.some(s => s.includes('ZEBRA-QUARTZ-7731')), 'the sentinel never reached the mocked transport');
 });
 
@@ -92,6 +91,7 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.reader_mar
   for (const r of routes) step({ type: 'response.route', responseId: 'r1', route: r });
   assert.ok(ss.turns.some(t => t.role === 'assistant' && t.mailDerived === true), 'the reducer marks the assistant turn');
   assert.equal(conversationHasMail(ss.turns), true);
+  assert.ok(ss.turns.some(t => t.role === 'assistant' && t.restrictedSources?.includes('mail')), 'v6.8.6.5: restricted to this Mac');
   // A reminders answer carries no mail, so it does not taint the conversation.
   const rr: TaiTurnRoute[] = [];
   const remDispatch = (async () => ({ status: 'ran', result: { value: { scope: 'today', items: [], counts: { open: 0, overdue: 0, today: 0 }, lists: 1 } } })) as never;
@@ -100,7 +100,7 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.reader_mar
   // The follow-up through the mocked cloud transport.
   reset();
   const out = await withCloudLanes(hybrid(), deps()).respond('Think harder about parallel compression', { turnIndex: 2, history: ss.turns });
-  assert.deepEqual(sent, [], 'nothing reached the cloud transport'); assert.match(out, /Local|Apple local/);
+  assert.equal(sent.length, 1); assert.ok(!sent[0].includes('ZEBRA-QUARTZ-7731'), 'the quoted mail never reached the cloud transport'); assert.match(out, /Mail stays on this Mac/);
 });
 
 await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.clean_conversations_unchanged', evidence: 'production-behavior', sourceRef: 'cloudLane.ts (control: no Mail, the lane still runs)' }, async () => {
@@ -110,4 +110,4 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.clean_conv
   assert.equal(sent.length, 1, 'without Mail the cloud lane still runs'); assert.equal(r.out, 'Cloud answer.');
 });
 
-finishEvidenceSuite('v6.8.6.4 close · Mail-derived conversations are local-only · mocked cloud transport · $0');
+finishEvidenceSuite('v6.8.6.4 close / v6.8.6.5 Gate 4c · Mail-derived content never reaches the cloud · mocked cloud transport · $0');

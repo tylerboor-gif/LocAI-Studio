@@ -124,11 +124,16 @@ export type TaiDelivery = 'generated' | 'queued' | 'playing' | 'heard' | 'interr
 
 export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encoding: 'pcm16' | 'float32' | 'opus' | 'system'; }
 
+/** v6.8.6.5 Gate 4c: a private source whose content (or anything derived from it) may not leave this Mac without its own
+ *  permission. Set by the host when it reads the source, inherited by every local answer made with it in context. */
+export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf';
 export interface TaiUserTurnV1 {
   id: string;
   role: 'user';
-  /** v6.8.6.4 close (R64-04): the host quoted mail in this turn. Any conversation holding such a turn is local-only (`mailContainment.ts`). */
+  /** v6.8.6.4 close (R64-04): the host quoted mail in this turn. Kept for compatibility; `restrictedSources` is the policy (Gate 4c). */
   mailDerived?: boolean;
+  /** v6.8.6.5 Gate 4c: private sources this turn's content derives from (see `sourcePolicy.ts`). */
+  restrictedSources?: TaiRestrictedSource[];
   source: TaiUtteranceSource;
   /** Where speech was recognized. `typed` turns are `none`. */
   recognizedOn: 'none' | 'on-device' | 'remote-provider';
@@ -173,6 +178,9 @@ export interface TaiAssistantTurnV1 {
   role: 'assistant';
   /** v6.8.6.4 close (R64-04): this reply quotes mail. See `TaiUserTurnV1.mailDerived`. */
   mailDerived?: boolean;
+  /** v6.8.6.5 Gate 4c: private sources this reply derives from: what the host read for it, plus (for a local answer) every
+   *  restriction in the conversation it was made with. Paraphrase never removes a restriction. */
+  restrictedSources?: TaiRestrictedSource[];
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
@@ -224,8 +232,10 @@ export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
-  /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived`, which makes the conversation local-only. */
+  /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived` (Gate 4c: restricted to this Mac). */
   mailDerived?: boolean;
+  /** v6.8.6.5 Gate 4c: private sources the host read for this reply. */
+  restrictedSources?: TaiRestrictedSource[];
   decisionId?: string;
   tier?: 'rules' | 'apple-model' | 'keyword-fallback';
   intent?: string;
@@ -545,7 +555,13 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'response.route': {
       const a = assistant(s, e.responseId);
       if (!a) return s;
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), updatedAt: e.at })) };
+      /* v6.8.6.5 Gate 4c: what the host read for this reply, plus, when a LOCAL model answered (it saw the conversation), every
+         restriction earlier in the conversation. A cloud lane only ever receives the cloud-safe history, so it inherits none. */
+      const at = s.turns.findIndex(t => t.role === 'assistant' && t.responseId === e.responseId);
+      const answeredBy = e.route.answeredBy ?? a.route?.answeredBy;
+      const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
+      const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);

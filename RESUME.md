@@ -11,12 +11,22 @@
 | 1c `knowing-a` probe skeleton | **Done** (`41cd14e`) |
 | 2 Source identity + restore integrity | **Done** — [SOURCE_IDENTITY.md](docs/build-contract/v6.8.6.5/SOURCE_IDENTITY.md); B01–B04 fixed; fixtures pass |
 | 3 Memory, search, documents | **Done** — [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
-| 4–5, Owner Checkpoint A | Not started |
+| 4 What the model saw, privacy | **Done** — coverage matrix below |
+| 5, Owner Checkpoint A | Not started |
 
 ## Next steps
 
-1. Gate 4: coverage truth (R64-01..03, 06 worker), the "what the model saw" record, privacy that follows the data, clear epoch.
-2. Gate 5, then stop at **Owner Checkpoint A** (`knowing-a`).
+1. Gate 5, then stop at **Owner Checkpoint A** (`knowing-a`).
+
+## "What the model saw" coverage matrix
+
+| Surface | Record |
+|---|---|
+| TAI (Qwen local, Apple on-device, cloud lanes) | Itemized |
+| Chat | By kind (broker): context items, message count, digest |
+| Projects | Itemized: every source full / partial / listed with hash |
+| Hub steps, Roundtable seats | By kind only (not itemized) — **Ty decides at Checkpoint A** |
+| Legacy Compare | Not supported |
 
 ## Escalations (for the one end-of-build milestone run; not acted on)
 
@@ -29,7 +39,9 @@
 
 1. **Roadmap document missing.** `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` (Astra's R64-01 to R64-07 cards) wasn't supplied. The ledger checks R64 items against the plan's one-line descriptions. Please add it to the build folder if the cards differ.
 2. **Notice wording.** The plan says "What TAI can do › Triggers"; the app's tab is labelled **Automations**. The notice says "What TAI can do › Automations" so it points at something real.
-3. **`foundations-c`:** last receipt on record is VALID 10 PASS / 2 FAIL on `4134d9a` (echo route not shipped, #88 banner). Nothing newer found.
+3. **Background presence notice** shows from this browser's saved switch state (Test Lab never reads the launcher on render). If it was switched on in another browser, no notice appears there; the `knowing-a` probe reports the launcher's saved state.
+4. **Mail replaced, not kept beside:** per the plan, Gate 4c replaced the whole-conversation Mail block with turn-level restrictions. Cloud lanes now run in a Mail conversation, without the Mail turns or anything TAI said from them, and say so in one line. Private sources have no cloud switch yet (all stay local).
+5. **`foundations-c`:** last receipt on record is VALID 10 PASS / 2 FAIL on `4134d9a` (echo route not shipped, #88 banner). Nothing newer found.
 
 ## Carried exceptions (from v6.8.6.4)
 

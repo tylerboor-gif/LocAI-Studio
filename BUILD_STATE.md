@@ -11,7 +11,7 @@ Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_
 | 1c `knowing-a` probe skeleton | Done | `41cd14e`; `npm run probe:test` 26/26 |
 | 2 Source identity | Done | `src/utils/knowing/`, [SOURCE_IDENTITY.md](docs/build-contract/v6.8.6.5/SOURCE_IDENTITY.md); restore B01–B04 fixed; `v6865-source-identity.ts` 9/9, `v6865-restore-integrity.ts` 4/4 |
 | 3 Integrity | Done | M01–M08, E01–E03, DOC01/02(DOCX)/04–06, Shelf extraction limits; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
-| 4 What the model saw, privacy | Not started | — |
+| 4 What the model saw, privacy | Done | R64-01/02/03/05/06, record for TAI/Chat/Projects, sourcePolicy replaces Mail containment; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
 | 5 Live beats background | Not started | — |
 | Owner Checkpoint A | Not reached | — |
 | 6 Shelf, 7 Close, Checkpoint B | Not started | — |

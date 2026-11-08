@@ -76,6 +76,8 @@ export function noteSupplied(actionId: string, detail: Pick<ModelSawRecord, 'sup
 export const suppliedFor = (actionId: string) => pending.get(actionId);
 
 let memoryOnly: ModelSawRecord[] | null = null;   // tests and storage-unavailable
+/** v6.8.6.5 Gate 4d: a record started before a clear is never written after it. */
+let clearEpoch = 0;
 const listeners = new Set<() => void>();
 export function onModelSaw(fn: () => void): () => void { listeners.add(fn); return () => listeners.delete(fn); }
 
@@ -86,10 +88,12 @@ export async function requestDigest(body: unknown): Promise<string> {
 
 /** Store one record (never throws; a record that cannot be stored is dropped, and the call is not affected). */
 export async function recordModelSaw(r: Omit<ModelSawRecord, 'id' | 'at' | 'payload'> & { body?: unknown }): Promise<ModelSawRecord> {
+  const epoch = clearEpoch;
   const { body, ...rest } = r;
   const rec: ModelSawRecord = { ...rest, id: `saw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`, at: Date.now(),
     ...(fullPayloadsEnabled() && typeof body === 'string' ? { payload: body.slice(0, 2_000_000) } : {}) };
   try {
+    if (epoch !== clearEpoch) return rec;   // cleared while this record was being made
     if (memoryOnly) memoryOnly.push(rec);
     else await idbPut(`${PREFIX}${String(rec.at).padStart(15, '0')}:${rec.id}`, JSON.stringify(rec));
     void prune();
@@ -109,6 +113,7 @@ export async function listModelSaw(o: { surface?: SawSurface; limit?: number } =
   return all.filter(r => !o.surface || r.surface === o.surface).sort((a, b) => b.at - a.at).slice(0, o.limit ?? 100);
 }
 export async function clearModelSaw(): Promise<number> {
+  clearEpoch++;
   if (memoryOnly) { const n = memoryOnly.length; memoryOnly.length = 0; return n; }
   const keys = await idbKeys(PREFIX); if (keys.length) await idbDelete(keys); return keys.length;
 }

@@ -20,7 +20,7 @@ import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm, nati
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { armAmbient, disarmAmbient, getAmbient, ambientCapture, resetAmbientForTests, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
-import { backgroundPresenceWasOn, setBackgroundRetiredTransportForTests } from '../../src/utils/tai/ambient/backgroundRetired';
+import { launcherSaysBackgroundPresenceWasOn, setBackgroundRetiredTransportForTests } from '../../src/utils/tai/ambient/backgroundRetired';
 import { horizonStateFor } from '../../src/components/tai/horizon/useTaiHorizon';
 import { armedPhrases } from '../../src/utils/tai/ambient/ambient';
 import { isOwnerNameAlone } from '../../scripts/locai-tai-services.mjs';
@@ -275,8 +275,7 @@ try {
     assert.notEqual((await get('/tai/retired/background-presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 200, 'no write route');
     // The browser client reads the same route (through the launcher here) and shows the notice.
     setBackgroundRetiredTransportForTests(((input: RequestInfo | URL, init?: RequestInit) => L.localFetch(String(input), init)) as typeof fetch);
-    localStorage.clear();
-    assert.equal(await backgroundPresenceWasOn(), true);
+    assert.equal(await launcherSaysBackgroundPresenceWasOn(), true);
     setBackgroundRetiredTransportForTests(null);
   });
 } finally { await L.close(); resetAmbientForTests(); }

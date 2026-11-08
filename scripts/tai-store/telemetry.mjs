@@ -81,9 +81,12 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (problems.length) throw Object.assign(new Error(`Refused: ${problems[0]}`), { code: 'invalid' });
     const adaptIntents = records.filter((r) => r.answeredBy === 'apple' && r.route?.intent).map((r) => r.route.intent);
     const up = db.prepare('INSERT INTO turns(id,session_id,mode,at,answered_by,fingerprint_id,record) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET answered_by=excluded.answered_by, fingerprint_id=excluded.fingerprint_id, record=excluded.record');
-    tx(db, () => { for (const r of records) up.run(r.turnId, r.sessionId, r.mode, Number(r.at) || now(), r.answeredBy ?? null, r.fingerprintId ?? null, JSON.stringify(r)); });
-    const adaptations = adaptIntents.length ? adapt(adaptIntents) : [];
-    return { stored: records.length, adaptations };
+    // v6.8.6.5 Gate 4d (R64-05): a record made before the owner's last clear is never stored after it (a late or retried batch).
+    const since = setting('clearedAt:turns', 0);
+    const fresh = records.filter((r) => !(Number(r.at) < since));
+    tx(db, () => { for (const r of fresh) up.run(r.turnId, r.sessionId, r.mode, Number(r.at) || now(), r.answeredBy ?? null, r.fingerprintId ?? null, JSON.stringify(r)); });
+    const adaptations = adaptIntents.length && fresh.length ? adapt(adaptIntents) : [];
+    return { stored: fresh.length, refusedAsCleared: records.length - fresh.length, adaptations };
   }
   const turns = ({ limit = 50, mode = null } = {}) => (mode
     ? db.prepare('SELECT record FROM turns WHERE mode = ? ORDER BY at DESC LIMIT ?').all(mode, Math.min(1000, limit))
@@ -137,9 +140,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   function putDecisions(records) {
     if (!Array.isArray(records) || !records.length || records.length > 100) throw Object.assign(new Error('Send 1–100 decision records.'), { code: 'invalid' });
     const ins = db.prepare('INSERT INTO decisions(id,at,kind,turn_id,json) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json');
-    tx(db, () => { for (const r of records) { if (!r || typeof r.id !== 'string' || typeof r.kind !== 'string') throw Object.assign(new Error('decision needs id and kind'), { code: 'invalid' }); ins.run(r.id, Number(r.at) || now(), r.kind, r.turnId ?? null, JSON.stringify(r)); } });
+    const since = setting('clearedAt:decisions', 0);   // v6.8.6.5 Gate 4d (R64-05)
+    let stored = 0;
+    tx(db, () => { for (const r of records) { if (!r || typeof r.id !== 'string' || typeof r.kind !== 'string') throw Object.assign(new Error('decision needs id and kind'), { code: 'invalid' }); if (Number(r.at) < since) continue; ins.run(r.id, Number(r.at) || now(), r.kind, r.turnId ?? null, JSON.stringify(r)); stored++; } });
     if (now() - lastPrune > 3600_000) { lastPrune = now(); prune(); }   // D03: retention also applies while LocAI stays open
-    return { stored: records.length };
+    return { stored, refusedAsCleared: records.length - stored };
   }
   const decisions = ({ limit = 100, kind = null } = {}) => (kind
     ? db.prepare('SELECT json FROM decisions WHERE kind = ? ORDER BY at DESC LIMIT ?').all(kind, Math.min(1000, limit))
@@ -198,7 +203,11 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     else if (kind === 'decisions') db.exec('DELETE FROM decisions;');
     else if (kind === 'all') db.exec('DELETE FROM bench; DELETE FROM turns; DELETE FROM fingerprints; DELETE FROM decisions; UPDATE rule_changes SET evidence = NULL;');
     else throw Object.assign(new Error("kind must be 'bench', 'turns', 'decisions' or 'all'"), { code: 'invalid' });
-    return { cleared: kind };
+    // v6.8.6.5 Gate 4d (R64-05): the clear's epoch. Records made before it are refused if they arrive later.
+    const at = now();
+    if (kind === 'turns' || kind === 'all') setSetting('clearedAt:turns', at);
+    if (kind === 'decisions' || kind === 'all') setSetting('clearedAt:decisions', at);
+    return { cleared: kind, clearedAt: at };
   }
   const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId'];
   const pick = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);

@@ -37,3 +37,33 @@ Acceptance cases covered: parallel edit while indexing, edit after approval, bac
 Not changed here (tracked): J05–J07 pagination, DOC03 ZIP parity (archives excluded), W03, A03.
 
 Existing tests touching memory, embeddings, documents, previews and archives: all pass, except `gallery-radial-preview.tsx`'s frozen-baseline check, which needs git object `94815e9` that this shallow clone lacks (environment, not code).
+
+## Gate 4 — what the model saw, and privacy that follows the data
+
+**4a Coverage truth.**
+- **R64-01** The hybrid summary packs whole turns, oldest first, under the summarizer's 20,000-character input bound and claims only those. A turn that wouldn't fit whole isn't claimed; it stays verbatim. The next summary continues from the previous one (labelled earlier notes) plus the next whole turns.
+- **R64-02** Apple's catch-up returns what it supplied (`supplied`), what it cut (`partial`) and what it left out (`omitted`). Only supplied turns are marked seen; cut and omitted ones are offered again.
+- **R64-03** Native compaction (Swift) carries the previous summary forward (bounded, labelled, not instructions). The old session stays until the successor exists. Compiles on macOS only: the `knowing-a` native build probe checks it.
+- **R64-06 (worker)** `fit_messages` in the Qwen worker pins the summary until nothing else is left, refuses rather than slicing mandatory content, and reports `retainedIndexes`. The browser records `receipt.workerHistory`: what the model actually received.
+- Fixture: `v6865-coverage-truth.ts`.
+
+**4b "What the model saw."** `src/utils/knowing/modelSaw.ts`, one record per model call, metadata only (full payload is an owner opt-in, off). View: TAI Tuning › Diagnostics › What the model saw. J08's pinned label now follows the packer. Fixture: `v6865-model-saw.ts`.
+
+| Surface | Record |
+|---|---|
+| TAI · Qwen (local) | **Itemized**: history sent and kept by the worker, summary lineage, memory ids, host read, measured tokens, request digest |
+| TAI · Apple (on-device) | **Itemized**: catch-up supplied / partial / omitted, memory ids, host read; turns already inside Apple's own session are named as not re-sent |
+| TAI · cloud lanes | **Itemized**: turns sent, dropped for budget, withheld by policy; off-device |
+| Chat | **By kind** (broker): context items and message count; request digest |
+| Projects | **Itemized**: every source full / partial / listed with hash, conversation range, LocAI Source |
+| Hub steps, Roundtable seats | **By kind** (broker record, not itemized) — Ty decides at Checkpoint A |
+| Legacy Compare | **Not supported** |
+
+**4c Privacy follows the data** (replaces the v6.8.6.4 whole-conversation Mail block). `src/utils/tai/sourcePolicy.ts`:
+- Mail and Reminders replies carry `restrictedSources`. A local answer made with a restricted turn in context inherits it (computed in the reducer and again at packing time). Summaries of restricted turns are never sent off the Mac.
+- Every cloud lane (Private Cloud Compute included) packs `cloudSafeHistory`: restricted turns are withheld and the owner hears one line ("Mail stays on this Mac, so the cloud answer did not see it.").
+- Each private source needs its own off-device permission. None is granted in this build, and there's no switch for it yet.
+- TAI memory is learned only from the owner's own explicit statements, so recall carries no source content.
+- Fixtures: `v6865-privacy-follows-data.ts`. `v6864-mail-containment.ts` was rewritten (privacy invariant kept: the sentinel never reaches the transport).
+
+**4d Clear epoch (R64-05).** The telemetry client advances an epoch on clear, and a batch that fails across a clear is never re-queued. The launcher's store records `clearedAt` per table and refuses records made before it. "What the model saw" records follow the same rule.
