@@ -17,7 +17,7 @@ const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['a
 let network = 0;
 /* v6.8.3.1 A-02: picking Grok runs a read-only LOOPBACK broker preflight (never xAI); answer it as a healthy broker.
    Every other request — and anything that could reach a provider — still counts as forbidden network. */
-globalThis.fetch = (async (u: string) => { if (String(u).startsWith("/launcher/tai/xai/broker-status")) return new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 }); if (/^\/launcher\/tai\/(remote|triggers)(\/|\?|$)/.test(String(u))) throw new Error("launcher not running in this fixture"); /* v6.8.6.4: the persistent host's loopback remote/trigger polls are not sends */ network++; throw new Error("no network in Gate C fixtures"); }) as typeof fetch;
+globalThis.fetch = (async (u: string) => { if (String(u).startsWith("/launcher/tai/xai/broker-status")) return new Response(JSON.stringify({ ok: true, kind: "broker", keySource: "loopback-request", rateLimitedForMs: 0 }), { status: 200 }); if (/^\/launcher\/tai\/(remote|triggers|pocket\/voices)(\/|\?|$)/.test(String(u))) throw new Error("launcher not running in this fixture"); /* v6.8.6.4: the persistent host's loopback remote/trigger polls are not sends */ network++; throw new Error("no network in Gate C fixtures"); }) as typeof fetch;
 const settle = async (ms = 40) => { await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
 const txt = (n: TestRenderer.ReactTestInstance | string): string => (typeof n === "string" ? n : n.children.map(txt).join(""));
 let r!: TestRenderer.ReactTestRenderer;

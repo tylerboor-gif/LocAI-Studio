@@ -330,7 +330,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (f.replyId && (replyVoice.get(f.replyId) === 'apple' || endedReplies.has(f.replyId))) return;
     startJob(f, 'prefetch');
   }
-  function abortGenerated(why = 'interrupt') { for (const j of [...jobs.values(), ...heldJobs]) { j.ac.abort(why); j.wake?.(); } jobs.clear(); heldJobs.clear(); }
+  /* v6.8.6.5 Checkpoint B (house rule 3): after Stop or an interrupt nothing of the stopped reply may play. Every reply that was
+     being generated, waited for or played is remembered as stopped; a later sentence of it (still arriving from the model, a
+     prefetch, an Apple stand-in) is dropped, never started. A NEW reply (a new replyId) speaks normally, even a moment later.
+     speakGenerated invocations already in flight re-check this before every hand-off to LocAI Voice. */
+  const stoppedReplies = new Set(), activeSpeaks = new Set();
+  const noteStopped = (rid) => { if (!rid) return; stoppedReplies.add(rid); while (stoppedReplies.size > 100) stoppedReplies.delete(stoppedReplies.values().next().value); };
+  const isStopped = (rid) => !!rid && stoppedReplies.has(rid);
+  function abortGenerated(why = 'interrupt') {
+    for (const j of [...jobs.values(), ...heldJobs]) { noteStopped(j.info?.replyId); j.ac.abort(why); j.wake?.(); }
+    for (const rid of activeSpeaks) noteStopped(rid);
+    for (const rid of dueReplies) noteStopped(rid);
+    jobs.clear(); heldJobs.clear();
+  }
   /** The speech path's facts on this job's receipt (deadline, hold, playback acknowledgement). */
   const noteReceipt = (job, facts) => { const r = job?.info?.receipt; if (r) Object.assign(r, facts); };
   /* v6.8.6.3 Gate A (§3.2b): a reply keeps one voice. Apple mode (only when the owner chose it): once a reply was handed
@@ -343,6 +355,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
+    if (isStopped(f.replyId)) return;
+    if (f.replyId) activeSpeaks.add(f.replyId);
+    try { return await speakGeneratedInner(f); } finally { if (f.replyId) activeSpeaks.delete(f.replyId); }
+  }
+  async function speakGeneratedInner(f) {
     const isPocket = isPocketVoiceId(f.voiceId), engine = isPocket ? 'pocket' : 'qwen';
     if (isPocket) { pocket.setKeepWarm(f.keepWarm); pocket.setIdleMinutes(f.idleUnloadMin); } else tts.setIdleMinutes(f.idleUnloadMin);
     const meta = { utteranceId: f.utteranceId, text: f.text, engine, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
@@ -371,6 +388,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     dueReplies.add(rid); while (dueReplies.size > 50) dueReplies.delete(dueReplies.values().next().value);
     if (replyVoice.get(f.replyId ?? '') === 'apple') {
       const j = jobs.get(f.utteranceId); if (j) { j.ac.abort('apple-reply'); jobs.delete(j.id); }
+      if (isStopped(f.replyId)) return;
       try { await voiceInvoke('speak', { ...meta, ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
       catch (e) { deliver({ type: 'error', code: 'tts-fallback-failed', message: `The Apple voice could not speak: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
       return;
@@ -383,9 +401,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const heardInQwen = heardReplies.has(rid);
     /* v6.8.6.4 Gate 6: a Pocket voice always falls back to Apple at once (no "wait for TAI's voice": that setting is Qwen's,
        kept while Qwen is selectable as a rollback), but only while nothing of this reply was heard in Pocket. */
-    const appleAllowed = (isPocket || f.whenNotReady !== 'wait') && !heardInQwen;
+    // A Pocket worker that crashed cannot finish the reply: Apple takes the rest of it (said, with the crash code on the receipt).
+    const pocketCrashed = () => isPocket && job.error?.code === 'worker-crash';
+    let appleAllowed = (isPocket || f.whenNotReady !== 'wait') && (!heardInQwen || pocketCrashed());
     const fallback = async (reason, detail) => {
-      if (job.ac.signal.aborted) return;
+      if (job.ac.signal.aborted || isStopped(f.replyId)) return;
+      if (pocketCrashed()) appleAllowed = true;   // decided when the failure is known, not when the sentence was due
       if (!appleAllowed) {
         jobs.delete(job.id);
         noteReceipt(job, { held: reason, heldAtMs: now() - dueAt, ...(detail ? { heldDetail: String(detail).slice(0, 160) } : {}) });
@@ -449,7 +470,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, failed: true });
         job.replacing = false;
         noteReceipt(job, { held: 'failed-mid-sentence' });
-        if (f.whenNotReady === 'wait') deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason: 'failed-mid-sentence', detail: String(job.error.message ?? '').slice(0, 200), at: now() });
+        if (!isPocket && f.whenNotReady === 'wait') deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason: 'failed-mid-sentence', detail: String(job.error.message ?? '').slice(0, 200), at: now() });
         else await fallback('failed-mid-sentence', job.error.message);
       } else {
         await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true, ...(job.metrics ? { metrics: { ttfaMs: job.metrics.ttfaMs ?? null, rtf: job.metrics.rtf ?? null } } : {}) });
@@ -569,6 +590,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
         if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (isStopped(f.replyId)) return { code: 202, body: { ok: true, skipped: 'stopped' } };   // the owner stopped this reply
         if (verb === 'ttsPrefetch') { if (qwenRetired() && !isPocketVoiceId(f.voiceId)) return { code: 202, body: { ok: true, skipped: 'qwen-retired' } }; prefetch(f); return { code: 202, body: { ok: true } }; }
         void speakGenerated(f);
         return { code: 202, body: { ok: true } };

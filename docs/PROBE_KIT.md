@@ -8,11 +8,11 @@ What matters is the **receipt**: a machine-readable record tied to one exact com
 
 Run these from the LocAI folder on the Mac. The builder's handoff gives you the exact stage and SHA.
 
-```bash
-git fetch origin && git checkout <sha>
-```
+In GitHub Desktop, choose the dev branch and press **Pull origin** (house rule 14). The branch tip is the candidate; you never check out a commit or detach HEAD. Then restart LocAI. The SHA the probe needs is the tip's:
 
-This checks out the exact commit the builder asked you to test.
+```bash
+git rev-parse HEAD
+```
 
 ```bash
 npm run probe -- --stage foundations-a --sha <sha>

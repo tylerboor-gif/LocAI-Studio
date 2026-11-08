@@ -20,7 +20,8 @@ import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const calls: string[] = [];
 // v6.8.6.4: the host's own loopback polls (Remote TAI relay, triggers) run by design since v6.8.6.3; they are not session or provider calls.
-const HOST_POLLS = /^GET \/launcher\/tai\/(remote\/(inbox|stop)|triggers)(\?|$)/;
+// v6.8.6.5 Checkpoint B: the host also reads Pocket's own voice roster at startup (a loopback read; nothing is sent anywhere).
+const HOST_POLLS = /^GET \/launcher\/tai\/(remote\/(inbox|stop)|triggers|pocket\/voices)(\?|$)/;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input); calls.push(`${init?.method ?? 'GET'} ${url}`);
   assert.ok(url.startsWith('/launcher/'), `no provider endpoint: ${url}`);

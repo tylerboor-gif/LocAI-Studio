@@ -23,7 +23,11 @@ PROTOCOL = "locai-pocket/1"
 TOKEN = os.environ.get("LOCAI_WORKER_TOKEN", "")
 LANGUAGE = os.environ.get("LOCAI_POCKET_LANGUAGE", "english_2026-10")
 
-state = {"model": None, "voices": {}, "busy": None, "cancel": set(), "lock": threading.Lock()}
+# One lock serializes everything that touches the model or its voice states (generation, /load, /unload). The server is
+# threaded, and Pocket's model (torch) is not safe to mutate while another thread is generating: a /load that added a
+# voice state mid-reply is the suspect for the owner's EXC_BAD_ACCESS (SIGSEGV) after he stopped a long story.
+# `gen` is taken NON-blocking by /synthesize, so "one generation at a time" is one atomic acquire, not a check-then-set.
+state = {"model": None, "voices": {}, "busy": None, "cancel": set(), "lock": threading.Lock(), "gen": threading.Lock()}
 
 
 def rss_mb():
@@ -94,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/health":
             return self._json(200, {"state": "ready" if state["model"] is not None else "idle", "protocol": PROTOCOL, "modelLoaded": state["model"] is not None,
-                                    "voices": sorted(state["voices"].keys()), "busy": state["busy"] is not None, "rssMb": rss_mb()})
+                                    "voices": sorted(state["voices"].keys()), "busy": state["busy"] is not None, "rssMb": rss_mb(), "pid": os.getpid()})
         self._json(404, {"error": {"code": "not-found", "message": "No such route."}})
 
     def do_POST(self):
@@ -102,9 +106,20 @@ class Handler(BaseHTTPRequestHandler):
             return
         b = self._body()
         if self.path == "/load":
+            voice = str(b.get("voice", ""))
             try:
                 with state["lock"]:
-                    ms = load_voice(str(b.get("voice", "")), b.get("prompt"))
+                    # Already loaded: nothing to change, so it is safe (and instant) even while a reply is being generated.
+                    if state["model"] is not None and voice in state["voices"]:
+                        return self._json(200, {"ok": True, "loadMs": 0, "skipped": "already-loaded"})
+                # A load that would change the model or the voice states waits for no generation: it is refused while one runs.
+                if not state["gen"].acquire(blocking=False):
+                    return self._json(409, {"error": {"code": "busy", "message": "A reply is being spoken; the voice loads when it ends."}})
+                try:
+                    with state["lock"]:
+                        ms = load_voice(voice, b.get("prompt"))
+                finally:
+                    state["gen"].release()
                 return self._json(200, {"ok": True, "loadMs": ms})
             except Exception as e:
                 code = "voice-missing" if str(e).startswith("voice-missing") else "load"
@@ -113,10 +128,14 @@ class Handler(BaseHTTPRequestHandler):
             state["cancel"].add(str(b.get("jobId", "")))
             return self._json(200, {"ok": True})
         if self.path == "/unload":
-            if state["busy"]:
+            if not state["gen"].acquire(blocking=False):
                 return self._json(409, {"error": {"code": "busy", "message": "Not while speaking."}})
-            state["model"] = None
-            state["voices"] = {}
+            try:
+                with state["lock"]:
+                    state["model"] = None
+                    state["voices"] = {}
+            finally:
+                state["gen"].release()
             return self._json(200, {"ok": True})
         if self.path == "/shutdown":
             self._json(200, {"ok": True})
@@ -133,13 +152,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def _synthesize(self, b):
         job = str(b.get("jobId", ""))
-        if state["busy"] is not None:
+        if not state["gen"].acquire(blocking=False):   # atomic: two requests can never both pass
             return self._json(409, {"error": {"code": "busy", "message": "One generation at a time."}})
         state["busy"] = job
-        self.send_response(200)
-        self.send_header("Content-Type", "application/x-ndjson")
-        self.send_header("Transfer-Encoding", "chunked")
-        self.end_headers()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson")
+            self.send_header("Transfer-Encoding", "chunked")
+            self.end_headers()
+        except Exception:   # the client is gone before it started: never leave the generation lock held
+            state["busy"] = None
+            state["gen"].release()
+            return
         t0 = time.time()
         seq, samples, first, cancel_at, streaming = 0, 0, None, None, True
         try:
@@ -184,6 +208,7 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             state["cancel"].discard(job)
             state["busy"] = None
+            state["gen"].release()
             try:
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()

@@ -10,6 +10,14 @@ import { loadTtsPrefs, saveTtsPrefs, resetTtsPrefsForTests } from '../../src/uti
 import type { VoiceReadiness } from '../../src/utils/tai/voiceReadiness';
 import { createPocketService } from '../../scripts/locai-pocket-service.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { resolveEffectiveVoice, composerVoices, fetchPocketRoster, type PocketRoster } from '../../src/utils/tai/effectiveVoice';
+import { ttsLauncher, until } from '../support/v6861-tts-launcher';
+import { EventEmitter } from 'node:events';
+import { Readable } from 'node:stream';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, writeFileSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const C = { claim: 'v6865.keep_ready' };
 const report = (parts: Partial<Record<string, string>> = {}): ReadinessReport => ({ at: 0, mode: 'qwen-apple', ms: 1, overall: 'ready', guarantees: { microphone: 'not-opened', conversation: 'not-started', consent: 'not-changed', cloud: 'not-contacted' },
@@ -127,6 +135,152 @@ await provesAsync({ ...C, id: 'v6865.close.pocket_idle_unload_pauses', evidence:
   assert.equal(await syncKeepWarm(false, (async (u: RequestInfo | URL, i?: RequestInit) => { posted.push({ url: String(u), body: String(i?.body) }); return new Response('{}'); }) as typeof fetch), true);
   assert.deepEqual(posted, [{ url: '/launcher/tai/pocket/settings', body: '{"keepWarm":false}' }]);
   assert.equal(await syncKeepWarm(true, (async () => { throw new Error('launcher down'); }) as typeof fetch), false, 'never throws at the page');
+});
+
+
+// ── Checkpoint B fixes ────────────────────────────────────────────────────────────────────────────────────
+const roster = (o: Partial<PocketRoster> = {}): PocketRoster => ({ defaultVoice: 'pocket:paul', voices: [{ id: 'pocket:jane', label: 'Jane', installed: true }, { id: 'pocket:paul', label: 'Paul', installed: true }, { id: 'pocket:vera', label: 'Vera', installed: false }], ...o });
+
+await provesAsync({ ...C, id: 'v6865.b.effective_voice_one_place', evidence: 'production-behavior', sourceRef: 'effectiveVoice.resolveEffectiveVoice' }, async () => {
+  assert.equal(resolveEffectiveVoice({ saved: null, roster: roster() }), 'pocket:paul', 'fresh start, nothing saved: the manifest default, so keep-ready prepares Pocket');
+  assert.equal(resolveEffectiveVoice({ saved: 'pocket:jane', roster: roster() }), 'pocket:jane', 'a saved choice wins');
+  assert.equal(resolveEffectiveVoice({ saved: undefined, roster: roster({ defaultVoice: 'pocket:vera' }) }), 'pocket:jane', 'a default that is not installed → the first installed Pocket voice');
+  assert.equal(resolveEffectiveVoice({ saved: null, roster: roster({ defaultVoice: null, voices: [{ id: 'pocket:anna', label: 'Anna', installed: true }] }) }), 'pocket:anna', 'no default named → first installed');
+  assert.equal(resolveEffectiveVoice({ saved: null, roster: roster({ voices: [] }) }), null, 'nothing installed: nothing to prepare');
+  assert.equal(resolveEffectiveVoice({ saved: null, roster: null }), null, 'roster not known yet');
+  assert.equal(resolveEffectiveVoice({ saved: null, systemDefaultChosen: true, roster: roster() }), null, 'choosing System default afterwards is respected');
+  assert.equal(resolveEffectiveVoice({ saved: 'qwen:preset:Ryan', roster: roster() }), 'pocket:paul', 'a retired Qwen choice reads as the default');
+  assert.equal(resolveEffectiveVoice({ saved: 'apple.ava', roster: roster() }), 'apple.ava', 'an explicit Apple voice stays');
+  // The composer never says "unavailable" for an installed voice while the full list is still loading or failed.
+  const cv = composerVoices<{ id: string; label: string; engine?: 'apple' | 'qwen' | 'pocket' }>(undefined, roster());
+  assert.deepEqual(cv?.map(v => v.id), ['pocket:jane', 'pocket:paul'], 'only installed voices; the uninstalled one is not offered');
+  assert.equal(composerVoices(undefined, null), undefined);
+  const full = [{ id: 'apple.ava', label: 'Ava' }]; assert.equal(composerVoices(full, roster()), full, 'the full list wins when it has arrived');
+  // The roster comes from the launcher's own answer (the real shape of /tai/pocket/voices).
+  const got = await fetchPocketRoster((async () => new Response(JSON.stringify({ ok: true, defaultVoice: 'pocket:paul', voices: [{ id: 'pocket:paul', name: 'Paul', installed: true }, { id: 'pocket:vera', name: 'Vera', installed: false }] }))) as typeof fetch);
+  assert.deepEqual([got?.defaultVoice, got?.voices.map(v => [v.id, v.installed])], ['pocket:paul', [['pocket:paul', true], ['pocket:vera', false]]]);
+  assert.equal(await fetchPocketRoster((async () => { throw new Error('down'); }) as typeof fetch), null);
+});
+
+await provesAsync({ ...C, id: 'v6865.b.default_voice_reaches_readiness_prepare', evidence: 'production-behavior', sourceRef: 'effectiveVoice → checkTaiReadiness (pocketVoice) → warmVoice' }, async () => {
+  const warmed: string[] = [];
+  const deps = { nativeStatus: async () => ({ apps: { senses: { state: 'ready' }, voice: { state: 'ready' } } }), nativeEnsure: async () => ({ state: 'ready' }), nativeConsent: async () => ({ capabilities: [] }), qwenStatus: async () => ({ state: 'ready' }), qwenLaunch: async () => undefined,
+    appleAvailability: async () => ({ available: true }), prewarmApple: async () => undefined, warmVoice: async (id: string) => { warmed.push(id); return { voiceId: id, state: 'ready', at: 0 }; }, checkVoice: async (id: string) => ({ voiceId: id, state: 'cold', at: 0 }), sleep: async () => undefined } as unknown as Partial<ReadinessDeps>;
+  // Before the fix a fresh start passed voiceId null (nothing saved): Pocket was never warmed.
+  await checkTaiReadiness({ mode: 'qwen-apple', voiceId: null, prepare: true, deps, staggerMs: 0 });
+  assert.deepEqual(warmed, [], 'the old input: no voice → no Pocket warm (the bug)');
+  const effective = resolveEffectiveVoice({ saved: undefined, roster: roster() });
+  const rep = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: effective, prepare: true, deps, staggerMs: 0 });
+  assert.deepEqual(warmed, ['pocket:paul']); assert.equal(rep.items.find(i => i.id === 'tai-voice')?.state, 'ready');
+});
+
+// A fake Pocket worker process for the real worker backend: spawn gives a child that announces a port; fetch speaks the protocol.
+function fakeWorld() {
+  const children: EventEmitter[] = []; let streamCtl: ReadableStreamDefaultController<Uint8Array> | null = null; const spawns: number[] = []; let nowMs = 1000;
+  const spawnImpl = () => { const c = new EventEmitter() as EventEmitter & { stdout: Readable; stderr: { resume(): void }; kill(): void }; c.stdout = Readable.from([JSON.stringify({ protocol: 'locai-pocket/1', port: 4000 + children.length }) + '\n']); c.stderr = { resume() {} }; c.kill = () => undefined; children.push(c); spawns.push(nowMs); return c; };
+  const enc = new TextEncoder(), line = (o: unknown) => enc.encode(JSON.stringify(o) + '\n');
+  const fetchImpl = (async (u: string) => {
+    const p = new URL(u).pathname;
+    if (p === '/load') return new Response(JSON.stringify({ ok: true, loadMs: 5 }));
+    if (p === '/health') return new Response(JSON.stringify({ state: 'ready', modelLoaded: true, voices: ['paul'], rssMb: 400 }));
+    if (p === '/synthesize') return new Response(new ReadableStream<Uint8Array>({ start(c) { streamCtl = c; c.enqueue(line({ type: 'audio', seq: 1, sampleRate: 24000, pcm16: Buffer.alloc(960).toString('base64') })); } }));
+    return new Response('{}', { status: 404 });
+  }) as unknown as typeof fetch;
+  return { children, spawnImpl, fetchImpl, spawns, crash: (sig: string | null = 'SIGSEGV', code: number | null = null) => { const c = children[children.length - 1]; streamCtl?.error(new TypeError('terminated')); c.emit('exit', code, sig); }, advance: (ms: number) => { nowMs += ms; }, now: () => nowMs };
+}
+const manifestFile = () => { const dir = mkdtempSync(join(tmpdir(), 'locai-pocket-crash-')); const f = join(dir, 'pocket-voices.json'); writeFileSync(f, JSON.stringify({ engine: { python: process.execPath, version: '4.0.1' }, voices: [{ id: 'paul' }] })); return f; };
+
+await provesAsync({ ...C, id: 'v6865.b.worker_death_is_noticed_reported_restarted', evidence: ['production-behavior'], sourceRef: 'locai-pocket-service worker backend: exit → crash code, receipt failed, restart with backoff' }, async () => {
+  const w = fakeWorld();
+  const svc = createPocketService({ selfRoot: process.cwd(), envValue: (k: string) => k === 'LOCAI_POCKET_MANIFEST' ? manifestFile() : undefined, spawnImpl: w.spawnImpl as never, fetchImpl: w.fetchImpl, home: '/Users/fixture', workerOpts: { restartBaseMs: 60, restartMaxMs: 400 } });
+  assert.equal((await svc.warm('pocket:paul')).ok, true); assert.equal(svc.isWarm('pocket:paul'), true);
+  const chunks: number[] = []; const info: { receipt?: Record<string, unknown> } = {};
+  const job = svc.synthesize({ voiceId: 'pocket:paul', text: 'A long story begins here.' }, c => chunks.push(c.seq), undefined, info);
+  const failed = job.then(() => null, (e: Error & { code?: string; crashCode?: string }) => e);
+  await new Promise(r => setTimeout(r, 30)); assert.deepEqual(chunks, [1], 'one chunk played before the crash');
+  w.crash('SIGSEGV');   // Python EXC_BAD_ACCESS
+  const err = await failed;
+  assert.equal(err?.code, 'worker-crash'); assert.equal(err?.crashCode, 'SIGSEGV');
+  assert.equal(info.receipt?.outcome, 'failed'); assert.equal(info.receipt?.code, 'worker-crash'); assert.equal(info.receipt?.crashCode, 'SIGSEGV', 'the receipt says failed, with the crash code');
+  assert.equal(svc.isWarm('pocket:paul'), false, 'nothing is reported warm that died with the process');
+  const r1 = await svc.readiness('pocket:paul'); assert.equal(r1.state, 'unavailable'); assert.equal(r1.code, 'worker-crash');
+  assert.equal((await svc.status()).crash?.code, 'SIGSEGV');
+  // Inside the pause a sentence is not allowed to respawn the worker (no crash loop): it fails fast with the same code.
+  assert.equal(w.children.length, 1);
+  await assert.rejects(svc.synthesize({ voiceId: 'pocket:paul', text: 'Next sentence.' }, () => undefined, undefined, {}), (e: { code?: string }) => e.code === 'worker-crash');
+  assert.equal(w.children.length, 1, 'no respawn inside the backoff');
+  await until(() => w.children.length === 2, 'worker restarted after the pause');
+  // Keep-ready's pass finds Pocket not ready and prepares it again.
+  assert.equal((await svc.warm('pocket:paul')).ok, true); assert.equal((await svc.readiness('pocket:paul')).state, 'ready'); assert.equal((await svc.status()).crash, null, 'a good load clears the crash');
+  // A second crash waits longer (the pause doubles).
+  const t0 = Date.now(); w.crash('SIGSEGV');
+  await until(() => w.children.length === 3, 'second restart'); const waited = Date.now() - t0;
+  assert.ok(waited >= 50, `the first pause was ~60 ms, got ${waited}`);
+  svc.shutdown();
+});
+
+await provesAsync({ ...C, id: 'v6865.b.worker_one_generation_atomic_and_load_never_mutates_mid_reply', evidence: ['production-behavior'], sourceRef: 'locai-pocket-worker.py gen lock (real worker process, stub pocket_tts)' }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'locai-pocket-stub-')); mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'pocket_tts.py'), `import time
+class TTSModel:
+    sample_rate = 24000
+    @classmethod
+    def load_model(cls, language=None):
+        time.sleep(0.05); return cls()
+    def get_state_for_audio_prompt(self, p):
+        return {"voice": p}
+    def generate_audio_stream(self, state, text):
+        for i in range(12):
+            time.sleep(0.1); yield [0.0] * 480
+`);
+  const token = 'tok-test';
+  const child = spawn('python3', [join(process.cwd(), 'scripts/locai-pocket-worker.py')], { env: { PATH: process.env.PATH ?? '', PYTHONPATH: dir, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const port: number = await new Promise((res, rej) => { let buf = ''; const t = setTimeout(() => rej(new Error('worker did not announce a port')), 8000); child.stdout.on('data', d => { buf += d; const m = /"port": (\d+)/.exec(buf); if (m) { clearTimeout(t); res(Number(m[1])); } }); child.on('exit', () => rej(new Error('worker exited early'))); });
+    const call = (path: string, body?: unknown) => fetch(`http://127.0.0.1:${port}${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Worker-Token': token, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    assert.equal((await call('/load', { voice: 'paul', prompt: 'paul' })).status, 200);
+    const first = call('/synthesize', { jobId: 'a', voice: 'paul', prompt: 'paul', text: 'one' });
+    // Two more requests at the same instant as a running generation, and a load of a NEW voice: none may get in.
+    await new Promise(r => setTimeout(r, 150));
+    const [second, third, loadNew, loadSame, unload] = await Promise.all([call('/synthesize', { jobId: 'b', voice: 'paul', prompt: 'paul', text: 'two' }), call('/synthesize', { jobId: 'c', voice: 'paul', prompt: 'paul', text: 'three' }),
+      call('/load', { voice: 'jane', prompt: 'jane' }), call('/load', { voice: 'paul', prompt: 'paul' }), call('/unload', {})]);
+    assert.deepEqual([second.status, third.status], [409, 409], 'one generation at a time: the check-and-take is atomic');
+    assert.equal(loadNew.status, 409, 'a load that would change the voice states is refused while a reply is generated');
+    assert.equal((await loadNew.json()).error.code, 'busy');
+    assert.equal(loadSame.status, 200); assert.equal((await loadSame.json()).skipped, 'already-loaded', 'an already-loaded voice is a no-op, safe mid-reply');
+    assert.equal(unload.status, 409, 'unload is refused while speaking');
+    const h = await (await call('/health')).json(); assert.deepEqual([h.voices, h.busy, h.modelLoaded], [['paul'], true, true], 'the model and voice states were not touched');
+    await (await first).text();   // the running reply finishes normally
+    assert.equal((await call('/load', { voice: 'jane', prompt: 'jane' })).status, 200, 'once idle, a new voice loads');
+    assert.deepEqual((await (await call('/health')).json()).voices, ['jane', 'paul']);
+    assert.equal((await call('/synthesize', { jobId: 'd', voice: 'paul', prompt: 'paul', text: 'four' })).status, 200, 'the lock was released: the next reply runs');
+  } finally { child.kill('SIGKILL'); }
+});
+
+await provesAsync({ ...C, id: 'v6865.b.stop_then_new_reply_within_a_second_no_stale_audio', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'interrupt → stoppedReplies; late sentence of the stopped reply dropped; a new reply speaks' }, async () => {
+  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
+  try {
+    await L.listen();
+    await L.fetcher('/launcher/tai/pocket/warm', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId: 'pocket:paul' }) });
+    await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+    const say = (utteranceId: string, replyId: string, text: string) => L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId, replyId, voiceId: 'pocket:paul', fallbackVoiceId: 'fixture.voice.ava', text, whenNotReady: 'apple' });
+    const long = 'One two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty.';
+    await say('story1', 'reply-story', long);
+    await L.bridge.post('/tai/speech/command', { cmd: 'ttsPrefetch', utteranceId: 'story2', replyId: 'reply-story', voiceId: 'pocket:paul', text: 'The second sentence of the long story.' });
+    await until(() => L.events.some(e => e.type === 'ttsProgress' && e.utteranceId === 'story1'), 'story playing');
+    await L.bridge.post('/tai/speech/command', { cmd: 'interrupt', cause: 'stop-control' });
+    const stoppedAt = L.events.length;
+    // Within a second of Stop: the model's next sentence of the stopped reply arrives, and a brand-new reply starts.
+    await say('story2', 'reply-story', 'The second sentence of the long story.');
+    await say('story3', 'reply-story', 'And a third.');
+    await say('fresh1', 'reply-fresh', 'A new answer.');
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'fresh1' && e.completed === true), 'new reply spoken');
+    await new Promise(r => setTimeout(r, 400));
+    const after = L.events.slice(stoppedAt);
+    for (const id of ['story1', 'story2', 'story3']) assert.ok(!after.some(e => (e.type === 'ttsStarted' || e.type === 'ttsProgress') && e.utteranceId === id), `nothing of the stopped reply plays after Stop (${id})`);
+    assert.ok(!after.some(e => e.type === 'ttsFallback' && ['story2', 'story3'].includes(String(e.utteranceId))), 'the stopped reply is not handed to Apple either');
+    assert.equal(L.events.find(e => e.type === 'ttsStarted' && e.utteranceId === 'fresh1')?.voiceId, 'pocket-tts', 'the new reply speaks in Pocket');
+  } finally { await L.close(); }
 });
 
 finishEvidenceSuite('v6.8.6.5 keep ready');

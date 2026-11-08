@@ -1,6 +1,6 @@
 # LocAI house rules
 
-These are the permanent rules every build inherits, starting with v6.8.6.4. Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
+These are the permanent rules every build inherits, starting with v6.8.6.4 (rule 14 added in v6.8.6.5). Where an older build-contract document or build plan disagrees with this page, this page wins. A new build plan can add rules here; it cannot quietly drop one.
 
 1. **Nothing personal leaves the Mac without the owner's say-so.** That covers provider egress, GitHub posts and logs.
 2. **Actions with side effects need approval, and the approval is bound to the exact action shown.** If the action changes after approval, the approval no longer applies.
@@ -15,6 +15,7 @@ These are the permanent rules every build inherits, starting with v6.8.6.4. Wher
 11. **One folder per build.** A build's plan, reports and owner notes live in `docs/build-contract/<version>/`. Nothing new goes in the `docs/` root. The existing root-level `V6_8_x` files are legacy; leave them be.
 12. **`RESUME.md` stays short:** status, next steps, open questions and links. Finished gate reports move to the build's folder at close.
 13. **No new paperwork tests.** Tests check behavior, not the wording of documents.
+14. **The owner tests by pulling the dev branch in GitHub Desktop.** The candidate SHA is the branch tip. Never ask the owner to check out a commit or detach HEAD. Never push commits after naming the candidate SHA. If a fix is needed, name the new tip as the new candidate.
 
 ## How the rules are used
 

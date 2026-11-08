@@ -18,6 +18,8 @@ import { launcher, sleep as realSleep } from './launcher-client.mjs';
 
 const mb = (kb) => Math.round(Number(kb) / 1024);
 const SENTENCE = 'Ready.';
+/** AppleModelModule's `availability` answers `{ state: 'available' | 'unavailable-…', detail, osBuild, … }`: it has no `available` flag. */
+export const appleAvailable = (result) => result?.state === 'available';
 
 export async function run(ctx, { maxWaitMs = 240_000, pollMs = 500, exec = ctx.exec ?? ((c, a) => spawnSync(c, a, { encoding: 'utf8', timeout: 10_000 })), sleep = ctx.sleep ?? realSleep, now = () => Date.now() } = {}) {
   const native0 = await launcher(ctx, '/tai/native/status');
@@ -40,7 +42,7 @@ export async function run(ctx, { maxWaitMs = 240_000, pollMs = 500, exec = ctx.e
     const ready = { senses: n.body?.apps?.senses?.state === 'ready', voiceApp: n.body?.apps?.voice?.state === 'ready', qwen: q.body?.state === 'ready', pocket: p.body?.state === 'ready', apple: false };
     if (ready.senses) {   // availability only: no Apple session is opened and nothing is generated
       const a = await launcher(ctx, '/tai/native/invoke', { app: 'senses', module: 'appleModel', op: 'availability', args: {}, deadlineMs: 5000 });
-      ready.apple = a.ok && a.body?.result?.available === true;
+      ready.apple = a.ok && appleAvailable(a.body?.result);
     }
     return { ready, native: n.body, qwen: q.body };
   };

@@ -12,35 +12,32 @@
 | 6 The Shelf | **Done** |
 | 7 Close | **Done** — [close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md): coverage matrix, stored data, rollback, exceptions |
 | Close touches | **Done** — "Keep TAI ready while LocAI is open" (TAI Voice, on by default), version 6.8.6.5 and release notes, Background presence notice in every browser, owner answers and roadmap document recorded |
-| **Owner Checkpoint B** | **Waiting for Ty** (below). Not merged. |
+| **Owner Checkpoint B** | **Waiting for Ty** (below). The first `knowing-b` receipt (`4e8e0ea`: 9 pass, 1 fail `PARTS_NOT_READY`) stands as posted; fixes are on the branch tip. Not merged. |
 
-## Owner Checkpoint B — what Ty does
+## Owner Checkpoint B — what Ty does (re-run after the Checkpoint B fixes)
 
-**Candidate SHA: `4e8e0ea09f64fe35a1b0b92ab036f2f4554ef9f6`**. The branch head after it is a notes-only commit; the code is identical.
+**Candidate SHA: the branch tip** of `claude/brave-allen-ypz9mu` (house rule 14). A commit cannot contain its own SHA, so it is named in the builder's handoff message and is whatever `git rev-parse HEAD` prints after you pull. Nothing is pushed after it. The earlier receipt on `4e8e0ea` (9 pass, 1 fail `PARTS_NOT_READY`) stands as posted; it is the evidence these fixes answer, not something re-read.
 
-1. Get the exact commit:
-```bash
-git fetch origin && git checkout <sha>
-```
-2. Quit LocAI and start it again, so the launcher has the Shelf routes:
+1. In GitHub Desktop, on the dev branch, press **Pull origin**.
+2. Quit LocAI and start it again, so the launcher has the new Pocket worker and speech code:
 ```bash
 npm run dev
 ```
-3. Run the stage. First `knowing-ready` (**open LocAI in the browser right after `npm run dev`**; it measures how long each part takes to be ready, which engine speaks the first reply, expected Pocket, and memory with everything warm; it says one word aloud), then the Mac checks, the Knowing II fixture files, the Shelf launcher check and the speed measurement. It shows you the comment and asks before posting:
+3. **Open LocAI in the browser right after `npm run dev`**, then run the stage with the tip's SHA. First `knowing-ready` (cold start per part, which engine speaks the first reply, expected Pocket, memory with everything warm; it says one word aloud), then the Mac checks, the Knowing II fixture files, the Shelf launcher check and the speed measurement. It shows you the comment and asks before posting:
 ```bash
-npm run probe -- --stage knowing-b --sha <sha>
+npm run probe -- --stage knowing-b --sha "$(git rev-parse HEAD)"
 ```
-4. Start the one milestone grid on GitHub (Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow), with the 40-character SHA and `AUTHORIZE_FULL_GRID`. Or from a terminal:
-```bash
-gh workflow run milestone-full-grid.yml --ref claude/brave-allen-ypz9mu -f sha=<sha> -f authorization=AUTHORIZE_FULL_GRID
-```
-5. Use the Shelf for real (What TAI can do › **Shelf**):
-   1. Type the path of a small folder of your own documents and press **Preview**. Check what will be read and what's left out, then **Add to Shelf and index**.
-   2. Ask TAI, with the word "Shelf": "Check my Shelf: …". Open the citations (Shelf screen › Citations from recent answers).
-   3. Change one of the documents and ask again. The old citation should say unavailable; the new answer cites the new text.
-   4. **Remove** the folder; ask again (TAI should say the Shelf has no folders).
-6. Confirm "What the model saw" is understandable, including the new "Context" line under a Chat, Projects or Roundtable receipt and in the Hub Ledger's record detail. Confirm TAI stays responsive throughout.
+4. Start the one milestone grid on GitHub (Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow), with the tip's 40-character SHA and `AUTHORIZE_FULL_GRID`.
+5. Use the Shelf for real (What TAI can do › **Shelf**): preview and add a small folder of your own documents; ask TAI with the word "Shelf"; open the citations; change a document and ask again; remove the folder and ask again.
+6. Confirm "What the model saw" is understandable, including the "Context" line, and that TAI stays responsive.
 7. Then the merge decision.
+
+## Checkpoint B fixes (this tip)
+
+- **Probe:** `knowing-ready` read `result.available`; Apple's `availability` answers `state: "available"`. It now reads `state` (fixture with the real shape).
+- **Keep-ready on a fresh start:** one resolver (`src/utils/tai/effectiveVoice.ts`): saved choice, else the Pocket manifest's `defaultVoice` (else Paul if installed), else the first installed Pocket voice. Keep-ready, readiness, the composer, session start and the Voice settings read it. Pocket's roster loads at startup from the launcher and does not wait for LocAI Voice or the dropdown, so the composer lists installed voices at once. Keep-ready follows the composer's mode (a live session's own, else the chosen option).
+- **Pocket worker safety:** one generation at a time is one atomic lock acquire; `/load` and `/unload` cannot change the model or voice states while a reply is generated (an already-loaded voice is a no-op). A worker that dies is noticed at once: the receipt says `failed` with a crash code (`worker-crash`, `crashCode` such as `SIGSEGV`), the rest of that reply falls to Apple, the worker restarts with a growing pause (no respawn from a sentence inside the pause), and keep-ready re-prepares it. After Stop or an interrupt, no sentence of the stopped reply plays; a new reply speaks normally.
+- **Crash report on Ty's Mac:** `EXC_BAD_ACCESS` / `SIGSEGV` in `Python.framework 3.12` (Homebrew). The report names the interpreter, not which worker: the Pocket and Qwen workers both run on Homebrew Python 3.12. Suspects, not conclusions: (a) a `/load` mutating Pocket's voice states while a reply was generating (fixed above); (b) memory pressure with Pocket, Qwen and both helper apps warm at once (still open; the `knowing-ready` probe reports memory with everything warm). The Qwen chat worker already notices a crash, says so, aborts its streams and restarts a ready worker (bounded); Qwen3-TTS is retired and was not changed.
 
 ## Questions for Ty
 

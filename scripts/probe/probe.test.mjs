@@ -456,6 +456,17 @@ test('knowing-b: stage seeded; shelf-launcher posts counts only and fails if the
 });
 
 // v6.8.6.5 close: knowing-b, "Keep TAI ready". A fake LocAI that warms each part after a delay, then answers the first reply.
+// The real `appleModel availability` response (AppleModelModule.swift): a `state` word, never an `available` flag.
+const APPLE_AVAILABLE = { state: 'available', detail: "Apple's on-device model is ready.", osBuild: '26A5000', guardrailModes: ['default'], contextTokens: 4096 };
+const APPLE_UNAVAILABLE = { state: 'modelNotReady', detail: 'The model is still downloading.', osBuild: '26A5000' };
+test('knowing-b: Apple readiness reads the real `state` field, not a nonexistent `available`', async () => {
+  const { appleAvailable } = await import('./probes/knowing-ready.mjs');
+  assert.equal(appleAvailable(APPLE_AVAILABLE), true);
+  assert.equal(appleAvailable(APPLE_UNAVAILABLE), false);
+  assert.equal(appleAvailable({ available: true }), false, 'the old shape does not exist and must not count');
+  assert.equal(appleAvailable(undefined), false);
+});
+
 test('knowing-b: stage seeded; cold start per part, which engine spoke the first reply, memory with everything warm (numbers only)', async () => {
   const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
   assert.deepEqual(probeListProblems(list), []);
@@ -467,7 +478,7 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
     return async (u, init) => { const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null, p = url.pathname;
       const json = (b, ok = true) => new Response(JSON.stringify(b), { status: ok ? 200 : 500 });
       if (p === '/tai/native/status') return json({ startedAt: t0 - 2000, apps: { senses: { state: up('senses') ? 'ready' : 'starting', pid: 11 }, voice: { state: up('voice') ? 'ready' : 'starting', pid: 12 } } });
-      if (p === '/tai/native/invoke') return json({ result: { available: up('apple') } });
+      if (p === '/tai/native/invoke') return json({ result: up('apple') ? APPLE_AVAILABLE : APPLE_UNAVAILABLE });
       if (p === '/tai/local/status') return json({ state: up('qwen') ? 'ready' : 'loading', pid: 13, coldStartMs: 6800, configured: { pythonExists: true, modelExists: true } });
       if (p === '/tai/pocket/voices') return json({ ok: true, voices: [{ id: 'pocket:jane', installed: true }, { id: 'pocket:paul', installed: true }] });
       if (p === '/tai/pocket/readiness') { assert.equal(url.searchParams.get('voiceId'), 'pocket:paul', 'Paul is the voice measured'); return json({ state: up('pocket') ? 'ready' : 'cold' }); }

@@ -102,6 +102,7 @@ export const FALLBACK_COPY: Readonly<Record<string, string>> = Object.freeze({
   'synthesis-failed': 'Qwen3-TTS failed, so Apple spoke this sentence',
   'failed-mid-sentence': 'Qwen3-TTS stopped mid-sentence; Apple repeated the sentence',
   'no-audio': 'Qwen3-TTS produced no audio, so Apple spoke',
+  'worker-crash': 'The Pocket voice engine crashed, so Apple spoke the rest of this reply',
   'pocket-not-ready': 'Kyutai Pocket TTS was not loaded yet, so Apple spoke this whole reply',
   'voice-missing': 'That Pocket voice is not installed, so Apple spoke this whole reply',
   'voice-unknown': 'That Pocket voice is not in your voice manifest, so Apple spoke this whole reply',

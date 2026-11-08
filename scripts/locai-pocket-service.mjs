@@ -79,7 +79,8 @@ export function readPocketManifest(path, home = homedir()) {
       license: typeof o.license === 'string' ? o.license : pack?.license ?? null, nonCommercial: /\bNC\b/i.test(String(o.license ?? pack?.license ?? '')),
       prompt: typeof o.prompt === 'string' ? expandHome(o.prompt, home) : typeof o.path === 'string' ? expandHome(o.path, home) : id, installed };
   }).filter(Boolean);
-  return { ok: true, path, mtimeMs: statSync(path).mtimeMs, runtime, python, binary, version, language, voices, voiceLicensesVerified: raw.voiceLicensesVerified === true, noCloning: raw.voiceCloning !== true };
+  const defaultVoice = str('defaultVoice', 'default_voice', 'default')?.toLowerCase().replace(/[^a-z0-9_-]/g, '') || null;
+  return { ok: true, path, mtimeMs: statSync(path).mtimeMs, runtime, python, binary, version, language, voices, defaultVoice, voiceLicensesVerified: raw.voiceLicensesVerified === true, noCloning: raw.voiceCloning !== true };
 }
 
 /* ── the fixture twin (Linux CI) ─────────────────────────────────────────────────────────────────────────────────── */
@@ -131,8 +132,20 @@ function createFixtureBackend({ behave, now }) {
 }
 
 /* ── the real worker (scripts/locai-pocket-worker.py on the Pocket venv) ─────────────────────────────────────────── */
-function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), startTimeoutMs = 60_000 }) {
+function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), startTimeoutMs = 60_000, restartBaseMs = 1000, restartMaxMs = 30_000, onCrash = () => {} }) {
   let child = null, token = '', port = null, starting = null, lastError = null;
+  /* v6.8.6.5 Checkpoint B: the worker is a native process (torch). When it dies without being told to (the owner's Mac: Python
+     EXC_BAD_ACCESS / SIGSEGV after Stop), the service notices at once, reports a crash code, forgets what it had loaded, and
+     restarts it with a growing pause. It never restarts after a shutdown the service asked for. */
+  let crash = null, crashCount = 0, stopping = false, restartTimer = null, restartAt = null;
+  const crashCode = (code, signal) => signal ? String(signal) : `exit-${code}`;
+  const scheduleRestart = () => {
+    clearTimeout(restartTimer);
+    const delay = Math.min(restartMaxMs, restartBaseMs * 2 ** Math.max(0, crashCount - 1));
+    restartAt = now() + delay;
+    restartTimer = setTimeout(() => { restartTimer = null; restartAt = null; void start().catch(() => undefined); }, delay);
+    restartTimer.unref?.();
+  };
   const call = async (path, body, { signal, timeoutMs = 120_000 } = {}) => {
     if (!port) throw Object.assign(new Error('The Pocket voice worker is not running.'), { code: 'worker' });
     const bounded = AbortSignal.timeout(timeoutMs);
@@ -142,6 +155,7 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
   async function start() {
     if (child && port) return;
     if (starting) return starting;
+    clearTimeout(restartTimer); restartTimer = null; restartAt = null; stopping = false;
     starting = (async () => {
       const m = manifest();
       if (!m.ok) throw Object.assign(new Error(m.reason), { code: m.code });
@@ -156,7 +170,15 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
       mine.on('error', () => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: 'The Pocket voice worker could not start.' }; } });
       const lines = createInterface({ input: mine.stdout });
       lines.on('line', line => { try { const j = JSON.parse(line); if (j.protocol === POCKET_PROTOCOL && Number.isInteger(j.port)) port = j.port; } catch { /* library output */ } });
-      mine.on('exit', () => { lines.close(); if (child === mine) { child = null; port = null; } });
+      mine.on('exit', (code, signal) => {
+        lines.close();
+        if (child !== mine) return;
+        child = null; port = null;
+        if (stopping) return;   // a requested shutdown
+        crashCount++; crash = { code: crashCode(code, signal), at: now(), count: crashCount };
+        onCrash(crash);
+        scheduleRestart();
+      });
       const end = now() + startTimeoutMs;
       while (!port && child === mine && now() < end) await new Promise(r => setTimeout(r, 50));
       if (!port) throw Object.assign(new Error(lastError?.message ?? 'The Pocket voice worker did not start in time.'), { code: 'worker' });
@@ -166,18 +188,24 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
   return {
     fixture: false,
     start,
-    async health() { if (!port) return { state: child ? 'starting' : 'stopped', modelLoaded: false, voices: [] }; try { return await json(await call('/health', undefined, { timeoutMs: 2000 })); } catch (e) { return { state: 'failed', error: { code: e.code ?? 'worker', message: safe(e) } }; } },
-    async load(voice, prompt) { await start(); return json(await call('/load', { voice, prompt }, { timeoutMs: 180_000 })); },
+    crashInfo: () => crash ? { ...crash, restartAt } : null,
+    async health() { if (!port) return crash && !child ? { state: 'failed', modelLoaded: false, voices: [], error: { code: 'worker-crash', message: `The Pocket voice worker crashed (${crash.code}); it restarts by itself.`, crashCode: crash.code } } : { state: child ? 'starting' : 'stopped', modelLoaded: false, voices: [] }; try { return await json(await call('/health', undefined, { timeoutMs: 2000 })); } catch (e) { return { state: 'failed', error: { code: e.code ?? 'worker', message: safe(e) } }; } },
+    async load(voice, prompt) { await start(); const r = await json(await call('/load', { voice, prompt }, { timeoutMs: 180_000 })); crash = null; crashCount = 0; return r; },
     async unload() { if (port) await json(await call('/unload', {})); },
     async synthesize(req, onChunk, signal) {
+      // Inside the restart pause the worker is not started by a sentence: the crash is reported at once (no crash loop).
+      if (crash && !child && restartAt && now() < restartAt) throw Object.assign(new Error(`The Pocket voice worker crashed (${crash.code}); it restarts by itself.`), { code: 'worker-crash', crashCode: crash.code });
       await start();
+      const crashesAtStart = crashCount, mineChild = child;
       let metrics = null, err = null, completed = false, samples = 0, cancelAt = null;
       const local = new AbortController();
       const cancel = () => { cancelAt = now(); void call('/cancel', { jobId: req.jobId }, { timeoutMs: 2000 }).catch(() => undefined); setTimeout(() => local.abort(), 3000).unref?.(); };
       if (signal?.aborted) throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' });
       signal?.addEventListener('abort', cancel, { once: true });
       try {
-        const r = await call('/synthesize', req, { signal: local.signal });
+        // A cancelled reply's generation can still be finishing its last chunk when the next request arrives: wait for it (bounded).
+        let r = await call('/synthesize', req, { signal: local.signal });
+        for (let i = 0; r.status === 409 && i < 50 && !signal?.aborted; i++) { await new Promise(x => setTimeout(x, 100)); r = await call('/synthesize', req, { signal: local.signal }); }
         if (!r.ok || !r.body) await json(r);
         const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
         for (;;) {
@@ -190,18 +218,23 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
             if (p.type === 'metrics') metrics = p; if (p.type === 'completed') completed = true; if (p.type === 'error') err = p;
           }
         }
-      } catch (e) { if (!signal?.aborted) throw e; }
+      } catch (e) {
+        // The stream broke because the worker process died (not because we cancelled): say so, with its crash code.
+        if (!signal?.aborted && child !== mineChild) await new Promise(x => setTimeout(x, 25));   // let the exit event land
+        if (!signal?.aborted && (crashCount > crashesAtStart || child !== mineChild) && crash) throw Object.assign(new Error(`The Pocket voice worker crashed (${crash.code}).`), { code: 'worker-crash', crashCode: crash.code });
+        if (!signal?.aborted) throw e;
+      }
       finally { signal?.removeEventListener('abort', cancel); }
       if (signal?.aborted) throw Object.assign(new Error('Cancelled.'), { code: 'cancelled', metrics: { ...(metrics ?? {}), cancelled: true, ...(cancelAt != null && metrics?.cancelToStopMs == null ? { cancelToStopMs: now() - cancelAt } : {}) } });
       if (err) throw Object.assign(new Error(err.message), { code: err.code });
       if (!completed || !samples) throw Object.assign(new Error('The Pocket stream ended without audio.'), { code: 'no-audio' });
       return metrics ?? {};
     },
-    shutdown() { if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
+    shutdown() { stopping = true; clearTimeout(restartTimer); restartTimer = null; if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
   };
 }
 
-export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir() }) {
+export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir(), workerOpts = {} }) {
   const fixture = envValue('LOCAI_POCKET_FIXTURE') === '1';
   const behave = new Set(String(envValue('LOCAI_POCKET_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
   const manifestPath = envValue('LOCAI_POCKET_MANIFEST') || join(home, 'locai-pocket', 'pocket-voices.json');
@@ -213,7 +246,8 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     try { const m = statSync(manifestPath).mtimeMs; if (cached?.ok && cached.mtimeMs === m) return cached; } catch { /* re-read gives the reason */ }
     return (cached = readPocketManifest(manifestPath, home));
   };
-  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now });
+  // A dead worker has nothing loaded: forget what was warm so nothing is reported ready or "warm at enqueue" that is not.
+  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now, ...workerOpts, onCrash: () => { warmed.clear(); warming.clear(); } });
   const settings = { preload: 'first-session', idleUnloadMin: 10, keepWarm: false };
   const receipts = [];
   const warmed = new Map();      // voice id → { at, loadMs }
@@ -280,7 +314,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
         if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null });
         return { ...m, engine: 'pocket', voice: id };
       } catch (e) {
-        Object.assign(rec, e?.metrics ? facts(e.metrics) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), error: safe(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
+        Object.assign(rec, e?.metrics ? facts(e.metrics) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), ...(e?.crashCode ? { crashCode: String(e.crashCode).slice(0, 20) } : {}), error: safe(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
         throw e;
       } finally { signal?.removeEventListener('abort', onAbort); }
     });
@@ -292,13 +326,17 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   function voices() {
     const m = manifest();
     if (!m.ok) return { ok: false, code: m.code, reason: m.reason, voices: [], credit: POCKET_CREDIT };
-    return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT,
-      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === 'paul' ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
+    // The default: the manifest's own `defaultVoice` when installed, else Paul (the owner's pick) when installed; the app then
+    // falls to the first installed voice (effectiveVoice.ts).
+    const installedIds = m.voices.filter(v => v.installed).map(v => v.id);
+    const defaultId = m.defaultVoice && installedIds.includes(m.defaultVoice) ? m.defaultVoice : installedIds.includes('paul') ? 'paul' : null;
+    return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT, defaultVoice: defaultId ? `pocket:${defaultId}` : null,
+      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === defaultId ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
   }
   async function status() {
     const m = manifest(), h = await backend.health().catch(() => null);
     return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
-      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
    *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
