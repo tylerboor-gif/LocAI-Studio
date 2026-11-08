@@ -1,3 +1,4 @@
+import { recordModelSaw, requestDigest } from '../../knowing/modelSaw';
 // ── brains/cloudLane.ts (v6.8.6 Gate B) — TAI's two Shortcuts cloud lanes on TAI's existing router ──
 //
 //   Apple Cloud  "TAI Cloud" shortcut → Use Model (Private Cloud Compute). An escalation target inside TAI's local modes:
@@ -131,6 +132,18 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     const lines = BRIDGE_LINES[lane], line = lines[Math.floor(startedAt / 1000) % lines.length];
     bridged = `${line} `; context.onText?.(bridged);
   }, deps.bridgeDelayMs ?? BRIDGE_DELAY_MS) : null;
+  /* v6.8.6.5 Gate 4b: "what the model saw" for this cloud call (metadata only), recorded as it leaves the Mac. */
+  void recordModelSaw({
+    surface: 'tai', label: `TAI · ${LANE_LABEL[lane]}`, provider: lane, model: name, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+    supplied: [...(prompt.includedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
+      ...(prompt.memoryIncluded ? ((prompt.memoryForm === 'full' ? context.memory?.full.ids : context.memory?.compact.ids) ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })) : []),
+      { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: text.length, extent: 'full' as const }],
+    summaries: [],
+    omitted: [...(prompt.droppedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'cloud prompt budget' })), ...(prompt.excludedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'what TAI saw is not shared with this lane (owner setting)' }))],
+    budget: { basis: 'estimated', inputTokens: null, chars: prompt.promptChars },
+    destination: { offDevice: true, decision: 'allowed', reason: DESTINATION_COPY[LANE_DESTINATION[lane]] },
+    requestDigest: await requestDigest(prompt.text), coverage: 'itemized', body: prompt.text,
+  }).catch(() => undefined);
   try {
     const r = await (deps.run ?? runShortcut)(name, prompt.text, { auth: { kind: 'lane', lane }, signal: context.signal,
       onHeartbeat: elapsedMs => report({ ...facts, lastHeartbeatAt: now(), elapsedMs }) });

@@ -1,5 +1,6 @@
 // ── TaiNativeRail.tsx (v6.8.5 M1) — Test Lab rail: speed, native apps, acceptance ──
 // Plain-language status for the owner. Everything here reads the launcher; nothing calls native code directly.
+import { ModelSawPanel } from './ModelSawPanel';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { clearStallBadge, getStallSnapshot, startStallMonitor, subscribeStalls, stallReport } from '../utils/perf/stallMonitor';
 import { nativeBuild, nativeReceipts, nativeStatus, type NativeReceipt, type NativeStatus } from '../utils/tai/nativeClient';
@@ -261,6 +262,8 @@ export function TaiNativeRail({ onRate, sessionLive = false }: { onRate?: (turnI
       <LazyDetails summary="TAI memory"><TaiMemoryPanel /></LazyDetails>
       <LazyDetails summary="Native apps"><NativeAppsPanel /></LazyDetails>
       <LazyDetails summary="Telemetry data"><TelemetryDataPanel /></LazyDetails>
+      {/* v6.8.6.5 Gate 4b: one row per model call across TAI, Chat and Projects (read only, nothing read until opened). */}
+      <LazyDetails summary="What the model saw"><ModelSawPanel /></LazyDetails>
       <LazyDetails summary="Speed pass · whole turns"><TaiPerfPanel sessionLive={sessionLive} /></LazyDetails>
       <LazyDetails summary="Acceptance"><AcceptancePanel /></LazyDetails>
       <p className="tai-fine">Apple probe and benchmarks compare models, so they live in Decision Lab · Native capabilities.</p>

@@ -1,3 +1,4 @@
+import { recordModelSaw } from '../../knowing/modelSaw';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
 // One conversational Apple model session per TAI session, opened with TAI's compact persona and prewarmed when TAI
 // becomes active (and again when the owner starts speaking). Replies stream token by token. Fails closed with the
@@ -216,6 +217,15 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
         await Promise.allSettled(answering);
         markAppleSupplied(seen, catchUpDetail, context.currentTurnId);
+        /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
+        void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
+            ...(context.memory?.compact.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
+            ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
+            { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: userText.length, extent: 'full' as const }],
+          summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: 'catch-up bound (newest 8 turns, 1,800 characters)' })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
+          budget: { basis: result.estTokens ? 'estimated' : 'unknown', inputTokens: null, chars: null },
+          destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
         lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);

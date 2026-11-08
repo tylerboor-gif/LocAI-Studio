@@ -1,3 +1,4 @@
+import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { personaFor } from './persona';
 import { nowLine } from './now';
@@ -174,12 +175,15 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         let n = 1; while (messages.length > 2 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - 1, 1); n++; }
         return n;
       };
+      const allHistoryIds = [...historyIds];
       while (messages.length > 2 && historyChars() > QWEN_HISTORY_BUDGET_CHARS) historyBudgetDropped += dropOldest();
       clientDroppedMessages += historyBudgetDropped;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
         clientDroppedMessages += dropOldest();
       }
+      const sentHistoryIds = [...historyIds], droppedHistoryIds = allHistoryIds.filter(id => !historyIds.includes(id));
+      let requestBody = '', requestSent = false;
       // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
       const sent = messages.slice(1, -1);
       const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
@@ -207,9 +211,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         if (signal.aborted) throw abortError();
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > 3 ? [1] : undefined;
-        const sentIds = [...historyIds];
         const body = { requestId, messages, ...(keep ? { keep } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
+        requestBody = JSON.stringify(body); requestSent = true;
         let r = await call('generate', body, signal);
         // v6.8.6.3 Gate A (§3.1): the launcher is bringing a lost worker back by itself: wait for it (bounded), once.
         if (r.status === 503 && (await r.clone().json().catch(() => ({}))).code === 'restarting') {
@@ -283,8 +287,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
               if (typeof m?.[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0) receipt = { ...receipt, [k]: m[k] };
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
             if (e.type === 'context' && Array.isArray(e.retainedIndexes)) {
-              const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= 1 && i <= sentIds.length).map(i => sentIds[i - 1]);
-              receipt = { ...receipt, workerHistory: { turnIds: kept, summaryRetained: sentIds[0] === 'assist-summary' ? kept.includes('assist-summary') : null } };
+              const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= 1 && i <= sentHistoryIds.length).map(i => sentHistoryIds[i - 1]);
+              receipt = { ...receipt, workerHistory: { turnIds: kept, summaryRetained: sentHistoryIds[0] === 'assist-summary' ? kept.includes('assist-summary') : null } };
             }
             receipt.firstUserVisibleTextMs = firstText;
             context.onReceipt?.(receipt);
@@ -326,6 +330,27 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         }
         throw e;
       } finally {
+        /* v6.8.6.5 Gate 4b: "what the model saw" for this call: the history the browser sent and what the worker kept, the
+           summary's lineage, recalled memory, host reads; omissions with reasons; a digest of the request. Only a request that
+           was actually sent is recorded. */
+        if (requestSent) void recordModelSaw({
+          surface: 'tai', label: 'TAI · Qwen (local)', provider: 'qwen-local', model: identity?.id ?? 'unknown', ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          supplied: [
+            ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
+            ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
+            ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
+            { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: (look ? lookText : userText).length, extent: 'full' as const },
+          ],
+          summaries: sentHistoryIds.includes('assist-summary') && context.summaryCovers ? [{ id: 'assist-summary', parents: [...context.summaryCovers], covered: [...context.summaryCovers] }] : [],
+          omitted: [
+            ...droppedHistoryIds.map(id => ({ id, kind: 'conversation-turn', reason: 'browser history budget' })),
+            ...(receipt.workerHistory ? sentHistoryIds.filter(id => !receipt.workerHistory!.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', reason: 'worker token budget' })) : []),
+            ...(!receipt.workerHistory ? [{ id: 'worker-trim', kind: 'unknown', reason: 'the worker did not report what it kept; coverage after its trim is unknown' }] : []),
+          ],
+          budget: { basis: typeof receipt.promptTokens === 'number' ? 'measured' : 'estimated', inputTokens: typeof receipt.promptTokens === 'number' ? receipt.promptTokens : null, chars: promptSections.personaChars + promptSections.contextChars + promptSections.memoryChars + promptSections.historyChars + promptSections.turnChars },
+          destination: { offDevice: false, decision: 'local-only', reason: 'Qwen runs on this Mac.' },
+          requestDigest: requestBody ? await requestDigest(requestBody) : '', coverage: receipt.workerHistory ? 'itemized' : 'unknown', ...(requestBody ? { body: requestBody } : {}),
+        }).catch(() => undefined);
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();

@@ -37,6 +37,8 @@ export interface TaiResponderContext {
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;
+  /** v6.8.6.5 Gate 4b: the shared-conversation turn ids the `assist-summary` turn in `history` stands for (its lineage). */
+  summaryCovers?: readonly string[];
   /** v6.8.6.3 Gate S round 2 (CORR-04): 'none' for a turn LocAI recognized as simple (small talk, arithmetic, a unit
    *  conversion, a definition). The model's tool calls are refused for it (recorded `out-of-scope`, nothing dispatched),
    *  so "what is 17 times 23" can no longer read Projects or the calendar. Absent: the offered tools, each gated by its
