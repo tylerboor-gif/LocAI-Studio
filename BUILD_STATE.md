@@ -13,7 +13,10 @@ Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_
 | 3 Integrity | Done | M01–M08, E01–E03, DOC01/02(DOCX)/04–06, Shelf extraction limits; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
 | 4 What the model saw, privacy | Done | R64-01/02/03/05/06, record for TAI/Chat/Projects, sourcePolicy replaces Mail containment; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
 | 5 Live beats background | Done | priority layer, bounded recall, parallel lookups, summary publish guard, `knowing-responsiveness` probe; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
-| Owner Checkpoint A | **Waiting for Ty** | `knowing-a` receipt, before/after numbers, Hub/Roundtable coverage and exit-ramp decisions ([RESUME](RESUME.md)) |
-| 6 Shelf, 7 Close, Checkpoint B | Not started | — |
+| Owner Checkpoint A | Passed 2026-11-08 | Both `knowing-a` receipts VALID 8/0/0 on `3efa1d0` (layer on posted to #101; layer off attached by Ty); visual smoke PASS; Hub/Roundtable stay by kind; no merge at A ([results](docs/build-contract/v6.8.6.5/GATE_REPORTS.md)) |
+| A follow-up | Done | "What the model saw" linked by shared reference (trace id, economic request id) to the usage receipts in Chat, Projects and Roundtable and to the Hub Ledger; `v6865-model-context-link.tsx` 4/4 |
+| 6 Shelf | Done | Launcher `scripts/tai-store/shelf.mjs`, window `src/utils/knowing/shelf.ts`, TAI `senses/shelfReader.ts`, screen What TAI can do › Shelf; `v6865-shelf.ts` 13/13, `v6865-shelf-panel.tsx` 1/1 |
+| 7 Close | Done | [Close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md) (coverage matrix, stored data, rollback, exceptions); `knowing-b` probe stage |
+| Owner Checkpoint B | **Waiting for Ty** | `knowing-b` receipt, the one milestone grid, real Shelf use, merge decision ([RESUME](RESUME.md)) |
 
-No milestone grid has been run for this build. One run, triggered by Ty on the final candidate SHA, answers every escalation.
+No milestone grid has been run for this build. One run, triggered by Ty on the candidate SHA (the head of this branch), answers every escalation. Findings: [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md).

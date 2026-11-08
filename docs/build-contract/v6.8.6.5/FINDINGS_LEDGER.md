@@ -6,7 +6,7 @@ Every card in `AUDIT_FINDINGS_v6_8_6_5.md`, plus the R64 items, checked against 
 
 **Verdicts:** **applies** (the defect is in the code as the card describes), **partly fixed** (v6.8.6.4 landed part; the residual is named), **already fixed**, **not applicable**. "Gate" is where this build handles it; "tracked" means out of scope here and carried forward.
 
-**Missing reference:** the roadmap document `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` (Astra's R64-01 to R64-07 cards) was not supplied with this build. The R64 rows below are checked against the plan's one-line descriptions and the v6.8.6.4 close notes. Question for Ty in `RESUME.md`.
+**Missing reference:** the roadmap document `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` (Astra's R64-01 to R64-07 cards) was not supplied with this build. The R64 rows below are checked against the plan's one-line descriptions and the v6.8.6.4 close notes. Question for Ty in `RESUME.md`. Checkpoint A (2026-11-08): Astra's full audit register was added ([LocAI_Audit_Register_2026-11-02.html](LocAI_Audit_Register_2026-11-02.html)); it is the source of the extract and holds no R64 cards, so this note stands.
 
 ## Memory store
 

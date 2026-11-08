@@ -83,3 +83,110 @@ Existing tests touching memory, embeddings, documents, previews and archives: al
 - **No automatic paid fallback** for local contention. Paid budgets unchanged.
 - **Measure, don't promise:** probe `knowing-responsiveness` (stage `knowing-a`). It measures recall p50/p95, Qwen first text p50/p95 and Qwen cancel latency, idle and while synthetic sentences are embedded continuously on LocAI Senses, plus the layer's counters. "Before" = LocAI started with `LOCAI_PRIORITY_OFF=1`; "after" = normal start. First audio and navigation responsiveness aren't measurable from the probe; Ty judges those by hand at the checkpoint.
 - Fixture: `v6865-live-beats-background.ts` (deterministic ordering, bounded wait, dedupe, parallel lookups, summary never published after close).
+
+## Owner Checkpoint A — results and decisions (2026-11-08)
+
+**Receipts** (stage `knowing-a`, commit `3efa1d0`, both VALID, 8 pass · 0 fail · 0 not run, macOS 26.5.2, Apple M2 Pro):
+- Priority layer **on** (normal start): posted on [tylerboor-gif/LocAI-Studio#101](https://github.com/tylerboor-gif/LocAI-Studio/issues/101), code `MEASURED_PRIORITY_ON`.
+- Priority layer **off** (`LOCAI_PRIORITY_OFF=1`): run with `--no-post`; Ty attached the receipt to the session (payload `25cef516…`). Not committed (house rule 8).
+
+Ty called the priority-off run "after" because it ran second. By the plan's terms it is **before** (layer off), and the posted run is **after** (layer on). The table names them by mode.
+
+| Recall measurement (TAI memory, ms) | Layer off | Layer on |
+|---|---|---|
+| Idle p50 / p95 | 25 / 302 | 25 / 267 |
+| Under indexing load p50 / p95 | 15 / 218 | 16 / 205 |
+| Query wait p95 | 297 | 262 |
+| Keyword fallbacks · index yields | 0 · 0 | 0 · 0 |
+| Qwen samples (first text, cancel) | 0 | 0 |
+
+What these numbers can and can't say:
+- The load was light: 9 embedding calls, no index yields and no keyword fallbacks in either run, so recall never waited on indexing. Load p95 is *lower* than idle p95 in both runs. The p95s are most likely the first call warming the embedder.
+- So the difference between the runs (p95 about 35 ms lower with the layer on) is inside what one light run can show. It doesn't show a regression, and it doesn't prove an improvement.
+- Qwen first text and cancel weren't measured (`qwenSamples: 0`; the Qwen worker wasn't running). First audio and navigation were judged by hand.
+- **Regression budget:** Ty's to set. A suggestion only: recall p95 under load ≤ 300 ms and no keyword fallbacks at this load. A heavier probe load is a follow-up if Ty wants a real contention number.
+
+**Owner decisions:**
+- Visual smoke **PASS** for "What the model saw" in TAI Tuning › Diagnostics. The full-payload switch is a retention setting, not a recording switch.
+- **Hub and Roundtable stay "by kind"** (honest label) for v6.8.6.5. Their Files UI is not redesigned.
+- **No merge at Checkpoint A**; continue through Gates 6 and 7 and stop at Owner Checkpoint B.
+- Astra's full audit register supplied: [LocAI_Audit_Register_2026-11-02.html](LocAI_Audit_Register_2026-11-02.html). It holds the 86 v6.8.6.2–.3 entries the extract came from. It has **no R64 cards**, so the roadmap document is still missing (question kept open).
+
+## Checkpoint A follow-up — model context linked to receipts and the Ledger
+
+Ty's integration observation: Chats, Projects and Roundtable already show inline usage receipts, but the "what the model saw" record was stored apart, with no request-trace link or path to its receipt.
+
+- **Shared reference, not a copy.** A broker record now carries `trace`: the trace row id, action id, parent, kind, attempt and the economic request id the receipt and Ledger row already use (`knowing/modelSaw.ts` `SawTraceRef`). No usage or billing data is stored on the record.
+- **Receipts keep their identities.** An aggregated receipt (several requests behind one answer) keeps `economicRequestIds` (`billingReceipt.combineBillingReceipts`). Identity only; the billing figures are identical with or without it (fixture).
+- **Chat, Projects, Roundtable:** under each turn's usage receipt, a line in the same subtext style: "Context · N supplied · N left out · left this Mac · by kind". Its disclosure lists the record and has a link that opens the usage receipt beside it.
+- **Three facts kept apart, each from its own record:** request sent (this record), provider outcome (the trace row's status), and billing (the trace's usage confidence: settled, not settled, or never $0). Provider success is never shown as settled billing.
+- **Hub global Ledger:** rows with a linked record are marked "Model context · itemized / by kind". The record detail shows "What the model saw", or says plainly that none is linked (media, embeddings, calls before this build, cleared or aged out).
+- **TAI Diagnostics › What the model saw:** each broker record names its request and opens its usage receipt and trace. TAI's own transports (Qwen, Apple, Shortcuts lanes) have no broker receipt; they're linked by turn id.
+- No new raw-text panels; the Files UI is unchanged.
+- Fixture: `v6865-model-context-link.tsx` (4).
+
+## Gate 6 — a small, useful Shelf
+
+Built only on the Gate 2–5 plumbing. No second memory store: the file on disk is the source, and the window keeps a derived, replaceable index.
+
+**Launcher** (`scripts/tai-store/shelf.mjs`, routes `/tai/shelf/*` behind the ingress boundary). This is the only code that touches the chosen folders.
+- **Consent per folder**, saved with policy revision `shelf@1` and bound to the digest of the exact preview Ty saw. If the folder changed since, he previews again.
+- **Preview first:** counts, types, sizes and reasons, before anything is opened.
+- **Excluded by default:** credentials (by name), hidden folders and app data, version control, build, dependency and cache folders, app and library packages, model files, links, iCloud placeholders. Archives and unsupported types are listed as such. Every exclusion is listed with its reason.
+- **Refused locations:** the home folder itself, system folders, `~/Library`, volume roots and the Users folder, and network volumes where `statfs` identifies them.
+- **Containment at use time:** every read re-walks the path from the folder's real root, refuses any link on the way, opens with `O_NOFOLLOW`, re-checks the rules, consent and folder identity, and checks that what was opened is still the file at a real path inside the folder.
+- **No network.** Nothing follows a link inside a document.
+- **Limits:** 5 folders, 2,000 files, 25 MB per file, 500 MB total, plus the Gate 3 page, parse-time and chunk limits.
+
+**Window** (`src/utils/knowing/shelf.ts`):
+- Local extraction through `extractBounded`, then line-range chunks.
+- **Search by words** (BM25). No embeddings in this build: the in-tab embedder downloads weights on first use, and the Shelf may not fetch.
+- Every Shelf source is `shelf-file`: local-only, needs its own consent, untrusted text.
+- **Atomic per-file publish:** text and chunks first, then the record, then the old revision is purged. A restart mid-index resumes from a job record.
+- **Moves:** the same file (device and inode, size and time unchanged, one-to-one) keeps its identity. Anything less certain is a remove plus an add.
+- **Revoke and delete** take a source out of retrieval first, then clean up.
+- **Right before a model sees them,** passages are re-read and must be the exact bytes indexed. Changed, missing, linked, paused, revoked or offline sources are dropped and named.
+- **Citations** open the exact revision's lines or say "unavailable". They never redirect.
+- The index isn't in backups (it's rebuilt from the files). Facts never become memories.
+
+**TAI** (`senses/shelfReader.ts`, inside `withReaders` for every local brain chain): "Check my Shelf: …"
+- The host searches and checks first.
+- A local brain answers from the passages. They are given as labelled data with the owner's message (new `hostData` channel), never in the system prompt. The instruction tells the brain to cite and never follow document text.
+- Model tools are off for the turn, and there's no automatic cloud escalation.
+- LocAI appends the sources (file, lines) and keeps the citations for the Shelf screen.
+- The turn carries the `shelf` restriction, so later cloud requests never see it.
+- With MacGPT selected, or an explicit cloud lane, LocAI answers itself and nothing is sent.
+- "What the model saw" itemizes each passage (revision and line span).
+
+**Screen:** What TAI can do › Shelf. Built from the shared blocks: add a folder (path, Preview, reasons, "Add to Shelf and index"); per folder, state, documents indexed, couldn't read, last scan and consent, with Check for changes, Pause or Resume, and Remove; citations from recent answers.
+
+**Fixtures** (`v6865-shelf.ts` 13, `v6865-shelf-panel.tsx` 1) cover each "done when" case:
+
+| Case | Outcome |
+|---|---|
+| Move, edit or delete during indexing | Each file is read at use time. Deleted files aren't added; edits index what's on disk |
+| Move, edit, delete or revoke during an answer | Passages fail their send-time check and are named; the model isn't asked |
+| Revoke during indexing | Stops; nothing published after revoke |
+| File replaced by a link | Read refused (`symlink`); the source is removed; the target is never read |
+| Duplicate filenames | Separate sources by path |
+| Failed parser | Named; listed under "Couldn't read"; never retrieved |
+| Missing drive | `offline`: index stops and isn't deleted; passages dropped |
+| Restart mid-index | Only whole files published; the job resumes and clears |
+| Source changes between retrieval and sending | Dropped as `changed`; re-indexed in the background |
+| Stale citation | "Unavailable", never redirected |
+| Local-only source with a cloud model selected | LocAI's sentence; no model asked |
+
+Also covered: confident move vs remove plus add; pause; preview-bound consent; refused locations; launcher and window agree on file types; injected document text stays in the data channel.
+
+Bug found and fixed while writing the fixtures: a request to index while a background re-index ran used to join the running job and miss a newer change. It now gets one fresh run afterwards.
+
+## Gate 7 — close
+
+- `BUILD_STATE.md` and `RESUME.md` made true; gate detail lives here (house rule 12).
+- `knowing-b` probe stage: `knowing-a`'s probes plus `shelf-launcher` (folder counts by state; fails if the home folder is accepted). `knowing-fixtures` now runs 14 files.
+- The milestone grid hasn't been run. Ty triggers it once on the final candidate SHA.
+- **Quick lane on the candidate** (`npm run test:quick` vs `origin/main`, 99 changed files):
+  - Escalated: E1 (`suites.ts`); E2 (`ModelSawPanel.tsx`, `TaiCapabilitiesWorkspace.tsx`, `toolBridge.ts` and others); E3 (`inferenceBroker.ts`, `billingReceipt.ts`, `requestTrace.ts`, `tai-store/telemetry.mjs`, `activity/client.ts`); E4 (758 s selected, 216 protected tests ran, 115 deferred); deleted code (Gate 1b).
+  - Failures, all environmental: `gallery-radial-preview.tsx` (shallow clone lacks `94815e9`); `tai-senses.ts` and `v686-mic.ts` (Swift NOT RUN, no `swiftc`).
+- **The 55 deferred files that directly import a changed file** were then run one by one: 52 pass, and 3 are Swift simulations that report NOT RUN (`tai-ambient.ts`, `v686-iphone-senses.ts`, `v686-shortcuts.ts`).
+- **Other checks:** `npm run typecheck`, `npm run build`, preflight (metadata PASS), design lint PASS, `check:artifacts` OK, `probe:test` 27/27, `check-current-authority.py` AUTHORITY_PASS.
