@@ -1,0 +1,29 @@
+name: Second historical archive recovery rehearsal (preservation gate)
+on:
+  push:
+    branches: [chore/second-evidence-archive-v6864]
+    paths:
+      - '.github/workflows/historical-archive-2.yml'
+      - 'scripts/archive-baseline-2.py'
+permissions:
+  contents: read
+jobs:
+  preserve-and-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Owner confirmed repository release immutability enabled before this publication.
+      - name: Publish the prepared historical archive (not a product release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit archive-locai-v6.8.6.4-d2617ea1 --repo tylerboor-gif/LocAI-Studio --draft=false --latest=false
+      - name: Preserve private original source and independently download and restore it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/archive-baseline-2.py

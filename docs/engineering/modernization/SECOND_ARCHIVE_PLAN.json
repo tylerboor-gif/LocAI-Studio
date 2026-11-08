@@ -1,0 +1,52 @@
+{
+ "schema": 1,
+ "status": "IMMUTABLE_ARCHIVE_VERIFIED_BOUNDED_RETIREMENT",
+ "source_commit": "d2617ea173ab37d87b3af753548f812468c856d0",
+ "source_tree": "d88af8e69bb196f8584393aa1536218376e27def",
+ "source_files": 7673,
+ "source_tracked_bytes": 127180663,
+ "candidates": {
+  "logs": {
+   "count": 2729,
+   "bytes": 9794283
+  },
+  "images": {
+   "count": 226,
+   "bytes": 15564808
+  }
+ },
+ "verified_candidate_identities": 2955,
+ "candidate_bytes": 25359091,
+ "candidate_index_sha256": "a3e431c062a95dc3ffb15db7abdb0d3f91dacb7eccfb00631965f8b310174a83",
+ "retained_count": 2953,
+ "removed_count": 2,
+ "removed_bytes": 522,
+ "retention_reason": "2843 literal basename references, 102 specific historical collection citations and 8 unresolved receipt associations retained; two independently unreferenced console outputs retired.",
+ "literal_search": {
+  "command": "git grep -n -I -F -f <all literal basenames> <source> -- . :(exclude)scripts/artifact-guard-allowlist.json :(exclude)docs/engineering/modernization/RETIREMENT.json",
+  "referenced_paths": 2843,
+  "unreferenced_paths": 112,
+  "reference_detail_sha256": "07eb5e5246638f6a781e913c4b5f2e444ebcd8e7b398ad55c16b869859cfa574",
+  "overlapping_basename_recheck": "Each basename matched against content independently, excluding grep filename prefixes and own-file self references; five additional matches retained."
+ },
+ "ledger_changed": true,
+ "allowlist_changed": true,
+ "retained_reasons": "RETIREMENT.json second_archive_assessment.retained",
+ "immutable_receipt": "SECOND_ARCHIVE_PUBLISHED_RECEIPT.json",
+ "directory_scope_check": {
+  "reviewed": 117,
+  "additional_literal": 5,
+  "specific_historical_collection_citations": 102,
+  "unresolved_receipt_association": 8,
+  "safe_console_retirements": 2,
+  "application_input_dependency_proven": 0,
+  "output_only_producers_overlap": 14,
+  "limitations": "Historical citations are doc references, not claims that descendants are application inputs. Version-folder scope in an old Git comparison and output directories alone were rejected as live-input proof."
+ },
+ "retained_bytes": 25358569,
+ "initial_automated_screen": {
+  "literal_paths": 2838,
+  "directory_scope_paths": 117,
+  "limitation": "Overbroad ancestor-token matches and overlapping-basename omission; replaced by bounded actual-use review."
+ }
+}

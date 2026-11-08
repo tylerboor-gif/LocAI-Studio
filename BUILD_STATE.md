@@ -1,8 +1,10 @@
 # LocAI v6.8.6.4 Foundations — build state NOT RELEASED
 
-**Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 development on the owner-accepted v6.8.6.3 baseline (with its known exceptions).
+**Status: MERGED OWNER-ACCEPTED DEVELOPMENT BASELINE · NOT RELEASED · NOT FULLY QUALIFIED.** PR [#103](https://github.com/tylerboor-gif/LocAI-Studio/pull/103) merged at `d2617ea173ab37d87b3af753548f812468c856d0` (tree `d88af8e69bb196f8584393aa1536218376e27def`). The owner's exception remains attributed to candidate `4134d9aebdbad122a7eb110262b24e383f52931a`: [milestone 42428121738](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42428121738), 389 executed / 386 PASS / 3 FAIL, zero reused/skipped/NOT RUN. Its failed verdict and accepted exceptions are preserved, not relabeled by the merge.
 
-**AT CLOSE, waiting on the owner.** Gates 1–8 are done on branch `claude/v6-8-6-4-build-plan-g9yzvo`; the app version is 6.8.6.4. Still no merge, tag or release: the owner runs `foundations-c` and one milestone run on the candidate SHA in `RESUME.md`. The plan is [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). Permanent rules are in [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md).
+Gates 1–8 are complete. The [foundations-c receipt](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6714690603) belongs to `4134d9a`: VALID, 10 PASS / 2 FAIL (`LISTENING_ROUTE_NOT_USED`, `OWNER_NO_BANNER`). The later two-test correction `55569ee` has a complete focused app-root PASS; it does not establish full qualification or extend the older exception to another SHA. No additional grid or Mac check is authorized here.
+
+The separate second evidence archive is **PUBLISHED IMMUTABLY, full restore verified**. Bounded review retired two unreferenced console outputs (522 bytes); 2,953 candidates remain because of literal references, historical collection citations or unresolved receipt associations. See [SECOND_ARCHIVE.md](docs/engineering/modernization/SECOND_ARCHIVE.md). No v6.8.6.5 implementation. The table below preserves the historical gate observations at close; it is not the current merge/run queue. Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
@@ -20,6 +22,6 @@
 
 **Gate 2 finding, fixed in Gate 4:** the orb stopped showing "speaking" when a barge-in was only detected (v6.8.6.3 `52b4415`). `v6834-behavior-runtime` passes.
 
-**Echo probe:** FAIL `LISTENING_ROUTE_NOT_USED` on `1d6c528`; the receipt couldn't say why. Fixed to report its cause; reruns in `foundations-c`.
+**Echo probe:** historical FAIL on `1d6c528`; foundations-c on `4134d9a` also FAILS `LISTENING_ROUTE_NOT_USED`. Not shipped; no rerun authorized here.
 
 **Qwen3-TTS:** retired at Owner Stop B. Voices listed as unavailable; never synthesized. A4.1 stays FAILED as history.

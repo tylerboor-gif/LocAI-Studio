@@ -1,0 +1,30 @@
+{
+  "archive_sha256": "8a8805fc19e677885c338d1200e76bf7c20cbba552c9f6516a8b222eaeb2a3bf",
+  "assessed_source": "b9eac43baa09e422aaa5971706b006b5e9ae0a57",
+  "asset_ids": {
+    "locai-source-v6.8.6.4-d2617ea1.manifest.json": 722850549,
+    "locai-source-v6.8.6.4-d2617ea1.tar.gz": 722850545
+  },
+  "asset_names": [
+    "locai-source-v6.8.6.4-d2617ea1.tar.gz",
+    "locai-source-v6.8.6.4-d2617ea1.manifest.json"
+  ],
+  "draft": true,
+  "external_account_independent_backup": false,
+  "files": 7673,
+  "github_run_id": "42446136678",
+  "immutable": false,
+  "logical_bytes": 127180663,
+  "manifest_sha256": "2959ec6e878da681e8648479dbcfe5af9479715e4f089fbdb5a384c2cea67d4f",
+  "no_tracked_files_removed": true,
+  "protected_tag": "NOT_VERIFIED",
+  "release_id": 438026084,
+  "release_url": "https://github.com/tylerboor-gif/LocAI-Studio/releases/tag/untagged-33f6018241ca3ba642a7",
+  "removal_authorized": false,
+  "schema": 1,
+  "source_commit": "d2617ea173ab37d87b3af753548f812468c856d0",
+  "source_tree": "d88af8e69bb196f8584393aa1536218376e27def",
+  "status": "ARCHIVE_DOWNLOAD_RESTORE_PASS",
+  "tag": "archive-locai-v6.8.6.4-d2617ea1",
+  "tag_commit": null
+}

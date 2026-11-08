@@ -1,44 +1,20 @@
 # v6.8.6.4 Foundations — resume pointer
 
-**Status: NOT RELEASED · NOT FULLY QUALIFIED.** v6.8.6.4 on the owner-accepted v6.8.6.3 baseline (with its known exceptions), at its close. Gates 1–8 are done; the app version is 6.8.6.4. Waiting on the owner: `foundations-c`, then one milestone run on the candidate SHA. No merge, tag or release.
+**MERGED OWNER-ACCEPTED DEVELOPMENT BASELINE · NOT RELEASED · NOT FULLY QUALIFIED.** PR [#103](https://github.com/tylerboor-gif/LocAI-Studio/pull/103) merged at `d2617ea173ab37d87b3af753548f812468c856d0`, tree `d88af8e69bb196f8584393aa1536218376e27def`. The owner's exception names `4134d9aebdbad122a7eb110262b24e383f52931a` and [milestone 42428121738](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42428121738): 389 executed, 386 PASS, 3 FAIL, zero skips/reuse/NOT RUN. Preserve that failed verdict and its scope.
 
-- **Candidate SHA for the milestone run:** `f41fe578dab9e0af91abae93f6ff4160bb99f0da` (the one commit after it changes only `RESUME.md`, to record this SHA)
-- **Plan:** [`docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md`](docs/build-contract/v6.8.6.4/LocAI_v6_8_6_4_FOUNDATIONS_BUILD_PLAN_2026-11-06.md). [`docs/HOUSE_RULES.md`](docs/HOUSE_RULES.md) wins over older documents.
-- **Gate reports (moved at close):** [`GATE_REPORTS.md`](docs/build-contract/v6.8.6.4/GATE_REPORTS.md). **Owner answers, holds, licences, Mail containment:** [`CLOSE_NOTES.md`](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md).
-- **Branch:** `claude/v6-8-6-4-build-plan-g9yzvo` (based on `main` `85c5dec`).
+The later `55569ee` correction has a complete focused app-root PASS, not full qualification. No new grid or Mac run is authorized by this archive task.
 
-## Escalations (batched; nothing triggered)
+## Current work: second evidence archive
 
-Per the builder test budget (`docs/TESTING.md`), an escalation doesn't trigger a run. The quick lane against `main` ESCALATES (E1: `suites.ts`, `package.json` and the runner changed; E4: over budget), and Gates 4–8 and the close touch protected or broad files. **One** milestone run answers all of them, triggered by the owner on the final SHA.
+Dedicated branch `chore/second-evidence-archive-v6864`, based on the merged main above. [Second archive status and preservation gate](docs/engineering/modernization/SECOND_ARCHIVE.md). The owner enabled release immutability; the historical archive is published with `immutable:true`, and fresh full download/restore passed. Bounded review retired two unreferenced console outputs (522 bytes); all 226 images and 2,727 other logs remain due to literal references, specific historical collection citations or unresolved receipt associations. Per-path retention reasons are in the retirement ledger. Owner review is next; v6.8.6.5 has not begun.
 
-Not the final candidate's evidence: the earlier milestone run on `18966c0` ([run 42399104167](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42399104167)): 388 executed, 384 pass, 4 fail, UNQUALIFIED (two held vision tests #102; two Qwen-rollback tests, since fixed test-only and now held, see below).
+## Open exceptions
 
-Run by the builder during the close (focused only, no grid): typecheck, build, preflight, artifact guard, current-authority check, `quick-lane.test.mjs`, `probe.test.mjs`, and the files for code touched: `v6864-mail-containment`, `v6864-readers`, `v686-cloud-lanes`, `permanent-suites`.
+- [Foundations-c receipt](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6714690603), attributed to `4134d9a`: VALID, 10 PASS / 2 FAIL. Echo `LISTENING_ROUTE_NOT_USED` (not shipped); #88 banner `OWNER_NO_BANNER`.
+- Held: #102's two vision tests; `v6863-voice` and `v6863-corrective-startup` await later voice cleanup. Historical failures remain.
+- **Mail:** quoted Mail makes the whole conversation local-only (cloud blocked). [Containment scope and limits](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md#mail-containment-astra-r64-04); turn-level work remains for v6.8.6.5, local-only summaries for v6.8.6.6. Reader VERIFY context remains: iCloud `account type`, Gmail server name, INBOX order; no new Mac check is authorized here.
+- **Voice licences:** owner manifest flag `voiceLicensesVerified` remains an owner action; [recorded licences and limits](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md#owner-answers-to-questions-for-ty). Pocket binary benchmark NOT RUN (`BINARY_NOT_INSTALLED`); Python package remains the runtime.
+- **Later cleanup:** Qwen modules/voice holds and Laya source removal remain separate work; [close notes](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md), [gate reports](docs/build-contract/v6.8.6.4/GATE_REPORTS.md). Pre-existing macOS screen-geometry compile exception and #87 remain.
+- Prior quick-lane E1/E4/UNCOVERED escalation is historical; no new full qualification is claimed. Archive checks are recorded separately.
 
-## Next (owner)
-
-1. Check out the candidate SHA, restart LocAI, switch on Reminders and Mail (iCloud) under **TAI › What TAI can do › Reminders and Mail**, and run:
-
-   ```bash
-   npm run probe -- --stage foundations-c --sha <the candidate SHA>
-   ```
-
-2. Trigger the milestone full grid once on the same SHA (Actions › "LocAI milestone full grid" › Run workflow, authorization `AUTHORIZE_FULL_GRID`). The builder then reads only the verifier verdict and the names of failing files.
-3. Set `voiceLicensesVerified` in the Pocket manifest on the Mac (licences recorded in `CLOSE_NOTES.md`).
-4. Merge decision.
-
-Owner smoke notes (close): everything working as intended.
-
-## Open items
-
-- **#88 notification banner: FAIL** (`OWNER_NO_BANNER`). Known exception, stays open; the probe can't read macOS notification settings (`settingsReadable: false`).
-- **Echo experiment:** not shipped (`LISTENING_ROUTE_NOT_USED`, inconclusive); reruns in `foundations-c`, else deferred with its code.
-- **Held tests:** #102 (two vision rehearsals); `v6863-voice` and `v6863-corrective-startup`, linked to the v6.8.6.6 Qwen cleanup.
-- **Mail:** the host quotes mail and the conversation becomes local-only (cloud blocked). Local-only summaries come in v6.8.6.6; the full fix in v6.8.6.5. Reader VERIFY items on the Mac: iCloud `account type` string, Gmail server name, INBOX order.
-- **Pocket binary benchmark:** NOT RUN (`BINARY_NOT_INSTALLED`); the Python package stays the runtime.
-- **Pre-existing:** `screen-geometry-sim` doesn't compile on macOS (Linux passes).
-- **Later builds:** Qwen modules and Laya source removal; retiring archived `.log` files; second archive (`docs/engineering/modernization/HANDOFF_SECOND_ARCHIVE.md`).
-
-## Questions for Ty
-
-None open. The audit register comes with v6.8.6.5.
+Authorities: [house rules](docs/HOUSE_RULES.md), [testing](docs/TESTING.md), [gate reports](docs/build-contract/v6.8.6.4/GATE_REPORTS.md), [close notes](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md). Historical gate and qualification reports are unchanged.
