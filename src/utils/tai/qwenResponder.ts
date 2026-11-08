@@ -205,7 +205,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         // A cancelled reply's request may still be closing: let it end first (bounded), never overlap it.
         await Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]);
         if (signal.aborted) throw abortError();
-        const body = { requestId, messages, maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
+        // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
+        const keep = historyIds[0] === 'assist-summary' && messages.length > 3 ? [1] : undefined;
+        const sentIds = [...historyIds];
+        const body = { requestId, messages, ...(keep ? { keep } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         let r = await call('generate', body, signal);
         // v6.8.6.3 Gate A (§3.1): the launcher is bringing a lost worker back by itself: wait for it (bounded), once.
@@ -279,6 +282,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             for (const k of ['promptTokens','outputTokens','droppedMessages','firstGeneratedTokenMs','firstVisibleTextMs','promptProcessingMs','completionMs','outputTokensPerSecond','mlxPeakMemoryGb','mlxActiveMemoryGb','cancelLatencyMs','cachedPromptTokens'] as const)
               if (typeof m?.[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0) receipt = { ...receipt, [k]: m[k] };
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
+            if (e.type === 'context' && Array.isArray(e.retainedIndexes)) {
+              const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= 1 && i <= sentIds.length).map(i => sentIds[i - 1]);
+              receipt = { ...receipt, workerHistory: { turnIds: kept, summaryRetained: sentIds[0] === 'assist-summary' ? kept.includes('assist-summary') : null } };
+            }
             receipt.firstUserVisibleTextMs = firstText;
             context.onReceipt?.(receipt);
           }

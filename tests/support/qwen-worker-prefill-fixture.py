@@ -28,7 +28,7 @@ class PrefillFixture:
     def self_check(self):
         pass
 
-    def generate(self, messages, max_tokens, cancel, image=None, sampling=None):
+    def generate(self, messages, max_tokens, cancel, image=None, sampling=None, keep=()):
         text = messages[-1]["content"]
         if text == "__crash__":
             os._exit(9)

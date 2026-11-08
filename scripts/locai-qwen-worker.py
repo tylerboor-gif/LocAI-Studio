@@ -209,7 +209,39 @@ def validate_request(body):
         raise WorkerError("messages", "A conversation request must end with the current user turn.")
     if not isinstance(n, int) or isinstance(n, bool) or not (1 <= n <= MAX_OUTPUT_TOKENS):
         raise WorkerError("output-limit", "Output is bounded to 1–768 tokens.")
-    return request_id, messages, n, validate_image(body.get("image")), validate_sampling(body)
+    return request_id, messages, n, validate_image(body.get("image")), validate_sampling(body), validate_keep(body.get("keep"), len(messages))
+
+
+def validate_keep(keep, count):
+    """v6.8.6.5 R64-06: message indexes to keep while trimming (the browser's summary). Never the system or current turn."""
+    if keep is None:
+        return ()
+    if not isinstance(keep, list) or len(keep) > 4 or not all(isinstance(i, int) and not isinstance(i, bool) and 1 <= i <= count - 2 for i in keep):
+        raise WorkerError("keep", "keep lists at most four history message indexes.")
+    return tuple(keep)
+
+
+def fit_messages(messages, count, budget, keep=()):
+    """Trim to the token budget. The leading system message and the current (last) turn are mandatory; oldest complete
+    turn groups go first; a `keep` message (the summary) goes only when nothing else is left to drop. Returns
+    (selected, tokens, dropped_indexes, retained_indexes). Refuses rather than slicing mandatory content."""
+    idx = list(range(len(messages)))
+    dropped = []
+    while True:
+        selected = [messages[i] for i in idx]
+        n = count(selected)
+        if n <= budget:
+            return selected, n, dropped, idx
+        first = 1 if messages[idx[0]]["role"] == "system" else 0
+        movable = [p for p in range(first, len(idx) - 1)]
+        if not movable:
+            raise WorkerError("context-limit", "The current turn and mandatory instructions exceed the 16K context budget; shorten the request.")
+        unkept = [p for p in movable if idx[p] not in keep]
+        p = (unkept or movable)[0]
+        dropped.append(idx.pop(p))
+        # Preserve complete oldest turn groups; never silently slice the current turn.
+        while p < len(idx) - 1 and messages[idx[p]]["role"] == "assistant" and idx[p] not in keep:
+            dropped.append(idx.pop(p))
 
 
 def validate_sampling(body):
@@ -316,24 +348,12 @@ class MlxRuntime:
         self.apc = None
         self.features = {"prefillAbort": {"enabled": False, "reason": "not probed"}, "prefixCache": {"enabled": False, "reason": "not probed"}}
 
-    def prompt(self, messages, max_tokens, image_tokens=0):
-        selected = list(messages)
-        dropped = 0
-        while True:
-            # An image's placeholder belongs to the current (last user) turn; its expanded tokens are budgeted here.
-            prompt = self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=0, enable_thinking=False)
-            count = len(self.tokenizer.encode(prompt))
-            if count + image_tokens + max_tokens <= CONTEXT_TOKENS:
-                return prompt, count, dropped
-            first = 1 if selected[0]["role"] == "system" else 0
-            if len(selected) - first <= 1:
-                raise WorkerError("context-limit", "The current turn and mandatory instructions exceed the 16K context budget; shorten the request.")
-            # Preserve complete oldest turn groups; never silently slice the current turn.
-            del selected[first]
-            dropped += 1
-            while first < len(selected) - 1 and selected[first]["role"] == "assistant":
-                del selected[first]
-                dropped += 1
+    def prompt(self, messages, max_tokens, image_tokens=0, keep=()):
+        # An image's placeholder belongs to the current (last user) turn; its expanded tokens are budgeted here.
+        render = lambda selected: self.template(self.processor, self.config, selected, num_images=1 if image_tokens else 0, num_audios=0, enable_thinking=False)
+        count = lambda selected: len(self.tokenizer.encode(render(selected)))
+        selected, n, dropped, retained = fit_messages(messages, count, CONTEXT_TOKENS - image_tokens - max_tokens, keep)
+        return render(selected), n, {"dropped": len(dropped), "retainedIndexes": retained, "keptDropped": [i for i in dropped if i in keep]}
 
     def memory_budget(self):
         """One image adds transient activations on top of the resident model. Refuse rather than risk memory pressure."""
@@ -346,14 +366,16 @@ class MlxRuntime:
             raise WorkerError("memory-budget", f"Not enough free model memory for an image ({active:.1f} GB in use, {ceiling:.1f} GB ceiling); nothing was processed.", 507)
         return {"activeGb": round(active, 2), "ceilingGb": round(ceiling, 2), "headroomGb": IMAGE_MEMORY_HEADROOM_GB, "physicalGb": round(total, 1)}
 
-    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None):
+    def generate(self, messages, max_tokens, cancelled, image=None, sampling=None, _abort=None, _apc=None, keep=()):
         sampling = sampling or {"temperature": DEFAULT_TEMPERATURE, "topP": DEFAULT_TOP_P}
         use_abort = self.prefill_abort if _abort is None else _abort
         apc = (self.apc if _apc is None else _apc) if image is None else None   # images never enter the prefix cache
         pil, facts = image if image is not None else (None, None)
         budget = self.memory_budget() if pil is not None else None
-        prompt, count, dropped = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0)
-        context = {"type": "context", "promptTokens": count, "droppedMessages": dropped, "contextTokens": CONTEXT_TOKENS}
+        prompt, count, packing = self.prompt(messages, max_tokens, facts["tokens"] if facts else 0, keep)
+        # v6.8.6.5 Gate 4a (R64-06): what this worker actually sent, by request message index, and whether a pinned message
+        # (the browser's summary) had to go. The browser maps indexes back to turn ids for the "what the model saw" record.
+        context = {"type": "context", "promptTokens": count, "droppedMessages": packing["dropped"], "retainedIndexes": packing["retainedIndexes"], "keptDropped": packing["keptDropped"], "contextTokens": CONTEXT_TOKENS}
         if facts:
             context.update(modality="image", image={**facts, "memoryBudget": budget})
             reset = getattr(self.mx, "reset_peak_memory", None)
@@ -532,7 +554,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     self.vision_check(); return
                 if self.path != "/generate":
                     self.send_json(404, {"error": "unknown route"}); return
-                request_id, messages, maximum, image_spec, sampling = validate_request(body)
+                request_id, messages, maximum, image_spec, sampling, keep = validate_request(body)
                 body = None
                 if state["state"] != "ready": raise WorkerError("not-ready", "Model readiness has not been established.", 503)
                 prepared = None
@@ -559,7 +581,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             try:
                 # The sampling this request actually runs with, echoed for the browser's receipt.
                 emit({"type": "started", "identity": state["identity"], "sampling": {**sampling, "maxTokens": maximum}})
-                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}))
+                stream = runtime.generate(messages, maximum, cancel, sampling=sampling, **({"image": prepared} if prepared is not None else {}), **({"keep": keep} if keep else {}))
                 for packet in stream:
                     if packet["type"] == "phase":
                         state["phase"], state["phaseStartedAt"] = packet["phase"], time.time() * 1000

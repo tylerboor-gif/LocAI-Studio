@@ -52,6 +52,9 @@ export interface TaiLocalGenerationReceipt {
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
   cachedPromptTokens?: number;
   historyBudgetDropped?: number;
+  /** v6.8.6.5 Gate 4a (R64-06): the history turn ids the WORKER actually kept after its token trim (the final prompt), and
+   *  whether the pinned summary survived. `history.turnIds` is what the browser sent; this is what the model received. */
+  workerHistory?: { turnIds: string[]; summaryRetained: boolean | null };
   requestId: string;
   modelId: string;
   runtime: 'mlx-vlm';
