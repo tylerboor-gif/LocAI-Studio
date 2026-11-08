@@ -15,7 +15,7 @@
 
 import { logWork, settleWork, summarise, trimResult, type TurnCursor } from './workLog';
 import { requestToolApproval } from './toolApproval';
-import { runMemoryCommand, resolveScope, peekMemoryBody, type MemorySurface } from './memoryTool';
+import { runMemoryCommand, resolveScope, peekMemoryBody, memoryBodyDigest, type MemorySurface } from './memoryTool';
 
 /** v5.5.1 — a cheap line diff for the compact card: removed lines as "-",
  *  added as "+", unchanged as context. Not minimal, but honest and readable. */
@@ -111,6 +111,8 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
        the user was shown a card with an empty diff (Ty, image 3). */
     if (!proposed) return 'compact needs file_text: the whole compacted body you propose. Nothing was shown to the user; call again with the body.';
     const current = await peekMemoryBody(path);
+    /* v6.8.6.5 Gate 3 (M01): the approval is bound to the exact body this card shows. */
+    const shownDigest = await memoryBodyDigest(current);
     const diff = lineDiff(current ?? '', proposed);
     const { approved } = await requestToolApproval({
       name: 'memory_compact', args: { path, diff, summary: String(args.summary ?? '') },
@@ -121,6 +123,7 @@ export async function runClientTool(ctx: ClientToolContext): Promise<string> {
       { command: 'compact', path, file_text: proposed, summary: args.summary } as never,
       resolveScope(ctx.surface ?? { kind: 'chat' },
         providerName(provider) !== 'A model' ? providerName(provider) : providerLabel),
+      { approvedDigest: shownDigest },
     );
     logWork({ cursor: ctx.cursor, kind: 'memory', provider, model, tool: 'memory', title: outcome.title,
       detail: `compact ${path}`, result: trimResult(outcome.text), ms: 0, ok: !outcome.isError });

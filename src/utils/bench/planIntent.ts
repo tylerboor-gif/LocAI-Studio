@@ -396,7 +396,7 @@ export const SUITE_INTENT: Readonly<Record<string, readonly string[]>> = {
     "source.surface_composition",
     "ui.corrective_controls"
   ],
-  "storage-integrity": ["v6865.source_identity", "v6865.migration_integrity", "v6865.restore_integrity", "v6863.d0_launcher_boundary", "v6862.activity_ledger", "v6861.minutes_delivery", "v6861.tai_library", "v6861.transcript_retention", "v6852.look_media_retention", "v6852.look_media_quota", "v6852.model_config_contract", "v6852.live_settings", "v6851.saved_appearance", "v6851.session_evidence", "v685.memory_store", "v685.memory_embeddings", "v6842.r1.wallet_hydration", "v6842.ledger_history", "v6842.ledger_projection", "v684.b03", "v684.e03", "v684.e04",
+  "storage-integrity": ["v6865.memory_integrity", "v6865.source_identity", "v6865.migration_integrity", "v6865.restore_integrity", "v6863.d0_launcher_boundary", "v6862.activity_ledger", "v6861.minutes_delivery", "v6861.tai_library", "v6861.transcript_retention", "v6852.look_media_retention", "v6852.look_media_quota", "v6852.model_config_contract", "v6852.live_settings", "v6851.saved_appearance", "v6851.session_evidence", "v685.memory_store", "v685.memory_embeddings", "v6842.r1.wallet_hydration", "v6842.ledger_history", "v6842.ledger_projection", "v684.b03", "v684.e03", "v684.e04",
     "v682.governor.v681_integrity_preserved",
 
     "governor.production_authority.none",

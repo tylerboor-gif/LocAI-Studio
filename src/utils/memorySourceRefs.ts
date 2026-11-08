@@ -31,7 +31,9 @@ export interface MemorySourceRef {
   seat?: string;
 }
 
-export type SourceFreshness = 'current' | 'stale' | 'unknown';
+/** v6.8.6.5 Gate 3 (M06): `partial` = some references were checked and unchanged, others could not be checked. An
+ *  uncheckable reference is never called stale (missing identity is not proof of change), and never called current. */
+export type SourceFreshness = 'current' | 'stale' | 'partial' | 'unknown';
 export interface FreshnessWorld {
   /** Current LocAI repository snapshot id (from Repository Intelligence). */
   repositorySnapshot?: string;
@@ -42,29 +44,37 @@ export interface FreshnessWorld {
   /** Current artifact revision per artifact id. */
   artifactRevision?: (id: string) => string | undefined;
 }
-export interface FreshnessVerdict { freshness: SourceFreshness; staleRefs: MemorySourceRef[]; reason: string }
+export interface FreshnessVerdict { freshness: SourceFreshness; staleRefs: MemorySourceRef[]; reason: string; /** v6.8.6.5 M06 */ checked?: number; unchecked?: number }
 
 /** THE freshness resolver (D3). The first stale source makes the derived entry stale. */
 export function resolveFreshness(refs: MemorySourceRef[] | undefined, world: FreshnessWorld): FreshnessVerdict {
   const list = refs ?? [];
-  if (!list.length) return { freshness: 'unknown', staleRefs: [], reason: 'No source references recorded.' };
+  if (!list.length) return { freshness: 'unknown', staleRefs: [], reason: 'No source references recorded.', checked: 0, unchecked: 0 };
   const stale: MemorySourceRef[] = []; let known = 0;
-  for (const r of list) {
+  /** Compare one reference with the world; undefined = it could not be checked. */
+  const check = (r: MemorySourceRef): boolean | undefined => {
     if (r.kind === 'repository') {
       const fileNow = r.path && world.repositoryFileHash ? world.repositoryFileHash(r.path) : undefined;
-      if (fileNow !== undefined && r.sourceHash) { known++; if (fileNow !== r.sourceHash) stale.push(r); continue; }
-      if (world.repositorySnapshot && r.repositorySnapshot) { known++; if (world.repositorySnapshot !== r.repositorySnapshot) stale.push(r); }
-    } else if (r.kind === 'project-file' && r.sourceName && r.sourceHash && world.projectFileHash) {
-      const now = world.projectFileHash(r.sourceName); if (now !== undefined) { known++; if (now !== r.sourceHash) stale.push(r); }
-    } else if (r.kind === 'artifact' && r.artifactId && r.revision && world.artifactRevision) {
-      const now = world.artifactRevision(r.artifactId); if (now !== undefined) { known++; if (now !== r.revision) stale.push(r); }
+      if (fileNow !== undefined && r.sourceHash) return fileNow === r.sourceHash;
+      if (world.repositorySnapshot && r.repositorySnapshot) return world.repositorySnapshot === r.repositorySnapshot;
+      return undefined;
     }
-  }
+    if (r.kind === 'project-file' && r.sourceName && r.sourceHash && world.projectFileHash) {
+      const now = world.projectFileHash(r.sourceName); return now === undefined ? undefined : now === r.sourceHash;
+    }
+    if (r.kind === 'artifact' && r.artifactId && r.revision && world.artifactRevision) {
+      const now = world.artifactRevision(r.artifactId); return now === undefined ? undefined : now === r.revision;
+    }
+    return undefined;
+  };
+  for (const r of list) { const ok = check(r); if (ok === undefined) continue; known++; if (!ok) stale.push(r); }
+  const unchecked = list.length - known;
   if (stale.length) {
     const s = stale[0];
-    return { freshness: 'stale', staleRefs: stale, reason: s.kind === 'repository' ? `derived from LocAI snapshot ${s.repositorySnapshot ?? '?'}${s.path ? ` (${s.path})` : ''}; the source has changed since` : `derived from ${s.sourceName ?? s.artifactId ?? s.kind}, which has changed since` };
+    return { freshness: 'stale', staleRefs: stale, checked: known, unchecked, reason: s.kind === 'repository' ? `derived from LocAI snapshot ${s.repositorySnapshot ?? '?'}${s.path ? ` (${s.path})` : ''}; the source has changed since` : `derived from ${s.sourceName ?? s.artifactId ?? s.kind}, which has changed since` };
   }
-  return known ? { freshness: 'current', staleRefs: [], reason: 'Every checked source is unchanged.' } : { freshness: 'unknown', staleRefs: [], reason: 'No checkable source identity.' };
+  if (known && unchecked) return { freshness: 'partial', staleRefs: [], checked: known, unchecked, reason: `${known} of ${list.length} sources checked and unchanged; ${unchecked} could not be checked.` };
+  return known ? { freshness: 'current', staleRefs: [], checked: known, unchecked: 0, reason: 'Every source is checked and unchanged.' } : { freshness: 'unknown', staleRefs: [], checked: 0, unchecked, reason: 'No checkable source identity.' };
 }
 
 /** "ACCEPTED · STALE · derived from LocAI snapshot abc123" (D4). */

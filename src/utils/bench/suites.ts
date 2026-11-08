@@ -178,6 +178,7 @@ const V6864_REGRESSIONS: readonly string[] = [
 const V6865_REGRESSIONS: readonly string[] = [
   'tests/storage-integrity/v6865-source-identity.ts',
   'tests/storage-integrity/v6865-restore-integrity.ts',
+  'tests/storage-integrity/v6865-memory-integrity.ts',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

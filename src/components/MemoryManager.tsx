@@ -370,7 +370,7 @@ export function MemoryManager() {
                 </button>
               )}
               {(plan.rehome.length + plan.dedupe.length + plan.strays.length + staleTicked.length) > 0 && (
-                <button className="btn btn-primary" onClick={() => { void applyReconcile(plan, staleTicked).then(lines => { setApplied(lines); setPlan(null); refresh(); }); }}>Apply</button>
+                <button className="btn btn-primary" onClick={() => { void applyReconcile(plan, staleTicked).then(lines => { setApplied(lines); setPlan(null); refresh(); }, (e: unknown) => { setApplied([`Not applied: ${e instanceof Error ? e.message : String(e)}`]); refresh(); }); }}>Apply</button>
               )}
             </div>
           </div>
