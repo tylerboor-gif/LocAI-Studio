@@ -190,3 +190,14 @@ Bug found and fixed while writing the fixtures: a request to index while a backg
   - Failures, all environmental: `gallery-radial-preview.tsx` (shallow clone lacks `94815e9`); `tai-senses.ts` and `v686-mic.ts` (Swift NOT RUN, no `swiftc`).
 - **The 55 deferred files that directly import a changed file** were then run one by one: 52 pass, and 3 are Swift simulations that report NOT RUN (`tai-ambient.ts`, `v686-iphone-senses.ts`, `v686-shortcuts.ts`).
 - **Other checks:** `npm run typecheck`, `npm run build`, preflight (metadata PASS), design lint PASS, `check:artifacts` OK, `probe:test` 27/27, `check-current-authority.py` AUTHORITY_PASS.
+
+## Close — keep TAI ready, version, notice
+
+Owner answers and what was added: [CLOSE_NOTES.md](CLOSE_NOTES.md).
+
+- **Keep TAI ready while LocAI is open** (TAI Voice, on by default). `keepReady.ts` only schedules (3 s after open, 1 s after a mode or voice change, a one-minute watch that prepares only when a part is no longer ready, backing off to 5 minutes while something stays unavailable). The work is `taiReadiness.checkTaiReadiness({ prepare })`: Pocket with the selected voice, `appleModel prewarm`, Qwen launch, native helpers, staggered 1.5 s. Gated to local options, off during a live session. Pocket's idle unload pauses through `keepWarm` (`/tai/pocket/settings`, also on every spoken sentence). Off is unchanged.
+- **Check Readiness** now reports Kyutai Pocket voices truthfully (it said "an Apple voice is selected"). Manual checks only read Pocket's state.
+- **Probe** `knowing-ready` in stage `knowing-b`; PROBE_KIT.md says how to run it (start LocAI fresh and open it first).
+- **Background presence notice** says "What TAI can do › Automations" and shows once in every browser (launcher saved state read only, plus the browser hint).
+- **Version** 6.8.6.5 (`package.json`, `package-lock.json`, `src/types.ts`) and the release notes page.
+- Fixtures: `v6865-keep-ready.ts` (scheduler, prepare pass, Pocket idle pause), the rewritten notice test in `tai-always-on-panel.tsx`, and a `knowing-b` case in `probe.test.mjs`.
