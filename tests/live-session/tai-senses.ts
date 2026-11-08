@@ -36,6 +36,10 @@ import { provesAsync, proves, notRun, finishEvidenceSuite } from '../support/evi
 async function launcher(extra: Record<string, string> = {}) {
   const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_TAI_NATIVE_FIXTURE: '1', ...extra } as Record<string, string>)[k], platform: 'linux' });
   const server = createServer(async (req, res) => { const url = new URL(req.url || '/', 'http://127.0.0.1'); const json = (c: number, b: unknown) => { if (!res.headersSent) res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); }; if (!(await tai.handle(url, req, json, res))) json(404, {}); });
+  // v6.8.6.4 corrective: the Swift compiles in this file block the event loop for ~40 s on a cold runner (spawnSync). The server's default 5 s
+  // idle-socket expiry then fires while the client still holds that pooled connection, and the next request fails with "fetch failed"
+  // (reproduced by blocking the loop for 20 s before v685.m6.screen_capture_needs_consent_each_time). Idle sockets in this fixture never expire.
+  server.keepAliveTimeout = 0;
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
   const port = (server.address() as { port: number }).port;
   setNativeTransportForTests(((input: string, init?: RequestInit) => fetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${port}`), init)) as typeof fetch);
