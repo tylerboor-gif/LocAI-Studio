@@ -145,7 +145,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let activity = null;
   const activityDir = () => envValue('LOCAI_TAI_ACTIVITY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-activity-')) : activityDirFor(selfRoot));
   const activityStore = () => (activity ??= createActivityStore({ dir: activityDir() }));
-  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } } }));
+  /* v6.8.6.5 Gate 5: LOCAI_PRIORITY_OFF=1 turns off recall's bounded wait and indexing's yield, so the owner can measure the
+     same workload before and after on one commit (knowing-responsiveness probe). Default: on. */
+  const priorityOff = envValue('LOCAI_PRIORITY_OFF') === '1';
+  const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
+    ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) }));
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
   // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS (a second generated-speech engine; LOCAI_POCKET_FIXTURE=1 in tests). */

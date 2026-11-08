@@ -425,7 +425,8 @@ test('knowing-a: stage seeded; unbuilt probes are NOT RUN; the fixture probe cou
   assert.deepEqual(ran, ['a.ts', 'b.ts']);
   assert.equal(r.status, 'fail'); assert.equal(r.code, 'FIXTURE_FAILED'); assert.deepEqual(r.metrics, { files: 2, passed: 1, failed: 1 });
   const resp = await import('./probes/knowing-responsiveness.mjs');
-  assert.equal((await resp.run({})).status, 'not-run');
+  const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  assert.deepEqual(await resp.run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
 });
 
 test('background-presence-retired: passes only when the old route is gone and the notice route answers a boolean', async () => {

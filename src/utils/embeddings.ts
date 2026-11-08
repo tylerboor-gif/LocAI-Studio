@@ -1,6 +1,7 @@
 import { idbGet, idbKeys, idbDelete, idbGetAll, idbAtomicUpdate } from './idb';
 import { inferenceFetch, settleInferenceResponse } from './inferenceBroker';
 import { newActionId } from './requestTrace';
+import { withPriority, RESOURCES, type WorkPriority } from './knowing/workPriority';
 
 // ── Semantic search over the archive ─────────────────────────────────────────
 // Each record's PROMPT is embedded once and cached forever at emb:<id>; searches
@@ -205,9 +206,12 @@ async function embed(
   apiKey: string,
   onStatus?: (m: string) => void,
   signal?: AbortSignal,
+  priority: WorkPriority = 'interactive',
 ): Promise<number[][]> {
-  if (embedOverride) return embedOverride(inputs, backend, apiKey, onStatus, signal);
-  return backend === 'local' ? embedLocal(inputs, onStatus) : embedOpenAI(apiKey, inputs, signal);
+  const run = () => embedOverride ? embedOverride(inputs, backend, apiKey, onStatus, signal) : backend === 'local' ? embedLocal(inputs, onStatus) : embedOpenAI(apiKey, inputs, signal);
+  /* v6.8.6.5 Gate 5: the in-tab local model is one shared worker: a search query goes ahead of indexing batches. Cloud
+     embeddings are a network call, not a shared local worker, so they are not queued. */
+  return backend === 'local' ? withPriority(RESOURCES.browserEmbedder, priority, run, { signal }) : run();
 }
 
 /** One-shot health check used by Account. Does not write to the archive. */
@@ -268,7 +272,7 @@ export async function ensureEmbeddings(
     if (signal?.aborted) break;   // never START a batch for a search nobody is waiting for
     const chunk = need.slice(i, i + BATCH);
     const job = (async () => {
-      const vecs = await embed(chunk.map(r => r.input), backend, apiKey, onStatus, signal);
+      const vecs = await embed(chunk.map(r => r.input), backend, apiKey, onStatus, signal, 'background');
       await writeSpaceVectors(space, chunk.map((r, j) => ({ id: r.id, input: r.input, v: vecs[j] })));
     })();
     for (const r of chunk) {

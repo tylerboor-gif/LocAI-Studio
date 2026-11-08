@@ -75,6 +75,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
+  /* v6.8.6.5 Gate 5: a background summary belongs to the session that started it. Closing the brain (session replaced or
+     ended) cancels it (the signal reaches Apple's model) and it never publishes; nor does one that finishes after Apple
+     became unavailable (permission revoked). */
+  let generation = 0, summaryAbort = new AbortController();
   const route = opts.route ?? qwenOnlyRouter;
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
@@ -88,7 +92,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       catch (e) { appleReady = false; brain.onEvent?.({ type: 'apple-unavailable', reason: String((e as Error).message ?? e) }); }
     },
     async prewarm() { if (appleReady) await apple.prewarm(); },
-    async close() { await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
+    async close() { generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
     async respond(text: string, context: TaiResponderContext) {
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
@@ -285,8 +289,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     brain.onEvent?.({ type: 'assisting', kind: 'compaction' });
     const transcript = `${head}${lines.join('\n')}`;
     const coveredIds = [...(prior ? prior.ids : []), ...ids];
-    summarizing = apple.summarize(transcript, new AbortController().signal)
-      .then(({ summary, ms }) => { if (summary.trim()) summaryCache = { ids: coveredIds, summary, ms }; }, () => undefined)   // an assist is an optimisation
+    const gen = generation;
+    summarizing = apple.summarize(transcript, summaryAbort.signal)
+      .then(({ summary, ms }) => { if (summary.trim() && gen === generation && appleReady) summaryCache = { ids: coveredIds, summary, ms }; }, () => undefined)   // an assist is an optimisation
       .finally(() => { summarizing = null; });
   }
   return brain;

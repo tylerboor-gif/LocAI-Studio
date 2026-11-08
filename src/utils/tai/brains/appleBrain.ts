@@ -1,4 +1,5 @@
 import { recordModelSaw } from '../../knowing/modelSaw';
+import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
 // One conversational Apple model session per TAI session, opened with TAI's compact persona and prewarmed when TAI
 // becomes active (and again when the owner starts speaking). Replies stream token by token. Fails closed with the
@@ -162,10 +163,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
     },
     async summarize(text: string, signal?: AbortSignal) {
-      const { result } = await invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
+      // v6.8.6.5 Gate 5: a summary is background work: it waits while an owner-facing Apple reply runs (bounded by fairness).
+      const { result } = await withPriority(RESOURCES.appleModel, 'background', () => invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
         prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
         instructions: APPLE_COMPACTION_INSTRUCTIONS, schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
-        { signal, deadlineMs: 15000, trace: false });
+        { signal, deadlineMs: 15000, trace: false }), { signal });
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {
@@ -211,10 +213,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       };
       try {
         const gen = opts.config?.();
-        const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
+        // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
+        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
           'senses', 'appleModel', 'respond', { sessionId, prompt: `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
-          { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
+          { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
         await Promise.allSettled(answering);
         markAppleSupplied(seen, catchUpDetail, context.currentTurnId);
         /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
