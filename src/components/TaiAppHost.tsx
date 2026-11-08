@@ -51,8 +51,8 @@ import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
 import { TaiReadinessReport } from './TaiReadinessCheck';
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
-import { fetchPocketRoster, resolveEffectiveVoice, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
-import { createKeepReady, syncKeepWarm } from '../utils/tai/keepReady';
+import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
+import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
@@ -355,6 +355,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       target: () => { const m = keepReadyState.current.mode; return m ? { mode: m, voiceId: effectiveVoiceRef.current(m) } : null; },
       busy: () => keepReadyState.current.live || !!readinessRun.current,
       check: (t, o) => checkReadiness(t.mode, { prepare: o.prepare, quiet: true }),
+      // Checkpoint B: say what keep-ready decided (mode, the voice and where it came from, the Pocket state, why it skipped) so the probe
+      // and Diagnostics see the app's real selection instead of assuming one. Ids and state words only; loopback to the launcher.
+      note: (e) => {
+        const m = keepReadyState.current.mode, d = m ? resolveEffectiveVoiceDetailed({ saved: voiceIdsRef.current[m], systemDefaultChosen: systemDefaultChosen(m), roster: pocketRosterRef.current }) : null;
+        const item = e.kind === 'pass' ? e.report.items.find(i => i.id === 'tai-voice') : undefined;
+        void postKeepReadyTrace({ kind: e.kind, ...(e.kind === 'skip' ? { why: e.why } : { prepared: e.prepared, overall: e.report.overall, notReady: partsNotReady(e.report), pocketState: item?.state }),
+          mode: e.target?.mode ?? m, composerMode: m, preferredMode: preferredModeRef.current, voiceId: e.target?.voiceId ?? d?.voiceId ?? null, voiceSource: d?.source ?? 'none', rosterLoaded: !!pocketRosterRef.current, keepReadyOn: keepReadyState.current.on });
+      },
     });
     keepReadyRef.current = k; k.kick('start');
     return () => { k.stop(); keepReadyRef.current = null; };

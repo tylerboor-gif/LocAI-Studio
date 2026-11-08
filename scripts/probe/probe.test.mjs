@@ -474,16 +474,16 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
   assert.ok(list.stages['knowing-b'].indexOf('knowing-ready') < list.stages['knowing-b'].indexOf('native-check'), 'it runs before anything restarts a helper');
   const { run } = await import('./probes/knowing-ready.mjs');
   let clock = 1_000_000;
-  const world = (spokenBy) => { const t0 = clock, at = { senses: 500, voice: 900, apple: 1500, pocket: 4000, qwen: 7000 }; const up = k => clock - t0 >= at[k]; const receipts = [];
+  const world = (spokenBy, { selected = 'pocket:paul', trace = 'pass', voiceSource = 'manifest-default', lastWarm = null, pocketStuck = false } = {}) => { const t0 = clock, at = { senses: 500, voice: 900, apple: 1500, pocket: 4000, qwen: 7000 }; const up = k => clock - t0 >= at[k]; const receipts = [];
     return async (u, init) => { const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null, p = url.pathname;
       const json = (b, ok = true) => new Response(JSON.stringify(b), { status: ok ? 200 : 500 });
       if (p === '/tai/native/status') return json({ startedAt: t0 - 2000, apps: { senses: { state: up('senses') ? 'ready' : 'starting', pid: 11 }, voice: { state: up('voice') ? 'ready' : 'starting', pid: 12 } } });
       if (p === '/tai/native/invoke') return json({ result: up('apple') ? APPLE_AVAILABLE : APPLE_UNAVAILABLE });
       if (p === '/tai/local/status') return json({ state: up('qwen') ? 'ready' : 'loading', pid: 13, coldStartMs: 6800, configured: { pythonExists: true, modelExists: true } });
       if (p === '/tai/pocket/voices') return json({ ok: true, voices: [{ id: 'pocket:jane', installed: true }, { id: 'pocket:paul', installed: true }] });
-      if (p === '/tai/pocket/readiness') { assert.equal(url.searchParams.get('voiceId'), 'pocket:paul', 'Paul is the voice measured'); return json({ state: up('pocket') ? 'ready' : 'cold' }); }
-      if (p === '/tai/pocket/status') return json({ worker: { rssMb: 410 }, receipts });
-      if (p === '/tai/speech/command') { assert.equal(body.voiceId, 'pocket:paul'); assert.equal(body.whenNotReady, 'apple'); assert.equal(body.text, 'Ready.'); receipts.push({ id: 'pocket-1', utteranceId: body.utteranceId, outcome: 'completed', spokenBy, warmAtEnqueue: true, ttfaMs: 180 }); return json({ ok: true }); }
+      if (p === '/tai/pocket/readiness') { assert.equal(url.searchParams.get('voiceId'), selected, 'the voice the APP selected is the voice measured (not a hardcoded one)'); return json({ state: up('pocket') && !pocketStuck ? 'ready' : 'cold' }); }
+      if (p === '/tai/pocket/status') return json({ worker: { rssMb: 410, modelLoaded: up('pocket'), voices: up('pocket') ? [selected.slice(7)] : [] }, receipts, lastWarm, appTrace: trace === 'none' ? [] : trace === 'pass' ? [{ kind: 'pass', prepared: true, mode: 'qwen-apple', voiceId: selected, voiceSource, rosterLoaded: true, keepReadyOn: true }] : [{ kind: 'skip', why: trace, mode: null, voiceSource: 'none', rosterLoaded: false, keepReadyOn: trace !== 'off' }] });
+      if (p === '/tai/speech/command') { assert.equal(body.voiceId, selected); assert.equal(body.whenNotReady, 'apple'); assert.equal(body.text, 'Ready.'); receipts.push({ id: 'pocket-1', utteranceId: body.utteranceId, voice: selected.slice(7), outcome: 'completed', spokenBy, warmAtEnqueue: true, ttfaMs: 180 }); return json({ ok: true }); }
       return json({}); }; };
   const sleep = async ms => { clock += ms; };
   const exec = (c, a) => c === 'ps' ? { stdout: ({ 13: '2097152', 11: '204800', 12: '102400' })[a[a.length - 1]] + '\n' } : { stdout: 'The system has 16 GB. System-wide memory free percentage: 41%\n' };
@@ -505,5 +505,18 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
   clock = 1_000_000; const w = world('pocket'); clock += 60_000;
   const warm = await run({ fetchImpl: w }, { sleep, exec, now: () => clock, maxWaitMs: 5_000 });
   assert.equal(warm.code, 'OK_ALREADY_WARM'); assert.equal(warm.metrics.coldStart, false); assert.equal(warm.metrics.pocketReadyMs, 0);
+  // Checkpoint B: the probe measures the voice the APP selected (here Jane, not Paul), and still needs it ready plus a Pocket-spoken reply in that voice.
+  clock = 1_000_000; const jane = await run({ fetchImpl: world('pocket', { selected: 'pocket:jane', voiceSource: 'saved' }) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 });
+  assert.equal(jane.code, 'OK'); assert.equal(jane.metrics.appVoiceIsPocket, true); assert.equal(jane.metrics.appVoiceSaved, true); assert.equal(jane.metrics.appVoiceIsPaul, false); assert.equal(jane.metrics.receiptVoiceMatchesReadiness, true); assert.equal(jane.metrics.selectedVoiceLoaded, true);
+  // It stops within seconds, with the app's own reason, instead of waiting out the whole time (the 4-minute timeout of the first receipts).
+  const fast = async (opts, expected) => { clock = 1_000_000; const t = clock; const r = await run({ fetchImpl: world('pocket', opts) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 240_000 }); assert.equal(r.status, 'fail'); assert.equal(r.code, expected); assert.ok(clock - t <= 25_000, `${expected} came after ${clock - t} ms`); for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean'); return r; };
+  const none = await fast({ trace: 'none' }, 'APP_NEVER_PREPARED'); assert.equal(none.metrics.appTraceSeen, false);
+  await fast({ trace: 'off' }, 'APP_SKIPPED_OFF');
+  await fast({ trace: 'mode-not-local' }, 'APP_SKIPPED_MODE_NOT_LOCAL');
+  const sys = await fast({ selected: 'apple.ava', voiceSource: 'system-default' }, 'APP_VOICE_NOT_POCKET'); assert.equal(sys.metrics.appVoiceSystemDefault, true); assert.equal(sys.metrics.appVoiceIsPocket, false);
+  await fast({ selected: 'pocket:gone', voiceSource: 'saved' }, 'APP_VOICE_NOT_INSTALLED');
+  await fast({ lastWarm: { voice: 'paul', ok: false, code: 'voice-missing' }, pocketStuck: true }, 'POCKET_WARM_FAILED');
+  // A transient warm failure (a worker crash) is NOT terminal: the app retries it, so the probe keeps waiting for it.
+  clock = 1_000_000; const retrying = await run({ fetchImpl: world('pocket', { lastWarm: { voice: 'paul', ok: false, code: 'worker-crash' } }) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 }); assert.equal(retrying.code, 'OK');
   assert.deepEqual(await run({ fetchImpl: refused }, {}), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
 });

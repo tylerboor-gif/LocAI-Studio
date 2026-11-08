@@ -12,6 +12,9 @@ import { createPocketService } from '../../scripts/locai-pocket-service.mjs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { resolveEffectiveVoice, composerVoices, fetchPocketRoster, type PocketRoster } from '../../src/utils/tai/effectiveVoice';
 import { ttsLauncher, until } from '../support/v6861-tts-launcher';
+import { ensureVoiceWarm, setVoiceReadinessTransportForTests, resetVoiceReadinessForTests } from '../../src/utils/tai/voiceReadiness';
+import { resolveEffectiveVoiceDetailed } from '../../src/utils/tai/effectiveVoice';
+import { postKeepReadyTrace } from '../../src/utils/tai/keepReady';
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { spawn } from 'node:child_process';
@@ -280,6 +283,84 @@ await provesAsync({ ...C, id: 'v6865.b.stop_then_new_reply_within_a_second_no_st
     for (const id of ['story1', 'story2', 'story3']) assert.ok(!after.some(e => (e.type === 'ttsStarted' || e.type === 'ttsProgress') && e.utteranceId === id), `nothing of the stopped reply plays after Stop (${id})`);
     assert.ok(!after.some(e => e.type === 'ttsFallback' && ['story2', 'story3'].includes(String(e.utteranceId))), 'the stopped reply is not handed to Apple either');
     assert.equal(L.events.find(e => e.type === 'ttsStarted' && e.utteranceId === 'fresh1')?.voiceId, 'pocket-tts', 'the new reply speaks in Pocket');
+  } finally { await L.close(); }
+});
+
+
+// ── Checkpoint B round 2: fresh start → selected/default voice → warm → Pocket speaks the first reply ─────────────────
+const stubDeps = (warm?: ReadinessDeps['warmVoice']) => ({ nativeStatus: async () => ({ apps: { senses: { state: 'ready' }, voice: { state: 'ready' } } }), nativeEnsure: async () => ({ state: 'ready' }), nativeConsent: async () => ({ capabilities: [] }), qwenStatus: async () => ({ state: 'ready' }), qwenLaunch: async () => undefined,
+  appleAvailability: async () => ({ available: true }), prewarmApple: async () => undefined, sleep: async () => undefined, ...(warm ? { warmVoice: warm } : {}) } as unknown as Partial<ReadinessDeps>);
+const pk = (L: Awaited<ReturnType<typeof ttsLauncher>>, path: string, body?: unknown) => L.fetcher(`/launcher/tai/pocket/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(r => r.json());
+
+for (const [label, saved, expectVoice, source] of [['nothing saved: the manifest default', undefined, 'pocket:paul', 'manifest-default'], ['a saved Pocket choice', 'pocket:jane', 'pocket:jane', 'saved']] as const) {
+  await provesAsync({ ...C, id: `v6865.b2.fresh_start_${source}_warm_then_pocket_speaks_first_reply`, evidence: ['production-callsite', 'production-behavior'], sourceRef: 'fetchPocketRoster → resolveEffectiveVoice → checkTaiReadiness(prepare) → ensureVoiceWarm → launcher warm → speakGenerated → pocket receipt' }, async () => {
+    const L = await ttsLauncher('all-downloaded', { LOCAL_DUMMY: '1', LOCAI_POCKET_FIXTURE: '1' });
+    resetVoiceReadinessForTests(); setVoiceReadinessTransportForTests(L.fetcher);
+    try {
+      await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+      // Fresh LocAI: the roster is read from the launcher, the voice resolved in the one place, and nothing was warm before.
+      const roster = await fetchPocketRoster(L.fetcher); assert.equal(roster?.defaultVoice, 'pocket:paul');
+      const { voiceId, source: src } = resolveEffectiveVoiceDetailed({ saved, roster }); assert.deepEqual([voiceId, src], [expectVoice, source], label);
+      assert.equal((await pk(L, `readiness?voiceId=${voiceId}`)).state, 'cold', 'cold before keep-ready runs');
+      // The keep-ready prepare (the real coordinator and the real warm path) makes THAT voice ready.
+      const rep = await checkTaiReadiness({ mode: 'qwen-apple', voiceId, prepare: true, deps: stubDeps(), staggerMs: 0 });
+      const item = rep.items.find(i => i.id === 'tai-voice')!; assert.equal(item.state, 'ready', item.reason);
+      const ready = await pk(L, `readiness?voiceId=${voiceId}`); assert.equal(ready.state, 'ready'); assert.equal(ready.voiceId, voiceId);
+      // The first reply of a session, a moment later: Pocket speaks it in that voice; the speech receipt agrees with readiness.
+      await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'first1', replyId: 'reply-first', voiceId, fallbackVoiceId: 'fixture.voice.ava', text: 'Hello, I am ready.', whenNotReady: 'apple', final: true });
+      await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'first1'), 'first reply spoken');
+      assert.equal(L.events.find(e => e.type === 'ttsStarted' && e.utteranceId === 'first1')?.voiceId, 'pocket-tts', 'Pocket spoke, not Apple');
+      assert.ok(!L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'first1'));
+      const st = await pk(L, 'status'); const r = st.receipts.find((x: { utteranceId?: string }) => x.utteranceId === 'first1');
+      assert.deepEqual([r.spokenBy, r.voice, r.warmAtEnqueue, r.outcome], ['pocket', voiceId.slice(7), true, 'completed'], 'readiness and speech receipts match');
+      assert.equal(st.lastWarm.ok, true); assert.equal(st.lastWarm.voice, voiceId.slice(7));
+    } finally { setVoiceReadinessTransportForTests(null); resetVoiceReadinessForTests(); await L.close(); }
+  });
+}
+
+await provesAsync({ ...C, id: 'v6865.b2.genuinely_unavailable_falls_back_to_apple_and_says_why', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated pocket-not-ready branch → fallback reason from the real readiness code' }, async () => {
+  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'missing-voice:vera' });
+  try {
+    await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+    await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'miss1', replyId: 'reply-miss', voiceId: 'pocket:vera', fallbackVoiceId: 'fixture.voice.ava', text: 'This voice is not installed.', whenNotReady: 'apple', final: true });
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'miss1'), 'apple spoke');
+    const fb = L.events.find(e => e.type === 'ttsFallback' && e.utteranceId === 'miss1') as { reason?: string; detail?: string } | undefined;
+    assert.equal(fb?.reason, 'voice-missing', 'the reason is the real one, not "not loaded yet"'); assert.match(String(fb?.detail), /not installed/i);
+    const r = (await pk(L, 'status')).receipts.find((x: { utteranceId?: string }) => x.utteranceId === 'miss1');
+    assert.deepEqual([r?.spokenBy, r?.fallbackReason], ['apple', 'voice-missing'], 'the receipt says Apple spoke and why');
+    assert.ok(!(await pk(L, 'readiness?voiceId=pocket:vera')).state.match(/ready/), 'it is never reported ready');
+  } finally { await L.close(); }
+});
+
+await provesAsync({ ...C, id: 'v6865.b2.failed_warm_is_retried_permanent_is_not', evidence: 'production-behavior', sourceRef: 'voiceReadiness.warmOnce (Pocket): unavailable with a transient code warms again' }, async () => {
+  for (const [code, retried] of [['worker-crash', true], ['load', true], ['voice-missing', false], ['no-manifest', false]] as const) {
+    resetVoiceReadinessForTests(); const calls: string[] = []; let warmed = false;
+    setVoiceReadinessTransportForTests((async (u: RequestInfo | URL) => { const url = String(u);
+      if (url.includes('/pocket/warm')) { calls.push('warm'); warmed = true; return new Response(JSON.stringify({ ok: true })); }
+      if (url.includes('/pocket/readiness')) return new Response(JSON.stringify(warmed ? { state: 'ready' } : { state: 'unavailable', code, reason: `failed: ${code}` }));
+      return new Response('{}', { status: 404 }); }) as typeof fetch);
+    try { const r = await ensureVoiceWarm('pocket:paul'); assert.equal(calls.length, retried ? 1 : 0, code); assert.equal(r.state, retried ? 'ready' : 'unavailable', code); }
+    finally { setVoiceReadinessTransportForTests(null); resetVoiceReadinessForTests(); }
+  }
+});
+
+await provesAsync({ ...C, id: 'v6865.b2.keep_ready_trace_reaches_the_launcher_and_says_what_was_selected', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'createKeepReady note → postKeepReadyTrace → /tai/pocket/trace → status.appTrace' }, async () => {
+  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
+  try {
+    await L.listen();
+    const t = fakeTimers(); const sent: Array<Record<string, unknown>> = [];
+    const k = createKeepReady({ enabled: () => true, target: () => ({ mode: 'qwen-apple', voiceId: 'pocket:paul' }), busy: () => false, setTimer: t.set, clearTimer: t.clear,
+      check: async () => report({ 'tai-voice': 'ready' }), note: (e) => { void postKeepReadyTrace({ kind: e.kind, ...(e.kind === 'pass' ? { prepared: e.prepared, overall: e.report.overall, notReady: partsNotReady(e.report), pocketState: 'ready' } : { why: e.why }), mode: 'qwen-apple', composerMode: 'qwen-apple', preferredMode: 'qwen-apple', voiceId: 'pocket:paul', voiceSource: 'manifest-default', rosterLoaded: true, keepReadyOn: true, secret: 'my diary text' }, L.fetcher).then(ok => sent.push({ ok })); } });
+    k.kick('start'); await t.fire(); await new Promise(r => setTimeout(r, 100));
+    const st = await pk(L, 'status'); const tr = st.appTrace[0];
+    assert.deepEqual([tr.kind, tr.mode, tr.voiceId, tr.voiceSource, tr.prepared, tr.pocketState, tr.rosterLoaded], ['pass', 'qwen-apple', 'pocket:paul', 'manifest-default', true, 'ready', true]);
+    assert.ok(!JSON.stringify(st.appTrace).includes('diary'), 'only ids, enums and state words are kept');
+    // A keep-ready that decides to do nothing says why (once per reason), so "nothing happened" is never silent.
+    const t2 = fakeTimers(); const notes: string[] = []; let on = false;
+    const k2 = createKeepReady({ enabled: () => on, target: () => null, busy: () => false, setTimer: t2.set, clearTimer: t2.clear, check: async () => report(), note: e => notes.push(e.kind === 'skip' ? e.why : 'pass') });
+    k2.kick('start'); await t2.fire(); await t2.fire(); assert.deepEqual(notes, ['off'], 'once, not every minute');
+    on = true; await t2.fire(); assert.deepEqual(notes, ['off', 'no-target']);
+    const bad = await L.fetcher('/launcher/tai/pocket/trace', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'nonsense' }) }); assert.equal(bad.status, 400);
   } finally { await L.close(); }
 });
 

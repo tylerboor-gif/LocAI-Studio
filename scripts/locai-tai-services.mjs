@@ -437,7 +437,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // v6.8.6.4 Gate 6: Pocket not warm at reply time → the Apple voice starts right away and keeps the whole reply.
     if (isPocket && appleAllowed && !job.chunks.length && !pocket.isWarm(f.voiceId)) {
       const r = await pocket.readiness(f.voiceId).catch(() => null);
-      if (r?.state !== 'ready') { void pocket.warm(f.voiceId); return fallback('pocket-not-ready', r?.reason ?? 'Kyutai Pocket TTS was not loaded.'); }
+      // Checkpoint B: say the real reason. An unavailable voice or a crashed worker is not "was not loaded yet".
+      const why = r?.state === 'unavailable' && ['voice-missing', 'voice-unknown', 'worker-crash'].includes(String(r.code)) ? r.code : 'pocket-not-ready';
+      if (r?.state !== 'ready') { void pocket.warm(f.voiceId); return fallback(why, r?.reason ?? 'Kyutai Pocket TTS was not loaded.'); }
     }
     if (!isPocket && f.whenNotReady === 'wait' && firstOfReply && !job.chunks.length && !job.done) deliver({ type: 'ttsWarming', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, waitMs: f.waitMs, at: now() });
     // Apple mode keeps the owner's first-audio limit (from when the job started) while Apple may still take the reply;

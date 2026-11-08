@@ -253,6 +253,8 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   const warmed = new Map();      // voice id → { at, loadMs }
   const warmErrors = new Map();  // voice id → { code, message, at }
   const warming = new Map();
+  let lastWarm = null;           // the newest warm attempt: voice, outcome, code, when (status and the probe read it)
+  const appTrace = [];           // v6.8.6.5 Checkpoint B: what the browser's keep-ready says it did (ids, states and codes only)
   let queue = Promise.resolve(), active = 0, seqNo = 0, idleTimer = null;
   const voiceOf = (voiceId) => String(voiceId).slice('pocket:'.length);
   const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
@@ -265,16 +267,28 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   /** Load the model and this voice's state, kept warm until the idle unload. */
   async function warm(voiceId) {
     const id = voiceOf(voiceId), v = findVoice(id), m = manifest();
-    if (!m.ok) { warmErrors.set(id, { code: m.code, message: m.reason, at: now() }); return { ok: false, code: m.code, reason: m.reason }; }
-    if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); return { ok: false, code: 'voice-unknown', reason }; }
-    if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); return { ok: false, code: 'voice-missing', reason }; }
+    if (!m.ok) { warmErrors.set(id, { code: m.code, message: m.reason, at: now() }); lastWarm = { voice: id, ok: false, code: String(m.code).slice(0, 40), at: now() }; return { ok: false, code: m.code, reason: m.reason }; }
+    if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-unknown', at: now() }; return { ok: false, code: 'voice-unknown', reason }; }
+    if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-missing', at: now() }; return { ok: false, code: 'voice-missing', reason }; }
     if (warming.has(id)) return warming.get(id);
     const p = (async () => {
-      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); return { ok: true, loadMs: r?.loadMs ?? null }; }
-      catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
+      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); lastWarm = { voice: id, ok: true, at: now(), loadMs: r?.loadMs ?? null }; return { ok: true, loadMs: r?.loadMs ?? null }; }
+      catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); lastWarm = { voice: id, ok: false, code: String(e.code ?? 'load').slice(0, 40), at: now() }; return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
     })().finally(() => warming.delete(id));
     warming.set(id, p);
     return p;
+  }
+  /** The browser's keep-ready report of itself (a loopback POST; nothing leaves the Mac). Only ids, enums, booleans and short
+   *  state words are kept, never text the owner wrote. The probe reads it to see what the app actually selected and did. */
+  const TRACE_KINDS = new Set(['pass', 'skip']), TRACE_SOURCES = new Set(['saved', 'manifest-default', 'first-installed', 'system-default', 'none']);
+  const word = (v, n = 40) => typeof v === 'string' && /^[A-Za-z0-9:_.-]{1,64}$/.test(v) ? v.slice(0, n) : null;
+  function noteAppTrace(b) {
+    if (!b || typeof b !== 'object' || !TRACE_KINDS.has(b.kind)) return false;
+    const e = { at: now(), kind: b.kind, mode: word(b.mode), composerMode: word(b.composerMode), preferredMode: word(b.preferredMode), why: word(b.why),
+      voiceId: isPocketVoiceId(b.voiceId) ? b.voiceId : word(b.voiceId), voiceSource: TRACE_SOURCES.has(b.voiceSource) ? b.voiceSource : null,
+      rosterLoaded: b.rosterLoaded === true, keepReadyOn: b.keepReadyOn === true, prepared: b.prepared === true,
+      pocketState: word(b.pocketState), overall: word(b.overall), notReady: Array.isArray(b.notReady) ? b.notReady.map(x => word(x, 20)).filter(Boolean).slice(0, 8) : [] };
+    ring(appTrace, e, 20); return true;
   }
   /** The worker's real state for this voice. `ready` only when the model AND this voice's state are loaded now. */
   async function readiness(voiceId) {
@@ -296,7 +310,14 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   /** One sentence. Calls onChunk per PCM chunk; resolves metrics. Every job keeps a receipt (engine, voice, timings). */
   async function synthesize({ voiceId, text }, onChunk, signal, info = {}) {
     const id = voiceOf(voiceId), v = findVoice(id);
-    if (!v || !v.installed) throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code: v ? 'voice-missing' : 'voice-unknown' });
+    if (!v || !v.installed) {
+      // Checkpoint B: a refused voice still leaves a receipt, so the fallback that follows (Apple, and why) is recorded on it.
+      const code = v ? 'voice-missing' : 'voice-unknown';
+      const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: typeof text === 'string' ? text.length : 0, jobsAhead: active, warmAtEnqueue: false, outcome: 'failed', code,
+        ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
+      info.receipt = rec; ring(receipts, rec);
+      throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code });
+    }
     if (typeof text !== 'string' || !text.trim() || text.length > POCKET_MAX_TEXT) throw Object.assign(new Error('One sentence of at most 400 characters.'), { code: 'invalid' });
     const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), outcome: 'queued',
       ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
@@ -336,7 +357,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   async function status() {
     const m = manifest(), h = await backend.health().catch(() => null);
     return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
-      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
    *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
@@ -373,6 +394,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (req.method === 'GET' && p === 'status') { json(200, await status()); return true; }
     if (req.method === 'GET' && p === 'voices') { json(200, voices()); return true; }
     if (req.method === 'GET' && p === 'readiness') { const id = url.searchParams.get('voiceId') ?? ''; if (!isPocketVoiceId(id)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await readiness(id)); return true; }
+    if (req.method === 'POST' && p === 'trace') { const { body, error } = await readBody(req, 4 * 1024); if (error) { json(400, { error }); return true; } const ok = noteAppTrace(body); json(ok ? 200 : 400, { ok }); return true; }
     if (req.method === 'POST' && (p === 'warm' || p === 'settings' || p === 'measure')) {
       const { body, error } = await readBody(req, 16 * 1024); if (error) { json(400, { error }); return true; }
       if (p === 'measure') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await measure(body.voiceId)); return true; }
@@ -384,5 +406,5 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     }
     return false;
   }
-  return { handle, status, voices, readiness, warm, isWarm, synthesize, measure, setIdleMinutes, setKeepWarm, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
+  return { handle, status, voices, readiness, warm, noteAppTrace, isWarm, synthesize, measure, setIdleMinutes, setKeepWarm, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
 }

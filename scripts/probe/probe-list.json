@@ -155,7 +155,7 @@
       "kind": "module",
       "module": "scripts/probe/probes/knowing-ready.mjs",
       "platform": "darwin",
-      "timeoutSec": 600
+      "timeoutSec": 180
     }
   },
   "stages": {
@@ -211,6 +211,11 @@
       "background-presence-retired",
       "knowing-fixtures",
       "knowing-responsiveness"
+    ],
+    "knowing-ready-only": [
+      "kit-self-check",
+      "locai-launcher",
+      "knowing-ready"
     ],
     "knowing-b": [
       "kit-self-check",

@@ -25,16 +25,21 @@ export async function fetchPocketRoster(fetchImpl: typeof fetch = (...a) => fetc
   } catch { return null; }
 }
 
-/** The voice TAI uses for a mode. `systemDefaultChosen`: the owner picked "System default" after the default had been applied. */
-export function resolveEffectiveVoice(o: { saved?: string | null; systemDefaultChosen?: boolean; roster?: PocketRoster | null }): string | null {
+/** Where the effective voice came from. `system-default`: the owner chose "System default" after TAI's default had been applied (respected);
+ *  `none`: no voice could be resolved (no saved choice and Pocket's roster is unknown or has nothing installed). */
+export type VoiceSource = 'saved' | 'manifest-default' | 'first-installed' | 'system-default' | 'none';
+
+/** The voice TAI uses for a mode, and why. `systemDefaultChosen`: the owner picked "System default" after the default had been applied. */
+export function resolveEffectiveVoiceDetailed(o: { saved?: string | null; systemDefaultChosen?: boolean; roster?: PocketRoster | null }): { voiceId: string | null; source: VoiceSource } {
   const saved = o.saved ? String(usableVoiceId(o.saved)) : null;
-  if (saved && !(qwenRetired() && isQwenVoice(saved))) return saved;
-  if (o.systemDefaultChosen) return null;
+  if (saved && !(qwenRetired() && isQwenVoice(saved))) return { voiceId: saved, source: 'saved' };
+  if (o.systemDefaultChosen) return { voiceId: null, source: 'system-default' };
   const installed = (o.roster?.voices ?? []).filter(v => v.installed);
   const def = o.roster?.defaultVoice;
-  if (def && installed.some(v => v.id === def)) return def;
-  return installed[0]?.id ?? null;
+  if (def && installed.some(v => v.id === def)) return { voiceId: def, source: 'manifest-default' };
+  return installed[0] ? { voiceId: installed[0].id, source: 'first-installed' } : { voiceId: null, source: 'none' };
 }
+export const resolveEffectiveVoice = (o: Parameters<typeof resolveEffectiveVoiceDetailed>[0]): string | null => resolveEffectiveVoiceDetailed(o).voiceId;
 
 /** The composer's voice list: the full discovery when it has arrived, else (or when it failed, e.g. LocAI Voice not running yet)
  *  Pocket's own installed voices, so an installed voice never reads as unavailable. */

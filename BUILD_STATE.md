@@ -19,6 +19,7 @@ Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_
 | 7 Close | Done | [Close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md) (coverage matrix, stored data, rollback, exceptions); `knowing-b` probe stage |
 | Close touches | Done | Keep TAI ready (`keepReady.ts`, `taiReadiness` prepare, Pocket idle pause), version 6.8.6.5, notice in every browser, `knowing-ready` probe in `knowing-b`; `v6865-keep-ready.ts`, `probe:test` 28/28 |
 | Checkpoint B fixes | Done | probe reads Apple `state`; one effective-voice resolver and Pocket roster at startup; Pocket worker atomic generation lock, crash notice/receipt/restart, no audio after Stop; house rule 14 ([RESUME](RESUME.md)) |
+| Checkpoint B round 2 | Done | Pocket warm retried after a transient failure; keep-ready trace and last-warm facts on the launcher; refused voice leaves a receipt with the real fallback reason; probe measures the app's selected voice and fails fast (`knowing-ready-only` stage) ([RESUME](RESUME.md)) |
 | Owner Checkpoint B | **Waiting for Ty** | pull the branch, restart, re-run `knowing-b` with the tip's SHA (the `4e8e0ea` receipt stands as posted), the one milestone grid, real Shelf use, merge decision ([RESUME](RESUME.md)) |
 
 No milestone grid has been run for this build. One run, triggered by Ty on the candidate SHA (the head of this branch), answers every escalation. Findings: [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md).
