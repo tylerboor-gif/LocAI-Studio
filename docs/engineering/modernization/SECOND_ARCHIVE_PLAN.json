@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "status": "IMMUTABLE_ARCHIVE_VERIFIED_NO_ELIGIBLE_REMOVALS",
+ "status": "IMMUTABLE_ARCHIVE_VERIFIED_BOUNDED_RETIREMENT",
  "source_commit": "d2617ea173ab37d87b3af753548f812468c856d0",
  "source_tree": "d88af8e69bb196f8584393aa1536218376e27def",
  "source_files": 7673,
@@ -18,134 +18,35 @@
  "verified_candidate_identities": 2955,
  "candidate_bytes": 25359091,
  "candidate_index_sha256": "a3e431c062a95dc3ffb15db7abdb0d3f91dacb7eccfb00631965f8b310174a83",
- "retained_count": 2955,
- "removed_count": 0,
- "removed_bytes": 0,
- "retention_reason": "2838 candidates have literal basename references; the remaining 117 have directory/glob/referenced-data dependencies or ambiguity. All retained under owner rules.",
+ "retained_count": 2953,
+ "removed_count": 2,
+ "removed_bytes": 522,
+ "retention_reason": "2843 literal basename references, 102 specific historical collection citations and 8 unresolved receipt associations retained; two independently unreferenced console outputs retired.",
  "literal_search": {
   "command": "git grep -n -I -F -f <all literal basenames> <source> -- . :(exclude)scripts/artifact-guard-allowlist.json :(exclude)docs/engineering/modernization/RETIREMENT.json",
-  "referenced_paths": 2838,
-  "unreferenced_paths": 117,
-  "reference_detail_sha256": "07eb5e5246638f6a781e913c4b5f2e444ebcd8e7b398ad55c16b869859cfa574"
+  "referenced_paths": 2843,
+  "unreferenced_paths": 112,
+  "reference_detail_sha256": "07eb5e5246638f6a781e913c4b5f2e444ebcd8e7b398ad55c16b869859cfa574",
+  "overlapping_basename_recheck": "Each basename matched against content independently, excluding grep filename prefixes and own-file self references; five additional matches retained."
  },
  "ledger_changed": true,
- "allowlist_changed": false,
+ "allowlist_changed": true,
  "retained_reasons": "RETIREMENT.json second_archive_assessment.retained",
  "immutable_receipt": "SECOND_ARCHIVE_PUBLISHED_RECEIPT.json",
  "directory_scope_check": {
-  "additionally_retained": 117,
-  "sources": {
-   "docs/qualification/runs": [
-    "docs/archive/retired-in-v6.8.1/LocAI_CODEMAP_before_v6.8.1.md",
-    "docs/archive/retired-in-v6.8.1/V6_7_9_2_CORRECTIVE_REISSUE.md",
-    "docs/archive/tests/v666-bench.ts",
-    "docs/qualification/runs/LocAI-v672-superseded-core-bench_v672_final_muq5qijg.json",
-    "docs/qualification/runs/LocAI-v672-superseded-core-results.json",
-    "docs/qualification/runs/bench_mux4487t.json",
-    "docs/qualification/runs/bench_muyy1b2w.json",
-    "docs/qualification/runs/bench_v672_final_muq5qijg.json",
-    "docs/qualification/runs/bench_v672_final_muq5vsyw-full-command.json",
-    "docs/qualification/runs/bench_v672_final_muq5vsyw-original-core.json",
-    "docs/qualification/runs/bench_v672_final_muq5vsyw-targeted-results.json",
-    "docs/qualification/runs/bench_v672_final_muq5vsyw.json",
-    "docs/qualification/runs/bench_v672_muq58w9i-full-command.json",
-    "docs/qualification/runs/bench_v672_muq58w9i-original-core.json",
-    "docs/qualification/runs/bench_v672_muq58w9i-targeted-results.json",
-    "docs/qualification/runs/bench_v674_murmupj5-full-suite-result.json",
-    "docs/qualification/runs/bench_v674_murmupj5-superseded-core-results.json",
-    "docs/qualification/runs/bench_v674_murmupj5-targeted-results.json",
-    "docs/qualification/runs/bench_v676_musyhykp.json",
-    "docs/qualification/runs/bench_v676_reissue_mut0c5ls.json",
-    "docs/qualification/v6.7.8-corrective-receipt-adapter/failed-gate-1/finalize.mjs",
-    "docs/qualification/v6.7.8-corrective-receipt-adapter/finalize.mjs",
-    "docs/qualification/v6.7.8-receipt-adapter/finalize.mjs",
-    "docs/qualification/v6.7.9-receipt-adapter/finalize.mjs",
-    "docs/qualification/v6.7.9.1-corrective-receipt-adapter/finalize.mjs",
-    "scripts/bench-run.mjs",
-    "scripts/dev-local.mjs",
-    "tests/bench-integrity/build-contract.ts",
-    "tests/bench-integrity/reissue-flow.ts"
-   ],
-   "docs/build-contract/v6.8.5.4": [
-    "docs/build-contract/v6.8.5.4/GATE-A.md",
-    "docs/build-contract/v6.8.5.4/HANDOFF.md"
-   ],
-   "docs/build-contract/v6.8.5.4/gate-g/evidence": [
-    "docs/build-contract/v6.8.5.4/HANDOFF.md"
-   ],
-   "docs/build-contract/v6.8.5.4/reissue/evidence/visual-ii/exploratory": [
-    "docs/build-contract/v6.8.5.4/reissue/HANDOFF-REISSUE-II-91b67ac.md",
-    "docs/build-contract/v6.8.5.4/reissue/evidence/visual-ii/exploratory/scoped-lint.json",
-    "docs/build-contract/v6.8.5.4/reissue/evidence/visual-ii/exploratory/source-25bf4b6-status-metrics.json"
-   ],
-   "docs/build-contract/v6.8.5.4/reissue": [
-    "docs/build-contract/v6.8.5.4/reissue/HANDOFF.md",
-    "docs/build-contract/v6.8.5.4/reissue/evidence/lint-before.json"
-   ],
-   "docs/build-contract/v6.8.5.4/reissue/evidence/acceptance-iii": [
-    "docs/build-contract/v6.8.5.4/reissue/HANDOFF.md"
-   ],
-   "docs/build-contract/v6.8.5.4/reissue/evidence": [
-    "docs/build-contract/v6.8.5.4/reissue/evidence/candidate/lint-final.json",
-    "docs/build-contract/v6.8.5.4/reissue/evidence/lint-before.json"
-   ],
-   "docs/build-contract/v6.8.5.4/reissue/evidence/visual-ii": [
-    "docs/build-contract/v6.8.5.4/reissue/evidence/visual-ii/geometry-summary.json"
-   ],
-   "docs/build-contract/v6.8.6.3/corrective/evidence": [
-    "docs/build-contract/v6.8.6.3/CLAIM_MATRIX.md",
-    "docs/build-contract/v6.8.6.3/GATE_H_CLOSURE.md"
-   ],
-   "docs/build-contract/v6.8.6.3/corrective/ui-acceptance": [
-    "docs/build-contract/v6.8.6.3/GATE_H_CLOSURE.md",
-    "docs/build-contract/v6.8.6.3/corrective/UI_ACCEPTANCE_REISSUE.md",
-    "scripts/qualification/v6863-ui-interactions.cjs",
-    "scripts/qualification/v6863-ui-scroll.cjs"
-   ],
-   "docs/build-contract/v6.8.6.3": [
-    "docs/build-contract/v6.8.6.3/PROGRESS.md",
-    "docs/build-contract/v6.8.6.3/TAILSCALE_PROBE.md"
-   ],
-   "docs/qualification/v6.8.6/evidence/pin-swift-6.2": [
-    "docs/build-contract/v6.8.6/GATE_0_INVENTORY.md",
-    "docs/build-contract/v6.8.6/PROGRESS.md",
-    "docs/qualification/v6.8.6/CORRECTIVE_REQUALIFICATION_HANDOFF.md"
-   ],
-   "docs/qualification/v6.8.6/evidence/corrective-e8": [
-    "docs/build-contract/v6.8.6/HANDOFF.md",
-    "docs/qualification/v6.8.6/CORRECTIVE_REQUALIFICATION_HANDOFF.md"
-   ],
-   "docs/qualification/v6.8.6": [
-    "docs/build-contract/v6.8.6/SONNET_QUALIFICATION_RUNBOOK.md",
-    "docs/qualification/v6.8.6/CORRECTIVE_REQUALIFICATION_HANDOFF.md",
-    "docs/qualification/v6.8.6/QUALIFICATION_REPORT.md",
-    "docs/qualification/v6.8.6/REQUALIFICATION_REPORT.md"
-   ],
-   "docs/qualification/v6.8.3.5/gate-d/browser": [
-    "docs/qualification/v6.8.3.5/gate-d/README.md"
-   ],
-   "docs/qualification/v6.8.3.5/gate-d/browser/development": [
-    "docs/qualification/v6.8.3.5/gate-d/README.md"
-   ],
-   "docs/qualification/v6.8.3.5": [
-    "docs/qualification/v6.8.4/gate-f/receipts/protected-source-comparison.json",
-    "docs/qualification/v6.8.4/r1/development/frozen-65ca976/protected-source-comparison.json",
-    "docs/qualification/v6.8.4/r1/receipts/protected-source-comparison.json"
-   ],
-   "docs/qualification/v6.8.6/evidence": [
-    "docs/qualification/v6.8.6/CORRECTIVE_REQUALIFICATION_HANDOFF.md",
-    "docs/qualification/v6.8.6/FINAL_QUALIFICATION.md"
-   ],
-   "docs/qualification/v6.8.6/evidence/corrective": [
-    "docs/qualification/v6.8.6/CORRECTIVE_REQUALIFICATION_HANDOFF.md"
-   ],
-   "docs/qualification/v6.8.6/evidence/rerun": [
-    "docs/qualification/v6.8.6/QUALIFICATION_REPORT.md"
-   ],
-   "docs/build-contract/v6.8.6.3/corrective/visuals": [
-    "scripts/qualification/fixtures/v6863-final-browser-check.cjs"
-   ]
-  },
-  "limitations": "Conservative lexical scope check, no runtime trace; directory/glob ambiguity retained. Historical archive constructors/old-base planners and hygiene replay excluded because they read pinned Git or validate missing copies through resolver."
+  "reviewed": 117,
+  "additional_literal": 5,
+  "specific_historical_collection_citations": 102,
+  "unresolved_receipt_association": 8,
+  "safe_console_retirements": 2,
+  "application_input_dependency_proven": 0,
+  "output_only_producers_overlap": 14,
+  "limitations": "Historical citations are doc references, not claims that descendants are application inputs. Version-folder scope in an old Git comparison and output directories alone were rejected as live-input proof."
+ },
+ "retained_bytes": 25358569,
+ "initial_automated_screen": {
+  "literal_paths": 2838,
+  "directory_scope_paths": 117,
+  "limitation": "Overbroad ancestor-token matches and overlapping-basename omission; replaced by bounded actual-use review."
  }
 }

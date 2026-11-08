@@ -1,4 +1,4 @@
-# Second evidence archive — immutable preservation verified; all candidates retained
+# Second evidence archive — immutable preservation verified; two bounded retirements
 
 Source: `d2617ea173ab37d87b3af753548f812468c856d0`, tree `d88af8e69bb196f8584393aa1536218376e27def`; verified live main before creating `chore/second-evidence-archive-v6864`. No main writes. PR #103's merged owner-accepted development baseline remains NOT FULLY QUALIFIED / NOT RELEASED. Its original failed qualification and exception attribution to `4134d9a` remain unchanged. No v6.8.6.5 implementation.
 
@@ -19,23 +19,46 @@ Manifest: per-file original path, source commit, Git blob, mode, byte size and S
 
 Historical draft receipts are preserved separately: [42446136678](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42446136678), [SECOND_ARCHIVE_RECEIPT.json](SECOND_ARCHIVE_RECEIPT.json), still `draft:true`, `immutable:false`, `removal_authorized:false`. Its receipt asset was uploaded before publication and is now protected too. The first rehearsal [42445974886](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42445974886) uploaded assets but failed at draft tag lookup. The collection-based lookup correction reused those assets without replacing/deleting them. No prior result was overwritten.
 
-## Per-candidate disposition: no eligible removal
+## Bounded actual-use review and disposition
 
-[Plan](SECOND_ARCHIVE_PLAN.json) and `RETIREMENT.json` → `second_archive_assessment.retained` list exact paths and retention reasons. All 2,955 live candidates were checked against the source for exact blob, byte size, executable mode and SHA-256. No candidate is under `tests/support/fixtures/`.
+The initial automated ancestor-token screen was too broad and missed five overlapping basename content matches. It is superseded by this bounded review, not treated as proof of application input dependency. The explicit literal-basename rule is unchanged. Match text was inspected independently of grep filename prefixes and own-file self references.
 
-| Kind | Original files | Original bytes | Removed files / bytes | Retained files / bytes |
-|---|---:|---:|---:|---:|
-| Images | 226 | 15,564,808 | 0 / 0 | 226 / 15,564,808 |
-| Logs | 2,729 | 9,794,283 | 0 / 0 | 2,729 / 9,794,283 |
-| Total | 2,955 | 25,359,091 | 0 / 0 | 2,955 / 25,359,091 |
+| Review of the 117 initial directory-scope paths | Count | Disposition |
+|---|---:|---|
+| Additional overlapping literal content matches | 5 | Retain under the exact basename rule |
+| Specific historical evidence collection citations | 102 | Retain as doc references; not application input proof |
+| Unresolved association with historical receipts | 8 | Retain as ambiguous; no input dependency claimed |
+| Demonstrated unreferenced console outputs | 2 | Retire, 522 bytes total |
 
-Literal basename search of the pinned tracked tree, excluding only guard allowlist and retirement ledger, found references for **2,838 paths**. Each retention row records an example source/line. The remaining **117** have directory/glob/referenced-data dependencies or ambiguity; their rows record those sources. Examples include historical handoffs naming complete evidence directories, current Bench run-directory enumeration, and retained scripts' visual-output directories. The owner explicitly required keeping referenced, required or ambiguous candidates; archive availability does not waive that requirement. No approximate count was forced. Historical reports were not rewritten to remove dependencies.
+Output-only producers overlap 14 retained paths. They are not input readers. Current Bench directory enumeration reads newly created JSON manifests; it does not read the four historical command logs. Those four remain in the unresolved historical-receipt group because the historical record cites command receipts collectively. Generic version-folder mentions, source-comparison scopes and glob text in old lint output were rejected as sufficient residency evidence.
 
-The scope scan is conservative lexical analysis, not a runtime trace. Archive constructors and first-archive planners read pinned Git, not the candidate live payload; hygiene replay already validates missing copies through its resolver. No new exceptions to application/test behavior were introduced. Per-path reasons live in the ledger, which is excluded from future dependency searches, avoiding self-created basename dependencies in a new report.
+Representative actual source uses (line numbers at archive baseline):
 
-No retirement occurred: original `removed`, `consolidated`, `count`, `bytes`, `later_retirements`, recovery identity and first-archive receipts are unchanged. The new ledger assessment records **0 removed / 2,955 retained**, not new approved missing files. The guard allowlist remains exactly unchanged. No per-entry resolver extension is necessary with no second-archive retirements; the existing resolver remains fail-closed, and no resolver-specific adversarial check is needed without a resolver change.
+- `docs/build-contract/v6.8.5.4/HANDOFF.md:60`: “Raw per-file logs, commands, timings, summaries, exit receipts and build log: [gate-g/evidence](gate-g/evidence/).” This is an explicit historical collection citation, not product input enumeration.
+- `docs/build-contract/v6.8.5.4/reissue/HANDOFF-REISSUE-II-91b67ac.md:88`: “Exploratory failures are preserved under [exploratory/](evidence/visual-ii/exploratory/).” Retained as historical failure evidence.
+- `scripts/qualification/fixtures/v6863-final-browser-check.cjs:11`: `await p.screenshot({path:...})` writes generated captures; it does not read old images. The associated retained historical before/after PNG collection remains referenced by `corrective/README.md:68`.
+- `scripts/dev-local.mjs:1069`: new run entries are filtered with `n.endsWith('.json') && !before.has(n)` before reading the manifest. Historical `.log` files are not inputs. `src/App.tsx:105` likewise imports only `runs/*.json`.
+- `docs/qualification/v6.8.4/gate-f/receipts/protected-source-comparison.json:20`: the version-folder token belongs to a Git comparison between old pinned commits. It is not a live file-read requirement.
 
-Active tracked source started at **7,673 files / 127,180,663 bytes**. All original files remain; final totals in the PR include preparation and per-path review documentation overhead. There is **no active-tree reduction** and no claim of Git history shrinking. Immutable preservation and full restore are complete; the requested footprint reduction cannot proceed under the current no-dependency removal rule. Owner review must decide whether any future separately scoped migration of those references is desired.
+Literal content controls, not filename-prefix matches:
+
+- `docs/build-contract/v6.8.6.1/screens/index.json:157`: `"file": "minutes-card-dark-1440.png"`.
+- `docs/build-contract/v6.8.5.4/reissue/HANDOFF-REISSUE-I-c8dc830.md:33`: `[log](evidence/candidate/frozen-manifest.log)` contains the literal shorter basename `manifest.log`; both shorter-name candidates remain, even though the link targets another file.
+- The same source at line 32 contains `[log](evidence/candidate/frozen-mounted.log)`; both shorter `mounted.log` candidates remain. This correction does not relax substring/basename search.
+
+Only two paths were removed: the R1.1 browser console JSON output duplicating retained linked `flows.json`, and its empty final timer console output. Both have no literal basename reference and no input use. The failed timer console remains: `r1.1/README.md:46` explicitly preserves the original bundle-resolution error. The removed payloads remain byte-for-byte in the immutable archive; exact paths/blob/mode/bytes/SHA-256 and archive identity are appended to `RETIREMENT.json`.
+
+| Kind | Original files / bytes | Removed files / bytes | Retained files / bytes |
+|---|---:|---:|---:|
+| Images | 226 / 15,564,808 | 0 / 0 | 226 / 15,564,808 |
+| Logs | 2,729 / 9,794,283 | 2 / 522 | 2,727 / 9,793,761 |
+| Total | 2,955 / 25,359,091 | 2 / 522 | 2,953 / 25,358,569 |
+
+All candidate bytes/blob/mode/SHA-256 were checked against the pinned source; no candidate is a fixture. Exact retained paths/reasons are in `RETIREMENT.json → second_archive_assessment.retained`: 2,843 literal matches, 102 historical collection citations, eight ambiguous receipt associations. Original retirement rows and first-archive receipts remain unchanged. Totals and `later_retirements` add only the two actual removals. The guard allowlist shrinks by precisely those two paths.
+
+The resolver now selects the second receipt only for entries naming its archive tag. It requires matching registry/entry/receipt source, tree, archive/manifest digests, file count, published immutable state and exact tag commit, and rechecks individual original bytes/blob/mode/SHA-256 from the pinned Git tree. Original rows retain their first-archive authority. Missing or wrong archive/source/digest/blob fails closed.
+
+The requested bulk footprint reduction is still blocked by references and ambiguity for 2,953 targets. No approximate count was forced and no historical report was rewritten to manufacture eligibility. Final active tracked counts/bytes and commit/tree are in the PR; no Git-history reduction is claimed.
 
 ## Focused qualification
 
@@ -49,3 +72,9 @@ Final checks after immutable publication and per-path assessment:
 - Existing `npm run test:quick`: executed once after the final assessment, exit 0, **27 files PASS** (25 always-on + `tai-persona-registry.tsx` / `v6862-verification.ts`); no deferred files, no escalation codes. Log `/tmp/locai-second-archive-final-quick.log`. No app-root selection and no additional build/typecheck sweep.
 
 The final checks ran against `cac7e488b367a8728222558456371f8fab459cb5` plus the staged assessment/documentation changes. Only this result paragraph was recorded afterward; final commit/tree identities are in the PR. Focused PASS does not imply full product qualification. No app-root rerun, full grid, owner-Mac command, provider call, model/voice operation, merge or product release. Application behavior and original historical qualification files remain unchanged.
+
+## Parent-review follow-up checks
+
+No suites were run for the read-only classification review. After the two demonstrated safe retirements, only the required focused verification and a minimal resolver-specific adversarial check were run. Results are recorded in the PR; the earlier preparation observations above retain their original scope. The resolver negative test initially used a default parameter that supplied a receipt instead of omitting it; its setup was corrected, then both tests passed. The first artifact-guard invocation still saw the not-yet-staged deletions; final verification uses the staged tracked set. No protected assertion was relaxed.
+
+The first retirement-stage complete hygiene run and quick lane failed only the unchanged `working historical evidence clean` assertion: `git status` reported the two staged deletions. The resolver tests (2/2) and the other 30 quick-lane files passed; all 11 legacy modernization controls passed. No archive/blob mismatch was reported. The bounded change is committed before a clean-tree focused hygiene rerun; no assertion or shared runner change is made. Final follow-up outcome is recorded in the PR.

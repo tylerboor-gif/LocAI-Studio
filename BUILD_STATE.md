@@ -4,7 +4,7 @@
 
 Gates 1–8 are complete. The [foundations-c receipt](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6714690603) belongs to `4134d9a`: VALID, 10 PASS / 2 FAIL (`LISTENING_ROUTE_NOT_USED`, `OWNER_NO_BANNER`). The later two-test correction `55569ee` has a complete focused app-root PASS; it does not establish full qualification or extend the older exception to another SHA. No additional grid or Mac check is authorized here.
 
-The separate second evidence archive is **PUBLISHED IMMUTABLY, full restore verified**. All 2,955 candidates remain because of literal/directory references or ambiguity; no eligible removal was identified. See [SECOND_ARCHIVE.md](docs/engineering/modernization/SECOND_ARCHIVE.md). No v6.8.6.5 implementation. The table below preserves the historical gate observations at close; it is not the current merge/run queue. Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
+The separate second evidence archive is **PUBLISHED IMMUTABLY, full restore verified**. Bounded review retired two unreferenced console outputs (522 bytes); 2,953 candidates remain because of literal references, historical collection citations or unresolved receipt associations. See [SECOND_ARCHIVE.md](docs/engineering/modernization/SECOND_ARCHIVE.md). No v6.8.6.5 implementation. The table below preserves the historical gate observations at close; it is not the current merge/run queue. Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
