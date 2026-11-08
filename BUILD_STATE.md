@@ -1,27 +1,19 @@
-# LocAI v6.8.6.4 Foundations — build state NOT RELEASED
+# LocAI v6.8.6.5 Knowing II — build state NOT RELEASED
 
-**Status: MERGED OWNER-ACCEPTED DEVELOPMENT BASELINE · NOT RELEASED · NOT FULLY QUALIFIED.** PR [#103](https://github.com/tylerboor-gif/LocAI-Studio/pull/103) merged at `d2617ea173ab37d87b3af753548f812468c856d0` (tree `d88af8e69bb196f8584393aa1536218376e27def`). The owner's exception remains attributed to candidate `4134d9aebdbad122a7eb110262b24e383f52931a`: [milestone 42428121738](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42428121738), 389 executed / 386 PASS / 3 FAIL, zero reused/skipped/NOT RUN. Its failed verdict and accepted exceptions are preserved, not relabeled by the merge.
+**Status: IN DEVELOPMENT · NOT RELEASED · NOT FULLY QUALIFIED.** Branch `claude/brave-allen-ypz9mu` from `main` `becc3319db901ef10202a13df76e0d2cee115a92`. The last merged baseline is v6.8.6.4 Foundations (owner-accepted development baseline, not released, not fully qualified; [v6.8.6.4 close notes](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md), [gate reports](docs/build-contract/v6.8.6.4/GATE_REPORTS.md)). Its failed milestone verdict (run 42428121738 on `4134d9a`: 389 executed, 386 PASS, 3 FAIL) and accepted exceptions stand unchanged.
 
-Gates 1–8 are complete. The [foundations-c receipt](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6714690603) belongs to `4134d9a`: VALID, 10 PASS / 2 FAIL (`LISTENING_ROUTE_NOT_USED`, `OWNER_NO_BANNER`). The later two-test correction `55569ee` has a complete focused app-root PASS; it does not establish full qualification or extend the older exception to another SHA. No additional grid or Mac check is authorized here.
-
-The separate second evidence archive is **PUBLISHED IMMUTABLY, full restore verified**. Bounded review retired two unreferenced console outputs (522 bytes); 2,953 candidates remain because of literal references, historical collection citations or unresolved receipt associations. See [SECOND_ARCHIVE.md](docs/engineering/modernization/SECOND_ARCHIVE.md). No v6.8.6.5 implementation. The table below preserves the historical gate observations at close; it is not the current merge/run queue. Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
+Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_II_BUILD_PLAN_2026-11-07.md). Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
-| 1a House rules | Done | `docs/HOUSE_RULES.md` |
-| 1b Probe kit | **Done and VERIFIED on the Mac** | First real receipt: [#101](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6700325933), `4f89eb6`, VALID, 8 pass / 1 fail / 1 not run. `probe:verify` VERIFIED (run on the fetched comment body; the API path still needs a working read token). Linux: `npm run probe:test` 21/21, CI `probe-kit.yml` green. |
-| 2 Test disposition (reissue 1) | **Approved** at Owner Stop A (2026-11-07) | `docs/TEST_DISPOSITION.md`: disposition (Keep 368, Rewrite 12, Hold 2, Delete 13) and execution tier (Always-on 25 = 11.7 s, Change-impact 319, Milestone 38). `docs/TESTING.md` |
-| 3 Execute the disposition | **Done** | 13 tests retired, 12 rewritten, 2 held (#102). Tiers are data in `suites.ts`. Quick lane `scripts/quick-lane.mjs` and its CI; artifact guard; 251 archived evidence images removed (tracked tree 227.2 → 126.8 MB); 14-day retention; CI receipt verifier (workflow token) passed. Full report in `docs/build-contract/v6.8.6.4/GATE_REPORTS.md`. |
-| 4 Carry-forward fixes | **Done** | #96 items, speaking bug, TAI05–12, D03/D04, UI01/UI02, P05, DEP02 (+ dev-server key leak fixed). `GATE_REPORTS.md` |
-| 5 Design building blocks | **Done** | `src/components/ui`, `docs/DESIGN_RULES.md`, `npm run check:design`, signal bars, two pages converted |
-| 6 Kyutai Pocket TTS + echo experiment | **Done; Owner Stop B passed** | macOS preflight PASS on `1d6c528` ([run 42384257526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42384257526)). `foundations-b` receipt VALID, 7 pass / 2 fail / 1 not run ([#101](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6709719398)): Pocket warm first audio 54 ms PASS; echo-route FAIL `LISTENING_ROUTE_NOT_USED` (inconclusive, not shipped, probe fixed); #88 FAIL `OWNER_NO_BANNER`; binary bench NOT RUN `BINARY_NOT_INSTALLED`. Default voice Paul. Qwen3-TTS retired (voices listed unavailable; modules leave later). Voice licences unverified. |
-| 7 Reminders and Mail readers | **Done** (`a58079b`) | Read only. Reminders (EventKit, all lists minus left-out ones) and Mail (the Mail app; iCloud first, Gmail switchable once it's in Mail; other accounts never). Host answers from a governed read; the host quotes mail; a conversation holding it is local-only (cloud blocked). Probes `reminders-reader`, `mail-reader` in stage `foundations-c`. Test `v6864-readers.ts`. |
-| 8 Close | **Done, pending the owner's runs** | macOS compile PASS on `c31b4dd` (run 42398974741) after two fixed failures; one milestone run on `18966c0`: 388 executed, 384 pass, 4 fail, **UNQUALIFIED** (2 held #102; 2 blocking Qwen-rollback tests, fixed test-only in `fa44b8d`, not re-run); exceptions listed in `GATE_REPORTS.md` (Gate 8). Close commit: version 6.8.6.4, release notes, Mail containment (R64-04: a conversation with Mail-derived content is local-only, cloud blocked), `v6863-voice` and `v6863-corrective-startup` held until the v6.8.6.6 Qwen cleanup. `CLOSE_NOTES.md` |
+| 1a Findings ledger | Done | [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md): every card checked against `becc331` |
+| 1b Remove Background presence | Done | `102f013`. Quick lane escalated (E1, deleted code, E4); all selected tests pass except Swift sims NOT RUN (no `swiftc` in the build container) |
+| 1c `knowing-a` probe skeleton | Done | `41cd14e`; `npm run probe:test` 26/26 |
+| 2 Source identity | In progress | — |
+| 3 Integrity | Not started | — |
+| 4 What the model saw, privacy | Not started | — |
+| 5 Live beats background | Not started | — |
+| Owner Checkpoint A | Not reached | — |
+| 6 Shelf, 7 Close, Checkpoint B | Not started | — |
 
-**Known facts carried from v6.8.6.3** (unchanged by this build so far): the Gate H full grid had 20 failures out of 395, all classified in `docs/TEST_DISPOSITION.md`. Other open items: #87 real spoken barge-in, #88 OS-visible notification banners (**still FAILS** on the owner Mac: probe `OWNER_NO_BANNER` on `4f89eb6` and `1d6c528`; known exception, stays open), strict Qwen A4.1 stays **FAILED**, and the #96 items scheduled for Gate 4. The v6.8.6.3 record is in `docs/build-contract/v6.8.6.3/GATE_H_CLOSURE.md`.
-
-**Gate 2 finding, fixed in Gate 4:** the orb stopped showing "speaking" when a barge-in was only detected (v6.8.6.3 `52b4415`). `v6834-behavior-runtime` passes.
-
-**Echo probe:** historical FAIL on `1d6c528`; foundations-c on `4134d9a` also FAILS `LISTENING_ROUTE_NOT_USED`. Not shipped; no rerun authorized here.
-
-**Qwen3-TTS:** retired at Owner Stop B. Voices listed as unavailable; never synthesized. A4.1 stays FAILED as history.
+No milestone grid has been run for this build. One run, triggered by Ty on the final candidate SHA, answers every escalation.
