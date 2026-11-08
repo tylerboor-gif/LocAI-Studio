@@ -166,7 +166,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   function voiceFields(generated: boolean) {
     const tts = loadTtsPrefs(), rate = appleRateFor(tts.speed);
     // v6.8.6.4 Gate 6: a Pocket voice always falls back to Apple at once ("wait for TAI's voice" is Qwen's rollback setting).
-    if (generated) return { voiceId, firstAudioMs: tts.firstAudioMs, idleUnloadMin: tts.idleUnloadMin, whenNotReady: isPocketVoice(voiceId) || tts.appleWhileWarming ? 'apple' : 'wait', waitMs: tts.warmWaitMs,
+    if (generated) return { voiceId, firstAudioMs: tts.firstAudioMs, idleUnloadMin: tts.idleUnloadMin, keepWarm: tts.keepReady, whenNotReady: isPocketVoice(voiceId) || tts.appleWhileWarming ? 'apple' : 'wait', waitMs: tts.warmWaitMs,
       ...(tts.speed !== 1 ? { speed: tts.speed } : {}), ...(rate != null ? { rate } : {}), ...(tts.fallbackAppleVoice ? { fallbackVoiceId: tts.fallbackAppleVoice } : {}) };
     return { ...(voiceId && !isGeneratedVoice(voiceId) ? { voiceId } : tts.fallbackAppleVoice && isGeneratedVoice(voiceId) ? { voiceId: tts.fallbackAppleVoice } : {}), ...(rate != null ? { rate } : {}) };
   }

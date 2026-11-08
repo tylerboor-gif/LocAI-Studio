@@ -51,6 +51,7 @@ import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
 import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
 import { TaiReadinessReport } from './TaiReadinessCheck';
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
+import { createKeepReady, syncKeepWarm } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
@@ -313,11 +314,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
      button ran only the transport probe while a second, same-named rail button ran the coordinator. One run at a time. */
   const [readiness, setReadiness] = useState<{ mode: TaiSessionMode; report: ReadinessReport | null; checking: boolean; error?: string } | null>(null);
   const readinessRun = useRef<Promise<ReadinessReport> | null>(null);
-  const checkReadiness = useCallback((mode: TaiSessionMode): Promise<ReadinessReport> => {
-    if (readinessRun.current) return readinessRun.current;
-    setReadiness(r => ({ mode, report: r?.mode === mode ? r.report : null, checking: true }));
+  const checkReadiness = useCallback((mode: TaiSessionMode, o: { prepare?: boolean; quiet?: boolean } = {}): Promise<ReadinessReport> => {
+    if (readinessRun.current) { if (!o.quiet) setReadiness(r => r ? { ...r, checking: true } : r); return readinessRun.current; }
+    // v6.8.6.5 close: a quiet pass (the keep-ready watch) updates the indicator's report without flashing "Checking…".
+    if (!o.quiet) setReadiness(r => ({ mode, report: r?.mode === mode ? r.report : null, checking: true }));
     const a = mode === 'text' || mode === 'fixture' ? null : controller.adapterFor(mode);
-    const run = checkTaiReadiness({ mode, voiceId: voiceIdsRef.current[mode] ?? null,
+    const run = checkTaiReadiness({ mode, voiceId: voiceIdsRef.current[mode] ?? null, ...(o.prepare ? { prepare: true } : {}),
       ...(a ? { deps: { transportAvailability: async () => { try { const r = await a.availability(); return { available: r.available, reason: r.reason, state: r.state }; } finally { a.dispose(); } } } } : {}) })
       .then(report => { setReadiness({ mode, report, checking: false });
         const t = report.items.find(i => i.id === 'transport');   // start gating keeps the option's own availability
@@ -328,6 +330,23 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     readinessRun.current = run;
     return run;
   }, [controller]);
+  /* v6.8.6.5 close — "Keep TAI ready while LocAI is open" (on by default). The scheduler only decides when; the work is the one
+     readiness coordinator above (prepare: Pocket with the selected voice, Apple's model, Qwen, the native helpers, staggered).
+     It never opens the microphone, starts a session, changes a consent or calls a cloud service. Off: nothing here runs. */
+  const keepReadyOn = loadTtsPrefs().keepReady;
+  const keepReadyRef = useRef<ReturnType<typeof createKeepReady> | null>(null);
+  const keepReadyState = useRef({ on: keepReadyOn, mode: undefined as TaiSessionMode | undefined, voice: null as string | null, live: false });
+  useEffect(() => {
+    const k = createKeepReady({
+      enabled: () => keepReadyState.current.on,
+      target: () => { const m = keepReadyState.current.mode; return m ? { mode: m, voiceId: voiceIdsRef.current[m] ?? null } : null; },
+      busy: () => keepReadyState.current.live || !!readinessRun.current,
+      check: (t, o) => checkReadiness(t.mode, { prepare: o.prepare, quiet: true }),
+    });
+    keepReadyRef.current = k; k.kick('start');
+    return () => { k.stop(); keepReadyRef.current = null; };
+  }, [checkReadiness]);
+  useEffect(() => { keepReadyState.current.on = keepReadyOn; void syncKeepWarm(keepReadyOn); if (keepReadyOn) keepReadyRef.current?.kick('enabled'); }, [keepReadyOn]);
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
   const openDiagnostics = useCallback(() => { facts.requestView?.('tai-diagnostics'); }, [facts]);
@@ -445,6 +464,14 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
   // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
   useEffect(() => { const id = voiceIds[preferredMode]; if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // v6.8.6.5 close: keep-ready follows the chosen option and voice; a change prepares the new one (the first run is the delayed start).
+  const keepReadyVoice = voiceIds[preferredMode] ?? null;
+  useEffect(() => {
+    const st = keepReadyState.current, first = st.mode === undefined, changed = !first && (st.mode !== preferredMode || st.voice !== keepReadyVoice);
+    st.mode = preferredMode; st.voice = keepReadyVoice;
+    if (changed) keepReadyRef.current?.kick('mode');
+  }, [preferredMode, keepReadyVoice]);
+  useEffect(() => { keepReadyState.current.live = live; }, [live]);
   // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   const composerMode = composerLive ? session.mode : preferredMode;

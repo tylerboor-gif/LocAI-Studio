@@ -189,6 +189,7 @@ const V6865_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6865-model-context-link.tsx',
   'tests/storage-integrity/v6865-shelf.ts',
   'tests/mounted-ui/v6865-shelf-panel.tsx',
+  'tests/live-session/v6865-keep-ready.ts',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

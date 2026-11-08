@@ -26,6 +26,8 @@ export const KNOWING_FIXTURES = Object.freeze([
   // Gate 6: the Shelf
   'tests/storage-integrity/v6865-shelf.ts',
   'tests/mounted-ui/v6865-shelf-panel.tsx',
+  // Close
+  'tests/live-session/v6865-keep-ready.ts',
 ]);
 
 export async function run(ctx, { files = KNOWING_FIXTURES, runTest } = {}) {

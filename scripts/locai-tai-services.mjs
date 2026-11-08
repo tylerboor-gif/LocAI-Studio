@@ -81,7 +81,7 @@ const VERBS = {
     const base = VERBS.speak(c);
     if (typeof c.voiceId !== 'string' || !(/^qwen:(?:preset:[A-Za-z_]{1,40}|voice:v-[0-9a-f]{12})$/.test(c.voiceId) || isPocketVoiceId(c.voiceId))) throw new Error('speakGenerated needs a Qwen3-TTS or Kyutai Pocket TTS voice id');
     if (c.text.length > 400) throw new Error('speakGenerated speaks one sentence (at most 400 characters)');
-    return { ...base, voiceId: c.voiceId, ...(Number.isInteger(c.idleUnloadMin) && c.idleUnloadMin >= 1 && c.idleUnloadMin <= 120 ? { idleUnloadMin: c.idleUnloadMin } : {}), ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
+    return { ...base, voiceId: c.voiceId, ...(typeof c.keepWarm === 'boolean' ? { keepWarm: c.keepWarm } : {}), ...(Number.isInteger(c.idleUnloadMin) && c.idleUnloadMin >= 1 && c.idleUnloadMin <= 120 ? { idleUnloadMin: c.idleUnloadMin } : {}), ...(typeof c.fallbackVoiceId === 'string' && c.fallbackVoiceId.length <= 200 ? { fallbackVoiceId: c.fallbackVoiceId } : {}),
       firstAudioMs: Number.isInteger(c.firstAudioMs) ? Math.max(200, Math.min(10000, c.firstAudioMs)) : 1500,
       /* v6.8.6.3 Gate A (§3.2b): never switch voices inside a reply. 'wait' (TAI's default from this build): when the
          chosen voice is not ready, the reply's first sentence waits up to waitMs, then TAI speaks in the chosen voice or
@@ -344,7 +344,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
   async function speakGenerated(f) {
     const isPocket = isPocketVoiceId(f.voiceId), engine = isPocket ? 'pocket' : 'qwen';
-    if (isPocket) pocket.setIdleMinutes(f.idleUnloadMin); else tts.setIdleMinutes(f.idleUnloadMin);
+    if (isPocket) { pocket.setKeepWarm(f.keepWarm); pocket.setIdleMinutes(f.idleUnloadMin); } else tts.setIdleMinutes(f.idleUnloadMin);
     const meta = { utteranceId: f.utteranceId, text: f.text, engine, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
     // The sentence is not spoken (wait mode): LocAI Voice never received it, so the sentence is finished here, in the same
     // shape as a spoken one, and the browser shows its text without audio. Its synthesis keeps running in the background.

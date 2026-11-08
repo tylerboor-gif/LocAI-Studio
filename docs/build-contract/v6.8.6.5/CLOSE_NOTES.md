@@ -42,9 +42,9 @@ No migration rewrote existing data in this build: `runMigration` exists (Gate 2)
 
 ## Exceptions and follow-ups (carried, not fixed here)
 
-- **Shelf search is by words.** Embedding-based search waits for a local embedder that needs no download (the launcher's, used by TAI memory, or a bundled model). Ty's call.
+- **Shelf search is by words.** Meaning search is v6.8.6.6, using the launcher's Apple NL embedder (no downloads) (Ty, close).
 - **Hub and Roundtable records stay by kind** (Ty, Checkpoint A).
-- **Roadmap document missing:** `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` (R64 cards). The full audit register, now in this folder, has no R64 cards. The R64 rows are still checked against the plan's one-liners.
+- **Roadmap document:** now in this folder ([LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md](LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md)). R64 rows were checked against the one-line descriptions; Astra's cards may differ in detail.
 - **R64-03** Swift compaction carry-forward compiles on macOS only. `knowing-a` built it on Ty's Mac (`native-apps-build` PASS on `3efa1d0`).
 - **Responsiveness:** the `knowing-a` load was light (no index yields), so it shows no contention either way. Qwen first text and cancel weren't sampled.
 - **Network-volume detection** relies on `statfs` types (Linux values). On macOS an unrecognized network volume is treated like an external drive. The missing-drive rule and use-time checks still apply.
@@ -62,3 +62,19 @@ No migration rewrote existing data in this build: `runMigration` exists (Gate 2)
   - `gallery-radial-preview.tsx` needs git object `94815e9`, which a shallow clone lacks.
   - Swift simulations report NOT RUN without `swiftc`.
 - **The one milestone run** (Ty triggers it on the candidate SHA) answers every escalation.
+
+## Owner answers at close (2026-11-08)
+
+1. **Shelf meaning search:** v6.8.6.6, using the launcher's Apple NL embedder (no downloads).
+2. **Speed budget:** v6.8.6.6 adds a heavier background load to the probe first. No budget is set from this build's numbers.
+3. **Roadmap document:** attached and added to this folder.
+4. **Rollback cost:** understood. Switch Gallery search to the local backend before any rollback.
+
+## Added at close: "Keep TAI ready while LocAI is open"
+
+- Setting in TAI Voice, on by default. Off behaves as v6.8.6.4 did.
+- `src/utils/tai/keepReady.ts` only schedules; the work is the existing readiness coordinator (`taiReadiness.ts`, `prepare`): Pocket with the selected voice, Apple's model (`appleModel prewarm`), Qwen and the native helpers, staggered 1.5 s, starting 3 s after LocAI opens. A minute-by-minute watch re-prepares only when a part is no longer ready (backing off while something stays unavailable); a mode or voice change prepares the new option. Local options only, never during a live session, never the microphone, a session, a consent or a cloud service.
+- The Pocket idle-unload timer pauses through `keepWarm` (`/tai/pocket/settings`, also sent with each spoken sentence). The retired Qwen3-TTS timer is untouched.
+- Check Readiness now reports Pocket voices as they are; a manual check only reads Pocket's state.
+- Probe `knowing-ready` is in `knowing-b` right after the launcher check. Start LocAI fresh and open it first; it speaks one word aloud ([PROBE_KIT.md](../../PROBE_KIT.md)).
+- App version 6.8.6.5. The Background presence notice names "What TAI can do › Automations" and shows once in every browser.

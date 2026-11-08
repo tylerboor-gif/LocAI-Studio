@@ -11,11 +11,16 @@
 //   - Calendar reading consent: reported, never granted. Service availability is not permission to read.
 //
 // Never: the microphone, a session or a turn, a consent or grant, a cloud lane or any provider request. Every step has a
-// deadline; a step that misses it is reported as still warming or unknown, never as ready. Owner-invoked only.
+// deadline; a step that misses it is reported as still warming or unknown, never as ready.
+//
+// v6.8.6.5 close ("Keep TAI ready while LocAI is open"): the same pass also runs by itself, with `prepare: true`
+// (keepReady.ts). It is the SAME coordinator: prepare adds only (a) Kyutai Pocket TTS loaded with the selected voice (a plain
+// check, which loads nothing, when it is false), (b) Apple's on-device model prewarmed, and (c) a stagger between the heavy
+// parts so startup and the UI stay responsive. The guarantees above are unchanged and stated in the report.
 import type { TaiSessionMode } from './sessionProtocol';
-import { isQwenVoice } from './ttsPrefs';
-import { ensureVoiceWarm, type VoiceReadiness } from './voiceReadiness';
-import { nativeConsent, nativeEnsure, nativeStatus, type NativeApp, type NativeAppStatus, type NativeStatus, type NativeConsentCapability } from './nativeClient';
+import { isQwenVoice, isPocketVoice } from './ttsPrefs';
+import { ensureVoiceWarm, checkVoiceReadiness, type VoiceReadiness } from './voiceReadiness';
+import { nativeConsent, nativeEnsure, nativeInvoke, nativeStatus, type NativeApp, type NativeAppStatus, type NativeStatus, type NativeConsentCapability } from './nativeClient';
 
 export type ReadinessItemId = 'transport' | 'senses' | 'voice-app' | 'qwen' | 'apple' | 'tai-voice' | 'calendar' | 'microphone';
 export type ReadinessItemState = 'ready' | 'warming' | 'degraded' | 'unavailable' | 'not-needed' | 'unknown';
@@ -37,6 +42,10 @@ export interface ReadinessDeps {
   qwenLaunch: () => Promise<void>;
   appleAvailability: () => Promise<{ available: boolean; reason?: string }>;
   warmVoice: (voiceId: string) => Promise<VoiceReadiness>;
+  /** v6.8.6.5 close: the voice's real state, loading nothing (a manual Check Readiness reads Pocket this way). */
+  checkVoice: (voiceId: string) => Promise<VoiceReadiness>;
+  /** v6.8.6.5 close: ask Apple's on-device model to prewarm (the same `appleModel prewarm` the brains and the bench use). */
+  prewarmApple: () => Promise<void>;
   /** Gate S round 3 (READY-01): the selected option's own availability (launcher, helper, credential), the check the
    *  composer button used to run ALONE. It is one item of this report now, never the whole answer. No provider call. */
   transportAvailability?: () => Promise<{ available: boolean | null; reason?: string; state?: string }>;
@@ -54,6 +63,8 @@ const productionDeps = (): ReadinessDeps => ({
     return createAppleBrain().availability!();
   },
   warmVoice: (voiceId) => ensureVoiceWarm(voiceId),
+  checkVoice: (voiceId) => checkVoiceReadiness(voiceId),
+  prewarmApple: async () => { await nativeInvoke('senses', 'appleModel', 'prewarm', {}, { deadlineMs: 5000, trace: false }); },
   now: () => Date.now(),
   sleep: (ms) => new Promise(r => setTimeout(r, ms)),
 });
@@ -62,7 +73,9 @@ const VOICE_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-i
 const SENSES_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'macgpt']);
 const QWEN_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'qwen-local', 'qwen-text']);
 const APPLE_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'macgpt']);
-export const READINESS_DEADLINES = Object.freeze({ nativeMs: 20_000, qwenMs: 25_000, appleMs: 15_000, voiceMs: 10_000, consentMs: 5_000 });
+export const READINESS_DEADLINES = Object.freeze({ nativeMs: 20_000, qwenMs: 25_000, appleMs: 15_000, voiceMs: 10_000, consentMs: 5_000, pocketMs: 30_000 });
+/** v6.8.6.5 close: the pause between the heavy parts of a background prepare (Pocket, then Apple, then Qwen). */
+export const READINESS_STAGGER_MS = 1500;
 
 /** Resolve within `ms` or report a timeout (the underlying work may continue; it is never reported as done). */
 async function within<T>(p: Promise<T>, ms: number): Promise<{ ok: true; value: T } | { ok: false; timeout: boolean; error?: string }> {
@@ -73,11 +86,18 @@ async function within<T>(p: Promise<T>, ms: number): Promise<{ ok: true; value: 
 }
 
 /** One readiness pass for the selected option and voice. Never throws; never opens the microphone or starts a session. */
-export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: string | null | undefined; deps?: Partial<ReadinessDeps>; deadlines?: Partial<typeof READINESS_DEADLINES> }): Promise<ReadinessReport> {
+export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: string | null | undefined; deps?: Partial<ReadinessDeps>; deadlines?: Partial<typeof READINESS_DEADLINES>;
+  /** v6.8.6.5 close: "Keep TAI ready" preparing in the background (loads Pocket, prewarms Apple, staggers the heavy parts). */
+  prepare?: boolean; staggerMs?: number }): Promise<ReadinessReport> {
   const d: ReadinessDeps = { ...productionDeps(), ...opts.deps };
   const dl = { ...READINESS_DEADLINES, ...opts.deadlines };
   const t0 = d.now(), mode = opts.mode;
   const timed = async (fn: () => Promise<Omit<ReadinessItem, 'ms'>>): Promise<ReadinessItem> => { const s = d.now(); const r = await fn(); return { ...r, ms: d.now() - s }; };
+  // Prepare only: the heavy parts start one after another (voice app, Pocket, Apple, Qwen), not all at once.
+  const stagger = opts.prepare ? (opts.staggerMs ?? READINESS_STAGGER_MS) : 0;
+  let slots = 0;
+  const claim = (needed: boolean) => needed ? slots++ : 0;
+  const staggered = <T,>(slot: number, f: () => Promise<T>): Promise<T> => stagger && slot > 0 ? d.sleep(stagger * slot).then(f) : f();
   const notNeeded = (id: ReadinessItemId, label: string, reason: string): ReadinessItem => ({ id, label, state: 'not-needed', reason, ms: 0 });
 
   // Native apps first (Apple's model answers through LocAI Senses). Already running: nothing is started again.
@@ -94,9 +114,11 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
   });
   const senses = SENSES_MODES.has(mode) ? await native('senses', 'LocAI Senses') : notNeeded('senses', 'LocAI Senses', 'This option does not use it.');
 
+  const pocketVoice = VOICE_MODES.has(mode) && isPocketVoice(opts.voiceId);
+  const slotVoiceApp = claim(VOICE_MODES.has(mode)), slotVoice = claim(pocketVoice || (VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId))), slotApple = claim(APPLE_MODES.has(mode)), slotQwen = claim(QWEN_MODES.has(mode));
   const [voiceApp, qwen, apple, ttsVoice, calendar] = await Promise.all([
-    VOICE_MODES.has(mode) ? native('voice', 'LocAI Voice') : Promise.resolve(notNeeded('voice-app', 'LocAI Voice', 'Text only: TAI does not speak in this option.')),
-    QWEN_MODES.has(mode) ? timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
+    VOICE_MODES.has(mode) ? staggered(slotVoiceApp, () => native('voice', 'LocAI Voice')) : Promise.resolve(notNeeded('voice-app', 'LocAI Voice', 'Text only: TAI does not speak in this option.')),
+    QWEN_MODES.has(mode) ? staggered(slotQwen, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const s0 = await within(d.qwenStatus(), dl.consentMs);
       if (!s0.ok) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: s0.timeout ? 'The launcher did not answer.' : s0.error, action: 'Start LocAI with npm run dev.' };
       if (s0.value.configured && (!s0.value.configured.pythonExists || !s0.value.configured.modelExists)) return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: 'Qwen is not installed at the configured paths. Nothing was downloaded.' };
@@ -111,15 +133,31 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
         if (s.ok && s.value.state === 'failed') return { id: 'qwen', label: 'Qwen (local model)', state: 'unavailable', reason: s.value.lastError?.message ?? 'Qwen failed its readiness check.' };
       }
       return { id: 'qwen', label: 'Qwen (local model)', state: 'warming', reason: `Still loading after ${Math.round(dl.qwenMs / 1000)} s; it keeps loading in the background.`, started: true };
-    }) : Promise.resolve(notNeeded('qwen', 'Qwen (local model)', mode === 'macgpt' ? 'Loaded only if MacGPT fails.' : 'This option does not use it.')),
-    APPLE_MODES.has(mode) ? timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
+    })) : Promise.resolve(notNeeded('qwen', 'Qwen (local model)', mode === 'macgpt' ? 'Loaded only if MacGPT fails.' : 'This option does not use it.')),
+    APPLE_MODES.has(mode) ? staggered(slotApple, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       if (senses.state !== 'ready') return { id: 'apple', label: 'Apple Intelligence', state: 'unavailable', reason: 'It answers through LocAI Senses, which is not running.', action: 'Fix LocAI Senses first.' };
       const a = await within(d.appleAvailability(), dl.appleMs);
       if (!a.ok) return { id: 'apple', label: 'Apple Intelligence', state: a.timeout ? 'unknown' : 'unavailable', reason: a.timeout ? 'It did not answer in time.' : a.error };
+      if (a.value.available && opts.prepare) {   // prewarming is an optimisation: never fatal, and never reported as more than "available"
+        const w = await within(d.prewarmApple(), dl.appleMs);
+        return { id: 'apple', label: 'Apple Intelligence', state: 'ready', reason: w.ok ? 'Prepared.' : 'Available; its prewarm did not complete.' };
+      }
       return a.value.available ? { id: 'apple', label: 'Apple Intelligence', state: 'ready' }
         : { id: 'apple', label: 'Apple Intelligence', state: mode === 'qwen-apple' ? 'degraded' : 'unavailable', reason: a.value.reason, ...(mode === 'qwen-apple' ? { action: 'Qwen answers every turn until Apple Intelligence is available.' } : {}) };
-    }) : Promise.resolve(notNeeded('apple', 'Apple Intelligence', 'This option does not use it.')),
-    VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId) ? timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
+    })) : Promise.resolve(notNeeded('apple', 'Apple Intelligence', 'This option does not use it.')),
+    pocketVoice ? staggered(slotVoice, () => timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
+      // v6.8.6.5 close: Kyutai Pocket TTS reports its real state (it was shown as "an Apple voice is selected" before).
+      const label = 'TAI’s voice (Kyutai Pocket)';
+      const r = await within(opts.prepare ? d.warmVoice(opts.voiceId!) : d.checkVoice(opts.voiceId!), dl.pocketMs);
+      if (!r.ok) return opts.prepare && r.timeout ? { id: 'tai-voice', label, state: 'warming', reason: `Still loading after ${Math.round(dl.pocketMs / 1000)} s; it keeps loading in the background.`, started: true }
+        : { id: 'tai-voice', label, state: 'unknown', reason: r.timeout ? 'The voice engine did not answer in time.' : r.error };
+      const v = r.value;
+      return v.state === 'ready' ? { id: 'tai-voice', label, state: 'ready', reason: opts.prepare ? 'Loaded: TAI’s first reply speaks in this voice.' : 'Loaded now.' }
+        : v.state === 'warming' ? { id: 'tai-voice', label, state: 'warming', reason: 'Loading now.', started: true }
+        : v.state === 'cold' ? { id: 'tai-voice', label, state: 'degraded', reason: 'Not loaded yet: an Apple voice speaks the first reply until it is.', action: 'Turn on “Keep TAI ready while LocAI is open” in TAI Voice, or press Check Readiness again.' }
+        : v.state === 'unavailable' ? { id: 'tai-voice', label, state: 'unavailable', reason: v.reason, action: 'Run the voice setup script, or choose another voice in TAI Voice.' }
+        : { id: 'tai-voice', label, state: 'unknown', reason: v.reason };
+    })) : VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId) ? timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const r = await within(d.warmVoice(opts.voiceId!), dl.voiceMs);
       if (!r.ok) return { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'unknown', reason: r.timeout ? 'The voice engine did not answer in time.' : r.error };
       const v = r.value;

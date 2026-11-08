@@ -78,17 +78,37 @@ try {
   await provesAsync({ claim: ['v6865.background_presence_retired'], id: 'v6865.g1b.background_presence_retired_notice', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.BackgroundPresenceRetiredNotice → backgroundRetired client → /tai/retired/background-presence (recorded stub)' }, async () => {
     const notice = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => n.props['data-tai-background-presence-retired'] !== undefined);
     let r!: TestRenderer.ReactTestRenderer;
-    // Never on in this browser: no notice, and rendering reads nothing from the launcher.
+    // Never on (this browser has no hint, the launcher says it was off): no notice; the launcher was asked once, read only.
+    localStorage.clear(); calls.length = 0; wasOn = false;
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 0); assert.deepEqual(calls, [{ path: '/launcher/tai/retired/background-presence', method: 'GET' }]);
+    await act(async () => r.unmount());
+    // Another browser: no hint here, but the launcher's saved state says it was on: the notice shows, once per browser.
     localStorage.clear(); calls.length = 0; wasOn = true;
     await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
-    assert.equal(notice(r).length, 0); assert.equal(calls.length, 0, 'no launcher read on render');
+    assert.equal(notice(r).length, 1, 'shown in a browser where the switch was never used');
+    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
+    assert.equal(notice(r).length, 0); await act(async () => r.unmount());
+    calls.length = 0;
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 0, 'dismissed in this browser: gone, and no launcher read'); assert.equal(calls.length, 0);
     await act(async () => r.unmount());
+    // The launcher cannot answer and there is no hint: nothing to show.
+    localStorage.clear(); setBackgroundRetiredTransportForTests((async () => { throw new Error('launcher down'); }) as typeof fetch);
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 0); await act(async () => r.unmount());
+    setBackgroundRetiredTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ path: String(input), method: init?.method ?? 'GET' });
+      if (String(input) === '/launcher/tai/retired/background-presence') return new Response(JSON.stringify({ wasOn }), { headers: { 'Content-Type': 'application/json' } });
+      return new Response('{}', { status: 404 });
+    }) as typeof fetch);
+    localStorage.clear(); calls.length = 0; wasOn = true;
     // On in this browser: the notice names calendar triggers and where to make one.
     localStorage.setItem('locai.tai.alwaysOn', '1');
     await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
     assert.equal(notice(r).length, 1);
     assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under What TAI can do › Automations (for example, 10 minutes before each event).');
-    assert.equal(calls.length, 0, 'reads nothing: no trigger is created and nothing is written');
+    assert.ok(calls.every(c => c.method === 'GET'), 'read only: no trigger is created and nothing is written');
     // Dismissed: gone, and not shown again.
     await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
     assert.equal(notice(r).length, 0); await act(async () => r.unmount());

@@ -149,6 +149,13 @@
       "module": "scripts/probe/probes/shelf-launcher.mjs",
       "platform": "any",
       "timeoutSec": 60
+    },
+    "knowing-ready": {
+      "title": "Keep TAI ready: cold start until each part is ready, which engine spoke the first reply, memory with everything warm (v6.8.6.5 close)",
+      "kind": "module",
+      "module": "scripts/probe/probes/knowing-ready.mjs",
+      "platform": "darwin",
+      "timeoutSec": 600
     }
   },
   "stages": {
@@ -208,6 +215,7 @@
     "knowing-b": [
       "kit-self-check",
       "locai-launcher",
+      "knowing-ready",
       "native-apps-build",
       "native-check",
       "design-lint",

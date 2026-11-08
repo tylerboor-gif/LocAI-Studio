@@ -453,4 +453,44 @@ test('knowing-b: stage seeded; shelf-launcher posts counts only and fails if the
   assert.equal((await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders: [], loadError: null }, { status: 400, body: { reason: 'refused-location' } }) })).code, 'OK_NO_FOLDERS_YET');
   const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
   assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+// v6.8.6.5 close: knowing-b, "Keep TAI ready". A fake LocAI that warms each part after a delay, then answers the first reply.
+test('knowing-b: stage seeded; cold start per part, which engine spoke the first reply, memory with everything warm (numbers only)', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.deepEqual(probeListProblems(list), []);
+  assert.ok(list.stages['knowing-b'].includes('knowing-ready'), 'the readiness probe is in knowing-b');
+  assert.ok(list.stages['knowing-b'].indexOf('knowing-ready') < list.stages['knowing-b'].indexOf('native-check'), 'it runs before anything restarts a helper');
+  const { run } = await import('./probes/knowing-ready.mjs');
+  let clock = 1_000_000;
+  const world = (spokenBy) => { const t0 = clock, at = { senses: 500, voice: 900, apple: 1500, pocket: 4000, qwen: 7000 }; const up = k => clock - t0 >= at[k]; const receipts = [];
+    return async (u, init) => { const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null, p = url.pathname;
+      const json = (b, ok = true) => new Response(JSON.stringify(b), { status: ok ? 200 : 500 });
+      if (p === '/tai/native/status') return json({ startedAt: t0 - 2000, apps: { senses: { state: up('senses') ? 'ready' : 'starting', pid: 11 }, voice: { state: up('voice') ? 'ready' : 'starting', pid: 12 } } });
+      if (p === '/tai/native/invoke') return json({ result: { available: up('apple') } });
+      if (p === '/tai/local/status') return json({ state: up('qwen') ? 'ready' : 'loading', pid: 13, coldStartMs: 6800, configured: { pythonExists: true, modelExists: true } });
+      if (p === '/tai/pocket/voices') return json({ ok: true, voices: [{ id: 'pocket:jane', installed: true }, { id: 'pocket:paul', installed: true }] });
+      if (p === '/tai/pocket/readiness') { assert.equal(url.searchParams.get('voiceId'), 'pocket:paul', 'Paul is the voice measured'); return json({ state: up('pocket') ? 'ready' : 'cold' }); }
+      if (p === '/tai/pocket/status') return json({ worker: { rssMb: 410 }, receipts });
+      if (p === '/tai/speech/command') { assert.equal(body.voiceId, 'pocket:paul'); assert.equal(body.whenNotReady, 'apple'); assert.equal(body.text, 'Ready.'); receipts.push({ id: 'pocket-1', utteranceId: body.utteranceId, outcome: 'completed', spokenBy, warmAtEnqueue: true, ttfaMs: 180 }); return json({ ok: true }); }
+      return json({}); }; };
+  const sleep = async ms => { clock += ms; };
+  const exec = (c, a) => c === 'ps' ? { stdout: ({ 13: '2097152', 11: '204800', 12: '102400' })[a[a.length - 1]] + '\n' } : { stdout: 'The system has 16 GB. System-wide memory free percentage: 41%\n' };
+  const ok = await run({ fetchImpl: world('pocket') }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'OK');
+  assert.equal(ok.metrics.coldStart, true); assert.equal(ok.metrics.launcherAgeAtStartMs, 2000);
+  assert.equal(ok.metrics.partsExpected, 5); assert.equal(ok.metrics.partsReady, 5);
+  for (const [k, lo] of [['sensesReadyMs', 500], ['voiceAppReadyMs', 900], ['appleReadyMs', 1500], ['pocketReadyMs', 4000], ['qwenReadyMs', 7000]]) assert.ok(ok.metrics[k] >= lo && ok.metrics[k] < lo + 1500, `${k} ${ok.metrics[k]}`);
+  assert.equal(ok.metrics.allReadyMs, ok.metrics.qwenReadyMs);
+  assert.equal(ok.metrics.firstReplySpokenByPocket, true); assert.equal(ok.metrics.firstReplySpokenByApple, false); assert.equal(ok.metrics.firstReplyFirstAudioMs, 180);
+  assert.deepEqual([ok.metrics.pocketRssMb, ok.metrics.qwenRssMb, ok.metrics.sensesRssMb, ok.metrics.voiceRssMb, ok.metrics.totalWarmRssMb, ok.metrics.systemFreePercent], [410, 2048, 200, 100, 2758, 41]);
+  for (const v of Object.values(ok.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean');
+  // The first reply was spoken by Apple: the probe fails (expected: Pocket).
+  clock = 1_000_000; assert.deepEqual([(await run({ fetchImpl: world('apple') }, { sleep, exec, now: () => clock, maxWaitMs: 60_000 })).code], ['FIRST_REPLY_NOT_POCKET']);
+  // Nothing prepared TAI (LocAI not open in a browser): a part never gets ready.
+  clock = 1_000_000; const base = world('pocket'); const stuck = await run({ fetchImpl: async (u, i) => { const r = await base(u, i); return new URL(u).pathname === '/tai/pocket/readiness' ? new Response(JSON.stringify({ state: 'cold' })) : r; } }, { sleep, exec, now: () => clock, maxWaitMs: 20_000 });
+  assert.equal(stuck.status, 'fail'); assert.equal(stuck.code, 'PARTS_NOT_READY'); assert.equal(stuck.metrics.partsReady, 4); assert.equal(stuck.metrics.pocketReadyMs, undefined);
+  // Everything already warm at the first look: a pass that says it is not a cold measurement.
+  clock = 1_000_000; const w = world('pocket'); clock += 60_000;
+  const warm = await run({ fetchImpl: w }, { sleep, exec, now: () => clock, maxWaitMs: 5_000 });
+  assert.equal(warm.code, 'OK_ALREADY_WARM'); assert.equal(warm.metrics.coldStart, false); assert.equal(warm.metrics.pocketReadyMs, 0);
+  assert.deepEqual(await run({ fetchImpl: refused }, {}), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
 });

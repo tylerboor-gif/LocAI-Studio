@@ -5,7 +5,8 @@
  *   GET  /tai/pocket/voices        the voices the owner's manifest lists: name, source, licence, installed or missing
  *   GET  /tai/pocket/readiness?voiceId=pocket:<id>    the worker's REAL state for that voice (never a promise)
  *   POST /tai/pocket/warm          {voiceId}   load the model and that voice's state now (kept warm)
- *   POST /tai/pocket/settings      {preload: 'start' | 'first-session', idleUnloadMin}
+ *   POST /tai/pocket/settings      {preload: 'start' | 'first-session', idleUnloadMin, keepWarm}
+ *                                  keepWarm (v6.8.6.5 close, "Keep TAI ready"): the idle-unload timer is paused while true.
  *   POST /tai/pocket/measure       {voiceId}   the probe kit's numbers (fixed sentence, nothing played)
  *
  * The handshake is the owner's manifest, written by `bash locai-voice-setup.sh install`:
@@ -213,7 +214,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     return (cached = readPocketManifest(manifestPath, home));
   };
   const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now });
-  const settings = { preload: 'first-session', idleUnloadMin: 10 };
+  const settings = { preload: 'first-session', idleUnloadMin: 10, keepWarm: false };
   const receipts = [];
   const warmed = new Map();      // voice id → { at, loadMs }
   const warmErrors = new Map();  // voice id → { code, message, at }
@@ -223,7 +224,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
   function armIdle() {
     clearTimeout(idleTimer);
-    if (active) return;
+    if (active || settings.keepWarm) return;   // v6.8.6.5 close: "Keep TAI ready" pauses the idle unload
     idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); }, settings.idleUnloadMin * 60_000);
     idleTimer.unref?.();
   }
@@ -323,6 +324,9 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     return { ok: true, engine: 'pocket', voice: id, coldLoadMs, warmFirstAudioMs: med(firsts), warmFirstAudioRuns: firsts.length, rtf: med(rtfs), rssMb: h?.rssMb ?? null, cancelToStopMs, streaming };
   }
   function setIdleMinutes(n) { if (Number.isInteger(n) && n >= 1 && n <= 120) { settings.idleUnloadMin = n; armIdle(); } }
+  /** v6.8.6.5 close: true pauses the idle unload (a timer already running is cancelled); false re-arms it. Not persisted:
+   *  the browser sends it with its settings and with every spoken sentence, so a restarted launcher learns it again. */
+  function setKeepWarm(on) { if (typeof on === 'boolean' && settings.keepWarm !== on) { settings.keepWarm = on; if (on) clearTimeout(idleTimer); else armIdle(); } }
   async function handle(url, req, json, readBody, guard) {
     if (!url.pathname.startsWith('/tai/pocket/')) return false;
     const g = guard ? guard(req, { mutating: req.method !== 'GET' }) : { ok: true };
@@ -337,9 +341,10 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await warm(body.voiceId)); return true; }
       if (body?.preload === 'start' || body?.preload === 'first-session') settings.preload = body.preload;
       setIdleMinutes(body?.idleUnloadMin);
+      setKeepWarm(body?.keepWarm);
       json(200, { settings: { ...settings } }); return true;
     }
     return false;
   }
-  return { handle, status, voices, readiness, warm, isWarm, synthesize, measure, setIdleMinutes, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
+  return { handle, status, voices, readiness, warm, isWarm, synthesize, measure, setIdleMinutes, setKeepWarm, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
 }
