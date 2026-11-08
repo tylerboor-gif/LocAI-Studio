@@ -1,0 +1,110 @@
+// ── TaiShelfPanel.tsx (v6.8.6.5 Gate 6) — the Shelf: folders Ty chose, previewed first, read on this Mac only ────────────
+// Shared blocks only (docs/DESIGN_RULES.md). Nothing is read until Ty previews a folder; nothing is indexed until he adds it.
+// Each folder shows its indexing state, last scan, what was left out and what failed, with Pause and Remove.
+import { useCallback, useEffect, useState } from 'react';
+import { Button, ButtonRow, Disclosure, Field, Readout, ReadoutGrid, Surface, SurfaceHead } from './ui';
+import {
+  addShelfFolder, indexShelfFolder, onShelfChange, pauseShelfFolder, previewShelfFolder, recentShelfAnswers, reconcileShelfOnce, resolveShelfCitation, resumeShelfFolder, revokeShelfFolder,
+  shelfIndexing, shelfSources, shelfStatus, type ShelfAnswerRecord, type ShelfCitation, type ShelfFolder, type ShelfIndexReport, type ShelfPreview, type ShelfSourceRecord, type ShelfStatus,
+} from '../utils/knowing/shelf';
+import { openPreview } from '../utils/preview';
+
+const REASONS: Record<string, string> = {
+  credential: 'Looks like a credential or secret', hidden: 'Hidden folders and app data', 'version-control': 'Version-control data', 'dependency-or-build': 'Build, dependency and cache folders',
+  'app-package': 'App and library packages', 'model-file': 'Model files', symlink: 'Links (never followed)', 'not-a-file': 'Not regular files', 'cloud-placeholder': 'Not downloaded from iCloud',
+  'archive-excluded': 'Archives (not read in this build)', 'unsupported-type': 'Other file types', 'too-large': 'Larger than the per-file limit', 'over-limit': 'Past the file-count or total-size limit', 'too-deep': 'Nested too deeply', unreadable: 'Couldn’t be read',
+};
+const TYPE: Record<string, string> = { text: 'Text', markdown: 'Markdown', pdf: 'PDF', docx: 'Word' };
+const mb = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
+const when = (at: number | null) => at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet';
+const STOPPED: Record<NonNullable<ShelfIndexReport['stopped']>, string> = { cancelled: 'Stopped.', paused: 'Paused before it finished.', revoked: 'Removed from the Shelf.', offline: 'The folder isn’t available (its drive may be disconnected).' };
+
+export function TaiShelfPanel() {
+  const [status, setStatus] = useState<ShelfStatus | null>(null), [error, setError] = useState('');
+  const [sources, setSources] = useState<ShelfSourceRecord[]>([]), [answers, setAnswers] = useState<ShelfAnswerRecord[]>([]);
+  const [path, setPath] = useState(''), [preview, setPreview] = useState<ShelfPreview | null>(null), [busy, setBusy] = useState(''), [note, setNote] = useState('');
+  const [reports, setReports] = useState<Record<string, ShelfIndexReport>>({});
+  const load = useCallback(async () => {
+    try { setStatus(await shelfStatus()); setError(''); } catch (e) { setError((e as Error).message); }
+    setSources(await shelfSources()); setAnswers(await recentShelfAnswers());
+  }, []);
+  useEffect(() => { void load(); void reconcileShelfOnce(); return onShelfChange(() => { void load(); }); }, [load]);
+
+  const run = async (label: string, fn: () => Promise<void>) => { setBusy(label); setNote(''); try { await fn(); } catch (e) { setNote((e as Error).message); } finally { setBusy(''); void load(); } };
+  const index = (id: string) => run(`index:${id}`, async () => { const r = await indexShelfFolder(id); setReports(x => ({ ...x, [id]: r })); });
+  const doPreview = () => run('preview', async () => { setPreview(null); setPreview(await previewShelfFolder(path)); });
+  const doAdd = () => preview && run('add', async () => { const f = await addShelfFolder(preview.path, preview.digest); setPreview(null); setPath(''); void index(f.id); });
+
+  return <div className="tai-shelf" data-tai-shelf>
+    <Surface aria-labelledby="shelf-title">
+      <SurfaceHead id="shelf-title" level={2} title="Shelf" help="Folders of your own documents that TAI can read and cite. Read and searched on this Mac only; no cloud model sees them." />
+      {error && <p className="tai-fine" role="alert">{error}</p>}
+      {status?.loadError && <p className="tai-fine" role="alert">{status.loadError}</p>}
+      <p className="tai-fine">Ask TAI with the word “Shelf”, for example: “Check my Shelf: when does the warranty end?” Answers cite the file and lines. Search is by words in this build.</p>
+    </Surface>
+
+    <Surface aria-labelledby="shelf-add">
+      <SurfaceHead id="shelf-add" title="Add a folder" help="Preview first: you see what would be read and what is left out before anything is opened." />
+      <ButtonRow>
+        <Field width="lg" aria-label="Folder path" placeholder="/Users/you/Documents/Shelf" value={path} onChange={e => { setPath(e.target.value); setPreview(null); }} />
+        <Button onClick={() => void doPreview()} disabled={!path.trim() || !!busy}>{busy === 'preview' ? 'Looking…' : 'Preview'}</Button>
+      </ButtonRow>
+      {preview && <div data-shelf-preview>
+        <ReadoutGrid>
+          <Readout label="Will be read" value={preview.summary.included.toLocaleString()} unit=" files" hint={mb(preview.summary.bytes)} />
+          <Readout label="Left out" value={preview.summary.excluded.toLocaleString()} hint="Reasons below" tone={preview.summary.excluded ? 'warn' : undefined} />
+          {Object.entries(preview.summary.byType).map(([t, n]) => <Readout key={t} label={TYPE[t] ?? t} value={n.toLocaleString()} />)}
+        </ReadoutGrid>
+        <p className="tai-fine">{preview.path}{preview.truncated ? ' · the folder is very large; only part of it was looked at' : ''}</p>
+        <ul className="tai-fine">{Object.entries(preview.summary.byReason).map(([r, n]) => <li key={r}>{REASONS[r] ?? r}: {n.toLocaleString()}</li>)}</ul>
+        <Disclosure title="Files that will be read" hint={`${preview.included.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.included.map(f => <li key={f.rel}>{f.rel} · {TYPE[f.type]} · {mb(f.size)}</li>)}</ul></Disclosure>
+        <Disclosure title="Left out, and why" hint={`${preview.excluded.length.toLocaleString()} shown`}><ul className="tai-fine">{preview.excluded.map(f => <li key={f.rel}>{f.rel}{f.dir ? '/' : ''} · {REASONS[f.reason] ?? f.reason}</li>)}</ul></Disclosure>
+        <p className="tai-fine">The Shelf skips credentials, hidden app data, version control, build and dependency folders, model files and links, but no list can catch every secret. Choose a folder that only holds documents you're happy for TAI to read.</p>
+        <ButtonRow><Button variant="primary" onClick={() => void doAdd()} disabled={!!busy || !preview.summary.included}>{busy === 'add' ? 'Adding…' : 'Add to Shelf and index'}</Button><Button variant="quiet" onClick={() => setPreview(null)}>Cancel</Button></ButtonRow>
+      </div>}
+      {note && <p className="tai-fine" role="status">{note}</p>}
+    </Surface>
+
+    {status?.folders.map(f => <FolderCard key={f.id} folder={f} sources={sources.filter(s => s.folderId === f.id)} report={reports[f.id]} busy={busy}
+      onIndex={() => void index(f.id)} onPause={() => void run(`pause:${f.id}`, async () => { await pauseShelfFolder(f.id); })} onResume={() => void run(`resume:${f.id}`, async () => { await resumeShelfFolder(f.id); void index(f.id); })}
+      onRemove={() => void run(`remove:${f.id}`, async () => { const r = await revokeShelfFolder(f.id); setNote(`Removed ${f.label} from the Shelf: ${r.removed} document(s) out of TAI's reach.${r.launcher === 'unreachable' ? ' The launcher didn’t answer; it will refuse the folder once it does.' : ''}`); })} />)}
+
+    {answers.length > 0 && <Surface aria-labelledby="shelf-citations">
+      <SurfaceHead id="shelf-citations" title="Citations from recent answers" help="Opens the exact lines TAI was given. If the document changed or left the Shelf since, it says so." />
+      {answers.map(a => <Disclosure key={`${a.turnId}${a.at}`} title={when(a.at)} hint={`${a.citations.length} source(s)${a.dropped.length ? ` · ${a.dropped.length} left out` : ''}`}>
+        <ButtonRow>{a.citations.map(c => <CitationButton key={c.label} c={c} />)}</ButtonRow>
+      </Disclosure>)}
+    </Surface>}
+  </div>;
+}
+
+function FolderCard({ folder: f, sources, report, busy, onIndex, onPause, onResume, onRemove }: { folder: ShelfFolder; sources: ShelfSourceRecord[]; report?: ShelfIndexReport; busy: string; onIndex: () => void; onPause: () => void; onResume: () => void; onRemove: () => void }) {
+  const indexed = sources.filter(s => s.revision.lifecycle === 'active' && !s.failure), failed = sources.filter(s => s.failure);
+  const indexing = shelfIndexing(f.id);
+  const state = f.availability !== 'online' ? (f.availability === 'offline' ? 'Not available · drive disconnected?' : 'Replaced by a different folder · not read') : f.state === 'paused' ? 'Paused · not indexed and not read' : indexing ? 'Indexing…' : 'Ready';
+  return <Surface level={1} data-shelf-folder={f.id} aria-label={`Shelf folder ${f.label}`}>
+    <SurfaceHead title={f.label} help={f.path} actions={<ButtonRow>
+      {f.state === 'active' ? <Button variant="quiet" size="sm" onClick={onIndex} disabled={indexing || !!busy || f.availability !== 'online'}>Check for changes</Button> : null}
+      {f.state === 'active' ? <Button variant="quiet" size="sm" onClick={onPause} disabled={!!busy}>Pause</Button> : <Button size="sm" onClick={onResume} disabled={!!busy}>Resume</Button>}
+      <Button variant="danger" size="sm" onClick={onRemove} disabled={!!busy}>Remove</Button>
+    </ButtonRow>} />
+    <ReadoutGrid>
+      <Readout label="State" value={state} tone={f.availability !== 'online' ? 'bad' : f.state === 'paused' ? 'warn' : 'ok'} />
+      <Readout label="Documents indexed" value={indexed.length.toLocaleString()} hint={`${indexed.reduce((n, s) => n + s.chunks, 0).toLocaleString()} passages`} />
+      <Readout label="Couldn’t read" value={failed.length.toLocaleString()} tone={failed.length ? 'warn' : undefined} />
+      <Readout label="Last scan" value={when(f.lastScanAt)} hint={`Consent ${when(f.consentedAt)} · ${f.policyRevision}`} />
+    </ReadoutGrid>
+    {report && <p className="tai-fine" role="status">{report.stopped ? STOPPED[report.stopped] : 'Up to date.'} {report.added} added · {report.updated} updated · {report.moved} moved · {report.removed} removed · {report.unchanged} unchanged{report.failed.length ? ` · ${report.failed.length} couldn’t be read` : ''}</p>}
+    {failed.length > 0 && <Disclosure title="Couldn’t read" hint={`${failed.length}`}><ul className="tai-fine">{failed.map(s => <li key={s.sourceId}>{s.rel} · {s.failure!.detail}</li>)}</ul></Disclosure>}
+  </Surface>;
+}
+
+function CitationButton({ c }: { c: ShelfCitation }) {
+  const [gone, setGone] = useState('');
+  const open = async () => {
+    const r = await resolveShelfCitation(c);
+    if (!r.ok) { setGone(r.detail); return; }
+    openPreview({ kind: 'file', title: `${r.rel} · lines ${r.range.start}–${r.range.end}`, name: 'cited-lines.txt', text: r.text, source: 'Shelf · the exact version TAI was given' });
+  };
+  return <span data-shelf-citation={c.label}><Button variant="quiet" size="sm" onClick={() => void open()}>[{c.label}] {c.rel}, lines {c.range.start}–{c.range.end}</Button>{gone && <span className="tai-fine" role="status"> Unavailable: {gone}</span>}</span>;
+}

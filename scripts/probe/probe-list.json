@@ -142,6 +142,13 @@
       "module": "scripts/probe/probes/knowing-responsiveness.mjs",
       "platform": "darwin",
       "timeoutSec": 1800
+    },
+    "shelf-launcher": {
+      "title": "Shelf routes answer on the running LocAI; the home folder is refused (v6.8.6.5 Gate 6)",
+      "kind": "module",
+      "module": "scripts/probe/probes/shelf-launcher.mjs",
+      "platform": "any",
+      "timeoutSec": 60
     }
   },
   "stages": {
@@ -196,6 +203,17 @@
       "design-lint",
       "background-presence-retired",
       "knowing-fixtures",
+      "knowing-responsiveness"
+    ],
+    "knowing-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "background-presence-retired",
+      "knowing-fixtures",
+      "shelf-launcher",
       "knowing-responsiveness"
     ]
   }

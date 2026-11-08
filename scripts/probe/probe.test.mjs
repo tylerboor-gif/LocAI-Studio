@@ -438,3 +438,19 @@ test('background-presence-retired: passes only when the old route is gone and th
   const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
   assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
 });
+
+// v6.8.6.5 Gate 6: the knowing-b stage and the Shelf launcher probe (counts only; the home folder must stay refused).
+test('knowing-b: stage seeded; shelf-launcher posts counts only and fails if the home folder is accepted', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  for (const id of ['knowing-fixtures', 'shelf-launcher', 'knowing-responsiveness']) assert.ok(list.stages['knowing-b'].includes(id), id);
+  const { run } = await import('./probes/shelf-launcher.mjs');
+  const fake = (status, preview) => async (url) => { const path = new URL(url).pathname; return path === '/tai/shelf/status' ? new Response(JSON.stringify(status), { status: 200 }) : path === '/tai/shelf/preview' ? new Response(JSON.stringify(preview.body), { status: preview.status }) : new Response('{}', { status: 404 }); };
+  const folders = [{ id: 'shf-1', label: 'Private Docs', path: '/Users/x/Private Docs', state: 'active', availability: 'online' }, { id: 'shf-2', label: 'Old', path: '/Volumes/Old', state: 'paused', availability: 'offline' }];
+  const ok = await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders, loadError: null }, { status: 400, body: { reason: 'refused-location' } }) });
+  assert.deepEqual(ok, { status: 'pass', code: 'OK', metrics: { folders: 2, active: 1, paused: 1, unavailable: 1 } });
+  assert.ok(!JSON.stringify(ok).includes('Private') && !JSON.stringify(ok).includes('/Users'));
+  assert.equal((await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders: [], loadError: null }, { status: 200, body: {} }) })).code, 'HOME_NOT_REFUSED');
+  assert.equal((await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders: [], loadError: null }, { status: 400, body: { reason: 'refused-location' } }) })).code, 'OK_NO_FOLDERS_YET');
+  const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});

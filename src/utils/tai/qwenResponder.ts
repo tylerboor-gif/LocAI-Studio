@@ -163,7 +163,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}${context.hostRead ? `\n\n${context.hostRead}` : ''}`;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
-        ...prior.messages, { role: 'user', content: look ? lookText : userText }];
+        ...prior.messages, { role: 'user', content: look ? lookText : context.hostData ? `${context.hostData.text}\n\nThe owner asks: ${userText}` : userText }];
       let clientDroppedMessages = 0, historyBudgetDropped = 0;
       const historyChars = () => messages.slice(1, -1).reduce((n, m) => n + m.content.length, 0);
       /* v6.8.6.4 Gate 4 (TAI07): trimming drops the oldest *conversation* turns first. Apple's summary of older turns
@@ -339,6 +339,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
             ...sentHistoryIds.filter(id => !receipt.workerHistory || receipt.workerHistory.turnIds.includes(id)).map(id => ({ id, kind: id === 'assist-summary' ? 'summary' : 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.memory?.full.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
             ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
+            ...(!look && context.hostData ? context.hostData.items : []),
             { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: (look ? lookText : userText).length, extent: 'full' as const },
           ],
           summaries: sentHistoryIds.includes('assist-summary') && context.summaryCovers ? [{ id: 'assist-summary', parents: [...context.summaryCovers], covered: [...context.summaryCovers] }] : [],

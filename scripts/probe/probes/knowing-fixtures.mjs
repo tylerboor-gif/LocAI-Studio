@@ -21,6 +21,11 @@ export const KNOWING_FIXTURES = Object.freeze([
   'tests/live-session/v6864-mail-containment.ts',
   // Gate 5
   'tests/live-session/v6865-live-beats-background.ts',
+  // Checkpoint A follow-up: model context linked to receipts and the Ledger
+  'tests/mounted-ui/v6865-model-context-link.tsx',
+  // Gate 6: the Shelf
+  'tests/storage-integrity/v6865-shelf.ts',
+  'tests/mounted-ui/v6865-shelf-panel.tsx',
 ]);
 
 export async function run(ctx, { files = KNOWING_FIXTURES, runTest } = {}) {
