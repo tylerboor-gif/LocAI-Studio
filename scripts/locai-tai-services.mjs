@@ -36,7 +36,7 @@ import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
-import { createBackgroundLayer, backgroundDirFor } from './tai-native/background.mjs';
+import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
 import { createTtsService } from './locai-tts-service.mjs';
@@ -146,7 +146,6 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const activityDir = () => envValue('LOCAI_TAI_ACTIVITY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-activity-')) : activityDirFor(selfRoot));
   const activityStore = () => (activity ??= createActivityStore({ dir: activityDir() }));
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } } }));
-  /* v6.8.5 M9 — background layer (Always on): calendar watch queueing reminders for Test Lab. */
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
   // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS (a second generated-speech engine; LOCAI_POCKET_FIXTURE=1 in tests). */
@@ -165,7 +164,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       await native.supervisor.invoke('voice', 'voice', 'playAudio', { utteranceId, replyId: utteranceId, ...(i === 0 ? { text } : {}), seq: i + 1, pcm16: part, sampleRate, last, final: true }, { deadlineMs: 8000 });
     }
   }, ...(envValue('LOCAI_TAI_VOICES_DIR') ? { voicesDir: envValue('LOCAI_TAI_VOICES_DIR') } : native.mode === 'fixture' ? { voicesDir: mkdtempSync(join(tmpdir(), 'locai-tai-voices-')) } : {}) });
-  const background = createBackgroundLayer({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-background-')) : backgroundDirFor(selfRoot)), native, log });
+  /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
+     one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
+  const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
   const binary = fixture ? join(selfRoot, 'scripts', 'tai-speech', 'fixture-helper.mjs') : join(selfRoot, '.locai', 'bin', 'tai-speech-helper');
   const srcDir = join(selfRoot, 'scripts', 'tai-speech');
   const stampFile = `${binary}.source-sha256`;
@@ -710,7 +711,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
-    if (url.pathname.startsWith('/tai/background/')) return background.handle(url, req, json, res);
+    if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, res, readBoundedJson, guardRequest);
@@ -749,5 +750,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, memory: () => memoryStore(), activity: () => activityStore(), background, shutdown: () => { tts.shutdown(); pocket.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); background.shutdown(); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

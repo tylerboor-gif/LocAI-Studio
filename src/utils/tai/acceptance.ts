@@ -14,7 +14,6 @@ import { createQwenResponder } from './qwenResponder';
 import { loadLab } from '../governor/store';
 import { APPLE_CANDIDATE_ID, appleBuildOf, appleRunNeedsRegrade } from '../governor/protocol';
 import { currentAppleBuild } from './appleBuild';
-import { backgroundStatus } from './ambient/background';
 import { PERF_MODES, baselineFor, comparePerf, perfRuns } from './perf/baselines';
 /** Plain words for LocAI Voice's ambient rejection categories (Ambient.swift rejectionReason). */
 const AMBIENT_REJECTION_WORDS: Record<string, string> = {
@@ -354,17 +353,6 @@ export const ACCEPTANCE_CHECKS: AcceptanceCheck[] = [
     async run() {
       return { status: 'needs-owner', detail: 'LocAI Voice reads the microphone without changing the audio device\'s sample rate, buffer size or aggregate devices. Only you can hear a dropout.', metrics: {},
         ownerQuestion: 'With ambient listening armed, record two minutes in Logic Pro and play it back. Was it free of dropouts, clicks and "disk too slow" or "sample rate" messages?' };
-    },
-  },
-  {
-    id: 'always-on', capability: 'Background presence', loop: 'C', title: 'Background presence keeps the background layer running and queues calendar reminders',
-    passMeans: 'With Background presence and Calendar read on, the background layer is watching and reminders appear in Test Lab before your events',
-    async run() {
-      const b = await backgroundStatus();
-      const metrics = { alwaysOn: b.alwaysOn, watch: b.watch, upcoming: b.upcoming, pending: b.pending, leadMinutes: b.leadMinutes };
-      if (!b.alwaysOn) return { status: 'needs-owner', detail: 'Not checked: switch on Background presence (Test Lab → TAI Companion → Background presence) and Calendar read (Test Lab → Native capabilities), then run this check again.', metrics };
-      if (b.watch !== 'watching') return { status: 'needs-owner', detail: `Not checked: ${b.reason}`, metrics };
-      return { status: 'needs-owner', detail: `Watching your calendar; ${b.upcoming} reminder(s) queued, ${b.pending} due now. ${b.reason}`, metrics, ownerQuestion: `Did a "TAI: … starts at …" reminder appear in Test Lab about ${b.leadMinutes} minutes before an event?` };
     },
   },
   {

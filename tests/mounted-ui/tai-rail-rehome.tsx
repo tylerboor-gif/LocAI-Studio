@@ -34,7 +34,7 @@ const toggle = async (el: Element, checked: boolean) => { await act(async () => 
 const summaries = (el: Element) => [...el.querySelectorAll('summary')].map(s => s.textContent);
 const DIAGNOSTICS = ['Intelligence · last 50 turns', 'TAI activity', 'TAI memory', 'Native apps', 'Telemetry data', 'Speed pass · whole turns', 'Acceptance'];
 
-await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_controls_diagnostics_in_tuning', evidence: ['production-mount'], sourceRef: 'TestLab usage-rail portal (TaiSessionUsage, TaiAlwaysOnPanel, TaiRailStatus) · TaiTuningWorkspace areas (Voice calibration | Diagnostics → TaiNativeRail)' }, async () => {
+await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_controls_diagnostics_in_tuning', evidence: ['production-mount'], sourceRef: 'TestLab usage-rail portal (TaiSessionUsage, BackgroundPresenceRetiredNotice, TaiRailStatus) · TaiTuningWorkspace areas (Voice calibration | Diagnostics → TaiNativeRail)' }, async () => {
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
   const root = createRoot(host);
@@ -43,14 +43,15 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
     // The rail: live controls and a status line, no diagnostics stack.
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), "TAI's session settings stay in the rail");
-    assert.ok(usage.querySelector('[data-tai-always-on]'), 'Background presence (Always on) stays beside TAI');
+    // v6.8.6.5 Gate 1b (rewrite): Background presence is removed; its panel no longer sits beside TAI.
+    assert.equal(usage.querySelector('[data-tai-always-on]'), null, 'Background presence is gone from the rail');
     assert.ok(usage.querySelector('[data-tai-rail-status]'), 'a short native status line');
     assert.equal(usage.querySelector('[data-tai-native-rail]'), null, 'the diagnostics stack left the rail');
     for (const s of [...DIAGNOSTICS, 'Apple probe', 'Benchmarks']) assert.ok(!summaries(usage).includes(s), `${s} is not in the rail`);
     assert.equal(calls.filter(c => /telemetry|receipts|perf|acceptance/.test(c)).length, 0, 'rendering reads no diagnostics');
     // "Hey Ty": a visible track and an On/Off word, not prose with an invisible checkbox over it.
     // v6.8.6.3 Gate S round 2 (CORR-07, R-08): Ambient listening and its wake-phrase fold moved into TAI's settings rail,
-    // beneath Apple Cloud; Background presence stays beside TAI.
+    // beneath Apple Cloud.
     const heyTy = rail.querySelector('input[aria-label="Also wake on Hey Ty"]') as HTMLInputElement;
     assert.ok(heyTy, 'the Hey Ty switch is in the settings rail (under Ambient listening)');
     assert.equal(usage.querySelector('input[aria-label="Also wake on Hey Ty"]'), null, 'and no longer duplicated beside TAI');

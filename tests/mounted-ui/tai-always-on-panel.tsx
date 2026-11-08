@@ -1,12 +1,13 @@
-// v6.8.5 M9 — Test Lab → Ambient · always on, mounted: arming takes the owner's wake phrases and minutes; armed, it
-// says what is heard and what is dropped and offers Disarm; why it ended is shown; Always on switches the background
-// layer and warms the brain; due reminders appear and are raised once. One read when shown, none after (no polling).
-// The background routes are a recorded stub here (the real routes: tests/live-session/tai-ambient.ts). $0.
+// v6.8.5 M9 — ambient listening's setting, mounted: arming takes the owner's wake phrases and minutes; armed, it says what
+// is heard and what is dropped and offers Disarm; why it ended is shown. $0.
+// v6.8.6.5 Gate 1b (rewritten, not deleted: it also covers ambient listening): Background presence is removed. Its switch,
+// reminders and launcher reads are gone; an owner who had it on sees one notice naming calendar triggers, once, and no
+// trigger is created for him. The retired route is a recorded stub here (the real route: tests/live-session/tai-ambient.ts).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import TestRenderer, { act } from 'react-test-renderer';
-import { TaiAlwaysOnPanel, AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
-import { setBackgroundTransportForTests, type BackgroundStatus, type TaiReminder } from '../../src/utils/tai/ambient/background';
+import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from '../../src/components/TaiAlwaysOnPanel';
+import { setBackgroundRetiredTransportForTests } from '../../src/utils/tai/ambient/backgroundRetired';
 import { armAmbient, getAmbient, noteAmbientEnded, resetAmbientForTests, type AmbientState } from '../../src/utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../../src/utils/tai/ambient/useAmbientLifecycle';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -17,39 +18,24 @@ const text = (n: TestRenderer.ReactTestInstance | string): string => typeof n ==
 const domEvent = (type: string) => { const e = (document as unknown as { createEvent: (k: string) => Event & { initEvent: (t: string, b: boolean, c: boolean) => void } }).createEvent('Event'); e.initEvent(type, false, false); return e; };
 const settle = (ms = 30) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
-let status: BackgroundStatus = { alwaysOn: false, leadMinutes: 10, watch: 'off', reason: 'Always on is off.', nextReadAt: null, pending: 0, upcoming: 0 };
-let reminders: TaiReminder[] = [{ id: 'r1', title: 'Mix review', start: new Date(Date.now() + 9 * 60000).toISOString(), location: 'Room B', dueAt: Date.now() - 1000, raised: false }];
-const calls: Array<{ path: string; body?: unknown }> = [];
-setBackgroundTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
-  const path = String(input).replace('/launcher/tai/background/', ''), body = init?.body ? JSON.parse(String(init.body)) : undefined;
-  calls.push({ path, body });
-  const json = (x: unknown) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } });
-  if (path === 'status') return json(status);
-  if (path === 'reminders') return json({ reminders });
-  if (path === 'always-on') { status = { ...status, alwaysOn: body.enabled, watch: body.enabled ? 'watching' : 'off', reason: body.enabled ? 'Reading your next 24 hours every 10 minutes; reminders 10 minutes before.' : 'Always on is off.' }; return json(status); }
-  if (path === 'raised') { reminders = reminders.filter(r => r.id !== body.id); return json({ ok: true }); }
+let wasOn = false;
+const calls: Array<{ path: string; method: string }> = [];
+setBackgroundRetiredTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+  calls.push({ path: String(input), method: init?.method ?? 'GET' });
+  if (String(input) === '/launcher/tai/retired/background-presence') return new Response(JSON.stringify({ wasOn }), { headers: { 'Content-Type': 'application/json' } });
   return new Response('{}', { status: 404 });
 }) as typeof fetch);
 
 try {
-  await provesAsync({ claim: ['v685.ambient_listening', 'v685.always_on_background'], id: 'v685.m9.always_on_panel_mounted', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel → onArm/onDisarm/onWarm props; ambient/background client → /tai/background/* (recorded stub)' }, async () => {
-    const armed: Array<{ wakePhrases: string[]; minutes: number }> = []; let disarmed = 0, warmed = 0;
+  await provesAsync({ claim: ['v685.ambient_listening'], id: 'v685.m9.always_on_panel_mounted', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.AmbientListeningSetting → onArm/onDisarm props' }, async () => {
+    const armed: Array<{ wakePhrases: string[]; minutes: number }> = []; let disarmed = 0;
     const off: AmbientState = { armed: false, wakePhrases: ['Hey TAI', 'TAI'], until: null, endedBy: null };
-    const props = (ambient: AmbientState, canArm = true) => ({ ambient, modeLabel: 'Qwen + Apple Intelligence', canArm, onArm: (o: { wakePhrases: string[]; minutes: number }) => armed.push(o), onDisarm: () => { disarmed++; }, onWarm: () => { warmed++; } });
+    const props = (ambient: AmbientState, canArm = true) => ({ ambient, modeLabel: 'Qwen + Apple Intelligence', canArm, onArm: (o: { wakePhrases: string[]; minutes: number }) => armed.push(o), onDisarm: () => { disarmed++; } });
     // v6.8.6.3 Gate S round 2 (CORR-07, rewrite R-08): Ambient listening moved into TAI's settings as a CapabilitySwitch card
-    // (AmbientListeningSetting); Background presence stays in this panel. The same assertions, on the component that now
-    // owns each control.
-    const Both = ({ ambient, canArm = true }: { ambient: AmbientState; canArm?: boolean }) => { const p = props(ambient, canArm); return <><AmbientListeningSetting {...p} /><TaiAlwaysOnPanel onWarm={p.onWarm} /></>; };
+    // (AmbientListeningSetting). v6.8.6.5 Gate 1b: Background presence is gone; the same ambient assertions stand.
+    const Both = ({ ambient, canArm = true }: { ambient: AmbientState; canArm?: boolean }) => <AmbientListeningSetting {...props(ambient, canArm)} />;
     let r!: TestRenderer.ReactTestRenderer;
-    // Never switched on in this browser: nothing is read on render (Test Lab renders without launcher calls).
     await act(async () => { r = TestRenderer.create(<Both ambient={off} />); }); await settle();
-    assert.equal(calls.length, 0, 'no read on render');
-    assert.match(text(r.root), /Click Refresh to read the background layer/);
-    await act(async () => { r.unmount(); });
-    // Switched on before: one read when shown, and the due reminder appears.
-    localStorage.setItem('locai.tai.alwaysOn', '1');
-    await act(async () => { r = TestRenderer.create(<Both ambient={off} />); }); await settle();
-    assert.deepEqual(calls.map(c => c.path).sort(), ['reminders', 'status'], 'one read when shown');
     // Disarmed: explains itself and the arming controls.
     assert.match(text(r.root), /Call TAI by name while you work\. Uses Qwen \+ Apple Intelligence/);
     assert.match(text(r.root), /You switch it on each time; it turns off after its time, when you leave Test Lab, at the end of the day and when LocAI closes\./);
@@ -85,25 +71,37 @@ try {
     // Why it ended.
     await act(async () => { r.update(<Both ambient={{ ...off, endedBy: 'test-lab-hidden' }} />); });
     assert.match(text(r.root), /Ambient listening ended: Test Lab was hidden\./);
-    // Due reminder: shown, raised once.
-    assert.match(text(r.root.findAll(n => n.props['data-tai-reminder'] === 'r1')[0]), /TAI: “Mix review” starts at .* \(Room B\)\./);
+    assert.equal(calls.length, 0, 'the ambient setting reads nothing from the launcher');
+    await act(async () => r.unmount());
+  });
+
+  await provesAsync({ claim: ['v6865.background_presence_retired'], id: 'v6865.g1b.background_presence_retired_notice', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel.BackgroundPresenceRetiredNotice → backgroundRetired client → /tai/retired/background-presence (recorded stub)' }, async () => {
+    const notice = (r: TestRenderer.ReactTestRenderer) => r.root.findAll(n => n.props['data-tai-background-presence-retired'] !== undefined);
+    let r!: TestRenderer.ReactTestRenderer;
+    // Never on (launcher says so): no notice, and the answer is remembered, so later renders read nothing.
+    localStorage.clear(); calls.length = 0; wasOn = false;
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 0); assert.equal(calls.length, 1);
+    await act(async () => r.unmount());
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(calls.length, 1, 'resolved: no second read'); await act(async () => r.unmount());
+    // On in the launcher's saved state: the notice names calendar triggers and where to make one.
+    localStorage.clear(); calls.length = 0; wasOn = true;
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 1);
+    assert.equal(text(notice(r)[0]).replace('Got it', ''), 'Background presence was replaced by calendar triggers. Create one under What TAI can do › Automations (for example, 10 minutes before each event).');
+    assert.ok(calls.every(c => c.method === 'GET'), 'reads only: no trigger is created and nothing is written');
+    // Dismissed: gone, and not shown again.
     await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
-    assert.deepEqual(calls.find(c => c.path === 'raised')?.body, { id: 'r1' });
-    assert.equal(r.root.findAll(n => n.props['data-tai-reminder']).length, 0);
-    // Background presence (shown as "Always on" before v6.8.5.3): switches the layer and warms the brain; it does not listen.
-    const sw = () => r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Background presence')[0];
-    assert.match(text(r.root), /Background presence.*Does not listen: ambient listening is in TAI's settings, under Apple Cloud\./);
-    assert.equal(r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Always on').length, 0, 'no "Always on" label to confuse with listening');
-    assert.equal(sw().props.checked, false);
-    await act(async () => { sw().props.onChange({ target: { checked: true } }); }); await settle();
-    assert.equal(sw().props.checked, true); assert.equal(warmed, 1);
-    assert.equal(r.root.findAll(n => n.props['data-background'])[0].props['data-background'], 'watching');
-    assert.equal(localStorage.getItem('locai.tai.alwaysOn'), '1');
-    await act(async () => { sw().props.onChange({ target: { checked: false } }); }); await settle();
-    assert.equal(sw().props.checked, false); assert.equal(warmed, 1, 'switching off does not warm');
-    assert.equal(localStorage.getItem('locai.tai.alwaysOn'), null, 'off: Test Lab reads nothing on render again');
-    const reads = calls.length; await settle(200);
-    assert.equal(calls.length, reads, 'no polling');
+    assert.equal(notice(r).length, 0); await act(async () => r.unmount());
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 0, 'once only'); await act(async () => r.unmount());
+    // The old browser hint alone (launcher unreachable) also shows it once.
+    localStorage.clear(); localStorage.setItem('locai.tai.alwaysOn', '1'); wasOn = false; calls.length = 0;
+    await act(async () => { r = TestRenderer.create(<BackgroundPresenceRetiredNotice />); }); await settle();
+    assert.equal(notice(r).length, 1); assert.equal(calls.length, 0, 'the hint is enough');
+    await act(async () => { r.root.findAll(n => n.type === 'button' && text(n) === 'Got it')[0].props.onClick(); }); await settle();
+    assert.equal(localStorage.getItem('locai.tai.alwaysOn'), null);
     await act(async () => r.unmount());
   });
 
@@ -149,6 +147,6 @@ try {
     assert.equal(stops.length, 0, 'the later live session keeps running');
     await act(async () => r.unmount());
   });
-} finally { setBackgroundTransportForTests(null); setNativeTransportForTests(null); resetAmbientForTests(); }
+} finally { setBackgroundRetiredTransportForTests(null); setNativeTransportForTests(null); resetAmbientForTests(); }
 
-finishEvidenceSuite('v6.8.5 M9 Test Lab ambient and Always on panel, mounted');
+finishEvidenceSuite('v6.8.5 M9 ambient listening setting and the v6.8.6.5 Background presence notice, mounted');

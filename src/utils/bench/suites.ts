@@ -308,6 +308,13 @@ export const RETIRED_TESTS: readonly RetiredTest[] = [
   { file: 'tests/live-session/laya-governor.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
   { file: 'tests/live-session/laya-result-truth.tsx', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
 ];
+/** v6.8.6.5 Gate 1b: claims whose feature was removed. A baseline test may stop proving one, and a suite may stop declaring
+ *  it, only while it is listed here with the owner's authorization (preflight checks both). */
+export interface RetiredClaim { claim: string; retiredIn: string; authorization: string; reason: string }
+export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
+  { claim: 'v685.always_on_background', retiredIn: '6.8.6.5', authorization: "Ty, 2026-11-07 (v6.8.6.5 build plan, Gate 1b): tests that only cover Background presence may be retired, reason \"feature removed\"", reason: 'Feature removed: Background presence is replaced by calendar-relative triggers (v6.8.6.3 Gate G).' },
+];
+export const isRetiredClaim = (claim: string) => RETIRED_CLAIMS.some(r => r.claim === claim);
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
 
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */

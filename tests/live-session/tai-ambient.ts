@@ -3,25 +3,24 @@
 // LocAI Voice, and everything else is a count that never reaches the session, the launcher's event stream or any store;
 // music and TAI's own voice wake nothing; a one-word wake must stand alone ("Thai food" never wakes TAI); the consent's
 // end (owner, timeout, end of day) stops the capture and tells the browser why; a live session's capture is never
-// stopped by an ambient consent ending; the legacy helper refuses ambient; the background layer reads the calendar only
-// under Calendar read and queues reminders; the ambient expression is its own horizon state. $0, loopback only.
+// stopped by an ambient consent ending; the legacy helper refuses ambient; the ambient expression is its own horizon state.
+// v6.8.6.5 Gate 1b (rewritten, not deleted: it covers ambient listening): Background presence and its background layer are
+// removed (calendar triggers replace it). Its two route/queue cases are retired with it; one case now checks the launcher
+// keeps only a read-only route for the one-time notice and answers no /tai/background/* route. $0, loopback only.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
-import { Readable } from 'node:stream';
-import { mkdtempSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { createConsentLedger, capabilityFor, endOfToday } from '../../scripts/tai-native/consent.mjs';
-import { createBackgroundLayer } from '../../scripts/tai-native/background.mjs';
 import { assembleAmbientSim, runAmbientSim } from '../../scripts/tai-native/ambient-sim.mjs';
 import { setNativeTransportForTests, nativeConsentArm, nativeConsentDisarm, nativeInvoke, speechRetainedStats } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { armAmbient, disarmAmbient, getAmbient, ambientCapture, resetAmbientForTests, DEFAULT_WAKE_PHRASES } from '../../src/utils/tai/ambient/ambient';
-import { requestCalendarAccess } from '../../src/utils/tai/senses/calendar';
-import { backgroundStatus, setAlwaysOn, setBackgroundTransportForTests } from '../../src/utils/tai/ambient/background';
+import { backgroundPresenceWasOn, setBackgroundRetiredTransportForTests } from '../../src/utils/tai/ambient/backgroundRetired';
 import { horizonStateFor } from '../../src/components/tai/horizon/useTaiHorizon';
 import { armedPhrases } from '../../src/utils/tai/ambient/ambient';
 import { isOwnerNameAlone } from '../../scripts/locai-tai-services.mjs';
@@ -40,8 +39,8 @@ async function launcher(env: Record<string, string>) {
   await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
   const port = (server.address() as { port: number }).port;
   const localFetch = ((input: RequestInfo | URL, init?: RequestInit) => realFetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${port}`), init)) as typeof fetch;
-  setNativeTransportForTests(localFetch); setBackgroundTransportForTests(localFetch);
-  return { services, localFetch, close: async () => { setNativeTransportForTests(null); setBackgroundTransportForTests(null); await services.tai?.native.shutdown(); services.shutdown(); await new Promise<void>(r => server.close(() => r())); } };
+  setNativeTransportForTests(localFetch);
+  return { services, localFetch, close: async () => { setNativeTransportForTests(null); await services.tai?.native.shutdown(); services.shutdown(); await new Promise<void>(r => server.close(() => r())); } };
 }
 const until = async (f: () => boolean, label: string, ms = 8000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await new Promise(r => setTimeout(r, 10)); } };
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -194,7 +193,8 @@ try {
     assert.ok(Number(rec.metrics?.arms) >= 3); assert.ok(Number(rec.metrics?.disarms) >= 3);
     assert.match(rec.ownerQuestion!, /Hey TAI/);
     assert.ok(!JSON.stringify(rec).includes('bank pin'));
-    assert.ok(checksForLoop('C').some(x => x.id === 'ambient-logic-dropouts') && checksForLoop('C').some(x => x.id === 'always-on'));
+    assert.ok(checksForLoop('C').some(x => x.id === 'ambient-logic-dropouts'));
+    assert.ok(!checksForLoop('C').some(x => x.id === 'always-on'), 'v6.8.6.5 Gate 1b: the Background presence check is removed with the feature');
     const logic = await runCheck(checksForLoop('C').find(x => x.id === 'ambient-logic-dropouts')!);
     assert.equal(logic.status, 'needs-owner'); assert.match(logic.ownerQuestion!, /Logic Pro/);
   });
@@ -260,55 +260,26 @@ try {
     for (const w of [PRIVATE, 'Thai food', 'Tai chi']) { assert.ok(!stores.includes(w), `no store holds "${w}"`); assert.ok(!ledgerText.includes(w), `the ledger holds no "${w}"`); }
   });
 
-  await provesAsync({ claim: ['v685.always_on_background'], id: 'v685.m9.always_on_routes', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'TaiAlwaysOnPanel client → /tai/background/always-on|status → background layer → consent calendar-read → fixture LocAI Senses calendar' }, async () => {
-    let s = await backgroundStatus();
-    assert.equal(s.alwaysOn, false); assert.equal(s.watch, 'off');
-    s = await setAlwaysOn(true);
-    assert.equal(s.alwaysOn, true); assert.equal(s.watch, 'paused', 'no Calendar read consent: nothing is read');
-    assert.match(s.reason, /Calendar read/);
-    assert.equal(await requestCalendarAccess(), 'granted');   // the owner allows LocAI Senses in macOS once
-    await nativeConsentArm('calendar-read');
-    await until(() => L.services.tai!.background.status().watch !== 'paused', 'consent change re-reads').catch(e => { throw new Error(`${e.message}: ${L.services.tai!.background.status().reason}`); });
-    s = await backgroundStatus();
-    assert.equal(s.watch, 'watching', s.reason);
-    assert.ok(s.upcoming + s.pending >= 1, 'the fixture calendar\'s next event (top of the next hour) is queued, or already due in the last 10 minutes of an hour');
-    assert.equal((await setAlwaysOn(false)).watch, 'off');
-    await nativeConsentDisarm('calendar-read');
+  await provesAsync({ claim: ['v6865.background_presence_retired'], id: 'v6865.g1b.background_layer_removed_read_only_notice_route', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'locai-tai-services handle → background-retired.mjs GET /tai/retired/background-presence; no /tai/background/* route' }, async () => {
+    const get = async (path: string, init: RequestInit = {}) => { const r = await L.localFetch(`/launcher${path}`, { ...init, headers: { 'X-LocAI-Client': 'locai-app', ...(init.headers ?? {}) } }); return { status: r.status, body: await r.json().catch(() => ({})) as Record<string, unknown> }; };
+    for (const old of ['/tai/background/status', '/tai/background/reminders']) assert.notEqual((await get(old)).status, 200, `${old} is gone`);
+    const oldPost = await get('/tai/background/always-on', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true }) });
+    assert.notEqual(oldPost.status, 200, 'the old switch route is gone');
+    // No saved state: never on.
+    assert.deepEqual((await get('/tai/retired/background-presence')).body, { wasOn: false });
+    // The owner's saved state had it on: the route says so, and leaves the file exactly as it was.
+    const dir = join(storeRoot, 'background'), file = join(dir, 'state.json');
+    mkdirSync(dir, { recursive: true }); const saved = JSON.stringify({ alwaysOn: true, leadMinutes: 10, reminders: [] }); writeFileSync(file, saved);
+    assert.deepEqual((await get('/tai/retired/background-presence')).body, { wasOn: true });
+    assert.equal(readFileSync(file, 'utf8'), saved, 'read only');
+    assert.notEqual((await get('/tai/retired/background-presence', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status, 200, 'no write route');
+    // The browser client reads the same route (through the launcher here) and shows the notice.
+    setBackgroundRetiredTransportForTests(((input: RequestInfo | URL, init?: RequestInit) => L.localFetch(String(input), init)) as typeof fetch);
+    localStorage.clear();
+    assert.equal(await backgroundPresenceWasOn(), true);
+    setBackgroundRetiredTransportForTests(null);
   });
 } finally { await L.close(); resetAmbientForTests(); }
-
-// ── background layer, deterministic clock ────────────────────────────────────────────────────────────
-await provesAsync({ claim: ['v685.always_on_background'], id: 'v685.m9.reminders_queue_and_raise', evidence: ['production-behavior'], sourceRef: 'background.mjs createBackgroundLayer: calendar-read authorize → senses calendar.upcoming → reminders at start − lead → due → raised' }, async () => {
-  let t = Date.UTC(2026, 9, 17, 9, 0), allowed = false, reads = 0;
-  const listeners: Array<(e: { capability: string }) => void> = [];
-  const event = (min: number, title: string, extra: Record<string, unknown> = {}) => ({ title, start: new Date(t + min * 60000).toISOString(), location: 'Studio', ...extra });
-  const native = {
-    consent: { authorize: () => (allowed ? { ok: true, consume: () => {} } : { ok: false }), onChange: (fn: (e: { capability: string }) => void) => { listeners.push(fn); } },
-    ready: async () => {},
-    supervisor: { invoke: async () => { reads++; return { result: { events: [event(30, 'Mix review'), event(5, 'All day', { allDay: true }), event(-10, 'Earlier')] } }; } },
-  };
-  const timers: Array<{ at: number; fn: () => void }> = [];
-  const bg = createBackgroundLayer({ dir: join(storeRoot, 'bg-unit'), native, now: () => t, persist: false, setTimer: ((fn: () => void, ms: number) => { const x = { at: t + ms, fn }; timers.push(x); return x; }) as unknown as typeof setTimeout, clearTimer: (() => {}) as unknown as typeof clearTimeout });
-  let s = await bg.setAlwaysOn(true, 10);
-  assert.equal(s.watch, 'paused'); assert.equal(reads, 0, 'no consent, no read');
-  allowed = true; listeners.forEach(fn => fn({ capability: 'calendar-read' })); await pause(10);
-  s = bg.status();
-  assert.equal(s.watch, 'watching'); assert.equal(reads, 1); assert.equal(s.upcoming, 1, 'one timed future event; all-day and past events are skipped'); assert.equal(s.pending, 0);
-  await bg.read(); assert.equal(bg.status().upcoming, 1, 'the same event is not queued twice');
-  t += 21 * 60000;   // 9 minutes before the event (lead 10)
-  assert.equal(bg.status().pending, 1);
-  const json = (code: number, body: unknown) => { out = { code, body }; };
-  let out: { code: number; body: unknown } = { code: 0, body: null };
-  const req = (method: string, body?: unknown) => Object.assign(new Readable({ read() { if (body !== undefined) this.push(JSON.stringify(body)); this.push(null); } }), { method, headers: { 'x-locai-client': 'locai-app', host: '127.0.0.1', 'content-type': 'application/json' } });
-  await bg.handle(new URL('http://127.0.0.1/tai/background/reminders'), req('GET'), json);
-  const reminders = (out.body as { reminders: Array<{ id: string; title: string; location: string }> }).reminders;
-  assert.equal(out.code, 200, JSON.stringify(out.body)); assert.equal(reminders.length, 1); assert.equal(reminders[0].title, 'Mix review'); assert.equal(reminders[0].location, 'Studio');
-  await bg.handle(new URL('http://127.0.0.1/tai/background/raised'), req('POST', { id: reminders[0].id }), json);
-  assert.deepEqual(out.body, { ok: true });
-  assert.equal(bg.status().pending, 0, 'raised once, not again');
-  s = await bg.setAlwaysOn(false); assert.equal(s.watch, 'off');
-  bg.shutdown();
-});
 
 // ── legacy helper: no ambient ────────────────────────────────────────────────────────────────────────
 L = await launcher({ LOCAI_TAI_SPEECH_FIXTURE: '1', LOCAI_TAI_VOICE_PATH: 'legacy' });
@@ -340,4 +311,4 @@ provesRan({ claim: ['v685.ambient_listening'], id: 'v685.m9.ambient_engine_scena
   for (const r of rows) { assert.equal(r.correct, true, r.scenario); assert.deepEqual(r.leaked, [], `${r.scenario}: no unaddressed word leaves`); }
 });
 
-finishEvidenceSuite('v6.8.5 M9 ambient listening and Always on: consent, addressed-only output, music and own-voice gating, disarm reasons, background reminders');
+finishEvidenceSuite('v6.8.5 M9 ambient listening and Always on: consent, addressed-only output, music and own-voice gating, disarm reasons; Background presence removed (v6.8.6.5)');

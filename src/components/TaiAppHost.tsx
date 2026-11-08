@@ -48,14 +48,12 @@ import { readDroppedImageText } from '../utils/tai/senses/vision';
 import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
-import { TaiAlwaysOnPanel, AmbientListeningSetting } from './TaiAlwaysOnPanel';
+import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
 import { TaiReadinessReport } from './TaiReadinessCheck';
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
-import { createQwenResponder } from '../utils/tai/qwenResponder';
-import { nativeEnsure } from '../utils/tai/nativeClient';
 import { TaiNativeRail, TaiRailStatus } from './TaiNativeRail';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
 import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
@@ -404,7 +402,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     finally { setSessionBusy(false); }
   };
   useLayoutEffect(() => { startSessionRef.current = startSession; });
-  /* v6.8.5 M9 — ambient listening (armed by the owner each time, Test Lab only) and Always on (warm brain, background layer). */
+  /* v6.8.5 M9 — ambient listening (armed by the owner each time, Test Lab only). v6.8.6.5 Gate 1b: Always on / Background presence removed. */
   const liveState = useCallback(() => controller.getSnapshot().state, [controller]);
   const stopSession = useCallback((reason: string) => controller.stop(reason), [controller]);
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
@@ -427,11 +425,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     if (!AMBIENT_MODES.has(preferredMode)) { setAmbientError('Choose a local voice option first.'); return; }
     try { await armAmbient(o); await startSession(preferredMode); if (ENDED.includes(controller.getSnapshot().state)) throw new Error(controller.getSnapshot().error?.reason ?? 'The session did not start.'); }
     catch (e) { await endAmbient('session-ended'); setAmbientError(String(e instanceof Error ? e.message : e)); }
-  };
-  const warmBrain = () => {
-    // Always on: keep the selected local brain loaded (Qwen) and LocAI Senses running (Apple). Explicit, owner-started.
-    if (preferredMode === 'qwen-apple' || preferredMode === 'qwen-local') void createQwenResponder({ stopOnClose: false }).prepare?.(new AbortController().signal).catch(() => undefined);
-    if (preferredMode === 'qwen-apple' || preferredMode === 'apple-intelligence') void nativeEnsure('senses').catch(() => undefined);
   };
   // v6.8.6.3 Gate A (§3.2): choosing a Qwen3-TTS voice loads it now, so TAI's first reply is already in that voice.
   // v6.8.6.4 Gate 6: choosing a Kyutai Pocket TTS voice loads it too (model and voice state, kept warm).
@@ -519,7 +512,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     <>
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
-      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiAlwaysOnPanel onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
+      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
