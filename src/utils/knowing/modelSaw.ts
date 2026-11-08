@@ -27,6 +27,20 @@ export interface SuppliedItem {
 }
 export interface OmittedItem { id: string; kind: string; reason: string }
 export interface SummaryItem { id: string; parents: string[]; covered: string[] }
+/** v6.8.6.5 follow-up: a shared reference to the broker's existing request trace and economic request, so the record can
+ *  sit beside its usage receipt and Ledger row without a second copy of either. Identity only: whether the provider
+ *  answered (trace status) and whether billing settled (receipt confidence) stay with those records. */
+export interface SawTraceRef {
+  /** The request-trace row id (`beginRequestTrace`). */
+  traceId: string;
+  /** The user action the call belongs to (one action can fan out into several calls). */
+  actionId: string;
+  parentId?: string;
+  /** The durable economic request id that receipts and Ledger rows carry. */
+  economicRequestId?: string;
+  kind?: string;
+  attempt?: number;
+}
 export interface ModelSawRecord {
   id: string;
   at: number;
@@ -46,6 +60,9 @@ export interface ModelSawRecord {
   requestDigest: string;
   /** itemized = this surface lists each supplied source; kinds = broker-level kinds and sizes only. */
   coverage: 'itemized' | 'kinds' | 'unknown';
+  /** Present for calls that went through the provider broker (Chat, Projects, Hub, Roundtable). Absent for TAI's own
+   *  transports (Qwen, Apple, Shortcuts lanes), which have no broker trace; their turn id is the link. */
+  trace?: SawTraceRef;
   payload?: string;
 }
 
@@ -76,6 +93,8 @@ export function noteSupplied(actionId: string, detail: Pick<ModelSawRecord, 'sup
 export const suppliedFor = (actionId: string) => pending.get(actionId);
 
 let memoryOnly: ModelSawRecord[] | null = null;   // tests and storage-unavailable
+/** Lookup cache by request identity; dropped whenever a record is written or the store is cleared. */
+let byRequestCache: Promise<Map<string, ModelSawRecord[]>> | null = null;
 /** v6.8.6.5 Gate 4d: a record started before a clear is never written after it. */
 let clearEpoch = 0;
 const listeners = new Set<() => void>();
@@ -98,6 +117,7 @@ export async function recordModelSaw(r: Omit<ModelSawRecord, 'id' | 'at' | 'payl
     else await idbPut(`${PREFIX}${String(rec.at).padStart(15, '0')}:${rec.id}`, JSON.stringify(rec));
     void prune();
   } catch { /* diagnostics only */ }
+  byRequestCache = null;
   for (const fn of listeners) { try { fn(); } catch { /* one listener */ } }
   return rec;
 }
@@ -114,11 +134,37 @@ export async function listModelSaw(o: { surface?: SawSurface; limit?: number } =
 }
 export async function clearModelSaw(): Promise<number> {
   clearEpoch++;
-  if (memoryOnly) { const n = memoryOnly.length; memoryOnly.length = 0; return n; }
-  const keys = await idbKeys(PREFIX); if (keys.length) await idbDelete(keys); return keys.length;
+  byRequestCache = null;
+  let n: number;
+  if (memoryOnly) { n = memoryOnly.length; memoryOnly.length = 0; }
+  else { const keys = await idbKeys(PREFIX); if (keys.length) await idbDelete(keys); n = keys.length; }
+  byRequestCache = null;
+  for (const fn of listeners) { try { fn(); } catch { /* one listener */ } }
+  return n;
 }
 /** Test seam: keep records in memory. */
-export function useMemoryModelSawForTests(on: boolean): void { memoryOnly = on ? [] : null; pending.clear(); }
+export function useMemoryModelSawForTests(on: boolean): void { memoryOnly = on ? [] : null; pending.clear(); byRequestCache = null; }
+
+/** Every request identity a usage receipt names: its own economic request, or each one an aggregated receipt was built from. */
+export function receiptRequestIds(r: { economicRequestId?: string; economicRequestIds?: string[] } | undefined): string[] {
+  if (!r) return [];
+  return [...new Set([r.economicRequestId, ...(r.economicRequestIds ?? [])].filter((x): x is string => typeof x === 'string' && !!x))];
+}
+
+/** The records for these request identities (economic request id or trace id), oldest first, through the shared
+ *  reference only. An id with no retained record simply contributes nothing: "not recorded" is never filled in. */
+export async function modelSawForRequests(ids: readonly string[]): Promise<ModelSawRecord[]> {
+  if (!ids.length) return [];
+  byRequestCache ??= listModelSaw({ limit: MAX_KEPT }).then(rows => {
+    const m = new Map<string, ModelSawRecord[]>();
+    for (const r of rows) for (const k of [r.trace?.economicRequestId, r.trace?.traceId]) if (k) m.set(k, [...(m.get(k) ?? []), r]);
+    return m;
+  }).catch(() => new Map());
+  const index = await byRequestCache;
+  const seen = new Set<string>(), out: ModelSawRecord[] = [];
+  for (const id of ids) for (const r of index.get(id) ?? []) if (!seen.has(r.id)) { seen.add(r.id); out.push(r); }
+  return out.sort((a, b) => a.at - b.at);
+}
 
 /** The broker's surface label → record surface. */
 export function surfaceOf(label: string): SawSurface {

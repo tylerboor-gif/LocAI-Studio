@@ -1,6 +1,6 @@
 # Audit findings for v6.8.6.5 (extract)
 
-Extracted verbatim from Astra's LocAI/TAI Audit Register (2026-11-02, reconciled through 2026-11-06) for the findings v6.8.6.5 touches. Source-pinned to the SHAs named in each card (mostly v6.8.6.2/v6.8.6.3); **recheck applicability on the accepted v6.8.6.4 SHA before fixing.** "Validation/Reproduction not executed" means the auditor designed the test but did not run it. The newer v6.8.6.4 findings (R64-01 to R64-07) are in `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` in this folder.
+Extracted verbatim from Astra's LocAI/TAI Audit Register (2026-11-02, reconciled through 2026-11-06) for the findings v6.8.6.5 touches. The full register (all 86 entries, remediation matrix, validation handoff) is [LocAI_Audit_Register_2026-11-02.html](LocAI_Audit_Register_2026-11-02.html) in this folder (added at Checkpoint A, 2026-11-08); where this extract and the register differ, the register wins. Source-pinned to the SHAs named in each card (mostly v6.8.6.2/v6.8.6.3); **recheck applicability on the accepted v6.8.6.4 SHA before fixing.** "Validation/Reproduction not executed" means the auditor designed the test but did not run it. The newer v6.8.6.4 findings (R64-01 to R64-07) are in `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` in this folder.
 
 
 ## Memory store

@@ -222,7 +222,7 @@ const responseTrace = new WeakMap<Response, { id: string; meta: InferenceRequest
  * receives its own trace row. Successful responses are left pending until the
  * provider parser settles usage via `settleInferenceResponse`.
  */
-async function recordBrokerSaw(meta: InferenceRequestMeta, body: unknown): Promise<void> {
+async function recordBrokerSaw(meta: InferenceRequestMeta, body: unknown, trace: { traceId: string; economicRequestId?: string }): Promise<void> {
   try {
     const saw = await import('./knowing/modelSaw');
     const detail = saw.suppliedFor(meta.actionId) ?? (meta.parentId ? saw.suppliedFor(meta.parentId) : undefined);
@@ -236,6 +236,9 @@ async function recordBrokerSaw(meta: InferenceRequestMeta, body: unknown): Promi
       budget: { basis: 'estimated', inputTokens: null, chars: typeof body === 'string' ? body.length : null },
       destination: { offDevice, decision: 'allowed', reason: offDevice ? 'Sent to a cloud provider the owner chose for this surface.' : 'Local model on this Mac.' },
       requestDigest: await saw.requestDigest(body), coverage: detail ? 'itemized' : 'kinds', body,
+      /* v6.8.6.5 follow-up: a reference to this call's existing trace row and economic request, not a copy of them. */
+      trace: { traceId: trace.traceId, actionId: meta.actionId, ...(meta.parentId ? { parentId: meta.parentId } : {}),
+        ...(trace.economicRequestId ? { economicRequestId: trace.economicRequestId } : {}), kind: meta.kind ?? 'initial', attempt: Math.max(1, meta.attempt ?? 1) },
     });
   } catch { /* the record is diagnostics; the call proceeds regardless */ }
 }
@@ -333,7 +336,7 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
   try {
     /* v6.8.6.5 Gate 4b: "what the model saw", once per text-model call, at the last step before it leaves. Metadata only;
        never blocks or fails the call. Packers that itemize (Projects) register detail by action id (noteSupplied). */
-    if (/responses|chat\/completions|\/messages|interactions|generateContent|\/api\/chat/i.test(meta.endpoint ?? String(input)) && !/embed/i.test(meta.endpoint ?? String(input))) void recordBrokerSaw(meta, init?.body);
+    if (/responses|chat\/completions|\/messages|interactions|generateContent|\/api\/chat/i.test(meta.endpoint ?? String(input)) && !/embed/i.test(meta.endpoint ?? String(input))) void recordBrokerSaw(meta, init?.body, { traceId: row.id, economicRequestId: reservations.admission.request.id });
     const res = await fetch(input, init);
     responseTrace.set(res, { id: row.id, meta, reservations });
     const providerRequestId=res.headers.get('x-request-id')??res.headers.get('request-id')??res.headers.get('x-goog-request-id');
