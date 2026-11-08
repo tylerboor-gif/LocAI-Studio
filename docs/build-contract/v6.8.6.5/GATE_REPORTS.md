@@ -67,3 +67,19 @@ Existing tests touching memory, embeddings, documents, previews and archives: al
 - Fixtures: `v6865-privacy-follows-data.ts`. `v6864-mail-containment.ts` was rewritten (privacy invariant kept: the sentinel never reaches the transport).
 
 **4d Clear epoch (R64-05).** The telemetry client advances an epoch on clear, and a batch that fails across a clear is never re-queued. The launcher's store records `clearedAt` per table and refuses records made before it. "What the model saw" records follow the same rule.
+
+## Gate 5 — live conversation beats background work
+
+- **Priority layer** `src/utils/knowing/workPriority.ts`: one queue per shared worker (no app-wide queue; unrelated providers never wait for each other). Interactive work is granted first. Background still gets a turn after 4 interactive grants in a row or 4 s of waiting. A queued job leaves the queue when cancelled, and a running job receives the signal. Wait and cancel times are measured.
+  - In-tab local embedder: a search query goes ahead of indexing batches. Cloud embeddings aren't queued.
+  - Apple's model: an owner-facing reply goes ahead of background summaries.
+- **Recall (launcher)** `scripts/tai-store/memory.mjs`:
+  - waits at most 600 ms for its query embedding, then answers by keyword with `fallback: 'query-embedding-slow'` (passed to the route receipt);
+  - identical concurrent queries share one embedding;
+  - indexing yields between batches while a query waits (at most 2 s, so it still finishes);
+  - counters in `/tai/memory/status` → `priority`.
+- **Verified-action lookups** run in parallel (at most 4, order kept). The turn's abort signal reaches the memory and activity transports.
+- **Background summaries** are cancelled on `close()` and never published into a new session or after Apple became unavailable.
+- **No automatic paid fallback** for local contention. Paid budgets unchanged.
+- **Measure, don't promise:** probe `knowing-responsiveness` (stage `knowing-a`). It measures recall p50/p95, Qwen first text p50/p95 and Qwen cancel latency, idle and while synthetic sentences are embedded continuously on LocAI Senses, plus the layer's counters. "Before" = LocAI started with `LOCAI_PRIORITY_OFF=1`; "after" = normal start. First audio and navigation responsiveness aren't measurable from the probe; Ty judges those by hand at the checkpoint.
+- Fixture: `v6865-live-beats-background.ts` (deterministic ordering, bounded wait, dedupe, parallel lookups, summary never published after close).
