@@ -413,3 +413,27 @@ test('Gate 7 probes: Reminders and Mail readers report permission, switch, laten
   assert.deepEqual(probeListProblems(list), []);
   assert.ok(['reminders-reader', 'mail-reader', 'echo-route', 'pocket-voice'].every(id => list.stages['foundations-c'].includes(id)));
 });
+
+// v6.8.6.5 Gate 1c: the knowing-a stage. A probe whose gate is not built yet is NOT RUN, never a pass.
+test('knowing-a: stage seeded; unbuilt probes are NOT RUN; the fixture probe counts files and never passes on none', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  for (const id of ['background-presence-retired', 'knowing-fixtures', 'knowing-responsiveness']) assert.ok(list.stages['knowing-a'].includes(id), id);
+  const fixtures = await import('./probes/knowing-fixtures.mjs');
+  assert.deepEqual(await fixtures.run({}, { files: [] }), { status: 'not-run', code: 'NOT_BUILT_YET', metrics: { files: 0 } });
+  const ran = [];
+  const r = await fixtures.run({}, { files: ['a.ts', 'b.ts'], runTest: async f => { ran.push(f); return f === 'b.ts' ? 1 : 0; } });
+  assert.deepEqual(ran, ['a.ts', 'b.ts']);
+  assert.equal(r.status, 'fail'); assert.equal(r.code, 'FIXTURE_FAILED'); assert.deepEqual(r.metrics, { files: 2, passed: 1, failed: 1 });
+  const resp = await import('./probes/knowing-responsiveness.mjs');
+  assert.equal((await resp.run({})).status, 'not-run');
+});
+
+test('background-presence-retired: passes only when the old route is gone and the notice route answers a boolean', async () => {
+  const { run } = await import('./probes/background-presence-retired.mjs');
+  const fake = routes => async url => { const path = new URL(url).pathname; const r = routes[path]; return r ? new Response(JSON.stringify(r.body), { status: r.status }) : new Response('{}', { status: 404 }); };
+  assert.deepEqual(await run({ fetchImpl: fake({ '/tai/retired/background-presence': { status: 200, body: { wasOn: true } } }) }), { status: 'pass', code: 'OK', metrics: { savedStateWasOn: true } });
+  assert.equal((await run({ fetchImpl: fake({ '/tai/retired/background-presence': { status: 200, body: { wasOn: false } }, '/tai/background/status': { status: 200, body: {} } }) })).code, 'OLD_ROUTE_STILL_ANSWERS');
+  assert.equal((await run({ fetchImpl: fake({}) })).code, 'NOTICE_HTTP_404');
+  const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
