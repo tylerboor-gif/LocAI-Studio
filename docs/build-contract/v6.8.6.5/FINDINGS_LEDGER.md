@@ -2,6 +2,8 @@
 
 Every card in `AUDIT_FINDINGS_v6_8_6_5.md`, plus the R64 items, checked against the merged v6.8.6.4 code at `becc3319db901ef10202a13df76e0d2cee115a92` (2026-11-08). Nothing is marked fixed from its title. File:line points at the code that shows the verdict.
 
+**Status after fixes:** see [GATE_REPORTS.md](GATE_REPORTS.md); rows below record the state found at `becc331`.
+
 **Verdicts:** **applies** (the defect is in the code as the card describes), **partly fixed** (v6.8.6.4 landed part; the residual is named), **already fixed**, **not applicable**. "Gate" is where this build handles it; "tracked" means out of scope here and carried forward.
 
 **Missing reference:** the roadmap document `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md` (Astra's R64-01 to R64-07 cards) was not supplied with this build. The R64 rows below are checked against the plan's one-line descriptions and the v6.8.6.4 close notes. Question for Ty in `RESUME.md`.

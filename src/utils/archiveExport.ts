@@ -576,20 +576,42 @@ export async function buildPart(
 interface ZipFile { name: string; data: Uint8Array }
 
 /** Raw DEFLATE via the platform. No dependency, and Safari has had it since 16.4. */
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+/** v6.8.6.5 Gate 3 (DOC02, DOCX path): thrown when an entry's ACTUAL expanded bytes pass the caller's budget. */
+export class ZipLimitError extends Error {}
+
+async function inflateRaw(data: Uint8Array, maxBytes = Infinity, signal?: AbortSignal): Promise<Uint8Array> {
   const DS = (globalThis as { DecompressionStream?: typeof DecompressionStream }).DecompressionStream;
   if (!DS) throw new Error('This browser cannot decompress zip entries (no DecompressionStream)');
   // Copy out of the shared buffer — a subarray view would pin the whole zip.
   const stream = new Blob([new Uint8Array(data)]).stream().pipeThrough(new DS('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  if (maxBytes === Infinity && !signal) return new Uint8Array(await new Response(stream).arrayBuffer());
+  // Count what is really emitted (declared sizes are not trusted) and stop as soon as the budget is passed.
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = []; let total = 0;
+  try {
+    for (;;) {
+      if (signal?.aborted) throw new ZipLimitError('cancelled');
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) throw new ZipLimitError(`expands past ${maxBytes.toLocaleString()} bytes`);
+      parts.push(value);
+    }
+  } catch (e) { await reader.cancel().catch(() => undefined); throw e; }
+  const out = new Uint8Array(total); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
+/** Caller-specific reading: which entries to expand at all, and how many expanded bytes are allowed. */
+export interface ZipReadOptions { select?: (name: string) => boolean; maxEntryBytes?: number; maxTotalBytes?: number; signal?: AbortSignal }
+
 /** v6.8.6.5 Gate 2 (B03): an entry the reader could not read, and why. */
-export interface ZipEntryFailure { name: string; reason: 'corrupt' | 'unsupported-method' }
+export interface ZipEntryFailure { name: string; reason: 'corrupt' | 'unsupported-method' | 'over-limit' }
 export interface ZipReadResult { files: ZipFile[]; failures: ZipEntryFailure[]; /** The central directory ended early: later entries were never seen. */ partial: boolean; declared: number }
 
 /** Every entry the archive declares, with the ones that could not be read named (never dropped silently). */
-export async function readZipDetailed(blob: Blob): Promise<ZipReadResult> {
+export async function readZipDetailed(blob: Blob, opts: ZipReadOptions = {}): Promise<ZipReadResult> {
   const buf = new Uint8Array(await blob.arrayBuffer());
   const dv = new DataView(buf.buffer);
 
@@ -605,7 +627,8 @@ export async function readZipDetailed(blob: Blob): Promise<ZipReadResult> {
   const dec = new TextDecoder();
   const out: ZipFile[] = [];
   const failures: ZipEntryFailure[] = [];
-  let seen = 0;
+  let seen = 0, expanded = 0;
+  const entryMax = opts.maxEntryBytes ?? Infinity, totalMax = opts.maxTotalBytes ?? Infinity;
 
   for (let i = 0; i < count; i++) {
     if (dv.getUint32(ptr, true) !== 0x02014b50) break;
@@ -620,18 +643,24 @@ export async function readZipDetailed(blob: Blob): Promise<ZipReadResult> {
     const name = dec.decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
     ptr += 46 + nameLen + extraLen + commentLen;
 
+    if (opts.select && !opts.select(name)) continue;   // never expanded (DOC02: filter BEFORE expansion)
+    if (opts.signal?.aborted) throw new ZipLimitError('cancelled');
     const lNameLen = dv.getUint16(localOff + 26, true);
     const lExtraLen = dv.getUint16(localOff + 28, true);
     const start = localOff + 30 + lNameLen + lExtraLen;
+    const room = Math.min(entryMax, totalMax - expanded);
 
     if (method === 0) {
-      out.push({ name, data: buf.subarray(start, start + size) });
+      if (size > room) { failures.push({ name, reason: 'over-limit' }); continue; }
+      out.push({ name, data: buf.subarray(start, start + size) }); expanded += size;
     } else if (method === 8) {
       const compSize = dv.getUint32(ptr0 + 20, true);
       try {
-        out.push({ name, data: await inflateRaw(buf.subarray(start, start + compSize)) });
-      } catch {
-        failures.push({ name, reason: 'corrupt' });
+        const data = await inflateRaw(buf.subarray(start, start + compSize), room, opts.signal);
+        out.push({ name, data }); expanded += data.length;
+      } catch (e) {
+        if (e instanceof ZipLimitError && e.message === 'cancelled') throw e;
+        failures.push({ name, reason: e instanceof ZipLimitError ? 'over-limit' : 'corrupt' });
       }
     } else {
       failures.push({ name, reason: 'unsupported-method' });

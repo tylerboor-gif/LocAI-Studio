@@ -10,17 +10,19 @@
 | 1b Remove Background presence | **Done** (`102f013`, one commit) |
 | 1c `knowing-a` probe skeleton | **Done** (`41cd14e`) |
 | 2 Source identity + restore integrity | **Done** — [SOURCE_IDENTITY.md](docs/build-contract/v6.8.6.5/SOURCE_IDENTITY.md); B01–B04 fixed; fixtures pass |
-| 3–5, Owner Checkpoint A | Not started |
+| 3 Memory, search, documents | **Done** — [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
+| 4–5, Owner Checkpoint A | Not started |
 
 ## Next steps
 
-1. Gate 3: M01–M08, E01–E03, DOC01/04–06 and Shelf file-type limits.
-2. Gates 4–5, then stop at **Owner Checkpoint A** (`knowing-a`).
+1. Gate 4: coverage truth (R64-01..03, 06 worker), the "what the model saw" record, privacy that follows the data, clear epoch.
+2. Gate 5, then stop at **Owner Checkpoint A** (`knowing-a`).
 
 ## Escalations (for the one end-of-build milestone run; not acted on)
 
 - Gate 1b quick lane: **E1** (`suites.ts`), **deleted code** (`scripts/tai-native/background.mjs`, `src/utils/tai/ambient/background.ts`), **E4** (selection over 240 s; 28 deferred). Every selected test passed except 8 Swift simulations that report NOT RUN without `swiftc` here (expected in this container).
 - Gate 2 quick lane: same escalations plus E2 (`ArchiveBackup.tsx`); `DEVELOPMENT_RELEASE` is now `6.8.6.5` (new manifest). Non-Swift tests all pass.
+- Gate 3: E2/E3 on memory, embeddings, documents, archive; the 6.8.6.5 manifest grows per gate (E1 via `suites.ts`).
 - `check-current-authority.py` (run by the milestone workflow) failed `ENTRYPOINT_SCOPE` on `main`'s RESUME; fixed here by wording only.
 
 ## Questions for Ty

@@ -5,7 +5,16 @@ import { join } from 'node:path';
 import { KIT_ROOT } from '../kit.mjs';
 
 /** Gate by gate. Paths are repository-relative test files run with the bundled test runner. */
-export const KNOWING_FIXTURES = Object.freeze([]);
+export const KNOWING_FIXTURES = Object.freeze([
+  // Gate 2
+  'tests/storage-integrity/v6865-source-identity.ts',
+  'tests/storage-integrity/v6865-restore-integrity.ts',
+  // Gate 3
+  'tests/storage-integrity/v6865-memory-integrity.ts',
+  'tests/storage-integrity/v6865-search-integrity.ts',
+  'tests/storage-integrity/v6865-document-integrity.ts',
+  'tests/mounted-ui/v6865-preview-revisions.tsx',
+]);
 
 export async function run(ctx, { files = KNOWING_FIXTURES, runTest } = {}) {
   if (!files.length) return { status: 'not-run', code: 'NOT_BUILT_YET', metrics: { files: 0 } };
