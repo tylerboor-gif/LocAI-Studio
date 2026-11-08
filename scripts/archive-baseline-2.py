@@ -43,14 +43,16 @@ def main():
     manifest=work/'locai-source-v6.8.6.4-d2617ea1.manifest.json'
     data=dict(schema=1,source_commit=BASE,source_tree=TREE,files=7673,logical_bytes=127180663,archive_sha256=digest(archive),entries=sorted(index,key=lambda x:x['path']))
     manifest.write_text(json.dumps(data,sort_keys=True,separators=(',',':'))+'\n')
-    release_path='repos/'+REPO+'/releases/tags/'+TAG
-    check=command('gh','api',release_path,check=False)
-    if check.returncode:
-        assert b'404' in check.stderr,'Cannot establish archive release availability'
+    def lookup_release():
+        matches=[r for r in api('repos/'+REPO+'/releases?per_page=100') if r['tag_name']==TAG]
+        assert len(matches)<=1,'Archive namespace collision'
+        return matches[0] if matches else None
+    release=lookup_release()
+    if release is None:
         notes=work/'notes.md'
         notes.write_text('# Historical evidence preservation — NOT a product release\n\nExact second-archive source commit '+BASE+', tree '+TREE+'. Private complete source archive and per-entry original path/blob/mode/byte/SHA-256 index. No source removal is authorized by publication alone. Git history and archive branch remain. Separate payload copy within GitHub; not account-independent external storage and DRAFT PREPARATION ONLY: no removal until published with immutable=true and a fresh full restore verification. Repository immutability inspection currently requires unavailable Administration access. Not assumed immutable/protected. Original failed qualifications and owner evidence are preserved. Asset digest: '+data['archive_sha256']+'\n')
         command('gh','release','create',TAG,str(archive),str(manifest),'--repo',REPO,'--target',BASE,'--draft','--prerelease','--latest=false','--title','LocAI second historical evidence archive (not a product release)','--notes-file',str(notes))
-    release=api(release_path)
+    release=lookup_release()
     assert release['prerelease'] is True and BASE in release['body'],'Archive namespace collision or scope mismatch'
     assert release['target_commitish']==BASE,'Archive source mismatch'
     if release['draft']:
