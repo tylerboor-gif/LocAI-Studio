@@ -1,6 +1,6 @@
 # v6.8.6.5 Knowing II — resume pointer
 
-**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Branch `claude/brave-allen-ypz9mu`, based on `main` at `becc3319db901ef10202a13df76e0d2cee115a92` (v6.8.6.4 merged, second evidence archive merged). Plan and references: [build folder](docs/build-contract/v6.8.6.5/). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
+**IN DEVELOPMENT · NOT RELEASED · NOT FULLY QUALIFIED.** Branch `claude/brave-allen-ypz9mu`, based on the merged v6.8.6.4 development baseline (`main` at `becc3319db901ef10202a13df76e0d2cee115a92`, second evidence archive included). Plan and references: [build folder](docs/build-contract/v6.8.6.5/). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
 
 ## Status
 
