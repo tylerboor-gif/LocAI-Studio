@@ -121,6 +121,7 @@ await provesAsync({ ...C, id: 'v6865.close.pocket_idle_unload_pauses', evidence:
     const url = new URL('http://x/tai/pocket/settings');
     await svc.handle(url, { method: 'POST' }, json, async () => ({ body: { keepWarm: false } }), () => ({ ok: true })); assert.equal((await status()).keepWarm, false);
     await svc.handle(url, { method: 'POST' }, json, async () => ({ body: { keepWarm: 'yes' } }), () => ({ ok: true })); assert.equal((await status()).keepWarm, false, 'only a real boolean changes it');
+    await svc.handle(new URL('http://x/tai/pocket/warm'), { method: 'POST' }, json, async () => ({ body: { voiceId: 'pocket:paul', keepWarm: true } }), () => ({ ok: true })); assert.equal((await status()).keepWarm, true, 'the warm request carries it, so the first load never arms an idle timer');
   } finally { (globalThis as { setTimeout: unknown }).setTimeout = realSet; }
   const posted: Array<{ url: string; body: string }> = [];
   assert.equal(await syncKeepWarm(false, (async (u: RequestInfo | URL, i?: RequestInit) => { posted.push({ url: String(u), body: String(i?.body) }); return new Response('{}'); }) as typeof fetch), true);

@@ -74,7 +74,7 @@ async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadin
   if (isPocketVoice(voiceId)) {
     if (now.state !== 'cold') return now;
     try {
-      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
+      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId, keepWarm: loadTtsPrefs().keepReady }) });   // v6.8.6.5 close: the launcher learns "Keep TAI ready" with the load, before any idle timer can start
       const b = await r.json().catch(() => ({}));
       if (!r.ok || b.ok === false) return put({ voiceId: voiceId!, state: 'unavailable', reason: String(b.reason ?? b.error ?? `Pocket HTTP ${r.status}`).slice(0, 200), ...(b.code ? { code: String(b.code) } : {}), at: Date.now() });
       return checkPocket(voiceId!);

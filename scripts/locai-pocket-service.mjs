@@ -338,7 +338,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (req.method === 'POST' && (p === 'warm' || p === 'settings' || p === 'measure')) {
       const { body, error } = await readBody(req, 16 * 1024); if (error) { json(400, { error }); return true; }
       if (p === 'measure') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await measure(body.voiceId)); return true; }
-      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await warm(body.voiceId)); return true; }
+      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } setKeepWarm(body?.keepWarm); json(200, await warm(body.voiceId)); return true; }
       if (body?.preload === 'start' || body?.preload === 'first-session') settings.preload = body.preload;
       setIdleMinutes(body?.idleUnloadMin);
       setKeepWarm(body?.keepWarm);

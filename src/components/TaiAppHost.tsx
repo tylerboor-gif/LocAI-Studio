@@ -346,7 +346,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     keepReadyRef.current = k; k.kick('start');
     return () => { k.stop(); keepReadyRef.current = null; };
   }, [checkReadiness]);
-  useEffect(() => { keepReadyState.current.on = keepReadyOn; void syncKeepWarm(keepReadyOn); if (keepReadyOn) keepReadyRef.current?.kick('enabled'); }, [keepReadyOn]);
+  // Mount sends nothing to the launcher (it learns the flag with the Pocket load and each spoken sentence); only a change does.
+  const keepReadySeen = useRef(keepReadyOn);
+  useEffect(() => { keepReadyState.current.on = keepReadyOn; if (keepReadySeen.current === keepReadyOn) return; keepReadySeen.current = keepReadyOn; void syncKeepWarm(keepReadyOn); if (keepReadyOn) keepReadyRef.current?.kick('enabled'); }, [keepReadyOn]);
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
   const openDiagnostics = useCallback(() => { facts.requestView?.('tai-diagnostics'); }, [facts]);

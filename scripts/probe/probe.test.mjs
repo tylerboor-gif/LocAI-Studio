@@ -453,6 +453,8 @@ test('knowing-b: stage seeded; shelf-launcher posts counts only and fails if the
   assert.equal((await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders: [], loadError: null }, { status: 400, body: { reason: 'refused-location' } }) })).code, 'OK_NO_FOLDERS_YET');
   const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
   assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
 // v6.8.6.5 close: knowing-b, "Keep TAI ready". A fake LocAI that warms each part after a delay, then answers the first reply.
 test('knowing-b: stage seeded; cold start per part, which engine spoke the first reply, memory with everything warm (numbers only)', async () => {
   const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
