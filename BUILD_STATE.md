@@ -17,6 +17,7 @@ Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_
 | A follow-up | Done | "What the model saw" linked by shared reference (trace id, economic request id) to the usage receipts in Chat, Projects and Roundtable and to the Hub Ledger; `v6865-model-context-link.tsx` 4/4 |
 | 6 Shelf | Done | Launcher `scripts/tai-store/shelf.mjs`, window `src/utils/knowing/shelf.ts`, TAI `senses/shelfReader.ts`, screen What TAI can do › Shelf; `v6865-shelf.ts` 13/13, `v6865-shelf-panel.tsx` 1/1 |
 | 7 Close | Done | [Close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md) (coverage matrix, stored data, rollback, exceptions); `knowing-b` probe stage |
+| Close touches | Done | Keep TAI ready (`keepReady.ts`, `taiReadiness` prepare, Pocket idle pause), version 6.8.6.5, notice in every browser, `knowing-ready` probe in `knowing-b`; `v6865-keep-ready.ts`, `probe:test` 28/28 |
 | Owner Checkpoint B | **Waiting for Ty** | `knowing-b` receipt, the one milestone grid, real Shelf use, merge decision ([RESUME](RESUME.md)) |
 
 No milestone grid has been run for this build. One run, triggered by Ty on the candidate SHA (the head of this branch), answers every escalation. Findings: [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md).

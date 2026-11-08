@@ -11,11 +11,12 @@
 | Checkpoint A follow-up | **Done** — model context linked to usage receipts and the Hub Ledger |
 | 6 The Shelf | **Done** |
 | 7 Close | **Done** — [close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md): coverage matrix, stored data, rollback, exceptions |
+| Close touches | **Done** — "Keep TAI ready while LocAI is open" (TAI Voice, on by default), version 6.8.6.5 and release notes, Background presence notice in every browser, owner answers and roadmap document recorded |
 | **Owner Checkpoint B** | **Waiting for Ty** (below). Not merged. |
 
 ## Owner Checkpoint B — what Ty does
 
-Candidate SHA: the head of `claude/brave-allen-ypz9mu` (the commit that adds this note).
+**Candidate SHA: `4e8e0ea09f64fe35a1b0b92ab036f2f4554ef9f6`**. The branch head after it is a notes-only commit; the code is identical.
 
 1. Get the exact commit:
 ```bash
@@ -25,7 +26,7 @@ git fetch origin && git checkout <sha>
 ```bash
 npm run dev
 ```
-3. Run the stage. It runs the Mac checks, the 14 Knowing II fixture files, the Shelf launcher check and the speed measurement, shows you the comment and asks before posting:
+3. Run the stage. First `knowing-ready` (**open LocAI in the browser right after `npm run dev`**; it measures how long each part takes to be ready, which engine speaks the first reply, expected Pocket, and memory with everything warm; it says one word aloud), then the Mac checks, the Knowing II fixture files, the Shelf launcher check and the speed measurement. It shows you the comment and asks before posting:
 ```bash
 npm run probe -- --stage knowing-b --sha <sha>
 ```
@@ -43,11 +44,7 @@ gh workflow run milestone-full-grid.yml --ref claude/brave-allen-ypz9mu -f sha=<
 
 ## Questions for Ty
 
-1. **Shelf search is by words in this build.** Meaning-based search needs a local embedder that doesn't download anything (the in-tab one fetches weights on first use). Use the launcher's embedder in v6.8.6.6, or keep words?
-2. **Regression budget:** the `knowing-a` load was light (no index yields), so neither run shows contention. Suggested budget: recall p95 under load ≤ 300 ms with no keyword fallbacks. Or ask for a heavier probe load first.
-3. **Roadmap document still missing.** The audit register you supplied is now in the build folder, but it has no R64 cards (those are in `LocAI_v6_8_6_5_Knowing_II_Integrity_Shelf_and_Roadmap.md`). The R64 rows stay checked against the plan's one-liners.
-4. **Rollback cost:** going back to v6.8.6.4 makes it re-embed Gallery vectors written by this build when they're searched (paid with the OpenAI backend). Details in the close notes.
-5. Still open from Checkpoint A: the notice says "What TAI can do › Automations" (the tab's real name), and it shows only in the browser where the switch was on.
+None open. Your close answers (Shelf meaning search and the speed budget in v6.8.6.6, roadmap document added, rollback cost understood) are in the [close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md#owner-answers-at-close-2026-11-08).
 
 ## Escalations (for the one milestone run; not acted on)
 
@@ -61,7 +58,9 @@ gh workflow run milestone-full-grid.yml --ref claude/brave-allen-ypz9mu -f sha=<
   - `gallery-radial-preview.tsx` needs git object `94815e9` (shallow clone).
   - Swift simulations (`tai-senses.ts`, `v686-mic.ts`) report NOT RUN without `swiftc`.
 - The 55 deferred files that directly import a changed file were then run one by one: see [the Gate 7 report](docs/build-contract/v6.8.6.5/GATE_REPORTS.md#gate-7--close).
+- **Close quick lane** (`4e8e0ea`, 115 changed files): E1 and E4 as above, plus E2 on `TaiVoiceEngines.tsx`, `planIntent.ts` and others. Every executed test passed except the same environment failures (`gallery-radial-preview.tsx`; three Swift simulations NOT RUN). An earlier run on the merged tree failed six mounted host tests (a launcher call on mount); fixed in `4e8e0ea` and re-run green.
 - Earlier gates' escalations are batched into the same milestone run.
+- Not covered by a mounted test: the keep-ready wiring in `TaiAppHost.tsx` (scheduler, readiness pass and Pocket idle pause have fixtures in `v6865-keep-ready.ts`).
 
 ## Carried exceptions
 
