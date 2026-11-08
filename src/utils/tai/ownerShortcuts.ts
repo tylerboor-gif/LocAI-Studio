@@ -26,6 +26,7 @@ export async function fileInputProblem(path: string, consent: typeof nativeConse
   if (!scopes.length) return 'Choose the folders TAI may use first (Test Lab → Native capabilities → Spotlight).';
   return scopes.some(f => p === f || p.startsWith(f.endsWith('/') ? f : `${f}/`)) ? null : 'That file is not in a folder you chose for TAI.';
 }
+import { conversationHasMail } from './mailContainment';
 import { runCloudLane, laneReadiness, laneFailureNotice, CloudLaneError, type CloudLaneDeps } from './brains/cloudLane';
 import { loadCloudPrefs } from './cloudPrefs';
 import { dispatchCapability, dispatchSnapshot, confirmCapabilityRun, registerCapabilityExecutor } from './capabilities/dispatch';
@@ -114,7 +115,7 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
     const instruction = `Write a numbered, step-by-step recipe for an Apple Shortcuts shortcut on a Mac that ${goal}. Name each action as it appears in the Shortcuts app. At most 12 steps, one line each. Output only the numbered steps.`;
     context.onRoute?.({ answeredBy: 'none', recipe: true });
     const p = (deps.lane?.prefs ?? loadCloudPrefs)();
-    if (p.appleCloud && (await laneReadiness('apple-cloud', deps.lane)).readiness === 'ready') {
+    if (p.appleCloud && !conversationHasMail(context.history) && (await laneReadiness('apple-cloud', deps.lane)).readiness === 'ready') {   // v6.8.6.4 close (R64-04): a mail conversation never reaches the cloud
       try { const out = await runCloudLane('apple-cloud', instruction, { ...context, history: [] }, { trigger: 'recipe', deps: deps.lane }); context.onRoute?.({ answeredBy: 'cloud', recipe: true }); return out; }
       catch (e) {
         if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;

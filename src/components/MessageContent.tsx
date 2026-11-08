@@ -54,7 +54,7 @@ function splitRow(row: string): string[] {
   return row.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim());
 }
 
-function renderInlineMarkdown(text: string): string {
+export function renderInlineMarkdown(text: string): string {
   // v4.7 — code spans are EXTRACTED to placeholders before anything else runs.
   //
   // They used to be converted to <code> in place, which left their contents in
@@ -175,11 +175,16 @@ function renderInlineMarkdown(text: string): string {
        localhost:5173. Claude flagged exactly this during the smoke test, and it
        is why the two shipped together rather than one and then the other.
        Markdown links first, then bare URLs; `noopener` on both, always. */
-    .replace(/\[([^\]]+)\]\((\/?[^)\s]+)\)/g, (_m: string, label: string, href: string) =>
-      `<a href="${absolutiseLink(href)}" target="_blank" rel="noopener noreferrer" `
-      + `style="color:var(--accent-text);text-decoration:underline">${label}</a>`)
-    .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_m: string, pre: string, url: string) =>
-      `${pre}<a href="${url}" target="_blank" rel="noopener noreferrer" `
+    /* v6.8.6.4 Gate 4 (UI01): an href is attribute text. Quotes are escaped (a `"` in a shared link could otherwise end the
+       attribute and add an event handler), and only http(s), mailto and absolutised relative links become links; any
+       other scheme (javascript:, data:, file:) stays visible as plain text. */
+    .replace(/\[([^\]]+)\]\((\/?[^)\s]+)\)/g, (m: string, label: string, href: string) => {
+      const safe = safeLinkHref(absolutiseLink(href));
+      return safe ? `<a href="${safe}" target="_blank" rel="noopener noreferrer" `
+        + `style="color:var(--accent-text);text-decoration:underline">${label}</a>` : m.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    })
+    .replace(/(^|[\s(])(https?:\/\/[^\s<)"']+)/g, (_m: string, pre: string, url: string) =>
+      `${pre}<a href="${safeLinkHref(url)}" target="_blank" rel="noopener noreferrer" `
       + `style="color:var(--accent-text);text-decoration:underline">${url}</a>`)
     .replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>')
     /* ── v5.2.7 · THE HTML MODELS ACTUALLY WRITE ──────────────────────────
@@ -388,6 +393,14 @@ function katexRender(tex: string, display: boolean): string {
     // but a broken build of KaTeX must not take the transcript with it.
     return display ? `<pre>${tex}</pre>` : `<code>${tex}</code>`;
   }
+}
+
+/** v6.8.6.4 Gate 4 (UI01): the value for an href attribute, or null when the link must not be clickable. The input has
+ *  already had `& < >` escaped by the renderer; quotes are escaped here. */
+export function safeLinkHref(href: string): string | null {
+  const h = href.trim();
+  if (!/^(?:https?:\/\/|mailto:)/i.test(h)) return null;
+  return h.replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/`/g, '&#96;');
 }
 
 export function absolutiseLink(href: string): string {

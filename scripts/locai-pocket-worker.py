@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""LocAI v6.8.6.4 Gate 6 - the Kyutai Pocket TTS worker (runs on the owner's Pocket venv, ~/locai-pocket/.venv).
+
+Protocol locai-pocket/1, loopback only, every request carries X-LocAI-Worker-Token:
+  GET  /health                       {state, modelLoaded, voices, busy, rssMb}
+  POST /load      {voice, prompt}    load the model (once) and this voice's state (kept warm)
+  POST /synthesize {jobId, voice, prompt, text}   NDJSON: {type:audio, seq, sampleRate, pcm16} ... {type:metrics} {type:completed}
+  POST /cancel    {jobId}            stop that job at its next chunk; the model and voice states stay loaded
+  POST /unload  · POST /shutdown
+
+The model and voice states stay in memory across replies (warm readiness). Nothing here downloads: HF_HUB_OFFLINE=1 is set
+by the launcher, so a voice that is not already in the Hugging Face cache fails with voice-missing instead of fetching.
+
+VERIFY on the owner's Mac (pocket-tts 4.0.1): TTSModel.load_model(language=...), get_state_for_audio_prompt(prompt),
+generate_audio_stream(state, text) yielding float tensors, and model.sample_rate. When the stream API is absent the worker
+falls back to generate_audio() and sends the result in 0.2 s chunks (first audio is then the whole sentence: reported as
+streaming: false in the metrics, never hidden).
+"""
+import base64, json, os, resource, sys, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+PROTOCOL = "locai-pocket/1"
+TOKEN = os.environ.get("LOCAI_WORKER_TOKEN", "")
+LANGUAGE = os.environ.get("LOCAI_POCKET_LANGUAGE", "english_2026-10")
+
+state = {"model": None, "voices": {}, "busy": None, "cancel": set(), "lock": threading.Lock()}
+
+
+def rss_mb():
+    r = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return round(r / (1024 * 1024) if sys.platform == "darwin" else r / 1024)
+
+
+def load_model():
+    if state["model"] is not None:
+        return 0
+    t0 = time.time()
+    from pocket_tts import TTSModel  # VERIFY: pocket-tts 4.0.1 import path
+    try:
+        state["model"] = TTSModel.load_model(language=LANGUAGE)
+    except TypeError:
+        state["model"] = TTSModel.load_model()
+    return int((time.time() - t0) * 1000)
+
+
+def load_voice(voice, prompt):
+    ms = load_model()
+    if voice not in state["voices"]:
+        t0 = time.time()
+        try:
+            state["voices"][voice] = state["model"].get_state_for_audio_prompt(prompt or voice)
+        except Exception as e:  # not in the cache (offline) or unreadable
+            raise RuntimeError(f"voice-missing: {e}")
+        ms += int((time.time() - t0) * 1000)
+    return ms
+
+
+def to_pcm16(chunk):
+    try:
+        import numpy as np
+        a = chunk.detach().cpu().numpy() if hasattr(chunk, "detach") else np.asarray(chunk)
+        a = np.clip(a.reshape(-1), -1.0, 1.0)
+        return (a * 32767).astype("<i2").tobytes()
+    except Exception:
+        return b""
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def _json(self, code, body):
+        raw = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        return json.loads(self.rfile.read(n) or b"{}") if n else {}
+
+    def _auth(self):
+        if self.client_address[0] != "127.0.0.1" or self.headers.get("X-LocAI-Worker-Token") != TOKEN:
+            self._json(403, {"error": {"code": "forbidden", "message": "Not LocAI."}})
+            return False
+        return True
+
+    def do_GET(self):
+        if not self._auth():
+            return
+        if self.path == "/health":
+            return self._json(200, {"state": "ready" if state["model"] is not None else "idle", "protocol": PROTOCOL, "modelLoaded": state["model"] is not None,
+                                    "voices": sorted(state["voices"].keys()), "busy": state["busy"] is not None, "rssMb": rss_mb()})
+        self._json(404, {"error": {"code": "not-found", "message": "No such route."}})
+
+    def do_POST(self):
+        if not self._auth():
+            return
+        b = self._body()
+        if self.path == "/load":
+            try:
+                with state["lock"]:
+                    ms = load_voice(str(b.get("voice", "")), b.get("prompt"))
+                return self._json(200, {"ok": True, "loadMs": ms})
+            except Exception as e:
+                code = "voice-missing" if str(e).startswith("voice-missing") else "load"
+                return self._json(500, {"error": {"code": code, "message": str(e)[:300]}})
+        if self.path == "/cancel":
+            state["cancel"].add(str(b.get("jobId", "")))
+            return self._json(200, {"ok": True})
+        if self.path == "/unload":
+            if state["busy"]:
+                return self._json(409, {"error": {"code": "busy", "message": "Not while speaking."}})
+            state["model"] = None
+            state["voices"] = {}
+            return self._json(200, {"ok": True})
+        if self.path == "/shutdown":
+            self._json(200, {"ok": True})
+            threading.Thread(target=lambda: (time.sleep(0.2), os._exit(0)), daemon=True).start()
+            return
+        if self.path == "/synthesize":
+            return self._synthesize(b)
+        self._json(404, {"error": {"code": "not-found", "message": "No such route."}})
+
+    def _line(self, obj):
+        raw = (json.dumps(obj) + "\n").encode()
+        self.wfile.write(f"{len(raw):x}\r\n".encode() + raw + b"\r\n")
+        self.wfile.flush()
+
+    def _synthesize(self, b):
+        job = str(b.get("jobId", ""))
+        if state["busy"] is not None:
+            return self._json(409, {"error": {"code": "busy", "message": "One generation at a time."}})
+        state["busy"] = job
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        t0 = time.time()
+        seq, samples, first, cancel_at, streaming = 0, 0, None, None, True
+        try:
+            with state["lock"]:
+                load_ms = load_voice(str(b.get("voice", "")), b.get("prompt"))
+            model, vstate = state["model"], state["voices"][str(b.get("voice", ""))]
+            rate = int(getattr(model, "sample_rate", 24000))
+            text = str(b.get("text", ""))[:400]
+            gen = getattr(model, "generate_audio_stream", None)
+            if gen is None:
+                streaming = False
+                audio = model.generate_audio(vstate, text)
+                pcm = to_pcm16(audio)
+                step = int(0.2 * rate) * 2
+                parts = (pcm[i:i + step] for i in range(0, len(pcm), step))
+            else:
+                parts = (to_pcm16(c) for c in gen(vstate, text))
+            for pcm in parts:
+                if job in state["cancel"]:
+                    cancel_at = time.time()
+                    break
+                if not pcm:
+                    continue
+                if first is None:
+                    first = int((time.time() - t0) * 1000) - load_ms
+                seq += 1
+                samples += len(pcm) // 2
+                self._line({"type": "audio", "seq": seq, "sampleRate": rate, "pcm16": base64.b64encode(pcm).decode()})
+            gen_ms = int((time.time() - t0) * 1000) - load_ms
+            audio_sec = samples / rate if rate else 0
+            cancelled = job in state["cancel"]
+            self._line({"type": "metrics", "loadMs": load_ms, "ttfaMs": first, "genMs": gen_ms, "audioSec": audio_sec, "rtf": (gen_ms / 1000) / audio_sec if audio_sec else None,
+                        "rssMb": rss_mb(), "streaming": streaming, **({"cancelled": True, "cancelToStopMs": int((time.time() - cancel_at) * 1000) if cancel_at else 0, "cancelGranularity": "chunk"} if cancelled else {})})
+            if not cancelled:
+                self._line({"type": "completed"})
+        except Exception as e:
+            code = "voice-missing" if str(e).startswith("voice-missing") else "synthesis"
+            try:
+                self._line({"type": "error", "code": code, "message": str(e)[:300]})
+            except Exception:
+                pass
+        finally:
+            state["cancel"].discard(job)
+            state["busy"] = None
+            try:
+                self.wfile.write(b"0\r\n\r\n")
+                self.wfile.flush()
+            except Exception:
+                pass
+
+
+def main():
+    server = ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("LOCAI_WORKER_PORT", "0"))), Handler)
+    print(json.dumps({"protocol": PROTOCOL, "port": server.server_address[1]}), flush=True)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

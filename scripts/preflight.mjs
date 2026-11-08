@@ -70,7 +70,8 @@ export async function runPreflight({ native = false } = {}) {
   const priorBuild = await build({ stdin: { contents: original('src/utils/bench/planIntent.ts'), resolveDir: resolve('src/utils/bench'), sourcefile: 'planIntent.ts', loader: 'ts' }, bundle: true, format: 'esm', platform: 'node', write: false });
   const priorIntent = await mod(priorBuild.outputFiles[0].text);
   const files = readdirSync('tests', { withFileTypes: true }).filter(d => d.isDirectory() && d.name !== 'support').flatMap(d => readdirSync('tests/' + d.name).map(f => 'tests/' + d.name + '/' + f)).filter(suites.isExecutableTestPath);
-  const manifest = suites.releaseManifest(pkg.version);
+  // v6.8.6.4: the development manifest (suites.DEVELOPMENT_RELEASE) is current while package.json keeps the shipped version.
+  const manifest = suites.releaseManifest(suites.DEVELOPMENT_RELEASE ?? pkg.version);
   if (!manifest) throw new Error('PREFLIGHT_MANIFEST_MISSING');
   const problems = suites.releaseManifestProblems(manifest, files);
   const baseline = JSON.parse(read('docs/engineering/modernization/BASELINE.json'));
@@ -81,10 +82,14 @@ export async function runPreflight({ native = false } = {}) {
   // registration is a prequalification failure, not a reason to hide a test.
   const currentRegressions = new Set(manifest.newRegressions ?? []);
   for (const p of files) if (!expected.has(p) && !currentRegressions.has(p)) problems.push('unregistered new executable ' + p);
-  for (const p of expected) if (!files.includes(p)) problems.push('missing protected executable ' + p);
-  for (const p of currentRegressions) if (!files.includes(p)) problems.push('missing declared current regression ' + p);
+  // v6.8.6.4 Gate 3: a baseline test may be absent only when it is an owner-authorized retirement (suites.RETIRED_TESTS).
+  const retired = new Set((suites.RETIRED_TESTS ?? []).map(r => r.file));
+  for (const p of expected) if (!files.includes(p) && !retired.has(p)) problems.push('missing protected executable ' + p);
+  for (const p of retired) if (files.includes(p)) problems.push('retired test still present ' + p);
+  for (const p of currentRegressions) if (!files.includes(p) && !retired.has(p)) problems.push('missing declared current regression ' + p);
   const added = files.filter(p => !expected.has(p));
-  if (files.length !== expected.size + added.length) problems.push('protected or added test inventory mismatch');
+  const retiredBaseline = [...expected].filter(p => retired.has(p)).length;
+  if (files.length !== expected.size - retiredBaseline + added.length) problems.push('protected or added test inventory mismatch');
   for (const [suite, claims] of Object.entries(priorIntent.SUITE_INTENT)) for (const claim of claims) if (!(intent.SUITE_INTENT[suite] ?? []).includes(claim)) problems.push('removed suite declaration requires reviewed supersession: ' + suite + ':' + claim);
   const inherited = [];
   let dynamic = 0;

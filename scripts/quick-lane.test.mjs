@@ -1,0 +1,114 @@
+// v6.8.6.4 Gate 3 — the quick-lane selector, planned against the real repository graph and synthetic cases.
+// Plans only: nothing here executes a product test.   node --test scripts/quick-lane.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildGraph, executableTests, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests } from './quick-lane.mjs';
+
+process.chdir(ROOT);
+const suites = await loadSuites();
+const bundled = executableTests(suites);
+const tests = [...bundled, ...scriptTests()];
+const graph = buildGraph();
+const data = JSON.parse(readFileSync('scripts/quick-lane-data.json', 'utf8'));
+const plan = (paths, extra = {}) => planQuickLane({ changed: paths.map(p => typeof p === 'string' ? { path: p } : p), suites, tests, graph, data, ...extra });
+const files = p => p.changeImpact.map(c => c.file);
+
+test('tier data is consistent: 25 always-on, held and milestone never always-on, retired files gone', () => {
+  assert.equal(suites.ALWAYS_ON_TESTS.length, 25);
+  for (const f of suites.ALWAYS_ON_TESTS) assert.ok(tests.includes(f), f);
+  for (const f of suites.MILESTONE_ONLY_TESTS) assert.ok(tests.includes(f) && !suites.ALWAYS_ON_TESTS.includes(f), f);
+  for (const h of suites.HELD_TESTS) assert.ok(suites.MILESTONE_ONLY_TESTS.includes(h.file), `held ${h.file} is milestone-only`);
+  for (const r of suites.RETIRED_TESTS) assert.ok(!tests.includes(r.file), `retired ${r.file} is gone`);
+  // 382 kept files at Gate 3; later gates add focused files (v6864-*). The suite only grows by new files, never by the retired.
+  assert.ok(bundled.length >= 382, `${bundled.length} permanent test files`);
+  for (const f of suites.ALWAYS_ON_TESTS) assert.ok((data.timingsMs[f] ?? 1e9) < 2000, `always-on ${f} is fast`);
+  assert.ok(suites.ALWAYS_ON_TESTS.reduce((s, f) => s + data.timingsMs[f], 0) < 15_000, 'always-on set under 15 s of test time');
+});
+
+test('every protected area has always-on coverage', () => {
+  const areas = new Set(suites.ALWAYS_ON_TESTS.flatMap(f => data.protected[f] ?? []));
+  for (const a of ['Security', 'Financial', 'Privacy', 'Governor']) assert.ok(areas.has(a), a);
+});
+
+test('docs-only change: only the 25 always-on tests run, and it can pass', () => {
+  const p = plan(['docs/TESTING.md']);
+  assert.equal(p.alwaysOn.length, 25);
+  assert.deepEqual(files(p), []);
+  assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+});
+
+test('Native capabilities page: its direct test plus the source scanners, no escalation', () => {
+  const p = plan(['src/components/NativeCapabilitiesLab.tsx']);
+  assert.ok(files(p).includes('tests/mounted-ui/native-capabilities-lab.tsx'));
+  assert.ok(files(p).length <= 8, `small selection (${files(p).length})`);
+  assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+});
+
+test('package-lock.json (e.g. the Vite bump) escalates to the milestone lane (E1), never a pass', () => {
+  const p = plan(['package-lock.json']);
+  assert.equal(p.verdictCap, 'ESCALATED');
+  assert.ok(p.escalations.some(e => e.code === 'E1'));
+});
+
+test('a source file with no direct test runs its transitive set (E2)', () => {
+  const p = plan(['src/components/TaiVoiceStudio.tsx']);
+  assert.ok(p.notes.some(n => n.code === 'E2'));
+  assert.ok(files(p).length > 0);
+  assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+});
+
+test('a new file no test reaches is UNCOVERED, never a pass', () => {
+  const g = { ...graph, edges: new Map(graph.edges), text: new Map(graph.text) };
+  g.edges.set('src/utils/brandNew.ts', []); g.text.set('src/utils/brandNew.ts', '');
+  const p = planQuickLane({ changed: [{ path: 'src/utils/brandNew.ts' }], suites, tests, graph: g, data });
+  assert.equal(p.verdictCap, 'UNCOVERED');
+});
+
+test('a deleted code file escalates', () => {
+  assert.equal(plan([{ path: 'src/utils/goneForGood.ts', deleted: true }]).verdictCap, 'ESCALATED');
+});
+
+test('a protected module runs its protected tests (E3)', () => {
+  const p = plan(['scripts/github/mutations.mjs']);
+  assert.ok(p.notes.some(n => n.code === 'E3'));
+  assert.ok(files(p).includes('tests/work-queue/github-workqueue.tsx') || suites.ALWAYS_ON_TESTS.includes('tests/work-queue/github-mutations.ts'));
+});
+
+test('over budget: protected tests first, the rest deferred, ESCALATED (E4)', () => {
+  const p = plan(['src/utils/hub.ts'], { budgetMs: 30_000 });
+  assert.equal(p.verdictCap, 'ESCALATED');
+  assert.ok(p.escalations.some(e => e.code === 'E4'));
+  assert.ok(p.changeImpact.every(c => c.protected), 'only protected tests kept');
+  assert.ok(p.deferred.length > 0);
+  assert.equal(BUDGET_MS, 240_000);
+});
+
+test('held tests never run in the quick lane, even when touched', () => {
+  const held = suites.HELD_TESTS[0].file;
+  const p = plan([held]);
+  assert.ok(!files(p).includes(held));
+  assert.ok(p.deferred.some(d => d.file === held));
+});
+
+test('a changed milestone-tier test runs because it changed', () => {
+  const m = suites.MILESTONE_ONLY_TESTS.find(f => !suites.HELD_TESTS.some(h => h.file === f));
+  assert.ok(files(plan([m])).includes(m));
+});
+
+test('path tokens: comments ignored, folder walks count, bare prefixes do not', () => {
+  const t = pathTokens("walk('src'); join('scripts','tai-native','x.mjs'); readFileSync('docs/a.md'); p.startsWith('docs/'); // 'src/utils/hub.ts'");
+  assert.deepEqual([...t].sort(), ['docs/a.md', 'scripts/tai-native/x.mjs', 'src']);
+});
+
+test('a stylesheet is covered by the cascade tests that read src/styles', () => {
+  const p = plan(['src/styles/77-v6863-stage3.css']);
+  assert.ok(files(p).includes('tests/ui-honesty/layer-contract.ts'));
+  assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+});
+
+test('a changed script runs the node tests that import it', () => {
+  const p = plan(['scripts/probe/receipt.mjs']);
+  assert.ok(files(p).includes('scripts/probe/probe.test.mjs'));
+  assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
+});

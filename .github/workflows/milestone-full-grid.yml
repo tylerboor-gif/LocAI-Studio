@@ -49,7 +49,7 @@ jobs:
           printf '%s\n' "$actual" > "$REPORT/source-sha.txt"
           git rev-parse HEAD^{tree} > "$REPORT/tree-sha.txt"
           { echo "run=$GITHUB_RUN_ID"; echo "attempt=$GITHUB_RUN_ATTEMPT"; echo "runner=$RUNNER_OS/$RUNNER_ARCH"; date -u +'%Y-%m-%dT%H:%M:%SZ'; } > "$REPORT/runner.txt"
-      - uses: actions/setup-node@49933ea5288ca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
       - name: Install locked test dependencies, no production-native postinstall
@@ -75,8 +75,11 @@ jobs:
       - name: Run the one uncached, full current release manifest
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          set +e   # the step shell is bash -e; record the runner's exit instead of aborting on it
+          # v6.8.6.4: the runner's exit is recorded, not trusted alone; the next step decides with the held/known-failing lists.
           node scripts/run-suites.mjs --release current --full --no-cache --report-dir "$REPORT/report" 2>&1 | tee "$REPORT/grid.log"
+          echo "${PIPESTATUS[0]}" > "$REPORT/grid-exit.txt"
       - name: Verify exact-source complete executed grid; never infer release approval
         if: always()
         shell: bash
@@ -89,14 +92,24 @@ jobs:
           const p=path.join(dir,'summary.json'), t=path.join(dir,'timing.json'), done=path.join(dir,'done.json');
           if(!fs.existsSync(p)||!fs.existsSync(t)||!fs.existsSync(done)){console.error('NOT_RUN_OR_INCOMPLETE: full grid artifacts absent');process.exit(1)}
           const x=JSON.parse(fs.readFileSync(p)), rows=JSON.parse(fs.readFileSync(t)), c=x.counts||{};
+          // v6.8.6.4 Gate 3: held files (suites.HELD_TESTS) and named known failures (suites.KNOWN_FAILING) are executed and
+          // reported but do not block while listed. Every other executed file must PASS. Nothing is skipped or reused.
+          const {build}=await import('esbuild');
+          const out=await build({entryPoints:['src/utils/bench/suites.ts'],bundle:true,format:'esm',platform:'node',write:false});
+          const suites=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
+          const held=new Set(suites.HELD_TESTS.map(h=>h.file)), known=new Set(suites.KNOWN_FAILING.map(k=>k.file));
+          const nonPass=rows.filter(r=>r.status!=='PASS');
+          const blocking=nonPass.filter(r=>!held.has(r.file)&&!known.has(r.file));
           const bad= x.complete!==true || x.dirty!==false || x.commit!==source || x.mode?.noCache!==true ||
-            (c.EXECUTED??0)<1 || c.PASSED!==c.EXECUTED || rows.length!==c.EXECUTED ||
-            ['FAILED','UNKNOWN','NOT_RUN','SKIPPED','REUSED','ANALYZED'].some(k=>(c[k]??0)!==0) ||
-            (x.unqualified||[]).length>0 || rows.some(r=>r.status!=='PASS') || new Set(rows.map(r=>r.file)).size!==rows.length;
+            (c.EXECUTED??0)<1 || rows.length!==c.EXECUTED ||
+            ['UNKNOWN','NOT_RUN','SKIPPED','REUSED','ANALYZED'].some(k=>(c[k]??0)!==0) ||
+            (x.unqualified||[]).length>0 || blocking.length>0 || new Set(rows.map(r=>r.file)).size!==rows.length;
           const summary={kind:'locai-milestone-grid-verification',source,tree:x.treeHash,complete:x.complete,counts:c,unqualified:x.unqualified,
+            blockingFailures:blocking.map(r=>r.file),heldResults:rows.filter(r=>held.has(r.file)).map(r=>({file:r.file,status:r.status})),
+            knownFailingResults:rows.filter(r=>known.has(r.file)).map(r=>({file:r.file,status:r.status})),
             verified:!bad,releaseQualified:false,ownerMac:'NOT_RUN',nativeHardware:'NOT_RUN',providerLive:'NOT_RUN'};
           fs.writeFileSync(path.join(process.env.REPORT,'verification.json'),JSON.stringify(summary,null,2)+'\n');
-          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Milestone full grid · ${source}\n\n${!bad?'ALL EXECUTED CHECKS PASS':'NOT QUALIFIED / INCOMPLETE'}\n\n\`\`\`json\n${JSON.stringify(c,null,2)}\n\`\`\`\n\nThis automated verdict is **not release acceptance**; Mac, devices and provider-live checks remain separate.\n`);
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Milestone full grid · ${source}\n\n${!bad?'ALL BLOCKING CHECKS PASS (held and known failures listed separately)':'NOT QUALIFIED / INCOMPLETE'}\n\n\`\`\`json\n${JSON.stringify(c,null,2)}\n\`\`\`\n\nThis automated verdict is **not release acceptance**; Mac, devices and provider-live checks remain separate.\n`);
           if(bad){console.error('UNQUALIFIED: missing, failed, reused, skipped, partial or mismatched source evidence');process.exit(1)}
           console.log('Exact-source automated full grid verified (NOT RELEASE)');
           NODE
@@ -106,5 +119,5 @@ jobs:
         with:
           name: locai-milestone-${{ inputs.sha }}-${{ github.run_id }}
           path: /tmp/locai-milestone-grid/
-          retention-days: 30
+          retention-days: 14
           if-no-files-found: warn

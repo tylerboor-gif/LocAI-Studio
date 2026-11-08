@@ -45,6 +45,22 @@ export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 8, ke
 /** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
 export const ASSIST_REUSE_MAX_UNCOVERED = 4;
 const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
+/** v6.8.6.4 Gate 4 (TAI06): what the summary is made from is what the owner actually got. An interrupted or cancelled
+ *  reply contributes only what was heard, marked as interrupted; text that was generated but never delivered is not
+ *  summarised as something TAI said. */
+const summaryLine = (t: TaiTurnV1) => t.role === 'user' ? `Owner: ${t.text}`
+  : t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ? `TAI (interrupted after): ${t.heardText}` : '') : `TAI: ${t.generatedText}`;
+/** v6.8.6.4 Gate 4 (TAI08): where a cached summary still applies when the oldest turns have scrolled out of the history
+ *  (the conversation window moved). The summary covered `cached` in order; it carries over when the older turns now
+ *  start somewhere inside `cached` and follow it from there. Returns how many of `older` it covers, or -1. */
+export function summaryCoverage(cached: readonly string[], older: readonly string[]): number {
+  if (!older.length) return -1;
+  const start = cached.indexOf(older[0]!);
+  if (start < 0) return -1;
+  const tail = cached.slice(start);
+  if (tail.length > older.length || !tail.every((id, i) => older[i] === id)) return -1;
+  return tail.length;
+}
 
 /** M3 baseline router: every turn goes to Qwen (the typed router replaces this in M5). */
 export const qwenOnlyRouter: TurnRouter = async () => ({ decisionId: `r-${Date.now().toString(36)}`, answer: 'qwen', tier: 'rules', reason: 'Typed routing not enabled; Qwen answers.' });
@@ -231,17 +247,18 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const older = history.slice(0, -ASSIST_COMPACTION.keepRecent), olderChars = older.reduce((n, t) => n + turnText(t).length, 0);
     if (olderChars + history.slice(-ASSIST_COMPACTION.keepRecent).reduce((n, t) => n + turnText(t).length, 0) < ASSIST_COMPACTION.minChars) return context;
     const ids = older.map(t => t.id);
-    const cached = summaryCache && summaryCache.ids.length <= ids.length && summaryCache.ids.every((id, i) => ids[i] === id) ? summaryCache : null;
-    const uncovered = cached ? older.slice(cached.ids.length) : older;
+    const covered = summaryCache ? summaryCoverage(summaryCache.ids, ids) : -1;
+    const cached = covered > 0 ? summaryCache : null;
+    const uncovered = cached ? older.slice(covered) : older;
     if (!cached || uncovered.length > 0) summarizeInBackground(older);
     if (!cached || uncovered.length > ASSIST_REUSE_MAX_UNCOVERED) {
       context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved: 0, estQwenTokensSaved: 0, estimate: true, reused: false, awaited: false, uncoveredTurns: uncovered.length }] });
       return context;   // full history this turn; the summary is ready for the next one
     }
-    const coveredChars = older.slice(0, cached.ids.length).reduce((n, t) => n + turnText(t).length, 0);
+    const coveredChars = older.slice(0, covered).reduce((n, t) => n + turnText(t).length, 0);
     const charsSaved = Math.max(0, coveredChars - cached.summary.length);
     const first = older[0];
-    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (summary prepared by Apple Intelligence): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
+    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not the owner's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
     brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms: 0, charsSaved });
     context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true, reused: true, awaited: false, uncoveredTurns: uncovered.length, summaryMs: cached.ms }] });
     return { ...context, history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
@@ -250,7 +267,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     if (summarizing) return;
     const ids = older.map(t => t.id);
     brain.onEvent?.({ type: 'assisting', kind: 'compaction' });
-    const transcript = older.map(t => `${t.role === 'user' ? 'Owner' : 'TAI'}: ${turnText(t)}`).join('\n');
+    const transcript = older.map(summaryLine).filter(Boolean).join('\n');
     summarizing = apple.summarize(transcript, new AbortController().signal)
       .then(({ summary, ms }) => { if (summary.trim()) summaryCache = { ids, summary, ms }; }, () => undefined)   // an assist is an optimisation
       .finally(() => { summarizing = null; });

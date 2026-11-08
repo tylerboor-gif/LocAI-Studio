@@ -48,7 +48,7 @@ export type TaiPaidConsentInput = import("../../utils/tai/sessionController").Ta
 export interface TaiConversationProps {
   session: TaiSessionV1;
   transports: TaiTransportOption[];
-  voices: Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen'; note?: string }>>>;
+  voices: Partial<Record<TaiSessionMode, Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen' | 'pocket'; note?: string; unavailable?: boolean }>>>;
   voiceIds: Partial<Record<TaiSessionMode, string>>;
   voiceDiscovery?: Partial<Record<TaiSessionMode, VoiceDiscovery>>;
   /** The owner chose Qwen3-TTS voices only (TAI settings › Voice engines). */
@@ -140,7 +140,7 @@ export function composerOpening(anchor: HTMLElement) {
 export const SpeakerGlyph = () => <svg aria-hidden="true" width="22" height="15" viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M19.5 5.5a9 9 0 0 1 0 13" /><path d="M26 10.5l3 3 3-3" /></svg>;
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
-export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote, qwenOnlyVoices = false }: { qwenOnlyVoices?: boolean; label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen'; note?: string }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
+export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote, qwenOnlyVoices = false }: { qwenOnlyVoices?: boolean; label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen' | 'pocket'; note?: string; unavailable?: boolean }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
@@ -184,7 +184,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
       {sessionNote && <p className="tai-fine" role="status">{sessionNote}</p>}
       <div id={listId} role="listbox" aria-label={`${label} voices`}>
       {!qwenOnly&&<button type="button" role="option" aria-selected={!value} onClick={()=>{onPick('');close(true);}}>{fallback}</button>}
-      {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} onClick={()=>{onPick(v.id);close(true);}} title={v.note??v.label}>{v.label}{local&&<span className="tai-chip">{v.engine==='qwen'?'Qwen':'Apple'}</span>}{v.id===value&&<span className="tai-chip">Active</span>}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
+      {discovery?.state==='error'?<p className="tai-fine" role="alert">Voice discovery failed: {discovery.reason}. This is not an empty installed roster.</p>:discovery?.state==='loading'||voices===undefined?<p className="tai-fine" role="status">Asking the {local?'Mac':'provider list'} for voices…</p>:voices.length===0?<p className="tai-fine">{local?'This Mac reported no other installed voices. Add voices in System Settings › Accessibility › Spoken Content.':'No other voices listed.'}</p>:voices.map(v=><button key={v.id} type="button" role="option" aria-selected={v.id===value} aria-disabled={v.unavailable||undefined} data-voice-unavailable={v.unavailable||undefined} onClick={()=>{if(v.unavailable)return;onPick(v.id);close(true);}} title={v.note??v.label}>{v.label}{v.unavailable&&<span className="tai-chip">Unavailable</span>}{local&&<span className="tai-chip">{v.engine==='pocket'?'Pocket':v.engine==='qwen'?'Qwen':'Apple'}</span>}{v.id===value&&<span className="tai-chip">Active</span>}{v.locale?` · ${v.locale}`:''}{v.quality&&v.quality!=='default'?` · ${v.quality}`:''}</button>)}
       </div>
       <button type="button" className="btn btn-ghost" disabled={discovery?.state==='loading'} onClick={onRefresh}>{discovery?.state==='error'?'Retry voice discovery':'Refresh voices'}</button>
     </div>,document.body)}

@@ -9,10 +9,12 @@
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { DEFAULT_FAST_SET, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
-import { queueDecisionRecord, routingRules, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
+import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
 export const RULES_MAX_AGE_MS = 30_000;
+/** v6.8.6.4 Gate 4 (TAI11): how long a model-path turn waits for the rules read before using its last copy. */
+export const RULES_READ_BOUND_MS = 400;
 import type { RouteDecision, TurnRouter } from '../brains/hybridBrain';
 import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
@@ -76,7 +78,7 @@ export function effectiveFastSet(r: RoutingRules | null): Set<Intent> {
 }
 
 export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise<RoutingRules>; record?: (d: Record<string, unknown>) => void; now?: () => number } = {}): TurnRouter {
-  const decide = deps.decide ?? appleDecide, getRules = deps.rules ?? routingRules, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
+  const decide = deps.decide ?? appleDecide, getRules = deps.rules ?? routingRulesForRouter, record = deps.record ?? queueDecisionRecord, now = deps.now ?? (() => Date.now());
   let seq = 0;
   // v6.8.6.3 Gate A (§3.5): the fast path decides from the last routing rules read (pins, demotions) and refreshes them
   // in the background, so it never waits on the launcher either.
@@ -111,9 +113,11 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
         reason: rule?.pin ? `Recognized ${known} (LocAI rule, no router model); owner pinned it to ${rule.pin}.` : answer === 'apple' ? `Recognized ${known} (LocAI rule, no router model): fast lane.` : `Recognized ${known} (LocAI rule, no router model); not in the fast lane${rule?.demoted ? ' (demoted by recorded outcomes)' : ''}.` }, { fastPath: true });
     }
     // (2) One typed Apple decision, overlapped with reading the current rules.
-    const [d, r] = await Promise.allSettled([decide(text, context.signal), getRules()]);
-    const rules = r.status === 'fulfilled' ? r.value : null;
-    if (rules) { cachedRules = rules; cachedAt = now(); }
+    // v6.8.6.4 Gate 4 (TAI11): the rules read is bounded; a slow or stuck launcher read never holds the turn. The last
+    // copy is used instead, and the read keeps refreshing that copy in the background.
+    const bounded = Promise.race([refreshRules().then(() => cachedRules), new Promise<null>(res => { const t = setTimeout(() => res(null), RULES_READ_BOUND_MS) as unknown as { unref?: () => void }; t.unref?.(); })]);
+    const [d, r] = await Promise.allSettled([decide(text, context.signal), bounded]);
+    const rules = (r.status === 'fulfilled' ? r.value : null) ?? cachedRules;
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
       if (e?.code === 'cancelled') throw e;

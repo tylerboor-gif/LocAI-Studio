@@ -33,7 +33,9 @@ try {
     const card = (id: string) => r.root.findAll(n => n.props['data-capability'] === id)[0];
     await until(() => !!card('camera'), 'cards rendered');
     const after = calls; await settle(300); assert.equal(calls, after, 'no polling after the first read');
-    assert.deepEqual(r.root.findAll(n => n.props['data-capability']).map(n => n.props['data-capability']), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model']);
+    // v6.8.6.4 rewrite: one card per sense; the order is presentation (calendar moved first in v6.8.6.3; Gate 5 redesigns this page).
+    // v6.8.6.4 Gate 5 rewrite: cards are the shared Surface, so count rendered elements only (not the component too).
+    assert.deepEqual(r.root.findAll(n => typeof n.type === 'string' && n.props['data-capability']).map(n => n.props['data-capability']).sort(), ['vision-text', 'screen-capture', 'camera', 'language', 'calendar-read', 'calendar-create', 'spotlight', 'apple-model'].sort());
     // Camera: status only, no smoke button, not available to TAI.
     assert.match(text(card('camera')), /Built, not enabled for TAI/); assert.match(text(card('camera')), /Not available to TAI/);
     assert.equal(card('camera').findAll(n => n.type === 'button' && /smoke/i.test(text(n))).length, 0);
@@ -47,8 +49,9 @@ try {
     const smoke = card('calendar-read').findAll(n => n.type === 'button' && text(n) === 'Run smoke')[0];
     await act(async () => { smoke.props.onClick(); }); await until(() => card('calendar-read').findAll(n => n.props['data-smoke-status']).length > 0, 'smoke shown');
     assert.match(text(card('calendar-read')), /Mix review with Sam/, 'events are shown on screen');
+    // v6.8.6.4 Gate 5 rewrite: the consent line reads "Your go-ahead" (copy for Ty), not "LocAI consent".
     const off = card('calendar-read').findAll(n => n.type === 'button' && text(n) === 'Turn off')[0];
-    await act(async () => { off.props.onClick(); }); await until(() => /LocAI consent\s*off/.test(text(card('calendar-read'))), 'disarmed');
+    await act(async () => { off.props.onClick(); }); await until(() => /Your go-ahead\s*off/.test(text(card('calendar-read'))), 'disarmed');
     // Vision smoke on the bundled image.
     const vs = card('vision-text').findAll(n => n.type === 'button' && text(n) === 'Run smoke')[0];
     await act(async () => { vs.props.onClick(); }); await until(() => card('vision-text').findAll(n => n.props['data-smoke-status'] === 'pass').length > 0, 'vision smoke passed');
@@ -68,7 +71,8 @@ try {
     await act(async () => { r = TestRenderer.create(<CalendarPreviewCard preview={preview} />); });
     const confirm = () => r.root.findAll(n => n.type === 'button' && /Confirm/.test(text(n)))[0];
     assert.equal(confirm().props.disabled, true, 'nothing can be written before the tick');
-    await act(async () => { r.root.findByType('input').props.onChange({ target: { checked: true } }); });
+    // v6.8.6.4 Gate 5 rewrite: the tick is the shared Toggle (a role="switch" button), not a raw checkbox.
+    await act(async () => { r.root.find(n => n.type === 'button' && n.props.role === 'switch').props.onClick(); });
     await act(async () => { confirm().props.onClick(); });
     await until(() => r.root.findAll(n => n.props['data-calendar-result'] === 'done').length === 1, 'created');
     assert.equal((await upcomingEvents({ days: 14 })).events.length, count + 1);

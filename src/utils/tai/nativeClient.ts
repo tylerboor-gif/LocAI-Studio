@@ -108,6 +108,8 @@ export interface NativeConsentCapability {
   byDefault: boolean; scopes: string[] | null; pendingGrants: number; lastUse: { at: number; action: string; reason: string | null } | null;
   /** v6.8.6.3 Gate B: on until the owner turns it off (read senses only), whether it may be, since when, last used. */
   standing?: boolean; canStand?: boolean; armedAt?: number | null; lastUsedAt?: number | null;
+  /** v6.8.6.4 Gate 7: Mail account kinds switched on; Reminders lists left out. */
+  accounts?: string[] | null; exclude?: string[] | null;
 }
 export const nativeConsent = () => getJson<{ capabilities: NativeConsentCapability[]; log: Array<Record<string, unknown>> }>('/tai/native/consent');
 /** Gate S R2: a consent change made here drops the dispatcher's cached native facts (set by capabilities/dispatch.ts). */
@@ -115,7 +117,7 @@ let onConsentChanged: () => void = () => undefined;
 export function setConsentChangeListener(f: () => void): void { onConsentChanged = f; }
 /** v6.8.6.3 Gate B: "Keep this on" for a read sense that is on for today (an explicit owner tap; nothing converts by itself). */
 export const nativeConsentKeepOn = (capability: string) => postJson<{ ok: true; standing: true; warning?: string }>('/tai/native/consent/keep-on', { capability }).finally(() => onConsentChanged());
-export const nativeConsentArm = (capability: string, opts: { minutes?: number; scopes?: string[]; standing?: boolean } = {}) => postJson<{ ok: true; expiresAt: number | null; standing?: boolean; warning?: string }>('/tai/native/consent/arm', { capability, ...opts }).finally(() => onConsentChanged());
+export const nativeConsentArm = (capability: string, opts: { minutes?: number; scopes?: string[]; standing?: boolean; /** v6.8.6.4 Gate 7 (mail-read) */ accounts?: string[]; /** v6.8.6.4 Gate 7 (reminders-read): lists left out */ exclude?: string[] } = {}) => postJson<{ ok: true; expiresAt: number | null; standing?: boolean; warning?: string }>('/tai/native/consent/arm', { capability, ...opts }).finally(() => onConsentChanged());
 export const nativeConsentDisarm = (capability: string) => postJson<{ ok: true; wasArmed: boolean }>('/tai/native/consent/disarm', { capability }).finally(() => onConsentChanged());
 /** One grant for one call, created by an explicit owner action; expires after two minutes. */
 export const nativeConsentGrant = (capability: string, opts: { purpose?: string; bind?: Record<string, unknown> } = {}) => postJson<{ ok: true; consentRef: string; expiresAt: number }>('/tai/native/consent/grant', { capability, ...opts });

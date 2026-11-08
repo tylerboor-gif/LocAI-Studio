@@ -25,6 +25,14 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.6.4',date:'Nov 7, 2026',label:'Foundations · Development build · Owner smoke: working as intended · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
+    {type:'✨',text:'TAI can speak with Kyutai Pocket TTS: voices you installed with the voice setup script, a plain readiness check, and an immediate Apple voice for the whole reply if Pocket is not warm. TAI never switches voices mid-reply and says which voice actually spoke. Qwen’s voice is retired; Apple stays as the fallback.'},
+    {type:'✨',text:'A faster, lighter way to test: a quick lane that runs only what a change can affect, a Mac probe kit that posts counts and timings (never contents) with your approval, 13 obsolete tests retired, and 251 archived evidence images removed from the repository (about 100 MB smaller).'},
+    {type:'🎨',text:'Shared design building blocks with a lint that stops new one-off controls; Native capabilities and TAI Voice are rebuilt on them. A new signal-bars indicator shows when TAI is answering your phone, and the Mini orb stays clear of page controls.'},
+    {type:'🐛',text:'Fixes carried forward: the orb no longer shows “speaking” through a detected barge-in; weather no longer gets a stale calendar-deletion reply; the morning brief names carried events correctly; calendar delete works across sessions when the event id changed; and a development-server leak of provider keys is closed (Vite 8.2.4).'},
+    {type:'✨',text:'TAI can read your Reminders and Mail (read only; Mail through the Mail app, iCloud first, Gmail once it is in Mail). TAI quotes a mail’s opening as data and never acts on it. A conversation that contains mail is local-only: every cloud lane, Apple Private Cloud Compute included, is blocked for it, with a one-line notice. Local-only mail summaries and the full fix come in v6.8.6.5 and v6.8.6.6.'},
+    {type:'⚠️',text:'Voice licences: the Kyutai voices are CC BY 4.0, except Jean (EARS), which is CC BY-NC 4.0 (non-commercial, fine for personal use). The owner sets the verified flag on his Mac. Two Qwen saved-voice tests are held until the v6.8.6.6 Qwen cleanup. The notification banner check (#88) still fails, and the milestone grid has not been run on the final candidate. The candidate is NOT RELEASED.'},
+  ]},
   {version:'v6.8.6.3',date:'Nov 2, 2026',label:'Reach: Hardening, Latency & Voice · Staged development build (Stage 1) · Scoped owner-smoke acceptance pending · QUALIFICATION IN PROGRESS · Candidate, not released',changes:[
     {type:'⚠️',text:'Built on the owner-accepted v6.8.6.2 development baseline (with exceptions). v6.8.6.3 is being built in stages; owner-Mac smoke and independent qualification have not run. The candidate is NOT RELEASED.'},
   ]},

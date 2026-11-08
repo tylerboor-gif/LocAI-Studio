@@ -53,13 +53,16 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     return { approved: false, by: 'no answer' };
   };
 
+  /* v6.8.6.4 Gate 4 (TAI05): the phone gets TAI's final text as soon as the responder has finished it (textCompletedAt),
+   * or the reply ended (heard, shown, interrupted, cancelled). It no longer waits for the Mac to finish SPEAKING it:
+   * `done` and activeResponseId both last until the speech ends, so they are only the fallback. */
   async function replyFor(turnId: string, done: Promise<void> | undefined): Promise<string | null> {
-    await done?.catch(() => undefined);
+    let finished = false; void done?.then(() => { finished = true; }, () => { finished = true; });
     const end = Date.now() + (d.replyTimeoutMs ?? 120_000);
     for (;;) {
       const s = d.session(), i = s.turns.findIndex(t => t.id === turnId);
       const reply = i >= 0 ? s.turns.slice(i + 1).find(t => t.role === 'assistant') : undefined;
-      if (reply && reply.role === 'assistant' && !s.activeResponseId) return reply.generatedText || reply.heardText || '';
+      if (reply && reply.role === 'assistant' && (reply.textCompletedAt != null || ['heard', 'text-only', 'interrupted', 'cancelled'].includes(reply.delivery) || (finished && !s.activeResponseId))) return reply.generatedText || reply.heardText || '';
       if (Date.now() > end || stopped) return reply && reply.role === 'assistant' ? reply.generatedText || null : null;
       await pause(150);
     }

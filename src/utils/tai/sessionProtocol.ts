@@ -124,6 +124,8 @@ export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encodin
 export interface TaiUserTurnV1 {
   id: string;
   role: 'user';
+  /** v6.8.6.4 close (R64-04): the host quoted mail in this turn. Any conversation holding such a turn is local-only (`mailContainment.ts`). */
+  mailDerived?: boolean;
   source: TaiUtteranceSource;
   /** Where speech was recognized. `typed` turns are `none`. */
   recognizedOn: 'none' | 'on-device' | 'remote-provider';
@@ -155,17 +157,19 @@ export interface TaiVoiceTiming {
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
  *  speech helper's own start/end events: time to first audio (from the reply's start), the silence between consecutive
  *  sentences, and whether the reply stayed silent because TAI's chosen voice was not ready (and why). */
-export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple';
+export interface TaiSpeechPlayback { firstAudioMs?: number; gapsMs: number[]; maxGapMs?: number; sentences: number; held?: string; /** Gate S round 3: how many of the reply's sentences were held (shown as text). */ heldSentences?: number; warmedWaitMs?: number; speed?: number; engine?: 'qwen' | 'apple' | 'pocket';
   /** v6.8.6.3 Stage 2 checkpoint V: `engine`/`selectedEngine` is the voice TAI was set to; `spokenBy` is what actually spoke this
    *  reply (the chosen Qwen voice, the owner-authorized Apple fallback for the whole reply, or nothing heard). */
-  selectedEngine?: 'qwen' | 'apple';
+  selectedEngine?: 'qwen' | 'apple' | 'pocket';
   /** Stage 3 U.1: `apple-unannounced` (an Apple voice spoke a Qwen reply with no fallback event), `mixed` (both), `unknown`
    *  (audio played, voice not reported). `none` only when nothing was heard. `spokenVoice`: the reported voice label. */
-  spokenBy?: 'qwen' | 'apple' | 'apple-fallback' | 'apple-unannounced' | 'mixed' | 'unknown' | 'none'; spokenVoice?: string; appleFallback?: { reason: string; atMs: number | null } }
+  spokenBy?: 'qwen' | 'pocket' | 'apple' | 'apple-fallback' | 'apple-unannounced' | 'mixed' | 'unknown' | 'none'; spokenVoice?: string; appleFallback?: { reason: string; atMs: number | null } }
 
 export interface TaiAssistantTurnV1 {
   id: string;
   role: 'assistant';
+  /** v6.8.6.4 close (R64-04): this reply quotes mail. See `TaiUserTurnV1.mailDerived`. */
+  mailDerived?: boolean;
   responseId: string;
   source: TaiResponderSource;
   model?: { requested: string; resolved: string | null };
@@ -189,6 +193,9 @@ export interface TaiAssistantTurnV1 {
   cancelledRemotely?: boolean;
   heardBasis?: TaiHeardBasis;
   playbackStartedAt?: number;
+  /** v6.8.6.4 Gate 4 (TAI05): when the responder finished the text (response.completed), audible or not. A remote phone
+   *  gets the final text at this point instead of after the Mac has finished speaking it. */
+  textCompletedAt?: number;
   /** Interruption request → audible stop, as measured by the playing adapter. */
   stopLatencyMs?: number;
   /** v6.8.5 — why an unfinished reply ended, so a barge-in, the Stop/interrupt control and ending the session are never presented alike. Absent: unknown. */
@@ -214,6 +221,8 @@ export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
+  /** v6.8.6.4 close (R64-04): the host quoted mail in this reply. The reducer marks the turn `mailDerived`, which makes the conversation local-only. */
+  mailDerived?: boolean;
   decisionId?: string;
   tier?: 'rules' | 'apple-model' | 'keyword-fallback';
   intent?: string;
@@ -533,7 +542,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'response.route': {
       const a = assistant(s, e.responseId);
       if (!a) return s;
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), updatedAt: e.at })) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);
@@ -548,11 +557,11 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
     case 'response.completed': {
       const a = assistant(s, e.responseId);
       if (!a || a.delivery === 'cancelled' || a.delivery === 'interrupted') return s;
-      if (e.audible) return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'generated' ? 'queued' : t.delivery, updatedAt: e.at })) };
+      if (e.audible) return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: t.delivery === 'generated' ? 'queued' : t.delivery, textCompletedAt: t.textCompletedAt ?? e.at, updatedAt: e.at })) };
       /* Text-only delivery: what was shown is what was "heard". */
       return { ...s, state: s.activeResponseId === e.responseId || !s.activeResponseId ? 'listening' : s.state, activeResponseId: s.activeResponseId === e.responseId ? null : s.activeResponseId,
         playbackResponseId: s.playbackResponseId === e.responseId ? null : s.playbackResponseId,
-        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', updatedAt: e.at })) };
+        turns: upsertAssistant(s, e.responseId, t => ({ ...t, delivery: 'text-only', heardText: t.generatedText, heardBasis: 'text-shown', textCompletedAt: t.textCompletedAt ?? e.at, updatedAt: e.at })) };
     }
     case 'response.text-only': {
       const a = assistant(s, e.responseId);

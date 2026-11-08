@@ -8,7 +8,7 @@ export const until = async (f: () => boolean, label: string, ms=8000) => { const
 export async function ttsLauncher(behave='all-downloaded', extra: Record<string,string>={}) {
   const realFetch=globalThis.fetch;
   const dir=mkdtempSync(join(tmpdir(),'locai-tts-test-'));
-  const env:Record<string,string>={LOCAI_TAI_SPEECH_FIXTURE:'1',LOCAI_TAI_VOICE_PATH:'broker',LOCAI_TAI_NATIVE_FIXTURE:'1',LOCAI_TTS_FIXTURE:'1',LOCAI_TTS_FIXTURE_BEHAVE:behave,LOCAI_TAI_VOICES_DIR:dir,...extra};
+  const env:Record<string,string>={LOCAI_TAI_SPEECH_FIXTURE:'1',LOCAI_TAI_VOICE_PATH:'broker',LOCAI_TAI_NATIVE_FIXTURE:'1',LOCAI_TTS_FIXTURE:'1',LOCAI_TTS_FIXTURE_BEHAVE:behave,LOCAI_TAI_VOICES_DIR:dir,/* v6.8.6.4 Owner Stop B: Qwen3-TTS is retired; these tests exercise its kept rollback path */LOCAI_QWEN_ROLLBACK:'1',...extra};
   const services=createLocalServices({selfRoot:process.cwd(),envValue:(k:string)=>env[k]});
   const server=createServer(async(req,res)=>{const json=(code:number,body:unknown)=>{res.statusCode=code;res.setHeader('Content-Type','application/json');res.end(JSON.stringify(body));};if(!await services.handle(new URL(req.url??'/','http://127.0.0.1'),req,json,res))json(404,{});});
   await new Promise<void>(r=>server.listen(0,'127.0.0.1',r));

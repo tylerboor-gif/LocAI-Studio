@@ -8,7 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { wavFromPcm16 } from '../../scripts/locai-tts-service.mjs';
 import { createAppleSpeechAdapter, type SpeechBridge, type HelperEvent } from '../../src/utils/tai/appleSpeechAdapter';
-import { saveTtsPrefs, resetTtsPrefsForTests, loadTtsPrefs, appleRateFor, TTS_DEFAULTS } from '../../src/utils/tai/ttsPrefs';
+import { saveTtsPrefs, resetTtsPrefsForTests, loadTtsPrefs, appleRateFor, TTS_DEFAULTS, setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
+// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
+setQwenRollbackForTests(true);
 import { loadVoicePrefs, saveVoicePrefs } from '../../src/utils/tai/voicePrefs';
 import { ensureVoiceWarm, setVoiceReadinessTransportForTests, resetVoiceReadinessForTests } from '../../src/utils/tai/voiceReadiness';
 import { ttsLauncher, until } from '../support/v6861-tts-launcher';

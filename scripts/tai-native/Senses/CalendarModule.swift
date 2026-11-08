@@ -9,6 +9,8 @@
 // file grants nothing by itself: a delete still needs the owner's per-use grant for that one id, and only ids this app
 // wrote are ever in it. `createdStatus` reports whether those events still exist (an external deletion is seen), with
 // their saved start/end, and the default calendar's name for the preview card. It reads no other event.
+// v6.8.6.4 Gate 4 (#96): the ledger also keeps each event's stable item id (and external id once synced), so an event
+// whose eventIdentifier changed after sync is still recognised as TAI's own; see `ownedId(for:)`.
 
 import EventKit
 import Foundation
@@ -51,6 +53,41 @@ final class CalendarModule: BrokerModule {
         if FileManager.default.createFile(atPath: f.path, contents: data, attributes: [.posixPermissions: 0o600]) == false { try? data.write(to: f, options: .atomic) }
     }
     static let maxRangeDays = 90.0
+
+    /// v6.8.6.4 Gate 4 (#96): EventKit can give an event a new `eventIdentifier` after it syncs (iCloud/CalDAV), so an
+    /// event TAI created in an earlier session can come back under a different id and was refused as "not one TAI
+    /// created". Ownership still comes only from this app's own ledger: an id not in it is accepted only when it resolves
+    /// to an event whose stable item id (or external id) equals a ledger entry's AND whose start equals the start TAI
+    /// saved. The ledger is then re-keyed to the current id. Nothing else is ever matched (no titles, no guesses).
+    private func ownedId(for asked: String) -> String? {
+        refreshLedgerIds()
+        if created[asked] != nil { return asked }
+        guard let event = store.event(withIdentifier: asked) else { return nil }
+        let item = event.calendarItemIdentifier, ext = event.calendarItemExternalIdentifier ?? ""
+        let start = iso.string(from: event.startDate)
+        guard let match = created.first(where: { entry in
+            let row = entry.value
+            let sameItem = (row["itemId"] ?? "") == item && !item.isEmpty
+            let sameExternal = !ext.isEmpty && (row["externalId"] ?? "") == ext
+            return (sameItem || sameExternal) && row["start"] == start
+        }) else { return nil }
+        var row = match.value; row["rekeyedFrom"] = match.key
+        if !ext.isEmpty { row["externalId"] = ext }
+        created.removeValue(forKey: match.key); created[asked] = row; saveCreated()
+        return asked
+    }
+    /// Fill in stable ids for ledger rows written before v6.8.6.4, while their original id still resolves.
+    private func refreshLedgerIds() {
+        var changed = false
+        for (id, row) in created where row["itemId"] == nil || row["externalId"] == nil {
+            guard let e = store.event(withIdentifier: id) else { continue }
+            var r = row
+            if r["itemId"] == nil { r["itemId"] = e.calendarItemIdentifier; changed = true }
+            if r["externalId"] == nil, let ext = e.calendarItemExternalIdentifier, !ext.isEmpty { r["externalId"] = ext; changed = true }
+            created[id] = r
+        }
+        if changed { saveCreated() }
+    }
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["requestAccess", "upcoming", "create", "deleteCreated", "createdStatus"], "readiness": "ready", "readinessReason": "",
@@ -96,7 +133,11 @@ final class CalendarModule: BrokerModule {
                 try store.save(event, span: .thisEvent)
                 let eventId = event.eventIdentifier ?? ""
                 let savedStart = iso.string(from: event.startDate), savedEnd = iso.string(from: event.endDate)
-                if !eventId.isEmpty { created[eventId] = ["start": savedStart, "end": savedEnd, "createdAt": iso.string(from: Date())]; saveCreated() }
+                if !eventId.isEmpty {
+                    var row = ["start": savedStart, "end": savedEnd, "createdAt": iso.string(from: Date()), "itemId": event.calendarItemIdentifier]
+                    if let ext = event.calendarItemExternalIdentifier, !ext.isEmpty { row["externalId"] = ext }
+                    created[eventId] = row; saveCreated()
+                }
                 call.finish(["created": true, "calendar": event.calendar?.title ?? "", "eventId": eventId, "start": savedStart, "end": savedEnd,
                              "timeZone": (event.timeZone ?? TimeZone.current).identifier], receiptExtra: ["count": 1])
             }
@@ -104,7 +145,7 @@ final class CalendarModule: BrokerModule {
         case "deleteCreated":
             guard calendarPermission() == "granted" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
             guard call.args["consentRef"] is String else { call.fail("consent", "Deleting an event needs the owner's confirmation.", .refused); return }
-            guard let eventId = call.args["eventId"] as? String, created[eventId] != nil else {
+            guard let asked = call.args["eventId"] as? String, !asked.isEmpty, let eventId = ownedId(for: asked) else {
                 call.fail("not-found", "That event is not one TAI created, so it was not touched.", .invalid); return
             }
             // TAI's own event, already removed elsewhere (in Calendar, on another device): nothing to delete, said plainly.
@@ -115,8 +156,8 @@ final class CalendarModule: BrokerModule {
             // Only events this app created (ids from the file); an id that is not ours is reported as not ours, unread.
             guard calendarPermission() == "granted" else { call.fail("permission", "Calendar access is \(calendarPermission()) for LocAI Senses.", .denied); return }
             let asked = (call.args["eventIds"] as? [String]).map { Array($0.prefix(50)) } ?? Array(created.keys)
-            let rows: [[String: Any]] = asked.map { id in
-                guard let saved = created[id] else { return ["eventId": id, "ours": false] }
+            let rows: [[String: Any]] = asked.map { askedId in
+                guard let id = ownedId(for: askedId), let saved = created[id] else { return ["eventId": askedId, "ours": false] }
                 guard let e = store.event(withIdentifier: id) else { return ["eventId": id, "ours": true, "exists": false, "savedStart": saved["start"] ?? "", "savedEnd": saved["end"] ?? ""] }
                 return ["eventId": id, "ours": true, "exists": true, "start": iso.string(from: e.startDate), "end": iso.string(from: e.endDate), "savedStart": saved["start"] ?? "", "savedEnd": saved["end"] ?? "",
                         "timeZone": (e.timeZone ?? TimeZone.current).identifier]

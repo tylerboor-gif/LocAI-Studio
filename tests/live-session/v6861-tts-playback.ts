@@ -3,7 +3,9 @@ import { strict as assert } from 'node:assert';
 import { readFileSync,readdirSync } from 'node:fs';
 import { createAppleSpeechAdapter,type SpeechBridge,type HelperEvent } from '../../src/utils/tai/appleSpeechAdapter';
 import { SpeechSegments } from '../../src/utils/tai/speechSegments';
-import { effectiveEngines,voicesForEngines,saveTtsPrefs,resetTtsPrefsForTests } from '../../src/utils/tai/ttsPrefs';
+import { effectiveEngines,voicesForEngines,saveTtsPrefs,resetTtsPrefsForTests,setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
+// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
+setQwenRollbackForTests(true);
 import { runPlaybackSim } from '../../scripts/tai-native/playback-sim.mjs';
 import { proves,provesAsync,provesRan,provesStatic,finishEvidenceSuite } from '../support/evidence';
 import { ttsLauncher,until } from '../support/v6861-tts-launcher';

@@ -165,15 +165,20 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...prior.messages, { role: 'user', content: look ? lookText : userText }];
       let clientDroppedMessages = 0, historyBudgetDropped = 0;
       const historyChars = () => messages.slice(1, -1).reduce((n, m) => n + m.content.length, 0);
-      while (messages.length > 2 && historyChars() > QWEN_HISTORY_BUDGET_CHARS) {
-        messages.splice(1, 1); historyIds.splice(0, 1); historyBudgetDropped++;
-        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); historyIds.splice(0, 1); historyBudgetDropped++; }
-      }
+      /* v6.8.6.4 Gate 4 (TAI07): trimming drops the oldest *conversation* turns first. Apple's summary of older turns
+       * (id `assist-summary`, always first) is the most compact context there is and stays until it is the only thing
+       * left; dropping it first threw away everything it stood for while keeping verbatim turns it had replaced. */
+      const keepFirst = () => historyIds[0] === 'assist-summary' && messages.length > 3 ? 1 : 0;
+      const dropOldest = () => {
+        const at = 1 + keepFirst(); messages.splice(at, 1); historyIds.splice(at - 1, 1);
+        let n = 1; while (messages.length > 2 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - 1, 1); n++; }
+        return n;
+      };
+      while (messages.length > 2 && historyChars() > QWEN_HISTORY_BUDGET_CHARS) historyBudgetDropped += dropOldest();
       clientDroppedMessages += historyBudgetDropped;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
-        messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++;
-        while (messages.length > 2 && messages[1].role === 'assistant') { messages.splice(1, 1); historyIds.splice(0, 1); clientDroppedMessages++; }
+        clientDroppedMessages += dropOldest();
       }
       // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
       const sent = messages.slice(1, -1);

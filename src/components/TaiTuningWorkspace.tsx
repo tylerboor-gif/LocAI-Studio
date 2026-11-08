@@ -1,4 +1,5 @@
-import { TaiWorkspaceFrame, TaiBoard } from './TaiWorkspaceFrame';
+import { TaiWorkspaceFrame } from './TaiWorkspaceFrame';
+import { PageColumns } from './ui';
 /**
  * v6.8.5 voice closure — TAI Tuning · Voice Calibration (GitHub #60). A full-width Test Lab workspace beside TAI
  * Companion: the same TAI (one controller, one LocAI Voice capture, one companion canvas, docked while this view is
@@ -35,18 +36,20 @@ const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
   { id: 'capabilities', title: 'What TAI can do', lede: 'Everything TAI can do for you, how each one runs, what leaves this Mac and how it is approved. Switch any of them off, or let TAI decide when to look things up himself.' },
   { id: 'activity', title: 'TAI Activity', lede: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it. Model costs stay in the Global Ledger.' },
   { id: 'diagnostics', title: 'TAI Diagnostics', lede: 'Speed, intelligence, activity, memory, native apps, telemetry, speed pass and Mac acceptance. Each fold reads only when you open it.' },
-  { id: 'native', title: 'Native capabilities', lede: "TAI's senses and permissions on this Mac. Moved here from Decision Lab: the same component and the same consent ledger." },
+  { id: 'native', title: 'Native capabilities', lede: "What TAI can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TAI from your phone is here too." },
 ];
 
 /** The settings area the Test Lab header pill selected. The host renders it into Test Lab's settings slot. */
-export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabilities, activity, native, voiceStudio, voiceEngines, area: requested, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode; area?: TuningArea;
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabilities, activity, native, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
+  /** v6.8.6.4 Gate 5: "How TAI speaks", its own block in the side column (no longer inside Voice Studio). */
+  voiceDelivery?: ReactNode; area?: TuningArea;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
   const content: Partial<Record<TuningArea, ReactNode>> = { diagnostics, capabilities, activity, native };
   const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : 'voice';
-  if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
+  if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} voiceDelivery={voiceDelivery} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
   return (
     <TaiWorkspaceFrame key={area} area={area}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
@@ -81,7 +84,7 @@ function modalBucket(counts: Record<string, number>, prefix: string): { bucket: 
   return best && total ? { bucket: best.bucket, n: total } : null;
 }
 
-function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngines, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode; onInterruptionPolicy?: () => void }) {
+function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngines, voiceDelivery, onInterruptionPolicy }: { session: TaiSessionV1; tuningSession: TuningSession; nav: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode; voiceDelivery?: ReactNode; onInterruptionPolicy?: () => void }) {
   useSyncExternalStore(tuningSession.subscribe, tuningSession.version);
   const [tuning, setTuning] = useState<VoiceTuningState | null>(null);
   const [levels, setLevels] = useState<VoiceLevels | null>(null);
@@ -174,11 +177,39 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
       {tuning?.saved?.source === 'unreadable' && <p className="ttune-banner is-warn" role="status">{tuning.saved.note}</p>}
       {sessionLive && !localSession && <p className="ttune-banner" role="status">The current session is not a local voice option, so LocAI Voice is not listening. Calibration applies to Apple Intelligence · on-device, Qwen + Apple voice and Qwen + Apple Intelligence.</p>}
 
-      <TaiBoard id="voice" panels={[
-        { id: 'readings', title: 'Live readings', span: 8, content: <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} /> },
-        { id: 'engines', title: 'Engines & interruption', span: 4, content: <div className="ttune-voice-settings">{voiceEngines}<InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} /></div> },
-        { id: 'studio', title: 'Voice Studio', span: 8, content: <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div> },
-        { id: 'calibration', title: 'Calibration', span: 4, content: (<section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
+      {/* v6.8.6.4 Gate 5: one layout top to bottom (DESIGN_RULES): the main column holds the instruments, the side column
+          the settings; "How TAI speaks" is its own block sized to its content. On narrow windows the two become one column. */}
+      <PageColumns data-ttune-layout="columns"
+        main={<>
+          <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
+          <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>
+          <section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
+        <div className="ttune-card-head">
+          <h3 id="ttune-accept-title">Mac acceptance · voice closure</h3>
+          <p>Answer as you test. Unanswered items export as “not tested”. The report holds numbers and your answers only, no audio or words.</p>
+        </div>
+        <ol className="ttune-questions">
+          {CLOSURE_QUESTIONS.map(q => {
+            const a = tuningSession.answers()[q.id];
+            return (
+              <li key={q.id} data-ttune-question={q.id}>
+                <span>{q.text}</span>
+                <span className="ttune-answer" role="radiogroup" aria-label={q.text}>
+                  {(['yes', 'no', 'not-tested'] as OwnerAnswer[]).map(x => (
+                    <button key={x} type="button" role="radio" aria-checked={a === x} className={`ttune-chip${a === x ? ' is-on' : ''}`} onClick={() => tuningSession.setAnswer(q.id, x)}>{x === 'not-tested' ? 'Not tested' : x === 'yes' ? 'Yes' : 'No'}</button>
+                  ))}
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <div className="ttune-actions"><button type="button" className="btn btn-primary" data-ttune-action="export" onClick={() => void exportReport()}>Export calibration report</button></div>
+      </section>
+        </>}
+        side={<>
+          {voiceDelivery}
+          <div className="ttune-voice-settings">{voiceEngines}<InterruptionPolicyCard session={session} live={sessionLive && localSession} onChange={onInterruptionPolicy} /></div>
+          <section className="ttune-card ttune-controls" aria-labelledby="ttune-controls-title">
           <div className="ttune-card-head">
             <h3 id="ttune-controls-title">Calibration</h3>
             <p>Move a value, then Apply. TAI keeps talking; LocAI Voice takes the new values at the next pause in your speech.</p>
@@ -235,30 +266,8 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
               <li>Never adjustable: microphone consent, echo rejection, the two-word rule, “stop” commands, ambient privacy, tool approval and TAI’s authority. Talking over TAI is still decided by the same session controller.</li>
             </ul>
           </details>
-        </section>) },
-        { id: 'acceptance', title: 'Mac acceptance', span: 12, content: (<section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
-        <div className="ttune-card-head">
-          <h3 id="ttune-accept-title">Mac acceptance · voice closure</h3>
-          <p>Answer as you test. Unanswered items export as “not tested”. The report holds numbers and your answers only, no audio or words.</p>
-        </div>
-        <ol className="ttune-questions">
-          {CLOSURE_QUESTIONS.map(q => {
-            const a = tuningSession.answers()[q.id];
-            return (
-              <li key={q.id} data-ttune-question={q.id}>
-                <span>{q.text}</span>
-                <span className="ttune-answer" role="radiogroup" aria-label={q.text}>
-                  {(['yes', 'no', 'not-tested'] as OwnerAnswer[]).map(x => (
-                    <button key={x} type="button" role="radio" aria-checked={a === x} className={`ttune-chip${a === x ? ' is-on' : ''}`} onClick={() => tuningSession.setAnswer(q.id, x)}>{x === 'not-tested' ? 'Not tested' : x === 'yes' ? 'Yes' : 'No'}</button>
-                  ))}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
-        <div className="ttune-actions"><button type="button" className="btn btn-primary" data-ttune-action="export" onClick={() => void exportReport()}>Export calibration report</button></div>
-      </section>) },
-      ]} />
+        </section>
+        </>} />
     </section>
   );
 }

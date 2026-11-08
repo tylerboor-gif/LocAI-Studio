@@ -1,0 +1,103 @@
+#!/usr/bin/env node
+// v6.8.6.4 Gate 5 — design lint (docs/DESIGN_RULES.md). Runs before every build (`npm run build`) and in the quick lane.
+// Fails on, outside src/components/ui/ (the shared building blocks):
+//   · a raw checkbox for a setting       — `type="checkbox"` in a .tsx file   (use <Toggle>)
+//   · a native select                     — `<select` in a .tsx file            (use <Select>)
+//   · a new ad-hoc card style             — a CSS class whose name contains "card" that is not already defined, or an
+//                                           inline style with both boxShadow and borderRadius     (use <Surface>)
+// Code written before this rule is grandfathered in scripts/design-rules-allowlist.json, per file and per count. The
+// allowlist only shrinks: a file may lose violations, never gain them, and a file not listed may have none.
+// `--update` rewrites the allowlist down to today's counts (it never raises a count or adds a file).
+import { readFileSync, readdirSync, writeFileSync, statSync } from 'node:fs';
+import { join, relative, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+export const UI_DIR = 'src/components/ui/';
+export const BLOCKS_CSS = 'src/styles/78-ui-blocks.css';
+const ALLOWLIST = join(ROOT, 'scripts/design-rules-allowlist.json');
+
+const walk = (dir, ext, out = []) => {
+  for (const name of readdirSync(dir)) {
+    const p = join(dir, name), st = statSync(p);
+    if (st.isDirectory()) { if (name !== 'node_modules') walk(p, ext, out); }
+    else if (p.endsWith(ext)) out.push(relative(ROOT, p).replace(/\\/g, '/'));
+  }
+  return out;
+};
+const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, m => m.replace(/[^\n]/g, ' ')).replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+const count = (src, re) => (src.match(re) ?? []).length;
+
+export const CHECKBOX = /type\s*=\s*(?:"checkbox"|'checkbox'|\{\s*['"]checkbox['"]\s*\})/g;
+export const SELECT = /<select[\s>]/g;
+/** An inline style object carrying both a shadow and a radius: a card made on the spot. */
+export function inlineCards(src) {
+  let n = 0;
+  for (const m of src.matchAll(/style=\{\{([^}]*)\}\}/g)) if (/boxShadow\s*:/.test(m[1]) && /borderRadius\s*:/.test(m[1])) n++;
+  return n;
+}
+/** Class names containing "card" that a stylesheet defines (in a selector). */
+export function cardClasses(css) {
+  const out = new Set();
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const block of clean.split('{')) {
+    const sel = block.split('}').pop() ?? '';
+    for (const m of sel.matchAll(/\.(-?[_a-zA-Z][\w-]*)/g)) if (/card/i.test(m[1])) out.add(m[1]);
+  }
+  return out;
+}
+
+export function scan(root = ROOT) {
+  const files = { checkbox: {}, select: {}, inlineCard: {} };
+  for (const f of walk(join(root, 'src'), '.tsx')) {
+    if (f.startsWith(UI_DIR)) continue;
+    const src = stripComments(readFileSync(join(root, f), 'utf8'));
+    const c = count(src, CHECKBOX), s = count(src, SELECT), i = inlineCards(src);
+    if (c) files.checkbox[f] = c; if (s) files.select[f] = s; if (i) files.inlineCard[f] = i;
+  }
+  const classes = new Set();
+  for (const f of walk(join(root, 'src'), '.css')) { if (f === BLOCKS_CSS) continue; for (const c of cardClasses(readFileSync(join(root, f), 'utf8'))) classes.add(c); }
+  return { ...files, cardClasses: [...classes].sort() };
+}
+
+export function check(current, allowed) {
+  const problems = [], shrinkable = [];
+  for (const kind of ['checkbox', 'select', 'inlineCard']) {
+    const what = { checkbox: 'raw checkbox (use <Toggle>)', select: 'native <select> (use <Select>)', inlineCard: 'inline card style (use <Surface>)' }[kind];
+    for (const [f, n] of Object.entries(current[kind])) {
+      const a = allowed[kind]?.[f] ?? 0;
+      if (n > a) problems.push(`${f}: ${n} ${what}${a ? ` (allowed ${a} from before v6.8.6.4)` : ''}`);
+      else if (n < a) shrinkable.push(`${f}: ${kind} ${a} → ${n}`);
+    }
+    for (const [f, a] of Object.entries(allowed[kind] ?? {})) if (!current[kind][f] && a) shrinkable.push(`${f}: ${kind} ${a} → 0`);
+  }
+  const known = new Set(allowed.cardClasses ?? []);
+  for (const c of current.cardClasses) if (!known.has(c)) problems.push(`new ad-hoc card style .${c} (use <Surface> from src/components/ui; card styles live only in ${BLOCKS_CSS})`);
+  for (const c of known) if (!current.cardClasses.includes(c)) shrinkable.push(`card class .${c} no longer defined`);
+  return { problems, shrinkable };
+}
+
+/** The allowlist rewritten down to what exists now (never up). */
+export function shrink(current, allowed) {
+  const out = { note: allowed.note, checkbox: {}, select: {}, inlineCard: {}, cardClasses: [] };
+  for (const kind of ['checkbox', 'select', 'inlineCard']) for (const [f, a] of Object.entries(allowed[kind] ?? {})) { const n = Math.min(a, current[kind][f] ?? 0); if (n) out[kind][f] = n; }
+  out.cardClasses = (allowed.cardClasses ?? []).filter(c => current.cardClasses.includes(c));
+  return out;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const allowed = JSON.parse(readFileSync(ALLOWLIST, 'utf8'));
+  const current = scan();
+  if (process.argv.includes('--update')) {
+    writeFileSync(ALLOWLIST, JSON.stringify(shrink(current, allowed), null, 1) + '\n');
+    console.log('design-rules allowlist shrunk to today’s counts (never raised).');
+  }
+  const { problems, shrinkable } = check(current, process.argv.includes('--update') ? shrink(current, allowed) : allowed);
+  if (shrinkable.length) console.log(`NOTE ${shrinkable.length} grandfathered item(s) are gone; run \`node scripts/check-design-rules.mjs --update\` to shrink the allowlist.`);
+  if (problems.length) {
+    console.error(`Design rules (docs/DESIGN_RULES.md): ${problems.length} violation(s) outside ${UI_DIR}:`);
+    for (const p of problems) console.error(`  ✗ ${p}`);
+    process.exit(1);
+  }
+  console.log('Design rules: PASS (no new raw checkboxes, native selects or ad-hoc card styles).');
+}

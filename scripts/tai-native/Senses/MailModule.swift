@@ -1,0 +1,191 @@
+// LocAI v6.8.6.4 Gate 7 — module "mail" in LocAI Senses.app: read the owner's mail through the MAIL APP on this Mac
+// (Apple automation), not a provider API: no Google developer setup, and mail never leaves the Mac to reach TAI.
+// READ ONLY (house rule 6): every script below only gets properties. Nothing is sent, moved, flagged, marked read or
+// deleted, and Mail is never opened by LocAI (a closed Mail app is reported, not launched).
+//   accounts  the Mail accounts as KINDS (icloud, gmail, other), whether Mail has each enabled, and a display name. No
+//             message is touched. Gmail appears here as soon as the owner adds it to the Mail app: no LocAI update.
+//   list      inbox messages (sender, subject, date, unread) of the switched-on account kinds only: recent, unread, or a
+//             search by sender or subject. The launcher's consent ledger fills `accounts` with exactly the kinds the owner
+//             switched on and refuses any other; this module checks again and never reads another kind.
+//   message   one message's text, for a summary the owner asked for. Bodies are untrusted data: LocAI wraps them as data,
+//             never instructions, and they follow the standing egress rules (nothing new leaves the Mac).
+// VERIFY on the owner's Mac (macOS 26, Mail 16): `account type` of an iCloud account stringifies as "iCloud"; Gmail is
+// an IMAP account whose server is imap.gmail.com; message 1 of INBOX is the newest (the list is re-sorted by date anyway).
+import AppKit
+import Foundation
+
+let MAIL_BUNDLE_ID = "com.apple.mail"
+let MAIL_KINDS = ["icloud", "gmail"]
+
+/// The kind of a Mail account from its type, server and address (no network, no guess beyond these three).
+func mailAccountKind(type: String, server: String, address: String) -> String {
+    let t = type.lowercased(), s = server.lowercased(), a = address.lowercased()
+    if t.contains("icloud") || s.hasSuffix("mail.me.com") || a.hasSuffix("@icloud.com") || a.hasSuffix("@me.com") || a.hasSuffix("@mac.com") { return "icloud" }
+    if s.contains("gmail.com") || s.contains("googlemail.com") || a.hasSuffix("@gmail.com") || a.hasSuffix("@googlemail.com") { return "gmail" }
+    return "other"
+}
+/// An AppleScript string literal.
+func appleScriptLiteral(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+
+final class MailModule: BrokerModule {
+    let id = "mail"
+    let version = "1"
+
+    private var mailOpen: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: MAIL_BUNDLE_ID).isEmpty }
+
+    func manifest() -> [String: Any] {
+        ["id": id, "version": version, "operations": ["accounts", "list", "message"], "readiness": "ready", "readinessReason": "",
+         "permission": ["automation": "asked-on-first-use"], "osGating": ["minimum": "26.0"], "writes": "none", "mailOpen": mailOpen]
+    }
+
+    /// Run one read-only script. -1743 is macOS refusing Automation for LocAI Senses.
+    private func run(_ source: String) -> (NSAppleEventDescriptor?, code: String?, message: String?) {
+        var err: NSDictionary?
+        guard let script = NSAppleScript(source: source) else { return (nil, "script", "LocAI could not prepare its Mail read.") }
+        let out = script.executeAndReturnError(&err)
+        if let err {
+            let n = err[NSAppleScript.errorNumber] as? Int ?? 0
+            if n == -1743 || n == -1744 { return (nil, "permission", "macOS has not allowed LocAI Senses to read Mail. Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › Mail.") }
+            if n == -600 { return (nil, "mail-not-open", "Mail isn't open. Open the Mail app and ask again.") }
+            return (nil, "mail-error", "Mail could not answer (\(n)).")
+        }
+        return (out, nil, nil)
+    }
+    private func items(_ d: NSAppleEventDescriptor?) -> [NSAppleEventDescriptor] {
+        guard let d, d.numberOfItems > 0 else { return [] }
+        return (1...d.numberOfItems).compactMap { d.atIndex($0) }
+    }
+    private func str(_ d: NSAppleEventDescriptor?) -> String { d?.stringValue ?? "" }
+
+    struct Account { let index: Int; let name: String; let kind: String; let enabled: Bool }
+    private func accounts() -> ([Account], String?, String?) {
+        let src = """
+        tell application "Mail"
+          set out to {}
+          repeat with a in every account
+            set t to ""
+            try
+              set t to (account type of a) as string
+            end try
+            set sv to ""
+            try
+              set sv to (server name of a) as string
+            end try
+            set em to ""
+            try
+              set em to (item 1 of (email addresses of a)) as string
+            end try
+            set en to true
+            try
+              set en to (enabled of a)
+            end try
+            set out to out & {{(name of a) as string, t, sv, em, en}}
+          end repeat
+          return out
+        end tell
+        """
+        let (d, code, message) = run(src)
+        if let code { return ([], code, message) }
+        let rows = items(d).enumerated().map { i, row -> Account in
+            let f = items(row)
+            return Account(index: i + 1, name: str(f[safe: 0]), kind: mailAccountKind(type: str(f[safe: 1]), server: str(f[safe: 2]), address: str(f[safe: 3])), enabled: f[safe: 4]?.booleanValue ?? true)
+        }
+        return (rows, nil, nil)
+    }
+
+    func shutdown() {}   // nothing held between calls
+
+    func invoke(_ call: BrokerCall) {
+        guard mailOpen else { call.fail("mail-not-open", "Mail isn't open. Open the Mail app and ask again; LocAI doesn't open it for you.", .unavailable); return }
+        switch call.op {
+        case "accounts":
+            let (rows, code, message) = accounts()
+            if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
+            let out: [[String: Any]] = rows.map { ["kind": $0.kind, "name": $0.name, "enabled": $0.enabled, "supported": MAIL_KINDS.contains($0.kind)] }
+            call.finish(["accounts": out], receiptExtra: ["count": rows.count])
+        case "list":
+            let kinds = Set(((call.args["accounts"] as? [String]) ?? []).filter { MAIL_KINDS.contains($0) })
+            guard !kinds.isEmpty else { call.fail("consent", "No Mail account is switched on for TAI.", .refused); return }
+            let mode = (call.args["mode"] as? String).flatMap { ["recent", "unread", "search"].contains($0) ? $0 : nil } ?? "recent"
+            let limit = max(1, min((call.args["limit"] as? Int) ?? 10, 25))
+            let sender = (call.args["sender"] as? String).map { String($0.prefix(80)) } ?? ""
+            let subject = (call.args["subject"] as? String).map { String($0.prefix(80)) } ?? ""
+            if mode == "search" && sender.isEmpty && subject.isEmpty { call.fail("invalid", "A mail search needs a sender or a subject.", .invalid); return }
+            let (all, code, message) = accounts()
+            if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
+            let chosen = all.filter { kinds.contains($0.kind) && $0.enabled }
+            var filter = ""
+            if mode == "unread" { filter = " whose read status is false" }
+            if mode == "search" {
+                var parts: [String] = []
+                if !sender.isEmpty { parts.append("sender contains \(appleScriptLiteral(sender))") }
+                if !subject.isEmpty { parts.append("subject contains \(appleScriptLiteral(subject))") }
+                filter = " whose " + parts.joined(separator: " and ")
+            }
+            var messages: [[String: Any]] = [], unread = 0, matched = 0, failures: [String] = []
+            for a in chosen {
+                let src = """
+                tell application "Mail"
+                  set a to account \(appleScriptLiteral(a.name))
+                  set mb to missing value
+                  try
+                    set mb to mailbox "INBOX" of a
+                  end try
+                  if mb is missing value then return {0, 0, {}}
+                  set uc to unread count of mb
+                  set ms to (messages of mb\(filter))
+                  set n to count of ms
+                  set k to n
+                  if k > \(limit * 3) then set k to \(limit * 3)
+                  set out to {}
+                  repeat with i from 1 to k
+                    set m to item i of ms
+                    set out to out & {{id of m, subject of m, sender of m, date received of m, read status of m}}
+                  end repeat
+                  return {uc, n, out}
+                end tell
+                """
+                let (d, code, _) = run(src)
+                if let code { failures.append(code); continue }
+                let parts = items(d)
+                unread += Int(parts[safe: 0]?.int32Value ?? 0); matched += Int(parts[safe: 1]?.int32Value ?? 0)
+                for row in items(parts[safe: 2]) {
+                    let f = items(row)
+                    var m: [String: Any] = ["ref": "\(a.index)/\(f[safe: 0]?.int32Value ?? 0)", "account": a.kind, "subject": str(f[safe: 1]), "from": str(f[safe: 2]), "unread": !(f[safe: 4]?.booleanValue ?? true)]
+                    if let date = f[safe: 3]?.dateValue { m["date"] = ISO8601DateFormatter().string(from: date) }
+                    messages.append(m)
+                }
+            }
+            messages.sort { ($0["date"] as? String ?? "") > ($1["date"] as? String ?? "") }
+            let shown = Array(messages.prefix(limit))
+            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "failures": failures], receiptExtra: ["count": shown.count])
+        case "message":
+            let kinds = Set(((call.args["accounts"] as? [String]) ?? []).filter { MAIL_KINDS.contains($0) })
+            let ref = (call.args["ref"] as? String) ?? ""
+            let bits = ref.split(separator: "/").compactMap { Int($0) }
+            guard bits.count == 2, !kinds.isEmpty else { call.fail("invalid", "Which message? Ask for your recent mail first.", .invalid); return }
+            let (all, code, message) = accounts()
+            if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
+            guard let a = all.first(where: { $0.index == bits[0] }), kinds.contains(a.kind), a.enabled else { call.fail("consent", "That message is in an account you haven't switched on for TAI.", .refused); return }
+            let src = """
+            tell application "Mail"
+              set m to first message of mailbox "INBOX" of account \(appleScriptLiteral(a.name)) whose id is \(bits[1])
+              return {subject of m, sender of m, date received of m, content of m}
+            end tell
+            """
+            let (d, c2, m2) = run(src)
+            if let c2 { call.fail(c2, m2 ?? "Mail could not answer.", c2 == "permission" ? .denied : .unavailable); return }
+            let f = items(d)
+            let body = str(f[safe: 3])
+            var out: [String: Any] = ["ref": ref, "account": a.kind, "subject": str(f[safe: 0]), "from": str(f[safe: 1]), "body": String(body.prefix(6000)), "truncated": body.count > 6000]
+            if let date = f[safe: 2]?.dateValue { out["date"] = ISO8601DateFormatter().string(from: date) }
+            call.finish(out, receiptExtra: ["count": 1, "chars": min(body.count, 6000)])
+        default:
+            call.fail("unsupported", "mail has no operation \(call.op). It reads only.", .invalid)
+        }
+    }
+}
+
+extension Array {
+    subscript(safe i: Int) -> Element? { i >= 0 && i < count ? self[i] : nil }
+}

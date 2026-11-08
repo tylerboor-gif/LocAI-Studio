@@ -14,7 +14,9 @@ import { readFileSync } from 'node:fs';
 import TestRenderer, { act } from 'react-test-renderer';
 import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { setVoiceReadinessTransportForTests, resetVoiceReadinessForTests, ensureVoiceWarm, checkVoiceReadiness } from '../../src/utils/tai/voiceReadiness';
-import { resetTtsPrefsForTests, saveTtsPrefs } from '../../src/utils/tai/ttsPrefs';
+import { resetTtsPrefsForTests, saveTtsPrefs, setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
+// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
+setQwenRollbackForTests(true);
 import { checkTaiReadiness, type ReadinessDeps } from '../../src/utils/tai/taiReadiness';
 import { TaiReadinessReport } from '../../src/components/TaiReadinessCheck';
 import { createAppleBrain, scopeLine } from '../../src/utils/tai/brains/appleBrain';

@@ -1,0 +1,224 @@
+/* ══════════════════════════════════════════════════════════════════════════
+   v6.8.6.4 Gate 5 — SHARED BUILDING BLOCKS (src/components/ui)
+
+   The only place card, control and readout styles are defined from now on
+   (docs/DESIGN_RULES.md; `npm run check:design` fails the build on a new
+   ad-hoc card style elsewhere). Both themes come from the same tokens.
+
+   Glass with depth, in the Apple sense: a translucent fill tinted by what is
+   behind it, a backdrop blur, a faint highlight along the top edge, and a soft
+   layered shadow. Never opaque white. Two levels only: level 1 sits on the
+   page, level 2 sits on a level-1 surface. The blur is one layer per surface
+   (11-glass.css's budget note): level 2 does not blur again.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+:root {
+  --ui-glass-1: color-mix(in srgb, var(--bg) 62%, transparent);
+  --ui-glass-2: color-mix(in srgb, var(--bg2) 55%, transparent);
+  --ui-glass-edge: rgba(255, 255, 255, 0.75);
+  --ui-glass-border: color-mix(in srgb, var(--text) 9%, transparent);
+  --ui-glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.04), 0 6px 18px rgba(0, 0, 0, 0.06), 0 22px 48px rgba(0, 0, 0, 0.06);
+  --ui-blur: saturate(160%) blur(18px);
+  --ui-radius: 16px;
+  --ui-radius-sm: 10px;
+  --ui-gap: 14px;
+  --ui-control-h: 34px;
+  --ui-accent: #3b6cff;
+  --ui-accent-text: #ffffff;
+  --ui-focus: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 35%, transparent);
+  --ui-danger: var(--red);
+  --ui-track-off: color-mix(in srgb, var(--text) 18%, transparent);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ui-glass-1: color-mix(in srgb, var(--bg2) 58%, transparent);
+    --ui-glass-2: color-mix(in srgb, var(--bg3) 52%, transparent);
+    --ui-glass-edge: rgba(255, 255, 255, 0.10);
+    --ui-glass-border: rgba(255, 255, 255, 0.08);
+    --ui-glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.35), 0 8px 22px rgba(0, 0, 0, 0.35), 0 26px 56px rgba(0, 0, 0, 0.30);
+    --ui-accent: #6d93ff;
+    --ui-accent-text: #0b1020;
+    --ui-track-off: rgba(255, 255, 255, 0.18);
+  }
+}
+
+/* ── Surface ─────────────────────────────────────────────────────────────── */
+.ui-surface {
+  position: relative; border-radius: var(--ui-radius); padding: 18px 20px; color: var(--text);
+  border: 1px solid var(--ui-glass-border);
+  box-shadow: inset 0 1px 0 var(--ui-glass-edge), var(--ui-glass-shadow);
+  min-width: 0;
+}
+.ui-surface--1 { background: var(--ui-glass-1); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur); }
+.ui-surface--2 { background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); padding: 14px 16px; box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.06); }
+.ui-surface-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.ui-surface-title { font-size: 15px; font-weight: 650; letter-spacing: -0.005em; margin: 0; }
+h4.ui-surface-title { font-size: 13.5px; }
+.ui-surface-help { margin: 3px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); max-width: 68ch; }
+.ui-surface-actions { display: flex; gap: 8px; flex-wrap: wrap; flex-shrink: 0; }
+.ui-stack { display: grid; gap: var(--ui-gap); min-width: 0; }
+.ui-grid-2 { display: grid; gap: var(--ui-gap); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
+
+/* ── Buttons ─────────────────────────────────────────────────────────────── */
+.ui-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: var(--ui-control-h);
+  padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 560; line-height: 1;
+  cursor: pointer; border: 1px solid transparent; transition: background 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+  white-space: nowrap;
+}
+.ui-button--sm { height: 28px; padding: 0 11px; font-size: 12px; }
+.ui-button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ui-button--primary { background: var(--ui-accent); color: var(--ui-accent-text); }
+.ui-button--primary:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-accent) 88%, var(--text)); }
+.ui-button--secondary { background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--text); border-color: var(--ui-glass-border); box-shadow: inset 0 1px 0 var(--ui-glass-edge); }
+.ui-button--secondary:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 22%, transparent); }
+.ui-button--quiet { background: transparent; color: var(--text-dim); }
+.ui-button--quiet:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 7%, transparent); color: var(--text); }
+.ui-button--danger { background: transparent; color: var(--ui-danger); border-color: color-mix(in srgb, var(--ui-danger) 45%, transparent); }
+.ui-button--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--ui-danger) 10%, transparent); }
+.ui-button-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* ── Toggle ──────────────────────────────────────────────────────────────── */
+.ui-toggle { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 2px; cursor: pointer; color: var(--text-dim); font: inherit; font-size: 12.5px; font-weight: 560; border-radius: 999px; }
+.ui-toggle:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-toggle:disabled { opacity: 0.45; cursor: not-allowed; }
+.ui-toggle-track { position: relative; width: 40px; height: 24px; border-radius: 999px; background: var(--ui-track-off); transition: background 160ms ease; box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); flex-shrink: 0; }
+.ui-toggle-thumb { position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25), 0 0 0 0.5px rgba(0, 0, 0, 0.06); transition: transform 160ms ease; }
+.ui-toggle.is-on .ui-toggle-track { background: var(--green); }
+.ui-toggle.is-on .ui-toggle-thumb { transform: translateX(16px); }
+.ui-toggle.is-on .ui-toggle-state { color: var(--text); }
+.ui-toggle-state { min-width: 2.2em; text-align: left; }
+
+/* ── Field ───────────────────────────────────────────────────────────────── */
+.ui-field {
+  height: var(--ui-control-h); padding: 0 11px; border-radius: var(--ui-radius-sm); font: inherit; font-size: 13px; color: var(--text);
+  background: color-mix(in srgb, var(--bg) 78%, transparent); border: 1px solid var(--ui-glass-border); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.05);
+  max-width: 100%;
+}
+.ui-field:focus-visible, .ui-field:focus { outline: none; border-color: color-mix(in srgb, var(--ui-accent) 60%, transparent); box-shadow: var(--ui-focus); }
+.ui-field::placeholder { color: var(--text-dimmer); }
+.ui-textarea { height: auto; min-height: 64px; padding: 8px 11px; line-height: 1.45; resize: vertical; }
+.ui-field--sm { width: 8rem; } .ui-field--md { width: 18rem; } .ui-field--lg { width: 28rem; } .ui-field--full { width: 100%; }
+
+/* ── Select / Menu ───────────────────────────────────────────────────────── */
+.ui-select { position: relative; display: inline-block; max-width: 100%; }
+.ui-select-button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; height: var(--ui-control-h);
+  padding: 0 10px 0 12px; border-radius: var(--ui-radius-sm); font: inherit; font-size: 13px; color: var(--text); cursor: pointer;
+  background: color-mix(in srgb, var(--bg) 78%, transparent); border: 1px solid var(--ui-glass-border); box-shadow: inset 0 1px 0 var(--ui-glass-edge);
+}
+.ui-select-button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-select-button:disabled { opacity: 0.45; cursor: not-allowed; }
+.ui-select-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-select-chevron { flex-shrink: 0; color: var(--text-dim); transition: transform 140ms ease; }
+.ui-select.is-open .ui-select-chevron { transform: rotate(180deg); }
+.ui-select-menu {
+  position: absolute; z-index: 80; top: calc(100% + 6px); left: 0; min-width: 100%; max-height: 280px; overflow: auto; margin: 0; padding: 5px; list-style: none;
+  border-radius: 12px; background: color-mix(in srgb, var(--bg) 86%, transparent); -webkit-backdrop-filter: var(--ui-blur); backdrop-filter: var(--ui-blur);
+  border: 1px solid var(--ui-glass-border); box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 14px 38px rgba(0, 0, 0, 0.18);
+}
+.ui-select-menu:focus { outline: none; }
+.ui-select-option { position: relative; display: grid; gap: 1px; padding: 7px 30px 7px 10px; border-radius: 8px; font-size: 13px; cursor: pointer; color: var(--text); }
+.ui-select-option small { color: var(--text-dimmer); font-size: 11.5px; }
+.ui-select-option.is-active { background: color-mix(in srgb, var(--ui-accent) 14%, transparent); }
+.ui-select-option.is-selected { font-weight: 600; }
+.ui-select-option.is-selected::after { content: '✓'; position: absolute; right: 14px; color: var(--ui-accent); }
+
+/* ── Disclosure ──────────────────────────────────────────────────────────── */
+.ui-disclosure { border-radius: var(--ui-radius-sm); }
+.ui-disclosure-button {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 4px; background: none; border: 0; cursor: pointer;
+  font: inherit; font-size: 13px; font-weight: 600; color: var(--text); text-align: left; border-radius: 8px;
+}
+.ui-disclosure-button:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.ui-disclosure-button:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-disclosure-chevron { color: var(--text-dim); transition: transform 140ms ease; flex-shrink: 0; }
+.ui-disclosure.is-open .ui-disclosure-chevron { transform: rotate(90deg); }
+.ui-disclosure-hint { margin-left: auto; font-weight: 450; font-size: 12px; color: var(--text-dimmer); }
+.ui-disclosure-body { padding: 4px 4px 8px 24px; font-size: 13px; color: var(--text-dim); }
+.ui-disclosure-body pre { margin: 8px 0; padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow-x: auto; font-size: 12px; }
+
+/* ── SettingRow ──────────────────────────────────────────────────────────── */
+/* Flex with wrap: label and help take the room they need (at least 14rem); the control sits beside them, or below when
+   the column is narrow. A label never collapses to one letter per line. */
+.ui-setting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; padding: 11px 0; border-top: 1px solid var(--ui-glass-border); }
+.ui-setting-text { flex: 1 1 14rem; min-width: 0; }
+.ui-setting-control { flex: 0 1 auto; max-width: 100%; }
+.ui-setting-row:first-of-type { border-top: 0; }
+.ui-setting-label { display: block; font-size: 13.5px; font-weight: 580; color: var(--text); }
+.ui-setting-help { margin: 2px 0 0; font-size: 12.5px; line-height: 1.45; color: var(--text-dim); max-width: 62ch; }
+.ui-setting-control { display: flex; align-items: center; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+
+
+/* ── Readout ─────────────────────────────────────────────────────────────── */
+.ui-readout-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.ui-readout { display: grid; gap: 2px; padding: 12px 14px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); border: 1px solid var(--ui-glass-border); box-shadow: inset 0 1px 0 var(--ui-glass-edge); min-width: 0; }
+.ui-readout-label { font-size: 11.5px; font-weight: 560; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-dimmer); }
+.ui-readout-value { font-size: 22px; font-weight: 650; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--text); overflow-wrap: anywhere; line-height: 1.2; }
+.ui-readout-unit { margin-left: 4px; font-size: 13px; font-weight: 500; color: var(--text-dim); }
+.ui-readout-hint { font-size: 12px; color: var(--text-dim); }
+.ui-readout.is-ok .ui-readout-value { color: var(--green); }
+.ui-readout.is-warn .ui-readout-value { color: var(--amber); }
+.ui-readout.is-bad .ui-readout-value { color: var(--red); }
+
+/* ── Page layout: one column structure per page ──────────────────────────── */
+.ui-page-columns { display: grid; gap: var(--ui-gap); grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; }
+.ui-page-columns.is-single { grid-template-columns: minmax(0, 1fr); }
+.ui-page-main, .ui-page-side { display: grid; gap: var(--ui-gap); min-width: 0; align-content: start; }
+@media (max-width: 1100px) { .ui-page-columns { grid-template-columns: minmax(0, 1fr); } }
+
+/* ── Plain lists inside a surface (device rows, receipts) ────────────────── */
+.ui-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.ui-list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--ui-glass-border); }
+.ui-list-row:first-child { border-top: 0; }
+.ui-list-title { font-size: 13.5px; font-weight: 580; }
+.ui-list-meta { font-size: 12px; color: var(--text-dim); }
+.ui-note { font-size: 12.5px; line-height: 1.45; color: var(--text-dim); margin: 6px 0 0; }
+.ui-alert { padding: 9px 12px; border-radius: var(--ui-radius-sm); font-size: 13px; background: var(--red-bg); color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
+.ui-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; }
+.ui-facts dt { color: var(--text-dim); }
+.ui-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+
+/* ── The Mini orb never covers page controls: reserve its corner ─────────── */
+/* The docked orb is fixed at the bottom right (51-v681-tai.css). While it is there, workspace pages leave room under
+   their last control so everything can be scrolled clear of it. */
+:root:has([data-tai-dock]) .tai-workspace-content { padding-bottom: 240px; }
+@media (max-width: 640px) { :root:has([data-tai-dock]) .tai-workspace-content { padding-bottom: 190px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-toggle-track, .ui-toggle-thumb, .ui-select-chevron, .ui-disclosure-chevron, .ui-button { transition: none; }
+}
+
+/* TaiWorkspaceFrame's own settings (canvas width, panel spacing) and the per-panel width menu. */
+.tai-workspace-setting { display: inline-flex; align-items: center; gap: 10px; margin-right: 14px; font-size: 13px; color: var(--text-dim); }
+.tai-panel-arrange .ui-select { vertical-align: middle; }
+
+/* ── TAI's mobile indicator: signal bars at 12 o'clock on the photon ring (TaiRemoteGlyph.tsx) ── */
+.tai-signal-bars {
+  position: fixed; z-index: 30; transform: translate(-50%, -50%); pointer-events: none;
+  width: 34px; height: 27px; display: grid; place-items: center; border-radius: 999px;
+  color: var(--tai-ring, #6b9eff);
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--tai-ring, #6b9eff) 75%, transparent)) drop-shadow(0 0 12px color-mix(in srgb, var(--tai-ring, #6b9eff) 40%, transparent));
+  transition: opacity 700ms ease;
+}
+.tai-signal-bars svg { width: 100%; height: 100%; overflow: visible; }
+.tai-signal-bars[data-anchor="orb"] { width: 22px; height: 18px; }   /* the Mini orb: smaller, still legible */
+.tai-signal-bars[data-anchor="stage"] { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); }
+.tai-signal-bar { fill: currentColor; opacity: 0.22; }
+/* Arriving or thinking: the bars light up in sequence. */
+.tai-signal-bars[data-signal-phase="arriving"] .tai-signal-bar { animation: tai-signal-sequence 1.4s ease-in-out infinite; animation-delay: calc(var(--i) * 0.18s); }
+/* Answering: lit and steady. */
+.tai-signal-bars[data-signal-phase="answering"] .tai-signal-bar { opacity: 1; }
+/* Done: the lit mark fades away. */
+.tai-signal-bars[data-signal-phase="fading"] { opacity: 0; }
+.tai-signal-bars[data-signal-phase="fading"] .tai-signal-bar { opacity: 1; }
+@keyframes tai-signal-sequence { 0%, 100% { opacity: 0.22; } 30%, 70% { opacity: 1; } }
+/* Light theme: a thin dark keyline keeps the light bars readable on a pale background. */
+@media (prefers-color-scheme: light) { .tai-signal-bar { stroke: color-mix(in srgb, #0b1a40 35%, transparent); stroke-width: 0.6; } }
+/* Reduced motion: a static lit mark (no sequence, no fade). */
+@media (prefers-reduced-motion: reduce) {
+  .tai-signal-bars { transition: none; }
+  .tai-signal-bars .tai-signal-bar { animation: none !important; opacity: 1; }
+  .tai-signal-bars[data-signal-phase="fading"] { opacity: 0; }
+}

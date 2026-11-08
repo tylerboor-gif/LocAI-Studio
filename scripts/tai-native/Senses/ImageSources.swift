@@ -246,7 +246,12 @@ final class CameraSource: ImageSource {
     private func device(_ args: [String: Any]) throws -> AVCaptureDevice {
         let all = cameraDevices()
         guard !all.isEmpty else { throw ImageSourceError.unavailable("No camera is connected.") }
-        if let id = args["deviceId"] as? String, let d = all.first(where: { $0.uniqueID == id }) { return d }
+        // v6.8.6.4 Gate 4 (TAI12): a camera that was chosen and has since disappeared is reported, never silently
+        // replaced by another camera. Only a request that named no camera uses the first one.
+        if let id = args["deviceId"] as? String, !id.isEmpty {
+            guard let d = all.first(where: { $0.uniqueID == id }) else { throw ImageSourceError.unavailable("The camera you chose is no longer connected, so I didn't switch to another one. Nothing was captured.") }
+            return d
+        }
         return all[0]
     }
     func still(_ args: [String: Any]) async throws -> CGImage {

@@ -1,0 +1,33 @@
+# v6.8.6.4 Gate 1b — the probe kit and its verifier, against fixtures. Linux only; no Mac, no secrets, no network
+# beyond npm. Proves the receipt rules (dirty tree, wrong SHA, duplicate run, tampering, privacy block); it does not
+# prove anything about the owner's Mac. Real receipts are checked with `npm run probe:verify`.
+name: LocAI probe kit (fixtures)
+on:
+  push:
+    paths: ['scripts/probe/**', 'scripts/github/**', '.github/workflows/probe-kit.yml', 'package.json']
+  pull_request:
+    branches: [main]
+    paths: ['scripts/probe/**', 'scripts/github/**', '.github/workflows/probe-kit.yml', 'package.json']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: locai-probe-kit-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked dependencies (no postinstall)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Probe kit and verifier fixture tests
+        run: node --test scripts/probe/probe.test.mjs
+      - name: Existing GitHub mutation contract still holds
+        run: node scripts/run-suites.mjs --suite work-queue github-mutations --no-cache --timeout 120

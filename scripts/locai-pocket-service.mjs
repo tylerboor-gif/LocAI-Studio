@@ -1,0 +1,345 @@
+/**
+ * LocAI v6.8.6.4 Gate 6 — TAI's new voice engine: Kyutai Pocket TTS, beside Qwen3-TTS (locai-tts-service.mjs).
+ *
+ *   GET  /tai/pocket/status        manifest facts, worker state, loaded voices, recent receipts and the preload setting
+ *   GET  /tai/pocket/voices        the voices the owner's manifest lists: name, source, licence, installed or missing
+ *   GET  /tai/pocket/readiness?voiceId=pocket:<id>    the worker's REAL state for that voice (never a promise)
+ *   POST /tai/pocket/warm          {voiceId}   load the model and that voice's state now (kept warm)
+ *   POST /tai/pocket/settings      {preload: 'start' | 'first-session', idleUnloadMin}
+ *   POST /tai/pocket/measure       {voiceId}   the probe kit's numbers (fixed sentence, nothing played)
+ *
+ * The handshake is the owner's manifest, written by `bash locai-voice-setup.sh install`:
+ *   ~/locai-pocket/pocket-voices.json  (LOCAI_POCKET_MANIFEST overrides the path)
+ * It names the engine (the Pocket venv's python, or a standalone binary for a later runtime switch), its version, the
+ * language and the voice list. LocAI reads it and NEVER downloads, deletes or replaces models or voices (house rule).
+ * A missing manifest, interpreter or voice is reported as exactly that.
+ *
+ * Speech for a conversation comes through the generated-speech path in locai-tai-services.mjs (speakGenerated), the
+ * same one Qwen uses: synthesize() streams PCM16 chunks; LocAI Voice plays them; cancel stops generation at the next
+ * chunk and the worker stays loaded for the next reply. Every job gets a receipt (engine, voice, first audio, cancel).
+ *
+ * LOCAI_POCKET_FIXTURE=1 replaces the worker with a deterministic twin (Linux CI cannot run Pocket);
+ * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, slow-load, fail, fail-mid, missing-voice:<id>.
+ */
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+
+export const POCKET_PROTOCOL = 'locai-pocket/1';
+export const POCKET_VERSION = '4.0.1';
+export const POCKET_LANGUAGE = 'english_2026-10';
+export const POCKET_SAMPLE_RATE = 24000;
+export const POCKET_MAX_TEXT = 400;
+/** The voice pack the plan names (conversational variants), with the PLANNER's licence findings. They are recorded as
+ *  unverified until a builder or the owner checks Kyutai's tts-voices repository (this build's container could not reach
+ *  huggingface.co): the manifest's `voiceLicensesVerified` stays false and the picker says "licence not yet verified". */
+export const POCKET_VOICE_PACK = Object.freeze([
+  { id: 'paul', name: 'Paul', gender: 'man', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'charles', name: 'Charles', gender: 'man', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'jean', name: 'Jean', gender: 'man', source: 'EARS', license: 'CC BY-NC 4.0', nonCommercial: true },
+  { id: 'michael', name: 'Michael', gender: 'man', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'jane', name: 'Jane', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'anna', name: 'Anna', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'eve', name: 'Eve', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'mary', name: 'Mary', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
+  { id: 'vera', name: 'Vera', gender: 'woman', source: 'VCTK', license: 'CC BY 4.0' },
+]);
+export const POCKET_CREDIT = 'Voice: Kyutai Pocket TTS (CC BY 4.0).';
+export const POCKET_VOICE_ID = /^pocket:[a-z][a-z0-9_-]{0,39}$/;
+export const isPocketVoiceId = (id) => typeof id === 'string' && POCKET_VOICE_ID.test(id);
+const safe = (e) => String(e?.message ?? e).replaceAll(process.env.HOME ?? '\0', '~').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 300);
+const ring = (arr, v, n = 50) => { arr.unshift(v); if (arr.length > n) arr.length = n; };
+const expandHome = (p, home) => (typeof p === 'string' && p.startsWith('~/') ? join(home, p.slice(2)) : p);
+
+/** Read the owner's manifest. Tolerant of field names (the setup script is the owner's), strict about types. */
+export function readPocketManifest(path, home = homedir()) {
+  if (!existsSync(path)) return { ok: false, code: 'no-manifest', reason: 'Kyutai Pocket TTS is not set up on this Mac yet. Run the voice setup script (bash locai-voice-setup.sh install).' };
+  let raw;
+  try { raw = JSON.parse(readFileSync(path, 'utf8')); } catch (e) { return { ok: false, code: 'bad-manifest', reason: `The Pocket voice manifest could not be read: ${safe(e)}` }; }
+  if (!raw || typeof raw !== 'object') return { ok: false, code: 'bad-manifest', reason: 'The Pocket voice manifest is not an object.' };
+  const str = (...ks) => { for (const k of ks) { const v = k.split('.').reduce((o, p) => (o && typeof o === 'object' ? o[p] : undefined), raw); if (typeof v === 'string' && v.trim()) return v.trim(); } return null; };
+  const runtime = str('runtime') === 'binary' ? 'binary' : 'python';
+  const python = expandHome(str('python', 'engine.python', 'enginePath', 'engine.path', 'venvPython'), home);
+  const binary = expandHome(str('binary', 'engine.binary'), home);
+  const version = str('version', 'engine.version', 'pocketTtsVersion');
+  const language = str('language', 'engine.language') ?? POCKET_LANGUAGE;
+  const list = Array.isArray(raw.voices) ? raw.voices : [];
+  const voices = list.map(v => {
+    const o = typeof v === 'string' ? { id: v } : (v && typeof v === 'object' ? v : {});
+    const id = String(o.id ?? o.name ?? '').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    if (!id) return null;
+    const pack = POCKET_VOICE_PACK.find(p => p.id === id);
+    const installed = o.installed === false ? false : (typeof o.path === 'string' ? existsSync(expandHome(o.path, home)) : true);
+    return { id, name: typeof o.label === 'string' ? o.label : typeof o.displayName === 'string' ? o.displayName : pack?.name ?? id.charAt(0).toUpperCase() + id.slice(1),
+      gender: o.gender ?? pack?.gender ?? null, source: typeof o.source === 'string' ? o.source : pack?.source ?? null,
+      license: typeof o.license === 'string' ? o.license : pack?.license ?? null, nonCommercial: /\bNC\b/i.test(String(o.license ?? pack?.license ?? '')),
+      prompt: typeof o.prompt === 'string' ? expandHome(o.prompt, home) : typeof o.path === 'string' ? expandHome(o.path, home) : id, installed };
+  }).filter(Boolean);
+  return { ok: true, path, mtimeMs: statSync(path).mtimeMs, runtime, python, binary, version, language, voices, voiceLicensesVerified: raw.voiceLicensesVerified === true, noCloning: raw.voiceCloning !== true };
+}
+
+/* ── the fixture twin (Linux CI) ─────────────────────────────────────────────────────────────────────────────────── */
+function createFixtureBackend({ behave, now }) {
+  let loaded = false, loadedVoices = new Set(), busy = null;
+  const missing = new Set([...behave].filter(b => b.startsWith('missing-voice:')).map(b => b.slice('missing-voice:'.length)));
+  return {
+    fixture: true,
+    async start() { if (behave.has('not-installed')) throw Object.assign(new Error('The Pocket interpreter is not installed (fixture).'), { code: 'not-installed' }); },
+    async health() { return { state: behave.has('not-installed') ? 'failed' : loaded ? 'ready' : 'idle', modelLoaded: loaded, voices: [...loadedVoices], busy: !!busy, rssMb: loaded ? 380 : 40, fixture: true }; },
+    async load(voice) {
+      if (behave.has('not-installed')) throw Object.assign(new Error('The Pocket interpreter is not installed (fixture).'), { code: 'not-installed' });
+      if (missing.has(voice)) throw Object.assign(new Error(`The ${voice} voice is not in the Hugging Face cache.`), { code: 'voice-missing' });
+      const t0 = now();
+      if (!loaded) { await new Promise(r => setTimeout(r, behave.has('slow-load') ? 1200 : 20)); loaded = true; }
+      loadedVoices.add(voice);
+      return { loadMs: now() - t0 };
+    },
+    async unload() { loaded = false; loadedVoices = new Set(); },
+    /** Tones of the right length, 0.3 s per word in 0.2 s chunks; stops at the next chunk on cancel. */
+    async synthesize(req, onChunk, signal) {
+      if (busy) throw Object.assign(new Error('One generation at a time.'), { code: 'busy' });
+      busy = req.jobId;
+      try {
+        const t0 = now();
+        const loadMs = loaded && loadedVoices.has(req.voice) ? 0 : (await this.load(req.voice)).loadMs;
+        await new Promise(r => setTimeout(r, 25));
+        if (behave.has('fail')) throw Object.assign(new Error('Pocket synthesis failed (fixture).'), { code: 'synthesis' });
+        const words = req.text.split(/\s+/).filter(Boolean).length, total = Math.max(1, Math.round(words * 0.3 * POCKET_SAMPLE_RATE)), chunk = Math.round(0.2 * POCKET_SAMPLE_RATE);
+        let sent = 0, seq = 0, first = null, cancelAt = null;
+        signal?.addEventListener('abort', () => { cancelAt = now(); }, { once: true });
+        while (sent < total) {
+          if (signal?.aborted) break;
+          if (behave.has('fail-mid') && seq === 1) throw Object.assign(new Error('Pocket stopped mid-sentence (fixture).'), { code: 'synthesis' });
+          const n = Math.min(chunk, total - sent), pcm = Buffer.alloc(n * 2);
+          for (let i = 0; i < n; i++) pcm.writeInt16LE(Math.round(Math.sin((sent + i) * 2 * Math.PI * 330 / POCKET_SAMPLE_RATE) * 2500), i * 2);
+          if (first == null) first = now() - t0;
+          onChunk({ seq: ++seq, sampleRate: POCKET_SAMPLE_RATE, pcm16: pcm.toString('base64'), samples: n });
+          sent += n;
+          await new Promise(r => setTimeout(r, 8));
+        }
+        const genMs = now() - t0, audioSec = sent / POCKET_SAMPLE_RATE;
+        return { loadMs, ttfaMs: first, genMs, audioSec, rtf: audioSec ? (genMs / 1000) / audioSec : null, samples: sent, rssMb: 380, fixture: true,
+          ...(signal?.aborted ? { cancelled: true, cancelToStopMs: cancelAt != null ? now() - cancelAt : 0, cancelGranularity: 'chunk' } : {}) };
+      } finally { busy = null; }
+    },
+    shutdown() {},
+  };
+}
+
+/* ── the real worker (scripts/locai-pocket-worker.py on the Pocket venv) ─────────────────────────────────────────── */
+function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), startTimeoutMs = 60_000 }) {
+  let child = null, token = '', port = null, starting = null, lastError = null;
+  const call = async (path, body, { signal, timeoutMs = 120_000 } = {}) => {
+    if (!port) throw Object.assign(new Error('The Pocket voice worker is not running.'), { code: 'worker' });
+    const bounded = AbortSignal.timeout(timeoutMs);
+    return fetchImpl(`http://127.0.0.1:${port}${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Worker-Token': token, 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ? AbortSignal.any([signal, bounded]) : bounded });
+  };
+  const json = async (r) => { const b = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(b.error?.message ?? `Pocket worker HTTP ${r.status}`), { code: b.error?.code }); return b; };
+  async function start() {
+    if (child && port) return;
+    if (starting) return starting;
+    starting = (async () => {
+      const m = manifest();
+      if (!m.ok) throw Object.assign(new Error(m.reason), { code: m.code });
+      if (m.runtime !== 'python') throw Object.assign(new Error('The manifest selects the standalone Pocket binary; this build runs the Python package (the binary is benchmarked by the probe kit only).'), { code: 'runtime' });
+      if (!m.python || !existsSync(m.python)) throw Object.assign(new Error('The Pocket interpreter named in the manifest is missing. Run the voice setup script again.'), { code: 'not-installed' });
+      token = randomBytes(24).toString('hex'); port = null; lastError = null;
+      child = spawnImpl(m.python, [join(selfRoot, 'scripts/locai-pocket-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'],
+        env: { PATH: process.env.PATH, HOME: process.env.HOME, ...Object.fromEntries(['HF_HOME', 'HF_HUB_CACHE', 'HUGGINGFACE_HUB_CACHE', 'XDG_CACHE_HOME'].filter(k => process.env[k]).map(k => [k, process.env[k]])),
+          LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0', LOCAI_POCKET_LANGUAGE: m.language, HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' } });
+      const mine = child;
+      mine.stderr?.resume();
+      mine.on('error', () => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: 'The Pocket voice worker could not start.' }; } });
+      const lines = createInterface({ input: mine.stdout });
+      lines.on('line', line => { try { const j = JSON.parse(line); if (j.protocol === POCKET_PROTOCOL && Number.isInteger(j.port)) port = j.port; } catch { /* library output */ } });
+      mine.on('exit', () => { lines.close(); if (child === mine) { child = null; port = null; } });
+      const end = now() + startTimeoutMs;
+      while (!port && child === mine && now() < end) await new Promise(r => setTimeout(r, 50));
+      if (!port) throw Object.assign(new Error(lastError?.message ?? 'The Pocket voice worker did not start in time.'), { code: 'worker' });
+    })().finally(() => { starting = null; });
+    return starting;
+  }
+  return {
+    fixture: false,
+    start,
+    async health() { if (!port) return { state: child ? 'starting' : 'stopped', modelLoaded: false, voices: [] }; try { return await json(await call('/health', undefined, { timeoutMs: 2000 })); } catch (e) { return { state: 'failed', error: { code: e.code ?? 'worker', message: safe(e) } }; } },
+    async load(voice, prompt) { await start(); return json(await call('/load', { voice, prompt }, { timeoutMs: 180_000 })); },
+    async unload() { if (port) await json(await call('/unload', {})); },
+    async synthesize(req, onChunk, signal) {
+      await start();
+      let metrics = null, err = null, completed = false, samples = 0, cancelAt = null;
+      const local = new AbortController();
+      const cancel = () => { cancelAt = now(); void call('/cancel', { jobId: req.jobId }, { timeoutMs: 2000 }).catch(() => undefined); setTimeout(() => local.abort(), 3000).unref?.(); };
+      if (signal?.aborted) throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' });
+      signal?.addEventListener('abort', cancel, { once: true });
+      try {
+        const r = await call('/synthesize', req, { signal: local.signal });
+        if (!r.ok || !r.body) await json(r);
+        const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read(); if (done) break;
+          buf += dec.decode(value, { stream: true }); let i;
+          while ((i = buf.indexOf('\n')) >= 0) {
+            const l = buf.slice(0, i); buf = buf.slice(i + 1); if (!l.trim()) continue;
+            const p = JSON.parse(l);
+            if (p.type === 'audio') { const n = Buffer.byteLength(p.pcm16, 'base64') / 2; samples += n; if (!signal?.aborted) onChunk({ seq: p.seq, sampleRate: p.sampleRate, pcm16: p.pcm16, samples: n }); }
+            if (p.type === 'metrics') metrics = p; if (p.type === 'completed') completed = true; if (p.type === 'error') err = p;
+          }
+        }
+      } catch (e) { if (!signal?.aborted) throw e; }
+      finally { signal?.removeEventListener('abort', cancel); }
+      if (signal?.aborted) throw Object.assign(new Error('Cancelled.'), { code: 'cancelled', metrics: { ...(metrics ?? {}), cancelled: true, ...(cancelAt != null && metrics?.cancelToStopMs == null ? { cancelToStopMs: now() - cancelAt } : {}) } });
+      if (err) throw Object.assign(new Error(err.message), { code: err.code });
+      if (!completed || !samples) throw Object.assign(new Error('The Pocket stream ended without audio.'), { code: 'no-audio' });
+      return metrics ?? {};
+    },
+    shutdown() { if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
+  };
+}
+
+export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir() }) {
+  const fixture = envValue('LOCAI_POCKET_FIXTURE') === '1';
+  const behave = new Set(String(envValue('LOCAI_POCKET_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
+  const manifestPath = envValue('LOCAI_POCKET_MANIFEST') || join(home, 'locai-pocket', 'pocket-voices.json');
+  let cached = null;
+  const manifest = () => {
+    if (fixture) return behave.has('no-manifest') ? { ok: false, code: 'no-manifest', reason: 'Kyutai Pocket TTS is not set up on this Mac yet (fixture).' }
+      : { ok: true, path: 'fixture', runtime: 'python', python: 'fixture', version: POCKET_VERSION, language: POCKET_LANGUAGE, voiceLicensesVerified: false, noCloning: true,
+        voices: POCKET_VOICE_PACK.map(v => ({ ...v, nonCommercial: !!v.nonCommercial, prompt: v.id, installed: !behave.has(`missing-voice:${v.id}`) })) };
+    try { const m = statSync(manifestPath).mtimeMs; if (cached?.ok && cached.mtimeMs === m) return cached; } catch { /* re-read gives the reason */ }
+    return (cached = readPocketManifest(manifestPath, home));
+  };
+  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now });
+  const settings = { preload: 'first-session', idleUnloadMin: 10 };
+  const receipts = [];
+  const warmed = new Map();      // voice id → { at, loadMs }
+  const warmErrors = new Map();  // voice id → { code, message, at }
+  const warming = new Map();
+  let queue = Promise.resolve(), active = 0, seqNo = 0, idleTimer = null;
+  const voiceOf = (voiceId) => String(voiceId).slice('pocket:'.length);
+  const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
+  function armIdle() {
+    clearTimeout(idleTimer);
+    if (active) return;
+    idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); }, settings.idleUnloadMin * 60_000);
+    idleTimer.unref?.();
+  }
+  /** Load the model and this voice's state, kept warm until the idle unload. */
+  async function warm(voiceId) {
+    const id = voiceOf(voiceId), v = findVoice(id), m = manifest();
+    if (!m.ok) { warmErrors.set(id, { code: m.code, message: m.reason, at: now() }); return { ok: false, code: m.code, reason: m.reason }; }
+    if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); return { ok: false, code: 'voice-unknown', reason }; }
+    if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); return { ok: false, code: 'voice-missing', reason }; }
+    if (warming.has(id)) return warming.get(id);
+    const p = (async () => {
+      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); return { ok: true, loadMs: r?.loadMs ?? null }; }
+      catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
+    })().finally(() => warming.delete(id));
+    warming.set(id, p);
+    return p;
+  }
+  /** The worker's real state for this voice. `ready` only when the model AND this voice's state are loaded now. */
+  async function readiness(voiceId) {
+    const id = voiceOf(voiceId), m = manifest();
+    if (!m.ok) return { voiceId, engine: 'pocket', state: 'unavailable', code: m.code, reason: m.reason };
+    const v = m.voices.find(x => x.id === id);
+    if (!v) return { voiceId, engine: 'pocket', state: 'unavailable', code: 'voice-unknown', reason: `The ${id} voice is not in your Pocket manifest.` };
+    if (!v.installed) return { voiceId, engine: 'pocket', state: 'unavailable', code: 'voice-missing', reason: `The ${v.name} voice is listed but not installed.` };
+    if (warming.has(id)) return { voiceId, engine: 'pocket', state: 'warming', reason: 'Loading Kyutai Pocket TTS and this voice now.' };
+    const h = await backend.health().catch(() => null);
+    if (h?.state === 'failed') return { voiceId, engine: 'pocket', state: 'unavailable', code: h.error?.code ?? 'worker', reason: h.error?.message ?? 'The Pocket worker failed.' };
+    const err = warmErrors.get(id);
+    if (h?.modelLoaded && Array.isArray(h.voices) && h.voices.includes(id)) return { voiceId, engine: 'pocket', state: 'ready', loadedAt: warmed.get(id)?.at ?? null, rssMb: h.rssMb ?? null };
+    if (err) return { voiceId, engine: 'pocket', state: 'unavailable', code: err.code, reason: err.message };
+    return { voiceId, engine: 'pocket', state: 'cold', reason: 'Not loaded. LocAI loads it at start or with your first voice session (your setting).' };
+  }
+  /** Quick, synchronous: is this voice warm right now (from the last load)? Used at reply time: no waiting. */
+  const isWarm = (voiceId) => warmed.has(voiceOf(voiceId)) && !warming.has(voiceOf(voiceId));
+  /** One sentence. Calls onChunk per PCM chunk; resolves metrics. Every job keeps a receipt (engine, voice, timings). */
+  async function synthesize({ voiceId, text }, onChunk, signal, info = {}) {
+    const id = voiceOf(voiceId), v = findVoice(id);
+    if (!v || !v.installed) throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code: v ? 'voice-missing' : 'voice-unknown' });
+    if (typeof text !== 'string' || !text.trim() || text.length > POCKET_MAX_TEXT) throw Object.assign(new Error('One sentence of at most 400 characters.'), { code: 'invalid' });
+    const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), outcome: 'queued',
+      ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
+    info.receipt = rec; ring(receipts, rec);
+    active++; clearTimeout(idleTimer);
+    const turn = queue.then(async () => {
+      if (signal?.aborted) { Object.assign(rec, { outcome: 'abandoned', cancelReason: String(signal.reason ?? 'cancelled').slice(0, 80) }); throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' }); }
+      rec.dispatchedAt = now(); rec.queueWaitMs = rec.dispatchedAt - rec.enqueuedAt; rec.outcome = 'running';
+      let chunks = 0;
+      const onAbort = () => { rec.cancelledAtMs = now() - rec.enqueuedAt; rec.cancelReason = String(signal.reason?.message ?? signal.reason ?? 'cancelled').slice(0, 80); };
+      signal?.addEventListener('abort', onAbort, { once: true });
+      try {
+        const m = await backend.synthesize({ jobId: rec.id, voice: id, prompt: v.prompt, text }, c => { if (!chunks) rec.firstChunkMs = now() - rec.dispatchedAt; chunks++; rec.chunks = chunks; onChunk(c); }, signal);
+        Object.assign(rec, facts(m), { outcome: m.cancelled || signal?.aborted ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
+        if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null });
+        return { ...m, engine: 'pocket', voice: id };
+      } catch (e) {
+        Object.assign(rec, e?.metrics ? facts(e.metrics) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), error: safe(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
+        throw e;
+      } finally { signal?.removeEventListener('abort', onAbort); }
+    });
+    queue = turn.catch(() => undefined);
+    try { return await turn; } finally { active--; armIdle(); }
+  }
+  const facts = (m) => ({ loadMs: m.loadMs ?? null, ttfaMs: m.ttfaMs ?? null, genMs: m.genMs ?? null, audioSec: m.audioSec ?? null, rtf: m.rtf ?? null, workerRssMb: m.rssMb ?? null,
+    ...(m.cancelled ? { workerCancelled: true, cancelToStopMs: m.cancelToStopMs ?? null, cancelGranularity: m.cancelGranularity ?? 'chunk' } : {}) });
+  function voices() {
+    const m = manifest();
+    if (!m.ok) return { ok: false, code: m.code, reason: m.reason, voices: [], credit: POCKET_CREDIT };
+    return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT,
+      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === 'paul' ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
+  }
+  async function status() {
+    const m = manifest(), h = await backend.health().catch(() => null);
+    return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+  }
+  /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
+   *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
+   *  cancel-to-stop. The worker stays loaded afterwards. */
+  const MEASURE_TEXT = 'Good morning. Here is a short sentence to measure how quickly my voice starts.';
+  async function measure(voiceId) {
+    const id = voiceOf(voiceId), v = findVoice(id);
+    if (!v || !v.installed) return { ok: false, code: v ? 'voice-missing' : 'voice-unknown' };
+    if (active) return { ok: false, code: 'busy' };
+    await backend.unload().catch(() => undefined); warmed.delete(id);
+    const t0 = now(), w = await warm(voiceId);
+    if (!w.ok) return { ok: false, code: w.code };
+    const coldLoadMs = now() - t0, firsts = [], rtfs = [];
+    let streaming = null;
+    for (let i = 0; i < 3; i++) {
+      const m = await synthesize({ voiceId, text: MEASURE_TEXT }, () => undefined, undefined, { purpose: 'measure' });
+      if (m.ttfaMs != null) firsts.push(m.ttfaMs); if (m.rtf != null) rtfs.push(m.rtf); if (typeof m.streaming === 'boolean') streaming = m.streaming;
+    }
+    const ac = new AbortController(); let cancelToStopMs = null;
+    try { await synthesize({ voiceId, text: MEASURE_TEXT }, () => { if (!ac.signal.aborted) ac.abort('measure-cancel'); }, ac.signal, { purpose: 'measure' }); }
+    catch (e) { cancelToStopMs = e?.metrics?.cancelToStopMs ?? null; }
+    const h = await backend.health().catch(() => null), med = (a) => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null;
+    return { ok: true, engine: 'pocket', voice: id, coldLoadMs, warmFirstAudioMs: med(firsts), warmFirstAudioRuns: firsts.length, rtf: med(rtfs), rssMb: h?.rssMb ?? null, cancelToStopMs, streaming };
+  }
+  function setIdleMinutes(n) { if (Number.isInteger(n) && n >= 1 && n <= 120) { settings.idleUnloadMin = n; armIdle(); } }
+  async function handle(url, req, json, readBody, guard) {
+    if (!url.pathname.startsWith('/tai/pocket/')) return false;
+    const g = guard ? guard(req, { mutating: req.method !== 'GET' }) : { ok: true };
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    const p = url.pathname.replace(/^\/tai\/pocket\/?/, '');
+    if (req.method === 'GET' && p === 'status') { json(200, await status()); return true; }
+    if (req.method === 'GET' && p === 'voices') { json(200, voices()); return true; }
+    if (req.method === 'GET' && p === 'readiness') { const id = url.searchParams.get('voiceId') ?? ''; if (!isPocketVoiceId(id)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await readiness(id)); return true; }
+    if (req.method === 'POST' && (p === 'warm' || p === 'settings' || p === 'measure')) {
+      const { body, error } = await readBody(req, 16 * 1024); if (error) { json(400, { error }); return true; }
+      if (p === 'measure') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await measure(body.voiceId)); return true; }
+      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await warm(body.voiceId)); return true; }
+      if (body?.preload === 'start' || body?.preload === 'first-session') settings.preload = body.preload;
+      setIdleMinutes(body?.idleUnloadMin);
+      json(200, { settings: { ...settings } }); return true;
+    }
+    return false;
+  }
+  return { handle, status, voices, readiness, warm, isWarm, synthesize, measure, setIdleMinutes, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
+}

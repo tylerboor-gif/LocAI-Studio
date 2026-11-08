@@ -52,6 +52,21 @@ jobs:
           ref: ${{ inputs.sha }}
           fetch-depth: 1
           persist-credentials: false
+      - name: Select installed Xcode with macOS 26 SDK (no SDK download or migration)
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, subprocess
+          apps=list(pathlib.Path('/Applications').glob('Xcode_26*.app'))
+          apps.sort(key=lambda p: tuple(map(int,re.findall(r'\d+',p.name))),reverse=True)
+          if not apps:
+              print('::error title=Native SDK unavailable::This runner has no installed Xcode 26. Native compile is blocked; no SDK was downloaded.')
+              raise SystemExit(1)
+          selected=apps[0]/'Contents/Developer'
+          # v6.8.6.4: ported from the v6.8.6.3 corrective (1d980da). The native build forwards only PATH/HOME to its
+          # compiler children, so select the SDK at runner level (xcode-select) as well as DEVELOPER_DIR.
+          subprocess.run(['sudo','xcode-select','--switch',str(selected)],check=True)
+          with open(os.environ['GITHUB_ENV'],'a') as f: f.write(f'DEVELOPER_DIR={selected}\n')
+          PY
       - name: Verify checkout identity and record the runner
         run: |
           set -euo pipefail
@@ -76,6 +91,7 @@ jobs:
       - name: Run the requested native checks (each recorded; one failure does not hide the others)
         run: |
           set -uo pipefail
+          set +e   # v6.8.6.4: the default shell is bash -e, which aborted at the first failing check before recording it
           IFS=',' read -ra list <<< "$CHECKS"
           echo '[]' > "$OUT/results.json"
           for c in "${list[@]}"; do
@@ -87,6 +103,8 @@ jobs:
             echo "$c: $status (exit $code, ${secs}s)"; tail -n 30 "$log"
             node -e 'const f=process.argv[1],r=JSON.parse(require("fs").readFileSync(f));r.push({check:process.argv[2],status:process.argv[3],exit:+process.argv[4],seconds:+process.argv[5]});require("fs").writeFileSync(f,JSON.stringify(r,null,2))' "$OUT/results.json" "$c" "$status" "$code" "$secs"
           done
+          # Every requested check must PASS; NOT_RUN or FAIL fails the step (never a silent pass).
+          node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));const bad=r.filter(x=>x.status!=="PASS");if(bad.length){console.log("Not passed: "+bad.map(x=>x.check+"="+x.status).join(", "));process.exit(1)}' "$OUT/results.json"
       - name: Summary (what PASS does and does not mean)
         if: always()
         run: |
@@ -105,7 +123,7 @@ jobs:
         with:
           name: native-preflight-${{ inputs.sha }}-${{ github.run_id }}
           path: native-preflight-out/
-          retention-days: 30
+          retention-days: 14
       - name: Fail the run unless every requested check passed
         run: |
           node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));const bad=r.filter(x=>x.status!=="PASS");if(bad.length){console.log("Not passed: "+bad.map(x=>x.check+"="+x.status).join(", "));process.exit(1)}' "$OUT/results.json"

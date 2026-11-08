@@ -183,6 +183,9 @@ if (process.argv[1] && /[\\/]tai-native[\\/]build\.mjs$/.test(process.argv[1])) 
   const only = process.argv.filter(a => a === 'voice' || a === 'senses');
   const report = await buildNative({ selfRoot, force, apps: only.length ? only : Object.keys(APPS) });
   for (const [app, r] of Object.entries(report.apps)) console.log(`${app}: ${r.built ? (r.skipped ? 'up to date' : `built in ${r.ms} ms`) : `FAILED — ${r.error}`}`);
+  // v6.8.6.4 Gate 8: a failed compile prints its first error lines (already scrubbed of home paths), so a CI log shows
+  // why without downloading report.json.
+  for (const [app, r] of Object.entries(report.apps)) if (!r.built && r.compilerOutput) console.log(`${app} compiler errors:\n${String(r.compilerOutput).split('\n').filter(l => /error:/.test(l)).slice(0, 15).join('\n')}`);
   if (report.toolchain) console.log(`signing: ${report.toolchain.signing.identity} — ${report.toolchain.signing.note}`);
   if (!report.ok) { console.error(report.reason ?? 'Build failed. Upload .locai/native/report.json.'); process.exit(1); }
 }

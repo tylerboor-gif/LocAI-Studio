@@ -22,6 +22,7 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
 import type { Brain } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
+import { conversationHasMail, MAIL_LOCAL_ONLY_NOTICE } from '../mailContainment';
 
 export const LANE_LABEL: Readonly<Record<CloudLane, string>> = Object.freeze({ 'apple-cloud': 'Apple Cloud', macgpt: 'MacGPT' });
 export const LANE_DESTINATION: Readonly<Record<CloudLane, NonNullable<TaiCloudRoute['destination']>>> = Object.freeze({ 'apple-cloud': 'apple-private-cloud-compute', macgpt: 'openai-via-apple' });
@@ -77,6 +78,12 @@ export async function laneReadiness(lane: CloudLane, deps: CloudLaneDeps = {}): 
 /** One lane run for one turn. Reports live state and the receipt through context.onRoute; resolves the answer text
  *  (already delivered through onText, after any bridge line), or rejects CloudLaneError after recording the failure. */
 export async function runCloudLane(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
+  // v6.8.6.4 close (R64-04): the one choke point. A conversation with Mail-derived content never reaches any lane.
+  if (conversationHasMail(context.history)) {
+    const failed: TaiCloudRoute = { lane, shortcut: LANE_SHORTCUTS[lane], state: 'failed', trigger: opts.trigger, startedAt: (opts.deps?.now ?? Date.now)(), destination: LANE_DESTINATION[lane], leftThisMac: false, outcome: 'not-approved', reason: MAIL_LOCAL_ONLY_NOTICE, ms: 0 };
+    context.onRoute?.({ answeredBy: 'cloud', cloud: failed, escalationReason: `escalation-failed: ${MAIL_LOCAL_ONLY_NOTICE}` });
+    throw new CloudLaneError(lane, 'not-approved', MAIL_LOCAL_ONLY_NOTICE, failed);
+  }
   // v6.8.6.2 Gate B — every lane run (explicit, automatic, selected MacGPT, recipe) is capability `cloud.apple-cloud` /
   // `cloud.macgpt` through the governed dispatcher. The lane's own readiness check, data policy, receipts and failure
   // sentences are unchanged (the binding checks readiness itself and records the failure, as in v6.8.6).
@@ -182,6 +189,12 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
       if (lane) context.onRoute?.({ answeredBy: 'none', reason: `${LANE_LABEL[lane]} not used: ${blocked} Answered on this Mac.` });
       return local(text, context);
     }
+    // v6.8.6.4 close (R64-04): Mail-derived conversation → local only, explicit or automatic, PCC included. One line when the owner asked.
+    if (conversationHasMail(context.history)) {
+      context.onRoute?.({ answeredBy: 'none', reason: `${lane ? `${LANE_LABEL[lane]} not used: ` : ''}${MAIL_LOCAL_ONLY_NOTICE}` });
+      if (lane) context.onText?.(`${MAIL_LOCAL_ONLY_NOTICE} `);
+      return local(text, context);
+    }
     if (lane === 'macgpt' && responder.source === 'macgpt') return local(text, context);   // MacGPT is already the selected brain
     if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
     if (lane === 'apple-cloud') {
@@ -232,6 +245,11 @@ export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLa
       if (lookRequest(text)) {
         context.onRoute?.({ answeredBy: 'none', reason: 'MacGPT cannot see images and no pixels leave this Mac; TAI’s local brain takes this look.' });
         return local(text, context);
+      }
+      if (conversationHasMail(context.history)) {   // v6.8.6.4 close (R64-04)
+        context.onRoute?.({ answeredBy: 'none', reason: `MacGPT not used: ${MAIL_LOCAL_ONLY_NOTICE}` });
+        context.onText?.(`${MAIL_LOCAL_ONLY_NOTICE} `);
+        return `${MAIL_LOCAL_ONLY_NOTICE} ${await local(text, context)}`;
       }
       if (explicitCloudLane(text) === 'apple-cloud' && (deps.prefs ?? loadCloudPrefs)().appleCloud) return local(text, context);   // the outer wrapper already ran Apple Cloud
       // v6.8.6.3 Gate A (A04): with Zero-egress on (or unreadable cloud settings), MacGPT is not reached; TAI says so once.

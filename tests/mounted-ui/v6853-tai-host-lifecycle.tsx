@@ -19,6 +19,8 @@ import { TAI_ROUTE_EVENT, __resetTaiDockForTests } from '../../src/components/ta
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const calls: string[] = [];
+// v6.8.6.4: the host's own loopback polls (Remote TAI relay, triggers) run by design since v6.8.6.3; they are not session or provider calls.
+const HOST_POLLS = /^GET \/launcher\/tai\/(remote\/(inbox|stop)|triggers)(\?|$)/;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input); calls.push(`${init?.method ?? 'GET'} ${url}`);
   assert.ok(url.startsWith('/launcher/'), `no provider endpoint: ${url}`);
@@ -81,7 +83,9 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     await go('hub');
     assert.equal(hosts(), 1); assert.ok(q('[data-tai-dock]'), 'Mini TAI outside Test Lab'); assert.equal(scenes, 1);
     assert.equal(q('.tai-panel'), null, 'no full stage outside Test Lab'); assert.equal(q('[data-tai-dock-live]'), null, 'Mini appearing starts nothing');
-    assert.equal(calls.length, 0, 'no launcher or provider call from Mini appearing');
+    // v6.8.6.4 rewrite: since v6.8.6.3 the host's own loopback polls (Remote TAI relay, triggers) start with the host by
+    // design. Mini appearing still starts no session and makes no other launcher call, and never a provider call.
+    assert.deepEqual(calls.filter(c => !HOST_POLLS.test(c)), [], 'no other launcher call and no provider call from Mini appearing');
 
     // Test Lab: the full stage renders into Test Lab's slot; the Mini returns to full size.
     await go('hub-test-lab');
@@ -99,7 +103,8 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
       assert.equal(hosts(), 1, `${page}: one TAI host element`); assert.equal(scenes, 1, `${page}: one TaiScene`);
       assert.equal(horizonMounts, 1, `${page}: one horizon canvas mount for TAI's lifetime`);
       assert.ok(q('[data-tai-dock]'), `${page}: Mini present`);
-      assert.ok(q('[data-tai-dock-live] button[aria-label="Stop TAI session"]'), `${page}: live state + Stop stay visible`);
+      // v6.8.6.4 rewrite: since v6.8.6.3 U.3 the Mini's one stop control (End session, or Stop reply while TAI answers) sits in its controls group.
+      assert.ok(q('[data-tai-dock-live]') && q('[data-tai-action="end-session"], [data-tai-action="stop-reply"]'), `${page}: live state + Stop stay visible`);
       assert.equal(q('.tai-panel'), null, `${page}: the stage is Test Lab's only`);
     }
     assert.equal(routed, ROUTES.length + 1, 'each committed route asked the dock to re-measure once');
@@ -117,7 +122,9 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     // Gate P sign-off — Move: Restore · Move · Close; the preview sphere refuses hard obstacles, Esc cancels, a valid
     // click warps the Mini there and the owner's spot is kept.
     const actions = [...document.querySelectorAll('.tai-dock-actions [data-tai-action]')].map(b => b.getAttribute('data-tai-action'));
-    assert.deepEqual(actions, ['restore', 'move', 'close']);
+    // v6.8.6.4 rewrite: a live session adds its one stop control first (v6.8.6.3 U.3); the window actions are unchanged.
+    assert.deepEqual(actions.filter(a => a !== 'end-session' && a !== 'stop-reply'), ['restore', 'move', 'close']);
+    assert.ok(actions.filter(a => a === 'end-session' || a === 'stop-reply').length === 1, 'exactly one stop control while the session is live');
     await click(q('[data-tai-action="move"]')); assert.ok(q('[data-tai-move]'), 'Move opens the preview sphere; TAI has not moved');
     const layer = q('[data-tai-move]')!, layerProps = () => (layer as unknown as Record<string, Record<string, (e: unknown) => void>>)[Object.keys(layer).find(k => k.startsWith('__reactProps'))!];
     const before = (q('.tai-dock') as HTMLElement).style.left;
@@ -144,7 +151,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.a.persistent_host_acro
     await go('projects');
     assert.equal(getAmbient().armed, false, 'leaving Test Lab disarmed ambient listening'); assert.equal(getAmbient().endedBy, 'test-lab-hidden');
     assert.equal(hosts(), 1, 'TAI itself persists');
-    assert.ok(calls.every(c => c.includes('/launcher/tai/native/consent/')), `only the ambient consent was asked for: ${calls.join(', ')}`);
+    assert.ok(calls.filter(c => !HOST_POLLS.test(c)).every(c => c.includes('/launcher/tai/native/consent/')), `only the ambient consent was asked for: ${calls.join(', ')}`);
   } finally {
     remove(TAI_ROUTE_EVENT, onRouted);
     await act(async () => root.unmount()); el.remove();

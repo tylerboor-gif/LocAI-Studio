@@ -11,11 +11,13 @@ import { dispatchCapability } from './dispatch';
 import './bindings';
 import '../senses/calendar';
 import '../senses/spotlight';
+import '../senses/readers';
+import { renderRemindersForTool, type RemindersRead } from '../senses/readers';
 import { calendarRangeText, type CalendarEvent } from '../senses/calendar';
 
 export const APPLE_TOOL_LIMITS = Object.freeze({ maxTools: 8, maxDescriptionChars: 200, maxCallsPerTurn: 4, maxResultChars: 1500 });
 /** Preference order when more than 8 qualify (LocAI's own senses first, then the owner's read shortcuts by name). */
-const ORDER = ['sense.calendar.read', 'sense.spotlight.search', 'projects.files.list'];
+const ORDER = ['sense.calendar.read', 'sense.reminders.read', 'sense.spotlight.search', 'projects.files.list'];
 
 export interface AppleToolField { name: string; kind: 'string' | 'enum' | 'boolean'; description: string; choices?: string[] }
 export interface AppleToolDecl { name: string; description: string; fields: AppleToolField[] }
@@ -61,6 +63,7 @@ export function renderAppleToolResult(id: string, value: unknown): string {
     const v = value as { events: CalendarEvent[]; start: string; end: string };
     return bound(calendarRangeText(v.events ?? [], new Date(v.start), new Date(v.end), false, APPLE_TOOL_LIMITS.maxResultChars));
   }
+  if (id === 'sense.reminders.read') return bound(renderRemindersForTool(value as RemindersRead));   // v6.8.6.4 Gate 7
   if (id === 'projects.files.list') {
     const v = value as { project: string | null; files: Array<{ name: string; addedAt: number }>; known?: string[] };
     if (!v.project) return bound(`No project by that name. Projects: ${(v.known ?? []).join(', ') || 'none'}.`);

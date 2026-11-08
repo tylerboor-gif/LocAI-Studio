@@ -5,6 +5,8 @@ import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type Trigge
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
+/* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TAI. */
+const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|anything (?:waiting|pending|new)|what did my (?:automations?|triggers?) do|automation (?:updates|status))\b/i;
 export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number } = {}): T {
   const wrapped = Object.create(responder) as T;
   let cache: { at: number; list: TriggerNotice[] } | null = null, offered: TriggerNotice | null = null;
@@ -15,6 +17,8 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     return cache.list;
   };
   const brief = (n: TriggerNotice) => n.kind === 'brief' || n.triggerId === 'trg-morning-brief';
+  /* Only an owner reminder (or a legacy notice with no kind) leads an unrelated answer. A `status` notice never does. */
+  const status = (n: TriggerNotice) => n.kind === 'status';
   const full = (n: TriggerNotice) => brief(n) ? n.text.replace(/^Good (?:morning|afternoon|evening)[.!]\s*/i, 'Here is your prepared brief. ') : n.text;
   function present(n: TriggerNotice, text: string, context: TaiResponderContext) {
     void (deps.present ?? presentTriggerNotice)(n.id).catch(() => undefined);
@@ -34,9 +38,13 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     if (offered && REST.test(text)) { const n = offered; offered = null; return say(n, full(n), context); }
     offered = null;
     const list = (await load()).filter(n => !consumed.has(n.id) && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
-    const n = ASK.test(text) ? list.find(brief) : list.find(n => !brief(n)) ?? (GREETING.test(text) ? list.find(brief) : undefined);
+    const greeting = GREETING.test(text);
+    const n = ASK.test(text) ? list.find(brief)
+      : UPDATES.test(text) ? list.find(status) ?? list.find(n => !brief(n))
+      : list.find(n => !brief(n) && !status(n)) ?? (greeting ? list.find(status) ?? list.find(brief) : undefined);
     if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     if (n && ASK.test(text)) return say(n, full(n), context);
+    if (n && status(n) && UPDATES.test(text)) return say(n, n.text, context);
     if (n && GREETING.test(text)) {
       if (brief(n)) { offered = n; return say(n, `${n.headline.replace(/^Good (?:morning|afternoon|evening)[.!]\s*/i, '')} Want the rest?`, context); }
       return say(n, n.text, context);
@@ -48,7 +56,7 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
       let generatedText = t.generatedText; for (const prefix of presentedTexts) if (generatedText.startsWith(prefix)) generatedText = generatedText.slice(prefix.length).trim();
       return { ...t, generatedText, heardText: generatedText ? t.heardText : '' };
     }).filter(t => t.role !== 'assistant' || !!t.generatedText);
-    if (!n || brief(n)) return responder.respond(text, { ...context, history });
+    if (!n || brief(n) || status(n)) return responder.respond(text, { ...context, history });
     const prefix = `${n.text}\n\n`;
     present(n, n.text, context);
     context.onText?.(prefix); // before the model runs: the reminder cannot be buried by a long answer

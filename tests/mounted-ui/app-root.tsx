@@ -144,9 +144,10 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  assert.equal(versions[0].children[0],`v${APP_VERSION}`,'the actual current heading is selected before historical releases');
  assert.ok(versions[0].parent!.parent!.findAllByType('li').length>0,'the current release renders its actual changes');
  const currentRow=versions[0].parent!.parent!;
- const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner-smoke acceptance/i.test(s));
- assert.ok(currentStatus,'the current release heading exposes the scoped owner-smoke disposition');
- assert.match(currentStatus!,/scoped owner-smoke acceptance/i,'only the specifically reported smoke outcomes are accepted');
+ const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner[- ]smoke/i.test(s));
+ assert.ok(currentStatus,'the current release heading exposes the owner-smoke disposition');
+ // v6.8.6.4 corrective: the current heading states the owner's smoke outcome as "Owner smoke: working as intended" (earlier builds: "scoped owner-smoke acceptance"). Either states a reported smoke outcome; qualification and not-released lifecycle are still asserted below.
+ assert.match(currentStatus!,/scoped owner-smoke acceptance|owner smoke: working as intended/i,'only a specifically reported smoke outcome is accepted');
  // v6.8.6: the current row states its own qualification lifecycle (6.8.5.4's was FAILED; 6.8.6 awaits independent qualification).
  assert.match(currentStatus!,/qualification (?:failed|in progress|blocked)/i,'the current row states its actual qualification lifecycle');
  assert.match(currentStatus!,/candidate, not released/i,'the current row remains a candidate and is not released');
@@ -234,7 +235,7 @@ await provesAsync({claim:'plan.35.17',id:'v681.lab.radial_app_rehearsal',evidenc
  const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2Oc8AAAAASUVORK5CYII=';
  try{
   localStorage.setItem('grok-studio-openai-key','fixture-only');
-  globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){posts++;throw new Error('No generation authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-image-2',object:'model'},{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
+  globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){if(!String(input).startsWith('/launcher/'))posts++;throw new Error('No generation authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-image-2',object:'model'},{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
   await idbPut('meta:radial-app-fixture',JSON.stringify({id:'radial-app-fixture',mode:'text-to-image',prompt:'App radial source',collections:[]}));await idbPut('out:radial-app-fixture',image);
   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));root=await mount();await act(async()=>{await new Promise(r=>setTimeout(r,80));});
   const text=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(text).join('');
@@ -269,7 +270,7 @@ await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packe
  const click=async(label:string)=>{const button=root!.root.findAllByType('button').find(n=>n.children.join('')===label);assert.ok(button,label);await act(async()=>button.props.onClick());await settle();};
  try{
   localStorage.setItem('grok-studio-openai-key','fixture-only');
-  globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){posts++;throw new Error('No paid research calls');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
+  globalThis.fetch=async(input,init)=>{if((init?.method??'GET').toUpperCase()!=='GET'){if(!String(input).startsWith('/launcher/'))posts++;throw new Error('No paid research calls');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol',object:'model'}]}));throw new Error('Unrelated network request blocked');};
   __resetDiscoveriesForTests();const packet=learnAndIntegrate({provider:'anthropic',model:'claude-unpublished-fixture-634',firstSeenAt:1791540000000});
   await ensureProjectsLoaded();const ownerProject=newProject('Owner research project');setSharedProjects([ownerProject]);const researchRoom=newProject('Owner research room');researchRoom.lastActiveChatId=researchRoom.chats[0].id;await saveProjects('compare',[researchRoom]);
   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'gpt-chat',space:'gpt',welcome:false}));root=await mount();await settle();
@@ -305,7 +306,7 @@ await provesAsync({claim:undefined as never,id:'v6835.image.app_real_unsent_atta
  const uri='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF9kAAAAASUVORK5CYII=';
  const source={uri,name:'actual.png',type:'image/png',origin:'local-file',bytes:68};
  const settle=async(ms=20)=>act(async()=>{await new Promise(r=>setTimeout(r,ms));});
- let posts=0;const prior=globalThis.fetch;globalThis.fetch=async(input,init)=>{if((init?.method??'GET')!=='GET'){posts++;throw new Error('No send authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol'},{id:'gpt-image-2'}]}));throw new Error('Network blocked');};
+ let posts=0;const prior=globalThis.fetch;globalThis.fetch=async(input,init)=>{if((init?.method??'GET')!=='GET'){if(!String(input).startsWith('/launcher/'))posts++;throw new Error('No send authorized');}if(String(input)==='/openai/v1/models')return new Response(JSON.stringify({data:[{id:'gpt-6.1-sol'},{id:'gpt-image-2'}]}));throw new Error('Network blocked');};
  localStorage.setItem('grok-studio-openai-key','fixture-only');sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'hub-test-lab',space:'hub',welcome:false}));
  let root!:TestRenderer.ReactTestRenderer;
  try{

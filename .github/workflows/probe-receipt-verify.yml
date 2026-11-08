@@ -1,0 +1,78 @@
+# v6.8.6.4 Gate 3 — verify owner-Mac probe receipts in CI with the built-in workflow token (no personal connector).
+#   • a receipt comment posted or edited on the receipts issue (#101) → verify that commit and stage
+#     (GitHub runs issue_comment workflows from the default branch, so this trigger works once merged to main)
+#   • manual run: Actions → "LocAI probe receipt verify" → Run workflow, with the SHA and stage
+#   • a push that changes the verifier → re-verify the first real receipt (4f89eb6 / foundations-a) as a smoke test
+# Exit 0 only for VERIFIED (docs/PROBE_KIT.md). Comment text is passed through env vars, never interpolated into script.
+name: LocAI probe receipt verify
+on:
+  issue_comment:
+    types: [created, edited]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: 'Exact 40-character commit SHA of the receipt'
+        required: true
+        type: string
+      stage:
+        description: 'Probe stage (e.g. foundations-a)'
+        required: true
+        type: string
+  push:
+    branches: ['claude/**']
+    paths: ['scripts/probe/**', 'scripts/github/mutations.mjs', '.github/workflows/probe-receipt-verify.yml']
+permissions:
+  contents: read
+  issues: read
+concurrency:
+  group: locai-probe-verify-${{ github.event.comment.id || inputs.sha || github.ref }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.event_name != 'issue_comment' || (github.event.issue.number == 101 && contains(github.event.comment.body, 'locai:probe-receipt:begin'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Which receipt
+        id: which
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_STAGE: ${{ inputs.stage }}
+        run: |
+          set -euo pipefail
+          case "$EVENT" in
+            issue_comment)
+              key=$(node -e 'const m=/<!-- locai:upsert:probe:([0-9a-f]{40}):([a-z][a-z0-9-]{1,47}) -->/.exec(process.env.COMMENT_BODY||"");if(!m)process.exit(1);console.log(m[1]+" "+m[2])') || { echo 'Comment has a receipt block but no receipt key: nothing to verify.'; exit 1; }
+              sha=${key% *}; stage=${key#* };;
+            workflow_dispatch) sha="$INPUT_SHA"; stage="$INPUT_STAGE";;
+            *) sha=4f89eb6b9a71005b0f941b94698f275feb05b39f; stage=foundations-a;;
+          esac
+          [[ "$sha" =~ ^[0-9a-f]{40}$ && "$stage" =~ ^[a-z][a-z0-9-]{1,47}$ ]] || { echo 'Bad sha or stage'; exit 2; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"; echo "stage=$stage" >> "$GITHUB_OUTPUT"
+      - name: Fetch the receipt commit if it is not on a fetched branch
+        shell: bash
+        env:
+          SHA: ${{ steps.which.outputs.sha }}
+        run: git cat-file -e "$SHA^{commit}" 2>/dev/null || git fetch --quiet origin "$SHA" || echo 'Commit not fetchable; the verifier falls back to the GitHub API.'
+      - name: probe:verify with the workflow token
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.which.outputs.sha }}
+          STAGE: ${{ steps.which.outputs.stage }}
+        run: |
+          set -uo pipefail
+          node scripts/probe/verify.mjs --sha "$SHA" --stage "$STAGE" --issue 101 | tee verify.txt
+          code=${PIPESTATUS[0]}
+          { echo "### Probe receipt · \`${SHA:0:12}\` · \`$STAGE\`"; echo ''; echo '```'; cat verify.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"

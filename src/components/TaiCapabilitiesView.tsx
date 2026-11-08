@@ -8,6 +8,7 @@
  * enforces them at execution (this view is the owner's choice, not the lock).
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { TaiReadersPanel } from './TaiReadersPanel';   // v6.8.6.4 Gate 7
 import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
 import { appleToolEligible } from '../utils/tai/capabilities/appleTools';
@@ -61,6 +62,7 @@ export function TaiCapabilitiesView() {
         <small>{snap.letTaiDecide ? 'Apple Intelligence may look things up itself (calendar, files, projects, read-only shortcuts). Creating follows your Ask first / Run freely choices; sending and deleting always ask; nothing can spend.' : 'TAI acts only when you ask for something explicitly. Apple Intelligence gets no tools.'}</small></span>
     </label>
     <ZeroEgressControls />
+    <TaiReadersPanel onChanged={() => void refresh()} />
     {groups.map(([m, list]) => <div key={m} className="tai-capabilities-group" data-tai-capability-group={m}>
       <h4>{METHOD_LABEL[m]}</h4>
       <ul className="tai-capabilities-list">{list.map(c => { const k = switchKind(c), callable = appleToolEligible(c) && snap.letTaiDecide; return <li key={c.id} className="tai-capability-row" data-tai-capability={c.id} data-enabled={c.enabled ? 'on' : 'off'}>
@@ -109,7 +111,7 @@ const when = (t?: number | null) => t ? new Date(t).toLocaleString(undefined, { 
 function ConsentLine({ c, onChanged }: { c: TaiCapability; onChanged: () => void }) {
   const a = c.access!;
   const local = a.localConsent === 'unknown' ? 'unknown' : a.localConsent === 'off' ? 'off' : a.localKind === 'standing' ? `on until you turn it off${a.localSince ? ` · since ${when(a.localSince)}` : ''}` : a.localKind === 'per-use' ? 'asked each time' : `on for today${a.localExpiresAt ? ` (until ${new Date(a.localExpiresAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })})` : ''}`;
-  const id = c.id === 'sense.calendar.read' ? 'calendar-read' : c.id === 'sense.spotlight.search' ? 'spotlight' : null;
+  const id = c.id === 'sense.calendar.read' ? 'calendar-read' : c.id === 'sense.spotlight.search' ? 'spotlight' : c.id === 'sense.reminders.read' ? 'reminders-read' : c.id === 'sense.mail.read' ? 'mail-read' : null;
   return <p className="tai-capability-facts tai-capability-consent" data-tai-capability-consent={a.localKind} data-consent-on={a.localConsent}>
     <span>macOS: {a.platform ?? 'not asked'} · LocAI: {local}{a.canStand ? ` · last used ${when(a.lastUsedAt) ?? 'not yet'}` : ''}</span>
     {id && a.localConsent === 'on' && <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void nativeConsentDisarm(id).finally(onChanged)} data-tai-consent-revoke={id}>Turn off</button>}

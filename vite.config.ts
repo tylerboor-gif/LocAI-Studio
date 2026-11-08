@@ -225,6 +225,13 @@ export default defineConfig({
     // empty if this moves. Do not pin 8080 here. The hosted preview binds
     // 0.0.0.0:8080 via `npm run dev:sandbox` CLI flags, which override this.
     port: 5173,
+    /* v6.8.6.4 Gate 4 (DEP02 canaries): the dev server serves any file under the project root unless denied, and the
+       provider keys with-app-env.mjs merges live in `.grok/app-env.json`, TAI's stores (memory, telemetry, probe
+       outbox) in `.locai/`. Setting `deny` replaces Vite's defaults, so they are repeated first. Checked by
+       scripts/vite-denied-files.test.mjs. */
+    fs: {
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '.grok/**', '**/.grok/**', '.locai/**', '**/.locai/**'],
+    },
     watch: {
       ignored: [...RUNTIME_WATCH_IGNORES],
     },
