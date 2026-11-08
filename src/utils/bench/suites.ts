@@ -174,6 +174,11 @@ const V6864_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6864-readers.ts',
   'tests/live-session/v6864-mail-containment.ts',
 ];
+/** v6.8.6.5 Knowing II focused files, added gate by gate. */
+const V6865_REGRESSIONS: readonly string[] = [
+  'tests/storage-integrity/v6865-source-identity.ts',
+  'tests/storage-integrity/v6865-restore-integrity.ts',
+];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
@@ -210,7 +215,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.6.4';
+export const DEVELOPMENT_RELEASE = '6.8.6.5';
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -332,6 +337,18 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.6.5',
+    note: 'Knowing II: Integrity and the Shelf (development build on the merged v6.8.6.4 baseline; not released, not qualified). Every kept permanent suite blocks; held tests are reported, not blocking.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      ...V6862_REGRESSIONS,
+      ...V6863_REGRESSIONS,
+      ...V6864_REGRESSIONS,
+      ...V6865_REGRESSIONS,
+    ].filter(f => !isRetiredTest(f)),
+  },
   {
     version: '6.8.6.4',
     note: 'Foundations (development build on the owner-accepted v6.8.6.3 baseline with exceptions). Probe kit and exact-SHA receipts; owner-approved test disposition: 13 paperwork/retired tests deleted, 12 rewritten, 2 held; tiers always-on / change-impact / milestone. Release-blocking = every kept or rewritten file in the permanent suites; held files are reported but do not block while held; retired files are gone.',

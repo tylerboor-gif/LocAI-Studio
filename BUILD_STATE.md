@@ -9,7 +9,7 @@ Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_
 | 1a Findings ledger | Done | [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md): every card checked against `becc331` |
 | 1b Remove Background presence | Done | `102f013`. Quick lane escalated (E1, deleted code, E4); all selected tests pass except Swift sims NOT RUN (no `swiftc` in the build container) |
 | 1c `knowing-a` probe skeleton | Done | `41cd14e`; `npm run probe:test` 26/26 |
-| 2 Source identity | In progress | — |
+| 2 Source identity | Done | `src/utils/knowing/`, [SOURCE_IDENTITY.md](docs/build-contract/v6.8.6.5/SOURCE_IDENTITY.md); restore B01–B04 fixed; `v6865-source-identity.ts` 9/9, `v6865-restore-integrity.ts` 4/4 |
 | 3 Integrity | Not started | — |
 | 4 What the model saw, privacy | Not started | — |
 | 5 Live beats background | Not started | — |

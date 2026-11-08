@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
-  planExport, buildPart, readStorage, formatBytes, importArchivePart,
+  planExport, buildPart, readStorage, formatBytes, restoreArchiveFiles, type CompletedPart,
   MAX_PART_BYTES,
   type ArchivePlan, type StorageReadout,
 } from '../utils/archiveExport';
@@ -51,7 +51,7 @@ export function ArchiveBackup({ history, onImported, onRestoreState }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   /** v5.5.0.2 — part numbers already restored this session, so the same file
    *  twice is named rather than silently re-applied. */
-  const donePartsRef = useRef<string[]>([]);
+  const donePartsRef = useRef<CompletedPart[]>([]);
   const [lastFile, setLastFile] = useState('');
   const urlRef = useRef<string>('');
 
@@ -149,51 +149,34 @@ export function ArchiveBackup({ history, onImported, onRestoreState }: Props) {
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
     setPhase('importing'); setError(''); setMessage('Restoring…');
-    let entries = 0, media = 0, colls = 0;
     /* ⚠️ v5.5.0.2 — SAY WHAT CAME IN, AND REFUSE THE SAME PART TWICE.
-       Ty restored a full backup, some of it arrived, and nothing on screen said
-       which parts had been read or what each contained. He also uploaded one
-       part twice by accident and the app took it silently and then misbehaved,
-       which turned a slip into a reboot.
-       A part is identified by its manifest's part number; seeing the same one
-       again is a mistake worth naming rather than absorbing. */
-    const seen = new Set(donePartsRef.current);
-    const skipped: string[] = [];
-    const missing = new Set<string>();
-    let appState = 0, settings = 0, memFiles = 0;
-    const failed: string[] = [];
+       v6.8.6.5 Gate 2 (B01–B04): the decision is made BEFORE any write, by the part's content digest (identical bytes are
+       skipped with zero writes; the same part number of a different backup is refused), counts include only writes that
+       committed, unreadable entries are named, and completeness is judged across the whole set: a missing part is named
+       and part-1-only buckets are not reported missing from later parts. A part that failed stays retryable. */
     try {
-      // Sorted by name so part1 (which carries state.json) lands first.
-      for (const f of files.sort((a, b) => a.name.localeCompare(b.name))) {
-        setMessage(`Restoring ${f.name}…`);
-        const res = await importArchivePart(f, (done, total) => setProgress({ done, total }));
-        // v5.5.0.3 — the mode is part of the identity: a library-state zip is
-        // "part 1 of 1" too, and must not be refused because a full part 1 was.
-        const tag = `${res.mode} ${res.part}/${res.parts}`;
-        for (const x of res.failed) failed.push(`${f.name} → ${x}`);
-        if (seen.has(tag)) { skipped.push(`${f.name} (part ${tag} already restored)`); continue; }
-        seen.add(tag);
-        entries += res.entries; media += res.media; colls += res.collections;
-        appState += res.restored.appStateKeys;
-        settings += res.restored.settingsKeys;
-        memFiles += res.restored.memoryFiles;
-        for (const a of res.absent) missing.add(a);
-        setLastFile(`${f.name} · part ${tag}`);
-        if (res.state && onRestoreState) onRestoreState(res.state);
-      }
-      donePartsRef.current = Array.from(seen);
+      const s = await restoreArchiveFiles(files.map(f => ({ name: f.name, blob: f })), donePartsRef.current, {
+        onFile: name => setMessage(`Restoring ${name}…`),
+        onProgress: (done, total) => setProgress({ done, total }),
+      });
+      donePartsRef.current = s.completed;
+      if (s.restoredFiles.length) setLastFile(s.restoredFiles[s.restoredFiles.length - 1]);
+      if (onRestoreState) for (const state of s.stateToApply) onRestoreState(state);
       setPhase('done');
       setMessage(
-        `Restored ${entries} records, ${media} media, ${colls} collections, `
-        + `${memFiles} memory files, ${appState} app-state keys, ${settings} settings.`
-        + (skipped.length ? ` Skipped: ${skipped.join('; ')}.` : '')
-        + (missing.size
-          ? ` NOT IN THIS BACKUP — ${Array.from(missing).join('; ')}. `
-            + 'That backup was written by an older build; re-export and try again.'
+        `Restored ${s.entries} records, ${s.media} media, ${s.collections} collections, `
+        + `${s.memoryFiles} memory files, ${s.appStateKeys} app-state keys, ${s.settingsKeys} settings.`
+        + (s.skipped.length ? ` Skipped: ${s.skipped.join('; ')}.` : '')
+        + (s.refused.length ? ` NOT RESTORED — ${s.refused.join('; ')}` : '')
+        + (s.missingParts.length ? ` MISSING PARTS — ${s.missingParts.join('; ')} were not restored.` : '')
+        + (s.part1Missing ? ' Part 1, which carries settings, memory, projects and collections, was not among these files.' : '')
+        + (s.absent.length
+          ? ` NOT IN THIS BACKUP — ${s.absent.join('; ')}. `
+            + 'Part 1 of this backup did not carry them; it may be an export from an older build.'
           : '')
-        + (failed.length
-          ? ` COULD NOT RESTORE — ${failed.join('; ')}. Everything else in those files landed; `
-            + 'a "Library state only" export from the source browser replaces what failed.'
+        + (s.failed.length
+          ? ` COULD NOT RESTORE — ${s.failed.join('; ')}. Only what is counted above was written; `
+            + 'those files can be selected again to retry.'
           : '')
         + ' Reloading in a few seconds so restored settings and spend totals take effect.',
       );

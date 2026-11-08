@@ -9,17 +9,19 @@
 | 1a Findings ledger | **Done** — [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md) |
 | 1b Remove Background presence | **Done** (`102f013`, one commit) |
 | 1c `knowing-a` probe skeleton | **Done** (`41cd14e`) |
-| 2 Source identity + restore integrity | In progress |
+| 2 Source identity + restore integrity | **Done** — [SOURCE_IDENTITY.md](docs/build-contract/v6.8.6.5/SOURCE_IDENTITY.md); B01–B04 fixed; fixtures pass |
 | 3–5, Owner Checkpoint A | Not started |
 
 ## Next steps
 
-1. Gate 2: shared source types (`src/utils/knowing/`), restore integrity B01–B04 before any stored-shape change, migration fixtures.
-2. Gates 3–5, then stop at **Owner Checkpoint A** (`knowing-a`).
+1. Gate 3: M01–M08, E01–E03, DOC01/04–06 and Shelf file-type limits.
+2. Gates 4–5, then stop at **Owner Checkpoint A** (`knowing-a`).
 
 ## Escalations (for the one end-of-build milestone run; not acted on)
 
 - Gate 1b quick lane: **E1** (`suites.ts`), **deleted code** (`scripts/tai-native/background.mjs`, `src/utils/tai/ambient/background.ts`), **E4** (selection over 240 s; 28 deferred). Every selected test passed except 8 Swift simulations that report NOT RUN without `swiftc` here (expected in this container).
+- Gate 2 quick lane: same escalations plus E2 (`ArchiveBackup.tsx`); `DEVELOPMENT_RELEASE` is now `6.8.6.5` (new manifest). Non-Swift tests all pass.
+- `check-current-authority.py` (run by the milestone workflow) failed `ENTRYPOINT_SCOPE` on `main`'s RESUME; fixed here by wording only.
 
 ## Questions for Ty
 
