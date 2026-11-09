@@ -1,23 +1,27 @@
 # LocAI v6.8.6.6 Ready to Act — build state NOT RELEASED
 
-**Status: IN PROGRESS · OWNER CHECKPOINT A · NOT RELEASED · NOT QUALIFIED.** Branch `claude/ecstatic-noether-xbuqcm` from `main` `43e88925768c43ef7c37bbc89512d259e109144e` (v6.8.6.5 Knowing II, merged as an owner-review development baseline with named exceptions: [RCA](docs/build-contract/v6.8.6.5/OWNER_EXCEPTION_RCA_2026-11-08.md); its failed milestone verdict, 397/403 on `fadbdd9`, stands unchanged).
+**Status: CLOSED FOR OWNER CHECKPOINT B · NOT RELEASED · NOT QUALIFIED.** Branch `claude/ecstatic-noether-xbuqcm` from `main` `43e88925768c43ef7c37bbc89512d259e109144e` (v6.8.6.5 Knowing II, merged with named owner exceptions). App version **6.8.6.6**. The candidate is the branch tip named in `RESUME.md`.
 
 Plan: [v6.8.6.6 build plan](docs/build-contract/v6.8.6.6/LocAI_v6_8_6_6_READY_TO_ACT_BUILD_PLAN_2026-11-09.md). Reports: [GATE_REPORTS.md](docs/build-contract/v6.8.6.6/GATE_REPORTS.md). Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
-| Owner addition: desk look | Done | `c6a24cad`; `v6866-desk-look.ts` 5/5 |
-| 1 One voice in charge, TAI yields | Code done; Mac numbers pending (`ready-a`) | `64602f3c`, `ec069d93`; `v6866-voice-receipts.ts` 3/3, `v6866-background-yield.ts` 4/4, `probe:test` 31/31 |
-| 2 Action records and identities | Done | `94c55ac0` (A03), `025dde60` (R64-07); `v6866-action-records.ts` 7/7, `v6866-mail-identity.ts` 2/2 |
-| Owner Checkpoint A | Waiting for Ty | `ready-a` stage; voice limit and regression budget are Ty's |
-| 3 Shelf | Not started | |
-| 4 Useful workflow | Not started | |
-| 5 Fixes and cleanup | 5a/5b/5c/5e done; 5d not started | `c9d73acf`, `8846ce90`, `8e260b22`; `v6866-gate5-fixes.tsx` 4/4, `v6866-mini-navigation.tsx` 1/1 |
-| 6 Desk Lab | Not started (cut first) | |
-| 7 Close | Not started | |
+| Owner addition: desk look | Done; picker in Native capabilities › Where TAI looks | `c6a24cad`, `408f2d8c`; `v6866-desk-look.ts` 5/5, `v6866-look-sources.tsx` 2/2 |
+| 1 One voice in charge, TAI yields | Done; budget provisional | `64602f3c`, `ec069d93`, `408f2d8c`; `ready-a` VALID on `34fa41ed` |
+| 2 Action records and identities | Done | `94c55ac0`, `025dde60`; Mail ref gaps fixed in Gate 4 |
+| Owner Checkpoint A | **Passed** (Ty, 2026-11-09) | |
+| 3 Shelf: local check, scale, meaning search | Done | `c3cb331e`, `c1e0728c`; `v6866-shelf-local` 3/3, `-scale` 2/2 (+stress), `-meaning` 8/8 |
+| 4 Contacts, Shortcuts tool, Mail summaries | 4a/4b/4c done; **4d slid** | `715e0fe8`, `9a86a9fe`, `c13f721f`; `v6866-contacts` 3/3, `v6866-mail-summary` 3/3 |
+| 5 Fixes and cleanup | Done (5d: Qwen3-TTS removed) | `37f0f269`, `fed89bd5` |
+| 6 Desk Lab | Done | `f5da4ee9`; `v6866-desk-lab.tsx` 6/6 |
+| 7 Close | Done | version 6.8.6.6, release notes, `ready-b` |
 
-**Held tests:** #102 `tai-vision-evidence.tsx` (Stop step fixed as selector drift; now fails later, cause unknown) and `tai-vision-turn-evidence.tsx`; the two Qwen saved-voice tests stay held until Gate 5d.
+**Held tests:** #102 `tai-vision-evidence.tsx` (updated for the look-sources move; still held) and `tai-vision-turn-evidence.tsx`. The two Qwen saved-voice tests were deleted with Qwen3-TTS (owner-authorized, feature removed).
 
-**Stored data added:** `locai:tai:action-records:v1` (browser storage: action intents and outcomes, ≤ 500, no message bodies); `locai.tai.lookPreferredDesk` (the chosen desk camera). Mail grants may now hold `acct:<Mail account id>` entries beside the older kinds.
+**Stored data added:** `locai:tai:action-records:v1`; `locai.tai.lookPreferredDesk`; `locai.deskLab.camera` (the Desk Lab's camera); Shelf vectors `shelf-vec:<source>@<revision>`, `shelf-gen`, `shelf-embed-model` (IndexedDB, derived and replaceable); shortcut rows gain `id`/`replacedAt`; consent ledger gains `contacts-read` (standing read) and `desk-lab` (per use). Removed: the saved-voice-count key and the `engines` voice setting (ignored if present).
 
-**Rollback:** reverting to `main` keeps all stored data readable by the older build (action records and the desk preference are ignored; `acct:` Mail grants are dropped by the older ledger's kind filter, so Mail reading would need switching on again).
+**Migration:** a saved Qwen voice is dropped when read; the resolver picks the saved Pocket choice or the manifest default. Shelf files indexed by v6.8.6.5 get vectors on the next index run (text not re-read). An older "Run freely" shortcut reads as approved and asks before each run.
+
+**Rollback:** reverting to `main` keeps stored data readable by the older build: new keys are ignored, `acct:` Mail grants are dropped by the older ledger's kind filter (Ty switches Mail on again), Shelf vectors are ignored. Qwen3-TTS does not come back by rollback alone if Ty has run the voice cleanup script (house rule 5: his models, his choice).
+
+**Not verified here (Mac checks in `ready-b`):** Swift compile of the new Senses modules (volume, handPose, contacts, Mail off the main thread, shortcut identifiers), the real Apple embedder's relevance numbers, hand-tracking frame rate and delay per camera, the voice budget, Qwen first text and cancel under load.
