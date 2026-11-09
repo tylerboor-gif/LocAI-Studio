@@ -29,6 +29,8 @@ Other options:
 | `--issue <N>` | Posts to a different issue. By default it uses `trackingIssue` in the probe list (currently #101, "v6.8.6.4 probe receipts"). |
 | `--no-ask` | Skips the questions that need you to look at something, such as whether a notification banner appeared. Those probes then report NOT RUN. |
 
+**OS upgrades:** `--stage os-check` records the OS build, toolchain, permission states, Apple's on-device model, the Pocket and Qwen environments, MLX's device and Remote access, and its last step diffs this run against the previous one on the same Mac. Steps: [`OS_UPGRADE.md`](OS_UPGRADE.md).
+
 Posting uses LocAI's existing GitHub connection: the Keychain credential, the "Approve this exact GitHub issue write?" dialog, and `scripts/github/mutations.mjs`. LocAI doesn't have to be running to post. The `locai-launcher` probe does need it running; if it isn't, that probe reports NOT RUN.
 
 ## What it posts, and what it never posts

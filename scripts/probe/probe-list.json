@@ -219,6 +219,48 @@
       "module": "scripts/probe/probes/desk-lab-tracking.mjs",
       "platform": "darwin",
       "timeoutSec": 300
+    },
+    "os-build": {
+      "title": "OS check: macOS version and build, and the toolchain that builds the native apps (Command Line Tools, SDK, Swift)",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-build.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "os-permissions": {
+      "title": "OS check: state of each permission (microphone, camera, screen, calendar, reminders, contacts, automation), read without asking",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-permissions.mjs",
+      "platform": "darwin",
+      "timeoutSec": 120
+    },
+    "os-apple-model": {
+      "title": "OS check: Apple's on-device model availability",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-apple-model.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "os-engines": {
+      "title": "OS check: Pocket and Qwen environments import and run; the device MLX uses",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-engines.mjs",
+      "platform": "darwin",
+      "timeoutSec": 480
+    },
+    "os-remote": {
+      "title": "OS check: Remote access state and whether Tailscale is running (read only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-remote.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "os-diff": {
+      "title": "OS check: what changed since the previous os-check run on this Mac",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-diff.mjs",
+      "platform": "any",
+      "timeoutSec": 30
     }
   },
   "stages": {
@@ -326,6 +368,18 @@
       "shelf-volume",
       "shelf-relevance",
       "desk-lab-tracking"
+    ],
+    "os-check": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "os-permissions",
+      "os-apple-model",
+      "os-engines",
+      "os-remote",
+      "os-diff"
     ]
   }
 }

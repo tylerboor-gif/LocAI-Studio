@@ -22,3 +22,12 @@
 ## Coverage limits and next-build entry criteria
 
 The current tests exercise wire compatibility, fixture brokers, operation/readiness mappings, local policy, deterministic Swift engines and screen-geometry arithmetic. They do not exercise macOS 27, actual Foundation Models/SpeechAnalyzer behavior, permissions, real ScreenCaptureKit/camera hardware, Apple signing or GPU performance. The build scripts and `Info.plist` files are versioned inputs to native source hashes; do not alter them as part of this inventory. A future compatibility pass should verify Apple's current macOS 27 SDK/release notes, build both bundles with the supported Xcode toolchain, then run the owner-Mac smoke matrix while preserving capability-based fail-closed behavior.
+
+## v6.8.6.6 review: nothing hard-fails on a newer build
+
+Reviewed for the owner's move to macOS 27.2 (see [`docs/OS_UPGRADE.md`](../OS_UPGRADE.md)):
+
+- **No version branching to a newer OS.** The OS version and build are diagnostic fields only. Availability comes from each module's readiness and permission, which are runtime facts. `osGating.minimum` (26.0) is a declared floor that nothing compares against; the app bundles' `LSMinimumSystemVersion` and the build target (`arm64-apple-macosx26.0`) are floors, so 26 or later is accepted. The probe kit's version and build patterns accept any `NN.N.N` and any `NNLNNNN` build.
+- **The 27-only compile flag is off.** `sdkCompileFlags` (`scripts/tai-native/build.mjs`) used to pass `-D LOCAI_SDK_27` whenever the SDK was 27 or later, so installing the 27 toolchain would have compiled a block (`appleRuntimeContextSize`) that has never been built against a real 27 SDK. It now needs `LOCAI_ENABLE_SDK_27=1` as well; by default a 27 SDK compiles exactly what built on 26, and the Apple model context stays at the 4,096-token fallback. Turning it on is a later, deliberate step.
+- **The first start after the upgrade rebuilds the native apps** (the stamp records the OS build, SDK and compiler), and `os-check` records that build with the current toolchain.
+- Still unverified on macOS 27 (unchanged from the table above): real SpeechAnalyzer, ScreenCaptureKit, camera, Foundation Models and permission behavior. `os-check` records what it can; the owner-Mac smoke matrix covers the rest.

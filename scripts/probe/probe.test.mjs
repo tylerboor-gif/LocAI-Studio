@@ -674,3 +674,66 @@ test('mail-reader: cold and warm reads have their own deadlines and report where
   deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 1 }) })).code, 'COLD_DEADLINE');
   deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 2 }) })).code, 'WARM_DEADLINE', 'a slow warm read is its own failure, not hidden by the cold allowance');
 });
+
+// v6.8.6.6: the os-check stage (run on macOS 26 before an upgrade and again after; see docs/OS_UPGRADE.md).
+test('os-check: stage is seeded, probes read without asking, and nothing hard-fails on a newer macOS', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.deepEqual(probeListProblems(list), []);
+  const ids = list.stages['os-check']; for (const id of ['os-build', 'native-apps-build', 'os-permissions', 'os-apple-model', 'os-engines', 'os-remote', 'os-diff']) assert.ok(ids.includes(id), id);
+  assert.equal(ids.at(-1), 'os-diff', 'the diff runs last, over the rows before it');
+  const json = b => new Response(JSON.stringify(b));
+  // os-build: 26 and later (27.2 included) are supported; below 26 and a missing toolchain are named.
+  const { run: osBuild } = await import('./probes/os-build.mjs');
+  const mac = (ver, { sdk = '27.2', swift = 'Apple Swift version 6.4 (swiftlang)' } = {}) => (cmd, args) => cmd === 'sw_vers' ? { status: 0, stdout: args[0] === '-productVersion' ? ver : '26A123' } : cmd === 'xcrun' ? (sdk ? { status: 0, stdout: sdk } : { status: 1, stdout: '' }) : cmd === 'swiftc' ? (swift ? { status: 0, stdout: swift } : { status: 1, stdout: '' }) : { status: 0, stdout: '/Library/Developer/CommandLineTools' };
+  const ok = await osBuild({ exec: mac('27.2') });
+  assert.deepEqual([ok.status, ok.code, ok.metrics.osMajor, ok.metrics.osMinor, ok.metrics.supported, ok.metrics.swiftMajor], ['pass', 'OK', 27, 2, true, 6]);
+  assert.equal((await osBuild({ exec: mac('26.5.2', { sdk: '26.5' }) })).metrics.osPatch, 2);
+  assert.equal((await osBuild({ exec: mac('15.6') })).code, 'OS_BELOW_26');
+  assert.equal((await osBuild({ exec: mac('27.2', { sdk: null }) })).code, 'TOOLCHAIN_NEEDS_REINSTALL');
+  assert.equal((await osBuild({ exec: () => ({ status: 1, stdout: '' }) })).code, 'NOT_MACOS');
+  // os-permissions: numbers only, never asks.
+  const { run: osPerms, permissionStates, PERMISSION_STATE } = await import('./probes/os-permissions.mjs');
+  const caps = { apps: { voice: { state: 'ready', modules: [{ id: 'voice', permission: { microphone: 'granted' } }] }, senses: { state: 'ready', modules: [{ id: 'imageSource', permission: { screen: 'denied', camera: 'not-requested' } }, { id: 'calendar', permission: { calendar: 'write-only' } }, { id: 'reminders', permission: { reminders: 'granted' } }, { id: 'contacts', permission: { contacts: 'granted' } }, { id: 'mail', permission: { automation: 'asked-on-first-use' } }] } } };
+  assert.equal(permissionStates(caps).screen, 'denied'); assert.equal(PERMISSION_STATE.granted, 2);
+  const p = await osPerms({ fetchImpl: async () => json(caps) });
+  assert.deepEqual([p.status, p.metrics.micState, p.metrics.screenState, p.metrics.cameraState, p.metrics.calendarState, p.metrics.automationState, p.metrics.permissionsNeedAttention], ['pass', 2, 3, 1, 5, 7, 2]);
+  assert.deepEqual(await osPerms({ fetchImpl: async () => { const e = new Error('r'); e.cause = { code: 'ECONNREFUSED' }; throw e; } }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  // os-apple-model: unavailable is a fact (pass with its reason), not a probe failure.
+  const { run: osModel } = await import('./probes/os-apple-model.mjs');
+  const model = state => async () => json({ t: 'result', result: { state, guardrailModes: ['default'] } });
+  assert.deepEqual([(await osModel({ fetchImpl: model('available') })).code, (await osModel({ fetchImpl: model('model-not-ready') })).code, (await osModel({ fetchImpl: model('model-not-ready') })).status], ['AVAILABLE', 'UNAVAILABLE_MODEL_NOT_READY', 'pass']);
+  // os-remote: Remote access on while Tailscale is down is named.
+  const { run: osRemote } = await import('./probes/os-remote.mjs');
+  const remote = (enabled, ts) => ({ fetchImpl: async () => json({ enabled, listening: enabled, devices: [{}, {}], relayOnline: false, loadError: null }), exec: () => ({ status: 0, stdout: JSON.stringify({ BackendState: ts }) }) });
+  assert.deepEqual([(await osRemote(remote(false, 'Stopped'))).code, (await osRemote(remote(true, 'Running'))).code, (await osRemote(remote(true, 'Stopped'))).code, (await osRemote(remote(true, 'Running'))).metrics.remoteDevices], ['OFF', 'ON', 'REMOTE_ON_TAILSCALE_NOT_RUNNING', 2]);
+  // os-engines: imports and MLX device, through a scripted interpreter.
+  const { run: osEngines } = await import('./probes/os-engines.mjs');
+  const engines = ({ pocketOut = '{"torch":"2.8.0","mps":true}', mlxOut = '{"device":"Device(gpu, 0)","vlm":true,"ms":120,"mlx":"0.30.1"}', warm = true } = {}) => ({
+    exists: () => true,
+    exec: (cmd, args) => ({ status: 0, stdout: String(args[2]).includes('pocket_tts') ? pocketOut : mlxOut }),
+    fetchImpl: async (u, init = {}) => { const path = new URL(u).pathname; return json(path === '/tai/pocket/status' ? { manifest: { path: '/nonexistent/manifest.json' } } : path === '/tai/pocket/voices' ? { defaultVoice: 'pocket:paul', voices: [{ id: 'pocket:paul', installed: true }] } : path === '/tai/pocket/warm' ? { ok: warm, warmupMs: 80 } : path === '/tai/local/status' ? { state: 'stopped', configured: { python: '/q/python', pythonExists: true } } : {}); } });
+  // The Pocket interpreter is read from the manifest on disk; with no manifest it is NOT SET UP: say so.
+  assert.equal((await osEngines(engines())).code, 'POCKET_NOT_SET_UP');
+  const mdir = mkdtempSync(join(tmpdir(), 'locai-os-engines-')); writeFileSync(join(mdir, 'manifest.json'), JSON.stringify({ python: '/p/python' }));
+  const withManifest = o => { const e = engines(o); const f = e.fetchImpl; return { ...e, fetchImpl: async (u, i) => new URL(u).pathname === '/tai/pocket/status' ? json({ manifest: { path: join(mdir, 'manifest.json') } }) : f(u, i) }; };
+  const good = await osEngines(withManifest());
+  assert.deepEqual([good.status, good.code, good.metrics.pocketImports, good.metrics.pocketWarmOk, good.metrics.mlxGpu, good.metrics.mlxRan, good.metrics.torchMajor, good.metrics.mlxMinor, good.metrics.pocketWarmupMs], ['pass', 'OK', true, true, true, true, 2, 30, 80]);
+  assert.equal((await osEngines(withManifest({ mlxOut: '{"device":"Device(cpu, 0)","vlm":true,"ms":9,"mlx":"0.30.1"}' }))).code, 'MLX_NOT_ON_GPU');
+  assert.equal((await osEngines(withManifest({ pocketOut: 'ImportError' }))).code, 'POCKET_IMPORT_FAILED');
+  assert.equal((await osEngines(withManifest({ warm: false }))).code, 'POCKET_WARM_FAILED');
+  // os-diff: baseline, then a changed permission after the "upgrade" is reported, and a regression fails.
+  const { run: osDiff, diffRows } = await import('./probes/os-diff.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'locai-os-check-')); let n = 0; const stamp = () => `2026-11-0${++n}T00-00-00-000Z`;
+  const rowsA = [{ id: 'os-build', status: 'pass', code: 'OK', metrics: { osMajor: 26, osMinor: 5, osPatch: 2, darwinMajor: 25, sdkMajor: 26 } }, { id: 'os-permissions', status: 'pass', code: 'OK', metrics: { micState: 2, screenState: 2, pocketWarmMs: 900 } }];
+  const logs = []; const log = l => logs.push(l);
+  assert.deepEqual(await osDiff({ root, results: rowsA }, { log, stamp }), { status: 'not-run', code: 'NO_BASELINE', metrics: { previousFound: false, rows: 2 } });
+  const rowsB = [{ id: 'os-build', status: 'pass', code: 'OK', metrics: { osMajor: 27, osMinor: 2, osPatch: 0, darwinMajor: 26, sdkMajor: 27 } }, { id: 'os-permissions', status: 'pass', code: 'OK', metrics: { micState: 2, screenState: 1, pocketWarmMs: 4000 } }];
+  const d = await osDiff({ root, results: rowsB }, { log, stamp });
+  assert.equal(d.status, 'pass'); assert.equal(d.code, 'CHANGED_NO_REGRESSION'); assert.equal(d.metrics.osChanged, true); assert.equal(d.metrics.differences, 6, 'timings are not differences; the five OS fields and the screen state are');
+  assert.ok(logs.some(l => /os-permissions · metric screenState 2 → 1/.test(l)), 'the screen permission reset is shown on the screen');
+  const reg = await osDiff({ root, results: [{ id: 'os-build', status: 'fail', code: 'TOOLCHAIN_NEEDS_REINSTALL', metrics: rowsB[0].metrics }, rowsB[1]] }, { log, stamp });
+  assert.deepEqual([reg.status, reg.code, reg.metrics.regressions], ['fail', 'REGRESSED_SINCE_LAST_RUN', 1]);
+  assert.deepEqual(diffRows(rowsB, rowsB), []);
+  // Receipts carry only numbers and booleans.
+  for (const v of Object.values({ ...ok.metrics, ...p.metrics, ...d.metrics })) assert.ok(typeof v === 'number' || typeof v === 'boolean');
+});
