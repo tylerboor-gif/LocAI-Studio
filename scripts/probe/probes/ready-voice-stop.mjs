@@ -2,12 +2,15 @@
 // audio of the stopped reply played after Stop (a late sentence, or a chunk after Stop: `chunksAfterStop`) and the new
 // reply is spoken by the app's selected voice. Fixed sentences; numbers only.
 import { launcher, sleep } from './launcher-client.mjs';
-import { selectedVoice, speak, stepMetrics, judge, STEP_TEXT, runReplyId, BUDGET } from './ready-voice-lib.mjs';
+import { selectedVoice, speak, stepMetrics, judge, ensurePocketRecovered, STEP_TEXT, runReplyId, BUDGET } from './ready-voice-lib.mjs';
 
 export async function run(ctx, { now = () => Date.now() } = {}) {
   const v = await selectedVoice(ctx);
   if (v.notRun) return v.notRun;
   if (!v.isPocket) return { status: 'fail', code: 'APP_VOICE_NOT_POCKET' };
+  // The step-5 worker kill leaves Pocket reloading: Stop is tested only once Pocket is warm and audible again.
+  const rec0 = await ensurePocketRecovered(ctx, v.voiceId, { now });
+  if (!rec0.ok) return { status: 'not-run', code: rec0.code, metrics: rec0.metrics };
   const long = speak(ctx, { voiceId: v.voiceId, text: STEP_TEXT.long, replyId: runReplyId('ready-a-6'), final: false });
   // Wait until it is audible (LocAI Voice accepted its first chunk), then Stop.
   let started = false, receipted = false;
@@ -24,7 +27,7 @@ export async function run(ctx, { now = () => Date.now() } = {}) {
   const lateAudio = (l2.rec && typeof l2.rec.playAckMs === 'number') || (l1.rec?.chunksAfterStop ?? 0) > 0;
   const j6 = lateAudio ? { status: 'fail', code: 'STOPPED_REPLY_PLAYED' } : { status: 'pass', code: 'OK' };
   const j7 = judge('next', { rec: next.rec, exercised: newReplyAfterStopMs <= BUDGET.newReplyAfterStopMs });
-  const metrics = { s6LateAudio: !!lateAudio, s6ChunksAfterStop: l1.rec?.chunksAfterStop ?? 0, s7NewReplyAfterStopMs: newReplyAfterStopMs, ...stepMetrics('s7', v.voiceId, next.rec) };
+  const metrics = { ...rec0.metrics, s6LateAudio: !!lateAudio, s6ChunksAfterStop: l1.rec?.chunksAfterStop ?? 0, s7NewReplyAfterStopMs: newReplyAfterStopMs, ...stepMetrics('s7', v.voiceId, next.rec) };
   if (j6.status !== 'pass') return { status: 'fail', code: `S6_${j6.code}`, metrics };
   return { status: j7.status, code: j7.status === 'pass' ? 'OK' : `S7_${j7.code}`, metrics };
 }

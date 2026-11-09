@@ -19,7 +19,8 @@ async function recallMs(ctx) {
   const r = await launcher(ctx, '/tai/memory/search', { text: QUESTION, limit: 5 }, 20_000);
   return r.ok ? { ms: performance.now() - t, fallback: r.body?.fallback === 'query-embedding-slow' } : null;
 }
-async function qwenFirstText(ctx) {
+/** Exported for the probe test: first-text latency of one fixed local Qwen request, cancelled right after. */
+export async function qwenFirstText(ctx) {
   const st = await launcher(ctx, '/tai/local/status');
   if (st.body?.state !== 'ready') return null;
   const f = ctx.fetchImpl ?? fetch;
@@ -31,11 +32,18 @@ async function qwenFirstText(ctx) {
     // to answer, the same shape the overlap probe uses (which did stream), and a refusal is now counted by its HTTP status.
     const res = await f('http://127.0.0.1:8890/tai/local/generate', { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, body: JSON.stringify({ requestId, messages: [{ role: 'system', content: 'Answer plainly in full sentences.' }, { role: 'user', content: 'Say that the parking garage is open.' }], maxTokens: 48 }), signal: AbortSignal.timeout(60_000) });
     if (!res.ok || !res.body) return { refused: res.status || 1 };
+    // v6.8.6.6 corrective: the stream is NDJSON. The worker writes `{"type": "text", ...}` (Python's default separators put a
+    // space after the colon), so matching the compact string `"type":"text"` never found a first text and the probe recorded
+    // zero Qwen samples while ready-voice-overlap, which parses each line, saw 121. Parse each line, as the overlap probe does.
     const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
     while (first === null) {
       const { value, done } = await reader.read(); if (done) break;
       buf += dec.decode(value, { stream: true });
-      if (/"type":"text"/.test(buf)) first = performance.now() - t;
+      let i; while (first === null && (i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1);
+        let e; try { e = JSON.parse(line); } catch { continue; }
+        if (e.type === 'text') first = performance.now() - t;
+      }
     }
     const c0 = performance.now();
     await launcher(ctx, '/tai/local/cancel', { requestId, cause: 'probe' });

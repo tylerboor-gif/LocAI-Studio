@@ -584,3 +584,73 @@ test('ready-a step modules: codes and metrics from a scripted launcher', async (
   const extra = await readyExtra(scriptedLauncher());
   assert.equal(extra.metrics.otherVoices, 1); assert.equal(extra.metrics.otherVoiceLoadP50Ms, 900);
 });
+
+// v6.8.6.6 corrective: the repaired probes (their verdict rules are unchanged; the measurement and the codes are fixed).
+test('knowing-responsiveness: the first Qwen text is found in the worker\'s real NDJSON (a space after the colon)', async () => {
+  const { qwenFirstText } = await import('./probes/knowing-responsiveness.mjs');
+  const stream = lines => new Response(new ReadableStream({ start(c) { for (const l of lines) c.enqueue(new TextEncoder().encode(l + '\n')); c.close(); } }), { status: 200 });
+  const fake = lines => async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, '');
+    if (path === '/tai/local/status') return new Response(JSON.stringify({ state: 'ready' }));
+    if (path === '/tai/local/generate') return stream(lines);
+    return new Response('{}');
+  };
+  const spaced = await qwenFirstText({ fetchImpl: fake(['{"type": "text", "text": "The", "requestId": "x"}', '{"type": "metrics"}']) });
+  assert.equal(typeof spaced.first, 'number', 'Python json.dumps output counts as a Qwen sample');
+  const compact = await qwenFirstText({ fetchImpl: fake(['{"type":"text","text":"The"}']) });
+  assert.equal(typeof compact.first, 'number');
+  const none = await qwenFirstText({ fetchImpl: fake(['{"type": "metrics"}']) });
+  assert.equal(none.first, undefined); assert.equal(none.refused, 0, 'a stream with no text is still reported, never counted as a sample');
+});
+
+test('desk-lab-tracking: per-camera codes, a longer first-frame wait, and the owner can skip a camera', async () => {
+  const m = await import('./probes/desk-lab-tracking.mjs');
+  assert.ok(m.FIRST_FRAME_WAIT_MS > 4000, 'the first frame gets longer than the 4 s measuring window');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'permission' }), 'PERMISSION');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'busy' }), 'DEVICE_BUSY');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'camera' }), 'DEVICE_BUSY');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'camera-gone' }), 'CAMERA_GONE');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: null }), 'NO_FRAMES');
+  assert.equal(m.cameraCode({ frames: 30, detectPct: 0 }), 'NO_HANDS_IN_VIEW');
+  assert.equal(m.cameraCode({ frames: 30, detectPct: 80 }), null);
+  const chunk = { captureToSendMs: 10, sentAt: Date.now(), analyzeMs: 5, cpuPercent: 3, hands: [{}] };
+  const fetchImpl = (behave) => async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, ''); const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/tai/native/consent/grant') return new Response(JSON.stringify({ consentRef: 'c1' }));
+    if (path === '/tai/native/invoke' && body.op === 'cameras') return new Response(JSON.stringify({ result: { cameras: [{ id: 'a', name: 'Webcam', kind: 'built-in' }, { id: 'b', name: 'Desk View', kind: 'desk-view' }] } }));
+    if (path === '/tai/native/invoke' && body.op === 'track') {
+      const lines = behave[body.args.deviceId]; return new Response(new ReadableStream({ start(c) { for (const l of lines) c.enqueue(new TextEncoder().encode(JSON.stringify(l) + '\n')); c.close(); } }));
+    }
+    return new Response('{}');
+  };
+  const frames = Array.from({ length: 8 }, () => ({ t: 'stream', chunk }));
+  // Camera 1 measures; camera 2 is not in position: the owner skips it, and a skipped camera is not a failure.
+  const answers = ['y', 'y', 's']; const ask = async () => answers.shift();
+  const ok = await m.run({ fetchImpl: fetchImpl({ a: frames, b: [] }), ask });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.cam2Skipped, true); assert.equal(ok.metrics.measured, 1);
+  // A permission error on camera 2 is named for that camera.
+  const a2 = ['y', 'y', 'y']; const bad = await m.run({ fetchImpl: fetchImpl({ a: frames, b: [{ t: 'error', code: 'permission' }] }), ask: async () => a2.shift() });
+  assert.deepEqual([bad.status, bad.code], ['fail', 'CAM2_PERMISSION']);
+  const a3 = ['y', 's', 's']; assert.equal((await m.run({ fetchImpl: fetchImpl({}), ask: async () => a3.shift() })).code, 'OWNER_SKIPPED_ALL');
+});
+
+test('ready-voice-stop: Pocket must be warm and audible again after the worker kill before Stop is tested', async () => {
+  const { ensurePocketRecovered } = await import('./probes/ready-voice-lib.mjs');
+  const json = b => new Response(JSON.stringify(b));
+  let states = ['cold', 'warming', 'ready'], warms = 0;
+  const receipts = [];
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, '').split('?')[0]; const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/tai/pocket/readiness') return json({ state: states.length > 1 ? states.shift() : states[0] });
+    if (path === '/tai/pocket/warm') { warms++; return json({ ok: true }); }
+    if (path === '/tai/pocket/status') return json({ receipts });
+    if (path === '/tai/speech/command') { receipts.unshift({ id: `r${receipts.length}`, utteranceId: body.utteranceId, replyId: body.replyId, voice: 'jean', outcome: 'completed', spokenBy: 'pocket', playAckMs: 40 }); return json({ ok: true }); }
+    return json({});
+  };
+  const r = await ensurePocketRecovered({ fetchImpl, sleep: async () => {} }, 'pocket:jean');
+  assert.equal(r.ok, true); assert.equal(warms, 1, 'a cold Pocket is warmed once, then waited for'); assert.equal(r.metrics.recoveredAudible, true);
+  const never = await ensurePocketRecovered({ fetchImpl: async (u, i) => String(u).includes('readiness') ? json({ state: 'cold' }) : fetchImpl(u, i), sleep: async () => {}, now: (() => { let t = 0; return () => (t += 20_000); })() }, 'pocket:jean', { timeoutMs: 60_000 });
+  assert.equal(r.ok && never.ok, false); assert.equal(never.code, 'POCKET_NOT_RECOVERED');
+  const silent = await ensurePocketRecovered({ fetchImpl: async (u, i) => { const x = await fetchImpl(u, i); if (String(u).includes('/tai/pocket/status')) { const b = await x.json(); return json({ receipts: b.receipts.map(({ playAckMs, ...rest }) => rest) }); } return x; }, sleep: async () => {} }, 'pocket:jean', { now: (() => { let t = 0; return () => (t += 1000); })() });
+  assert.equal(silent.ok, false);
+});

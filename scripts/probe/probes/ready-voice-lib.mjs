@@ -103,3 +103,25 @@ export function judge(step, { rec, exercised = true, lateAudio = false }) {
   if (rec.spokenBy === 'pocket' && rec.outcome === 'completed' && (firstAudioTotal(rec) ?? 0) > BUDGET.firstAudioMs) return { status: 'fail', code: 'OVER_BUDGET_FIRST_AUDIO' };
   return rec.spokenBy === 'pocket' && rec.outcome === 'completed' ? { status: 'pass', code: 'SELECTED_VOICE_SPOKE' } : { status: 'fail', code: rec.fallbackReason ? `FELL_BACK_${String(rec.fallbackReason).toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30)}` : 'SELECTED_VOICE_DID_NOT_SPEAK' };
 }
+
+/**
+ * v6.8.6.6 corrective (ready-voice-stop): after the step-5 worker kill the worker restarts by itself and Pocket reloads.
+ * Stop is only worth testing once Pocket is warm AND audible again; otherwise the long sentence falls back to Apple and the
+ * step reads "never audible" for a reason that is not about Stop. Warm it (bounded), then speak one fixed short sentence and
+ * require that Pocket itself spoke it and LocAI Voice accepted its audio. Not recovered → the caller reports NOT RUN with
+ * POCKET_NOT_RECOVERED (never a pass, never a fail of Stop).
+ */
+export async function ensurePocketRecovered(ctx, voiceId, { sleep = ctx.sleep ?? realSleep, now = () => Date.now(), timeoutMs = 60_000 } = {}) {
+  const t0 = now(), end = t0 + timeoutMs;
+  let attempts = 0, ready = false;
+  while (now() < end) {
+    const r = await launcher(ctx, `/tai/pocket/readiness?voiceId=${encodeURIComponent(voiceId)}`);
+    if (r?.body?.state === 'ready') { ready = true; break; }
+    if (r?.body?.state !== 'warming') { attempts++; await launcher(ctx, '/tai/pocket/warm', { voiceId }); }
+    await sleep(1500);
+  }
+  if (!ready) return { ok: false, code: 'POCKET_NOT_RECOVERED', metrics: { recoveryWarmAttempts: attempts, recoveryMs: now() - t0 } };
+  const said = await speak(ctx, { voiceId, text: STEP_TEXT.cold, replyId: runReplyId('recover'), waitMs: 20_000, sleep, now });
+  const audible = !!said.rec && said.rec.spokenBy === 'pocket' && said.rec.outcome === 'completed' && typeof said.rec.playAckMs === 'number';
+  return { ok: audible, code: audible ? 'OK' : 'POCKET_NOT_AUDIBLE', metrics: { recoveryWarmAttempts: attempts, recoveryMs: now() - t0, recoveredAudible: audible } };
+}

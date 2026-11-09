@@ -218,7 +218,7 @@
       "kind": "module",
       "module": "scripts/probe/probes/desk-lab-tracking.mjs",
       "platform": "darwin",
-      "timeoutSec": 120
+      "timeoutSec": 300
     }
   },
   "stages": {
