@@ -709,13 +709,30 @@ export function routeChip(route: TaiTurnRoute | undefined): string {
   return '';
 }
 /** Human-readable conversation transcript; heard vs generated stays distinct. */
+/** v6.8.6.6 final corrective: WHO SPOKE a reply, from the playback report LocAI Voice gave for that reply (which engine produced the audio
+ *  and, for an Apple fallback, why), never from the transport. `speechSource: 'apple-native'` only names the speech path; the engine
+ *  behind it can be Pocket or Qwen, and Apple only when the receipts say so. With no report yet, it says that instead of guessing. */
+export function speechLabel(t: Pick<TaiAssistantTurnV1, 'speechPlayback'>): string {
+  const p = t.speechPlayback;
+  if (!p?.spokenBy) return 'Apple speech path · engine not yet reported';
+  switch (p.spokenBy) {
+    case 'pocket': return p.spokenVoice ? `spoken by ${p.spokenVoice}` : 'spoken by Kyutai Pocket TTS';
+    case 'qwen': return p.spokenVoice ? `spoken by ${p.spokenVoice}` : 'spoken by Qwen3-TTS';
+    case 'apple': return 'Apple speech';
+    case 'apple-fallback': return `Apple speech (fallback: ${p.appleFallback?.reason ?? 'reason not reported'})`;
+    case 'apple-unannounced': return 'Apple speech (no fallback was reported)';
+    case 'mixed': return `mixed voices${p.appleFallback ? ` (Apple fallback: ${p.appleFallback.reason})` : ''}`;
+    case 'none': return 'no audio heard';
+    default: return 'speech engine not reported';
+  }
+}
 /** v6.8.6.3 Stage 3 U.5: `label` is what a reader sees ("You · from iPhone" for a remote turn; the owner's own device
  *  label, never an id). `who` stays the plain speaker for styling and existing consumers. */
 export function transcriptLines(s: TaiSessionV1): Array<{ id: string; who: 'You' | 'TAI'; label: string; text: string; note: string }> {
   return s.turns.map(t => t.role === 'user'
     ? { id: t.id, who: 'You' as const, label: t.from ? `You · ${t.from}` : 'You', text: t.text, note: `${t.source === 'typed' ? 'typed' : t.recognizedOn === 'on-device' ? 'heard on this Mac' : t.source === 'gemini-transcribed' ? 'transcribed by Google' : 'transcribed by xAI'}${t.status === 'partial' ? s.state === 'stopped' || s.state === 'error' ? ' · partial recognition, not confirmed' : ' · listening…' : ''}` }
     : { id: t.id, who: 'TAI' as const, label: 'TAI', text: t.delivery === 'interrupted' || t.delivery === 'cancelled' ? t.heardText : t.heardText || t.generatedText,
-        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':'Apple speech'}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ' · Apple speech' : t.source === 'apple-intelligence' ? " · Apple Intelligence on this Mac · Apple speech" : t.source === 'qwen-apple' ? ' · Qwen + Apple Intelligence on this Mac · Apple speech' : t.source === 'macgpt' ? ' · Apple speech' : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
+        note: `${t.delivery === 'interrupted' ? `${ENDED_BY_LABEL[t.endedBy ?? 'unknown']} · ${t.heardText ? 'only the reported-heard part is shown' : 'nothing reported heard'}` : t.delivery === 'cancelled' ? 'cancelled before playback' : t.delivery === 'playing' ? 'speaking…' : t.delivery === 'heard' ? 'spoken' : t.delivery === 'text-only' ? (t.textOnlyReason ? 'shown · text only, voice not ready' : 'shown') : 'generated, not yet played'}${t.source === 'gemini-live' ? ` · ${t.model?.resolved ?? t.model?.requested ?? 'Gemini Live'} · Google native speech` : t.source === 'fixture' ? ' · fixture dialogue' : t.source === 'qwen-local' ? ` · Qwen3.5-4B on this Mac · ${t.speechSource==='none'?'text only':speechLabel(t)}` : t.route?.answeredBy === 'cloud' && t.route.cloud?.state === 'answered' ? ` · ${speechLabel(t)}` : t.source === 'apple-intelligence' ? ` · Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'qwen-apple' ? ` · Qwen + Apple Intelligence on this Mac · ${speechLabel(t)}` : t.source === 'macgpt' ? ` · ${speechLabel(t)}` : ''}${t.heardBasis && t.heardBasis !== 'text-shown' ? ` · ${HEARD_BASIS_LABEL[t.heardBasis]}` : ''}${routeChip(t.route) ? ` · ${routeChip(t.route)}` : ''}${interruptionChip(t.interruptions)}` });
 }
 
 /** v6.8.5.2 Gate D — one short note for what other speech did to a reply (nothing when none happened). */

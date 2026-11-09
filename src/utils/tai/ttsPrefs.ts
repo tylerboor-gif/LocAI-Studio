@@ -68,7 +68,7 @@ export const engineOfVoice = (id: string | null | undefined): 'pocket' | 'qwen' 
 export function voiceMenu<T extends { id: string; engine?: string }>(apple: readonly T[], pocket: readonly T[] = []): T[] { return [...pocket, ...apple]; }
 
 /* ── fallback receipts (bounded; reasons only, never text) ── */
-export interface TtsFallback { at: number; utteranceId: string; voiceId: string; reason: string; fallbackVoiceId: string | null; partial?: boolean }
+export interface TtsFallback { at: number; utteranceId: string; voiceId: string; reason: string; fallbackVoiceId: string | null; partial?: boolean; /** The reply it belongs to, when LocAI Voice named one. */ replyId?: string; /** A buffered or earlier event, not this session's reply. */ historical?: boolean }
 const fallbacks: TtsFallback[] = [];
 export function noteTtsFallback(f: TtsFallback) { fallbacks.unshift(f); fallbacks.length = Math.min(fallbacks.length, 50); revision++; for (const l of listeners) l(); }
 export const ttsFallbacks = (): readonly TtsFallback[] => fallbacks;

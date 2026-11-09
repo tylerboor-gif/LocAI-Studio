@@ -85,26 +85,34 @@ export function readPocketManifest(path, home = homedir()) {
 
 /* ── the fixture twin (Linux CI) ─────────────────────────────────────────────────────────────────────────────────── */
 function createFixtureBackend({ behave, now }) {
-  let loaded = false, loadedVoices = new Set(), busy = null, firstGenPaid = false;
+  let loaded = false, loadedVoices = new Set(), warmedVoices = new Set(), warmFail = new Map(), warmAttempts = 0, busy = null, firstGenPaid = false;
   const missing = new Set([...behave].filter(b => b.startsWith('missing-voice:')).map(b => b.slice('missing-voice:'.length)));
   return {
     fixture: true,
     async start() { if (behave.has('not-installed')) throw Object.assign(new Error('The Pocket interpreter is not installed (fixture).'), { code: 'not-installed' }); },
-    async health() { return { state: behave.has('not-installed') ? 'failed' : loaded ? 'ready' : 'idle', modelLoaded: loaded, voices: [...loadedVoices], busy: !!busy, rssMb: loaded ? 380 : 40, threads: loaded ? 4 : null, fixture: true }; },
+    async health() { return { state: behave.has('not-installed') ? 'failed' : loaded ? 'ready' : 'idle', modelLoaded: loaded, voices: [...loadedVoices], warmed: [...warmedVoices], warmupFailures: Object.fromEntries(warmFail), busy: !!busy, rssMb: loaded ? 380 : 40, threads: loaded ? 4 : null, fixture: true }; },
     async load(voice) {
       if (behave.has('not-installed')) throw Object.assign(new Error('The Pocket interpreter is not installed (fixture).'), { code: 'not-installed' });
       if (missing.has(voice)) throw Object.assign(new Error(`The ${voice} voice is not in the Hugging Face cache.`), { code: 'voice-missing' });
       const t0 = now();
       if (!loaded) { await new Promise(r => setTimeout(r, behave.has('slow-load') ? 1200 : 20)); loaded = true; }
+      const wasLoaded = loadedVoices.has(voice);
       loadedVoices.add(voice);
       const loadMs = now() - t0;
       // v6.8.6.6 corrective: like the real worker, prepare runs one short silent generation (discarded, never played), so the
       // one-time first-generation initialization is not paid by the first real reply. `cold-first-gen` models that cost.
+      // v6.8.6.6 final corrective: "loaded" and "warmed" are separate facts. A silent generation that FAILS (`warmup-fail`,
+      // `warmup-fail-once`) leaves the voice loaded, NOT warmed, with a bounded reason, and pays nothing of the initialization;
+      // a later prepare retries the generation without reloading.
       let warmupMs = 0;
-      if (!firstGenPaid && !behave.has('no-warmup')) { const w0 = now(); if (behave.has('cold-first-gen')) await new Promise(r => setTimeout(r, 300)); firstGenPaid = true; warmupMs = now() - w0; }
-      return { loadMs, warmupMs };
+      if (!warmedVoices.has(voice) && !behave.has('no-warmup')) {
+        const w0 = now(); warmAttempts++;
+        if (behave.has('warmup-fail') || (behave.has('warmup-fail-once') && warmAttempts === 1)) { warmFail.set(voice, 'RuntimeError: silent generation failed (fixture)'); warmupMs = null; }
+        else { if (behave.has('cold-first-gen') && !firstGenPaid) await new Promise(r => setTimeout(r, 300)); firstGenPaid = true; warmedVoices.add(voice); warmFail.delete(voice); warmupMs = now() - w0; }
+      }
+      return { loadMs: wasLoaded ? 0 : loadMs, warmupMs, modelLoaded: true, voiceLoaded: true, warmed: warmedVoices.has(voice), warmupFailure: warmFail.get(voice) ?? null, ...(wasLoaded ? { retried: true } : {}) };
     },
-    async unload() { loaded = false; loadedVoices = new Set(); firstGenPaid = false; },
+    async unload() { loaded = false; loadedVoices = new Set(); warmedVoices = new Set(); warmFail = new Map(); firstGenPaid = false; },
     /** Tones of the right length, 0.3 s per word in 0.2 s chunks; stops at the next chunk on cancel. */
     async synthesize(req, onChunk, signal) {
       if (busy) throw Object.assign(new Error('One generation at a time.'), { code: 'busy' });
@@ -113,7 +121,7 @@ function createFixtureBackend({ behave, now }) {
         const t0 = now();
         const loadMs = loaded && loadedVoices.has(req.voice) ? 0 : (await this.load(req.voice)).loadMs;
         // v6.8.6.6: `slow-first` makes the first chunk late (a contended CPU), for the first-audio fallback fixtures.
-        if (!firstGenPaid) { if (behave.has('cold-first-gen')) await new Promise(r => setTimeout(r, 2200)); firstGenPaid = true; }   // no warm-up ran: this sentence pays the initialization
+        if (!firstGenPaid) { if (behave.has('cold-first-gen')) await new Promise(r => setTimeout(r, 2200)); firstGenPaid = true; warmedVoices.add(req.voice); warmFail.delete(req.voice); }   // no warm-up ran: this sentence pays the initialization
         await new Promise(r => setTimeout(r, behave.has('slow-first') ? 2200 : 25));
         if (behave.has('fail')) throw Object.assign(new Error('Pocket synthesis failed (fixture).'), { code: 'synthesis' });
         const words = req.text.split(/\s+/).filter(Boolean).length, total = Math.max(1, Math.round(words * 0.3 * POCKET_SAMPLE_RATE)), chunk = Math.round(0.2 * POCKET_SAMPLE_RATE);
@@ -258,21 +266,25 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     return (cached = readPocketManifest(manifestPath, home));
   };
   // A dead worker has nothing loaded: forget what was warm so nothing is reported ready or "warm at enqueue" that is not.
-  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now, ...workerOpts, onCrash: () => { warmed.clear(); warming.clear(); } });
+  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now, ...workerOpts, onCrash: () => { warmed.clear(); unwarmed.clear(); warming.clear(); } });
   const settings = { preload: 'first-session', idleUnloadMin: 10, keepWarm: false };
   const receipts = [];
   const warmed = new Map();      // voice id → { at, loadMs }
+  const unwarmed = new Map();    // voice id → { at, failure }: loaded, but its first silent generation has NOT succeeded
   const warmErrors = new Map();  // voice id → { code, message, at }
   const warming = new Map();
   let lastWarm = null;           // the newest warm attempt: voice, outcome, code, when (status and the probe read it)
   const appTrace = [];           // v6.8.6.5 Checkpoint B: what the browser's keep-ready says it did (ids, states and codes only)
   let queue = Promise.resolve(), active = 0, seqNo = 0, idleTimer = null;
+  /** The bounded reason a silent generation failed (already sanitized by the worker; clipped again here). Never text the owner wrote. */
+  const boundedReason = (v) => typeof v === 'string' && v ? v.replace(/[\r\n]+/g, ' ').slice(0, 160) : null;
+  const serialized = (fn) => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
   const voiceOf = (voiceId) => String(voiceId).slice('pocket:'.length);
   const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
   function armIdle() {
     clearTimeout(idleTimer);
     if (active || settings.keepWarm) return;   // v6.8.6.5 close: "Keep TAI ready" pauses the idle unload
-    idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); }, settings.idleUnloadMin * 60_000);
+    idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); unwarmed.clear(); }, settings.idleUnloadMin * 60_000);
     idleTimer.unref?.();
   }
   /** Load the model and this voice's state, kept warm until the idle unload. */
@@ -282,8 +294,20 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-unknown', at: now() }; return { ok: false, code: 'voice-unknown', reason }; }
     if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-missing', at: now() }; return { ok: false, code: 'voice-missing', reason }; }
     if (warming.has(id)) return warming.get(id);
+    // A voice that is loaded but not warmed retries only its silent generation (the worker never reloads it). That retry joins the
+    // same queue as sentences, so it never overlaps one; while a sentence is being spoken it is simply put off.
+    if (unwarmed.has(id) && active > 0) return { ok: true, loaded: true, warmed: false, deferred: 'speaking', warmupFailure: unwarmed.get(id).failure };
     const p = (async () => {
-      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }); warmErrors.delete(id); armIdle(); void health().catch(() => undefined); /* threads for the receipts */ lastWarm = { voice: id, ok: true, at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }; return { ok: true, loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }; }
+      try {
+        const r = await (unwarmed.has(id) ? serialized(() => backend.load(id, v.prompt)) : backend.load(id, v.prompt));
+        // `warmed` is the worker's report of a SUCCESSFUL silent generation, strictly: a load that never generated, or whose generation failed, is loaded only.
+        const isWarmed = r?.warmed === true, failure = isWarmed ? null : boundedReason(r?.warmupFailure);
+        if (isWarmed) { warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }); unwarmed.delete(id); }
+        else { warmed.delete(id); unwarmed.set(id, { at: now(), failure }); }
+        warmErrors.delete(id); armIdle(); void health().catch(() => undefined); /* threads for the receipts */
+        lastWarm = { voice: id, ok: true, loaded: true, warmed: isWarmed, ...(failure ? { warmupFailure: failure } : {}), at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null };
+        return { ok: true, loaded: true, warmed: isWarmed, ...(failure ? { warmupFailure: failure } : {}), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null };
+      }
       catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); lastWarm = { voice: id, ok: false, code: String(e.code ?? 'load').slice(0, 40), at: now() }; return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
     })().finally(() => warming.delete(id));
     warming.set(id, p);
@@ -312,7 +336,11 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     const h = await health().catch(() => null);
     if (h?.state === 'failed') return { voiceId, engine: 'pocket', state: 'unavailable', code: h.error?.code ?? 'worker', reason: h.error?.message ?? 'The Pocket worker failed.' };
     const err = warmErrors.get(id);
-    if (h?.modelLoaded && Array.isArray(h.voices) && h.voices.includes(id)) return { voiceId, engine: 'pocket', state: 'ready', loadedAt: warmed.get(id)?.at ?? null, rssMb: h.rssMb ?? null };
+    if (h?.modelLoaded && Array.isArray(h.voices) && h.voices.includes(id)) {
+      // `ready` = model AND voice state loaded (a sentence can be spoken). `warmed` = its first silent generation succeeded: a separate fact the caller can act on (prepare again).
+      const isWarmed = Array.isArray(h.warmed) ? h.warmed.includes(id) : warmed.has(id);
+      return { voiceId, engine: 'pocket', state: 'ready', warmed: isWarmed, ...(isWarmed ? {} : { warmupFailure: boundedReason(h.warmupFailures?.[id]) ?? unwarmed.get(id)?.failure ?? null }), loadedAt: warmed.get(id)?.at ?? unwarmed.get(id)?.at ?? null, rssMb: h.rssMb ?? null };
+    }
     if (err) return { voiceId, engine: 'pocket', state: 'unavailable', code: err.code, reason: err.message };
     return { voiceId, engine: 'pocket', state: 'cold', reason: 'Not loaded. LocAI loads it at start or with your first voice session (your setting).' };
   }
@@ -330,7 +358,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code });
     }
     if (typeof text !== 'string' || !text.trim() || text.length > POCKET_MAX_TEXT) throw Object.assign(new Error('One sentence of at most 400 characters.'), { code: 'invalid' });
-    const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), outcome: 'queued',
+    const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), warmState: isWarm(voiceId) ? 'warmed' : unwarmed.has(id) ? 'loaded-not-warmed' : 'not-loaded', ...(unwarmed.get(id)?.failure ? { warmupFailure: unwarmed.get(id).failure } : {}), outcome: 'queued',
       ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
     info.receipt = rec; ring(receipts, rec);
     active++; clearTimeout(idleTimer);
@@ -348,7 +376,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       try {
         const m = await backend.synthesize({ jobId: rec.id, voice: id, prompt: v.prompt, text }, c => { if (!chunks) { rec.firstChunkAt = now(); rec.firstChunkMs = rec.firstChunkAt - rec.dispatchedAt; } chunks++; rec.chunks = chunks; onChunk(c); }, signal);
         Object.assign(rec, facts(m), { outcome: m.cancelled || signal?.aborted ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
-        if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null, warmupMs: warmed.get(id)?.warmupMs ?? null });
+        if (!m.cancelled) { warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null, warmupMs: warmed.get(id)?.warmupMs ?? null }); unwarmed.delete(id); }
         if (!lastHealth?.threads) void health().catch(() => undefined);
         return { ...m, engine: 'pocket', voice: id };
       } catch (e) {
@@ -374,7 +402,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   async function status() {
     const m = manifest(), h = await health().catch(() => null);
     return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
-      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], loadedNotWarmed: [...unwarmed.entries()].map(([voice, u]) => ({ voice, failure: u.failure })), settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
    *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
@@ -384,7 +412,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     const id = voiceOf(voiceId), v = findVoice(id);
     if (!v || !v.installed) return { ok: false, code: v ? 'voice-missing' : 'voice-unknown' };
     if (active) return { ok: false, code: 'busy' };
-    await backend.unload().catch(() => undefined); warmed.delete(id);
+    await backend.unload().catch(() => undefined); warmed.delete(id); unwarmed.delete(id);
     const t0 = now(), w = await warm(voiceId);
     if (!w.ok) return { ok: false, code: w.code };
     const coldLoadMs = now() - t0, firsts = [], rtfs = [];

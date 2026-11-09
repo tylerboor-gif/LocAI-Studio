@@ -824,7 +824,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();   // the stream is live NOW, even before the first event (an empty backlog wrote nothing)
       subscriber = res;
-      for (const e of backlog.splice(0)) if (!safeWrite(res, JSON.stringify(e) + '\n', 'subscriber-replay')) break;
+      // v6.8.6.6 final corrective: a buffered event is marked, so a subscriber can tell history from this session's own speech.
+      for (const e of backlog.splice(0)) if (!safeWrite(res, JSON.stringify({ ...e, replayed: true }) + '\n', 'subscriber-replay')) break;
       req.on('close', () => { if (subscriber === res) subscriber = null; });
       res.on('close', () => { if (subscriber === res) subscriber = null; });
       return true;

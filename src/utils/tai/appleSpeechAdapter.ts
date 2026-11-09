@@ -42,6 +42,13 @@ export interface SpeechBridge {
 }
 
 /** Production bridge: loopback launcher with the LocAI client header (required by the launcher guard). */
+/** v6.8.6.6 final corrective: is this speech event this session's own for the reply `replyId`? Not when it was replayed from the launcher's buffer
+ *  when the stream connected, and not when it names another reply. Attribution of a fallback (and the voice the app shows) follows this alone. */
+export function fallbackIsCurrent(e: object, replyId: string): boolean {
+  const ev = e as { replayed?: unknown; replyId?: unknown };
+  if (ev.replayed === true) return false;
+  return typeof ev.replyId !== 'string' || !ev.replyId || ev.replyId === replyId;
+}
 export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(...a)): SpeechBridge {
   const headers = { 'X-LocAI-Client': 'locai-app' };
   const call = async (path: string, init: RequestInit) => {
@@ -551,10 +558,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.6.1 Gate F: a Qwen3-TTS sentence was spoken by the fallback Apple voice (or stopped mid-sentence), with why.
       case 'ttsFallback': {
         const segment = speech.get(String(e.utteranceId));
-        if (segment && !segment.reply.appleFallback) segment.reply.appleFallback = { reason: String(e.reason ?? 'unknown').slice(0, 60), atMs: typeof e.atMs === 'number' ? Math.round(e.atMs) : null };
-        noteVoiceDiagnostic({ at, kind: 'fallback', voiceId, ...(segment ? { responseId: segment.reply.id } : {}), reason: String(e.reason ?? 'unknown'), ...(typeof e.atMs === 'number' ? { ms: Math.round(e.atMs) } : {}), ...(typeof e.detail === 'string' ? { detail: e.detail } : {}) });
-        noteTtsFallback({ at, utteranceId: String(e.utteranceId ?? ''), voiceId: String(e.voiceId ?? ''), reason: String(e.reason ?? 'unknown'), fallbackVoiceId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, ...(e.partial === true ? { partial: true } : {}) });
-        emit({ type: 'voice.resolved', at, requestedId: voiceId, resolvedId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, label: `Apple (fallback: ${String(e.reason ?? 'unknown')})` });
+        // v6.8.6.6 final corrective: a fallback belongs to THIS session's reply only when it names an utterance this reply spoke, its reply id
+        // (when it has one) matches, and it is not a buffered event replayed when the helper stream connected. Anything else is history: recorded
+        // as such, never attributed to the current reply and never changing which voice the app shows as active.
+        const mine = !!segment && fallbackIsCurrent(e, segment.reply.id);
+        if (mine && !segment.reply.appleFallback) segment.reply.appleFallback = { reason: String(e.reason ?? 'unknown').slice(0, 60), atMs: typeof e.atMs === 'number' ? Math.round(e.atMs) : null };
+        noteVoiceDiagnostic({ at, kind: 'fallback', voiceId, ...(mine ? { responseId: segment.reply.id } : { historical: true }), reason: String(e.reason ?? 'unknown'), ...(typeof e.atMs === 'number' ? { ms: Math.round(e.atMs) } : {}), ...(typeof e.detail === 'string' ? { detail: e.detail } : {}) });
+        noteTtsFallback({ at, utteranceId: String(e.utteranceId ?? ''), voiceId: String(e.voiceId ?? ''), reason: String(e.reason ?? 'unknown'), fallbackVoiceId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, ...(typeof e.replyId === 'string' && e.replyId ? { replyId: e.replyId.slice(0, 80) } : {}), ...(mine ? {} : { historical: true }), ...(e.partial === true ? { partial: true } : {}) });
+        if (mine) emit({ type: 'voice.resolved', at, requestedId: voiceId, resolvedId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, label: `Apple (fallback: ${String(e.reason ?? 'unknown')})` });
         break;
       }
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;

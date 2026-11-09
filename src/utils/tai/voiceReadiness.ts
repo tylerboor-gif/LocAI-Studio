@@ -15,7 +15,8 @@ import { isQwenVoice, isPocketVoice, isGeneratedVoice, loadTtsPrefs } from './tt
  *  recently, which is NOT ready. `slow`: its last sentence missed the limit. */
 export type VoiceReadinessState = 'ready' | 'loaded' | 'slow' | 'warming' | 'cold' | 'unavailable' | 'apple' | 'unknown';
 export interface VoiceEvidence { verifiedAt: number; ageMs: number; ttfaMs: number | null; loadMs: number | null; boundMs: number; withinBound: boolean }
-export interface VoiceReadiness { voiceId: string | null; state: VoiceReadinessState; reason?: string; code?: string; at: number; warmMs?: number | null; evidence?: VoiceEvidence }
+/** `warmed` (Pocket): the voice's first silent generation succeeded. `state: 'ready'` only means model and voice state are loaded; `warmed: false` is loaded-but-not-warmed (`warmupFailure`: a short sanitized reason), which a prepare retries. */
+export interface VoiceReadiness { voiceId: string | null; state: VoiceReadinessState; reason?: string; code?: string; at: number; warmMs?: number | null; warmed?: boolean; warmupFailure?: string; evidence?: VoiceEvidence }
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -62,7 +63,7 @@ async function checkPocket(voiceId: string): Promise<VoiceReadiness> {
     const b = await r.json().catch(() => ({}));
     if (!r.ok) return put({ voiceId, state: 'unknown', reason: String(b.error ?? `Pocket HTTP ${r.status}`).slice(0, 200), at: Date.now() });
     const state: VoiceReadinessState = ['ready', 'warming', 'cold', 'unavailable'].includes(b.state) ? b.state : 'unknown';
-    return put({ voiceId, state, ...(b.reason ? { reason: String(b.reason).slice(0, 200) } : {}), ...(b.code ? { code: String(b.code) } : {}), at: Date.now(), warmMs: null });
+    return put({ voiceId, state, ...(b.reason ? { reason: String(b.reason).slice(0, 200) } : {}), ...(b.code ? { code: String(b.code) } : {}), ...(typeof b.warmed === 'boolean' ? { warmed: b.warmed } : {}), ...(typeof b.warmupFailure === 'string' && b.warmupFailure ? { warmupFailure: b.warmupFailure.slice(0, 160) } : {}), at: Date.now(), warmMs: null });
   } catch (e) { return put({ voiceId, state: 'unknown', reason: `LocAI could not reach Kyutai Pocket TTS (${String((e as Error)?.message ?? e).slice(0, 120)}).`, at: Date.now() }); }
 }
 async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadiness> {
@@ -72,7 +73,9 @@ async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadin
     // "unavailable" for good and nothing ever retried it. A failure that can pass on a second try is warmed again; a
     // permanent one (no manifest, voice not installed or not in the manifest) is reported, never retried.
     const retryable = now.state === 'unavailable' && !PERMANENT_POCKET_CODES.has(String(now.code ?? ''));
-    if (now.state !== 'cold' && !retryable) return now;
+    // v6.8.6.6 final corrective: loaded is not warmed. A voice whose first silent generation did not succeed is prepared again (the worker retries only that generation; it never reloads).
+    const unwarmed = now.state === 'ready' && now.warmed === false;
+    if (now.state !== 'cold' && !retryable && !unwarmed) return now;
     try {
       const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId, keepWarm: loadTtsPrefs().keepReady }) });   // v6.8.6.5 close: the launcher learns "Keep TAI ready" with the load, before any idle timer can start
       const b = await r.json().catch(() => ({}));
@@ -103,7 +106,7 @@ export function voiceReadinessLabel(r: VoiceReadiness | null): string {
    a held sentence with its reason and the launcher's detail, a synthesis failure, a fallback, and how the reply ended.
    Labels and short launcher details only; never the reply's words or audio. The newest 40 are kept in memory. ── */
 export type VoiceDiagnosticKind = 'warming' | 'held' | 'synthesis-failed' | 'fallback' | 'reply-ended' | 'readiness';
-export interface VoiceDiagnostic { at: number; kind: VoiceDiagnosticKind; voiceId: string | null; responseId?: string; reason?: string; detail?: string; ms?: number }
+export interface VoiceDiagnostic { at: number; kind: VoiceDiagnosticKind; voiceId: string | null; responseId?: string; reason?: string; detail?: string; ms?: number; /** A replayed or earlier event: shown as history, never as this reply's voice. */ historical?: boolean }
 const diagnostics: VoiceDiagnostic[] = [];
 export function noteVoiceDiagnostic(d: VoiceDiagnostic): void {
   diagnostics.push({ ...d, ...(d.reason ? { reason: d.reason.slice(0, 80) } : {}), ...(d.detail ? { detail: d.detail.slice(0, 200) } : {}) });
