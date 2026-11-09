@@ -520,3 +520,22 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
   clock = 1_000_000; const retrying = await run({ fetchImpl: world('pocket', { lastWarm: { voice: 'paul', ok: false, code: 'worker-crash' } }) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 }); assert.equal(retrying.code, 'OK');
   assert.deepEqual(await run({ fetchImpl: refused }, {}), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
 });
+
+// ── v6.8.6.6 ready-a: the voice acceptance pass rules (plan Gate 1a) ─────────────────────────────────────────────────
+import { judge, overlapMs, stepMetrics } from './probes/ready-voice-lib.mjs';
+test('ready-a: the selected voice must speak in normal steps; the failure step needs a reasoned fallback; not exercised is not a pass', () => {
+  const pocket = { spokenBy: 'pocket', outcome: 'completed', voice: 'jean', timings: { waitForWorkerMs: 3, synthesisMs: 410, playbackStartMs: 22 } };
+  const apple = { spokenBy: 'apple', fallbackReason: 'slow-first-audio', slowPhase: 'waiting-for-worker', outcome: 'cancelled', voice: 'jean' };
+  assert.equal(judge('warm', { rec: pocket }).status, 'pass');
+  assert.deepEqual(judge('warm', { rec: apple }), { status: 'fail', code: 'FELL_BACK_SLOW_FIRST_AUDIO' });
+  assert.equal(judge('failure', { rec: apple }).status, 'pass', 'the worker failure step requires the fallback with its reason, not Jean');
+  assert.equal(judge('failure', { rec: { spokenBy: 'apple' } }).code, 'FALLBACK_WITHOUT_REASON');
+  assert.equal(judge('overlap', { rec: pocket, exercised: false }).status, 'not-run', 'no overlap is reported as not exercised');
+  assert.equal(judge('next', { rec: pocket, lateAudio: true }).code, 'STOPPED_REPLY_PLAYED');
+  assert.equal(overlapMs(0, 100, 50, 200), 50); assert.equal(overlapMs(0, 10, 20, 30), 0);
+  const m = stepMetrics('s2', 'pocket:jean', pocket);
+  assert.deepEqual([m.s2SelectedSpoke, m.s2WaitForWorkerMs, m.s2SynthesisMs, m.s2PlaybackStartMs], [true, 3, 410, 22]);
+  const f = stepMetrics('s1', 'pocket:jean', apple);
+  assert.equal(f.s1Fallback_slow_first_audio, true); assert.equal(f.s1SlowWhile_waiting, true); assert.equal(f.s1SelectedSpoke, false);
+  for (const k of Object.keys({ ...m, ...f })) assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, `metric name ${k} survives the receipt sanitizer`);
+});

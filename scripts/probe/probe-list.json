@@ -156,6 +156,48 @@
       "module": "scripts/probe/probes/knowing-ready.mjs",
       "platform": "darwin",
       "timeoutSec": 180
+    },
+    "ready-voice-cold-warm": {
+      "title": "One voice in charge: the first reply after a cold start and a warm reply, each in the app's selected voice; three timings each (v6.8.6.6 Gate 1a steps 1-2)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-cold-warm.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-overlap": {
+      "title": "A reply while local Qwen generates: measured overlap; not exercised if they did not overlap (v6.8.6.6 Gate 1a step 3)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-overlap.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "ready-voice-background": {
+      "title": "A reply while the Shelf is being read (v6.8.6.6 Gate 1a step 4)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-background.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-failure": {
+      "title": "Intentional Pocket worker failure: the correct fallback with its reason (v6.8.6.6 Gate 1a step 5)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-failure.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-stop": {
+      "title": "Stop mid-reply, nothing of it plays after; a new reply within 1 s in the selected voice (v6.8.6.6 Gate 1a steps 6-7)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-stop.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-extra": {
+      "title": "The cost of warming the other installed voices: load time and memory, reported only (v6.8.6.6 Gate 1b)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-extra.mjs",
+      "platform": "darwin",
+      "timeoutSec": 600
     }
   },
   "stages": {
@@ -228,6 +270,22 @@
       "knowing-fixtures",
       "shelf-launcher",
       "knowing-responsiveness"
+    ],
+    "ready-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "knowing-ready",
+      "ready-voice-cold-warm",
+      "ready-voice-overlap",
+      "ready-voice-background",
+      "ready-voice-failure",
+      "ready-voice-stop",
+      "knowing-responsiveness",
+      "ready-voice-extra",
+      "mail-reader"
     ]
   }
 }

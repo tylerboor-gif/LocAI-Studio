@@ -35,10 +35,33 @@ def rss_mb():
     return round(r / (1024 * 1024) if sys.platform == "darwin" else r / 1024)
 
 
+def torch_threads():
+    """v6.8.6.6 Gate 1c: the CPU threads Pocket's torch uses (reported on /health and every receipt)."""
+    try:
+        import torch
+        return int(torch.get_num_threads())
+    except Exception:
+        return None
+
+
+def apply_threads():
+    """LOCAI_POCKET_THREADS=<n> pins torch's intra-op threads (an experiment knob for the contention measurement);
+    unset leaves torch's own default. Never changes anything else."""
+    want = os.environ.get("LOCAI_POCKET_THREADS", "").strip()
+    if not want.isdigit() or not 1 <= int(want) <= 64:
+        return
+    try:
+        import torch
+        torch.set_num_threads(int(want))
+    except Exception:
+        pass
+
+
 def load_model():
     if state["model"] is not None:
         return 0
     t0 = time.time()
+    apply_threads()
     from pocket_tts import TTSModel  # VERIFY: pocket-tts 4.0.1 import path
     try:
         state["model"] = TTSModel.load_model(language=LANGUAGE)
@@ -98,7 +121,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/health":
             return self._json(200, {"state": "ready" if state["model"] is not None else "idle", "protocol": PROTOCOL, "modelLoaded": state["model"] is not None,
-                                    "voices": sorted(state["voices"].keys()), "busy": state["busy"] is not None, "rssMb": rss_mb(), "pid": os.getpid()})
+                                    "voices": sorted(state["voices"].keys()), "busy": state["busy"] is not None, "rssMb": rss_mb(), "pid": os.getpid(), "threads": torch_threads() if state["model"] is not None else None})
         self._json(404, {"error": {"code": "not-found", "message": "No such route."}})
 
     def do_POST(self):

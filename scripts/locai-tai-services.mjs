@@ -153,7 +153,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
   // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS (a second generated-speech engine; LOCAI_POCKET_FIXTURE=1 in tests). */
-  const pocket = createPocketService({ selfRoot, envValue, now });
+  const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
   const tts = createTtsService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }), playPreview: async ({ pcm16, sampleRate, text }) => {
     await native.ready('voice');
     const utteranceId = `tts-preview-${now()}`;
@@ -355,6 +355,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   /** The speech path's facts on this job's receipt (deadline, hold, playback acknowledgement). */
   const noteReceipt = (job, facts) => { const r = job?.info?.receipt; if (r) Object.assign(r, facts); };
+  /* v6.8.6.6 Gate 1a: three separate timings per sentence (the ready-a probe reads them):
+       waitForWorkerMs  enqueue → synthesis start (time behind other work for the worker)
+       synthesisMs      synthesis start → first audio chunk
+       playbackStartMs  first chunk (or the moment the sentence was due, if later) → LocAI Voice accepted it for playback
+     A phase that has not happened yet is left out, never guessed. */
+  const noteTimings = (job, dueAt) => {
+    const r = job?.info?.receipt; if (!r) return;
+    const t = {};
+    if (typeof r.dispatchedAt === 'number') t.waitForWorkerMs = r.dispatchedAt - r.enqueuedAt; else t.waitForWorkerMs = now() - r.enqueuedAt;
+    if (typeof r.firstChunkAt === 'number' && typeof r.dispatchedAt === 'number') t.synthesisMs = r.firstChunkAt - r.dispatchedAt;
+    if (typeof r.playAckMs === 'number' && typeof r.firstChunkAt === 'number') t.playbackStartMs = Math.max(0, dueAt + r.playAckMs - Math.max(r.firstChunkAt, dueAt));
+    r.timings = t;
+  };
   /* v6.8.6.3 Gate A (§3.2b): a reply keeps one voice. Apple mode (only when the owner chose it): once a reply was handed
      to the Apple voice its later sentences stay Apple, never back to Qwen mid-reply. Bounded.
      Gate S round 3 (VOICE-01): wait mode is no longer reply-sticky. "Never switch voices inside a reply" means never
@@ -463,6 +476,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;
+      // v6.8.6.6 Gate 1c: where the time went when the first audio missed its limit: still waiting for the worker (another
+      // sentence or job ahead of it), or synthesizing. The limit is counted from when the job started (Apple may still
+      // take the reply), which includes any wait for the worker; both are on the receipt for the owner to judge.
+      if (!job.done && !job.error) { const r = job.info?.receipt; noteReceipt(job, { slowPhase: !r || r.outcome === 'queued' ? 'waiting-for-worker' : 'synthesizing', deadlineFrom: appleAllowed ? 'job-start' : 'due' }); noteTimings(job, dueAt); }
       return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message ?? (job.done ? undefined : `no audio within ${bound} ms (${describeJob(job)})`));
     }
     noteReceipt(job, { audioReadyMs: now() - dueAt, spokenBy: engine });
@@ -471,7 +488,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const speedField = f.speed ? { speed: f.speed } : {};
     try {
       for (;;) {
-        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); if (sent === 1) noteReceipt(job, { playAckMs: now() - dueAt }); }
+        while (sent < job.chunks.length && !job.ac.signal.aborted) { if (isStopped(f.replyId)) { noteReceipt(job, { chunksAfterStop: (job.info?.receipt?.chunksAfterStop ?? 0) + 1 }); break; } const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); if (sent === 1) { noteReceipt(job, { playAckMs: now() - dueAt }); noteTimings(job, dueAt); } }
         if (job.done || job.ac.signal.aborted) break;
         await waitFor(60_000);
         if (job.ac.signal.aborted && !job.done) break;
