@@ -194,6 +194,7 @@ const V6865_REGRESSIONS: readonly string[] = [
 /** v6.8.6.6 Ready to Act focused files, added gate by gate. */
 const V6866_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6866-desk-look.ts',
+  'tests/mounted-ui/v6866-gate5-fixes.tsx',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
@@ -340,7 +341,7 @@ export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file ==
 
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
-  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'Camera-look rehearsal cannot find its Stop control after the v6.8.6.3 Stop reply / End session split; selector drift or a real lifecycle change is not yet known.' },
+  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'v6.8.6.6: the Stop step was selector drift (the rehearsal reply is still playing, so the control reads Stop reply; fixed in the test). It now fails later: after "TAI, visual analysis" in a Qwen text session the reply "Screen or camera?" never reaches the page. Cause not yet known.' },
   { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: 102, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
   { file: 'tests/live-session/v6863-voice.ts', issue: null, reason: 'Held (owner, v6.8.6.4 close): its Qwen saved-voice premise changed when the owner retired Qwen’s voice at Stop B. Linked to the v6.8.6.6 Qwen cleanup, which rewrites or removes it.' },
   { file: 'tests/mounted-ui/v6863-corrective-startup.tsx', issue: null, reason: 'Held (owner, v6.8.6.4 close): its Qwen saved-voice premise changed when the owner retired Qwen’s voice at Stop B. Linked to the v6.8.6.6 Qwen cleanup, which rewrites or removes it.' },

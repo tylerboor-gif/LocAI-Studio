@@ -263,7 +263,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     voiceWasReady = s.state === 'ready';
   });
   /* v6.8.5 M9 — ambient listening ends when its consent ends (timeout, end of day, owner disarm, LocAI closing). */
-  let ambientActive = false, ambientTimer = null;
+  let ambientActive = false, ambientTimer = null, endReason = null;
   const clearAmbient = () => { ambientActive = false; if (ambientTimer) clearTimeout(ambientTimer); ambientTimer = null; };
   async function stopAmbient(reason) {
     if (!ambientActive) return;
@@ -276,10 +276,20 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (ambientTimer) clearTimeout(ambientTimer);
     const until = native.consent.expiresAt('ambient-listening');
     // The reason is decided here, before the ledger's own expire event (which only knows "timeout") reaches stopAmbient.
-    if (until != null) ambientTimer = setTimeout(() => { void stopAmbient(until >= endOfToday(until) ? 'end-of-day' : 'timeout'); native.consent.expireDue(); }, Math.max(0, until - now()));
+    // v6.8.6.6 Gate 5c: one order on expiry. A timer that fires a moment early waits for the real time; then the ledger
+    // expires first (authorization, status and the raw expiry deny it from here on), its expire event stops the capture
+    // with the reason decided here, LocAI Voice stops, and only then does the browser hear ambientDisarmed.
+    const fire = () => {
+      if (now() < until) { ambientTimer = setTimeout(fire, Math.max(1, until - now())); ambientTimer?.unref?.(); return; }
+      endReason = until >= endOfToday(until) ? 'end-of-day' : 'timeout';
+      native.consent.expireDue();                       // → the ledger's expire event → stopAmbient(endReason)
+      if (ambientActive) void stopAmbient(endReason);   // the ledger had already ended it (disarm raced the timer)
+      endReason = null;
+    };
+    if (until != null) ambientTimer = setTimeout(fire, Math.max(0, until - now()));
     ambientTimer?.unref?.();
   }
-  native.consent.onChange((e) => { if (e.capability === 'ambient-listening' && (e.action === 'disarm' || e.action === 'expire')) void stopAmbient(e.reason ?? 'disarmed'); });
+  native.consent.onChange((e) => { if (e.capability === 'ambient-listening' && (e.action === 'disarm' || e.action === 'expire')) void stopAmbient(e.action === 'expire' && endReason ? endReason : e.reason ?? 'disarmed'); });
   /* v6.8.5 Gate C — LocAI Voice's scalar counters end with its process (a session's end stops it) and its barge-in
      counters reset at each capture, so loop C's checks read zeros after the fact. The launcher keeps the sums since
      LocAI started: barge-in counts just before each new capture, both sets just before LocAI Voice stops. Counts only. */

@@ -117,7 +117,7 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
   const onKeyDown = (e: { key: string; shiftKey?: boolean; nativeEvent?: { isComposing?: boolean }; preventDefault(): void }) => {
     if (e.nativeEvent?.isComposing) return;
     if (e.key === "Escape") { e.preventDefault(); setMenu(false); return; }
-    if (e.key === 'ArrowDown' && !menu && (!command.trim() || command.trimStart().startsWith('/'))) {
+    if (e.key === 'ArrowDown' && !menu && command.trimStart().startsWith('/')) {   // reopen a "/" draft after Esc; an empty field never opens it
       e.preventDefault(); setMenu(true); setIndex(0); return;
     }
     if (menu && suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {

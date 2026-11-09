@@ -289,6 +289,8 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Expire anything past its time now (the launcher calls this from a timer set at the expiry). */
     expireDue() { for (const cap of [...standing.keys()]) expireStanding(cap); },
-    expiresAt: (cap) => standing.get(cap)?.expiresAt ?? null,
+    /** v6.8.6.6 Gate 5c — expiry-consistent: a consent past its time is expired here (and reported) before it is read,
+     *  so the raw expiry, status and authorization always agree. */
+    expiresAt: (cap) => expireStanding(cap)?.expiresAt ?? null,
   };
 }

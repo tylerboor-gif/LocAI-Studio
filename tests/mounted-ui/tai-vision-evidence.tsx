@@ -101,6 +101,9 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await click(document.querySelector('[data-tai-session="start"]'), 'start rehearsal'); await settle(120);
     await say('TAI, camera analysis');
     assert.equal(sheet(), null); assert.equal(calls.filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length, 0);
+    // v6.8.6.6 Gate 5c (#102): since the v6.8.6.3 split, the one control reads "Stop reply" while the rehearsal's spoken
+    // reply is still playing and "End session" between replies. Stop the reply first, then end the session.
+    const stopReply = document.querySelector('[data-tai-session="stop-reply"]'); if (stopReply) { await click(stopReply, 'stop the rehearsal reply'); await settle(120); }
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
     // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.

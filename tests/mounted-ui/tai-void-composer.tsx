@@ -6,6 +6,7 @@
 // Ctrl+Shift+Space, never hover), only one composer is ever mounted, opening it sends/spends nothing and keeps the stage's
 // space, and Escape returns focus to the orb. Scripted launcher; no WebGL here (deformation is browser evidence, E1 docs).
 import '../support/setup';
+import { prohibitedLauncherCalls } from '../support/launcherRoutes';   // v6.8.6.6 Gate 5c: route-aware, not a total count
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
@@ -227,7 +228,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(full.getAttribute('data-void-deform'), 'static', 'no WebGL field here, so the composer says static and claims no deformation');
     assert.deepEqual(currentVoid()?.geom, { x: 540, y: 731, w: 576, h: 129, r: 22 }, 'the composer box is the void');
 
-    const beforeControls = calls.filter(c => c.method !== 'GET').length;
+    const beforeControls = prohibitedLauncherCalls(calls).length;
     await click(document.querySelector('[data-tai-mode-option="xai-realtime"]'));
     const bar = full.querySelector('.taui-composer-bar')!;
     assert.doesNotMatch(bar.textContent!, /Refresh names/);
@@ -248,7 +249,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(document.querySelector('[data-composer-readiness-popup]'),null,'no passive overlay covers TAI');
     assert.notEqual(feedback.querySelector('[data-composer-readiness-state]')!.getAttribute('data-composer-readiness-state'), 'checking');
     assert.equal(document.querySelector('[data-tai-session="stop"]'), null, 'menus/readiness never start a session');
-    assert.equal(calls.filter(c => c.method !== 'GET').length, beforeControls, 'menus/readiness send no provider or consent mutation');
+    assert.equal(prohibitedLauncherCalls(calls).length, beforeControls, 'menus/readiness send no provider or consent mutation');
     await click(document.querySelector('[data-tai-mode-option="text"]'));
 
     // Typing changes the draft, never the field geometry.
@@ -281,7 +282,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.equal(document.querySelector('[data-tai-whisper]'),null,'cancelled pointer cannot summon');
     assert.equal(document.querySelector('[data-tai-whisper]'), null);
 
-    const before = calls.filter(c => c.method !== 'GET').length;
+    const before = prohibitedLauncherCalls(calls).length;
     await click(summon, 'summon');
     const whisper = document.querySelector('[data-tai-whisper]')!;
     assert.ok(whisper, 'click opens the Mini beside the orb');
@@ -311,7 +312,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     await act(async () => { window.dispatchEvent(new Event(SURFACE_LAYOUT_EVENT)); }); await settle();
     assert.deepEqual(currentVoid()?.geom, { x: 90, y: 700, w: 434, h: 122, r: 18 }, 'a move without a resize still reaches the field');
     assert.equal(SURFACE_LAYOUT_EVENT, 'locai:surface-layout');
-    assert.equal(calls.filter(c => c.method !== 'GET').length, before, 'opening the Mini sends, spends and starts nothing');
+    assert.equal(prohibitedLauncherCalls(calls).length, before, 'opening the Mini sends, spends and starts nothing');
 
     let prevented = false;
     await act(async () => props(whisper).onKeyDownCapture!({ key: 'Escape', currentTarget: whisper, preventDefault: () => { prevented = true; }, stopPropagation() {} })); await settle();
@@ -330,7 +331,7 @@ await provesAsync({ claim: ['v6852.void_composer', 'v6852.mini_composer'], id: '
     assert.ok(document.querySelector('[data-tai-whisper]'), 'Ctrl+Shift+Space summons it');
     await key(window, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true });
     assert.equal(document.querySelector('[data-tai-whisper]'), null, 'and dismisses it');
-    assert.equal(calls.filter(c => c.method !== 'GET').length, before, 'nothing was sent at any point');
+    assert.equal(prohibitedLauncherCalls(calls).length, before, 'nothing was sent at any point');
 
     await click(document.querySelector('[data-tai-action="restore"]'), 'restore');
     await key(window, { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true });
