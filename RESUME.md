@@ -1,6 +1,6 @@
 # v6.8.6.5 Knowing II — resume pointer
 
-**IN DEVELOPMENT · NOT RELEASED · NOT FULLY QUALIFIED.** Branch `claude/brave-allen-ypz9mu`, based on the merged v6.8.6.4 development baseline (`main` at `becc3319db901ef10202a13df76e0d2cee115a92`). Plan and references: [build folder](docs/build-contract/v6.8.6.5/). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
+**OWNER-REVIEW DEVELOPMENT BASELINE · AUTOMATED QUALIFICATION FAILED (397 PASS / 6 FAIL of 403) · NOT RELEASED · NOT FULLY QUALIFIED.** Branch `claude/brave-allen-ypz9mu`, based on the merged v6.8.6.4 development baseline (`main` at `becc3319db901ef10202a13df76e0d2cee115a92`). Plan and references: [build folder](docs/build-contract/v6.8.6.5/). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
 
 ## Status
 
@@ -12,34 +12,14 @@
 | 6 The Shelf | **Done** |
 | 7 Close | **Done** — [close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md): coverage matrix, stored data, rollback, exceptions |
 | Close touches | **Done** — "Keep TAI ready while LocAI is open" (TAI Voice, on by default), version 6.8.6.5 and release notes, Background presence notice in every browser, owner answers and roadmap document recorded |
-| **Owner Checkpoint B** | **Waiting for Ty** (below). The first `knowing-b` receipt (`4e8e0ea`: 9 pass, 1 fail `PARTS_NOT_READY`) stands as posted; fixes are on the branch tip. Not merged. |
+| **Owner Checkpoint B** | **Scoped owner acceptance**: Shelf live functional smoke accepted; focused `knowing-ready-only` on `fadbdd9` VALID 3/0/0; real Pocket first audio still fell to Apple and is deferred to .6. The complete milestone on that SHA **FAILED** 397/403. Review [owner exception RCA](docs/build-contract/v6.8.6.5/OWNER_EXCEPTION_RCA_2026-11-08.md); merge not yet authorized. |
 
-## Owner Checkpoint B — what Ty does (round 2)
+## Final owner closeout (2026-11-08)
 
-**Candidate SHA: the branch tip** of `claude/brave-allen-ypz9mu` (house rule 14); it is named in the builder's handoff and is what `git rev-parse HEAD` prints after you pull. Nothing is pushed after it. All earlier receipts stand as posted: `knowing-b` on `4e8e0ea` and on `77c1017` (each 9 pass, 1 fail `PARTS_NOT_READY`).
-
-**Fast check first (about 30 seconds, one audible word):**
-
-1. In GitHub Desktop, on the dev branch, press **Pull origin**.
-2. Quit LocAI and start it again, then **open LocAI in the browser and leave it open**:
-```bash
-npm run dev
-```
-3. Wait about 15 seconds, then run only the readiness stage. It now says why within seconds instead of waiting four minutes:
-```bash
-npm run probe -- --stage knowing-ready-only --sha "$(git rev-parse HEAD)"
-```
-   - `OK` / `OK_ALREADY_WARM`: Pocket was ready in the voice the app selected and spoke the first reply. Then continue with step 4.
-   - `APP_NEVER_PREPARED`: the browser never reported. LocAI is not open in a browser, or the tab is an old page: reload it and run again.
-   - `APP_SKIPPED_OFF` / `APP_SKIPPED_MODE_NOT_LOCAL`: keep-ready decided to do nothing (setting off, or the chosen option has nothing local to prepare).
-   - `APP_VOICE_NOT_POCKET`: the app's resolved voice is an Apple voice or "System default". The receipt's booleans say which (`appVoiceSaved`, `appVoiceSystemDefault`). Pick Paul in the composer's Voice menu and run again.
-   - `APP_VOICE_NOT_INSTALLED`, `POCKET_WARM_FAILED`: the manifest or install, not the worker.
-   - `PARTS_NOT_READY`: something else did not become ready in 90 seconds; the booleans (`warmAttempted`, `warmOk`, `workerModelLoaded`, `selectedVoiceLoaded`, `workerCrashed`) say how far Pocket got.
-4. If that passes, run the full stage with the same SHA and then start the one milestone grid:
-```bash
-npm run probe -- --stage knowing-b --sha "$(git rev-parse HEAD)"
-```
-5. Use the Shelf for real (What TAI can do › **Shelf**), confirm "What the model saw" and its "Context" line, and that TAI stays responsive. Then the merge decision.
+- Exact code/fixtures tested: `fadbdd9a470d91033e6557c0818a160a9875f92b`; [403-file full grid](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42538010171) finished **397 PASS, 6 FAIL**, zero skipped/reused/NOT RUN/UNKNOWN. Verifier status **FAILED**: 2 held vision failures (#102), 4 blocking (release notes, two mounted UI call counters, ambient consent ledger expiry).
+- The focused Mac readiness receipt on this SHA was **VALID 3 PASS / 0 FAIL**; it does **not** invalidate the observed real-conversation Pocket `slow-first-audio` Apple fallback. Owner deferred that to v6.8.6.6. Owner reports Shelf live functional smoke accepted.
+- [Independent RCA and exact owner exceptions](docs/build-contract/v6.8.6.5/OWNER_EXCEPTION_RCA_2026-11-08.md). Docs-only closeout PR branch `review/v6865-knowing-ii-owner-exceptions` preserves the tested SHA as provenance; its newer docs/notes SHA has **not** had a fresh full grid. No RELEASE or full qualification claim. **Next:** owner PR review and separate merge decision.
+- Previous round-by-round instructions and diagnostics below are retained as **historical builder evidence**, not a request to rerun probes or the milestone grid.
 
 ## Checkpoint B round 2: what the receipts show, what was fixed
 
@@ -64,7 +44,7 @@ npm run probe -- --stage knowing-b --sha "$(git rev-parse HEAD)"
 
 None open. Your close answers (Shelf meaning search and the speed budget in v6.8.6.6, roadmap document added, rollback cost understood) are in the [close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md#owner-answers-at-close-2026-11-08).
 
-## Escalations (for the one milestone run; not acted on)
+## Historical quick-lane escalations (answered by the completed milestone run)
 
 - **Candidate quick lane** (`npm run test:quick` vs `origin/main`, 99 changed files) escalated:
   - E1: `suites.ts`.
