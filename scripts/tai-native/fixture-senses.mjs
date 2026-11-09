@@ -392,7 +392,29 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() { if (handRun) clearInterval(handRun.timer); handRun = null; },
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose };
+  // v6.8.6.6 Gate 4a — twin of ContactsModule.swift (read only). Two people named Sam Rivera (different identifiers);
+  // behave: contacts-denied.
+  const people = [
+    { id: 'C-0001:ABPerson', name: 'Sam Rivera', organization: 'Mix Room', phones: [{ label: 'mobile', number: '+1 312 555 0101' }], emails: [{ label: 'work', address: 'sam@example.com' }], birthday: '1990-04-12' },
+    { id: 'C-0002:ABPerson', name: 'Sam Rivera', phones: [{ label: 'home', number: '+1 773 555 0199' }], emails: [], birthday: '--09-03' },
+    { id: 'C-0003:ABPerson', name: 'Dana Mom', nickname: 'Mom', phones: [{ label: 'mobile', number: '+1 630 555 0123' }], emails: [{ label: 'home', address: 'mom@example.com' }], birthday: '--11-20' },
+  ];
+  const contacts = {
+    manifest: () => ({ id: 'contacts', version: '1', operations: ['requestAccess', 'search', 'contact'], readiness: 'ready', readinessReason: '', permission: { contacts: behave.has('contacts-denied') ? 'denied' : 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', fixture: true }),
+    invoke(call) {
+      if (call.op === 'requestAccess') return call.finish({ permission: behave.has('contacts-denied') ? 'denied' : 'granted', fixture: true });
+      if (call.op !== 'search' && call.op !== 'contact') return call.fail('unsupported', `contacts has no operation ${call.op}. It reads only.`, 'invalid');
+      if (behave.has('contacts-denied')) return call.fail('permission', 'Contacts access is denied for LocAI Senses.', 'denied');
+      if (call.op === 'contact') { const c = people.find(p => p.id === call.args.id); return c ? call.finish({ contact: c, fixture: true }) : call.fail('gone', 'That contact is no longer in Contacts.', 'unavailable'); }
+      const q = String(call.args.query ?? '').trim().toLowerCase();
+      if (!q || q.length > 80) return call.fail('invalid', 'Whose contact?', 'invalid');
+      const found = people.filter(p => `${p.name} ${p.nickname ?? ''}`.toLowerCase().split(/\s+/).some(w => w.startsWith(q.split(/\s+/)[0])) && q.split(/\s+/).every(part => `${p.name} ${p.nickname ?? ''}`.toLowerCase().includes(part)));
+      return call.finish({ contacts: found.slice(0, Math.max(1, Math.min(Number(call.args.limit) || 5, 5))), matched: found.length, fixture: true });
+    },
+    shutdown() {},
+  };
+
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, contacts };
 }
 
 /* ── shortcuts (v6.8.6 Gate A) ─────────────────────────────────────────────────────────────────── */

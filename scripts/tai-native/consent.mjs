@@ -23,7 +23,7 @@ import { createHash, randomBytes } from 'node:crypto';
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
 /** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
-export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read']);
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read']);
 /** v6.8.6.4 Gate 7: the Mail account kinds the reader can be switched on for. iCloud first; Gmail can be switched on once
  *  Ty has added it to the Mail app (no LocAI update needed). Any other account is never read in this build. */
 export const MAIL_KINDS = Object.freeze(['icloud', 'gmail']);
@@ -52,6 +52,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
   // v6.8.6.4 Gate 7: the first readers. Read only: nothing is ever created, changed, moved, marked or deleted.
   'reminders-read':  { kind: 'standing', label: 'Read your reminders', how: 'All lists unless you leave some out; read only', excludes: true },
+  // v6.8.6.6 Gate 4a: contacts, read only, by stable identifier.
+  'contacts-read':   { kind: 'standing', label: 'Read your contacts when you ask about someone', how: 'Names, numbers, emails and birthdays; read only, never changed' },
   'mail-read':       { kind: 'standing', label: 'Read your Mail', how: 'Only the accounts you switch on (iCloud first); read only, through the Mail app on this Mac', needsAccounts: true },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
@@ -87,6 +89,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // cleanup check; no consent beyond macOS's permission, and no other event is read.
     // v6.8.6.4 Gate 7: lists/accounts describe what exists (names of lists, kinds of accounts), never items or messages.
     case 'reminders': return op === 'requestAccess' || op === 'lists' ? null : op === 'read' ? 'reminders-read' : { refuse: `reminders has no governed operation ${op}.` };
+    case 'contacts': return op === 'requestAccess' ? null : op === 'search' || op === 'contact' ? 'contacts-read' : { refuse: `contacts has no governed operation ${op}.` };
     case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here

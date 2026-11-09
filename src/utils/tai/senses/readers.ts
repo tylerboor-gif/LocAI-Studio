@@ -56,6 +56,41 @@ registerCapabilityExecutor('sense.mail.message', async (args, { signal }) => {
   return { value: result, evidence: { count: 1 } };
 });
 
+/* ── v6.8.6.6 Gate 4a: Contacts (read only, by stable identifier) ── */
+export interface ContactCard { id: string; name: string; nickname?: string; organization?: string; phones: Array<{ label: string; number: string }>; emails: Array<{ label: string; address: string }>; birthday?: string }
+export interface ContactsRead { contacts: ContactCard[]; matched: number; ms?: number }
+registerCapabilityExecutor('sense.contacts.read', async (args, { signal }) => {
+  const query = typeof args.query === 'string' ? args.query.trim().slice(0, 80) : '';
+  if (!query) throw new Error('Whose contact?');
+  const { result, receipt } = await nativeInvoke<ContactsRead>('senses', 'contacts', 'search', { query, limit: 5 }, { signal, deadlineMs: 15000 });
+  return { value: { ...result, ms: receipt.ms }, evidence: { count: result.contacts.length } };
+});
+export type ContactAsk = 'phone' | 'email' | 'birthday' | 'any';
+/** "What's Sam's number", "when's Mom's birthday", "Sam Rivera's email", "do I have a contact for Dana". Never a change. */
+export function contactsRequest(text: string): { who: string; want: ContactAsk } | null {
+  const t = text.trim().replace(/[’]/g, "'");
+  if (/\b(add|create|save|edit|update|change|delete|remove|call|text|message|email)\s+(?:a\s+)?(?:new\s+)?(?:contact|him|her|them|\w+'s)\b/i.test(t) && !/\bwhat'?s|\bwhen'?s|\bwhat is\b|\bwhen is\b/i.test(t)) return null;
+  const want: ContactAsk | null = /\b(number|phone|cell|mobile)\b/i.test(t) ? 'phone' : /\b(e-?mail(?: address)?)\b/i.test(t) ? 'email' : /\bbirthday\b/i.test(t) ? 'birthday' : /\bcontact (?:for|info(?:rmation)? for|card for)\b/i.test(t) ? 'any' : null;
+  if (!want) return null;
+  const skip = (w: string) => /^(my|your|the|TAI|What|When|Where|Who|How|Is|Do|Does)$/i.test(w);
+  const possessive = [...t.matchAll(/\b([A-Z][\w-]*(?:\s+[A-Z][\w-]*)?)'s\b/g)].map(m => m[1].split(/\s+/).filter(w => !skip(w)).join(' ')).find(w => w);
+  const who = /\b(?:for|of)\s+([A-Z][\w'-]*(?:\s+[A-Z][\w'-]*)?)/.exec(t)?.[1] ?? possessive ?? /\b(mom|dad|mum)'s\b/i.exec(t)?.[1];
+  if (!who || skip(who)) return null;
+  return { who: who.replace(/'s$/, ''), want };
+}
+const fmtBirthday = (b: string) => { const m = /^(?:(\d{4})|-)-(\d{2})-(\d{2})$/.exec(b); if (!m) return b; const d = new Date(2000, Number(m[2]) - 1, Number(m[3])); return `${d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}${m[1] ? ` (born ${m[1]})` : ''}`; };
+const distinguish = (c: ContactCard) => c.organization ?? (c.phones[0] ? `${c.phones[0].label || 'phone'} ending ${c.phones[0].number.replace(/\D/g, '').slice(-4)}` : c.emails[0]?.address ?? 'no details');
+/** The answer, from the data only. Two people with the same name: TAI asks which, by what tells them apart. */
+export function contactsAnswer(r: ContactsRead, q: { who: string; want: ContactAsk }): string {
+  if (!r.contacts.length) return `I didn't find ${q.who} in your contacts.`;
+  if (r.contacts.length > 1) return `I found ${r.matched} people called ${q.who}: ${r.contacts.map(c => `${c.name} (${distinguish(c)})`).join('; ')}. Which one?`;
+  const c = r.contacts[0], name = c.name || c.nickname || q.who;
+  if (q.want === 'phone') return c.phones.length ? `${name}: ${c.phones.map(p => `${p.label ? `${p.label} ` : ''}${p.number}`).join(', ')}.` : `${name} has no phone number in Contacts.`;
+  if (q.want === 'email') return c.emails.length ? `${name}: ${c.emails.map(e => e.address).join(', ')}.` : `${name} has no email address in Contacts.`;
+  if (q.want === 'birthday') return c.birthday ? `${name}'s birthday is ${fmtBirthday(c.birthday)}.` : `There's no birthday for ${name} in Contacts.`;
+  return `${name}${c.organization ? `, ${c.organization}` : ''}: ${[...c.phones.map(p => p.number), ...c.emails.map(e => e.address)].join(', ') || 'no numbers or emails'}${c.birthday ? `; birthday ${fmtBirthday(c.birthday)}` : ''}.`;
+}
+
 /* ── what the owner asked ── */
 const CHANGE = /\b(add|create|make|remind me|complete|completed|check off|tick off|mark|delete|remove|clear|send|reply|forward|draft|write|move|archive|flag|compose)\b/i;
 /** A reminders read LocAI recognises, and which part. Never a change ("remind me to…", "mark it done"). */
@@ -144,7 +179,7 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
   // (sourcePolicy.ts, Gate 4c). Error and empty answers carry none.
   /* v6.8.6.5 Gate 4c: a reply carrying a private source's content is marked with that source (Mail: senders, subjects, an
      opening; Reminders: titles and dates). Error and empty answers carry none. See sourcePolicy.ts. */
-  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail', reason: string, carries = false) => {
+  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail' | 'contacts', reason: string, carries = false) => {
     context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, read: 'host-first', reason, ...(carries ? { restrictedSources: [intent], ...(intent === 'mail' ? { mailDerived: true } : {}) } : {}) } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     context.onText?.(text); return text;
   };
@@ -166,9 +201,16 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     return responder.respond(`Summarize ${bodies.length === 1 ? 'this email' : `these ${bodies.length} emails`}.`, { ...context, onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: MAIL_SUMMARY_INSTRUCTION, hostData: { text: mailDataBlock(bodies), items } });
   }
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
-    const rq = remindersRequest(text), mq = rq ? null : mailRequest(text);
-    if (!rq && !mq) return responder.respond(text, context);
+    const rq = remindersRequest(text), mq = rq ? null : mailRequest(text), cq = rq || mq ? null : contactsRequest(text);
+    if (!rq && !mq && !cq) return responder.respond(text, context);
     const base = { requestedBy: 'owner-intent' as const, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal };
+    if (cq) {
+      const run = await dispatch<ContactsRead>({ ...base, id: 'sense.contacts.read', args: { query: cq.who }, why: `Contacts: ${cq.want} (your question)` });
+      if (run.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+      if (run.status !== 'ran') return say(context, cannot('contacts', run.status, run.reason), 'contacts', `Contacts read ${run.status}.`);
+      const v = run.result!.value;
+      return say(context, contactsAnswer(v, cq), 'contacts', `A contacts question: LocAI read Contacts on this Mac (${v.contacts.length} match${v.contacts.length === 1 ? '' : 'es'}, by identifier) and answered from that read; no model.`, v.contacts.length > 0);
+    }
     if (rq) {
       const run = await dispatch<RemindersRead>({ ...base, id: 'sense.reminders.read', args: { scope: rq.scope }, why: `Reminders: ${rq.scope} (your question)` });
       if (run.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');

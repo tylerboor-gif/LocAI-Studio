@@ -22,7 +22,7 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true);
-    try { const c = await nativeConsent(); setLedger(Object.fromEntries(c.capabilities.filter(x => x.id === 'reminders-read' || x.id === 'mail-read').map(x => [x.id, x]))); setError(''); }
+    try { const c = await nativeConsent(); setLedger(Object.fromEntries(c.capabilities.filter(x => x.id === 'reminders-read' || x.id === 'mail-read' || x.id === 'contacts-read').map(x => [x.id, x]))); setError(''); }
     catch (e) { setError(`The LocAI launcher is not reachable: ${(e as Error).message}`); }
     try { setLists(await reminderLists()); setListsWhy(''); } catch (e) { setLists(null); setListsWhy((e as Error).message); }
     try { setAccounts(await mailAccounts()); setMailWhy(''); } catch (e) { setAccounts(null); setMailWhy((e as Error).message); }
@@ -31,7 +31,7 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); setError(''); } catch (e) { setError((e as Error).message); } await refresh(); onChanged?.(); };
 
-  const rem = ledger['reminders-read'], mail = ledger['mail-read'];
+  const rem = ledger['reminders-read'], mail = ledger['mail-read'], contactsOn = !!ledger['contacts-read']?.armed;
   const remOn = !!rem?.armed, excluded = rem?.exclude ?? [];
   const setReminders = (on: boolean, exclude = excluded) => act(() => on ? nativeConsentArm('reminders-read', { standing: true, exclude }) : nativeConsentDisarm('reminders-read'));
   const kindsOn = mail?.armed ? (mail.accounts ?? []) : [];
@@ -66,6 +66,9 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
     })}
     {ambiguousKinds.length > 0 && <p className="ui-note" role="status" data-tai-reader-ambiguous>You switched on {ambiguousKinds.map(k => KIND_LABEL[k]).join(' and ')} before LocAI told accounts apart, and Mail now has more than one. TAI reads none of them until you switch on the ones he may read.</p>}
     {others.length > 0 && <p className="ui-note" data-tai-reader-other>{others.length} other Mail account{others.length === 1 ? '' : 's'} (not iCloud or Gmail) {others.length === 1 ? 'is' : 'are'} never read in this build.</p>}
+    {/* v6.8.6.6 Gate 4a: Contacts, read only, by stable identifier. macOS asks for Contacts access the first time. */}
+    <SettingRow label="Read your contacts" help={contactsOn ? 'On. Ask “what’s Sam’s number?” or “when’s Mom’s birthday?”. Two people with the same name: TAI asks which.' : 'Off. TAI can’t look anyone up.'}
+      control={<Toggle label="Read your contacts" checked={contactsOn} onChange={on => void act(() => on ? nativeConsentArm('contacts-read', { standing: true }) : nativeConsentDisarm('contacts-read'))} data-tai-reader-toggle="contacts" />} />
     {kindsOn.length > 0 && <ButtonRow><Button size="sm" variant="quiet" onClick={() => void act(() => nativeConsentDisarm('mail-read'))} data-tai-reader-mail-off>Turn Mail reading off</Button></ButtonRow>}
   </Surface>;
 }
