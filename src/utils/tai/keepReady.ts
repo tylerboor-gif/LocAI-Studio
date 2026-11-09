@@ -11,6 +11,7 @@
 //   watch      every minute a light recheck; only when a part is no longer ready (an unload, a restart, a failed load) it
 //              prepares again, with a growing pause while something stays unavailable (no hammering).
 // Off, or an option with nothing local to prepare, or a live session: it does nothing.
+import { loadTtsPrefs } from './ttsPrefs';
 import type { TaiSessionMode } from './sessionProtocol';
 import type { ReadinessReport } from './taiReadiness';
 
@@ -81,7 +82,7 @@ export function createKeepReady(d: KeepReadyDeps) {
  *  sentence, so a restarted launcher is told again; this makes the toggle take effect at once. Never throws. */
 export async function syncKeepWarm(on: boolean, fetchImpl: typeof fetch = (...a) => fetch(...a)): Promise<boolean> {
   try {
-    const r = await fetchImpl('/launcher/tai/pocket/settings', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ keepWarm: on }) });
+    const r = await fetchImpl('/launcher/tai/pocket/settings', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ keepWarm: on, preload: loadTtsPrefs().pocketPreload }) });
     return r.ok;
   } catch { return false; }
 }

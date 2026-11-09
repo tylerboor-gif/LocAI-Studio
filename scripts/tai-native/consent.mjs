@@ -90,7 +90,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // v6.8.6.4 Gate 7: lists/accounts describe what exists (names of lists, kinds of accounts), never items or messages.
     case 'reminders': return op === 'requestAccess' || op === 'lists' ? null : op === 'read' ? 'reminders-read' : { refuse: `reminders has no governed operation ${op}.` };
     case 'contacts': return op === 'requestAccess' ? null : op === 'search' || op === 'contact' ? 'contacts-read' : { refuse: `contacts has no governed operation ${op}.` };
-    case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
+    case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'count' || op === 'timing' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
     case 'spotlight': {

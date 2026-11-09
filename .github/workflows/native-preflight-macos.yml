@@ -9,11 +9,16 @@
 # screen-recording or calendar permissions, or Apple Intelligence. A compile PASS proves the code builds and links
 # against the SDK; nothing it prints is evidence that TAI speaks, listens or reads anything on the owner's Mac.
 #
-# COST BOUNDARIES: workflow_dispatch only (no push, no schedule, no pull_request); one job; 25-minute ceiling; no
+# v6.8.6.6 third corrective: also runs automatically (build check only) on a push that changes scripts/tai-native/**,
+# so no Swift reaches the owner uncompiled. Read its result before naming a candidate.
+# COST BOUNDARIES: workflow_dispatch plus that one path-filtered push (no schedule, no pull_request); one job; 25-minute ceiling; no
 # dependency install (the native scripts use Node built-ins only); no provider or model calls; no secrets; read-only
 # token; concurrency cancels a duplicate run for the same commit.
 name: Native preflight (Apple Silicon macOS)
 on:
+  push:
+    paths:
+      - 'scripts/tai-native/**'
   workflow_dispatch:
     inputs:
       sha:
@@ -28,15 +33,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: native-preflight-${{ inputs.sha }}
+  group: native-preflight-${{ inputs.sha || github.sha }}
   cancel-in-progress: true
 jobs:
   native-preflight:
     runs-on: macos-15
     timeout-minutes: 25
     env:
-      CANDIDATE_SHA: ${{ inputs.sha }}
-      CHECKS: ${{ inputs.checks }}
+      CANDIDATE_SHA: ${{ inputs.sha || github.sha }}
+      CHECKS: ${{ inputs.checks || 'build' }}
       OUT: native-preflight-out
     steps:
       - name: Validate inputs (exact SHA, allowlisted checks)
@@ -49,7 +54,7 @@ jobs:
           for c in "${list[@]}"; do c="${c// /}"; [[ "$allowed" == *" $c "* ]] || { echo "::error::check not allowed: $c"; exit 2; }; done
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: ${{ inputs.sha }}
+          ref: ${{ inputs.sha || github.sha }}
           fetch-depth: 1
           persist-credentials: false
       - name: Select installed Xcode with macOS 26 SDK (no SDK download or migration)
@@ -121,7 +126,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: native-preflight-${{ inputs.sha }}-${{ github.run_id }}
+          name: native-preflight-${{ inputs.sha || github.sha }}-${{ github.run_id }}
           path: native-preflight-out/
           retention-days: 14
       - name: Fail the run unless every requested check passed

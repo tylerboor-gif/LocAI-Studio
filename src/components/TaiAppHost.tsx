@@ -71,7 +71,7 @@ import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
-import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
+import { ensureVoiceWarm, sendPocketPreload } from '../utils/tai/voiceReadiness';
 import { loadVoicePrefs, saveVoicePrefs, loadTaiTransportPreference, saveTaiTransportPreference, FIXTURE_TRANSPORTS, fixtureTransportsEnabled, setFixtureTransports, subscribeFixtureTransports, type VoicePrefs } from '../utils/tai/voicePrefs';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils/tai/sessionProtocol';
@@ -491,7 +491,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const chooseVoice = (mode: TaiSessionMode, id: string) => { if (isQwenVoice(id)) return; const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
   // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
   // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
-  useEffect(() => { const id = effectiveVoiceFor(preferredMode); if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void sendPocketPreload(); const id = effectiveVoiceFor(preferredMode); if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
   // v6.8.6.5 close: keep-ready follows the chosen option and voice; a change prepares the new one (the first run is the delayed start).
   // Keep-ready follows the option the owner actually talks through: the composer's (a live session's own, else the chosen one),
   // and the voice that option resolves to, which may only be known once Pocket's roster arrives (that also kicks a prepare).

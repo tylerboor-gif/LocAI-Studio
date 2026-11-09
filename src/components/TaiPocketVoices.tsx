@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { Surface, SurfaceHead, SettingRow, Select, Button, Disclosure } from './ui';
 import { loadTtsPrefs, saveTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision } from '../utils/tai/ttsPrefs';
-import { lastVoiceReadiness, subscribeVoiceReadiness, voiceReadinessRevision, voiceReadinessLabel, checkVoiceReadiness } from '../utils/tai/voiceReadiness';
+import { lastVoiceReadiness, subscribeVoiceReadiness, voiceReadinessRevision, voiceReadinessLabel, checkVoiceReadiness, sendPocketPreload } from '../utils/tai/voiceReadiness';
 
 type PocketVoice = { id: string; name: string; gender: string | null; source: string | null; license: string | null; nonCommercial: boolean; licenseVerified: boolean; installed: boolean; warm: boolean; default?: boolean };
 type Roster = { ok: boolean; reason?: string; version?: string; language?: string; voiceLicensesVerified?: boolean; credit: string; voices: PocketVoice[] };
@@ -48,7 +48,7 @@ export function TaiPocketVoices({ activeVoiceId, onUse }: { activeVoiceId?: stri
         {!installed.length && !missing.length && <li className="ui-list-row"><span className="ui-list-meta">Your voice manifest lists no voices.</span></li>}
       </ul>}
       <SettingRow label="Load the voice" help="It stays loaded until your idle-unload time."
-        control={<Select label="When Kyutai Pocket TTS loads" width="md" value={p.pocketPreload} onChange={v => saveTtsPrefs({ pocketPreload: v })}
+        control={<Select label="When Kyutai Pocket TTS loads" width="md" value={p.pocketPreload} onChange={v => { saveTtsPrefs({ pocketPreload: v }); void sendPocketPreload(); }}
           options={[{ value: 'first-session', label: 'With my first voice session' }, { value: 'start', label: 'When LocAI starts' }]} />} />
       {roster?.ok && <Disclosure title="Credits and licences" hint={roster.version ? `pocket-tts ${roster.version}` : undefined}>
         <p data-pocket-credit>{roster.credit} {installed.map(v => `${v.name}: ${v.source ?? 'source unknown'}, ${v.license ?? 'licence unknown'}`).join('; ')}.</p>
