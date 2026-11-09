@@ -45,11 +45,7 @@ func mailAllowed(_ all: [MailModule.Account], grants: [String]) -> (allowed: [Ma
 }
 /// An AppleScript string literal.
 /// How many of an inbox's newest messages an unread read looks through (a recent read looks at three times its limit).
-/// Seconds of the 30 s deadline the property reads may use; a later property is skipped, never started late.
-let MAIL_READ_BUDGET_S = 24.0
-/// Receipt rows carry numbers and the stage name only: no account id, name or address.
-func mailNumbersOnly(_ r: [String: Any]) -> [String: Any] { r.filter { $0.value is Int || $0.key == "stage" || $0.key == "kind" || $0.key == "skipped" } }
-let MAIL_UNREAD_WINDOW = 30   // capped at 30 until a probe shows 60 is affordable (Gmail, 30,298 messages: ~4-5 s per property)
+let MAIL_UNREAD_WINDOW = 60
 
 func appleScriptLiteral(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
 
@@ -60,27 +56,23 @@ final class MailModule: BrokerModule {
     private var mailOpen: Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: MAIL_BUNDLE_ID).isEmpty }
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["accounts", "list", "count", "timing", "message"], "readiness": "ready", "readinessReason": "",
+        ["id": id, "version": version, "operations": ["accounts", "list", "message"], "readiness": "ready", "readinessReason": "",
          "permission": ["automation": "asked-on-first-use"], "osGating": ["minimum": "26.0"], "writes": "none", "mailOpen": mailOpen, "staleDropped": staleDropped,
          "limits": ["uninterruptible": "an Apple event already sent to Mail cannot be recalled; a timed-out call is answered at once, its result discarded, and queued calls that are cancelled or expired never start"]]
     }
 
     /// Run one read-only script. -1743 is macOS refusing Automation for LocAI Senses.
-    /// The AppleScript error NUMBER of the last failed run (0 = none): carried into accountResults, receipt and probe.
-    private var lastErr = 0
-    private func run(_ source: String) -> (NSAppleEventDescriptor?, code: String?, message: String?) {
-        lastErr = 0
+    private func run(_ source: String) -> (NSAppleEventDescriptor?, code: String?, message: String?, appleScriptErrorNumber: Int?) {
         var err: NSDictionary?
-        guard let script = NSAppleScript(source: source) else { return (nil, "script", "LocAI could not prepare its Mail read.") }
+        guard let script = NSAppleScript(source: source) else { return (nil, "script", "LocAI could not prepare its Mail read.", nil) }
         let out = script.executeAndReturnError(&err)
         if let err {
             let n = err[NSAppleScript.errorNumber] as? Int ?? 0
-            lastErr = n
-            if n == -1743 || n == -1744 { return (nil, "permission", "macOS has not allowed LocAI Senses to read Mail. Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › Mail.") }
-            if n == -600 { return (nil, "mail-not-open", "Mail isn't open. Open the Mail app and ask again.") }
-            return (nil, "mail-error", "Mail could not answer (\(n)).")
+            if n == -1743 || n == -1744 { return (nil, "permission", "macOS has not allowed LocAI Senses to read Mail. Allow it in System Settings › Privacy & Security › Automation › LocAI Senses › Mail.", n) }
+            if n == -600 { return (nil, "mail-not-open", "Mail isn't open. Open the Mail app and ask again.", n) }
+            return (nil, "mail-error", "Mail could not answer (\(n)).", n)
         }
-        return (out, nil, nil)
+        return (out, nil, nil, nil)
     }
     private func items(_ d: NSAppleEventDescriptor?) -> [NSAppleEventDescriptor] {
         guard let d, d.numberOfItems > 0 else { return [] }
@@ -119,7 +111,7 @@ final class MailModule: BrokerModule {
           return out
         end tell
         """
-        let (d, code, message) = run(src)
+        let (d, code, message, _) = run(src)
         if let code { return ([], code, message) }
         let rows = items(d).enumerated().map { i, row -> Account in
             let f = items(row)
@@ -239,50 +231,37 @@ final class MailModule: BrokerModule {
             for a in chosen {
                 if let why = staleReason(call.call) { noteStale(); stoppedBy = why; break }   // do not start the next account for a call nobody waits for
                 var row: [String: Any] = ["accountId": "acct:\(a.accountId)", "kind": a.kind, "name": a.name]
-                var inboxUnread = 0, inboxCount = 0
-                let stageNote = { (stage: String) in row["stage"] = stage; row["errorNumber"] = self.lastErr }
-                // The fetch: identity and mailbox are resolved inside the same script, which also returns the unread and message counts.
+                // 1. identity + mailbox resolution, timed on its own
+                let resolveStart = Date()
+                let (rd, rcode, _, rnumber) = run("tell application \"Mail\"\n\(accountLookup(a.accountId))\n  return {unread count of mb, count of messages of mb}\nend tell")
+                resolveMs += ms(since: resolveStart)
+                if let rcode { failures.append(rcode); row["status"] = rcode; row["stage"] = "resolve"; if let rnumber { row["appleScriptErrorNumber"] = rnumber }; results.append(row); continue }
+                if let st = statusOf(rd) { failures.append(st); row["status"] = st; row["stage"] = "resolve"; results.append(row); continue }
+                let rp = items(rd)
+                let inboxUnread = Int(rp[safe: 0]?.int32Value ?? 0), inboxCount = Int(rp[safe: 1]?.int32Value ?? 0)
+                if let why = staleReason(call.call) { noteStale(); stoppedBy = why; break }
+                // 2. the fetch (identity checked again inside the same script, immediately before use)
                 let fetchStart = Date()
                 if mode != "search" {
                     // v6.8.6.6 (mail-reader DEADLINE, 16.5 s): only the newest window of the inbox, one Apple event per property.
                     let window = mode == "unread" ? MAIL_UNREAD_WINDOW : (dated ? MAIL_UNREAD_WINDOW : limit * 3)
-                    // v6.8.6.6 third corrective (measured on Ty's Mac): `set rng to messages 1 thru k` then `id of rng` fails -1728. One
-                    // statement per property straight from Mail works; the first carries the counts so a big inbox pays for nothing extra.
-                    let headSrc = """
+                    let fetchSrc = """
                     tell application "Mail"
                     \(accountLookup(a.accountId))
-                      set uc to unread count of mb
                       set n to count of messages of mb
                       set k to n
                       if k > \(window) then set k to \(window)
-                      if k < 1 then return {uc, n, 0, {}}
-                      set x to id of messages 1 thru k of mb
-                      return {uc, n, k, x}
+                      if k < 1 then return {0, n, {}, {}, {}, {}, {}}
+                      return {k, n, id of messages 1 thru k of mb, subject of messages 1 thru k of mb, sender of messages 1 thru k of mb, date received of messages 1 thru k of mb, read status of messages 1 thru k of mb}
                     end tell
                     """
-                    let (d, fcode, _) = run(headSrc)
-                    row["idMs"] = ms(since: fetchStart)
-                    if let fcode { fetchMs += ms(since: fetchStart); failures.append(fcode); row["status"] = fcode; stageNote("id"); results.append(row); continue }
-                    if let st = statusOf(d) { fetchMs += ms(since: fetchStart); failures.append(st); row["status"] = st; stageNote("id"); results.append(row); continue }
-                    let hp = items(d)
-                    inboxUnread = Int(hp[safe: 0]?.int32Value ?? 0); inboxCount = Int(hp[safe: 1]?.int32Value ?? 0)
-                    let k = Int(hp[safe: 2]?.int32Value ?? 0)
-                    var cols: [String: [NSAppleEventDescriptor]] = ["id": items(hp[safe: 3])]
-                    var lastMs = row["idMs"] as? Int ?? 0, failedStage: String? = nil
-                    for prop in ["date received", "subject", "sender", "read status"] where k > 0 {
-                        // A stage that would not finish inside the deadline is not started: the rows keep what was read.
-                        if Date().timeIntervalSince(startedAt) + Double(lastMs) / 1000 > MAIL_READ_BUDGET_S { failedStage = prop; row["skipped"] = "deadline"; break }
-                        let t0 = Date()
-                        let (pd, pcode, _) = run("tell application \"Mail\"\n\(accountLookup(a.accountId))\n  set x to \(prop) of messages 1 thru \(k) of mb\n  return {x}\nend tell")
-                        lastMs = ms(since: t0); row["\(prop.replacingOccurrences(of: " ", with: "_"))Ms"] = lastMs
-                        if let pcode { failures.append(pcode); row["status"] = pcode; failedStage = prop; break }
-                        if let st = statusOf(pd) { failures.append(st); row["status"] = st; failedStage = prop; break }
-                        cols[prop] = items(items(pd)[safe: 0])
-                    }
+                    let (d, fcode, _, fnumber) = run(fetchSrc)
                     fetchMs += ms(since: fetchStart)
-                    if let failedStage { stageNote(failedStage) }
-                    let looked = k, n = inboxCount
-                    let ids = cols["id"] ?? [], subjects = cols["subject"] ?? [], senders = cols["sender"] ?? [], dates = cols["date received"] ?? [], reads = cols["read status"] ?? []
+                    if let fcode { failures.append(fcode); row["status"] = fcode; row["stage"] = "fetch"; if let fnumber { row["appleScriptErrorNumber"] = fnumber }; results.append(row); continue }
+                    if let st = statusOf(d) { failures.append(st); row["status"] = st; row["stage"] = "fetch"; results.append(row); continue }
+                    let parts = items(d)
+                    let looked = Int(parts[safe: 0]?.int32Value ?? 0), n = Int(parts[safe: 1]?.int32Value ?? 0)
+                    let ids = items(parts[safe: 2]), subjects = items(parts[safe: 3]), senders = items(parts[safe: 4]), dates = items(parts[safe: 5]), reads = items(parts[safe: 6])
                     var taken = 0, inRange = 0, inRangeUnread = 0, oldestInRange = true
                     for i in 0..<ids.count {
                         let isUnread = !(reads[safe: i]?.booleanValue ?? true)
@@ -302,7 +281,7 @@ final class MailModule: BrokerModule {
                     if dated && since != nil && oldestInRange && n > looked { windowExhausted = true; row["windowExhausted"] = true }
                     unread += dated ? inRangeUnread : inboxUnread
                     matched += dated ? inRange : (mode == "unread" ? inboxUnread : inboxCount)
-                    if row["status"] == nil { row["status"] = "ok" }; row["inbox"] = n; row["returned"] = taken
+                    row["status"] = "ok"; row["inbox"] = n; row["returned"] = taken
                     results.append(row)
                     continue
                 }
@@ -321,13 +300,12 @@ final class MailModule: BrokerModule {
                   return {unread count of mb, n, out}
                 end tell
                 """
-                let (d, fcode, _) = run(src)
+                let (d, fcode, _, fnumber) = run(src)
                 fetchMs += ms(since: fetchStart)
-                if let fcode { failures.append(fcode); row["status"] = fcode; row["stage"] = "fetch"; row["errorNumber"] = lastErr; results.append(row); continue }
+                if let fcode { failures.append(fcode); row["status"] = fcode; row["stage"] = "fetch"; if let fnumber { row["appleScriptErrorNumber"] = fnumber }; results.append(row); continue }
                 if let st = statusOf(d) { failures.append(st); row["status"] = st; row["stage"] = "fetch"; results.append(row); continue }
                 let parts = items(d)
-                inboxUnread = Int(parts[safe: 0]?.int32Value ?? 0); inboxCount = Int(parts[safe: 1]?.int32Value ?? 0)
-                unread += inboxUnread; matched += inboxCount
+                unread += Int(parts[safe: 0]?.int32Value ?? 0); matched += Int(parts[safe: 1]?.int32Value ?? 0)
                 var returned = 0
                 for r in items(parts[safe: 2]) {
                     let f = items(r)
@@ -344,8 +322,7 @@ final class MailModule: BrokerModule {
             if okCount == 0 {
                 // Every account failed: an explicit error, never zeros.
                 let first = failures.first(where: { !$0.hasPrefix("ambiguous-") }) ?? "mail-error"
-                let at = results.first(where: { ($0["status"] as? String) == first }), where_ = at.map { " at \($0["stage"] as? String ?? "?") (\($0["errorNumber"] as? Int ?? 0))" } ?? ""
-                call.fail(first, "Mail could not be read: \(first)\(where_). I won't guess what is in your inbox.", .unavailable); return
+                call.fail(first, "Mail could not be read: \(first). I won't guess what is in your inbox.", .unavailable); return
             }
             let failedAny = results.contains { ($0["status"] as? String) != "ok" }
             let coverage = failedAny || !ambiguous.isEmpty || windowExhausted ? "partial" : "complete"
@@ -354,33 +331,7 @@ final class MailModule: BrokerModule {
             call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "accountIds": chosen.map { "acct:\($0.accountId)" } as [String], "failures": failures,
                          "coverage": coverage, "accountResults": results, "windowed": mode != "search", "windowExhausted": windowExhausted,
                          "scope": ["kind": onlyKind ?? "all", "dated": dated],
-                         "timings": ["queueWaitMs": queueWaitMs, "accountsMs": accountsMs, "mailboxMs": resolveMs, "fetchMs": fetchMs, "totalMs": ms(since: startedAt) + queueWaitMs]], receiptExtra: ["count": shown.count, "accountResults": results.map(mailNumbersOnly), "failedStages": results.compactMap { $0["stage"] as? String }])
-        case "count", "timing":
-            // count: the fast path (unread and message counts only, no message fetched) so "any new Gmail" can answer first.
-            // timing: probe only; per account, two alternatives to the per-property fetch, for the next decision. Numbers only.
-            let grants = (call.args["accounts"] as? [String]) ?? []
-            guard !grants.isEmpty else { call.fail("consent", "No Mail account is switched on for TAI.", .refused); return }
-            let (all, code, message) = accounts()
-            if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
-            let k = max(1, min((call.args["limit"] as? Int) ?? 10, 30))
-            var rows: [[String: Any]] = []
-            for a in mailAllowed(all, grants: grants).allowed {
-                if let why = staleReason(call.call) { noteStale(); _ = why; return }
-                var row: [String: Any] = ["kind": a.kind]
-                func timed(_ name: String, _ body: String) {
-                    let t0 = Date()
-                    let (d, c, _) = run("tell application \"Mail\"\n\(accountLookup(a.accountId))\n\(body)\nend tell")
-                    row["\(name)Ms"] = ms(since: t0)
-                    if c != nil { row["\(name)Error"] = lastErr } else if let st = statusOf(d) { row["\(name)Stage"] = st } else if name == "count" { let p = items(d); row["unread"] = Int(p[safe: 0]?.int32Value ?? 0); row["count"] = Int(p[safe: 1]?.int32Value ?? 0) }
-                }
-                if call.op == "count" { timed("count", "  return {unread count of mb, count of messages of mb}") }
-                else {
-                    timed("loopOneRange", "  set r to messages 1 thru \(k) of mb\n  set out to {}\n  repeat with m in r\n    set out to out & {{id of m, subject of m}}\n  end repeat\n  return out")
-                    timed("referenceRange", "  set r to a reference to (messages 1 thru \(k) of mb)\n  set x to id of r\n  set y to subject of r\n  return {x, y}")
-                }
-                rows.append(row)
-            }
-            call.finish(["accounts": rows], receiptExtra: ["count": rows.count, "accountResults": rows])
+                         "timings": ["queueWaitMs": queueWaitMs, "accountsMs": accountsMs, "mailboxMs": resolveMs, "fetchMs": fetchMs, "totalMs": ms(since: startedAt) + queueWaitMs]], receiptExtra: ["count": shown.count])
         case "message":
             let grants = (call.args["accounts"] as? [String]) ?? []
             let ref = (call.args["ref"] as? String) ?? ""
@@ -401,7 +352,7 @@ final class MailModule: BrokerModule {
               return {subject of m, sender of m, date received of m, content of m}
             end tell
             """
-            let (d, c2, m2) = run(src)
+            let (d, c2, m2, _) = run(src)
             if let c2 { call.fail(c2, m2 ?? "Mail could not answer.", c2 == "permission" ? .denied : .unavailable); return }
             if let st = statusOf(d) { call.fail(st, "Mail could not open that message (\(st)). I won't guess what it says.", .unavailable); return }
             let f = items(d)

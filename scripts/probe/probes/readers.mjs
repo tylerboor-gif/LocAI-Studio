@@ -52,12 +52,6 @@ export const MAIL_WARM_DEADLINE_MS = 10_000;
  *  deadline so it can say how long it took, but a cold read over THIS limit is a failure: the live feature would have timed out. */
 export const MAIL_CONVERSATIONAL_DEADLINE_MS = 30_000;
 
-/** Numbers only (error numbers, per-property ms, counts) and the failing stage's name; never an account id or name. */
-function mailNumbers(rows, tag = 'r') {
-  const out = {};
-  (rows ?? []).forEach((x, i) => { for (const [k, v] of Object.entries(x)) { const key = `${tag}${i + 1}_${x.kind ?? 'x'}_${k}`; if (typeof v === 'number') out[key] = v; else if (k === 'stage' || k === 'skipped') out[key] = String(v).slice(0, 20); } });
-  return out;
-}
 export async function runMail(ctx) {
   const s = await senses(ctx); if (s.notRun) return s.notRun;
   if (!s.modules.find(x => x.id === 'mail')) return { status: 'fail', code: 'MODULE_MISSING' };
@@ -80,9 +74,6 @@ export async function runMail(ctx) {
   Object.assign(metrics, timing('warm', warm), { readMs: warm.ok ? warm.ms : cold.ms });
   if (!warm.ok) return { status: 'fail', code: `WARM_${CODE(warm.code)}`, metrics };
   const r = warm;
-  Object.assign(metrics, mailNumbers(r.result.accountResults));
-  const cnt = await invoke(ctx, 'mail', 'count'), tm = await invoke(ctx, 'mail', 'timing', { limit: 10 });
-  Object.assign(metrics, cnt.ok ? { countMs: cnt.ms, ...mailNumbers(cnt.result.accounts, 'count') } : { countFailed: CODE(cnt.code) }, tm.ok ? mailNumbers(tm.result.accounts, 'alt') : { timingFailed: CODE(tm.code) });
   const accountFailures = (r.result.failures ?? []).length, failedAccounts = (r.result.accountResults ?? []).filter(x => x.status !== 'ok').length;
   Object.assign(metrics, { unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures, failedAccounts, coverageComplete: r.result.coverage === 'complete', windowed: r.result.windowed === true,
     ...(['queueWaitMs', 'mailboxMs'].reduce((o, k) => Number.isFinite(r.result?.timings?.[k]) ? { ...o, [`warm${k[0].toUpperCase()}${k.slice(1)}`]: r.result.timings[k] } : o, {})) });

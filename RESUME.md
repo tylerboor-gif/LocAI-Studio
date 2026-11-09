@@ -1,3 +1,15 @@
+# v6.8.6.6 — Owner-authorized third-corrective back-out (2026-11-09)
+
+**STATUS: BACK-OUT / NATIVE PREFLIGHT PENDING — NOT YET A CANDIDATE.** The third corrective `c89566a87336775af9b77030c20e1cf91b74b3a6` is reverted to parent `37851271aa7b45ab895921bf2046121a98f448d6` for all changed paths except the retained native-preflight workflow and the owner's surgical MailModule.swift edit: direct per-property AppleScript non-search fetch and AppleScript error number in per-account failure records. Earlier corrective work is preserved. This checkpoint supersedes any older candidate wording below.
+
+**OWNER-EXCEPTION-VOICE-FIRST-REPLY:** The first reply following a restart MAY speak with Apple when Pocket and Qwen contend (previously measured). This is a narrow owner-accepted exception, not proof the selected engine works; it does NOT waive a worker that fails to load, subsequent unexpected fallbacks, or missing voice services.
+
+**OWNER-EXCEPTION-GMAIL-30K-DEADLINE:** A Gmail read of an inbox containing approximately 30,000 messages MAY exceed the 30-second conversational deadline. This is a narrow owner-accepted performance exception, not proof of a successful read; it does NOT waive false-empty claims, consent/identity errors, cross-account leakage, or incorrect message results.
+
+**Qualification amendments:** Keep all test verdicts and existing receipts unchanged. Record these two named owner exceptions alongside raw FAIL/NOT RUN results, never turn them into PASS and never extend them to other cases. Native preflight (macOS compile) and the lightweight grid run automatically on this branch push. The milestone full grid is manual, expensive, and requires explicit authorization; do not claim it ran or promote this branch without its evidence and owner decision.
+
+---
+
 # v6.8.6.6 Ready to Act — resume pointer
 
 **OWNER CHECKPOINT B (final corrective) · candidate = the branch tip of `claude/ecstatic-noether-xbuqcm`** (the commit that carries this file; nothing is pushed after it). Receipts on issue #101 stay as posted: `e635473` (11 pass, 4 fail, 2 not run) and `b999a9e` (16 pass, 1 fail, 0 not run), plus Ty's macOS 26 `os-check` baseline. This tip fixes what the live session on `b999a9e` found (details: [gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md), last section). Based on `main` `43e88925` (v6.8.6.5). App version 6.8.6.6. Not released, not qualified. State: [BUILD_STATE](BUILD_STATE.md). Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md).

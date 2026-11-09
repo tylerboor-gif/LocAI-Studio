@@ -320,7 +320,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const poke = () => { const w = job.wake; job.wake = null; w?.(); };
     // Kyutai Pocket TTS synthesizes every generated sentence (v6.8.6.6 Gate 5d: a Qwen voice id never reaches here).
     pocket.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
-      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; clearTimeout(job.heldTimer); heldJobs.delete(job); try { job.after?.(); } catch { /* receipt only */ } poke(); });
+      .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; clearTimeout(job.heldTimer); heldJobs.delete(job); poke(); });
     jobs.set(job.id, job);
     for (const [k, old] of [...jobs]) { if (jobs.size <= 4) break; if (old.claimed) continue; old.ac.abort('evicted'); jobs.delete(k); }   // never a sentence being played
     return job;
@@ -433,14 +433,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         return holdSilent(reason, detail);
       }
       noteReplyVoice(f.replyId, 'apple');
-      // v6.8.6.6 third corrective: when Apple takes a sentence for slow-first-audio, the Pocket synthesis finishes in the background
-      // (bounded, audio discarded, yields to any queued sentence) so the receipt records the first-audio time it would have had.
-      if (reason === 'slow-first-audio' && isPocket && !job.done && (tts.queueState?.().active ?? 0) <= 1) {
-        job.after = () => { const r = job.info?.receipt; if (r && typeof r.firstChunkAt === 'number' && typeof r.enqueuedAt === 'number') noteReceipt(job, { wouldHaveFirstAudioMs: r.firstChunkAt - r.enqueuedAt }); };
-        noteReceipt(job, { backgroundAfterApple: true });
-        heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.();
-        jobs.delete(job.id);
-      } else { job.ac.abort('apple-fallback'); jobs.delete(job.id); }
+      job.ac.abort('apple-fallback'); jobs.delete(job.id);
       noteReceipt(job, { spokenBy: 'apple', requestedEngine: engine, fallbackAtMs: now() - dueAt, fallbackReason: reason });
       // Checkpoint V: Apple speaks the rest of this reply, so its prefetched Qwen sentences are cancelled now (owner Mac:
       // tts-9/tts-10 kept their queue places and then failed busy behind the cancelled tts-8).

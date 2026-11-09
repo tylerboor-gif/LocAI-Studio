@@ -77,7 +77,7 @@ async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadin
     const unwarmed = now.state === 'ready' && now.warmed === false;
     if (now.state !== 'cold' && !retryable && !unwarmed) return now;
     try {
-      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId, keepWarm: loadTtsPrefs().keepReady, preload: loadTtsPrefs().pocketPreload }) });   // v6.8.6.5 close: the launcher learns "Keep TAI ready" with the load, before any idle timer can start
+      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId, keepWarm: loadTtsPrefs().keepReady }) });   // v6.8.6.5 close: the launcher learns "Keep TAI ready" with the load, before any idle timer can start
       const b = await r.json().catch(() => ({}));
       if (!r.ok || b.ok === false) return put({ voiceId: voiceId!, state: 'unavailable', reason: String(b.reason ?? b.error ?? `Pocket HTTP ${r.status}`).slice(0, 200), ...(b.code ? { code: String(b.code) } : {}), at: Date.now() });
       return checkPocket(voiceId!);
@@ -116,8 +116,3 @@ export const voiceDiagnostics = (since = 0): VoiceDiagnostic[] => diagnostics.fi
 
 export function resetVoiceReadinessForTests(): void { latest.clear(); inFlight.clear(); coldChecks.clear(); diagnostics.length = 0; changed(); }
 
-
-/** v6.8.6.6 third corrective: tell the launcher the owner's "When Kyutai Pocket TTS loads" choice (it never received it). Never throws. */
-export async function sendPocketPreload(): Promise<void> {
-  try { const t = loadTtsPrefs(); await fetchImpl('/launcher/tai/pocket/settings', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ preload: t.pocketPreload, keepWarm: t.keepReady }) }); } catch { /* the launcher keeps its default */ }
-}

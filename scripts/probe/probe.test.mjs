@@ -665,7 +665,6 @@ test('mail-reader: cold and warm reads have their own deadlines and report where
     if (url.pathname === '/tai/native/capabilities') return new Response(JSON.stringify({ apps: { senses: { state: 'ready', modules: [{ id: 'mail' }] } } }));
     if (url.pathname === '/tai/native/consent') return new Response(JSON.stringify({ capabilities: [{ id: 'mail-read', armed: true, accounts: ['icloud'] }] }));
     if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', supported: true }] } }));
-    if (body.op === 'count' || body.op === 'timing') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', countMs: 5, unread: 2, count: 8 }] } }));
     deadlines.push(body.deadlineMs);
     if (listFail && deadlines.length === listFail.at) return new Response(JSON.stringify({ t: 'error', code: 'deadline' }));
     return new Response(JSON.stringify({ t: 'result', result: { unread: 2, messages: [], failures: body.args?.kind === undefined && partial ? ['mailbox-unresolved'] : [], coverage: body.args?.kind === undefined && partial ? 'partial' : 'complete', accountResults: partial ? [{ status: 'mailbox-unresolved' }] : [], windowed: true, timings: { accountsMs: 300, fetchMs: 900, totalMs: 1200 } } }));

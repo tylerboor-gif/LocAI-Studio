@@ -19,11 +19,8 @@ export async function pocketVoice(ctx) {
   if (r.notRunning) return { notRun: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };
   if (!r.ok) return { notRun: { status: 'fail', code: `HTTP_${r.status || 'ERROR'}` } };
   if (!r.body.ok) return { notRun: { status: 'not-run', code: 'POCKET_NOT_SET_UP' } };
-  // v6.8.6.6 third corrective: TAI's saved voice (the app's own trace), then Jean; never just the first installed voice.
-  const st = await launcher(ctx, '/tai/pocket/status');
-  const saved = (Array.isArray(st.body?.appTrace) ? st.body.appTrace : []).find(t => t.kind === 'pass' && t.voiceSource === 'saved')?.voiceId;
-  const wanted = process.env.LOCAI_PROBE_POCKET_VOICE ? `pocket:${process.env.LOCAI_PROBE_POCKET_VOICE}` : null, vs = r.body.voices ?? [];
-  const v = (wanted && vs.find(x => x.installed && x.id === wanted)) || (!wanted && ((saved && vs.find(x => x.installed && x.id === saved)) || vs.find(x => x.installed && x.id === 'pocket:jean') || vs.find(x => x.installed))) || null;
+  const wanted = process.env.LOCAI_PROBE_POCKET_VOICE;
+  const v = (r.body.voices ?? []).find(x => x.installed && (!wanted || x.id === `pocket:${wanted}`));
   if (!v) return { notRun: { status: 'not-run', code: 'NO_POCKET_VOICE_INSTALLED' } };
   return { voiceId: v.id, installed: (r.body.voices ?? []).filter(x => x.installed).length, listed: (r.body.voices ?? []).length };
 }

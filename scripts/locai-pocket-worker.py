@@ -45,15 +45,6 @@ def torch_threads():
         return None
 
 
-def boost_qos():
-    """v6.8.6.6: ask macOS for user-interactive QoS on the calling thread so Pocket is not scheduled behind Qwen. Best effort."""
-    try:
-        import ctypes
-        ctypes.CDLL("/usr/lib/libSystem.B.dylib").pthread_set_qos_class_self_np(0x21, 0)
-    except Exception:
-        pass
-
-
 def apply_threads():
     """LOCAI_POCKET_THREADS=<n> pins torch's intra-op threads (an experiment knob for the contention measurement);
     unset leaves torch's own default. Never changes anything else."""
@@ -71,7 +62,6 @@ def load_model():
     if state["model"] is not None:
         return 0
     t0 = time.time()
-    boost_qos()
     apply_threads()
     from pocket_tts import TTSModel  # VERIFY: pocket-tts 4.0.1 import path
     try:

@@ -120,7 +120,7 @@
       "kind": "module",
       "module": "scripts/probe/probes/mail-reader.mjs",
       "platform": "darwin",
-      "timeoutSec": 300
+      "timeoutSec": 180
     },
     "background-presence-retired": {
       "title": "Background presence removed: old routes gone, read-only notice route answers (v6.8.6.5 Gate 1b)",
@@ -261,13 +261,6 @@
       "module": "scripts/probe/probes/os-diff.mjs",
       "platform": "any",
       "timeoutSec": 30
-    },
-    "ready-voice-first-reply": {
-      "title": "After a restart: the first sentence while Qwen runs its first generation; first-audio ms, engine, threads (v6.8.6.6 third corrective)",
-      "kind": "module",
-      "module": "scripts/probe/probes/ready-voice-first-reply.mjs",
-      "platform": "darwin",
-      "timeoutSec": 240
     }
   },
   "stages": {
@@ -362,7 +355,6 @@
       "locai-launcher",
       "native-apps-build",
       "native-check",
-      "ready-voice-first-reply",
       "design-lint",
       "knowing-ready",
       "ready-voice-cold-warm",

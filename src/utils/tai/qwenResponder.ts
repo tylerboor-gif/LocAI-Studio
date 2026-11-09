@@ -98,15 +98,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           const i = s.health?.identity as Identity | undefined;
           if (!verifiedIdentity(i))
             throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
-          identity = i;
-          // v6.8.6.6 third corrective: Qwen's one-time first-generation work (system prompt included) runs now, silently and
-          // bounded, so the first spoken reply competes with a warm Qwen. Never fatal; its output is discarded.
-          try {
-            const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, undefined, undefined).text;
-            const wr = await call('generate', { requestId: `qwen-warm-${globalThis.crypto.randomUUID()}`, messages: [{ role: 'system', content: `${persona}\n\n${nowLine()}` }, { role: 'user', content: 'Ready.' }], maxTokens: 4 }, AbortSignal.any([signal, AbortSignal.timeout(20_000)]));
-            await wr.text().catch(() => '');
-          } catch { /* a missed warm-up costs only the first reply's speed */ }
-          return;
+          identity = i; return;
         }
         await new Promise<void>((resolve, reject) => {
           const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(abortError()); };

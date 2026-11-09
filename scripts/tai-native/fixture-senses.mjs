@@ -311,17 +311,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   const reads = [];   // ids of the accounts each Mail read touched (test evidence; no content)
   const mail = {
     reads,
-    manifest: () => ({ id: 'mail', version: '1', operations: ['accounts', 'list', 'count', 'timing', 'message'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use' }, osGating: { minimum: '26.0' }, writes: 'none', mailOpen: !behave.has('mail-closed'), fixture: true }),
+    manifest: () => ({ id: 'mail', version: '1', operations: ['accounts', 'list', 'message'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use' }, osGating: { minimum: '26.0' }, writes: 'none', mailOpen: !behave.has('mail-closed'), fixture: true }),
     invoke(call) {
       if (behave.has('mail-closed')) return call.fail('mail-not-open', "Mail isn't open. Open the Mail app and ask again; LocAI doesn't open it for you.", 'unavailable');
       const accts = mailAccounts();
       if (call.op === 'accounts') return call.finish({ accounts: accts.map(a => ({ id: `acct:${a.id}`, kind: a.kind, name: a.name, enabled: a.enabled, supported: ['icloud', 'gmail'].includes(a.kind) })), fixture: true });
       const grants = Array.isArray(call.args.accounts) ? call.args.accounts : [];
       const { allowed, ambiguous } = mailAllowed(accts, grants);
-      if (call.op === 'count' || call.op === 'timing') {
-        if (!grants.length) return call.fail('consent', 'No Mail account is switched on for TAI.', 'refused');
-        return call.finish({ accounts: allowed.map(a => { const box = inbox[a.box] ?? []; return { kind: a.kind, countMs: 0, unread: box.filter(m => m.unread).length, count: box.length }; }), fixture: true });
-      }
       if (call.op === 'list') {
         if (!grants.length) return call.fail('consent', 'No Mail account is switched on for TAI.', 'refused');
         const mode = ['recent', 'unread', 'search'].includes(call.args.mode) ? call.args.mode : 'recent', limit = Math.max(1, Math.min(Number(call.args.limit) || 10, 25));

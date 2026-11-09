@@ -25,7 +25,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { homedir, setPriority as osSetPriority } from 'node:os';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
@@ -183,8 +183,6 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
           // v6.8.6.6 Gate 1c: an optional thread pin for the contention measurement (unset: torch's default).
           ...(/^\d{1,2}$/.test(String(process.env.LOCAI_POCKET_THREADS ?? '')) ? { LOCAI_POCKET_THREADS: String(process.env.LOCAI_POCKET_THREADS) } : {}) } });
       const mine = child;
-      // v6.8.6.6 third corrective: ask for a higher process priority so the worker is not deprioritised against Qwen (best effort: raising needs privilege; the outcome is on status).
-      try { osSetPriority(mine.pid, -5); priorityBoost = 'raised'; } catch { priorityBoost = 'refused'; }
       mine.stderr?.resume();
       mine.on('error', () => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: 'The Pocket voice worker could not start.' }; } });
       const lines = createInterface({ input: mine.stdout });
@@ -272,7 +270,6 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   const settings = { preload: 'first-session', idleUnloadMin: 10, keepWarm: false };
   const receipts = [];
   const warmed = new Map();      // voice id → { at, loadMs }
-  let priorityBoost = 'not-tried';   // whether the worker's process priority was raised at spawn
   const unwarmed = new Map();    // voice id → { at, failure }: loaded, but its first silent generation has NOT succeeded
   const warmErrors = new Map();  // voice id → { code, message, at }
   const warming = new Map();
@@ -405,7 +402,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   async function status() {
     const m = manifest(), h = await health().catch(() => null);
     return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
-      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], loadedNotWarmed: [...unwarmed.entries()].map(([voice, u]) => ({ voice, failure: u.failure })), settings: { ...settings }, priority: priorityBoost, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], loadedNotWarmed: [...unwarmed.entries()].map(([voice, u]) => ({ voice, failure: u.failure })), settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
    *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
@@ -446,7 +443,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (req.method === 'POST' && (p === 'warm' || p === 'settings' || p === 'measure')) {
       const { body, error } = await readBody(req, 16 * 1024); if (error) { json(400, { error }); return true; }
       if (p === 'measure') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await measure(body.voiceId)); return true; }
-      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } setKeepWarm(body?.keepWarm); if (body?.preload === 'start' || body?.preload === 'first-session') settings.preload = body.preload; json(200, await warm(body.voiceId)); return true; }
+      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } setKeepWarm(body?.keepWarm); json(200, await warm(body.voiceId)); return true; }
       if (body?.preload === 'start' || body?.preload === 'first-session') settings.preload = body.preload;
       setIdleMinutes(body?.idleUnloadMin);
       setKeepWarm(body?.keepWarm);

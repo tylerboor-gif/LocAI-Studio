@@ -30,10 +30,6 @@ export interface MailMessage { ref: string; account: string; accountId?: string;
 export interface MailAccountResult { accountId: string; kind: string; name: string; status: string; stage?: 'resolve' | 'fetch'; inbox?: number; returned?: number; windowExhausted?: boolean }
 export interface MailTimings { queueWaitMs?: number; accountsMs?: number; mailboxMs?: number; fetchMs?: number; totalMs?: number }
 /** `coverage`: `complete` (every account asked about answered), `partial` (some did not, or the window ran out). A read that no account answered is an error, never a MailList. */
-type MailProgress = (p: { unread: number; note: string }) => void;
-const mailProgress = new Set<MailProgress>();
-/** The unread count from the fast path arrives here before message details do, with a plain "taking a moment" note. */
-export function subscribeMailProgress(fn: MailProgress): () => void { mailProgress.add(fn); return () => { mailProgress.delete(fn); }; }
 export interface MailList { messages: MailMessage[]; mode: MailMode; unread: number; matched: number; accounts: string[]; accountIds?: string[]; failures?: string[]; ms?: number; coverage?: 'complete' | 'partial'; accountResults?: MailAccountResult[]; windowExhausted?: boolean; scope?: { kind: string; dated: boolean }; timings?: MailTimings }
 export type MailRange = 'today' | 'yesterday';
 export type MailMode = 'recent' | 'unread' | 'search';
@@ -59,7 +55,6 @@ registerCapabilityExecutor('sense.mail.read', async (args, { signal }) => {
   const clip = (v: unknown) => typeof v === 'string' ? v.trim().slice(0, 80) : '';
   const iso = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(v) ? v : '';
   const kind = args.kind === 'icloud' || args.kind === 'gmail' ? args.kind : '';
-  if (mode === 'unread') { try { const c = await nativeInvoke<{ accounts: Array<{ kind: string; unread?: number; count?: number }> }>('senses', 'mail', 'count', {}, { signal, deadlineMs: 15000 }); const rows = c.result.accounts.filter(a => !kind || a.kind === kind); if (rows.some(a => (a.count ?? 0) > 1000)) for (const f of mailProgress) f({ unread: rows.reduce((n, a) => n + (a.unread ?? 0), 0), note: 'A big inbox is taking a moment; the details are still loading.' }); } catch { /* the full read below reports its own failure */ } }
   const { result, receipt } = await nativeInvoke<MailList>('senses', 'mail', 'list', { mode, limit: 10, ...(clip(args.sender) ? { sender: clip(args.sender) } : {}), ...(clip(args.subject) ? { subject: clip(args.subject) } : {}), ...(kind ? { kind } : {}), ...(iso(args.since) ? { since: iso(args.since) } : {}), ...(iso(args.until) ? { until: iso(args.until) } : {}) }, { signal, deadlineMs: MAIL_LIST_DEADLINE_MS });
   return { value: { ...result, ms: receipt.ms }, evidence: { count: result.messages.length } };
 });
