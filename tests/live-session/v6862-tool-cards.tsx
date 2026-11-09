@@ -72,13 +72,14 @@ reset();
 await provesAsync({ ...C, id: 'v6862.c.unknown_as_send_and_legacy_unchanged', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withShortcuts → dispatcher (shortcut with no tool card)' }, async () => {
   ran.length = 0;
   recordShortcutListing(['Morning Brief'], false, 1); setShortcutApproval('Morning Brief', 'free');
-  assert.equal(await say('run my Morning Brief shortcut'), 'Run Morning Brief? Say yes, or tap Run.', 'no card: it asks, even though it is Run freely');
+  assert.equal(await say('run my Morning Brief shortcut'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'it asks, even though it was Run freely (v6.8.6.6 Gate 4b: every run is confirmed)');
   assert.deepEqual(ran, []);
   assert.equal(await say('yes'), 'Morning Brief done.'); assert.equal(ran.length, 1, 'the owner’s yes runs it once');
-  assert.equal(await say('run Morning Brief'), 'Run Morning Brief? Say yes, or tap Run.', 'and asks again next time');
+  assert.equal(await say('run Morning Brief'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'and asks again next time');
   assert.equal(await say('no'), 'Okay, I won’t run Morning Brief.'); assert.equal(ran.length, 1);
   setShortcutToolCard('Morning Brief', { input: 'none', output: 'text', effect: 'read' });
-  assert.equal(await say('run Morning Brief'), 'Morning Brief done.', 'with its card (read), Run freely runs at once'); assert.equal(ran.length, 2);
+  // v6.8.6.6 Gate 4b: even with a read card, an older Run freely asks: macOS can't tell LocAI when the shortcut was edited.
+  assert.equal(await say('run Morning Brief'), 'Run Morning Brief with no input? Say yes, or tap Run.', 'no standing consent'); assert.equal(await say('yes'), 'Morning Brief done.'); assert.equal(ran.length, 2);
   assert.ok(dispatchLog().filter(e => e.id === 'shortcut:Morning Brief' && e.status === 'ran').length === 2, 'every run went through the dispatcher');
 });
 
@@ -100,7 +101,8 @@ await provesAsync({ ...C, id: 'v6862.c.file_input_bounds', evidence: ['productio
   assert.match((await fileInputProblem('report.pdf', consent))!, /full path/);
   recordShortcutListing(['Read PDF'], false, 1); setShortcutApproval('Read PDF', 'free'); setShortcutToolCard('Read PDF', { input: 'file', output: 'text', effect: 'read' });
   assert.match(await say('use Read PDF on this: /etc/passwd'), /not in a folder you chose/); assert.deepEqual(ran, []);
-  assert.equal(await say('use Read PDF on this: /Users/o/Documents/a.pdf'), 'Read PDF done.'); assert.deepEqual(ran, [{ name: 'Read PDF', input: '/Users/o/Documents/a.pdf' }]);
+  assert.equal(await say('use Read PDF on this: /Users/o/Documents/a.pdf'), 'Run Read PDF with “/Users/o/Documents/a.pdf”? Say yes, or tap Run.');
+  assert.equal(await say('yes'), 'Read PDF done.'); assert.deepEqual(ran, [{ name: 'Read PDF', input: '/Users/o/Documents/a.pdf' }]);
 });
 
 reset();
@@ -119,7 +121,7 @@ await provesAsync({ ...C, id: 'v6862.c.panel_questions', evidence: ['mounted-ui'
   assert.match(reserved('read-note').textContent!, /Installed/); assert.equal(reserved('read-note').querySelector('[data-tai-shortcut-recipe]'), null);
   assert.match(reserved('macgpt').textContent!, /Missing/);
   const row = () => host.querySelector('[data-tai-shortcut="New One"]')!;
-  await act(async () => (Array.from(row().querySelectorAll('button')).find(b => b.textContent === 'Ask first') as HTMLButtonElement).click());
+  await act(async () => (Array.from(row().querySelectorAll('button')).find(b => b.textContent === 'Approved · confirm each run') as HTMLButtonElement).click());
   assert.ok(row().querySelector('[data-tai-toolcard="New One"]'), 'approving asks the three questions in the row');
   assert.deepEqual(Array.from(row().querySelectorAll('[data-tai-toolcard-q]')).map(q => q.getAttribute('data-tai-toolcard-q')), ['input', 'output', 'effect']);
   const pick = async (q: string, label: string) => act(async () => (Array.from(row().querySelectorAll(`[data-tai-toolcard-q="${q}"] button`)).find(b => b.textContent === label) as HTMLButtonElement).click());

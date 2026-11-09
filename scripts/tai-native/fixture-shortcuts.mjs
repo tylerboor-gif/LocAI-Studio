@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 
 const argv = process.argv.slice(2);
 const env = process.env;
@@ -82,7 +83,10 @@ const [cmd, ...rest] = argv;
 if (cmd === 'list') {
   if (argv.includes('--folders')) { if (inFolder()) process.stdout.write(`${FOLDER}\nStarter Shortcuts\n`); else process.stdout.write('Starter Shortcuts\n'); process.exit(0); }
   const f = flag('--folder-name', '-f');
-  if (f !== undefined) { if (f !== FOLDER || !inFolder()) fail(`Error: Couldn’t find folder “${f}”.`); process.stdout.write(inFolder().join('\n') + '\n'); process.exit(0); }
+  // v6.8.6.6 Gate 4b: --show-identifiers prints "Name (UUID)"; LOCAI_FAKE_SHORTCUTS_REPLACED=<name> gives that name a new
+  // identifier (the shortcut was deleted and made again under the same name).
+  const idOf = (n) => { const h = createHash('sha256').update(`${n}${process.env.LOCAI_FAKE_SHORTCUTS_REPLACED === n ? '#2' : ''}`).digest('hex').toUpperCase(); return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`; };
+  if (f !== undefined) { if (f !== FOLDER || !inFolder()) fail(`Error: Couldn’t find folder “${f}”.`); process.stdout.write(inFolder().map(n => argv.includes('--show-identifiers') ? `${n} (${idOf(n)})` : n).join('\n') + '\n'); process.exit(0); }
   process.stdout.write(all().join('\n') + '\n');
 } else if (cmd === 'run' && rest[0]) {
   await run(rest[0]);

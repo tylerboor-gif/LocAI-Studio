@@ -68,7 +68,20 @@ struct ShortcutsListResult {
     var ok = true
     var detail = ""
     var ms = 0
-    func dictionary() -> [String: Any] { ["names": names, "folderMissing": folderMissing, "ok": ok, "detail": detail, "ms": ms] }
+    /// v6.8.6.6 Gate 4b: each shortcut's stable identifier (`shortcuts list --show-identifiers`), name → UUID. Empty when
+    /// macOS did not give them; then no approval can be bound to the shortcut's identity (asked every run).
+    var ids: [String: String] = [:]
+    func dictionary() -> [String: Any] { ["names": names, "folderMissing": folderMissing, "ok": ok, "detail": detail, "ms": ms, "ids": ids] }
+}
+/// "Name (UUID)" lines → name → UUID. VERIFY on the owner's Mac (macOS 26): the CLI prints the identifier in parentheses.
+func shortcutIdentifiers(_ text: String) -> [String: String] {
+    var out: [String: String] = [:]
+    let re = try? NSRegularExpression(pattern: "^(.*) \\(([0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12})\\)$")
+    for line in text.split(separator: "\n").map(String.init) {
+        let ns = line as NSString
+        if let m = re?.firstMatch(in: line, range: NSRange(location: 0, length: ns.length)), m.numberOfRanges == 3 { out[ns.substring(with: m.range(at: 1))] = ns.substring(with: m.range(at: 2)).uppercased() }
+    }
+    return out
 }
 
 /// Bounded, thread-safe byte collector for a pipe.
@@ -391,7 +404,15 @@ final class ShortcutsRunner: @unchecked Sendable {
             guard exit == 0 else { finish(ShortcutsListResult(ok: false, detail: timedOut ? "Listing folders timed out." : err)); return }
             guard Self.lines(out).contains(folder) else { finish(ShortcutsListResult(folderMissing: true)); return }
             self.capture(self.executable, ["list", "--folder-name", folder]) { exit, out, _, _ in
-                if exit == 0 { finish(ShortcutsListResult(names: Self.lines(out))); return }
+                if exit == 0 {
+                    let names = Self.lines(out)
+                    self.capture(self.executable, ["list", "--folder-name", folder, "--show-identifiers"]) { exit2, out2, _, _ in
+                        var r = ShortcutsListResult(names: names)
+                        if exit2 == 0 { r.ids = shortcutIdentifiers(out2).filter { names.contains($0.key) } }
+                        finish(r)
+                    }
+                    return
+                }
                 self.capture(self.executable, ["list", "-f", folder]) { exit, out, err, timedOut in
                     finish(exit == 0 ? ShortcutsListResult(names: Self.lines(out)) : ShortcutsListResult(ok: false, detail: timedOut ? "Listing the folder timed out." : err))
                 }

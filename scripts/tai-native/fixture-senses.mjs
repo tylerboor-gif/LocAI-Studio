@@ -496,7 +496,10 @@ export function createShortcutsTwin({ behave = new Set(), exchangeDir = '' } = {
         const r = await capture(['list', '--folder-name', folder]);
         if (r.code !== 0) return call.fail('list-failed', r.err, 'unavailable');
         lastFolderMissing = false;
-        return call.finish({ names: lines(r.out), folderMissing: false, ok: true, detail: '', ms: Date.now() - started, fixture: true });
+        // v6.8.6.6 Gate 4b: identifiers, as the Swift runner reads them (`--show-identifiers`, "Name (UUID)").
+        const names = lines(r.out), idr = await capture(['list', '--folder-name', folder, '--show-identifiers']);
+        const ids = idr.code === 0 ? Object.fromEntries(lines(idr.out).map(l => /^(.*) \(([0-9A-Fa-f-]{36})\)$/.exec(l)).filter(Boolean).map(m => [m[1], m[2].toUpperCase()]).filter(([n]) => names.includes(n))) : {};
+        return call.finish({ names, ids, folderMissing: false, ok: true, detail: '', ms: Date.now() - started, fixture: true });
       }
       if (call.op === 'cancel') { const had = !!active; if (active) stop(active, 'cancelled'); return call.finish({ cancelled: had, fixture: true }); }
       if (call.op === 'open') {

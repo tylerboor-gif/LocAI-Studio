@@ -94,7 +94,10 @@ await provesAsync({ claim: ['v686.shortcut_approval', 'v686.owner_shortcuts'], i
   // v6.8.6.2 (plan §6, PROGRESS R-01): Run freely runs at once for a shortcut whose tool card says what it does; one
   // approved before tool cards has an unknown effect and asks every time (v6862-tool-cards.ts proves that path).
   setShortcutToolCard('Summarize Clipboard', { input: 'text', output: 'text', effect: 'read' });
+  // v6.8.6.6 Gate 4b: no standing consent (macOS can't tell LocAI when a shortcut was edited): TAI shows the exact input and waits.
   r = await say('use Summarize Clipboard on this: three paragraphs of notes');
+  assert.equal(r.out, 'Run Summarize Clipboard with “three paragraphs of notes”? Say yes, or tap Run.'); assert.deepEqual(ran, []);
+  r = await say('yes');
   assert.deepEqual(ran, [{ name: 'Summarize Clipboard', input: 'three paragraphs of notes' }]); assert.equal(r.out, 'Summary: fixture.');
   assert.equal(r.merged.cloud?.lane, 'shortcut'); assert.equal(r.merged.cloud?.state, 'answered'); assert.equal(r.merged.cloud?.destination, 'owner-shortcut'); assert.equal(r.merged.cloud?.leftThisMac, null, 'what an owner shortcut does is its own business: unknown, not claimed');
   assert.ok(r.routes.some(x => x.cloud?.state === 'running' && x.cloud.elapsedMs === 1000), 'heartbeats drive the activity treatment');
@@ -112,7 +115,7 @@ await provesAsync({ claim: ['v686.shortcut_approval', 'v686.owner_shortcuts'], i
   let r = await say('run morning');
   assert.match(r.out, /Which one: Morning Brief, or Morning Run\?/); assert.deepEqual(ran, []);
   r = await say('run my Morning Brief shortcut');
-  assert.equal(r.out, 'Run Morning Brief? Say yes, or tap Run.'); assert.deepEqual(ran, []); assert.equal(pendingShortcutQuestion('s1'), 'Morning Brief');
+  assert.equal(r.out, 'Run Morning Brief with no input? Say yes, or tap Run.'); assert.deepEqual(ran, []); assert.equal(pendingShortcutQuestion('s1'), 'Morning Brief');
   r = await say('yes', 's2'); assert.deepEqual(ran, [], 'another session cannot confirm');
   r = await say('yes'); assert.deepEqual(ran.map(x => x.name), ['Morning Brief']); assert.equal(r.out, 'Good morning. Two sessions today.');
   r = await say('yes'); assert.equal(ran.length, 1, 'one confirmation, one run');
@@ -126,8 +129,8 @@ await provesAsync({ claim: ['v686.owner_shortcuts', 'v686.synced_shortcuts'], id
   setShortcutApproval('Make QR', 'free'); setShortcutApproval('Set Focus (iPhone)', 'free');
   // v6.8.6.2 (PROGRESS R-02): tool cards, so Run freely runs at once (see R-01).
   setShortcutToolCard('Make QR', { input: 'none', output: 'file', effect: 'create' }); setShortcutToolCard('Set Focus (iPhone)', { input: 'none', output: 'nothing', effect: 'create' });
-  let r = await say('run my Make QR shortcut'); assert.equal(r.out, 'Make QR ran and produced something that isn’t text (2.1 KB).');
-  r = await say('run Set Focus');
+  let r = await say('run my Make QR shortcut'); r = await say('yes'); assert.equal(r.out, 'Make QR ran and produced something that isn’t text (2.1 KB).');
+  r = await say('run Set Focus'); r = await say('yes');
   assert.match(r.out, /didn’t run on this Mac: “The action “Set Focus” could not run because it is not supported on this Mac\.” It looks like it uses an action that only works on iPhone\./);
   assert.equal(r.merged.cloud?.state, 'failed'); assert.match(r.merged.cloud?.rawError ?? '', /not supported on this Mac/, 'the shortcut’s own error is recorded');
   assert.equal(ran.filter(x => x.name === 'Set Focus (iPhone)').length, 1, 'never retried');
@@ -167,7 +170,7 @@ await provesAsync({ claim: ['v686.owner_shortcuts'], id: 'v686.d.panel', evidenc
     // v6.8.6.2 (PROGRESS R-04) added the reserved verifier "TAI Read Note" after it, so they start at 4.
     const long = m.root.findAll(n => n.props.className === 'tai-shortcut-name' && typeof n.type === 'string')[5];
     assert.equal(long.props.title, 'A very long shortcut name that should truncate with its full name reachable', 'the full name is reachable');
-    const ask = rows[0].findAll(n => n.type === 'button' && n.children.join('') === 'Ask first')[0];
+    const ask = rows[0].findAll(n => n.type === 'button' && n.children.join('') === 'Approved · confirm each run')[0];
     await act(async () => ask.props.onClick());
     assert.equal(shortcutApproval('Morning Brief'), 'ask');
     assert.equal(m.root.findByProps({ 'data-tai-shortcut': 'Morning Brief' }).props['data-approval'], 'ask');

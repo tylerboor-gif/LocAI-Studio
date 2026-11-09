@@ -51,7 +51,7 @@ export async function discoverTaiShortcuts(list: typeof listTaiShortcuts = listT
     const l = await list();
     const names = l.names.filter(n => !isReservedShortcut(n));   // v6.8.6.1: the Notes lane is reserved too
     const reservedPresent = Object.fromEntries([...Object.values(LANE_SHORTCUTS), NOTES_SHORTCUT, READ_NOTE_SHORTCUT].map(n => [n, l.names.includes(n)]));
-    const doc = recordShortcutListing(names, l.folderMissing, now, reservedPresent);
+    const doc = recordShortcutListing(names, l.folderMissing, now, reservedPresent, l.ids ?? {});
     return { ok: true, folderMissing: l.folderMissing, total: names.length, fresh: names.filter(n => !before.has(n)), missing: doc.shortcuts.filter(s => s.missing).map(s => s.name) };
   } catch (e) { return { ok: false, folderMissing: false, total: 0, fresh: [], missing: [], error: String((e as Error)?.message ?? e).slice(0, 200) }; }
 }
@@ -131,7 +131,7 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
     if (ask) {
       pendingAsk.delete(key);
       if (ask.expiresAt > now()) {
-        if (confirmsRun(text)) return runOwned(ask.name, ask.input, context, confirmShortcutRun(ask.name, now()));
+        if (confirmsRun(text)) return runOwned(ask.name, ask.input, context, confirmShortcutRun(ask.name, now(), ask.input));
         if (declinesRun(text)) return say(context, `Okay, I won’t run ${ask.name}.`, 'The owner declined an Ask-first shortcut.');
       }
     }
@@ -157,11 +157,13 @@ export function withShortcuts<T extends TaiResponder>(responder: T, deps: OwnerS
     if ('ambiguous' in m) return say(context, `Which one: ${m.ambiguous.join(', or ')}?`, 'Several approved shortcuts matched; TAI asked which.');
     const approval = known.find(s => s.name === m.match)!.approval as ShortcutApproval;
     const cap = (await dispatchSnapshot(`shortcut:${m.match}`)).entries.find(e => e.id === `shortcut:${m.match}`);
-    if (approval === 'ask' || (cap && policyNeedsAsk(cap.approval.policy))) {
-      pendingAsk.set(key, { name: m.match, input: req.input, expiresAt: now() + 120000 });
-      return say(context, `Run ${m.match}? Say yes, or tap Run.`, `Ask first: waiting for the owner to confirm ${m.match}.`);
-    }
-    return runOwned(m.match, req.input, context);
+    // v6.8.6.6 Gate 4b: every run is confirmed with its exact input (macOS can't tell LocAI when a shortcut was edited).
+    // A run the policy refuses (spend) or a file outside the chosen folders is said at once, never asked about first.
+    void approval; void policyNeedsAsk;
+    if (cap?.approval.policy === 'refused') return runOwned(m.match, req.input, context);
+    if (shortcutToolCard(m.match)?.input === 'file') { const problem = await fileInputProblem(req.input ?? '', deps.consent); if (problem) return say(context, problem, `File input for ${m.match} refused before asking: outside the owner's chosen folders or not a path.`); }
+    pendingAsk.set(key, { name: m.match, input: req.input, expiresAt: now() + 120000 });
+    return say(context, `Run ${m.match} ${req.input ? `with “${req.input.slice(0, 200)}”` : 'with no input'}? Say yes, or tap Run.`, `Confirm this exact run: waiting for the owner to confirm ${m.match} and its input.`);
   };
   return wrapped;
 }
