@@ -26,6 +26,10 @@
 | 5 | Mail read 16.5 s | The probe's default deadline was 15 s and the read asked Mail for five properties per message over a whole-inbox filter. It now reads the newest 60 messages (recent: 3x limit), one Apple event per property, and reports accounts and fetch time. `mail-reader` has a 45 s cold and a 10 s warm deadline and posts both. Read only, unchanged. The split of where the time went comes from your next run. |
 | 6 | macOS 27.2 | New stage `os-check` and `docs/OS_UPGRADE.md`. The 27-only SDK compile flag is now **off by default** (it would have switched on with the 27 toolchain and has never compiled against a 27 SDK). Version checks accept 26 or later. |
 
+## Compile correction on the final corrective (read this first)
+
+The final corrective failed native startup: `MailModule.swift` had one extra `}` after the class (line 370), a splice error of mine (the old file tail already closed the class). Removed; no functional change. `parseISODate` resolves: it is defined in `Senses/ISODate.swift`, and `build.mjs` compiles every `Senses/*.swift` together with `Shared/BrokerCore.swift` as one module (Calendar already uses it). Checked by reading, since there is no `swiftc` here: braces, parentheses and brackets balance (135/318/130), and every multi-line string literal's lines are indented at least as far as its closing delimiter. **I cannot compile Swift in this container, so other compiler errors may remain; Ty's native build is the verification.** If it prints more errors, send the complete compiler output.
+
 ## Final corrective on `b999a9e` (live session findings)
 
 | # | Finding | Cause and fix |

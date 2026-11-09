@@ -367,7 +367,6 @@ final class MailModule: BrokerModule {
         }
     }
 }
-}
 
 extension Array {
     subscript(safe i: Int) -> Element? { i >= 0 && i < count ? self[i] : nil }
