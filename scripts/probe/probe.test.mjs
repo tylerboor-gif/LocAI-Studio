@@ -391,7 +391,7 @@ test('Gate 7 probes: Reminders and Mail readers report permission, switch, laten
       if (body.module === 'mail' && mailCode) return new Response(JSON.stringify({ t: 'error', code: mailCode }));
       if (body.module === 'reminders') return new Response(JSON.stringify({ t: 'result', result: { items: [{ title: 'Secret plan' }], counts: { open: 4, overdue: 1, today: 2 }, lists: 3 } }));
       if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', name: 'ty@icloud.com', supported: true }, { kind: 'other', name: 'Work', supported: false }] } }));
-      return new Response(JSON.stringify({ t: 'result', result: { unread: 3, messages: [{ subject: 'Private', from: 'Sam' }], failures: [] } }));
+      return new Response(JSON.stringify({ t: 'result', result: { unread: 3, messages: [{ subject: 'Private', from: 'Sam' }], failures: [], coverage: body.args?.coverage ?? 'complete' } }));
     }
     return new Response('{}');
   };
@@ -659,6 +659,7 @@ test('mail-reader: cold and warm reads have their own deadlines and report where
   const { MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS } = await import('./probes/readers.mjs');
   assert.ok(MAIL_COLD_DEADLINE_MS > MAIL_WARM_DEADLINE_MS);
   const deadlines = [];
+  let partial = false;
   const mk = (listFail) => async (u, init) => {
     const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null;
     if (url.pathname === '/tai/native/capabilities') return new Response(JSON.stringify({ apps: { senses: { state: 'ready', modules: [{ id: 'mail' }] } } }));
@@ -666,11 +667,20 @@ test('mail-reader: cold and warm reads have their own deadlines and report where
     if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', supported: true }] } }));
     deadlines.push(body.deadlineMs);
     if (listFail && deadlines.length === listFail.at) return new Response(JSON.stringify({ t: 'error', code: 'deadline' }));
-    return new Response(JSON.stringify({ t: 'result', result: { unread: 2, messages: [], failures: [], windowed: true, timings: { accountsMs: 300, fetchMs: 900, totalMs: 1200 } } }));
+    return new Response(JSON.stringify({ t: 'result', result: { unread: 2, messages: [], failures: body.args?.kind === undefined && partial ? ['mailbox-unresolved'] : [], coverage: body.args?.kind === undefined && partial ? 'partial' : 'complete', accountResults: partial ? [{ status: 'mailbox-unresolved' }] : [], windowed: true, timings: { accountsMs: 300, fetchMs: 900, totalMs: 1200 } } }));
   };
   const ok = await runMail({ fetchImpl: mk(null) });
-  assert.equal(ok.status, 'pass'); assert.deepEqual(deadlines, [MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS]);
+  assert.equal(ok.status, 'pass'); assert.deepEqual(deadlines, [MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS, MAIL_WARM_DEADLINE_MS, MAIL_WARM_DEADLINE_MS, MAIL_WARM_DEADLINE_MS], 'cold, warm, then the iCloud, Gmail and today scopes, each on the warm deadline');
   assert.equal(ok.metrics.coldFetchMs, 900); assert.equal(ok.metrics.warmAccountsMs, 300); assert.equal(ok.metrics.windowed, true);
+  assert.equal(ok.metrics.coverageComplete, true); assert.equal(ok.metrics.accountFailures, 0);
+  // The conversational deadline is the real contract; the probe never raises it, and the cold allowance cannot excuse a read over it.
+  const { MAIL_CONVERSATIONAL_DEADLINE_MS } = await import('./probes/readers.mjs');
+  assert.equal(MAIL_CONVERSATIONAL_DEADLINE_MS, 30_000);
+  // Partial coverage / account failures are never an unqualified PASS.
+  partial = true; deadlines.length = 0;
+  const part = await runMail({ fetchImpl: mk(null) });
+  assert.equal(part.status, 'fail'); assert.equal(part.code, 'PARTIAL_COVERAGE'); assert.equal(part.metrics.accountFailures, 1); assert.equal(part.metrics.coverageComplete, false);
+  partial = false;
   deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 1 }) })).code, 'COLD_DEADLINE');
   deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 2 }) })).code, 'WARM_DEADLINE', 'a slow warm read is its own failure, not hidden by the cold allowance');
 });

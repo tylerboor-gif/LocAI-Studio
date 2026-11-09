@@ -48,6 +48,9 @@ export async function runReminders(ctx) {
 /** A cold first read gets a generous deadline; a warm one must be quick. Read only either way. */
 export const MAIL_COLD_DEADLINE_MS = 45_000;
 export const MAIL_WARM_DEADLINE_MS = 10_000;
+/** The conversational Mail list deadline (src/utils/tai/senses/readers.ts MAIL_LIST_DEADLINE_MS). The probe measures a cold read with a longer
+ *  deadline so it can say how long it took, but a cold read over THIS limit is a failure: the live feature would have timed out. */
+export const MAIL_CONVERSATIONAL_DEADLINE_MS = 30_000;
 
 export async function runMail(ctx) {
   const s = await senses(ctx); if (s.notRun) return s.notRun;
@@ -71,5 +74,26 @@ export async function runMail(ctx) {
   Object.assign(metrics, timing('warm', warm), { readMs: warm.ok ? warm.ms : cold.ms });
   if (!warm.ok) return { status: 'fail', code: `WARM_${CODE(warm.code)}`, metrics };
   const r = warm;
-  return { status: 'pass', code: 'OK', metrics: { ...metrics, unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures: (r.result.failures ?? []).length, windowed: r.result.windowed === true } };
+  const accountFailures = (r.result.failures ?? []).length, failedAccounts = (r.result.accountResults ?? []).filter(x => x.status !== 'ok').length;
+  Object.assign(metrics, { unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures, failedAccounts, coverageComplete: r.result.coverage === 'complete', windowed: r.result.windowed === true,
+    ...(['queueWaitMs', 'mailboxMs'].reduce((o, k) => Number.isFinite(r.result?.timings?.[k]) ? { ...o, [`warm${k[0].toUpperCase()}${k.slice(1)}`]: r.result.timings[k] } : o, {})) });
+  // Scoped reads (counts, codes and timings only): the owner's "my iCloud inbox" and "today" must reach the module as a scope.
+  const scoped = async (label, args) => {
+    const x = await invoke(ctx, 'mail', 'list', { mode: 'recent', limit: 3, ...args }, MAIL_WARM_DEADLINE_MS);
+    metrics[`${label}Ms`] = x.ms;
+    if (!x.ok) { return x.code === 'no-authorized-account' ? 'not-authorized' : 'failed'; }
+    metrics[`${label}Complete`] = x.result.coverage === 'complete'; metrics[`${label}Listed`] = (x.result.messages ?? []).length;
+    return x.result.coverage === 'complete' ? 'ok' : x.result.coverage === 'partial' ? 'partial' : 'unreported';
+  };
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const scopes = { icloudScope: await scoped('icloud', { kind: 'icloud' }), gmailScope: await scoped('gmail', { kind: 'gmail' }), todayScope: await scoped('today', { since: midnight.toISOString().replace(/\.\d{3}Z$/, 'Z'), until: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') }) };
+  Object.assign(metrics, Object.fromEntries(Object.entries(scopes).flatMap(([k, v]) => [[`${k}Ok`, v === 'ok'], [`${k}NotAuthorized`, v === 'not-authorized']])));
+  // PASS means complete: every account asked about answered. Partial coverage and nonzero account failures are never an unqualified PASS.
+  if (accountFailures > 0 || r.result.coverage === 'partial') return { status: 'fail', code: 'PARTIAL_COVERAGE', metrics };
+  if (!['complete', 'partial'].includes(r.result.coverage) || Object.values(scopes).includes('unreported')) return { status: 'fail', code: 'COVERAGE_UNREPORTED', metrics };
+  if (Object.values(scopes).includes('failed')) return { status: 'fail', code: 'SCOPED_READ_FAILED', metrics };
+  if (Object.values(scopes).includes('partial')) return { status: 'fail', code: 'PARTIAL_COVERAGE', metrics };
+  // The contract is the conversation's: a read that only fits the probe's longer cold deadline would have timed out for the owner.
+  if (cold.ms > MAIL_CONVERSATIONAL_DEADLINE_MS) return { status: 'fail', code: 'COLD_OVER_CONVERSATIONAL_DEADLINE', metrics };
+  return { status: 'pass', code: 'OK', metrics };
 }

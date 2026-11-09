@@ -294,6 +294,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   let mailAccounts = () => [{ index: 1, box: 1, id: 'A1C10UD0-0000-4000-8000-000000000001', name: 'iCloud', kind: 'icloud', enabled: true }, { index: 2, box: 2, id: 'W0RK0000-0000-4000-8000-000000000002', name: 'Work', kind: 'other', enabled: true },
     ...(behave.has('mail-gmail') || behave.has('mail-gmail2') ? [{ index: 3, box: 3, id: 'G00G1E00-0000-4000-8000-000000000003', name: 'Google', kind: 'gmail', enabled: true }] : []),
     ...(behave.has('mail-gmail2') ? [{ index: 4, box: 4, id: 'G00G1E00-0000-4000-8000-000000000004', name: 'Gmail (studio)', kind: 'gmail', enabled: true }] : [])];
+  if (behave.has('mail-samename')) { const base0 = mailAccounts; mailAccounts = () => base0().map(a => a.kind === 'gmail' ? { ...a, name: 'iCloud' } : a); }   // two accounts, one display name
   if (behave.has('mail-reorder')) { const base = mailAccounts; mailAccounts = () => base().reverse().map((a, i) => ({ ...a, index: i + 1 })); }
   /** Mirrors MailModule.swift mailAllowed: explicit `acct:<id>`, or a legacy kind only when exactly one account has it. */
   const mailAllowed = (all, grants) => {
@@ -307,7 +308,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     2: [{ id: 201, subject: 'Quarterly numbers', from: 'Boss <boss@example.com>', at: 1, unread: true, body: 'Work account mail that TAI must never read.' }],
     3: [{ id: 301, subject: 'Security alert', from: 'Google <no-reply@accounts.google.com>', at: 5, unread: true, body: 'A new sign-in on your Mac.' }],
     4: [{ id: 301, subject: 'Studio booking', from: 'Studio <book@example.com>', at: 4, unread: true, body: 'Your session is booked.' }] };
+  const reads = [];   // ids of the accounts each Mail read touched (test evidence; no content)
   const mail = {
+    reads,
     manifest: () => ({ id: 'mail', version: '1', operations: ['accounts', 'list', 'message'], readiness: 'ready', readinessReason: '', permission: { automation: 'asked-on-first-use' }, osGating: { minimum: '26.0' }, writes: 'none', mailOpen: !behave.has('mail-closed'), fixture: true }),
     invoke(call) {
       if (behave.has('mail-closed')) return call.fail('mail-not-open', "Mail isn't open. Open the Mail app and ask again; LocAI doesn't open it for you.", 'unavailable');
@@ -320,13 +323,29 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         const mode = ['recent', 'unread', 'search'].includes(call.args.mode) ? call.args.mode : 'recent', limit = Math.max(1, Math.min(Number(call.args.limit) || 10, 25));
         const sender = String(call.args.sender ?? '').toLowerCase(), subject = String(call.args.subject ?? '').toLowerCase();
         if (mode === 'search' && !sender && !subject) return call.fail('invalid', 'A mail search needs a sender or a subject.', 'invalid');
-        const chosen = allowed;
-        let unread = 0, matched = 0; const out = [];
-        for (const a of chosen) { const box = inbox[a.box] ?? []; unread += box.filter(m => m.unread).length;
-          const hit = box.filter(m => mode === 'unread' ? m.unread : mode === 'search' ? (!sender || m.from.toLowerCase().includes(sender)) && (!subject || m.subject.toLowerCase().includes(subject)) : true);
-          matched += hit.length; for (const m of hit) out.push({ ref: `${a.id}/${m.id}`, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, unread: m.unread, date: iso(now() - m.at * 3600000) }); }
+        // v6.8.6.6 final corrective (mirrors MailModule.swift): the owner's scope (one kind, a date range) is applied INSIDE the read.
+        const onlyKind = ['icloud', 'gmail'].includes(call.args.kind) ? call.args.kind : null;
+        const since = call.args.since ? Date.parse(call.args.since) : null, until = call.args.until ? Date.parse(call.args.until) : null, dated = since != null || until != null;
+        const chosen = allowed.filter(a => !onlyKind || a.kind === onlyKind);
+        if (!chosen.length) { const what = onlyKind === 'icloud' ? 'iCloud' : onlyKind === 'gmail' ? 'Gmail' : 'Mail'; return call.fail('no-authorized-account', ambiguous.length ? `More than one ${what} account exists and none is chosen for TAI, so I didn't read anything.` : `No ${what} account is switched on for TAI, so I didn't read anything.`, 'refused'); }
+        let unread = 0, matched = 0, windowExhausted = false; const out = [], results = [], failures = ambiguous.map(k => `ambiguous-${k}`);
+        reads.push(...chosen.map(a => ({ op: 'list', accountId: a.id })));   // which accounts a read touched (ids only), for tests
+        for (const a of chosen) {
+          const row = { accountId: `acct:${a.id}`, kind: a.kind, name: a.name };
+          // behave: mail-fail-<kind> (the account errors), mail-no-inbox-<kind> (its INBOX cannot be resolved), mail-empty-<kind> (a genuinely empty inbox)
+          if (behave.has(`mail-fail-${a.kind}`)) { failures.push('mail-error'); results.push({ ...row, status: 'mail-error', stage: 'fetch' }); continue; }
+          if (behave.has(`mail-no-inbox-${a.kind}`)) { failures.push('mailbox-unresolved'); results.push({ ...row, status: 'mailbox-unresolved', stage: 'resolve' }); continue; }
+          const box = behave.has(`mail-empty-${a.kind}`) ? [] : (inbox[a.box] ?? []);
+          const inRange = box.filter(m => { const t = now() - m.at * 3600000; return (since == null || t >= since) && (until == null || t <= until); });
+          const hit = inRange.filter(m => mode === 'unread' ? m.unread : mode === 'search' ? (!sender || m.from.toLowerCase().includes(sender)) && (!subject || m.subject.toLowerCase().includes(subject)) : true);
+          unread += (dated ? inRange : box).filter(m => m.unread).length; matched += hit.length;
+          for (const m of hit) out.push({ ref: `${a.id}/${m.id}`, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, unread: m.unread, date: iso(now() - m.at * 3600000) });
+          results.push({ ...row, status: 'ok', inbox: box.length, returned: hit.length });
+        }
+        if (!results.some(r => r.status === 'ok')) { const first = failures.find(f => !f.startsWith('ambiguous-')) ?? 'mail-error'; return call.fail(first, `Mail could not be read: ${first}. I won't guess what is in your inbox.`, 'unavailable'); }
         out.sort((x, y) => y.date.localeCompare(x.date));
-        return call.finish({ messages: out.slice(0, limit), mode, unread, matched, accounts: chosen.map(a => a.kind), accountIds: chosen.map(a => `acct:${a.id}`), failures: ambiguous.map(k => `ambiguous-${k}`), windowed: mode !== 'search', timings: { accountsMs: 0, fetchMs: 0, totalMs: 0 }, fixture: true });
+        const coverage = results.some(r => r.status !== 'ok') || ambiguous.length || windowExhausted ? 'partial' : 'complete';
+        return call.finish({ messages: out.slice(0, limit), mode, unread, matched, accounts: chosen.map(a => a.kind), accountIds: chosen.map(a => `acct:${a.id}`), failures, coverage, accountResults: results, windowed: mode !== 'search', windowExhausted, scope: { kind: onlyKind ?? 'all', dated }, timings: { queueWaitMs: 0, accountsMs: 0, mailboxMs: 0, fetchMs: 0, totalMs: 0 }, fixture: true });
       }
       if (call.op === 'message') {
         const ref = String(call.args.ref ?? ''), cut = ref.lastIndexOf('/');

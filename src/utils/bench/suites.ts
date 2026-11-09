@@ -202,6 +202,7 @@ const V6866_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6866-contacts.ts',
   'tests/live-session/v6866-voice-picker.ts',
   'tests/live-session/v6866-pocket-warmup.ts',
+  'tests/live-session/v6866-mail-truth.ts',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

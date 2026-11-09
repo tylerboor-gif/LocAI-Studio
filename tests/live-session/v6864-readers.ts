@@ -59,7 +59,7 @@ await provesAsync({ ...C, id: 'v6864.r.questions_recognised_changes_not', eviden
   assert.deepEqual(mailRequest('Read me the email from Sam'), { op: 'preview', sender: 'Sam' });
   assert.equal(mailRequest('Send an email to Sam'), null, 'sending is not a read');
   assert.equal(mailRequest('Reply to the email from Sam'), null);
-  assert.deepEqual(mailRequest('Any mail from today?'), { op: 'list', mode: 'recent' }, '"from today" is a time, not a sender');
+  assert.deepEqual(mailRequest('Any mail from today?'), { op: 'list', mode: 'recent', range: 'today' }, '"from today" is a date range, not a sender');
   assert.deepEqual([...MAIL_KINDS], ['icloud', 'gmail']);
   assert.equal(capabilityFor('mail', 'accounts'), null, 'account kinds are metadata'); assert.equal(capabilityFor('reminders', 'lists'), null);
   assert.equal(capabilityFor('mail', 'list'), 'mail-read'); assert.equal(capabilityFor('reminders', 'read'), 'reminders-read');
