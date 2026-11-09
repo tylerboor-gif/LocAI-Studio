@@ -198,6 +198,7 @@ const V6866_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6866-mini-navigation.tsx',
   'tests/live-session/v6866-action-records.ts',
   'tests/live-session/v6866-mail-identity.ts',
+  'tests/live-session/v6866-background-yield.ts',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

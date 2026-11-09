@@ -21,6 +21,7 @@
 import { idbDelete, idbGet, idbGetAll, idbKeys, idbPutStrict } from '../idb';
 import { canonicalText, contentDigest, type SourcePermission, type SourceRevision, type SourceRange } from './sourceIdentity';
 import { extractBounded, SHELF_LIMITS, type ShelfFileType, type ShelfLimits } from './extractionLimits';
+import { yieldToOwner } from './workPriority';
 
 export const SHELF_POLICY_REVISION = 'shelf@1';
 export const SHELF_EXTRACTOR_VERSION = 'shelf-extract@1';
@@ -179,7 +180,9 @@ async function runIndex(folderId: string, opts: ShelfIndexOptions): Promise<Shel
     if (typeof out === 'object') report.failed.push(out);
     else if (out === 'added') report.added++; else if (out === 'updated') report.updated++; else if (out === 'removed') report.removed++;
     done++;
-    await new Promise(r => setTimeout(r, 0));   // let the owner's conversation in between files (Gate 5)
+    // v6.8.6.6 Gate 1e: between two files is the index's safe point: while the owner speaks or types it waits here,
+    // then carries on with the next file (the files already indexed are kept, never redone).
+    await yieldToOwner(opts.signal);
   }
   if (!report.stopped) await idbDelete([`${JOB}${folderId}`]);
   return report;

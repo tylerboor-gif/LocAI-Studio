@@ -8,6 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
+import { noteOwnerActivity } from '../knowing/workPriority';
 import { bindSignalToTurn } from './origin/turnOrigin';
 import { ambientCapture, disarmAmbient, noteAmbientEngagement, noteAmbientEnded } from './ambient/ambient';
 import type { TaiSpeechPlayback } from './sessionProtocol';
@@ -469,7 +470,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
-      case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
+      case 'speechStarted': noteOwnerActivity(); void responder.prewarm?.().catch(() => undefined); break;   // v6.8.6.6 Gate 1e: background work yields while Ty speaks // v6.8.5: warm Apple's model while the owner is still speaking
       case 'bargeIn':
         if (!reply || !current(reply) || reply.terminal || (typeof e.replyId === 'string' && e.replyId && e.replyId !== reply.id)) break;
         if (e.cause === 'yield-expired') markReply('hard-stop', { cause: 'yield-expired' });
@@ -489,7 +490,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.5 voice closure: words heard while TAI talks that are not (yet) an authorized interruption are `held` by
       // LocAI Voice. They are not shown as something the owner said; if the interruption is confirmed, LocAI Voice sends
       // them again unheld, and if it never is, the turn is dropped there and nothing of it reached the conversation.
-      case 'partial': if (e.held === true) break; emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
+      case 'partial': if (e.held === true) break; noteOwnerActivity(); emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
       case 'final': onFinal(e, at); break;
       case 'ttsStarted': {
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
