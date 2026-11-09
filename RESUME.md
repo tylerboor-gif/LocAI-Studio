@@ -37,7 +37,7 @@
 
 - `npm run test:quick` vs `origin/main` (65 changed files): **E1** `suites.ts`; **E2** `TaiReadersPanel.tsx`, `governor/laya.ts`; **E3** `consent.mjs`, `activity.mjs`, `TaiLookConsent.tsx`, `activity/client.ts`, `actionRecords.ts`, `dispatch.ts`, `pendingActivity.ts`; **E4** 492 s selected (102 protected run, 44 deferred); **deleted code** `src/utils/governor/layaWorker.ts`.
 - Results: every executed test passed except the Swift simulations, which report NOT RUN without `swiftc` (`tai-senses`, `v686-mic`, `v6861-tts-playback`, `tai-ambient` engine sim, `v6862-apple-tools`, `v6861-scribe-capture`, `v686-shortcuts`). The deferred files were then run one by one: all pass except Swift NOT RUN (`tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`) and the two held #102 tests. `tai-persona-registry` caught the new probe's fixed Qwen prompt; registered.
-- `npm run probe:test` 31/31. Swift Mail module change (account ids) is compiled and checked on Ty's Mac (`native-apps-build`, `mail-reader` in `ready-a`).
+- `npm run probe:test` 31/31; `scripts/preflight.mjs` PREFLIGHT_METADATA_PASS (new claims declared in `planIntent.ts`, which also joins the E2 list); `npm run typecheck` and `npm run build` pass. Swift Mail module change (account ids) is compiled and checked on Ty's Mac (`native-apps-build`, `mail-reader` in `ready-a`).
 
 ## After Checkpoint A (next steps)
 
