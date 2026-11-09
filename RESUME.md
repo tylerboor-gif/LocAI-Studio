@@ -1,6 +1,6 @@
 # v6.8.6.6 Ready to Act — resume pointer
 
-**OWNER CHECKPOINT B (corrective) · candidate = the branch tip of `claude/ecstatic-noether-xbuqcm`** (the commit that carries this file; nothing is pushed after it). Checkpoint B's first receipt (`e635473`: 11 pass, 4 fail, 2 not run, issue #101) stays as posted; this tip is the fix for what it found. Based on `main` `43e88925` (v6.8.6.5). App version 6.8.6.6. Not released, not qualified. State: [BUILD_STATE](BUILD_STATE.md). Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md).
+**OWNER CHECKPOINT B (final corrective) · candidate = the branch tip of `claude/ecstatic-noether-xbuqcm`** (the commit that carries this file; nothing is pushed after it). Receipts on issue #101 stay as posted: `e635473` (11 pass, 4 fail, 2 not run) and `b999a9e` (16 pass, 1 fail, 0 not run), plus Ty's macOS 26 `os-check` baseline. This tip fixes what the live session on `b999a9e` found (details: [gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md), last section). Based on `main` `43e88925` (v6.8.6.5). App version 6.8.6.6. Not released, not qualified. State: [BUILD_STATE](BUILD_STATE.md). Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 ## Status
 
@@ -25,6 +25,19 @@
 | 4 | Probes | `desk-lab-tracking`: per-camera codes (`CAMn_NO_FRAMES`, `_NO_HANDS_IN_VIEW`, `_PERMISSION`, `_DEVICE_BUSY`), 15 s first-frame wait, per-camera skip prompt. `ready-voice-stop`: Pocket must be warm and audible after the kill, else NOT RUN `POCKET_NOT_RECOVERED`. `knowing-responsiveness`: the worker writes `"type": "text"` (a space) and the probe matched `"type":"text"`; it now parses each line. Verdict rules unchanged. |
 | 5 | Mail read 16.5 s | The probe's default deadline was 15 s and the read asked Mail for five properties per message over a whole-inbox filter. It now reads the newest 60 messages (recent: 3x limit), one Apple event per property, and reports accounts and fetch time. `mail-reader` has a 45 s cold and a 10 s warm deadline and posts both. Read only, unchanged. The split of where the time went comes from your next run. |
 | 6 | macOS 27.2 | New stage `os-check` and `docs/OS_UPGRADE.md`. The 27-only SDK compile flag is now **off by default** (it would have switched on with the 27 toolchain and has never compiled against a 27 SDK). Version checks accept 26 or later. |
+
+## Final corrective on `b999a9e` (live session findings)
+
+| # | Finding | Cause and fix |
+|---|---|---|
+| 1 | "Your inbox in iCloud is empty. One account did not answer" | An unresolved `INBOX` returned zeros; a partial read was worded as empty; the follow-up missed the Mail matcher and Qwen repeated it. Empty, partial, failed, unresolved and unauthorized are now different results; the follow-up is a fresh governed read. |
+| 2 | Scope, identity, time | Account is found by `id`, not display name (ambiguity refused); "iCloud" and "today" reach the native read as `kind` and `since/until`; queued work checks cancel/deadline first; timings split; probe cannot PASS on partial coverage or a cold read over 30 s. An Apple event already sent to Mail cannot be recalled (said in the manifest). |
+| 3 | Pocket "warm" not proven | Loaded, voice loaded and warmed are separate; a failed silent generation is not warm, keeps a bounded reason, and prepare retries it without reloading. Fallback limit unchanged. The `apple-r1-7uic1t` receipt is on Ty's Mac, not here. |
+| 4 | Voice attribution | Labels follow the playback report, not the transport; replayed events are marked and never attributed to the current reply. |
+
+**Ty's smoke (no full `ready-b`):** (1) ask "what's in my iCloud inbox"; (2) "any new Gmail"; (3) "summarize today's emails" with a local brain (up to three messages); (4) "there are no emails in my icloud inbox?" (a fresh read; it must say empty only if iCloud answered and is empty, and name any account it could not read); (5) after a restart, speak to Jean and note whether the first reply fell back (Diagnostics shows the engine and reason). `npm run probe -- --stage ready-b` is optional; the `mail-reader` probe now reports `PARTIAL_COVERAGE` instead of PASS when an account failed.
+
+Quick lane on this delta (base `b999a9e`): ESCALATED (E1 `suites.ts` for the new test entries, E3 `declared.ts`, E4 budget: 90 protected tests ran, 38 deferred); milestone run is Ty's call. `typecheck`, `build`, `preflight` (PREFLIGHT_METADATA_PASS), `probe:test` 36/36 pass. The only failures are the eight Swift simulations that report NOT RUN without `swiftc`, and `app-root.tsx` `release.current_ui_notes_render`, which fails identically on `b999a9e` (not from this delta).
 
 ## What Ty does
 
@@ -52,7 +65,7 @@
 
 ## Not verified here
 
-Linux has no `swiftc`, Apple vectors, Mail, cameras or MLX. Not compiled or run here: the new Mail script (`MailModule.swift`), the Python worker's warm-up, every `os-check` probe against a real Mac. Fixtures and scripted-launcher tests pass. 
+Linux has no `swiftc`, Apple vectors, Mail, cameras or MLX. Not compiled or run here: the Mail module (`MailModule.swift`, rewritten again in the final corrective), the Python worker's warm-up, every `os-check` probe against a real Mac. Fixtures and scripted-launcher tests pass. 
 
 ## Quick lane
 

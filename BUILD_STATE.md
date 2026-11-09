@@ -1,6 +1,6 @@
 # LocAI v6.8.6.6 Ready to Act — build state NOT RELEASED
 
-**Status: CLOSED FOR OWNER CHECKPOINT B (corrective after the `e635473` receipt: voice picker, Pocket warm-up, Shelf threshold and catch-up, probe repairs, Mail read bound, `os-check`) · NOT RELEASED · NOT QUALIFIED.** Branch `claude/ecstatic-noether-xbuqcm` from `main` `43e88925768c43ef7c37bbc89512d259e109144e` (v6.8.6.5 Knowing II, merged with named owner exceptions). App version **6.8.6.6**. The candidate is the branch tip named in `RESUME.md`.
+**Status: CLOSED FOR OWNER CHECKPOINT B (final corrective after the `b999a9e` live session: Mail truthfulness, scope and account identity, Pocket warm-up readiness, voice attribution; earlier corrective after `e635473` kept) · NOT RELEASED · NOT QUALIFIED.** Branch `claude/ecstatic-noether-xbuqcm` from `main` `43e88925768c43ef7c37bbc89512d259e109144e` (v6.8.6.5 Knowing II, merged with named owner exceptions). App version **6.8.6.6**. The candidate is the branch tip named in `RESUME.md`.
 
 Plan: [v6.8.6.6 build plan](docs/build-contract/v6.8.6.6/LocAI_v6_8_6_6_READY_TO_ACT_BUILD_PLAN_2026-11-09.md). Reports: [GATE_REPORTS.md](docs/build-contract/v6.8.6.6/GATE_REPORTS.md). Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
@@ -15,6 +15,8 @@ Plan: [v6.8.6.6 build plan](docs/build-contract/v6.8.6.6/LocAI_v6_8_6_6_READY_TO
 | 5 Fixes and cleanup | Done (5d: Qwen3-TTS removed) | `37f0f269`, `fed89bd5` |
 | 6 Desk Lab | Done | `f5da4ee9`; `v6866-desk-lab.tsx` 6/6 |
 | 7 Close | Done | version 6.8.6.6, release notes, `ready-b` |
+
+**Final corrective tests:** `v6866-mail-truth.ts`, `v6866-pocket-warmup.ts` (+ real Python worker over a stand-in), `v6866-voice-attribution.ts`, `v6866-mail-identity.ts`/`v6864-readers.ts` (kept; one date expectation updated), `probe:test` 36/36. Mac-only and pending: Swift compile of `MailModule.swift`, real Mail speed, live local summary, real Pocket worker.
 
 **Held tests:** #102 `tai-vision-evidence.tsx` (updated for the look-sources move; still held) and `tai-vision-turn-evidence.tsx`. The two Qwen saved-voice tests were deleted with Qwen3-TTS (owner-authorized, feature removed).
 
