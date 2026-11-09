@@ -46,7 +46,8 @@ registerCapabilityExecutor('sense.mail.read', async (args, { signal }) => {
   return { value: { ...result, ms: receipt.ms }, evidence: { count: result.messages.length } };
 });
 registerCapabilityExecutor('sense.mail.message', async (args, { signal }) => {
-  const ref = typeof args.ref === 'string' && /^\d{1,3}\/\d{1,12}$/.test(args.ref) ? args.ref : '';
+  // v6.8.6.6 Gate 2b: refs are `<account id>/<message id>` (Mail's own account identity), not positions.
+  const ref = typeof args.ref === 'string' && /^[A-Za-z0-9-]{1,64}\/\d{1,12}$/.test(args.ref) ? args.ref : '';
   if (!ref) throw new Error('Which message? Ask for your recent mail first.');
   const { result } = await nativeInvoke<MailBody>('senses', 'mail', 'message', { ref }, { signal, deadlineMs: 30000 });
   return { value: result, evidence: { count: 1 } };
