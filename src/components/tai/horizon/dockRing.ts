@@ -110,7 +110,7 @@ export class DockRing {
       const vp = VISION_PROFILES[st.visionStage];
       if (cv === this.base && st.visionKind && (vp.aperture || vp.frame)) {
         ctx.save(); ctx.globalAlpha = st.settings.opacity;
-        ctx.strokeStyle = st.visionKind === 'camera' ? '#62bd9a' : '#ce7bce';
+        ctx.strokeStyle = st.visionKind === 'camera' ? '#62bd9a' : st.visionKind === 'desk' ? '#e0a050' : '#ce7bce';
         ctx.lineWidth = Math.max(1, dpr);
         if (st.visionKind === 'camera') {
           // v6.8.5.3 Gate E: TAI is the lens — a tightened, crisp ring, never blades over the core. Reissue: the same bold
@@ -136,6 +136,14 @@ export class DockRing {
           }
           ctx.globalAlpha = st.settings.opacity;
           if (st.visionStage === 'capturing') { ctx.fillStyle = '#40de84'; ctx.beginPath(); ctx.arc(c, c - rh * .94, 2 * dpr, 0, Math.PI * 2); ctx.fill(); }
+        } else if (st.visionKind === 'desk') {
+          // v6.8.6.6 — the desk: a tabletop in perspective with round object markers once Qwen examines it.
+          ctx.globalAlpha *= vp.frame;
+          ctx.beginPath(); ctx.moveTo(c - rh * .62, c - rh * .40); ctx.lineTo(c + rh * .62, c - rh * .40); ctx.lineTo(c + rh * .92, c + rh * .44); ctx.lineTo(c - rh * .92, c + rh * .44); ctx.closePath(); ctx.stroke();
+          if (st.visionStage === 'examining' || st.visionStage === 'responding') {
+            ctx.globalAlpha *= .55;
+            for (const [x, y, r] of [[-.42, -.18, .13], [.12, -.20, .16], [-.20, .18, .17], [.42, .20, .14]] as const) { ctx.beginPath(); ctx.ellipse(c + rh * x, c + rh * y, rh * r, rh * r * .62, 0, 0, Math.PI * 2); ctx.stroke(); }
+          }
         } else {
           ctx.globalAlpha *= vp.frame;
           ctx.beginPath(); ctx.roundRect(c - rh * .88, c - rh * .56, rh * 1.76, rh * 1.12, rh * .10); ctx.stroke();

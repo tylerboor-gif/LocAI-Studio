@@ -191,6 +191,10 @@ const V6865_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6865-shelf-panel.tsx',
   'tests/live-session/v6865-keep-ready.ts',
 ];
+/** v6.8.6.6 Ready to Act focused files, added gate by gate. */
+const V6866_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6866-desk-look.ts',
+];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
@@ -359,6 +363,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       ...V6863_REGRESSIONS,
       ...V6864_REGRESSIONS,
       ...V6865_REGRESSIONS,
+      ...V6866_REGRESSIONS,
     ].filter(f => !isRetiredTest(f)),
   },
   {

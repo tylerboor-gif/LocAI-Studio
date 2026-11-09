@@ -23,6 +23,9 @@ import { CAMERA_LOOK_PURPOSE } from '../cameraPolicy';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiSessionMode } from '../sessionProtocol';
 
 export type LookSource = 'camera' | 'screen';
+/** v6.8.6.6 — what the owner asked TAI to look AT. A desk look is a camera look of the owner's desk ("TAI, look at my
+ *  desk", "what's on my desk?"): Desk View first, else the owner's preferred desk camera; it has its own visual state. */
+export type LookSubject = 'desk' | null;
 export const LOOK_TTL_MS = 120_000;
 
 /** What the launcher returns for one capture: a reference, the hash and the exact bytes as a preview. */
@@ -82,7 +85,7 @@ export function lookRequest(text: string): LookSource | 'ask' | null {
   const t = unquoted(text).replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
   if (/\b(?:screen|screenshot|display|window)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:my |the |this )?(?:screen|display|window)\b/i.test(t)) return 'screen';
   if (/\b(?:camera|webcam)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:what'?s on )?(?:my |the )?(?:camera|webcam)\b/i.test(t)) return 'camera';
-  if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?screen\b/i.test(t)) return 'screen';
+  if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?(?:screen|desktop)\b/i.test(t)) return 'screen';
   if (/\bwhat am i holding\b|\bwhat(?:'s| is) in my hands?\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(t)) return 'camera';
   if (/^\W*(?:a\s+)?(?:visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$|\b(?:do|run|start) (?:a |an )?(?:visual|vision) (?:analysis|check)\b/i.test(t)) return 'ask';
   // v6.8.6 Gate F: the iPhone. Its screen (iPhone Mirroring) is a screen look; Desk View and "my phone" start as camera
@@ -101,6 +104,12 @@ export function iphoneLookHint(text: string): 'mirroring' | 'desk' | 'phone' | n
   if (/\b(?:my |the )?(?:i)?phone\b/i.test(t)) return 'phone';
   return null;
 }
+/** v6.8.6.6 — the owner asked TAI to look at their desk ("TAI, look at my desk", "what's on my desk?"). Not "desktop",
+ *  which is a screen. Pure. */
+export function deskLookRequest(text: string): boolean {
+  const t = unquoted(text).replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
+  return iphoneLookHint(t) === 'desk';
+}
 /** The text with quoted passages removed ("…", “…”, ‘…’, '…' of two words or more, `…`). */
 export function unquoted(text: string): string {
   return text.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|`[^`]*`|(^|[\s(])'[^']*\s[^']*'(?=[\s).,!?;:]|$)/g, ' ');
@@ -108,6 +117,7 @@ export function unquoted(text: string): string {
 /** The question a source-only alias ("camera analysis") carries into the pane; natural requests keep the owner's words. */
 export function lookQuestionFor(text: string, source: LookSource): string | null {
   const t = text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
+  if (source === 'camera' && /^\W*(?:(?:can you |please )?(?:look at|check|see|show me|inspect)|what(?:'s| is) on)\s+(?:my |the |this )?desk\W*$/i.test(t)) return "Describe what's on my desk.";
   if (/^\W*(?:a\s+)?(?:screen|screenshot|display|window|camera|webcam|visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$/i.test(t) || /^\W*(?:screen|camera|webcam|display|the screen|the camera|my screen|my camera)\W*$/i.test(t))
     return source === 'camera' ? 'Describe what you can see in this camera still.' : 'Describe this screen and point out anything that looks wrong.';
   return text.trim() || null;
@@ -153,7 +163,7 @@ export async function previewSha256(dataUri: string): Promise<string> {
 // ── the one look state ───────────────────────────────────────────────────────────────────────────
 export type LookPhase = 'idle' | 'clarifying' | 'requested' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
   | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
-export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean }
+export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean; subject?: LookSubject }
 /** Transient Vision Evidence for the current test: the exact frame, what happened and TAI's answer. Never persisted. */
 export interface LookEvidence {
   capture: LookCapture; targetLabel?: string; question: string | null; confirmedAt: number | null;
@@ -165,13 +175,15 @@ export interface LookState { phase: LookPhase; source: LookSource | null; armed:
   /** v6.8.5.3 Gate B — a conversational look run by the host on the owner's request (no selection pane, no approval card). */
   direct: boolean;
   /** The workspace (route) the look was requested on; a change before the capture cancels it. */
-  surface: string | null }
+  surface: string | null;
+  /** v6.8.6.6 — a desk look (camera source, desk subject); null for an ordinary camera or screen look. */
+  subject: LookSubject }
 
 /** The outcome of the owner's "Save image with conversation" choice for this frame (local IndexedDB only). */
 export interface LookRetention { state: 'saving' | 'retained' | 'not-retained'; reason: string | null; bytes: number }
 
 let now: () => number = () => Date.now();
-const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null, operationId: 0, question: null, direct: false, surface: null });
+const idle = (): LookState => ({ phase: 'idle', source: null, armed: null, evidence: null, detail: null, at: now(), receipt: null, operationId: 0, question: null, direct: false, surface: null, subject: null });
 /** v6.8.5.3 Gate B — the workspace on screen now (the persistent host reports each committed route). */
 let surface: string | null = null;
 let state: LookState = idle();
@@ -186,9 +198,9 @@ function replaceOperation() {
   if (expiry) { clearTimeout(expiry); expiry = null; }
   return state.operationId + 1;
 }
-export function requestLook(source: LookSource, question: string | null = null, opts: { direct?: boolean } = {}): number {
+export function requestLook(source: LookSource, question: string | null = null, opts: { direct?: boolean; subject?: LookSubject } = {}): number {
   const operationId = replaceOperation();
-  set({ ...idle(), operationId, source, question, phase: 'requested', direct: opts.direct === true, surface });
+  set({ ...idle(), operationId, source, question, phase: 'requested', direct: opts.direct === true, surface, subject: source === 'camera' ? opts.subject ?? null : null });
   return operationId;
 }
 /** v6.8.5.3 Gate B — the workspace changed. A look bound to the previous one that has not reached the model yet is
@@ -278,7 +290,7 @@ export async function confirmLook(opts: { question?: string; retain?: boolean } 
   try { await confirm(capture.imageRef, shown); }
   catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
   if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
-  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true };
+  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(state.subject ? { subject: state.subject } : {}) };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
   set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now(), retain: armed.retain } });
   return armed;
@@ -347,8 +359,10 @@ const VISION_NOTE: Partial<Record<LookPhase, string>> = {
   cancelled: 'The look was cancelled', discarded: 'The capture was discarded unseen',
 };
 /** What TAI's companion shows for the current look: kind, stage and a reaction-log note. Pure. */
-export function lookVision(s: Pick<LookState, 'source' | 'phase'>): { kind: LookSource | null; stage: LookVisionStage; note: string | null } {
-  return { kind: s.source, stage: s.source ? VISION_STAGE[s.phase] : 'none', note: VISION_NOTE[s.phase] ?? null };
+export type LookVisionKind = LookSource | 'desk';
+export function lookVision(s: Pick<LookState, 'source' | 'phase'> & { subject?: LookSubject }): { kind: LookVisionKind | null; stage: LookVisionStage; note: string | null } {
+  const kind: LookVisionKind | null = s.source === 'camera' && s.subject === 'desk' ? 'desk' : s.source;
+  return { kind, stage: s.source ? VISION_STAGE[s.phase] : 'none', note: VISION_NOTE[s.phase] ?? null };
 }
 
 /** Tests only. */
@@ -362,11 +376,14 @@ export function resetLookForTests(clock?: () => number) {
 
 /** The instruction Qwen receives on a look turn only (appended to its one system message). */
 export function lookInstruction(look: ArmedLook): string {
-  const what = look.capture.source === 'camera' ? 'one camera still the owner just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display the owner chose'}`;
+  const desk = look.subject === 'desk' && look.capture.source === 'camera';
+  const what = desk ? `one still of the owner's desk${look.targetLabel ? ` from "${look.targetLabel}"` : ''}` : look.capture.source === 'camera' ? 'one camera still the owner just took for you' : `one capture of ${look.targetLabel ? `"${look.targetLabel}"` : 'the window or display the owner chose'}`;
   return [
     `LOOK (this reply only): the owner approved ${what}; it is attached to their latest message. You can see that single image now. You could not see before it, and it is discarded after this reply, so do not offer to keep watching.`,
     'Describe only what is actually visible. If something is unclear, small, cut off or ambiguous, say you are not sure rather than guess. Never invent objects, text or details.',
-    look.capture.source === 'screen'
+    desk
+      ? 'For a desk: list the objects, papers and devices you can actually see on the desk surface and roughly where they are (front, back, left, right). Read printed or handwritten text only where it is legible, and say when it is not. If the owner asked about something specific, answer that first. Do not identify people or guess personal traits from hands or reflections.'
+      : look.capture.source === 'screen'
       ? 'For a screen: name concrete visible problems (text clipped or cut off, content overflowing its box or the window, overlapping elements, misalignment, uneven spacing, unreadable contrast) and where they are. Use two labelled parts: "What I can see" (visible evidence only) and "Possible causes" (your guesses, marked as guesses). If nothing looks wrong, say so.'
       : 'For a camera still: say what the owner appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
   ].join('\n');

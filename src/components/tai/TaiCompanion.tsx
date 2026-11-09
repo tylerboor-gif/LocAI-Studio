@@ -350,7 +350,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   const visionKind = vision?.kind ?? null, visionStage = vision?.stage ?? 'none', visionNote = vision?.note ?? null;
   useEffect(() => { horizon.publish({ visionKind, visionStage }); }, [visionKind, visionStage]);
   useEffect(() => {
-    if (visionNote) appendLog({ at: Date.now(), cause: `Look · ${visionKind === 'camera' ? 'camera' : 'screen'}`, effect: visionNote, source: 'event' });
+    if (visionNote) appendLog({ at: Date.now(), cause: `Look · ${visionKind === 'camera' ? 'camera' : visionKind === 'desk' ? 'desk' : 'screen'}`, effect: visionNote, source: 'event' });
   }, [visionNote, visionKind, appendLog]);
 
   // Lazily create the scene the first time it is needed; dispose on close/unmount.

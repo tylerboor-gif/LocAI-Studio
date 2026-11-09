@@ -18,7 +18,7 @@ import { NativeCallError } from '../nativeClient';
 import { screenTargets } from './vision';
 import {
   iphoneLookHint, captureLook, confirmLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookRequest, lookState, lookSurface, requestLook, setLookPhase, showCapture, takeArmedLook,
-  type ArmedLook, type LookCapture, type LookSource,
+  type ArmedLook, type LookCapture, type LookSource, type LookSubject,
 } from './look';
 
 /** Where an owner turn came from, set by the transport that produced it. */
@@ -26,7 +26,7 @@ export type TaiTurnOrigin = 'typed' | 'active-speech' | 'ambient-wake' | 'ambien
 export const AMBIENT_LOOK_CONFIRM_MS = 8000;
 
 // ── the one retained approval: ambient-originated look requests ───────────────────────────────────────────────────
-export interface LookConsentRequest { id: number; heard: string; source: LookSource; expiresAt: number }
+export interface LookConsentRequest { id: number; heard: string; source: LookSource; expiresAt: number; desk?: boolean }
 let pending: (LookConsentRequest & { resolve: (allowed: boolean) => void }) | null = null;
 let pendingRequest: LookConsentRequest | null = null;
 let consentSeq = 0;
@@ -40,7 +40,7 @@ export function answerLookConsent(id: number, allowed: boolean): boolean {
   const p = pending; pending = null; pendingRequest = null; notifyConsent(); p.resolve(allowed); return true;
 }
 /** Ask the owner to confirm an ambient look; resolves false on Cancel, timeout (fail-closed), abort or a newer request. */
-export function confirmAmbientLook(heard: string, source: LookSource, signal?: AbortSignal, ms = AMBIENT_LOOK_CONFIRM_MS): Promise<boolean> {
+export function confirmAmbientLook(heard: string, source: LookSource, signal?: AbortSignal, ms = AMBIENT_LOOK_CONFIRM_MS, desk = false): Promise<boolean> {
   if (pending) answerLookConsent(pending.id, false);
   return new Promise<boolean>(resolve => {
     const id = ++consentSeq;
@@ -48,7 +48,7 @@ export function confirmAmbientLook(heard: string, source: LookSource, signal?: A
     const abort = () => answerLookConsent(id, false);
     const timer = setTimeout(() => answerLookConsent(id, false), ms);
     // useSyncExternalStore requires stable public identity until this request changes. Never expose the resolver.
-    pendingRequest = Object.freeze({ id, heard: heard.slice(0, 120), source, expiresAt: Date.now() + ms });
+    pendingRequest = Object.freeze({ id, heard: heard.slice(0, 120), source, expiresAt: Date.now() + ms, ...(desk ? { desk: true } : {}) });
     pending = { ...pendingRequest, resolve: done };
     signal?.addEventListener('abort', abort, { once: true });
     notifyConsent();
@@ -68,10 +68,12 @@ export const subscribeLookRetain = (f: () => void) => { retainListeners.add(f); 
 // picks WHICH device a direct look uses; native permission and the per-use capture grant are unchanged and still apply.
 // A preferred device that is not connected is never silently replaced: TAI asks.
 export interface LookPreferredTarget { id: string; label: string }
-const PREFERRED_KEY: Record<LookSource, string> = { camera: 'locai.tai.lookPreferredCamera', screen: 'locai.tai.lookPreferredDisplay' };
+/** v6.8.6.6 — `desk`: the camera a desk look uses when Desk View is not offered (for example a webcam pointed at the desk). */
+export type LookPreferenceKind = LookSource | 'desk';
+const PREFERRED_KEY: Record<LookPreferenceKind, string> = { camera: 'locai.tai.lookPreferredCamera', screen: 'locai.tai.lookPreferredDisplay', desk: 'locai.tai.lookPreferredDesk' };
 const preferredListeners = new Set<() => void>();
-const preferredCache: Partial<Record<LookSource, { raw: string | null; value: LookPreferredTarget | null }>> = {};
-export function lookPreferredTarget(source: LookSource): LookPreferredTarget | null {
+const preferredCache: Partial<Record<LookPreferenceKind, { raw: string | null; value: LookPreferredTarget | null }>> = {};
+export function lookPreferredTarget(source: LookPreferenceKind): LookPreferredTarget | null {
   let raw: string | null;
   try { raw = globalThis.localStorage?.getItem(PREFERRED_KEY[source]) ?? null; } catch { return null; }
   const hit = preferredCache[source];
@@ -81,7 +83,7 @@ export function lookPreferredTarget(source: LookSource): LookPreferredTarget | n
   preferredCache[source] = { raw, value };
   return value;
 }
-export function setLookPreferredTarget(source: LookSource, target: LookPreferredTarget | null) {
+export function setLookPreferredTarget(source: LookPreferenceKind, target: LookPreferredTarget | null) {
   try { if (target) localStorage.setItem(PREFERRED_KEY[source], JSON.stringify({ id: target.id, label: target.label })); else localStorage.removeItem(PREFERRED_KEY[source]); } catch { /* a convenience */ }
   for (const f of preferredListeners) f();
 }
@@ -93,7 +95,7 @@ export const subscribeLookPreferred = (f: () => void) => { preferredListeners.ad
 // asks again. A valid answer runs exactly one look for the original question. A cancel, a new unrelated request, a stop,
 // a newer look, a workspace change, a different session or the expiry ends it with nothing captured.
 export interface LookTargetOption { id: string; label: string }
-interface PendingChoice { source: LookSource; question: string | null; options: LookTargetOption[]; until: number; operationId: number; sessionId: string | null; surface: string | null; origin: TaiTurnOrigin | undefined; unclear: number }
+interface PendingChoice { source: LookSource; subject: LookSubject; question: string | null; options: LookTargetOption[]; until: number; operationId: number; sessionId: string | null; surface: string | null; origin: TaiTurnOrigin | undefined; unclear: number }
 let choice: PendingChoice | null = null;
 export const LOOK_CHOICE_TTL_MS = 60_000;
 /** Unclear answers TAI asks about before it gives up (nothing captured). */
@@ -165,7 +167,7 @@ export type LookChoiceTurn =
   | { kind: 'cancel' }
   | { kind: 'lapsed'; why: Lapse; source: LookSource }
   | { kind: 'unclear'; heard: string; source: LookSource; options: LookTargetOption[]; attempt: number; gaveUp: boolean }
-  | { kind: 'chosen'; option: LookTargetOption; source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined };
+  | { kind: 'chosen'; option: LookTargetOption; source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; subject?: LookSubject };
 const stripWake = (text: string) => text.replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim();
 /**
  * The owner's turn while TAI waits for "Which camera / screen?". Consumes the choice on a pick, cancel, lapse, give-up
@@ -180,7 +182,7 @@ export function resolveLookChoice(text: string, sessionId?: string): LookChoiceT
   const picked = parseLookTarget(t, c.options);
   if (lapse) { choice = null; return newIntent(t) && picked === null ? { kind: 'new-intent' } : { kind: 'lapsed', why: lapse, source: c.source }; }
   if (CANCEL.test(lower)) { choice = null; return { kind: 'cancel' }; }
-  if (picked !== null) { choice = null; return { kind: 'chosen', option: c.options[picked], source: c.source, question: c.question, origin: c.origin }; }
+  if (picked !== null) { choice = null; return { kind: 'chosen', option: c.options[picked], source: c.source, question: c.question, origin: c.origin, ...(c.subject ? { subject: c.subject } : {}) }; }
   if (newIntent(t)) { choice = null; return { kind: 'new-intent' }; }
   c.unclear++;
   const gaveUp = c.unclear >= LOOK_CHOICE_MAX_UNCLEAR;
@@ -245,20 +247,22 @@ const say = (text: string, reason: string): DirectLookResult => ({ kind: 'reply'
  * Run one owner-requested look and return it ARMED for this turn (or the truthful sentence TAI says instead).
  * `target` is set when the owner already chose (an answer to "Which screen?"); it is revalidated before capture.
  */
-export async function directLook(o: { source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; heard: string; mode?: TaiSessionMode; signal?: AbortSignal; deps?: DirectLookDeps; target?: LookTargetOption; sessionId?: string; confirmed?: boolean }): Promise<DirectLookResult> {
+export async function directLook(o: { source: LookSource; question: string | null; origin: TaiTurnOrigin | undefined; heard: string; mode?: TaiSessionMode; signal?: AbortSignal; deps?: DirectLookDeps; target?: LookTargetOption; sessionId?: string; confirmed?: boolean; subject?: LookSubject }): Promise<DirectLookResult> {
   const deps = o.deps ?? NATIVE_LOOK;
   // v6.8.6 Gate F: "look at my phone" may mean the iPhone's camera or its screen in iPhone Mirroring. A chosen option
   // from that question carries its own source ("screen:" ids).
   if (o.target?.id.startsWith('screen:')) return directLook({ ...o, source: 'screen', target: { id: o.target.id.slice(7), label: o.target.label } });
   if (o.target?.id.startsWith('camera:')) return directLook({ ...o, source: 'camera', target: { id: o.target.id.slice(7), label: o.target.label } });   // (each once: the ids lose their prefix)
   const hint = o.target ? null : iphoneLookHint(o.heard);
-  const what = hint === 'phone' ? 'phone' : o.source === 'camera' ? 'camera' : 'screen';
+  // v6.8.6.6 — a desk look ("TAI, look at my desk", "what's on my desk?") is a camera look with its own visual state.
+  const subject: LookSubject = o.source === 'camera' && (hint === 'desk' || o.subject === 'desk') ? 'desk' : null;
+  const what = hint === 'phone' ? 'phone' : subject === 'desk' ? 'desk' : o.source === 'camera' ? 'camera' : 'screen';
   if (o.origin !== 'typed' && o.origin !== 'active-speech' && !o.confirmed) {
     // Ambient audio can be the TV, another person or a mis-hearing: one visible, cancelable confirmation, fail-closed.
-    const allowed = await confirmAmbientLook(o.heard, o.source, o.signal);
+    const allowed = await confirmAmbientLook(o.heard, o.source, o.signal, AMBIENT_LOOK_CONFIRM_MS, subject === 'desk');
     if (!allowed) return say(`I didn't look at your ${what}. Nothing was captured.`, 'Ambient look request not confirmed (cancelled or expired); nothing captured.');
   }
-  const operationId = requestLook(o.source, o.question, { direct: true });
+  const operationId = requestLook(o.source, o.question, { direct: true, subject });
   const current = () => lookOperationCurrent(operationId);
   const gone = () => say(`I stopped before looking: the ${what} I was asked about changed or the look was cancelled. Nothing was captured.`, 'Direct look cancelled before capture (surface change, cancel or newer request).');
   setLookPhase('selecting', { source: o.source }, operationId);
@@ -270,10 +274,16 @@ export async function directLook(o: { source: LookSource; question: string | nul
     // An answer naming a window (iPhone Mirroring) is revalidated against the named windows on screen now.
     if (o.source === 'screen' && o.target?.id.startsWith('window-')) available = [...available, ...(await deps.namedWindows?.() ?? [])];
     if (hint) {
-      const phoneCams = o.source === 'camera' ? available.filter(c => hint === 'desk' ? c.kind === 'desk-view' : c.kind === 'continuity' || c.kind === 'desk-view') : [];
+      let phoneCams = o.source === 'camera' ? available.filter(c => hint === 'desk' ? c.kind === 'desk-view' : c.kind === 'continuity' || c.kind === 'desk-view') : [];
       const mirror = hint === 'desk' ? [] : (await deps.namedWindows?.() ?? []).filter(w => w.named === 'iphone-mirroring');
       if (!current()) return gone();
-      if (hint === 'desk' && !phoneCams.length) { setLookPhase('refused', { source: 'camera', detail: 'Desk View is not offered.' }, operationId); return say("Desk View isn't offered right now: your iPhone needs to be near this Mac, locked, with Continuity Camera on. Nothing was captured.", 'Desk View requested but not offered; nothing captured.'); }
+      if (hint === 'desk' && !phoneCams.length) {
+        // v6.8.6.6 — Desk View first; otherwise the owner's chosen desk camera. Never a silent substitute for either.
+        const desk = lookPreferredTarget('desk'), deskCam = desk ? available.find(c => c.id === desk.id) : undefined;
+        if (deskCam) phoneCams = [deskCam];
+        else if (desk) { setLookPhase('refused', { source: 'camera', detail: 'Desk camera not connected.' }, operationId); return say(`Desk View isn't offered right now and your desk camera, ${desk.label}, isn't connected, so I didn't switch to another camera. Nothing was captured.`, 'Desk look: Desk View not offered and the preferred desk camera is missing; nothing captured.'); }
+        else { setLookPhase('refused', { source: 'camera', detail: 'Desk View is not offered.' }, operationId); return say("Desk View isn't offered right now: your iPhone needs to be near this Mac, locked, with Continuity Camera on. You can also choose a desk camera in TAI Tuning. Nothing was captured.", 'Desk View requested but not offered and no desk camera chosen; nothing captured.'); }
+      }
       if (hint === 'mirroring' && !mirror.length) { setLookPhase('refused', { source: 'screen', detail: 'iPhone Mirroring is not open.' }, operationId); return say("iPhone Mirroring isn't open on this Mac, so I didn't look. Open it and ask again. Nothing was captured.", 'iPhone Mirroring requested but its window was not found; nothing captured.'); }
       if (hint === 'phone') {
         const options = [...phoneCams.map(c => ({ id: `camera:${c.id}`, label: c.label })), ...mirror.map(w => ({ id: `screen:${w.id}`, label: w.label }))];
@@ -324,7 +334,7 @@ export async function directLook(o: { source: LookSource; question: string | nul
   function ask(all: LookTargetOption[], lead?: string, reason?: string): DirectLookResult {
     const options = all.slice(0, 4).map(x => ({ id: x.id, label: x.label }));
     // Bound to this look operation: a stop, session end, Discard or newer look replaces it and ends the choice.
-    choice = { source: o.source, question: o.question, options, until: Date.now() + LOOK_CHOICE_TTL_MS, operationId, sessionId: o.sessionId ?? null, surface: lookSurface(), origin: o.origin, unclear: 0 };
+    choice = { source: o.source, subject, question: o.question, options, until: Date.now() + LOOK_CHOICE_TTL_MS, operationId, sessionId: o.sessionId ?? null, surface: lookSurface(), origin: o.origin, unclear: 0 };
     setLookPhase('idle', {}, operationId);
     const names = options.map((x, i) => `${ORDINAL[i]}: ${x.label}`).join('; ');
     const q = options.length === 1 ? `Should I use the ${options[0].label}? Say yes or cancel.` : what === 'phone' ? `Your iPhone's camera or its screen? ${names}.` : `Which ${what} should I look at? ${names}.`;

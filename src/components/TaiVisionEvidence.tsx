@@ -4,7 +4,8 @@ import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
-import { lookPreferredTarget, lookRetainPreference, setLookPreferredTarget, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
+import { lookPreferredTarget, lookRetainPreference, setLookPreferredTarget, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain, type LookPreferenceKind, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
+import { Select } from './ui';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -70,6 +71,7 @@ export function TaiVisionEvidence(props: Props) {
 function PreferredSources() {
   const camera = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('camera'), () => null);
   const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
+  const desk = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('desk'), () => null);
   const [found, setFound] = useState<{ camera: LookPreferredTarget[]; screen: LookPreferredTarget[] } | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const load = async () => {
@@ -80,25 +82,26 @@ function PreferredSources() {
     } catch (e) { setError(message(e)); }
     finally { setBusy(false); }
   };
-  const row = (source: LookSource, current: LookPreferredTarget | null) => {
-    const list = found?.[source];
+  const row = (source: LookPreferenceKind, current: LookPreferredTarget | null) => {
+    const list = found?.[source === 'desk' ? 'camera' : source];
     const missing = !!current && !!list && !list.some(x => x.id === current.id);
-    const name = source === 'camera' ? 'camera' : 'display';
+    const name = source === 'camera' ? 'camera' : source === 'desk' ? 'desk camera' : 'display';
+    const none = source === 'desk' ? 'Desk View only' : 'Ask each time';
     return <div className="tn-row" data-tai-look-preferred={source}>
-      <span className="tai-fine">Preferred {name}: <strong>{current ? current.label : 'Ask each time'}</strong>{missing && ' · not connected now (TAI will ask, not switch)'}</span>
-      {list && <select aria-label={`Preferred ${name}`} value={current && !missing ? current.id : ''} onChange={e => { const pick = list.find(x => x.id === e.target.value); setLookPreferredTarget(source, pick ?? null); }}>
-        <option value="">Ask each time</option>
-        {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-      </select>}
+      <span className="tai-fine">Preferred {name}: <strong>{current ? current.label : none}</strong>{missing && ' · not connected now (TAI will ask, not switch)'}</span>
+      {list && <Select label={`Preferred ${name}`} value={current && !missing ? current.id : ''} width="lg"
+        options={[{ value: '', label: none }, ...list.map(x => ({ value: x.id, label: x.label }))]}
+        onChange={v => { const pick = list.find(x => x.id === v); setLookPreferredTarget(source, pick ?? null); }} />}
       {current && <button type="button" className="btn btn-ghost" onClick={() => setLookPreferredTarget(source, null)}>Clear</button>}
     </div>;
   };
   return <section className="tai-vision-preferred" aria-label="Preferred look sources" data-tai-look-preferred-sources>
     {row('camera', camera)}
     {row('screen', display)}
+    {row('desk', desk)}
     {!found && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>{busy ? 'Listing devices…' : 'Choose preferred camera or display'}</button>}
     {error && <p className="tn-error">{error}</p>}
-    <p className="tai-fine">Used when you ask TAI to look without naming a device. Listing devices captures nothing.</p>
+    <p className="tai-fine">Used when you ask TAI to look without naming a device. “Look at my desk” uses Desk View, or the desk camera when Desk View isn't offered. Listing devices captures nothing.</p>
   </section>;
 }
 
@@ -264,7 +267,7 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
         {url ? <figure className="tai-vision-frame" data-tai-vision-original><img src={url} alt={`The exact ${r.source} still TAI was shown`} draggable={false} /><figcaption className="tai-fine">Original approved bytes · retained locally · SHA-256 matches the receipt</figcaption></figure>
           : <p className="tai-vision-gone" role="status" data-tai-vision-original-state={status?.state ?? 'loading'}>{status ? gone : 'Checking for a retained original…'}</p>}
         <dl className="tai-vision-facts">
-          <dt>Source</dt><dd>{r.source === 'camera' ? `Camera${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
+          <dt>Source</dt><dd>{r.source === 'camera' ? `${r.subject === 'desk' ? 'Desk' : 'Camera'}${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
           <dt>Captured</dt><dd>{when(r.capturedAt)}{r.captureMs != null ? ` · ${fmt(r.captureMs, ' ms')} capture` : ''}</dd>
           <dt>Approval</dt><dd>{r.origin ? `Your ${r.origin === 'typed' ? 'typed' : r.origin === 'active-speech' ? 'spoken' : 'ambient (confirmed)'} request authorized one look; the exact captured bytes were verified automatically at ${r.confirmedAt ? when(r.confirmedAt) : 'an unrecorded time'}`
             : r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>

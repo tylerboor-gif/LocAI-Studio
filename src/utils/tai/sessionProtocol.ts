@@ -88,6 +88,8 @@ export interface TaiLocalGenerationReceipt {
 /** v6.8.5.1 (#59) — provenance of one owner-approved look. Counts, sizes and outcomes only. */
 export interface TaiImageReceipt {
   source: 'camera' | 'screen';
+  /** v6.8.6.6 — a desk look: a camera still of the owner's desk (Desk View or the chosen desk camera). */
+  subject?: 'desk';
   /** v6.8.5.3 Gate B — the transport-set origin of the owner turn that authorized this look. */
   origin?: 'typed' | 'active-speech' | 'ambient-wake' | 'ambient-follow-up';
   consent: 'camera-look' | 'screen-look';
