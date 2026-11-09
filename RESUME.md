@@ -1,6 +1,6 @@
 # v6.8.6.6 Ready to Act — resume pointer
 
-**OWNER CHECKPOINT B · candidate = the branch tip of `claude/ecstatic-noether-xbuqcm`** (the commit that carries this file; nothing is pushed after it). Based on `main` `43e88925` (v6.8.6.5). App version 6.8.6.6. Not released, not qualified. State: [BUILD_STATE](BUILD_STATE.md). Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md).
+**OWNER CHECKPOINT B (corrective) · candidate = the branch tip of `claude/ecstatic-noether-xbuqcm`** (the commit that carries this file; nothing is pushed after it). Checkpoint B's first receipt (`e635473`: 11 pass, 4 fail, 2 not run, issue #101) stays as posted; this tip is the fix for what it found. Based on `main` `43e88925` (v6.8.6.5). App version 6.8.6.6. Not released, not qualified. State: [BUILD_STATE](BUILD_STATE.md). Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 ## Status
 
@@ -14,16 +14,28 @@
 | 6 Desk Lab | Done |
 | 7 Close | Done: version 6.8.6.6, release notes, `ready-b` |
 
-## Owner Checkpoint B — what Ty does
+## Corrective for the `e635473` receipt: what changed (causes, not verdicts)
 
-1. Pull the branch in GitHub Desktop, restart LocAI (`npm run dev`), open it in the browser, then:
+| # | Finding | Cause and fix |
+|---|---|---|
+| 1 | Voice picker made TAI stop hearing | `voices()` opened `/tai/speech/events`, and a second subscriber replaced the live one. Voice listing is now `GET /tai/speech/voices` (request and response, never subscribes). The launcher now refuses a second subscriber (409 `subscriber-active`) unless `?takeover=1`. The picker shows "Loading…", not "unavailable". Test `v6866-voice-picker`. |
+| 2 | First Pocket reply fell back (`slow-first-audio`) | Prepare loaded the model and voice but never generated. The worker now runs one short discarded generation inside `/load` (never sent or played). Limit and fallback unchanged. Test `v6866-pocket-warmup` (fixture; the Python worker itself is only exercised on your Mac). |
+| 3a | Shelf threshold | The sweep needs Apple's vectors, which do not exist in this container, so **I did not pick from a sweep.** `shelf-relevance` now sweeps 0.26-0.34 and posts hits, meaning hits and false positives per value plus `sweepBestPct`. From your numbers (right answers p50 0.346, best no-answer 0.226) the Apple cutoff is a provisional **0.30**; unmeasured models keep 0.55. If no value meets the bar the probe says so and words-only stays primary. |
+| 3b | Shelf catch-up | LocAI runs `reconcileShelfOnce()` 3 s after start in the background (indexing already yields to the owner). A Shelf answer waits up to 4 s for its folders, else says "My index is catching up…". |
+| 4 | Probes | `desk-lab-tracking`: per-camera codes (`CAMn_NO_FRAMES`, `_NO_HANDS_IN_VIEW`, `_PERMISSION`, `_DEVICE_BUSY`), 15 s first-frame wait, per-camera skip prompt. `ready-voice-stop`: Pocket must be warm and audible after the kill, else NOT RUN `POCKET_NOT_RECOVERED`. `knowing-responsiveness`: the worker writes `"type": "text"` (a space) and the probe matched `"type":"text"`; it now parses each line. Verdict rules unchanged. |
+| 5 | Mail read 16.5 s | The probe's default deadline was 15 s and the read asked Mail for five properties per message over a whole-inbox filter. It now reads the newest 60 messages (recent: 3x limit), one Apple event per property, and reports accounts and fetch time. `mail-reader` has a 45 s cold and a 10 s warm deadline and posts both. Read only, unchanged. The split of where the time went comes from your next run. |
+| 6 | macOS 27.2 | New stage `os-check` and `docs/OS_UPGRADE.md`. The 27-only SDK compile flag is now **off by default** (it would have switched on with the 27 toolchain and has never compiled against a 27 SDK). Version checks accept 26 or later. |
+
+## What Ty does
+
+1. Pull the branch in GitHub Desktop, restart LocAI (`npm run dev`), then:
    ```bash
    npm run probe -- --stage ready-b
+   npm run probe -- --stage os-check
    ```
-   It speaks fixed sentences, stops the Pocket worker once on purpose, asks before turning each camera on for 4 s (hold a hand in view), and needs your Language switch on for `shelf-relevance`.
-2. Ask the Shelf a question in your own words. Ask TAI about a contact (turn on "Read your contacts" in What TAI can do › Readers first). Run an approved Shortcut through TAI: it asks "Run X with “…”?"; say yes, then check its record in TAI Activity. Check the slash menu and Mini-TAI navigation. Open Test Lab › Desk Lab and track your hands on each camera.
-3. Confirm or change the budget below. Then the milestone run and the merge decision.
-4. **After the merge, run `bash locai-voice-setup.sh cleanup`** to delete the Qwen voice models yourself (house rule 5).
+   `ready-b` asks per camera whether to measure or skip it. The first `os-check` is the macOS 26 baseline (`NO_BASELINE` is expected). Then follow [OS_UPGRADE.md](docs/OS_UPGRADE.md).
+2. Open the voice picker while TAI is listening, then speak again: TAI should still hear you.
+3. Trigger the milestone run on the tip and decide the merge. After the merge run `bash locai-voice-setup.sh cleanup` yourself (house rule 5).
 
 ## Voice limit and regression budget (provisional; `ready-b` judges against it)
 
@@ -32,15 +44,16 @@
 - Why: `ready-a` measured 77–257 ms first audio in every normal step and 198 ms recall p95 under load. The limit only decides when Apple takes over, so lowering it buys nothing audible and risks the fallbacks this build removes; tightness belongs in the budget (~2× the worst measured). Qwen first text and cancel had no sample in `ready-a`, so those two are placeholders until `ready-b`.
 - Carried into `ready-b` from `ready-a`: steps 6–7 (NOT RUN, probe fixed), Qwen samples (none, probe fixed), `knowing-ready` first reply (facts were cut; reporting fixed, cause unknown), `mail-reader` (`BROKER_EXITED`; fixed in Senses).
 
-## Questions for Ty
+## Answers to Questions for Ty (recorded)
 
-1. The budget and limit above: confirm or change.
-2. The meaning threshold (`SHELF_MIN_SIMILARITY` 0.55) is provisional for Apple's vectors; `shelf-relevance` reports the real similarities. If it fails `RELEVANCE_BELOW_BAR`, the threshold moves to between the two reported numbers.
-3. Shortcuts: macOS gives no fingerprint of a shortcut's definition, so "Run freely" is withdrawn and every run is confirmed with its exact input (also when TAI's model asks to run one). OK, or do you want a named exception?
+1. Budget and limit: **confirmed as provisional** (ready-b judges against them).
+2. Meaning threshold: decided by the sweep; provisional 0.30 until `shelf-relevance` reports `sweepBestPct` on your Mac.
+3. Shortcuts: **every run is confirmed with its exact input, no exceptions.**
 
-## Quick lane at the candidate, escalations for the milestone run
+## Not verified here
 
-Run on `8e25ae9f` (the close commit): `typecheck`, `build`, `preflight.mjs` (PREFLIGHT_METADATA_PASS) and `probe:test` 31/31 pass.
-- `npm run test:quick` vs `origin/main`: **E1** `package.json`, `package-lock.json` (version 6.8.6.6), `suites.ts`; **E2** `locai-speech-fallbacks.mjs`, `TaiReadersPanel.tsx`, `TaiTuningWorkspace.tsx`, `TaiVoiceEngines.tsx`, `planIntent.ts`, `governor/laya.ts`; **E3** `consent.mjs`, `activity.mjs`, `TaiLookConsent.tsx`, `activity/client.ts`, `actionRecords.ts`, `declared.ts`, `dispatch.ts`, `pendingActivity.ts`; **E4** 594 s selected (134 protected run, **69 deferred** to the milestone run); **deleted code** `locai-tts-service.mjs`, `locai-tts-runtime.mjs`, `locai-tts-cache.mjs`, `TaiVoiceStudio.tsx`, `ttsClient.ts`, `layaWorker.ts`; **UNCOVERED** probe modules `desk-lab-tracking`, `shelf-relevance`, `shelf-volume` (covered by `ready-b`), `fixture-shortcuts.mjs`, the qualification preview fixture.
-- Failures: the Swift simulations report NOT RUN without `swiftc` (`tai-senses`, `v686-mic`, `v6861-tts-playback`, `tai-ambient`, `v6862-apple-tools`). Five real failures were stale expectations (the standing-read list, the Senses module list, the Test Lab pills ×2, one Qwen-era readiness check): fixed in the candidate commit, each file re-run and passing.
-- New this build, all passing: `v6866-look-sources`, `-shelf-local`, `-shelf-scale`, `-shelf-meaning`, `-desk-lab`, `-mail-summary`, `-contacts`; rewritten Shortcuts, voice and readers tests pass.
+Linux has no `swiftc`, Apple vectors, Mail, cameras or MLX. Not compiled or run here: the new Mail script (`MailModule.swift`), the Python worker's warm-up, every `os-check` probe against a real Mac. Fixtures and scripted-launcher tests pass. 
+
+## Quick lane
+
+On `62c3837f` (the last code commit): `typecheck`, `preflight.mjs` (PREFLIGHT_METADATA_PASS) and `probe:test` 36/36 pass. `npm run test:quick` failed only the five Swift simulations that report NOT RUN without `swiftc` (`tai-senses`, `v686-mic`, `v6861-tts-playback`, `tai-ambient`, `v6862-apple-tools`), as before. Escalations for the milestone run are the earlier ones plus `suites.ts`, `planIntent.ts`, `build.mjs` and `locai-tai-services.mjs` (E1/E3 files). New passing tests: `v6866-voice-picker`, `v6866-pocket-warmup`, `v6866-shelf-meaning` (sweep, catch-up), `v686-macos27-readiness` (rewritten: flag off by default) and the repaired-probe tests in `probe:test`.
