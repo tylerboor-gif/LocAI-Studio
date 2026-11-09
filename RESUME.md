@@ -9,7 +9,7 @@
 | Desk look (owner addition) | Done; camera picker moved to Native capabilities › Where TAI looks |
 | 1 One voice, TAI yields · 2 Action records, identities | Done; **Checkpoint A passed** (Ty, 2026-11-09) |
 | Budget | **Provisional** (below); Ty confirms at Checkpoint B |
-| 3 Shelf: local check, meaning search | In progress |
+| 3 Shelf: local check, meaning search | **Done**: macOS volume check (fail closed), bounded index (2,000 files: p50 ~4 ms), hybrid search (relevance 13/13 vs 9/13 words only, test embedder) |
 | 5d Qwen voice retirement | Not started |
 | 6 Desk Lab (Ty: important, before 4d) | Not started |
 | 4 Contacts, Shortcuts tool, Mail summaries | Not started (4d may slide) |
@@ -27,6 +27,7 @@ Why: `ready-a` measured Pocket's first audio at 77–257 ms in every normal step
 ## Questions for Ty
 
 1. The budget and limit above: confirm or change at Checkpoint B.
+2. **Meaning threshold:** `SHELF_MIN_SIMILARITY` 0.55 is provisional for Apple's vectors. `ready-b`'s `shelf-relevance` reports the right answers' similarity and the best no-answer similarity; if it fails `RELEVANCE_BELOW_BAR`, the threshold moves to between those two numbers (a one-line change).
 
 ## Quick lane, escalations for the milestone run
 

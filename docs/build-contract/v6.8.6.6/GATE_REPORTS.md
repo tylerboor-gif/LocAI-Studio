@@ -83,7 +83,7 @@ Ty: **passed** (Pocket ready on first use, the desk look works, action records l
 | 200 | 0.4 s | p50 14 ms, p95 21 ms | p50 0.7 ms, p95 2.4 ms | +10 MB |
 | 2,000 (product limit) | 4.7 s | **p50 3,985 ms, p95 5,284 ms** | **p50 3.9 ms, p95 5.8 ms** (first search after a change 0.7 s) | +25 MB |
 | 2,100 | 10.5 s | — | p50 7.7 ms (100 files listed `over-limit`) | — |
-| 10,000 (**stress only**, limit raised for that run) | STRESS_INDEX | — | STRESS_SEARCH | STRESS_HEAP |
+| 10,000 (**stress only**, limit raised for that run) | 96 s | — | p50 58 ms, p95 66 ms (first load after the index 61 s, with 16,000 sources in the process) | +232 MB |
 
 Scoring by re-reading every chunk list per question was too slow at the supported size, so a bounded index came first, before meaning search: postings and vectors per exact revision in memory (bounded by 5 folders × 2,000 files), refreshed only when a generation stamp says a write happened, and then only for revisions it doesn't hold. **The product limit stays 2,000 files**; only Ty changes it.
 
