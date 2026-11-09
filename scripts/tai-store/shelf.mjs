@@ -13,8 +13,8 @@
  *     a reason, never skipped silently. A list can't catch every secret: Ty's choice of folder is the real protection.
  *   · Containment at use time: every read re-walks the path from the folder's real root, refuses any symlink on the way,
  *     opens the file without following a link, re-checks the exclusion rules and the folder's consent and identity.
- *   · Refused locations: the home folder itself, system folders, ~/Library, volume roots, and network volumes where the
- *     file system says so. A folder whose drive is missing is reported offline, never guessed.
+ *   · Refused locations: the home folder itself, system folders, ~/Library, volume roots, and any folder macOS does not
+ *     confirm is on a local drive (v6.8.6.6 Gate 3a: network and unknown volumes are refused at add and at read time). A folder whose drive is missing is reported offline, never guessed.
  *   · No network: nothing here opens a socket or follows a link inside a document.
  *
  * State: .locai/tai/shelf/shelf.json (mode 600). Routes: /tai/shelf/* (behind the launcher's ingress boundary).
@@ -74,18 +74,44 @@ export function classifyName(name, { dir = false } = {}) {
   return type && name.includes('.') ? { ok: true, type } : { reason: 'unsupported-type' };
 }
 
-/* File-system magic numbers of network file systems (Linux statfs). macOS reports others; there, a network volume that is
-   not recognized is treated like an external drive, and the missing-drive rule still holds. */
-const NETWORK_FS = new Set([0x6969 /* nfs */, 0x517b /* smb */, 0xff534d42 /* cifs */, 0xfe534d42 /* smb2 */, 0x564c /* ncp */, 0x47504653 /* gpfs */, 0x5346414f /* afs */]);
 const realHome = () => { try { return realpathSync(homedir()); } catch { return homedir(); } };
-/** Locations that can never be a Shelf folder (pure apart from the network-volume check). */
+/** Locations that can never be a Shelf folder (pure path rules; the volume itself is checked by `classifyVolume`). */
 export function refusedLocation(real, home = realHome()) {
   if (real === sep || real === home) return 'The whole home folder or disk can’t be a Shelf folder. Choose a folder of documents inside it.';
   if (/^\/(System|Library|Applications|private|usr|bin|sbin|etc|var|opt|dev|cores)(\/|$)/.test(real)) return 'System folders can’t be on the Shelf.';
   if (real === join(home, 'Library') || real.startsWith(join(home, 'Library') + sep)) return 'App data in ~/Library can’t be on the Shelf.';
   if (/^\/(Volumes|Users|home|mnt|media)\/?$/.test(real) || /^\/Volumes\/[^/]+$/.test(real)) return 'A whole drive or the Users folder can’t be a Shelf folder. Choose a folder of documents on it.';
-  try { if (NETWORK_FS.has(Number(statfsSync(real).type))) return 'Network volumes are not read in this build.'; } catch { /* statfs unavailable: fall through */ }
   return null;
+}
+
+/* v6.8.6.6 Gate 3a — "local only" is decided by the operating system, and it fails closed.
+   macOS: LocAI Senses asks macOS about the folder's volume (statfs MNT_LOCAL, and the volume's own local / network
+   resource values). Before, a Linux file-system number list let every Mac volume it did not recognise through.
+   Linux (CI, tests): statfs's file-system type must be one known to be a local disk; anything else is unknown.
+   Network → refused. Unknown (Senses not answering, a file system nobody recognises) → refused, with the reason. */
+const LINUX_LOCAL_FS = new Set([0xef53 /* ext2/3/4 */, 0x01021994 /* tmpfs */, 0x9123683e /* btrfs */, 0x58465342 /* xfs */, 0x794c7630 /* overlayfs */, 0x2fc12fc1 /* zfs */, 0x4d44 /* vfat */, 0x5346544e /* ntfs */, 0xf2f52010 /* f2fs */, 0x3153464a /* jfs */]);
+const LINUX_NETWORK_FS = new Set([0x6969 /* nfs */, 0x517b /* smb */, 0xff534d42 /* cifs */, 0xfe534d42 /* smb2 */, 0x564c /* ncp */, 0x47504653 /* gpfs */, 0x5346414f /* afs */, 0x65735546 /* fuse (sshfs and friends) */, 0x00c36400 /* ceph */]);
+export const VOLUME_REFUSAL = Object.freeze({
+  'network-volume': 'That folder is on a network volume. The Shelf reads only drives attached to this Mac.',
+  'unknown-volume': 'LocAI couldn’t confirm that this folder is on a drive attached to this Mac, so it isn’t read.',
+});
+/**
+ * @returns {Promise<{ verdict: 'local' | 'network' | 'unknown', detail: string, internal?: boolean, removable?: boolean, format?: string }>}
+ * @param senses async (path) → LocAI Senses' `volume.classify` result (macOS only).
+ */
+export async function classifyVolume(real, { platform = process.platform, senses = null, statfs = statfsSync } = {}) {
+  if (platform === 'darwin') {
+    if (!senses) return { verdict: 'unknown', detail: 'LocAI Senses is not available to check the drive.' };
+    let r; try { r = await senses(real); } catch (e) { return { verdict: 'unknown', detail: `LocAI Senses could not check the drive (${String(e?.code ?? e?.message ?? 'error').slice(0, 60)}).` }; }
+    const facts = { ...(typeof r?.internal === 'boolean' ? { internal: r.internal } : {}), ...(typeof r?.removable === 'boolean' ? { removable: r.removable } : {}), ...(typeof r?.format === 'string' ? { format: r.format.slice(0, 40) } : {}) };
+    if (r?.network === true) return { verdict: 'network', detail: 'macOS reports a network volume.', ...facts };
+    if (r?.local === true && r?.network === false) return { verdict: 'local', detail: r.internal ? 'An internal drive.' : 'A drive attached to this Mac.', ...facts };
+    return { verdict: 'unknown', detail: 'macOS did not confirm the drive is local.', ...facts };
+  }
+  let t; try { t = Number(statfs(real).type); } catch { return { verdict: 'unknown', detail: 'The drive could not be checked.' }; }
+  if (LINUX_NETWORK_FS.has(t)) return { verdict: 'network', detail: 'A network file system.' };
+  if (LINUX_LOCAL_FS.has(t)) return { verdict: 'local', detail: 'A local file system.' };
+  return { verdict: 'unknown', detail: `An unrecognised file system (0x${t.toString(16)}).` };
 }
 
 /** Walk a folder without following links, classifying everything; then apply the count and size limits. */
@@ -132,7 +158,7 @@ export function walkShelf(root, limits = SHELF_LAUNCHER_LIMITS) {
 const count = (rows, key) => rows.reduce((m, r) => { m[r[key]] = (m[r[key]] ?? 0) + 1; return m; }, {});
 const digestOf = (root, w) => createHash('sha256').update(JSON.stringify([SHELF_POLICY_REVISION, root, w.included.map((f) => [f.rel, f.size, f.mtimeMs]), w.excluded.map((e) => [e.rel, e.reason]), w.truncated])).digest('hex');
 
-export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCHER_LIMITS, log = () => {}, locationPolicy = refusedLocation }) {
+export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCHER_LIMITS, log = () => {}, locationPolicy = refusedLocation, volumeCheck = (real) => classifyVolume(real), volumeCacheMs = 15_000 }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, 'shelf.json');
   let state = { schema: 'locai-shelf/1', folders: [], revoked: [] }, loadError = null;
@@ -154,9 +180,22 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
     return { real, dev: String(st.dev), ino: String(st.ino) };
   }
 
-  function preview(input) {
+  /* v6.8.6.6 Gate 3a: the folder's volume must be local, checked when Ty previews and adds a folder (always fresh) and
+     before every scan and read (remembered per drive for a few seconds, so indexing 2,000 files is not 2,000 checks). */
+  const volumeSeen = new Map();   // dev → { at, v }
+  async function volumeRefusal(real, dev, { fresh = false } = {}) {
+    const hit = volumeSeen.get(dev);
+    let v = !fresh && hit && now() - hit.at < volumeCacheMs ? hit.v : null;
+    if (!v) { try { v = await volumeCheck(real); } catch { v = { verdict: 'unknown', detail: 'The drive could not be checked.' }; } volumeSeen.set(dev, { at: now(), v }); }
+    if (v.verdict === 'local') return null;
+    const reason = v.verdict === 'network' ? 'network-volume' : 'unknown-volume';
+    return { code: 403, body: { error: `${VOLUME_REFUSAL[reason]} ${v.detail ?? ''}`.trim(), reason } };
+  }
+
+  async function preview(input) {
     const r = resolveFolder(input);
     if (r.error) return { code: 400, body: { error: r.error, reason: r.code ?? 'invalid' } };
+    const vr = await volumeRefusal(r.real, r.dev, { fresh: true }); if (vr) return vr;
     const w = walkShelf(r.real, limits);
     return { code: 200, body: {
       path: r.real, policyRevision: SHELF_POLICY_REVISION, digest: digestOf(r.real, w), truncated: w.truncated,
@@ -174,10 +213,11 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
   const view = (f) => ({ id: f.id, label: f.label, path: f.realPath, state: f.state, consentedAt: f.consentedAt, policyRevision: f.policyRevision, lastScanAt: f.lastScanAt ?? null, availability: online(f) });
   const status = () => ({ policyRevision: SHELF_POLICY_REVISION, folders: state.folders.map(view), limits: { maxFolders: limits.maxFolders, maxFiles: limits.maxFiles, maxFileBytes: limits.maxFileBytes, maxTotalBytes: limits.maxTotalBytes }, loadError });
 
-  function add(body) {
+  async function add(body) {
     if (loadError) return { code: 409, body: { error: loadError } };
     const r = resolveFolder(body?.path);
     if (r.error) return { code: 400, body: { error: r.error, reason: r.code ?? 'invalid' } };
+    const vr = await volumeRefusal(r.real, r.dev, { fresh: true }); if (vr) return vr;
     const w = walkShelf(r.real, limits);
     if (typeof body?.previewDigest !== 'string' || body.previewDigest !== digestOf(r.real, w)) return { code: 409, body: { error: 'The folder changed since the preview you saw. Preview it again before adding it.', reason: 'preview-stale' } };
     if (state.folders.some((f) => f.realPath === r.real)) return { code: 409, body: { error: 'That folder is already on your Shelf.', reason: 'duplicate' } };
@@ -200,16 +240,18 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
     return { f };
   }
 
-  function scan(id) {
+  async function scan(id) {
     const u = usable(id); if (!u.f) return u;
+    const vr = await volumeRefusal(u.f.realPath, u.f.dev); if (vr) return vr;
     const w = walkShelf(u.f.realPath, limits);
     u.f.lastScanAt = now(); save();
     return { code: 200, body: { id, scannedAt: u.f.lastScanAt, files: w.included, excluded: w.excluded, truncated: w.truncated } };
   }
 
   /** Read one file, re-checking containment at use time. Never follows a link; refuses anything the rules exclude. */
-  function read(id, relIn) {
+  async function read(id, relIn) {
     const u = usable(id); if (!u.f) return u;
+    const vr = await volumeRefusal(u.f.realPath, u.f.dev); if (vr) return vr;
     const rel = typeof relIn === 'string' ? relIn : '';
     const refuse = (reason, error) => ({ code: reason === 'missing' ? 404 : 403, body: { error, reason } });
     if (!rel || rel.length > 4096 || rel.includes('\0') || isAbsolute(rel) || rel.includes('\\')) return refuse('outside', 'Not a path inside this Shelf folder.');
@@ -266,7 +308,7 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
     if (req.method !== 'POST') { json(405, { error: 'POST required.' }); return true; }
     const b = await readBody(req); if (b.error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     const body = b.body ?? {};
-    const out = p === 'preview' ? preview(body.path) : p === 'add' ? add(body) : p === 'scan' ? scan(body.id) : p === 'read' ? read(body.id, body.rel)
+    const out = p === 'preview' ? await preview(body.path) : p === 'add' ? await add(body) : p === 'scan' ? await scan(body.id) : p === 'read' ? await read(body.id, body.rel)
       : p === 'pause' ? setState(body.id, 'paused') : p === 'resume' ? setState(body.id, 'active') : p === 'revoke' ? revoke(body.id) : { code: 404, body: { error: 'unknown shelf route' } };
     json(out.code, out.body); return true;
   }

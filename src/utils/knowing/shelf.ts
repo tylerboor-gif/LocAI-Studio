@@ -108,7 +108,7 @@ export function chunkLines(text: string, maxChunks = SHELF_LIMITS.maxChunksPerFi
 export const linesOf = (text: string, range: SourceRange): string => text.split('\n').slice(range.start - 1, range.end).join('\n');
 
 /* ── indexing ───────────────────────────────────────────────────────────────────────────────────────────────────── */
-export interface ShelfIndexReport { folderId: string; added: number; updated: number; unchanged: number; moved: number; removed: number; failed: Array<{ rel: string; reason: string; detail: string }>; stopped?: 'cancelled' | 'paused' | 'revoked' | 'offline'; scannedAt?: number }
+export interface ShelfIndexReport { folderId: string; added: number; updated: number; unchanged: number; moved: number; removed: number; failed: Array<{ rel: string; reason: string; detail: string }>; stopped?: 'cancelled' | 'paused' | 'revoked' | 'offline' | 'not-local'; scannedAt?: number }
 export interface ShelfIndexOptions { signal?: AbortSignal; limits?: ShelfLimits; onProgress?: (done: number, total: number, rel: string) => void;
   /** Test seam: runs before each file is read (fixtures change the folder mid-index). */
   beforeFile?: (rel: string) => Promise<void> | void }
@@ -142,7 +142,7 @@ async function runIndex(folderId: string, opts: ShelfIndexOptions): Promise<Shel
   if (revoked.has(folderId)) return { ...report, stopped: 'revoked' };
   let scan;
   try { scan = await scanFolder(folderId); }
-  catch (e) { const r = e instanceof ShelfRefusal ? e.reason : 'offline'; return { ...report, stopped: r === 'paused' ? 'paused' : r === 'revoked' ? 'revoked' : 'offline' }; }
+  catch (e) { const r = e instanceof ShelfRefusal ? e.reason : 'offline'; return { ...report, stopped: r === 'paused' ? 'paused' : r === 'revoked' ? 'revoked' : NOT_LOCAL.has(r) ? 'not-local' : 'offline' }; }
   report.scannedAt = scan.scannedAt;
   const existing = await shelfSources(folderId);
   const byRel = new Map(existing.map(r => [r.rel, r]));
@@ -175,7 +175,7 @@ async function runIndex(folderId: string, opts: ShelfIndexOptions): Promise<Shel
     await opts.beforeFile?.(f.rel);
     opts.onProgress?.(done, todo.length, f.rel);
     const out = await indexOne(folderId, f, prior, opts);
-    if (out === 'stop:paused' || out === 'stop:revoked' || out === 'stop:offline') { report.stopped = out.slice(5) as ShelfIndexReport['stopped']; break; }
+    if (out === 'stop:paused' || out === 'stop:revoked' || out === 'stop:offline' || out === 'stop:not-local') { report.stopped = out.slice(5) as ShelfIndexReport['stopped']; break; }
     if (out === 'stop:cancelled') { report.stopped = 'cancelled'; break; }
     if (typeof out === 'object') report.failed.push(out);
     else if (out === 'added') report.added++; else if (out === 'updated') report.updated++; else if (out === 'removed') report.removed++;
@@ -188,13 +188,17 @@ async function runIndex(folderId: string, opts: ShelfIndexOptions): Promise<Shel
   return report;
 }
 
-type IndexOutcome = 'added' | 'updated' | 'removed' | `stop:${'paused' | 'revoked' | 'offline' | 'cancelled'}` | { rel: string; reason: string; detail: string };
+type IndexOutcome = 'added' | 'updated' | 'removed' | `stop:${'paused' | 'revoked' | 'offline' | 'cancelled' | 'not-local'}` | { rel: string; reason: string; detail: string };
+/** v6.8.6.6 Gate 3a: the launcher refused the folder's drive (network, or not confirmed local). The index stops; nothing
+ *  already indexed is removed for it (the files did not change), and search drops those passages at verification. */
+const NOT_LOCAL = new Set(['network-volume', 'unknown-volume']);
 async function indexOne(folderId: string, f: ShelfScanFile, prior: ShelfSourceRecord | undefined, opts: ShelfIndexOptions): Promise<IndexOutcome> {
   let read: ShelfRead;
   try { read = await readFile(folderId, f.rel); }
   catch (e) {
     const reason = e instanceof ShelfRefusal ? e.reason : 'offline';
     if (reason === 'paused' || reason === 'revoked' || reason === 'offline' || reason === 'replaced') return `stop:${reason === 'replaced' ? 'offline' : reason}`;
+    if (NOT_LOCAL.has(reason)) return 'stop:not-local';
     // The file went away, became a link, or is now excluded between the scan and the read: it is not a source any more.
     if (prior) { await removeSource(prior, 'deleted'); return 'removed'; }
     return { rel: f.rel, reason, detail: (e as Error).message };
@@ -288,10 +292,11 @@ export async function searchShelf(query: string, o: { limit?: number; perSource?
   return out;
 }
 
-export type DropReason = 'changed' | 'missing' | 'symlink' | 'excluded' | 'outside' | 'paused' | 'revoked' | 'offline' | 'replaced' | 'unavailable';
+export type DropReason = 'changed' | 'missing' | 'symlink' | 'excluded' | 'outside' | 'paused' | 'revoked' | 'offline' | 'replaced' | 'unavailable' | 'network-volume' | 'unknown-volume';
 export const DROP_COPY: Readonly<Record<DropReason, string>> = Object.freeze({
   changed: 'changed since it was indexed', missing: 'no longer there', symlink: 'replaced by a link', excluded: 'now left out by the Shelf rules', outside: 'not inside the folder any more',
   paused: 'its folder is paused', revoked: 'its folder was removed from the Shelf', offline: 'its drive isn’t available', replaced: 'its folder was replaced', unavailable: 'couldn’t be checked',
+  'network-volume': 'its folder is on a network volume', 'unknown-volume': 'its drive couldn’t be confirmed as local',
 });
 /** Right before a model sees them: each passage's file is read again (containment at use time) and must still be the
  *  exact bytes that were indexed. Anything else is dropped and named; a changed file is re-indexed in the background. */

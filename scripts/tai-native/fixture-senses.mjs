@@ -344,7 +344,23 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail };
+  // v6.8.6.6 Gate 3a — twin of VolumeModule.swift. behave: volume-network (an SMB share), volume-unknown (macOS gives no
+  // answer about the drive). Otherwise a local internal drive.
+  const volume = {
+    manifest: () => ({ id: 'volume', version: '1', operations: ['classify'], readiness: 'ready', readinessReason: '', permission: {}, osGating: { minimum: '26.0' }, writes: 'none', fixture: true }),
+    invoke(call) {
+      if (call.op !== 'classify') return call.fail('unsupported', `volume has no operation ${call.op}.`, 'invalid');
+      const path = String(call.args.path ?? '');
+      if (!path.startsWith('/') || path.length > 1024) return call.fail('invalid', 'A full folder path is needed.', 'invalid');
+      try { statSync(path); } catch { return call.fail('missing', "That folder can't be checked (its drive may be disconnected).", 'unavailable'); }
+      if (behave.has('volume-network')) return call.finish({ local: false, network: true, mntLocal: false, format: 'smbfs', fixture: true });
+      if (behave.has('volume-unknown')) return call.finish({ local: false, network: false, mntLocal: true, format: 'apfs', resourceValues: 'unavailable', fixture: true });
+      return call.finish({ local: true, network: false, mntLocal: true, format: 'apfs', internal: true, removable: false, fixture: true });
+    },
+    shutdown() {},
+  };
+
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume };
 }
 
 /* ── shortcuts (v6.8.6 Gate A) ─────────────────────────────────────────────────────────────────── */

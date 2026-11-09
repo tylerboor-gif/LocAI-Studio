@@ -239,7 +239,7 @@ await provesAsync({ ...C, id: 'v6865.g6.edit_delete_revoke_during_an_answer', ev
   assert.deepEqual((await verifyPassages([hit])).dropped, [{ rel: 'warranty.md', reason: 'revoked' }]);
   assert.equal((await resolveShelfCitation(hit)).ok, false);
   assert.equal((await shelfSources(folderId)).length, 0, 'then physically cleaned up');
-  assert.equal(launcher.read(folderId, 'warranty.md').code, 410, 'the launcher refuses the folder from now on');
+  assert.equal((await launcher.read(folderId, 'warranty.md')).code, 410, 'the launcher refuses the folder from now on');
   const out2 = await withShelf(fakeBrain().brain).respond('check my shelf: warranty?', { turnIndex: 2 });
   assert.match(out2, /no folders to read/);
 });
