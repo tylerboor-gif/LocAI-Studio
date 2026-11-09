@@ -539,3 +539,48 @@ test('ready-a: the selected voice must speak in normal steps; the failure step n
   assert.equal(f.s1Fallback_slow_first_audio, true); assert.equal(f.s1SlowWhile_waiting, true); assert.equal(f.s1SelectedSpoke, false);
   for (const k of Object.keys({ ...m, ...f })) assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, `metric name ${k} survives the receipt sanitizer`);
 });
+
+// v6.8.6.6 ready-a: each step module against a scripted launcher (no Mac, no audio). Proves the wiring and the codes.
+import { run as readyColdWarm } from './probes/ready-voice-cold-warm.mjs';
+import { run as readyOverlap } from './probes/ready-voice-overlap.mjs';
+import { run as readyBackground } from './probes/ready-voice-background.mjs';
+import { run as readyFailure } from './probes/ready-voice-failure.mjs';
+import { run as readyStop } from './probes/ready-voice-stop.mjs';
+import { run as readyExtra } from './probes/ready-voice-extra.mjs';
+function scriptedLauncher({ spoken = 'pocket', folders = [], qwen = 'stopped' } = {}) {
+  const receipts = []; let n = 0;
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, '').split('?')[0];
+    const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/tai/pocket/status') return json({ appTrace: [{ kind: 'pass', voiceId: 'pocket:jean', voiceSource: 'saved' }], receipts, worker: { pid: 4242, rssMb: 400 } });
+    if (path === '/tai/pocket/voices') return json({ ok: true, voices: [{ id: 'pocket:jean', installed: true }, { id: 'pocket:paul', installed: true }] });
+    if (path === '/tai/pocket/readiness') return json({ state: 'ready' });
+    if (path === '/tai/pocket/warm') return json({ ok: true, loadMs: 900 });
+    if (path === '/tai/local/status') return json({ state: qwen });
+    if (path === '/tai/shelf/status') return json({ folders });
+    if (path === '/tai/shelf/scan') return json({ ok: true });
+    if (path === '/tai/speech/command' && body.cmd === 'speakGenerated') {
+      receipts.unshift({ id: `r${++n}`, utteranceId: body.utteranceId, replyId: body.replyId, voice: 'jean', warmAtEnqueue: true, outcome: spoken === 'pocket' ? 'completed' : 'cancelled', spokenBy: spoken, playAckMs: 40, ...(spoken === 'apple' ? { fallbackReason: 'worker-crash' } : {}), timings: { waitForWorkerMs: 2, synthesisMs: 380, playbackStartMs: 20 } });
+      return json({ ok: true });
+    }
+    return json({ ok: true });
+  };
+  return { fetchImpl, sleep: async () => {} };
+}
+test('ready-a step modules: codes and metrics from a scripted launcher', async () => {
+  const cw = await readyColdWarm(scriptedLauncher());
+  assert.equal(cw.status, 'pass'); assert.equal(cw.metrics.s1SelectedSpoke, true); assert.equal(cw.metrics.s2SynthesisMs, 380);
+  assert.equal((await readyColdWarm(scriptedLauncher({ spoken: 'apple' }))).code, 'S1_FELL_BACK_WORKER_CRASH');
+  assert.deepEqual(await readyOverlap(scriptedLauncher()), { status: 'not-run', code: 'QWEN_NOT_READY' });
+  assert.deepEqual(await readyBackground(scriptedLauncher()), { status: 'not-run', code: 'NO_SHELF_FOLDER' });
+  const bg = await readyBackground(scriptedLauncher({ folders: [{ id: 'f1', state: 'active' }] }));
+  assert.equal(bg.status, 'pass');
+  const killed = [];
+  const fail = await readyFailure(scriptedLauncher({ spoken: 'apple' }), { kill: pid => killed.push(pid) });
+  assert.equal(fail.status, 'pass', 'the failure step passes on a reasoned fallback'); assert.deepEqual(killed, [4242]);
+  const stop = await readyStop(scriptedLauncher());
+  assert.equal(stop.status, 'fail'); assert.equal(stop.code, 'S6_STOPPED_REPLY_PLAYED', 'a scripted launcher that plays the late sentence fails the stop step');
+  const extra = await readyExtra(scriptedLauncher());
+  assert.equal(extra.metrics.otherVoices, 1); assert.equal(extra.metrics.otherVoiceLoadP50Ms, 900);
+});

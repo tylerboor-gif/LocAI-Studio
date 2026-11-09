@@ -91,9 +91,10 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
     assert.equal(host.querySelector('[data-composer-destinations]'),null,'redundant destination pill is retired');
     const input = host.querySelector<HTMLTextAreaElement>('#tl-command')!;
     const props = (el: Element) => (el as unknown as Record<string, Record<string, (e?: unknown) => void>>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
-    await act(async()=>props(input).onFocus()); await settle();
+    // v6.8.6.6 Gate 5a (owner): discovery opens when "/" is typed first, never on focus.
+    await act(async()=>props(input).onChange({ target: { value: '/' } })); await settle();
     const options = [...host.querySelectorAll<HTMLButtonElement>('[role=option]')];
-    assert.ok(options.length, 'empty-input focus discovers real destination choices');
+    assert.ok(options.length, '"/" discovers real destination choices');
     const chosen = options[0].querySelector('code')!.textContent;
     await act(async()=>options[0].click()); await settle();
     assert.equal(host.querySelector<HTMLTextAreaElement>("#tl-command")?.value, chosen, "route selection fills the unsent composer draft");

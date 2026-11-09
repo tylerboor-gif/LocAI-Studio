@@ -104,30 +104,31 @@ await provesAsync({ claim: undefined as never, id: 'v6853.ec.route_outcome_is_tr
   } finally { off(); await act(async () => root.unmount()); el.remove(); }
 });
 
-await provesAsync({ claim: undefined as never, id: 'v6854.c.slash_discovery_replaces_popup', evidence: ['production-mount', 'production-behavior'], sourceRef: 'LabComposer empty focus → canonical registry suggestions; selection fills draft, Escape preserves it' }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v6854.c.slash_discovery_replaces_popup', evidence: ['production-mount', 'production-behavior'], sourceRef: 'LabComposer "/" typed first → canonical registry suggestions (v6.8.6.6: never on focus); selection fills draft, Escape preserves it' }, async () => {
   const el = document.createElement('div'); document.body.append(el); const root = createRoot(el);
   try {
     await act(async () => root.render(<Harness presentation="full" />)); await settle(60);
     const input = el.querySelector('#tl-command') as HTMLTextAreaElement;
     assert.equal(el.querySelector('[data-composer-destinations]'), null);
     const before = navigations;
-    await act(async () => props(input).onFocus!()); await settle();
+    // v6.8.6.6 Gate 5a (owner): focusing or clicking the empty field opens nothing; typing "/" first opens discovery.
+    assert.equal(props(input).onFocus, undefined, 'no focus opener'); assert.equal(el.querySelector('[role=listbox]'), null);
+    await type(el, '/');
     const options = [...el.querySelectorAll('[role=option]')];
     assert.ok(options.some(o => o.textContent?.includes('/gallery')));
     assert.match(el.querySelector('.tl-route-help')!.textContent!, /draft stays unsent/);
     await act(async () => (options.find(o => o.textContent?.includes('/gallery')) as HTMLButtonElement).click()); await settle();
     assert.equal(input.value, '/gallery'); assert.equal(navigations,before,'mouse choice only fills an unsent route');
-    await act(async () => props(input).onFocus!()); await settle();
     await act(async () => props(input).onKeyDown!({key:'Escape',preventDefault(){}})); await settle();
     assert.equal(el.querySelector('[role=listbox]'),null); assert.equal(input.value,'/gallery','Escape keeps the draft');
     await act(async()=>props(input).onKeyDown!({key:'ArrowDown',preventDefault(){}})); await settle();
     assert.ok(el.querySelector('[role=listbox]'),'ArrowDown reopens suggestions without losing focus or draft');
-    await type(el,''); await act(async()=>props(input).onFocus!()); await settle();
+    await type(el,'');
     let prevented=false;
     await act(async()=>props(input).onKeyDown!({key:'Tab',preventDefault(){prevented=true;}})); await settle();
     assert.equal(prevented,false,'Tab can reach Stop/other controls from empty discovery');
     assert.equal(el.querySelector('[role=listbox]'),null);
-    await act(async()=>props(input).onFocus!()); await settle();
+    await type(el,'/');
     await act(async()=>props(input).onKeyDown!({key:'ArrowDown',preventDefault(){}})); await settle();
     const selected = el.querySelector('[role=option][aria-selected=true] code')!.textContent;
     await act(async()=>props(input).onKeyDown!({key:'Enter',preventDefault(){}})); await settle();
