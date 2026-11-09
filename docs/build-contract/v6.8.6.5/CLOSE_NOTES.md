@@ -78,3 +78,7 @@ No migration rewrote existing data in this build: `runMigration` exists (Gate 2)
 - Check Readiness now reports Pocket voices as they are; a manual check only reads Pocket's state.
 - Probe `knowing-ready` is in `knowing-b` right after the launcher check. Start LocAI fresh and open it first; it speaks one word aloud ([PROBE_KIT.md](../../PROBE_KIT.md)).
 - App version 6.8.6.5. The Background presence notice names "What TAI can do › Automations" and shows once in every browser.
+
+## Post-Gate-7 owner closeout and full-grid RCA (2026-11-08)
+
+The Gate 7 instructions above were written before owner Checkpoint B. The owner has now reported the live Shelf smoke accepted; the targeted `knowing-ready-only` Mac probe on `fadbdd9` passed 3/0/0, while a real Pocket reply still fell back to Apple and is deferred to v6.8.6.6. The [one uncached 403-file milestone run](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42538010171) completed at source `fadbdd9a470d91033e6557c0818a160a9875f92b`: **397 PASS / 6 FAIL**, with 2 held vision failures and 4 blocking tests; its verifier returned **FAILED**, not a qualification pass. See [OWNER_EXCEPTION_RCA_2026-11-08.md](OWNER_EXCEPTION_RCA_2026-11-08.md) for per-test evidence, outstanding consent timing uncertainty, source identity, immutable artifact links, owner decision boundary and .6 obligations. PR closeout changes the visible release notes and handoff docs, not application authority logic. **Development baseline review only; NOT RELEASED, NOT FULLY QUALIFIED; merge pending explicit owner decision.**
