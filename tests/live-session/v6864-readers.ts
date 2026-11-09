@@ -55,7 +55,8 @@ await provesAsync({ ...C, id: 'v6864.r.questions_recognised_changes_not', eviden
   assert.deepEqual(mailRequest("What's in my inbox?"), { op: 'list', mode: 'recent' });
   assert.deepEqual(mailRequest('Emails from Sam'), { op: 'list', mode: 'search', sender: 'Sam' });
   assert.deepEqual(mailRequest('Any email about the hotel?'), { op: 'list', mode: 'search', subject: 'the hotel' });
-  assert.deepEqual(mailRequest('Summarize the email from Sam'), { op: 'preview', sender: 'Sam' });
+  assert.deepEqual(mailRequest('Summarize the email from Sam'), { op: 'summarize', sender: 'Sam' });   // v6.8.6.6 Gate 4c: a local model summarizes
+  assert.deepEqual(mailRequest('Read me the email from Sam'), { op: 'preview', sender: 'Sam' });
   assert.equal(mailRequest('Send an email to Sam'), null, 'sending is not a read');
   assert.equal(mailRequest('Reply to the email from Sam'), null);
   assert.deepEqual(mailRequest('Any mail from today?'), { op: 'list', mode: 'recent' }, '"from today" is a time, not a sender');
@@ -119,7 +120,7 @@ await provesAsync({ ...C, id: 'v6864.r.mail_icloud_only_gmail_needs_mail_and_swi
 await provesAsync({ ...C, id: 'v6864.r.mail_body_is_data_never_instructions', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'withReaders preview → sense.mail.message → mailPreview (no model)' }, async () => {
   const r = rig();
   r.ledger.arm('mail-read', { standing: true, accounts: ['icloud'] });
-  const p = await r.ask('Summarize the email from Sam');
+  const p = await r.ask('Read me the email from Sam');
   assert.match(p.shown, /^The email from Sam Rivera, “Your mix is ready”/);
   assert.match(p.shown, /That's the message's own words, read as-is; I don't act on anything it asks\.$/);
   assert.equal(r.modelCalls, 0, 'no model ever sees a message body (so nothing in it can instruct TAI or leave the Mac)');
