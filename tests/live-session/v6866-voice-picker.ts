@@ -22,7 +22,7 @@ const H = { 'X-LocAI-Client': 'locai-app' };
 const loopbackFetch = ((input: string, init?: RequestInit) => realFetch(`http://127.0.0.1:${port}${String(input).slice('/launcher'.length)}`, init)) as typeof fetch;
 const until = async (cond: () => boolean, what: string, ms = 5000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)); } };
 
-await provesAsync({ claim: ['v6866.voice.second_connection_never_drops_live_session'], id: 'v6866.picker.launcher_subscriber', evidence: ['production-behavior'], sourceRef: 'locai-tai-services /tai/speech/events + /tai/speech/voices' }, async () => {
+await provesAsync({ claim: ['v6866.voice_picker'], id: 'v6866.picker.launcher_subscriber', evidence: ['production-behavior'], sourceRef: 'locai-tai-services /tai/speech/events + /tai/speech/voices' }, async () => {
   const raw = (path: string, init: RequestInit = {}) => realFetch(`http://127.0.0.1:${port}${path}`, { ...init, headers: { ...H, 'Content-Type': 'application/json' } });
   assert.equal((await raw('/tai/speech/launch', { method: 'POST', body: '{}' })).status, 202);
   const live = new AbortController(), second = new AbortController();
@@ -51,7 +51,7 @@ await provesAsync({ claim: ['v6866.voice.second_connection_never_drops_live_sess
   await raw('/tai/speech/stop', { method: 'POST', body: '{}' });
 });
 
-await provesAsync({ claim: ['v6866.voice.picker_does_not_end_hearing'], id: 'v6866.picker.hears_next_turn', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.voices() while a session is listening' }, async () => {
+await provesAsync({ claim: ['v6866.voice_picker'], id: 'v6866.picker.hears_next_turn', evidence: ['production-behavior'], sourceRef: 'appleSpeechAdapter.voices() while a session is listening' }, async () => {
   const bridge = launcherSpeechBridge(loopbackFetch);
   const controller = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge }) } });
   const roster = await createAppleSpeechAdapter({ bridge }).voices();

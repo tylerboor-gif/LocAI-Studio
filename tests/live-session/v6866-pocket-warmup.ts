@@ -13,7 +13,7 @@ const firstChunk = async (svc: ReturnType<typeof make>, text: string) => {
   return { first, receipt: info.receipt };
 };
 
-await provesAsync({ claim: ['v6866.pocket.first_reply_not_cold'], id: 'v6866.pocket.warmup_in_prepare', evidence: ['production-behavior'], sourceRef: 'locai-pocket-service warm() → backend.load runs one silent generation' }, async () => {
+await provesAsync({ claim: ['v6866.pocket_warmup'], id: 'v6866.pocket.warmup_in_prepare', evidence: ['production-behavior'], sourceRef: 'locai-pocket-service warm() → backend.load runs one silent generation' }, async () => {
   // Without the warm-up the first sentence pays the initialization (the symptom).
   const cold = make('cold-first-gen,no-warmup');   // the pre-fix behavior: prepare loads, never generates
   await cold.warm('pocket:jean');
@@ -33,7 +33,7 @@ await provesAsync({ claim: ['v6866.pocket.first_reply_not_cold'], id: 'v6866.poc
   assert.equal((await svc.status()).receipts.filter((r: { purpose?: string }) => r.purpose === 'warmup').length, 0);
 });
 
-await provesAsync({ claim: ['v6866.pocket.worker_warmup_discarded'], id: 'v6866.pocket.worker_warmup_source', evidence: ['source-structure'], sourceRef: 'scripts/locai-pocket-worker.py warm_up()' }, async () => {
+await provesAsync({ claim: ['v6866.pocket_warmup'], id: 'v6866.pocket.worker_warmup_source', evidence: ['source-structure'], sourceRef: 'scripts/locai-pocket-worker.py warm_up()' }, async () => {
   const py = readFileSync('scripts/locai-pocket-worker.py', 'utf8');
   assert.match(py, /def warm_up\(voice\)/);
   assert.match(py, /ms = load_voice\(voice, b\.get\("prompt"\)\)\s+warm_ms = warm_up\(voice\)/, 'the warm-up runs inside /load, under the generation lock');
