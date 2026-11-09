@@ -9,6 +9,9 @@ export function setTelemetryTransportForTests(f: Fetch | null): void { fetchImpl
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 
 const pending = new Map<string, TaiTurnRecord>();
+/* v6.8.6.5 Gate 4d (R64-05): the clear epoch. A clear advances it; a batch that was in flight across a clear is never put
+   back in the queue when it fails, and the launcher refuses records made before its last clear if they arrive later. */
+let clearEpoch = 0;
 let scheduled: ReturnType<typeof setTimeout> | null = null, backoffMs = 1000, flushing: Promise<void> | null = null;
 let lastError: string | null = null;
 const idle = (fn: () => void, timeout: number) => {
@@ -28,6 +31,7 @@ export function flushTelemetry(): Promise<void> {
   if (flushing) return flushing;
   if (!pending.size) return Promise.resolve();
   const batch = [...pending.values()].slice(0, 100);
+  const epoch = clearEpoch;
   flushing = (async () => {
     try {
       const r = await fetchImpl('/launcher/tai/telemetry/turns', { method: 'POST', headers: HEADERS, body: JSON.stringify({ records: batch }), keepalive: true });
@@ -36,6 +40,7 @@ export function flushTelemetry(): Promise<void> {
       backoffMs = 1000; lastError = null;
     } catch (e) {
       lastError = String((e as Error).message ?? e);
+      if (epoch !== clearEpoch) for (const rec of batch) if (pending.get(rec.turnId) === rec) pending.delete(rec.turnId);   // cleared meanwhile
       backoffMs = Math.min(60000, backoffMs * 2);
       if (!scheduled) scheduled = setTimeout(() => { scheduled = null; void flushTelemetry(); }, backoffMs);
     } finally { flushing = null; }
@@ -72,6 +77,7 @@ export const benchRuns = (suite?: string) => getJson<{ runs: Array<Record<string
 /** v6.8.6.4 Gate 4 (D03): clearing everything (or decisions) also drops decision records still queued in this window, so a
  *  later flush cannot put raw turn text back after the owner cleared it. */
 export const clearTelemetry = (kind: 'bench' | 'turns' | 'decisions' | 'all') => {
+  if (kind !== 'bench') clearEpoch++;
   if (kind === 'all' || kind === 'decisions') pendingDecisions.length = 0;
   if (kind === 'all' || kind === 'turns') pending.clear();
   return postJson<{ cleared: string }>('clear', { kind });
@@ -118,10 +124,12 @@ export function queueDecisionRecord(d: Record<string, unknown>): void {
  *  rest and retries. A page close flushes decisions too, not only turn records. */
 export async function flushDecisions(): Promise<void> {
   while (pendingDecisions.length) {
-    const batch = pendingDecisions.splice(0, 100);
+    const batch = pendingDecisions.splice(0, 100), epoch = clearEpoch;
     try { await postJson('decisions', { records: batch }); }
-    catch { pendingDecisions.unshift(...batch); if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; void flushDecisions(); }, 5000); return; }
+    // v6.8.6.5 R64-05: a batch that failed across a clear is never restored.
+    catch { if (epoch !== clearEpoch) return; pendingDecisions.unshift(...batch); if (!decisionTimer) decisionTimer = setTimeout(() => { decisionTimer = null; void flushDecisions(); }, 5000); return; }
   }
 }
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => { void flushDecisions(); });
 export const pendingDecisionRecords = () => pendingDecisions.length;
+export const telemetryClearEpoch = () => clearEpoch;

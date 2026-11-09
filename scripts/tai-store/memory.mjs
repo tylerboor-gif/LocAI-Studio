@@ -50,7 +50,11 @@ export function memoryFileEntries(body) {
 /**
  * @param embedder optional { embed(sentences, signal?) → Promise<{ vectors, model }> } (apple-nl through LocAI Senses).
  */
-export function createMemoryStore({ dir, now = () => Date.now(), embedder = null, log = () => {}, isVerifiedActivity = () => false }) {
+/** v6.8.6.5 Gate 5: how long recall waits for its query embedding before answering by keyword (and saying so). */
+export const QUERY_EMBED_WAIT_MS = 600;
+/** How long background indexing yields between batches while a query waits (its fairness bound: indexing still finishes). */
+export const INDEX_YIELD_MAX_MS = 2000;
+export function createMemoryStore({ dir, now = () => Date.now(), embedder = null, log = () => {}, isVerifiedActivity = () => false, queryWaitMs = QUERY_EMBED_WAIT_MS, indexYieldMaxMs = INDEX_YIELD_MAX_MS }) {
   const store = openStore(dir, 'memory', MIGRATIONS);
   const { db } = store;
   const setting = (k, d) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(k); return r ? JSON.parse(r.value) : d; };
@@ -153,6 +157,35 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     }
     return n;
   }
+  /* v6.8.6.5 Gate 5 — live recall beats background indexing on the one shared embedder (LocAI Senses).
+     · A query embedding is shared by identical concurrent queries (deduplicated).
+     · Indexing yields between batches while a query is waiting (bounded by indexYieldMaxMs, so indexing still finishes).
+     · Recall waits at most queryWaitMs for its query embedding; then it answers by keyword and says so. A batch already
+       sent to the embedder is never cut off halfway. */
+  let queriesWaiting = 0;
+  const queryInflight = new Map();
+  const prio = { queries: 0, queryWaitMs: [], keywordFallbacks: 0, indexYields: 0, indexYieldMs: 0 };
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  function embedQuery(q) {
+    let p = queryInflight.get(q);
+    if (!p) {
+      queriesWaiting++;
+      p = embedder.embed([q]).finally(() => { queriesWaiting--; queryInflight.delete(q); });
+      queryInflight.set(q, p);
+    }
+    return p;
+  }
+  async function yieldToQueries() {
+    if (!queriesWaiting) return;
+    const t0 = now(); prio.indexYields++;
+    while (queriesWaiting && now() - t0 < indexYieldMaxMs) await sleep(5);
+    prio.indexYieldMs += now() - t0;
+  }
+  const priorityStats = () => {
+    const w = [...prio.queryWaitMs].sort((a, b) => a - b), pct = (q) => w.length ? w[Math.min(w.length - 1, Math.floor(q * w.length))] : null;
+    return { queries: prio.queries, queryWaitP50Ms: pct(0.5), queryWaitP95Ms: pct(0.95), keywordFallbacks: prio.keywordFallbacks, indexYields: prio.indexYields, indexYieldMs: prio.indexYieldMs, queryWaitBoundMs: queryWaitMs };
+  };
+
   /** Embed what the current apple-nl model has not embedded yet. A new model tag re-indexes everything. */
   async function index(memories = null) {
     if (backend() !== 'apple-nl' || !embedder) return { indexed: 0 };
@@ -161,6 +194,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     let indexed = 0;
     for (let i = 0; i < todo.length; i += EMBED_BATCH) {
       const batch = todo.slice(i, i + EMBED_BATCH);
+      await yieldToQueries();
       const out = await embedder.embed(batch.map(m => m.text));
       if (out.model !== currentModel()) {
         const had = currentModel();
@@ -181,11 +215,18 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const live = list({ limit: MAX_MEMORIES }).filter(m => !kinds || kinds.includes(m.kind));
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
     let qv = Array.isArray(vector) && model ? { v: vector, model } : null;
+    let slow = false;
     if (!qv && backend() === 'apple-nl' && embedder && q.trim()) {
       // v6.8.6.4 Gate 4 (TAI10): recall never waits behind indexing (a full re-index after a macOS update can take minutes).
       // The query is embedded now; memories not yet embedded are still found by keyword, below.
-      try { const out = await embedder.embed([q]); if (out.model === currentModel()) qv = { v: out.vectors[0], model: out.model }; }
-      catch (e) { log(`[tai-memory] query embedding unavailable: ${e.message}`); }
+      const t0 = now(); prio.queries++;
+      let timer;
+      try {
+        const out = await Promise.race([embedQuery(q), new Promise((resolve) => { timer = setTimeout(() => resolve(null), queryWaitMs); })]);
+        if (out === null) { prio.keywordFallbacks++; slow = true; }
+        else if (out.model === currentModel()) qv = { v: out.vectors[0], model: out.model };
+      } catch (e) { log(`[tai-memory] query embedding unavailable: ${e.message}`); }
+      finally { clearTimeout(timer); prio.queryWaitMs.push(now() - t0); if (prio.queryWaitMs.length > 200) prio.queryWaitMs.shift(); }
     }
     if (qv) {
       const vecs = vectorsFor(qv.model);
@@ -196,7 +237,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         return { basis: 'embedding', model: qv.model, hits: [...embedded, ...extra].sort((a, b) => b.score - a.score).slice(0, cap), ...(pending.length ? { notYetIndexed: pending.length } : {}) };
       }
     }
-    return { basis: 'keyword', model: null, hits: keywordHits(q, live).slice(0, cap) };
+    return { basis: 'keyword', model: null, hits: keywordHits(q, live).slice(0, cap), ...(slow ? { fallback: 'query-embedding-slow', waitedMs: queryWaitMs } : {}) };
   }
   function keywordHits(q, live) {
     const qw = new Set(words(q));
@@ -241,7 +282,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     return { manifest: { contract: 1, id: 'tai-memory-launcher', version: '1', location: 'launcher', authority: 'canonical', embedding: { backend: backend(), model } },
       memories: live, bySource: Object.fromEntries(counts.map(r => [r.source, r.n])), vectors: Object.fromEntries(byModel.map(r => [r.model, r.n])),
       pending: model ? Math.max(0, live - (byModel.find(r => r.model === model)?.n ?? 0)) : (backend() === 'keyword' ? 0 : live),
-      import: setting('import', null), reindexedAt: setting('reindexedAt', null), path: store.path, journal: store.jsonlPath, embedderAvailable: !!embedder };
+      import: setting('import', null), reindexedAt: setting('reindexedAt', null), path: store.path, journal: store.jsonlPath, embedderAvailable: !!embedder, priority: priorityStats() };
   }
   function exportAll() { return { schema: 'locai-tai-memory-export/1', exportedAt: new Date(now()).toISOString(), status: status(), memories: list({ limit: MAX_MEMORIES }), learned: learnedLog(1000) }; }
 

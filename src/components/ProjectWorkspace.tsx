@@ -85,6 +85,7 @@ import { attachReplyAsDiagnosis, subscribeHandoffs, takePendingHandoff, type Wor
 import { publishAppContext } from '../utils/appContext';
 import { bridgeOutcome } from '../utils/outcomeBridge';
 import { getExecutions } from '../utils/telemetry';
+import { noteSupplied } from '../utils/knowing/modelSaw';
 
 /* v5.4.0 — clicking the pill's padding focuses the field, so the whole pill is a
    click target instead of just the text box. Guarded so a click on a button,
@@ -761,6 +762,21 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
           : { role: m.role as 'user' | 'assistant', content: text };
       });
       if (project.execution && !project.builder) throw new Error('Enable this project’s Producer permission before starting execution.');
+      /* v6.8.6.5 Gate 4b: what this turn supplies, itemized, for the "what the model saw" record (metadata only). */
+      noteSupplied(turnId, {
+        turnId, conversationId: chat.id,
+        supplied: [
+          ...built.coverage.filter(c => c.extent !== 'listed').map(c => ({ id: c.name, kind: 'project-file', revision: c.hash || 'unknown', chars: c.suppliedChars, extent: c.extent, ...(c.extent === 'partial' ? { span: { unit: 'chars' as const, start: 1, end: c.suppliedChars } } : {}) })),
+          ...built.coverage.filter(c => c.extent === 'listed' && !c.reason?.startsWith('omitted')).map(c => ({ id: c.name, kind: 'project-file', revision: c.hash || 'unknown', chars: 0, extent: 'listed' as const })),
+          { id: chat.id, kind: 'conversation', revision: 'unknown', chars: null, extent: wireSlice.length < nextMessages.length ? 'partial' as const : 'full' as const, span: { unit: 'messages' as const, start: nextMessages.length - wireSlice.length + 1, end: nextMessages.length } },
+          ...(locai ? [{ id: 'LocAI Source', kind: 'repository', revision: 'unknown', chars: locai.context.length, extent: 'partial' as const }] : []),
+        ],
+        omitted: [
+          ...built.coverage.filter(c => c.reason?.startsWith('omitted')).map(c => ({ id: c.name, kind: 'project-file', reason: c.reason! })),
+          ...built.coverage.filter(c => c.extent === 'partial').map(c => ({ id: c.name, kind: 'project-file', reason: `rest of the body not supplied (${(c.chars - c.suppliedChars).toLocaleString()} characters); ${c.reason}` })),
+          ...(wireSlice.length < nextMessages.length ? [{ id: chat.id, kind: 'conversation', reason: `messages 1–${nextMessages.length - wireSlice.length} not sent (history mode)` }] : []),
+        ],
+      });
       await onSend({
         onToolEvent: event => { toolEvents.push(event); },
         execution: project.execution ? { config:project.execution, scopeId:`project:${project.id}:${chat.id}`, files:await executionInputs(project.files.filter(f=>!project.contextFileIds || project.contextFileIds.includes(f.id))), onWarning:(warning,retry)=>{completedWarning=warning;deliveryWarning(`${project.id}:${chat.id}`,warning,retry);},importFiles:async files=>{ if(files.length&&!project.builder) throw new Error('Enable this project’s Producer permission to import execution outputs.'); await pinExecutionOutputs(`project-${project.id}`,files); setProjects(prev=>prev.map(p=>p.id===project.id ? {...p,files:mergeExecutionOutputs(p.files,files),artifacts:[...(p.artifacts??[]),...executionArtifactReferences(p.id,files,chat.id)],updatedAt:Date.now()} : p)); } } : undefined,

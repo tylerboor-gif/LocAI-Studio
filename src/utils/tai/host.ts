@@ -5,7 +5,8 @@ import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/h
 import { brainForMode } from './brains/manifests';
 import { createSenseContext, type HybridSenses } from './senses/senseContext';
 import { withHostFirstReads } from './senses/hostFirst';
-import { withReaders } from './senses/readers';   // v6.8.6.4 Gate 7: Reminders and Mail, read only, answered by the host
+import { withReaders } from './senses/readers';
+import { withShelf } from './senses/shelfReader';   // v6.8.6.5 Gate 6: Shelf questions, searched and checked by the host, answered locally   // v6.8.6.4 Gate 7: Reminders and Mail, read only, answered by the host
 import { withMemory } from './memory/withMemory';
 import { withNavigation } from './navIntent';
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
@@ -82,17 +83,17 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     'apple-local': () => createAppleSpeechAdapter(),
     // v6.8.6 Gate B: every local option carries TAI's cloud lanes (explicit phrases; the hybrid also escalates
     // automatically from its typed route), inside withMemory so a lane gets the same recall. Text sessions never bridge.
-    'qwen-text':()=>createLocalTextAdapter(withActionTruth(withScribe(withTriggerNotices(withNavigation(withReaders(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false })))))))))),
+    'qwen-text':()=>createLocalTextAdapter(withActionTruth(withScribe(withTriggerNotices(withNavigation(withReaders(withShelf(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({getEvidenceContext:opts.getEvidenceContext,brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}) : createQwenResponder({brain:brainForMode('qwen-text'),getSampling:sampling,capabilityFacts}), { voice: false }))))))))))),
     // v6.8.6.1 Gate B: every local option starts scribe mode from "TAI, take minutes" (host action), and while scribing
     // no turn reaches a brain (scribeSession.ts withScribe).
     // v6.8.5.3 Gate D2: every local option routes a clear "take me to Projects" through the host (navIntent.ts), never the model.
     // v6.8.5 M7: every local option recalls from TAI's one memory (the control keeps its pipeline; its memory is the shared one).
-    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true })))))))))) }),
-    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true })))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
-    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true })))))))))) }),
+    'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withShelf(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }), { voice: true }))))))))))) }),
+    'apple-intelligence': () => createAppleSpeechAdapter({ mode: 'apple-intelligence', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withShelf(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(withHostFirstReads(createAppleBrain({ config: apple, tools: true }), opts.senses ?? createSenseContext(), 'apple'), { voice: true }))))))))))) }),   // v6.8.6.3 Gate B: host-first calendar reads
+    'qwen-apple': () => createAppleSpeechAdapter({ mode: 'qwen-apple', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withShelf(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(hybridBrain(), { voice: true }))))))))))) }),
     // v6.8.6 Gate B: MacGPT, selected by the owner. Its fallback is the default local brain (Qwen + Apple Intelligence),
     // loaded only if MacGPT fails. Apple voice; nothing here starts a paid provider.
-    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true })))))))))) }),
+    macgpt: () => createAppleSpeechAdapter({ mode: 'macgpt', responder: withActionTruth(withScribe(withTriggerNotices(withNavigation(withMicChoice(withReaders(withShelf(withCalendarRequests(withShortcuts(withMemory(withCloudLanes(createMacGptBrain({ fallback: hybridBrain() }), { voice: true }))))))))))) }),
     'gemini-live-free':()=>google('free'),
     'gemini-live-paid':()=>google('paid'),
     'xai-realtime': () => createXaiRealtimeAdapter({

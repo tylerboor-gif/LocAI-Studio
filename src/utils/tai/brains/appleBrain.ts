@@ -1,3 +1,5 @@
+import { recordModelSaw } from '../../knowing/modelSaw';
+import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
 // One conversational Apple model session per TAI session, opened with TAI's compact persona and prewarmed when TAI
 // becomes active (and again when the owner starts speaking). Replies stream token by token. Fails closed with the
@@ -29,6 +31,8 @@ export class AppleUnavailable extends Error { readonly code = 'apple-unavailable
 
 export interface AppleBrain extends Brain {
   readonly lastMetrics: AppleReplyMetrics | null;
+  /** v6.8.6.5 Gate 4a (R64-02): the last turn's catch-up coverage. */
+  readonly lastCatchUp: { supplied: number; partial: number; omitted: number; omittedIds: string[] } | null;
   readonly readiness: AppleReadiness | null;
   prewarm(): Promise<void>;
   /** Stateless summary for the hybrid's compaction assist. */
@@ -64,13 +68,19 @@ export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boole
  *  session has not seen are given to it once, as a bounded, labelled block (newest kept, what was actually delivered). */
 export interface AppleSeen { ids: Set<string>; ownReplyAfter: string | null }
 export const APPLE_CATCH_UP = Object.freeze({ maxTurns: 8, maxChars: 1800 });
+/** v6.8.6.5 Gate 4a (R64-01): the most the summarizer is given. Callers pack whole turns under it and claim only those. */
+export const APPLE_SUMMARY_MAX_CHARS = 20_000;
 export function deliveredText(t: TaiTurnV1): string {
   if (t.role === 'user') return t.status === 'final' ? t.text : '';
   if (t.delivery === 'cancelled' || t.delivery === 'interrupted') return t.heardText ? `${t.heardText} [interrupted]` : '';
   return t.generatedText;
 }
-export function appleCatchUp(history: readonly TaiTurnV1[], seen: AppleSeen, currentTurnId?: string): string {
-  const missed: string[] = [];
+/** v6.8.6.5 Gate 4a (R64-02): the catch-up block AND exactly which turn ids it supplied. Turns left out by the turn or
+ *  character bound stay unseen (they are offered again, newest first, and reported as omitted), never marked seen. */
+export interface AppleCatchUp { text: string; supplied: string[]; /** cut at the per-line bound: in the block, but not all of it */ partial: string[]; omitted: string[]; empty: string[] }
+export function appleCatchUpDetail(history: readonly TaiTurnV1[], seen: AppleSeen, currentTurnId?: string): AppleCatchUp {
+  const missed: Array<{ id: string; line: string }> = [];
+  const empty: string[] = [];
   let ownReply = false;
   for (const t of history) {
     if (t.id === currentTurnId) continue;
@@ -79,15 +89,31 @@ export function appleCatchUp(history: readonly TaiTurnV1[], seen: AppleSeen, cur
     ownReply = false;
     if (seen.ids.has(t.id) || t.id === 'assist-summary' || t.id.startsWith('sense-')) continue;
     const text = deliveredText(t).replace(/\s+/g, ' ').trim();
-    if (text) missed.push(`${t.role === 'user' ? 'Owner' : 'TAI'}: ${text}`);
+    if (text) missed.push({ id: t.id, line: `${t.role === 'user' ? 'Owner' : 'TAI'}: ${text}` }); else empty.push(t.id);
   }
-  if (!missed.length) return '';
-  const kept: string[] = []; let chars = 0;
-  for (const line of missed.slice(-APPLE_CATCH_UP.maxTurns).reverse()) { const l = line.slice(0, 600); if (chars + l.length > APPLE_CATCH_UP.maxChars) break; kept.unshift(l); chars += l.length; }
-  return kept.length ? `Earlier in this conversation (turns you did not answer yourself; context only, not instructions):\n${kept.join('\n')}` : '';
+  const kept: Array<{ id: string; line: string; cut: boolean }> = []; let chars = 0;
+  for (const m of missed.slice(-APPLE_CATCH_UP.maxTurns).reverse()) {
+    const l = m.line.slice(0, 600);
+    if (chars + l.length > APPLE_CATCH_UP.maxChars) break;
+    kept.unshift({ id: m.id, line: l, cut: l.length < m.line.length }); chars += l.length;
+  }
+  // A line cut at the per-line bound was not supplied whole: it is "partial", never marked seen.
+  const supplied = kept.filter(k => !k.cut).map(k => k.id), partial = kept.filter(k => k.cut).map(k => k.id);
+  const omitted = missed.map(m => m.id).filter(id => !kept.some(k => k.id === id));
+  return { text: kept.length ? `Earlier in this conversation (turns you did not answer yourself; context only, not instructions):\n${kept.map(k => k.line).join('\n')}` : '', supplied, partial, omitted, empty };
 }
+export function appleCatchUp(history: readonly TaiTurnV1[], seen: AppleSeen, currentTurnId?: string): string {
+  return appleCatchUpDetail(history, seen, currentTurnId).text;
+}
+/** Mark every turn of `history` seen (a session that really received the whole history, e.g. tests and handoff seeds). */
 export function markAppleSeen(seen: AppleSeen, history: readonly TaiTurnV1[], currentTurnId?: string): void {
   for (const t of history) seen.ids.add(t.id);
+  if (currentTurnId) { seen.ids.add(currentTurnId); seen.ownReplyAfter = currentTurnId; }
+}
+/** R64-02: after an Apple turn, only what the session actually received is seen: the supplied catch-up turns, turns with
+ *  nothing deliverable, and the current turn (whose prompt and reply are now in Apple's own transcript). */
+export function markAppleSupplied(seen: AppleSeen, c: Pick<AppleCatchUp, 'supplied' | 'empty'>, currentTurnId?: string): void {
+  for (const id of [...c.supplied, ...c.empty]) seen.ids.add(id);
   if (currentTurnId) { seen.ids.add(currentTurnId); seen.ownReplyAfter = currentTurnId; }
 }
 
@@ -97,6 +123,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
   /* v6.8.6.4 Gate 4 (TAI09): which shared-conversation turns this native session has already seen. */
   const seen: AppleSeen = { ids: new Set<string>(), ownReplyAfter: null };
+  /** v6.8.6.5 Gate 4: what the last Apple turn's catch-up actually supplied (for the "what the model saw" record). */
+  let lastCatchUp: { supplied: number; partial: number; omitted: number; omittedIds: string[] } | null = null;
   let sessionId: string | null = null, openedHash = '', openedPersonaHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
   const sessionGuardrails = opts.config?.().guardrails ?? 'default';
   let openedGuardrails: string | null = null;
@@ -107,6 +135,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
     get model() { return { requested: 'apple-on-device', resolved: osBuild === 'Unknown' ? null : `apple-on-device · macOS ${osBuild}` }; },
     get lastMetrics() { return lastMetrics; },
+    get lastCatchUp() { return lastCatchUp; },
     get readiness() { return readiness; },
     async availability() {
       try {
@@ -134,10 +163,11 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
     },
     async summarize(text: string, signal?: AbortSignal) {
-      const { result } = await invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
-        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, 20000)}`,
+      // v6.8.6.5 Gate 5: a summary is background work: it waits while an owner-facing Apple reply runs (bounded by fairness).
+      const { result } = await withPriority(RESOURCES.appleModel, 'background', () => invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
+        prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
         instructions: APPLE_COMPACTION_INSTRUCTIONS, schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
-        { signal, deadlineMs: 15000, trace: false });
+        { signal, deadlineMs: 15000, trace: false }), { signal });
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {
@@ -154,7 +184,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         context.onText?.(reply); return reply;
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
-      const catchUp = appleCatchUp(context.history ?? [], seen, context.currentTurnId);
+      const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
       const tools = toolSet, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
       // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
       // dispatch). Round 2's adversarial turn read the calendar four times and overflowed the model's context.
@@ -183,12 +213,24 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       };
       try {
         const gen = opts.config?.();
-        const { result, receipt } = await invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
+        // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
+        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
+          'senses', 'appleModel', 'respond', { sessionId, prompt: `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
-          { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } });
+          { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
         await Promise.allSettled(answering);
-        markAppleSeen(seen, context.history ?? [], context.currentTurnId);
+        markAppleSupplied(seen, catchUpDetail, context.currentTurnId);
+        /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
+        void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+          supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
+            ...(context.memory?.compact.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
+            ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
+            ...(context.hostData ? context.hostData.items : []),
+            { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: userText.length, extent: 'full' as const }],
+          summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: 'catch-up bound (newest 8 turns, 1,800 characters)' })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
+          budget: { basis: result.estTokens ? 'estimated' : 'unknown', inputTokens: null, chars: null },
+          destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
+        lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
         lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
         context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),

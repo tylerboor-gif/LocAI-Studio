@@ -8,8 +8,9 @@ let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setMemoryTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 
-async function call<T>(path: string, body?: unknown): Promise<T> {
-  const r = await fetchImpl(`/launcher/tai/memory/${path}`, body === undefined ? { headers: HEADERS } : { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
+async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  // v6.8.6.5 Gate 5: a cancelled turn cancels its recall request too.
+  const r = await fetchImpl(`/launcher/tai/memory/${path}`, body === undefined ? { headers: HEADERS, ...(signal ? { signal } : {}) } : { method: 'POST', headers: HEADERS, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
   const out = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(String(out?.error ?? `TAI memory HTTP ${r.status}`)), { code: out?.code ?? `http-${r.status}` });
   return out as T;
@@ -21,7 +22,7 @@ export interface MemoryStatus {
   reindexedAt: number | null; path: string; journal: string; embedderAvailable: boolean;
 }
 export interface LearnedEntry { id: number; at: number; action: 'learned' | 'corrected' | 'deleted'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null }
-export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[] }
+export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number }
 
 export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);
@@ -30,7 +31,7 @@ export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);
 export const memoryRemove = (id: string) => call<{ removed: boolean }>('remove', { id }).then(r => r.removed);
-export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string }) => call<MemorySearchResult>('search', q);
+export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string }, signal?: AbortSignal) => call<MemorySearchResult>('search', q, signal);
 export const memoryImport = (files: Array<{ path: string; body: string }>) => call<{ imported: number; skipped: number }>('import', { files });
 export const memorySetBackend = (backend: 'apple-nl' | 'keyword' | 'browser') => call<MemoryStatus>('backend', { backend });
 export const memoryReindex = () => call<{ indexed: number }>('reindex', {});

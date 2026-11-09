@@ -16,7 +16,7 @@
 //   • Memory: only one part is ever materialised. Sizes are measured in a scan
 //     pass that reads values sequentially and keeps only their byte counts.
 
-import { idbGet, idbKeys, idbPut } from './idb';
+import { idbGet, idbKeys, idbPutStrict } from './idb';
 import { createZip } from './zip';
 import { APP_VERSION } from '../types';
 
@@ -91,6 +91,8 @@ export interface PartPlan {
 }
 
 export interface ArchivePlan {
+  /** v6.8.6.5 Gate 2 (B04): one id for every part of this export, so a restore can tell parts of different backups apart. */
+  setId?: string;
   /** v5.5.0.3 — 'state' carries NO archive entries at all: collections,
    *  projects, memory, settings, spend. A few MB. The "everything that is not a
    *  picture" export, importable on its own. */
@@ -389,6 +391,7 @@ export async function planExport(
   if (current.ids.length || parts.length === 0) parts.push(current);
 
   return {
+    setId: typeof crypto?.randomUUID === 'function' ? crypto.randomUUID() : `set-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
     mode: stateOnly ? 'state' : !includeMedia ? 'records' : sinceTs > 0 ? 'incremental' : 'full',
     sinceTs,
     entries,
@@ -486,6 +489,7 @@ export async function buildPart(
     appVersion: APP_VERSION,
     exportedAt: new Date().toISOString(),
     mode: plan.mode,
+    ...(plan.setId ? { setId: plan.setId } : {}),
     sinceTs: plan.sinceTs,
     part: part.index,
     parts: plan.parts.length,
@@ -572,15 +576,42 @@ export async function buildPart(
 interface ZipFile { name: string; data: Uint8Array }
 
 /** Raw DEFLATE via the platform. No dependency, and Safari has had it since 16.4. */
-async function inflateRaw(data: Uint8Array): Promise<Uint8Array> {
+/** v6.8.6.5 Gate 3 (DOC02, DOCX path): thrown when an entry's ACTUAL expanded bytes pass the caller's budget. */
+export class ZipLimitError extends Error {}
+
+async function inflateRaw(data: Uint8Array, maxBytes = Infinity, signal?: AbortSignal): Promise<Uint8Array> {
   const DS = (globalThis as { DecompressionStream?: typeof DecompressionStream }).DecompressionStream;
   if (!DS) throw new Error('This browser cannot decompress zip entries (no DecompressionStream)');
   // Copy out of the shared buffer — a subarray view would pin the whole zip.
   const stream = new Blob([new Uint8Array(data)]).stream().pipeThrough(new DS('deflate-raw'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  if (maxBytes === Infinity && !signal) return new Uint8Array(await new Response(stream).arrayBuffer());
+  // Count what is really emitted (declared sizes are not trusted) and stop as soon as the budget is passed.
+  const reader = stream.getReader();
+  const parts: Uint8Array[] = []; let total = 0;
+  try {
+    for (;;) {
+      if (signal?.aborted) throw new ZipLimitError('cancelled');
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) throw new ZipLimitError(`expands past ${maxBytes.toLocaleString()} bytes`);
+      parts.push(value);
+    }
+  } catch (e) { await reader.cancel().catch(() => undefined); throw e; }
+  const out = new Uint8Array(total); let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
-export async function readZip(blob: Blob): Promise<ZipFile[]> {
+/** Caller-specific reading: which entries to expand at all, and how many expanded bytes are allowed. */
+export interface ZipReadOptions { select?: (name: string) => boolean; maxEntryBytes?: number; maxTotalBytes?: number; signal?: AbortSignal }
+
+/** v6.8.6.5 Gate 2 (B03): an entry the reader could not read, and why. */
+export interface ZipEntryFailure { name: string; reason: 'corrupt' | 'unsupported-method' | 'over-limit' }
+export interface ZipReadResult { files: ZipFile[]; failures: ZipEntryFailure[]; /** The central directory ended early: later entries were never seen. */ partial: boolean; declared: number }
+
+/** Every entry the archive declares, with the ones that could not be read named (never dropped silently). */
+export async function readZipDetailed(blob: Blob, opts: ZipReadOptions = {}): Promise<ZipReadResult> {
   const buf = new Uint8Array(await blob.arrayBuffer());
   const dv = new DataView(buf.buffer);
 
@@ -595,9 +626,13 @@ export async function readZip(blob: Blob): Promise<ZipFile[]> {
   let ptr = dv.getUint32(eocd + 16, true);
   const dec = new TextDecoder();
   const out: ZipFile[] = [];
+  const failures: ZipEntryFailure[] = [];
+  let seen = 0, expanded = 0;
+  const entryMax = opts.maxEntryBytes ?? Infinity, totalMax = opts.maxTotalBytes ?? Infinity;
 
   for (let i = 0; i < count; i++) {
     if (dv.getUint32(ptr, true) !== 0x02014b50) break;
+    seen++;
     const ptr0 = ptr;
     const method = dv.getUint16(ptr + 10, true);
     const size = dv.getUint32(ptr + 24, true);
@@ -608,24 +643,35 @@ export async function readZip(blob: Blob): Promise<ZipFile[]> {
     const name = dec.decode(buf.subarray(ptr + 46, ptr + 46 + nameLen));
     ptr += 46 + nameLen + extraLen + commentLen;
 
+    if (opts.select && !opts.select(name)) continue;   // never expanded (DOC02: filter BEFORE expansion)
+    if (opts.signal?.aborted) throw new ZipLimitError('cancelled');
     const lNameLen = dv.getUint16(localOff + 26, true);
     const lExtraLen = dv.getUint16(localOff + 28, true);
     const start = localOff + 30 + lNameLen + lExtraLen;
+    const room = Math.min(entryMax, totalMax - expanded);
 
     if (method === 0) {
-      out.push({ name, data: buf.subarray(start, start + size) });
+      if (size > room) { failures.push({ name, reason: 'over-limit' }); continue; }
+      out.push({ name, data: buf.subarray(start, start + size) }); expanded += size;
     } else if (method === 8) {
       const compSize = dv.getUint32(ptr0 + 20, true);
       try {
-        out.push({ name, data: await inflateRaw(buf.subarray(start, start + compSize)) });
+        const data = await inflateRaw(buf.subarray(start, start + compSize), room, opts.signal);
+        out.push({ name, data }); expanded += data.length;
       } catch (e) {
-        console.warn('[zip] could not inflate entry:', name, e);
+        if (e instanceof ZipLimitError && e.message === 'cancelled') throw e;
+        failures.push({ name, reason: e instanceof ZipLimitError ? 'over-limit' : 'corrupt' });
       }
     } else {
-      console.warn('[zip] unsupported compression method', method, 'for', name);
+      failures.push({ name, reason: 'unsupported-method' });
     }
   }
-  return out;
+  return { files: out, failures, partial: seen < count, declared: count };
+}
+
+/** The readable entries only (Projects, DOCX and artifact callers). Restore uses `readZipDetailed`. */
+export async function readZip(blob: Blob): Promise<ZipFile[]> {
+  return (await readZipDetailed(blob)).files;
 }
 
 function bytesToDataUri(data: Uint8Array, ext: string): string {
@@ -679,26 +725,66 @@ export interface ImportResult {
   /** v5.5.0.3 — buckets or files that were present and could NOT be restored,
    *  each with the error. Everything else in the part still landed. */
   failed: string[];
+  /** v6.8.6.5 Gate 2 (B01): sha256 of the part's bytes, the identity a duplicate check uses. */
+  digest: string;
+  /** v6.8.6.5 Gate 2 (B04): the export's set id; absent in exports from before v6.8.6.5. */
+  setId?: string;
+  /** v6.8.6.5 Gate 2 (B03): the zip's directory ended early; some entries were never seen. */
+  partialRead: boolean;
+  /** v6.8.6.5 Gate 2 (B04): state buckets are written only into part 1. Later parts never carry them. */
+  carriesStateBuckets: boolean;
 }
+
+/** v6.8.6.5 Gate 2 (B01/B03): what a part contains, read without writing anything. */
+export interface InspectedPart {
+  manifest: { format?: string; part?: number; parts?: number; mode?: string; setId?: string; exportedAt?: string };
+  digest: string;
+  files: ZipFile[];
+  entryFailures: ZipEntryFailure[];
+  partialRead: boolean;
+}
+
+/** Read-only inspection: the manifest, the content digest and every unreadable entry. Never writes. */
+export async function inspectArchivePart(blob: Blob): Promise<InspectedPart> {
+  const read = await readZipDetailed(blob);
+  const dec = new TextDecoder();
+  const manifestFile = read.files.find(f => f.name === 'manifest.json');
+  if (!manifestFile) throw new Error('Not a LocAI archive — manifest.json is missing');
+  const manifest = JSON.parse(dec.decode(manifestFile.data)) as InspectedPart['manifest'];
+  if (manifest.format !== 'locai-archive') throw new Error('Not a LocAI archive backup');
+  const hash = await crypto.subtle.digest('SHA-256', new Uint8Array(await blob.arrayBuffer()));
+  const digest = [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
+  return { manifest, digest, files: read.files, entryFailures: read.failures, partialRead: read.partial };
+}
+
+/** How a restore writes. Every write must REJECT when it did not land (B02); a count rises only after it resolves. */
+export interface RestoreWriter { put(key: string, value: string | Blob): Promise<void>; setLocal(key: string, value: string): void }
+export const strictRestoreWriter: RestoreWriter = {
+  put: (key, value) => idbPutStrict(key, value),
+  setLocal: (key, value) => localStorage.setItem(key, value),
+};
 
 /**
  * Restore one part into IndexedDB. Idempotent by key, so parts may be imported
- * in any order and the same part twice is harmless.
+ * in any order. Duplicate handling happens BEFORE this is called (`admitPart`).
  */
 export async function importArchivePart(
   blob: Blob,
   onProgress?: (done: number, total: number) => void,
+  writer: RestoreWriter = strictRestoreWriter,
 ): Promise<ImportResult> {
-  const files = await readZip(blob);
+  return restoreInspectedPart(await inspectArchivePart(blob), onProgress, writer);
+}
+
+export async function restoreInspectedPart(
+  inspected: InspectedPart,
+  onProgress?: (done: number, total: number) => void,
+  writer: RestoreWriter = strictRestoreWriter,
+): Promise<ImportResult> {
+  const { manifest, files } = inspected;
   const byName = new Map(files.map(f => [f.name, f]));
   const dec = new TextDecoder();
-
-  const manifestFile = byName.get('manifest.json');
-  if (!manifestFile) throw new Error('Not a LocAI archive — manifest.json is missing');
-  const manifest = JSON.parse(dec.decode(manifestFile.data)) as {
-    format?: string; part?: number; parts?: number; mode?: string;
-  };
-  if (manifest.format !== 'locai-archive') throw new Error('Not a LocAI archive backup');
+  const idbPut = writer.put;
 
   let entries = 0, media = 0, collections = 0;
   const total = files.length;
@@ -713,7 +799,8 @@ export async function importArchivePart(
      media — the only bucket that cannot be re-exported cheaply — is written
      before anything that can throw. Re-importing the SAME broken part 1 with
      this build recovers its media. */
-  const failed: string[] = [];
+  const failed: string[] = inspected.entryFailures.map(f => `${f.name}: ${f.reason === 'corrupt' ? 'could not be read (damaged entry), not restored' : 'uses a compression LocAI cannot read, not restored'}`);
+  if (inspected.partialRead) failed.push('the backup file ends early: some entries were never read');
   const bucket = async (name: string, label: string, fn: () => Promise<void>) => {
     try { await fn(); } catch (e) {
       failed.push(`${label} (${name}): ${e instanceof Error ? e.message : String(e)}`);
@@ -808,8 +895,8 @@ export async function importArchivePart(
       // Belt and braces: the export excludes secrets, and the import refuses
       // them too, in case an older or hand-edited zip carries one.
       if (r?.key && !isSecretKeyName(r.key) && typeof r.value === 'string' && !looksLikeSecretValue(r.value)) {
-        localStorage.setItem(r.key, r.value);
-        restoredSettings += 1;
+        try { writer.setLocal(r.key, r.value); restoredSettings += 1; }
+        catch (e) { failed.push(`setting ${r.key}: ${e instanceof Error ? e.message : String(e)}`); }
       }
     }
   });
@@ -828,11 +915,14 @@ export async function importArchivePart(
     catch (e) { failed.push(`sidebar state (state.json): ${e instanceof Error ? e.message : String(e)}`); }
   }
 
+  /* v6.8.6.5 Gate 2 (B03/B04): a bucket is "absent" only when this part was meant to carry it (part 1) and its entry
+     is neither present nor unreadable. A damaged entry is reported in `failed`, never as "not in the backup". */
+  const carriesStateBuckets = (manifest.part ?? 1) === 1;
+  const unreadable = new Set(inspected.entryFailures.map(f => f.name));
   const absent: string[] = [];
-  if (!byName.get('appstate.json')) absent.push('app state (memory, embeddings, references)');
-  if (!byName.get('settings.json')) absent.push('settings (notes, stances, layouts, spend)');
-  if (!byName.get('collections.json')) absent.push('collections and favourites');
-  if (!byName.get('chatprojects.json')) absent.push('projects and roundtables');
+  if (carriesStateBuckets) {
+    for (const [file, label] of STATE_BUCKETS) if (!byName.get(file) && !unreadable.has(file)) absent.push(label);
+  }
 
   return {
     entries, media, collections,
@@ -849,5 +939,90 @@ export async function importArchivePart(
     },
     absent,
     failed,
+    digest: inspected.digest,
+    ...(manifest.setId ? { setId: manifest.setId } : {}),
+    partialRead: inspected.partialRead,
+    carriesStateBuckets,
   };
+}
+
+const STATE_BUCKETS: ReadonlyArray<readonly [string, string]> = [
+  ['appstate.json', 'app state (memory, embeddings, references)'],
+  ['settings.json', 'settings (notes, stances, layouts, spend)'],
+  ['collections.json', 'collections and favourites'],
+  ['chatprojects.json', 'projects and roundtables'],
+];
+
+/* ── v6.8.6.5 Gate 2 — restore a selection honestly (B01, B04) ───────────────────────────────────────────────────────── */
+
+/** A part restored completely in this session (no failures). An attempted-but-failed part stays retryable. */
+export interface CompletedPart { digest: string; mode: string; part: number; parts: number; setId?: string; fileName: string }
+
+export type Admission = { action: 'restore' } | { action: 'skip'; reason: string } | { action: 'refuse'; reason: string };
+
+/** Decide BEFORE any write. Identical bytes are skipped; the same part number of a DIFFERENT backup is refused. */
+export function admitPart(done: readonly CompletedPart[], inspected: InspectedPart, fileName: string): Admission {
+  const m = inspected.manifest;
+  const tag = `${m.mode ?? 'full'} ${m.part ?? 1}/${m.parts ?? 1}`;
+  const same = done.find(d => d.digest === inspected.digest);
+  if (same) return { action: 'skip', reason: `${fileName} is the same file as ${same.fileName} (part ${tag}), already restored; nothing was written again` };
+  const clash = done.find(d => d.mode === (m.mode ?? 'full') && d.part === (m.part ?? 1) && d.parts === (m.parts ?? 1) && (d.setId !== undefined && m.setId !== undefined ? d.setId !== m.setId : true));
+  if (clash) return { action: 'refuse', reason: `${fileName} is part ${tag} of a different backup than ${clash.fileName}; nothing from it was written. Restore one backup at a time.` };
+  return { action: 'restore' };
+}
+
+export interface RestoreSummary {
+  entries: number; media: number; collections: number; memoryFiles: number; appStateKeys: number; settingsKeys: number;
+  restoredFiles: string[]; skipped: string[]; refused: string[]; failed: string[];
+  /** Parts of a set that were expected and not restored, named ("part 2 of 3 (full)"). */
+  missingParts: string[];
+  /** State buckets part 1 should have carried and did not (an older export). Only judged when part 1 was restored. */
+  absent: string[];
+  /** Part 1 (which carries settings, memory, projects and collections) was not among the restored parts. */
+  part1Missing: boolean;
+  completed: CompletedPart[];
+  stateToApply: unknown[];
+}
+
+/**
+ * Restore a selection of backup files, in name order. Inspection is read-only; duplicates and clashes are decided
+ * before the first write (B01); counts include committed writes only (B02); unreadable entries are named (B03); and
+ * completeness is judged across the set, not per part (B04).
+ */
+export async function restoreArchiveFiles(
+  files: ReadonlyArray<{ name: string; blob: Blob }>,
+  alreadyDone: readonly CompletedPart[] = [],
+  opts: { writer?: RestoreWriter; onFile?: (name: string) => void; onProgress?: (done: number, total: number) => void } = {},
+): Promise<RestoreSummary> {
+  const s: RestoreSummary = { entries: 0, media: 0, collections: 0, memoryFiles: 0, appStateKeys: 0, settingsKeys: 0, restoredFiles: [], skipped: [], refused: [], failed: [], missingParts: [], absent: [], part1Missing: false, completed: [...alreadyDone], stateToApply: [] };
+  const attempted: Array<{ mode: string; part: number; parts: number; setId?: string; absent: string[] }> = [];
+  for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
+    opts.onFile?.(f.name);
+    let inspected: InspectedPart;
+    try { inspected = await inspectArchivePart(f.blob); }
+    catch (e) { s.failed.push(`${f.name} → ${e instanceof Error ? e.message : String(e)}`); continue; }
+    const admission = admitPart(s.completed, inspected, f.name);
+    if (admission.action === 'skip') { s.skipped.push(admission.reason); continue; }
+    if (admission.action === 'refuse') { s.refused.push(admission.reason); continue; }
+    const res = await restoreInspectedPart(inspected, opts.onProgress, opts.writer);
+    for (const x of res.failed) s.failed.push(`${f.name} → ${x}`);
+    s.entries += res.entries; s.media += res.media; s.collections += res.collections;
+    s.appStateKeys += res.restored.appStateKeys; s.settingsKeys += res.restored.settingsKeys; s.memoryFiles += res.restored.memoryFiles;
+    s.restoredFiles.push(`${f.name} · part ${res.mode} ${res.part}/${res.parts}`);
+    if (res.state !== undefined) s.stateToApply.push(res.state);
+    attempted.push({ mode: res.mode, part: res.part, parts: res.parts, setId: res.setId, absent: res.absent });
+    if (!res.failed.length) s.completed.push({ digest: res.digest, mode: res.mode, part: res.part, parts: res.parts, ...(res.setId ? { setId: res.setId } : {}), fileName: f.name });
+  }
+  // Completeness across the set: every part number 1..parts of each (mode, parts, set) seen in this session.
+  const sets = new Map<string, { mode: string; parts: number; have: Set<number> }>();
+  for (const p of [...s.completed, ...attempted]) {
+    const k = `${p.mode}|${p.parts}|${p.setId ?? 'legacy'}`;
+    const e = sets.get(k) ?? { mode: p.mode, parts: p.parts, have: new Set<number>() };
+    e.have.add(p.part); sets.set(k, e);
+  }
+  for (const e of sets.values()) for (let i = 1; i <= e.parts; i++) if (!e.have.has(i)) s.missingParts.push(`part ${i} of ${e.parts} (${e.mode})`);
+  const part1 = attempted.filter(p => p.part === 1);
+  s.part1Missing = attempted.length > 0 && !part1.length && !s.completed.some(p => p.part === 1);
+  s.absent = [...new Set(part1.flatMap(p => p.absent))];
+  return s;
 }

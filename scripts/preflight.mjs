@@ -31,11 +31,11 @@ export function claimsFromSource(path, text) {
   visit(source);
   return { claims: [...new Set(claims)].sort(), dynamic: [...new Set(dynamic)].sort() };
 }
-export function claimProblems(path, current, baseline, declared) {
+export function claimProblems(path, current, baseline, declared, retired = []) {
   return [
     ...current.claims.filter(c => !baseline.claims.includes(c) && !declared.includes(c)).map(c => path + ': undeclared claim ' + c),
     ...current.dynamic.filter(c => !baseline.dynamic.includes(c)).map(c => path + ': new unresolved dynamic claim ' + c),
-    ...baseline.claims.filter(c => !current.claims.includes(c)).map(c => path + ': removed claim requires reviewed supersession ' + c),
+    ...baseline.claims.filter(c => !current.claims.includes(c) && !retired.includes(c)).map(c => path + ': removed claim requires reviewed supersession ' + c),
   ];
 }
 export function validateNativeResult(sim, out) {
@@ -90,7 +90,9 @@ export async function runPreflight({ native = false } = {}) {
   const added = files.filter(p => !expected.has(p));
   const retiredBaseline = [...expected].filter(p => retired.has(p)).length;
   if (files.length !== expected.size - retiredBaseline + added.length) problems.push('protected or added test inventory mismatch');
-  for (const [suite, claims] of Object.entries(priorIntent.SUITE_INTENT)) for (const claim of claims) if (!(intent.SUITE_INTENT[suite] ?? []).includes(claim)) problems.push('removed suite declaration requires reviewed supersession: ' + suite + ':' + claim);
+  // v6.8.6.5 Gate 1b: a claim of a removed feature may leave a baseline test and its suite's declaration (suites.RETIRED_CLAIMS).
+  const retiredClaims = (suites.RETIRED_CLAIMS ?? []).map(r => r.claim);
+  for (const [suite, claims] of Object.entries(priorIntent.SUITE_INTENT)) for (const claim of claims) if (!(intent.SUITE_INTENT[suite] ?? []).includes(claim) && !retiredClaims.includes(claim)) problems.push('removed suite declaration requires reviewed supersession: ' + suite + ':' + claim);
   const inherited = [];
   let dynamic = 0;
   for (const path of files) {
@@ -101,7 +103,7 @@ export async function runPreflight({ native = false } = {}) {
     const current = claimsFromSource(path, read(path));
     const prior = expected.has(path) ? claimsFromSource(path, original(path)) : { claims: [], dynamic: [] };
     const declared = intent.SUITE_INTENT[suite.id] ?? [];
-    problems.push(...claimProblems(path, current, prior, declared));
+    problems.push(...claimProblems(path, current, prior, declared, retiredClaims));
     dynamic += current.dynamic.length;
     for (const c of current.claims) if (!declared.includes(c)) inherited.push({ path, claim: c, status: 'INHERITED_UNRESOLVED_REGISTRY_BINDING', source: BASE });
   }

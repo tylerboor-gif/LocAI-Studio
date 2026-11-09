@@ -223,8 +223,24 @@ const MANIFEST_BLURB = 140;
  *  not the body. A short note previewed in full would be injection by another name. */
 const BLURB_MIN_CHARS = 2_000;
 
+/** v6.8.6.5 Gate 4b (J08): how much of each pinned body the packer actually included, by the same per-file and total
+ *  budgets `buildSystemPrompt` applies (in the same order), so no label or record claims a full body that was cut. */
+export function pinnedCoverage(p: ChatProject): Map<string, { status: 'full' | 'truncated' | 'omitted'; suppliedChars: number }> {
+  const out = new Map<string, { status: 'full' | 'truncated' | 'omitted'; suppliedChars: number }>();
+  let budget = TOTAL_FILE_CHAR_BUDGET;
+  for (const f of pinnedSources(p)) {
+    if (budget <= 0) { out.set(f.id, { status: 'omitted', suppliedChars: 0 }); continue; }
+    const cap = Math.min(PER_FILE_CHAR_BUDGET, budget);
+    if (f.text.length > cap) { out.set(f.id, { status: 'truncated', suppliedChars: cap }); budget -= cap; }
+    else { out.set(f.id, { status: 'full', suppliedChars: f.text.length }); budget -= f.text.length; }
+  }
+  return out;
+}
+
 export function buildSourceManifest(p: ChatProject): { text: string; items: SourceManifestItem[] } {
   const pins = new Set(p.pinnedFileIds ?? []);
+  const packed = pinnedCoverage(p);
+  const byId = new Map(p.files.map(f => [f.name, f.id]));
   const items: SourceManifestItem[] = readableSources(p).map(f => ({
     name: f.name, kind: sourceKind(f.name), chars: f.text.length,
     hash: isImageFile(f.name) ? '' : sourceHash(f.text),
@@ -236,7 +252,9 @@ export function buildSourceManifest(p: ChatProject): { text: string; items: Sour
     const f = byName.get(it.name);
     const blurb = it.kind === 'image' || !f || f.text.length < BLURB_MIN_CHARS ? '' : f.text.replace(/\s+/g, ' ').trim().slice(0, MANIFEST_BLURB);
     const state = it.kind === 'image' ? 'image — not readable as text'
-      : it.access === 'pinned' ? 'PINNED — full body included above' : 'on demand — call read_file';
+      : it.access === 'pinned'
+        ? (() => { const c = packed.get(byId.get(it.name) ?? ''); return c?.status === 'truncated' ? `PINNED — first ${c.suppliedChars.toLocaleString()} characters included above (cut at the packing limit; read_file for the rest)` : c?.status === 'omitted' ? 'PINNED — NOT included (packing budget reached); call read_file' : 'PINNED — full body included above'; })()
+        : 'on demand — call read_file';
     return `- ${it.name} · ${it.kind} · ${it.chars.toLocaleString()} chars${it.hash ? ` · hash ${it.hash}` : ''} · ${state}`
       + (blurb && it.access !== 'pinned' ? `\n    opens: ${blurb}${(f?.text.length ?? 0) > MANIFEST_BLURB ? '…' : ''}` : '');
   });
@@ -254,6 +272,8 @@ export function buildSourceManifest(p: ChatProject): { text: string; items: Sour
 
 export interface BuiltProjectPrompt {
   system: string;
+  /** v6.8.6.5 Gate 4b: every readable source and how much of it this prompt supplied. */
+  coverage: Array<{ name: string; hash: string; chars: number; extent: 'full' | 'partial' | 'listed'; suppliedChars: number; reason?: string }>;
   pinned: number;
   available: number;
   excluded: number;
@@ -270,8 +290,17 @@ export function buildProjectSystemPrompt(p: ChatProject, provider?: ProviderId):
   const base = buildSystemPrompt({ ...p, contextFileIds: pins.map(f => f.id) }, provider, { filesMode: 'full' });
   const manifest = buildSourceManifest(p);
   const readable = readableSources(p);
+  const packed = pinnedCoverage(p);
+  const coverage = readable.map(f => {
+    const c = packed.get(f.id);
+    const hash = isImageFile(f.name) ? '' : sourceHash(f.text);
+    if (!c) return { name: f.name, hash, chars: f.text.length, extent: 'listed' as const, suppliedChars: 0, reason: 'on demand (manifest only)' };
+    if (c.status === 'full') return { name: f.name, hash, chars: f.text.length, extent: 'full' as const, suppliedChars: c.suppliedChars };
+    return { name: f.name, hash, chars: f.text.length, extent: c.status === 'truncated' ? 'partial' as const : 'listed' as const, suppliedChars: c.suppliedChars, reason: c.status === 'truncated' ? 'cut at the per-file or total packing limit' : 'omitted: packing budget reached' };
+  });
   return {
     system: manifest.text ? `${base}\n\n${manifest.text}` : base,
+    coverage,
     pinned: pins.length,
     available: readable.length - pins.length,
     excluded: p.files.length - readable.length,

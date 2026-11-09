@@ -174,6 +174,23 @@ const V6864_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6864-readers.ts',
   'tests/live-session/v6864-mail-containment.ts',
 ];
+/** v6.8.6.5 Knowing II focused files, added gate by gate. */
+const V6865_REGRESSIONS: readonly string[] = [
+  'tests/storage-integrity/v6865-source-identity.ts',
+  'tests/storage-integrity/v6865-restore-integrity.ts',
+  'tests/storage-integrity/v6865-memory-integrity.ts',
+  'tests/storage-integrity/v6865-search-integrity.ts',
+  'tests/storage-integrity/v6865-document-integrity.ts',
+  'tests/mounted-ui/v6865-preview-revisions.tsx',
+  'tests/live-session/v6865-coverage-truth.ts',
+  'tests/live-session/v6865-model-saw.ts',
+  'tests/live-session/v6865-privacy-follows-data.ts',
+  'tests/live-session/v6865-live-beats-background.ts',
+  'tests/mounted-ui/v6865-model-context-link.tsx',
+  'tests/storage-integrity/v6865-shelf.ts',
+  'tests/mounted-ui/v6865-shelf-panel.tsx',
+  'tests/live-session/v6865-keep-ready.ts',
+];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
@@ -210,7 +227,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.6.4';
+export const DEVELOPMENT_RELEASE = '6.8.6.5';
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -308,6 +325,13 @@ export const RETIRED_TESTS: readonly RetiredTest[] = [
   { file: 'tests/live-session/laya-governor.ts', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
   { file: 'tests/live-session/laya-result-truth.tsx', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
 ];
+/** v6.8.6.5 Gate 1b: claims whose feature was removed. A baseline test may stop proving one, and a suite may stop declaring
+ *  it, only while it is listed here with the owner's authorization (preflight checks both). */
+export interface RetiredClaim { claim: string; retiredIn: string; authorization: string; reason: string }
+export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
+  { claim: 'v685.always_on_background', retiredIn: '6.8.6.5', authorization: "Ty, 2026-11-07 (v6.8.6.5 build plan, Gate 1b): tests that only cover Background presence may be retired, reason \"feature removed\"", reason: 'Feature removed: Background presence is replaced by calendar-relative triggers (v6.8.6.3 Gate G).' },
+];
+export const isRetiredClaim = (claim: string) => RETIRED_CLAIMS.some(r => r.claim === claim);
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
 
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
@@ -325,6 +349,18 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.6.5',
+    note: 'Knowing II: Integrity and the Shelf (development build on the merged v6.8.6.4 baseline; not released, not qualified). Every kept permanent suite blocks; held tests are reported, not blocking.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      ...V6862_REGRESSIONS,
+      ...V6863_REGRESSIONS,
+      ...V6864_REGRESSIONS,
+      ...V6865_REGRESSIONS,
+    ].filter(f => !isRetiredTest(f)),
+  },
   {
     version: '6.8.6.4',
     note: 'Foundations (development build on the owner-accepted v6.8.6.3 baseline with exceptions). Probe kit and exact-SHA receipts; owner-approved test disposition: 13 paperwork/retired tests deleted, 12 rewritten, 2 held; tiers always-on / change-impact / milestone. Release-blocking = every kept or rewritten file in the permanent suites; held files are reported but do not block while held; retired files are gone.',

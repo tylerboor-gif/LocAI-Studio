@@ -413,3 +413,110 @@ test('Gate 7 probes: Reminders and Mail readers report permission, switch, laten
   assert.deepEqual(probeListProblems(list), []);
   assert.ok(['reminders-reader', 'mail-reader', 'echo-route', 'pocket-voice'].every(id => list.stages['foundations-c'].includes(id)));
 });
+
+// v6.8.6.5 Gate 1c: the knowing-a stage. A probe whose gate is not built yet is NOT RUN, never a pass.
+test('knowing-a: stage seeded; unbuilt probes are NOT RUN; the fixture probe counts files and never passes on none', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  for (const id of ['background-presence-retired', 'knowing-fixtures', 'knowing-responsiveness']) assert.ok(list.stages['knowing-a'].includes(id), id);
+  const fixtures = await import('./probes/knowing-fixtures.mjs');
+  assert.deepEqual(await fixtures.run({}, { files: [] }), { status: 'not-run', code: 'NOT_BUILT_YET', metrics: { files: 0 } });
+  const ran = [];
+  const r = await fixtures.run({}, { files: ['a.ts', 'b.ts'], runTest: async f => { ran.push(f); return f === 'b.ts' ? 1 : 0; } });
+  assert.deepEqual(ran, ['a.ts', 'b.ts']);
+  assert.equal(r.status, 'fail'); assert.equal(r.code, 'FIXTURE_FAILED'); assert.deepEqual(r.metrics, { files: 2, passed: 1, failed: 1 });
+  const resp = await import('./probes/knowing-responsiveness.mjs');
+  const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  assert.deepEqual(await resp.run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
+test('background-presence-retired: passes only when the old route is gone and the notice route answers a boolean', async () => {
+  const { run } = await import('./probes/background-presence-retired.mjs');
+  const fake = routes => async url => { const path = new URL(url).pathname; const r = routes[path]; return r ? new Response(JSON.stringify(r.body), { status: r.status }) : new Response('{}', { status: 404 }); };
+  assert.deepEqual(await run({ fetchImpl: fake({ '/tai/retired/background-presence': { status: 200, body: { wasOn: true } } }) }), { status: 'pass', code: 'OK', metrics: { savedStateWasOn: true } });
+  assert.equal((await run({ fetchImpl: fake({ '/tai/retired/background-presence': { status: 200, body: { wasOn: false } }, '/tai/background/status': { status: 200, body: {} } }) })).code, 'OLD_ROUTE_STILL_ANSWERS');
+  assert.equal((await run({ fetchImpl: fake({}) })).code, 'NOTICE_HTTP_404');
+  const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
+// v6.8.6.5 Gate 6: the knowing-b stage and the Shelf launcher probe (counts only; the home folder must stay refused).
+test('knowing-b: stage seeded; shelf-launcher posts counts only and fails if the home folder is accepted', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  for (const id of ['knowing-fixtures', 'shelf-launcher', 'knowing-responsiveness']) assert.ok(list.stages['knowing-b'].includes(id), id);
+  const { run } = await import('./probes/shelf-launcher.mjs');
+  const fake = (status, preview) => async (url) => { const path = new URL(url).pathname; return path === '/tai/shelf/status' ? new Response(JSON.stringify(status), { status: 200 }) : path === '/tai/shelf/preview' ? new Response(JSON.stringify(preview.body), { status: preview.status }) : new Response('{}', { status: 404 }); };
+  const folders = [{ id: 'shf-1', label: 'Private Docs', path: '/Users/x/Private Docs', state: 'active', availability: 'online' }, { id: 'shf-2', label: 'Old', path: '/Volumes/Old', state: 'paused', availability: 'offline' }];
+  const ok = await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders, loadError: null }, { status: 400, body: { reason: 'refused-location' } }) });
+  assert.deepEqual(ok, { status: 'pass', code: 'OK', metrics: { folders: 2, active: 1, paused: 1, unavailable: 1 } });
+  assert.ok(!JSON.stringify(ok).includes('Private') && !JSON.stringify(ok).includes('/Users'));
+  assert.equal((await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders: [], loadError: null }, { status: 200, body: {} }) })).code, 'HOME_NOT_REFUSED');
+  assert.equal((await run({ fetchImpl: fake({ policyRevision: 'shelf@1', folders: [], loadError: null }, { status: 400, body: { reason: 'refused-location' } }) })).code, 'OK_NO_FOLDERS_YET');
+  const refused = async () => { const e = new Error('refused'); e.cause = { code: 'ECONNREFUSED' }; throw e; };
+  assert.deepEqual(await run({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
+// v6.8.6.5 close: knowing-b, "Keep TAI ready". A fake LocAI that warms each part after a delay, then answers the first reply.
+// The real `appleModel availability` response (AppleModelModule.swift): a `state` word, never an `available` flag.
+const APPLE_AVAILABLE = { state: 'available', detail: "Apple's on-device model is ready.", osBuild: '26A5000', guardrailModes: ['default'], contextTokens: 4096 };
+const APPLE_UNAVAILABLE = { state: 'modelNotReady', detail: 'The model is still downloading.', osBuild: '26A5000' };
+test('knowing-b: Apple readiness reads the real `state` field, not a nonexistent `available`', async () => {
+  const { appleAvailable } = await import('./probes/knowing-ready.mjs');
+  assert.equal(appleAvailable(APPLE_AVAILABLE), true);
+  assert.equal(appleAvailable(APPLE_UNAVAILABLE), false);
+  assert.equal(appleAvailable({ available: true }), false, 'the old shape does not exist and must not count');
+  assert.equal(appleAvailable(undefined), false);
+});
+
+test('knowing-b: stage seeded; cold start per part, which engine spoke the first reply, memory with everything warm (numbers only)', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.deepEqual(probeListProblems(list), []);
+  assert.ok(list.stages['knowing-b'].includes('knowing-ready'), 'the readiness probe is in knowing-b');
+  assert.ok(list.stages['knowing-b'].indexOf('knowing-ready') < list.stages['knowing-b'].indexOf('native-check'), 'it runs before anything restarts a helper');
+  const { run } = await import('./probes/knowing-ready.mjs');
+  let clock = 1_000_000;
+  const world = (spokenBy, { selected = 'pocket:paul', trace = 'pass', voiceSource = 'manifest-default', lastWarm = null, pocketStuck = false } = {}) => { const t0 = clock, at = { senses: 500, voice: 900, apple: 1500, pocket: 4000, qwen: 7000 }; const up = k => clock - t0 >= at[k]; const receipts = [];
+    return async (u, init) => { const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null, p = url.pathname;
+      const json = (b, ok = true) => new Response(JSON.stringify(b), { status: ok ? 200 : 500 });
+      if (p === '/tai/native/status') return json({ startedAt: t0 - 2000, apps: { senses: { state: up('senses') ? 'ready' : 'starting', pid: 11 }, voice: { state: up('voice') ? 'ready' : 'starting', pid: 12 } } });
+      if (p === '/tai/native/invoke') return json({ result: up('apple') ? APPLE_AVAILABLE : APPLE_UNAVAILABLE });
+      if (p === '/tai/local/status') return json({ state: up('qwen') ? 'ready' : 'loading', pid: 13, coldStartMs: 6800, configured: { pythonExists: true, modelExists: true } });
+      if (p === '/tai/pocket/voices') return json({ ok: true, voices: [{ id: 'pocket:jane', installed: true }, { id: 'pocket:paul', installed: true }] });
+      if (p === '/tai/pocket/readiness') { assert.equal(url.searchParams.get('voiceId'), selected, 'the voice the APP selected is the voice measured (not a hardcoded one)'); return json({ state: up('pocket') && !pocketStuck ? 'ready' : 'cold' }); }
+      if (p === '/tai/pocket/status') return json({ worker: { rssMb: 410, modelLoaded: up('pocket'), voices: up('pocket') ? [selected.slice(7)] : [] }, receipts, lastWarm, appTrace: trace === 'none' ? [] : trace === 'pass' ? [{ kind: 'pass', prepared: true, mode: 'qwen-apple', voiceId: selected, voiceSource, rosterLoaded: true, keepReadyOn: true }] : [{ kind: 'skip', why: trace, mode: null, voiceSource: 'none', rosterLoaded: false, keepReadyOn: trace !== 'off' }] });
+      if (p === '/tai/speech/command') { assert.equal(body.voiceId, selected); assert.equal(body.whenNotReady, 'apple'); assert.equal(body.text, 'Ready.'); receipts.push({ id: 'pocket-1', utteranceId: body.utteranceId, voice: selected.slice(7), outcome: 'completed', spokenBy, warmAtEnqueue: true, ttfaMs: 180 }); return json({ ok: true }); }
+      return json({}); }; };
+  const sleep = async ms => { clock += ms; };
+  const exec = (c, a) => c === 'ps' ? { stdout: ({ 13: '2097152', 11: '204800', 12: '102400' })[a[a.length - 1]] + '\n' } : { stdout: 'The system has 16 GB. System-wide memory free percentage: 41%\n' };
+  const ok = await run({ fetchImpl: world('pocket') }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'OK');
+  assert.equal(ok.metrics.coldStart, true); assert.equal(ok.metrics.launcherAgeAtStartMs, 2000);
+  assert.equal(ok.metrics.partsExpected, 5); assert.equal(ok.metrics.partsReady, 5);
+  for (const [k, lo] of [['sensesReadyMs', 500], ['voiceAppReadyMs', 900], ['appleReadyMs', 1500], ['pocketReadyMs', 4000], ['qwenReadyMs', 7000]]) assert.ok(ok.metrics[k] >= lo && ok.metrics[k] < lo + 1500, `${k} ${ok.metrics[k]}`);
+  assert.equal(ok.metrics.allReadyMs, ok.metrics.qwenReadyMs);
+  assert.equal(ok.metrics.firstReplySpokenByPocket, true); assert.equal(ok.metrics.firstReplySpokenByApple, false); assert.equal(ok.metrics.firstReplyFirstAudioMs, 180);
+  assert.deepEqual([ok.metrics.pocketRssMb, ok.metrics.qwenRssMb, ok.metrics.sensesRssMb, ok.metrics.voiceRssMb, ok.metrics.totalWarmRssMb, ok.metrics.systemFreePercent], [410, 2048, 200, 100, 2758, 41]);
+  for (const v of Object.values(ok.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean');
+  // The first reply was spoken by Apple: the probe fails (expected: Pocket).
+  clock = 1_000_000; assert.deepEqual([(await run({ fetchImpl: world('apple') }, { sleep, exec, now: () => clock, maxWaitMs: 60_000 })).code], ['FIRST_REPLY_NOT_POCKET']);
+  // Nothing prepared TAI (LocAI not open in a browser): a part never gets ready.
+  clock = 1_000_000; const base = world('pocket'); const stuck = await run({ fetchImpl: async (u, i) => { const r = await base(u, i); return new URL(u).pathname === '/tai/pocket/readiness' ? new Response(JSON.stringify({ state: 'cold' })) : r; } }, { sleep, exec, now: () => clock, maxWaitMs: 20_000 });
+  assert.equal(stuck.status, 'fail'); assert.equal(stuck.code, 'PARTS_NOT_READY'); assert.equal(stuck.metrics.partsReady, 4); assert.equal(stuck.metrics.pocketReadyMs, undefined);
+  // Everything already warm at the first look: a pass that says it is not a cold measurement.
+  clock = 1_000_000; const w = world('pocket'); clock += 60_000;
+  const warm = await run({ fetchImpl: w }, { sleep, exec, now: () => clock, maxWaitMs: 5_000 });
+  assert.equal(warm.code, 'OK_ALREADY_WARM'); assert.equal(warm.metrics.coldStart, false); assert.equal(warm.metrics.pocketReadyMs, 0);
+  // Checkpoint B: the probe measures the voice the APP selected (here Jane, not Paul), and still needs it ready plus a Pocket-spoken reply in that voice.
+  clock = 1_000_000; const jane = await run({ fetchImpl: world('pocket', { selected: 'pocket:jane', voiceSource: 'saved' }) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 });
+  assert.equal(jane.code, 'OK'); assert.equal(jane.metrics.appVoiceIsPocket, true); assert.equal(jane.metrics.appVoiceSaved, true); assert.equal(jane.metrics.appVoiceIsPaul, false); assert.equal(jane.metrics.receiptVoiceMatchesReadiness, true); assert.equal(jane.metrics.selectedVoiceLoaded, true);
+  // It stops within seconds, with the app's own reason, instead of waiting out the whole time (the 4-minute timeout of the first receipts).
+  const fast = async (opts, expected) => { clock = 1_000_000; const t = clock; const r = await run({ fetchImpl: world('pocket', opts) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 240_000 }); assert.equal(r.status, 'fail'); assert.equal(r.code, expected); assert.ok(clock - t <= 25_000, `${expected} came after ${clock - t} ms`); for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean'); return r; };
+  const none = await fast({ trace: 'none' }, 'APP_NEVER_PREPARED'); assert.equal(none.metrics.appTraceSeen, false);
+  await fast({ trace: 'off' }, 'APP_SKIPPED_OFF');
+  await fast({ trace: 'mode-not-local' }, 'APP_SKIPPED_MODE_NOT_LOCAL');
+  const sys = await fast({ selected: 'apple.ava', voiceSource: 'system-default' }, 'APP_VOICE_NOT_POCKET'); assert.equal(sys.metrics.appVoiceSystemDefault, true); assert.equal(sys.metrics.appVoiceIsPocket, false);
+  await fast({ selected: 'pocket:gone', voiceSource: 'saved' }, 'APP_VOICE_NOT_INSTALLED');
+  await fast({ lastWarm: { voice: 'paul', ok: false, code: 'voice-missing' }, pocketStuck: true }, 'POCKET_WARM_FAILED');
+  // A transient warm failure (a worker crash) is NOT terminal: the app retries it, so the probe keeps waiting for it.
+  clock = 1_000_000; const retrying = await run({ fetchImpl: world('pocket', { lastWarm: { voice: 'paul', ok: false, code: 'worker-crash' } }) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 }); assert.equal(retrying.code, 'OK');
+  assert.deepEqual(await run({ fetchImpl: refused }, {}), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});

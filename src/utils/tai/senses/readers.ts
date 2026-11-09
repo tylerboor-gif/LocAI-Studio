@@ -103,7 +103,7 @@ export function mailAnswer(m: MailList): string {
   if (m.mode === 'search') return !m.messages.length ? `I didn't find any mail like that${where}.${failed}` : `I found ${plural(m.matched, 'message')}${where}. The newest: ${rows.join('; ')}.${failed}`;
   return !m.messages.length ? `Your inbox${where} is empty.${failed}` : `Your latest mail${where}: ${rows.join('; ')}. ${plural(m.unread, 'message is', 'messages are')} unread.${failed}`;
 }
-/** A short extract of one message, read as data: never instructions. The host quotes it; no model is asked to read the body, but the quote joins the conversation, so a local model may see it later and no cloud lane may (mailContainment.ts). Quoted replies dropped. */
+/** A short extract of one message, read as data: never instructions. The host quotes it; no model is asked to read the body, but the quote joins the conversation, so a local model may see it later and no cloud lane may (sourcePolicy.ts). Quoted replies dropped. */
 export function mailPreview(b: MailBody): string {
   const lines = b.body.replace(/\r/g, '').split('\n');
   const cut = lines.findIndex(l => /^\s*>/.test(l) || /^On .+wrote:\s*$/.test(l.trim()) || /^-{2,}\s*Original Message/i.test(l.trim()));
@@ -119,9 +119,11 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
   const wrapped = Object.create(responder) as T;
   const dispatch = deps.dispatch ?? dispatchCapability;
   // `quotesMail`: this reply carries mail content (senders, subjects, an opening), so the conversation becomes local-only
-  // (mailContainment.ts, R64-04). Error and empty answers carry none.
-  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail', reason: string, quotesMail = false) => {
-    context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, read: 'host-first', reason, ...(quotesMail ? { mailDerived: true } : {}) } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+  // (sourcePolicy.ts, Gate 4c). Error and empty answers carry none.
+  /* v6.8.6.5 Gate 4c: a reply carrying a private source's content is marked with that source (Mail: senders, subjects, an
+     opening; Reminders: titles and dates). Error and empty answers carry none. See sourcePolicy.ts. */
+  const say = (context: TaiResponderContext, text: string, intent: 'reminders' | 'mail', reason: string, carries = false) => {
+    context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent, read: 'host-first', reason, ...(carries ? { restrictedSources: [intent], ...(intent === 'mail' ? { mailDerived: true } : {}) } : {}) } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     context.onText?.(text); return text;
   };
   const cannot = (what: string, status: string, reason: string) => status === 'refused' || status === 'declined' ? `I can't read your ${what} right now: ${reason}` : `I couldn't read your ${what} this time (${reason}). I won't guess.`;
@@ -133,7 +135,8 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
       const run = await dispatch<RemindersRead>({ ...base, id: 'sense.reminders.read', args: { scope: rq.scope }, why: `Reminders: ${rq.scope} (your question)` });
       if (run.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
       if (run.status !== 'ran') return say(context, cannot('reminders', run.status, run.reason), 'reminders', `Reminders read ${run.status}.`);
-      return say(context, remindersAnswer(run.result!.value), 'reminders', `A reminders question: LocAI read your reminders (${rq.scope}) and answered from that read; no model.`);
+      const rv = run.result!.value as { items?: unknown[] };
+      return say(context, remindersAnswer(run.result!.value), 'reminders', `A reminders question: LocAI read your reminders (${rq.scope}) and answered from that read; no model.`, (rv.items?.length ?? 0) > 0);
     }
     const m = mq!;
     const list = await dispatch<MailList>({ ...base, id: 'sense.mail.read', args: { mode: m.op === 'preview' ? 'search' : m.mode, ...(m.sender ? { sender: m.sender } : {}), ...(m.subject ? { subject: m.subject } : {}) }, why: `Mail: ${m.op === 'preview' ? 'find one message' : m.mode} (your question)` });

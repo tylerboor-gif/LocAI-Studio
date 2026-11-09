@@ -6,7 +6,7 @@ import type { Brain } from '../contracts';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
-import { AppleGuardrailRefusal, AppleUnavailable, type AppleBrain } from './appleBrain';
+import { AppleGuardrailRefusal, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -75,6 +75,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
+  /* v6.8.6.5 Gate 5: a background summary belongs to the session that started it. Closing the brain (session replaced or
+     ended) cancels it (the signal reaches Apple's model) and it never publishes; nor does one that finishes after Apple
+     became unavailable (permission revoked). */
+  let generation = 0, summaryAbort = new AbortController();
   const route = opts.route ?? qwenOnlyRouter;
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
@@ -88,7 +92,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       catch (e) { appleReady = false; brain.onEvent?.({ type: 'apple-unavailable', reason: String((e as Error).message ?? e) }); }
     },
     async prewarm() { if (appleReady) await apple.prewarm(); },
-    async close() { await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
+    async close() { generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
     async respond(text: string, context: TaiResponderContext) {
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
@@ -261,15 +265,33 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not the owner's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
     brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms: 0, charsSaved });
     context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true, reused: true, awaited: false, uncoveredTurns: uncovered.length, summaryMs: cached.ms }] });
-    return { ...context, history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
+    return { ...context, summaryCovers: cached.ids.slice(), history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };
   }
+  /* v6.8.6.5 Gate 4a (R64-01): a summary claims exactly the turns whose whole text it was given. Whole turns are packed,
+     oldest first, under the summarizer's input bound; a turn that does not fit whole is not claimed (it stays verbatim as
+     "uncovered"). A later summary continues from the previous one (given as labelled earlier notes, never as the owner's
+     words) plus the next whole turns, so coverage grows without re-reading the whole transcript or dropping lineage. */
   function summarizeInBackground(older: TaiTurnV1[]) {
     if (summarizing) return;
-    const ids = older.map(t => t.id);
+    const prior = summaryCache && summaryCoverage(summaryCache.ids, older.map(t => t.id)) > 0 ? summaryCache : null;
+    const start = prior ? summaryCoverage(prior.ids, older.map(t => t.id)) : 0;
+    const head = prior ? `Earlier summary (TAI's notes on the start of this conversation; not the owner's words): ${prior.summary}\n` : '';
+    let budget = APPLE_SUMMARY_MAX_CHARS - head.length;
+    const lines: string[] = [], ids: string[] = [];
+    for (const t of older.slice(start)) {
+      const line = summaryLine(t);
+      const cost = line ? line.length + 1 : 0;
+      if (cost > budget) break;   // never claim a turn that would be cut
+      if (line) lines.push(line);
+      ids.push(t.id); budget -= cost;
+    }
+    if (!ids.length) return;   // nothing new fits whole: keep the full-history fallback
     brain.onEvent?.({ type: 'assisting', kind: 'compaction' });
-    const transcript = older.map(summaryLine).filter(Boolean).join('\n');
-    summarizing = apple.summarize(transcript, new AbortController().signal)
-      .then(({ summary, ms }) => { if (summary.trim()) summaryCache = { ids, summary, ms }; }, () => undefined)   // an assist is an optimisation
+    const transcript = `${head}${lines.join('\n')}`;
+    const coveredIds = [...(prior ? prior.ids : []), ...ids];
+    const gen = generation;
+    summarizing = apple.summarize(transcript, summaryAbort.signal)
+      .then(({ summary, ms }) => { if (summary.trim() && gen === generation && appleReady) summaryCache = { ids: coveredIds, summary, ms }; }, () => undefined)   // an assist is an optimisation
       .finally(() => { summarizing = null; });
   }
   return brain;

@@ -222,6 +222,27 @@ const responseTrace = new WeakMap<Response, { id: string; meta: InferenceRequest
  * receives its own trace row. Successful responses are left pending until the
  * provider parser settles usage via `settleInferenceResponse`.
  */
+async function recordBrokerSaw(meta: InferenceRequestMeta, body: unknown, trace: { traceId: string; economicRequestId?: string }): Promise<void> {
+  try {
+    const saw = await import('./knowing/modelSaw');
+    const detail = saw.suppliedFor(meta.actionId) ?? (meta.parentId ? saw.suppliedFor(meta.parentId) : undefined);
+    const fromManifest = (meta.context ?? []).map(c => ({ id: c.source, kind: 'context', revision: 'unknown', chars: c.chars ?? null, extent: 'full' as const }));
+    const supplied = detail?.supplied ?? [...fromManifest, ...(meta.finalMessageCount ? [{ id: 'conversation', kind: 'messages', revision: 'unknown', chars: null, extent: 'full' as const, span: { unit: 'messages' as const, start: 1, end: meta.finalMessageCount } }] : [])];
+    const offDevice = saw.offDeviceProvider(meta.provider);
+    await saw.recordModelSaw({
+      surface: saw.surfaceOf(meta.surface), label: meta.surface, provider: meta.provider, model: meta.model,
+      ...(detail?.turnId ? { turnId: detail.turnId } : {}), ...(detail?.conversationId ? { conversationId: detail.conversationId } : {}),
+      supplied, summaries: detail?.summaries ?? [], omitted: detail?.omitted ?? [],
+      budget: { basis: 'estimated', inputTokens: null, chars: typeof body === 'string' ? body.length : null },
+      destination: { offDevice, decision: 'allowed', reason: offDevice ? 'Sent to a cloud provider the owner chose for this surface.' : 'Local model on this Mac.' },
+      requestDigest: await saw.requestDigest(body), coverage: detail ? 'itemized' : 'kinds', body,
+      /* v6.8.6.5 follow-up: a reference to this call's existing trace row and economic request, not a copy of them. */
+      trace: { traceId: trace.traceId, actionId: meta.actionId, ...(meta.parentId ? { parentId: meta.parentId } : {}),
+        ...(trace.economicRequestId ? { economicRequestId: trace.economicRequestId } : {}), kind: meta.kind ?? 'initial', attempt: Math.max(1, meta.attempt ?? 1) },
+    });
+  } catch { /* the record is diagnostics; the call proceeds regardless */ }
+}
+
 export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   if (meta.provider === 'openai' && (/sora/i.test(meta.model ?? '') || (/\/videos/.test(meta.endpoint ?? '') && init?.method === 'POST')) && Date.now() >= Date.parse('2026-09-24T00:00:00Z')) throw new Error('Sora creation is retired (24 September 2026). Historical Gallery videos remain available.');
   await hydrateBudgets(budgetRefs(meta.budget));
@@ -313,6 +334,9 @@ export async function inferenceFetch(meta: InferenceRequestMeta, input: RequestI
   try {await markBudgetDispatched(reservations.admission);init?.signal?.throwIfAborted();}
   catch(error){release(meta,reservations);await flushBudgetWrites();finishRequestTrace(row.id,'failed',{confidence:'unknown',source:'Ownership lost before dispatch; no provider request sent'});throw error;}
   try {
+    /* v6.8.6.5 Gate 4b: "what the model saw", once per text-model call, at the last step before it leaves. Metadata only;
+       never blocks or fails the call. Packers that itemize (Projects) register detail by action id (noteSupplied). */
+    if (/responses|chat\/completions|\/messages|interactions|generateContent|\/api\/chat/i.test(meta.endpoint ?? String(input)) && !/embed/i.test(meta.endpoint ?? String(input))) void recordBrokerSaw(meta, init?.body, { traceId: row.id, economicRequestId: reservations.admission.request.id });
     const res = await fetch(input, init);
     responseTrace.set(res, { id: row.id, meta, reservations });
     const providerRequestId=res.headers.get('x-request-id')??res.headers.get('request-id')??res.headers.get('x-goog-request-id');

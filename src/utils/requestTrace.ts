@@ -25,6 +25,9 @@ export interface ContextManifestItem {
 
 export interface UsageReceipt {
   economicRequestId?:string;
+  /** v6.8.6.5 follow-up — an aggregated receipt (several provider requests behind one answer) keeps the identities it was
+   *  built from, so the answer's "what the model saw" records can be found by reference. Identity only; no billing. */
+  economicRequestIds?:string[];
   provenance?:import('./durableBudget').EconomicProvenance;
   billing?: import('./servicePricing').BillingBreakdown;
   /** Provider aggregate totals, retained for compatibility and audit. */

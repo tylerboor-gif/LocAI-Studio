@@ -1,5 +1,5 @@
-import { idbDelete, idbGet, idbPut } from './idb';
-import { readZip } from './archiveExport';
+import { idbDelete, idbGet, idbPut, idbPutStrict } from './idb';
+import { readZipDetailed } from './archiveExport';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url';
 
 export type SourceProcessingState = 'ready' | 'text-only' | 'no-text' | 'failed' | 'stale';
@@ -34,7 +34,11 @@ export interface SourceLocator {
 }
 
 export interface DerivedKnowledgeManifest {
-  version: 1;
+  /** v6.8.6.5 Gate 3 (DOC05/DOC06): 2 = locators from the original line map and an untrimmed canonical source hash.
+   *  A version-1 index is never trusted for locators: it falls back to the raw scan and is rebuilt locally on demand. */
+  version: 1 | 2;
+  /** v6.8.6.5: the chunker that produced the locators. */
+  chunker?: string;
   sourceId: string;
   sourceHash: string;
   producedAt: number;
@@ -113,8 +117,20 @@ function parseDocxPart(xml: string, prefix: string, kind: StructuredBlockKind): 
   return blocks;
 }
 
-export async function parseDocx(blob: Blob): Promise<{ text: string; structured: StructuredSource }> {
-  const entries = await readZip(blob);
+/** v6.8.6.5 Gate 3: bounds for document extraction. Defaults keep today's Projects behaviour generous; the Shelf passes
+ *  its own (see knowing/extractionLimits.ts). A limit is reported as an error, never as a silently truncated source. */
+export interface ExtractionBounds { maxEntryBytes?: number; maxTotalBytes?: number; maxPages?: number; signal?: AbortSignal }
+export class ExtractionLimitError extends Error {}
+const DOCX_TEXT_PARTS = new Set(['word/document.xml', 'word/footnotes.xml', 'word/endnotes.xml']);
+
+export async function parseDocx(blob: Blob, bounds: ExtractionBounds = {}): Promise<{ text: string; structured: StructuredSource }> {
+  /* v6.8.6.5 Gate 3 (DOC02, DOCX path): only the three text parts are expanded (images and media never are), each and all
+     together within the byte budget; the macro/external-link warnings read entry NAMES, which needs no expansion. */
+  const names: string[] = [];
+  const read = await readZipDetailed(blob, { select: n => { names.push(n); return DOCX_TEXT_PARTS.has(n); }, maxEntryBytes: bounds.maxEntryBytes ?? 64 * 1024 * 1024, maxTotalBytes: bounds.maxTotalBytes ?? 128 * 1024 * 1024, signal: bounds.signal });
+  const over = read.failures.find(f => f.reason === 'over-limit');
+  if (over) throw new ExtractionLimitError(`This Word file's text (${over.name}) is larger than the extraction limit; nothing was extracted.`);
+  const entries = read.files;
   const decoder = new TextDecoder();
   const body = entries.find(e => e.name === 'word/document.xml');
   if (!body) throw new Error('This Word file has no document body. It may be corrupt or password-protected.');
@@ -124,37 +140,56 @@ export async function parseDocx(blob: Blob): Promise<{ text: string; structured:
     if (part) blocks.push(...parseDocxPart(decoder.decode(part.data), kind, kind));
   }
   const warnings: string[] = [];
-  if (entries.some(e => /vbaProject\.bin$/i.test(e.name))) warnings.push('Macros were preserved in the original file but are never executed.');
-  if (entries.some(e => /externalLink/i.test(e.name))) warnings.push('External links were not loaded.');
+  if (names.some(n => /vbaProject\.bin$/i.test(n))) warnings.push('Macros were preserved in the original file but are never executed.');
+  if (names.some(n => /externalLink/i.test(n))) warnings.push('External links were not loaded.');
   const text = blocks.map(b => b.text).join('\n\n').trim();
   return { text, structured: { format: 'docx', version: 1, blocks, warnings } };
 }
 
-export async function parsePdf(blob: Blob): Promise<{ text: string; structured: StructuredSource }> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+/** Test seam (fixtures only): a PDF.js-shaped module, so teardown can be counted without a worker. */
+type PdfModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
+let pdfModuleForTests: PdfModule | null = null;
+export function setPdfModuleForTests(m: unknown): void { pdfModuleForTests = (m as PdfModule) ?? null; }
+
+export async function parsePdf(blob: Blob, bounds: ExtractionBounds = {}): Promise<{ text: string; structured: StructuredSource }> {
+  const pdfjs = pdfModuleForTests ?? await import('pdfjs-dist/legacy/build/pdf.mjs');
   // Bundled locally: Project PDF extraction never depends on a CDN/provider.
   pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
   const data = new Uint8Array(await blob.arrayBuffer());
-  const doc = await pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true }).promise;
-  const blocks: StructuredSourceBlock[] = [];
-  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
-    const page = await doc.getPage(pageNumber);
-    const content = await page.getTextContent();
-    const lines: string[] = [];
-    let line = '';
-    for (const item of content.items) {
-      if (!('str' in item)) continue;
-      line += item.str;
-      if (item.hasEOL) { if (line.trim()) lines.push(line.trim()); line = ''; }
-      else line += ' ';
+  /* v6.8.6.5 Gate 3 (DOC01): this extraction owns its loading task and always destroys it (success, any failure,
+     cancellation), so its worker and document are released. Cleanup is scoped to this task only; a cleanup failure
+     never replaces the original error. Remote resources stay off (no fetch from document links). */
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, useSystemFonts: true, disableAutoFetch: true, disableStream: true });
+  const onAbort = () => { void task.destroy(); };
+  bounds.signal?.addEventListener('abort', onAbort, { once: true });
+  try {
+    const doc = await task.promise;
+    if (bounds.maxPages !== undefined && doc.numPages > bounds.maxPages) throw new ExtractionLimitError(`This PDF has ${doc.numPages} pages; the limit is ${bounds.maxPages}. Nothing was extracted.`);
+    const blocks: StructuredSourceBlock[] = [];
+    for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+      if (bounds.signal?.aborted) throw new ExtractionLimitError('Extraction was cancelled.');
+      const page = await doc.getPage(pageNumber);
+      try {
+        const content = await page.getTextContent();
+        const lines: string[] = [];
+        let line = '';
+        for (const item of content.items) {
+          if (!('str' in item)) continue;
+          line += item.str;
+          if (item.hasEOL) { if (line.trim()) lines.push(line.trim()); line = ''; }
+          else line += ' ';
+        }
+        if (line.trim()) lines.push(line.trim());
+        blocks.push({ id: `page-${pageNumber}`, kind: 'page', page: pageNumber, text: lines.join('\n') });
+      } finally { page.cleanup(); }
     }
-    if (line.trim()) lines.push(line.trim());
-    blocks.push({ id: `page-${pageNumber}`, kind: 'page', page: pageNumber, text: lines.join('\n') });
-    page.cleanup();
+    const text = blocks.map(b => b.text).filter(Boolean).join('\n\n').trim();
+    const warnings = text ? [] : ['No extractable text was found. This may be a scanned PDF; OCR is not included in v6.4.6.'];
+    return { text, structured: { format: 'pdf', version: 1, blocks, pageCount: doc.numPages, warnings } };
+  } finally {
+    bounds.signal?.removeEventListener('abort', onAbort);
+    try { await task.destroy(); } catch { /* the extraction's own result or error stands */ }
   }
-  const text = blocks.map(b => b.text).filter(Boolean).join('\n\n').trim();
-  const warnings = text ? [] : ['No extractable text was found. This may be a scanned PDF; OCR is not included in v6.4.6.'];
-  return { text, structured: { format: 'pdf', version: 1, blocks, pageCount: doc.numPages, warnings } };
 }
 
 export async function persistStructuredSource(fileId: string, structured: StructuredSource): Promise<string> {
@@ -169,6 +204,8 @@ export async function loadStructuredSource(fileId: string): Promise<StructuredSo
   try { return JSON.parse(value) as StructuredSource; } catch { return null; }
 }
 
+/** v6.8.6.5 Gate 3 (DOC06): THE source-identity hash (CRLF→LF, NFC, never trimmed), used both when an index is built
+ *  and when it is checked. Same function as knowing/sourceIdentity.contentDigest. */
 export async function sha256Text(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text.replace(/\r\n?/g, '\n').normalize('NFC'));
   const hash = await crypto.subtle.digest('SHA-256', bytes);
@@ -177,32 +214,49 @@ export async function sha256Text(text: string): Promise<string> {
 
 const termsFor = (text: string) => [...new Set((text.toLowerCase().match(/[\p{L}\p{N}_-]{2,}/gu) ?? []))].sort();
 
+export const DEEP_WORK_INDEX_VERSION = 2;
+export const DEEP_WORK_CHUNKER = 'paragraph-lines@2';
+
+/** v6.8.6.5 Gate 3 (DOC05): paragraphs with their REAL 1-based line ranges in the canonical (untrimmed) text. A blank
+ *  line separates paragraphs; leading blank lines and long separators keep their place in the line count. */
+export function paragraphsWithLines(canonical: string): Array<{ text: string; lineStart: number; lineEnd: number }> {
+  const lines = canonical.split('\n');
+  const out: Array<{ text: string; lineStart: number; lineEnd: number }> = [];
+  let start = -1;
+  for (let i = 0; i <= lines.length; i++) {
+    const blank = i === lines.length || lines[i] === '';
+    if (!blank && start < 0) start = i;
+    if (blank && start >= 0) { out.push({ text: lines.slice(start, i).join('\n'), lineStart: start + 1, lineEnd: i }); start = -1; }
+  }
+  return out;
+}
+
 export async function buildDeepWorkIndex(
   file: { id: string; name: string; text: string; sourceHash?: string },
   profile: DeepWorkProfile = 'general',
   customChunkChars?: number,
 ): Promise<DeepWorkIndex> {
-  const normalized = file.text.replace(/\r\n?/g, '\n').normalize('NFC').trim();
+  const canonical = file.text.replace(/\r\n?/g, '\n').normalize('NFC');
   const target = customChunkChars ?? (profile === 'code' ? 5000 : profile === 'long-form' ? 9000 : profile === 'research' ? 7000 : 6000);
-  const paragraphs = normalized.split(/\n{2,}/);
   const raw: Array<{ text: string; lineStart: number; lineEnd: number }> = [];
-  let buffer = ''; let start = 1; let line = 1;
-  for (const paragraph of paragraphs) {
-    const count = paragraph.split('\n').length;
-    if (buffer && buffer.length + paragraph.length + 2 > target) {
-      raw.push({ text: buffer, lineStart: start, lineEnd: line - 1 }); buffer = ''; start = line;
+  let buffer = ''; let start = 0; let end = 0;
+  for (const para of paragraphsWithLines(canonical)) {
+    if (buffer && buffer.length + para.text.length + 2 > target) {
+      raw.push({ text: buffer, lineStart: start, lineEnd: end }); buffer = '';
     }
-    buffer += `${buffer ? '\n\n' : ''}${paragraph}`; line += count + 1;
+    if (!buffer) start = para.lineStart;
+    buffer += `${buffer ? '\n\n' : ''}${para.text}`; end = para.lineEnd;
   }
-  if (buffer) raw.push({ text: buffer, lineStart: start, lineEnd: Math.max(start, line - 1) });
+  if (buffer) raw.push({ text: buffer, lineStart: start, lineEnd: end });
   const chunks: SourceChunk[] = [];
   for (let i = 0; i < raw.length; i++) {
     const row = raw[i];
     chunks.push({ id: `${file.id}:chunk:${i + 1}`, sourceId: file.id, text: row.text, locator: { sourceId: file.id, sourceName: file.name, lineStart: row.lineStart, lineEnd: row.lineEnd }, hash: await sha256Text(row.text), terms: termsFor(row.text) });
   }
-  const sourceHash = file.sourceHash ?? await sha256Text(normalized);
-  const index: DeepWorkIndex = { manifest: { version: 1, sourceId: file.id, sourceHash, producedAt: Date.now(), producer: 'locai-deep-work', provider: 'local', model: 'deterministic-lexical-v1', authority: 'derived-observation', stale: false, profile, chunkCount: chunks.length }, chunks };
-  await idbPut(projectDeepWorkKey(file.id), JSON.stringify(index));
+  // DOC06: the supplied hash, or the canonical UNTRIMMED text's hash, exactly what loadValidPreparedIndex computes.
+  const sourceHash = file.sourceHash ?? await sha256Text(file.text);
+  const index: DeepWorkIndex = { manifest: { version: DEEP_WORK_INDEX_VERSION, chunker: DEEP_WORK_CHUNKER, sourceId: file.id, sourceHash, producedAt: Date.now(), producer: 'locai-deep-work', provider: 'local', model: 'deterministic-lexical-v1', authority: 'derived-observation', stale: false, profile, chunkCount: chunks.length }, chunks };
+  await idbPutStrict(projectDeepWorkKey(file.id), JSON.stringify(index));
   return index;
 }
 
@@ -288,7 +342,9 @@ export async function loadValidPreparedIndex(
      `manifest.stale` is a hint someone set earlier; the hash is the fact. A
      source edited after preparation must not be navigated by an index that
      describes the old bytes. */
-  const liveHash = file.sourceHash ?? await sha256Text(file.text.replace(/\r\n/g, '\n'));
+  const liveHash = file.sourceHash ?? await sha256Text(file.text);
+  // v6.8.6.5 DOC05: a version-1 index's locators can be wrong even when its hash matches; it is never navigated.
+  if ((parsed.manifest.version ?? 1) < DEEP_WORK_INDEX_VERSION) return { index: null, reason: 'stale-index' };
   if (parsed.manifest.sourceHash !== liveHash) return { index: null, reason: 'stale-index' };
   if (parsed.manifest.stale === true) return { index: null, reason: 'stale-index' };
   return { index: parsed };
@@ -372,4 +428,23 @@ export async function searchPreparedProjectSources<F extends PreparedSearchFile>
   if (provenance.length) sections.push(`[retrieval: ${provenance.join(' · ')}]`);
 
   return { text: sections.join('\n\n'), path, preparedSources, fallbackSources };
+}
+
+/* ── v6.8.6.5 Gate 3 (DOC04–DOC06) — a citation resolves to the text actually supplied, or says it can't ────────────────
+   A locator is only meaningful for the revision it was made from. `resolveCitation` returns the exact lines when the live
+   source still hashes to that revision; otherwise it reports the citation unavailable and never redirects to new text. */
+export type CitationResolution =
+  | { ok: true; text: string; lineStart: number; lineEnd: number }
+  | { ok: false; reason: 'source-changed' | 'source-missing' | 'out-of-range'; detail: string };
+export async function resolveCitation(
+  locator: { lineStart: number; lineEnd: number },
+  citedHash: string,
+  live: { text: string; sourceHash?: string } | null,
+): Promise<CitationResolution> {
+  if (!live) return { ok: false, reason: 'source-missing', detail: 'The cited source is no longer available.' };
+  const liveHash = live.sourceHash ?? await sha256Text(live.text);
+  if (liveHash !== citedHash) return { ok: false, reason: 'source-changed', detail: 'The source has changed since this citation was made; the cited revision is unavailable.' };
+  const lines = live.text.replace(/\r\n?/g, '\n').normalize('NFC').split('\n');
+  if (locator.lineStart < 1 || locator.lineEnd > lines.length || locator.lineEnd < locator.lineStart) return { ok: false, reason: 'out-of-range', detail: 'The cited lines are outside the source.' };
+  return { ok: true, text: lines.slice(locator.lineStart - 1, locator.lineEnd).join('\n'), lineStart: locator.lineStart, lineEnd: locator.lineEnd };
 }

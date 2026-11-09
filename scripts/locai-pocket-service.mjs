@@ -5,7 +5,8 @@
  *   GET  /tai/pocket/voices        the voices the owner's manifest lists: name, source, licence, installed or missing
  *   GET  /tai/pocket/readiness?voiceId=pocket:<id>    the worker's REAL state for that voice (never a promise)
  *   POST /tai/pocket/warm          {voiceId}   load the model and that voice's state now (kept warm)
- *   POST /tai/pocket/settings      {preload: 'start' | 'first-session', idleUnloadMin}
+ *   POST /tai/pocket/settings      {preload: 'start' | 'first-session', idleUnloadMin, keepWarm}
+ *                                  keepWarm (v6.8.6.5 close, "Keep TAI ready"): the idle-unload timer is paused while true.
  *   POST /tai/pocket/measure       {voiceId}   the probe kit's numbers (fixed sentence, nothing played)
  *
  * The handshake is the owner's manifest, written by `bash locai-voice-setup.sh install`:
@@ -78,7 +79,8 @@ export function readPocketManifest(path, home = homedir()) {
       license: typeof o.license === 'string' ? o.license : pack?.license ?? null, nonCommercial: /\bNC\b/i.test(String(o.license ?? pack?.license ?? '')),
       prompt: typeof o.prompt === 'string' ? expandHome(o.prompt, home) : typeof o.path === 'string' ? expandHome(o.path, home) : id, installed };
   }).filter(Boolean);
-  return { ok: true, path, mtimeMs: statSync(path).mtimeMs, runtime, python, binary, version, language, voices, voiceLicensesVerified: raw.voiceLicensesVerified === true, noCloning: raw.voiceCloning !== true };
+  const defaultVoice = str('defaultVoice', 'default_voice', 'default')?.toLowerCase().replace(/[^a-z0-9_-]/g, '') || null;
+  return { ok: true, path, mtimeMs: statSync(path).mtimeMs, runtime, python, binary, version, language, voices, defaultVoice, voiceLicensesVerified: raw.voiceLicensesVerified === true, noCloning: raw.voiceCloning !== true };
 }
 
 /* ── the fixture twin (Linux CI) ─────────────────────────────────────────────────────────────────────────────────── */
@@ -130,8 +132,20 @@ function createFixtureBackend({ behave, now }) {
 }
 
 /* ── the real worker (scripts/locai-pocket-worker.py on the Pocket venv) ─────────────────────────────────────────── */
-function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), startTimeoutMs = 60_000 }) {
+function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), startTimeoutMs = 60_000, restartBaseMs = 1000, restartMaxMs = 30_000, onCrash = () => {} }) {
   let child = null, token = '', port = null, starting = null, lastError = null;
+  /* v6.8.6.5 Checkpoint B: the worker is a native process (torch). When it dies without being told to (the owner's Mac: Python
+     EXC_BAD_ACCESS / SIGSEGV after Stop), the service notices at once, reports a crash code, forgets what it had loaded, and
+     restarts it with a growing pause. It never restarts after a shutdown the service asked for. */
+  let crash = null, crashCount = 0, stopping = false, restartTimer = null, restartAt = null;
+  const crashCode = (code, signal) => signal ? String(signal) : `exit-${code}`;
+  const scheduleRestart = () => {
+    clearTimeout(restartTimer);
+    const delay = Math.min(restartMaxMs, restartBaseMs * 2 ** Math.max(0, crashCount - 1));
+    restartAt = now() + delay;
+    restartTimer = setTimeout(() => { restartTimer = null; restartAt = null; void start().catch(() => undefined); }, delay);
+    restartTimer.unref?.();
+  };
   const call = async (path, body, { signal, timeoutMs = 120_000 } = {}) => {
     if (!port) throw Object.assign(new Error('The Pocket voice worker is not running.'), { code: 'worker' });
     const bounded = AbortSignal.timeout(timeoutMs);
@@ -141,6 +155,7 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
   async function start() {
     if (child && port) return;
     if (starting) return starting;
+    clearTimeout(restartTimer); restartTimer = null; restartAt = null; stopping = false;
     starting = (async () => {
       const m = manifest();
       if (!m.ok) throw Object.assign(new Error(m.reason), { code: m.code });
@@ -155,7 +170,15 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
       mine.on('error', () => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: 'The Pocket voice worker could not start.' }; } });
       const lines = createInterface({ input: mine.stdout });
       lines.on('line', line => { try { const j = JSON.parse(line); if (j.protocol === POCKET_PROTOCOL && Number.isInteger(j.port)) port = j.port; } catch { /* library output */ } });
-      mine.on('exit', () => { lines.close(); if (child === mine) { child = null; port = null; } });
+      mine.on('exit', (code, signal) => {
+        lines.close();
+        if (child !== mine) return;
+        child = null; port = null;
+        if (stopping) return;   // a requested shutdown
+        crashCount++; crash = { code: crashCode(code, signal), at: now(), count: crashCount };
+        onCrash(crash);
+        scheduleRestart();
+      });
       const end = now() + startTimeoutMs;
       while (!port && child === mine && now() < end) await new Promise(r => setTimeout(r, 50));
       if (!port) throw Object.assign(new Error(lastError?.message ?? 'The Pocket voice worker did not start in time.'), { code: 'worker' });
@@ -165,18 +188,24 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
   return {
     fixture: false,
     start,
-    async health() { if (!port) return { state: child ? 'starting' : 'stopped', modelLoaded: false, voices: [] }; try { return await json(await call('/health', undefined, { timeoutMs: 2000 })); } catch (e) { return { state: 'failed', error: { code: e.code ?? 'worker', message: safe(e) } }; } },
-    async load(voice, prompt) { await start(); return json(await call('/load', { voice, prompt }, { timeoutMs: 180_000 })); },
+    crashInfo: () => crash ? { ...crash, restartAt } : null,
+    async health() { if (!port) return crash && !child ? { state: 'failed', modelLoaded: false, voices: [], error: { code: 'worker-crash', message: `The Pocket voice worker crashed (${crash.code}); it restarts by itself.`, crashCode: crash.code } } : { state: child ? 'starting' : 'stopped', modelLoaded: false, voices: [] }; try { return await json(await call('/health', undefined, { timeoutMs: 2000 })); } catch (e) { return { state: 'failed', error: { code: e.code ?? 'worker', message: safe(e) } }; } },
+    async load(voice, prompt) { await start(); const r = await json(await call('/load', { voice, prompt }, { timeoutMs: 180_000 })); crash = null; crashCount = 0; return r; },
     async unload() { if (port) await json(await call('/unload', {})); },
     async synthesize(req, onChunk, signal) {
+      // Inside the restart pause the worker is not started by a sentence: the crash is reported at once (no crash loop).
+      if (crash && !child && restartAt && now() < restartAt) throw Object.assign(new Error(`The Pocket voice worker crashed (${crash.code}); it restarts by itself.`), { code: 'worker-crash', crashCode: crash.code });
       await start();
+      const crashesAtStart = crashCount, mineChild = child;
       let metrics = null, err = null, completed = false, samples = 0, cancelAt = null;
       const local = new AbortController();
       const cancel = () => { cancelAt = now(); void call('/cancel', { jobId: req.jobId }, { timeoutMs: 2000 }).catch(() => undefined); setTimeout(() => local.abort(), 3000).unref?.(); };
       if (signal?.aborted) throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' });
       signal?.addEventListener('abort', cancel, { once: true });
       try {
-        const r = await call('/synthesize', req, { signal: local.signal });
+        // A cancelled reply's generation can still be finishing its last chunk when the next request arrives: wait for it (bounded).
+        let r = await call('/synthesize', req, { signal: local.signal });
+        for (let i = 0; r.status === 409 && i < 50 && !signal?.aborted; i++) { await new Promise(x => setTimeout(x, 100)); r = await call('/synthesize', req, { signal: local.signal }); }
         if (!r.ok || !r.body) await json(r);
         const reader = r.body.getReader(), dec = new TextDecoder(); let buf = '';
         for (;;) {
@@ -189,18 +218,23 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
             if (p.type === 'metrics') metrics = p; if (p.type === 'completed') completed = true; if (p.type === 'error') err = p;
           }
         }
-      } catch (e) { if (!signal?.aborted) throw e; }
+      } catch (e) {
+        // The stream broke because the worker process died (not because we cancelled): say so, with its crash code.
+        if (!signal?.aborted && child !== mineChild) await new Promise(x => setTimeout(x, 25));   // let the exit event land
+        if (!signal?.aborted && (crashCount > crashesAtStart || child !== mineChild) && crash) throw Object.assign(new Error(`The Pocket voice worker crashed (${crash.code}).`), { code: 'worker-crash', crashCode: crash.code });
+        if (!signal?.aborted) throw e;
+      }
       finally { signal?.removeEventListener('abort', cancel); }
       if (signal?.aborted) throw Object.assign(new Error('Cancelled.'), { code: 'cancelled', metrics: { ...(metrics ?? {}), cancelled: true, ...(cancelAt != null && metrics?.cancelToStopMs == null ? { cancelToStopMs: now() - cancelAt } : {}) } });
       if (err) throw Object.assign(new Error(err.message), { code: err.code });
       if (!completed || !samples) throw Object.assign(new Error('The Pocket stream ended without audio.'), { code: 'no-audio' });
       return metrics ?? {};
     },
-    shutdown() { if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
+    shutdown() { stopping = true; clearTimeout(restartTimer); restartTimer = null; if (port) void call('/shutdown', {}, { timeoutMs: 1000 }).catch(() => undefined); setTimeout(() => { try { child?.kill('SIGTERM'); } catch { /* gone */ } }, 1500).unref?.(); },
   };
 }
 
-export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir() }) {
+export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir(), workerOpts = {} }) {
   const fixture = envValue('LOCAI_POCKET_FIXTURE') === '1';
   const behave = new Set(String(envValue('LOCAI_POCKET_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
   const manifestPath = envValue('LOCAI_POCKET_MANIFEST') || join(home, 'locai-pocket', 'pocket-voices.json');
@@ -212,34 +246,49 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     try { const m = statSync(manifestPath).mtimeMs; if (cached?.ok && cached.mtimeMs === m) return cached; } catch { /* re-read gives the reason */ }
     return (cached = readPocketManifest(manifestPath, home));
   };
-  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now });
-  const settings = { preload: 'first-session', idleUnloadMin: 10 };
+  // A dead worker has nothing loaded: forget what was warm so nothing is reported ready or "warm at enqueue" that is not.
+  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now, ...workerOpts, onCrash: () => { warmed.clear(); warming.clear(); } });
+  const settings = { preload: 'first-session', idleUnloadMin: 10, keepWarm: false };
   const receipts = [];
   const warmed = new Map();      // voice id → { at, loadMs }
   const warmErrors = new Map();  // voice id → { code, message, at }
   const warming = new Map();
+  let lastWarm = null;           // the newest warm attempt: voice, outcome, code, when (status and the probe read it)
+  const appTrace = [];           // v6.8.6.5 Checkpoint B: what the browser's keep-ready says it did (ids, states and codes only)
   let queue = Promise.resolve(), active = 0, seqNo = 0, idleTimer = null;
   const voiceOf = (voiceId) => String(voiceId).slice('pocket:'.length);
   const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
   function armIdle() {
     clearTimeout(idleTimer);
-    if (active) return;
+    if (active || settings.keepWarm) return;   // v6.8.6.5 close: "Keep TAI ready" pauses the idle unload
     idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); }, settings.idleUnloadMin * 60_000);
     idleTimer.unref?.();
   }
   /** Load the model and this voice's state, kept warm until the idle unload. */
   async function warm(voiceId) {
     const id = voiceOf(voiceId), v = findVoice(id), m = manifest();
-    if (!m.ok) { warmErrors.set(id, { code: m.code, message: m.reason, at: now() }); return { ok: false, code: m.code, reason: m.reason }; }
-    if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); return { ok: false, code: 'voice-unknown', reason }; }
-    if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); return { ok: false, code: 'voice-missing', reason }; }
+    if (!m.ok) { warmErrors.set(id, { code: m.code, message: m.reason, at: now() }); lastWarm = { voice: id, ok: false, code: String(m.code).slice(0, 40), at: now() }; return { ok: false, code: m.code, reason: m.reason }; }
+    if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-unknown', at: now() }; return { ok: false, code: 'voice-unknown', reason }; }
+    if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-missing', at: now() }; return { ok: false, code: 'voice-missing', reason }; }
     if (warming.has(id)) return warming.get(id);
     const p = (async () => {
-      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); return { ok: true, loadMs: r?.loadMs ?? null }; }
-      catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
+      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); lastWarm = { voice: id, ok: true, at: now(), loadMs: r?.loadMs ?? null }; return { ok: true, loadMs: r?.loadMs ?? null }; }
+      catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); lastWarm = { voice: id, ok: false, code: String(e.code ?? 'load').slice(0, 40), at: now() }; return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
     })().finally(() => warming.delete(id));
     warming.set(id, p);
     return p;
+  }
+  /** The browser's keep-ready report of itself (a loopback POST; nothing leaves the Mac). Only ids, enums, booleans and short
+   *  state words are kept, never text the owner wrote. The probe reads it to see what the app actually selected and did. */
+  const TRACE_KINDS = new Set(['pass', 'skip']), TRACE_SOURCES = new Set(['saved', 'manifest-default', 'first-installed', 'system-default', 'none']);
+  const word = (v, n = 40) => typeof v === 'string' && /^[A-Za-z0-9:_.-]{1,64}$/.test(v) ? v.slice(0, n) : null;
+  function noteAppTrace(b) {
+    if (!b || typeof b !== 'object' || !TRACE_KINDS.has(b.kind)) return false;
+    const e = { at: now(), kind: b.kind, mode: word(b.mode), composerMode: word(b.composerMode), preferredMode: word(b.preferredMode), why: word(b.why),
+      voiceId: isPocketVoiceId(b.voiceId) ? b.voiceId : word(b.voiceId), voiceSource: TRACE_SOURCES.has(b.voiceSource) ? b.voiceSource : null,
+      rosterLoaded: b.rosterLoaded === true, keepReadyOn: b.keepReadyOn === true, prepared: b.prepared === true,
+      pocketState: word(b.pocketState), overall: word(b.overall), notReady: Array.isArray(b.notReady) ? b.notReady.map(x => word(x, 20)).filter(Boolean).slice(0, 8) : [] };
+    ring(appTrace, e, 20); return true;
   }
   /** The worker's real state for this voice. `ready` only when the model AND this voice's state are loaded now. */
   async function readiness(voiceId) {
@@ -261,7 +310,14 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   /** One sentence. Calls onChunk per PCM chunk; resolves metrics. Every job keeps a receipt (engine, voice, timings). */
   async function synthesize({ voiceId, text }, onChunk, signal, info = {}) {
     const id = voiceOf(voiceId), v = findVoice(id);
-    if (!v || !v.installed) throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code: v ? 'voice-missing' : 'voice-unknown' });
+    if (!v || !v.installed) {
+      // Checkpoint B: a refused voice still leaves a receipt, so the fallback that follows (Apple, and why) is recorded on it.
+      const code = v ? 'voice-missing' : 'voice-unknown';
+      const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: typeof text === 'string' ? text.length : 0, jobsAhead: active, warmAtEnqueue: false, outcome: 'failed', code,
+        ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
+      info.receipt = rec; ring(receipts, rec);
+      throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code });
+    }
     if (typeof text !== 'string' || !text.trim() || text.length > POCKET_MAX_TEXT) throw Object.assign(new Error('One sentence of at most 400 characters.'), { code: 'invalid' });
     const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), outcome: 'queued',
       ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
@@ -279,7 +335,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
         if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null });
         return { ...m, engine: 'pocket', voice: id };
       } catch (e) {
-        Object.assign(rec, e?.metrics ? facts(e.metrics) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), error: safe(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
+        Object.assign(rec, e?.metrics ? facts(e.metrics) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), ...(e?.crashCode ? { crashCode: String(e.crashCode).slice(0, 20) } : {}), error: safe(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
         throw e;
       } finally { signal?.removeEventListener('abort', onAbort); }
     });
@@ -291,13 +347,17 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
   function voices() {
     const m = manifest();
     if (!m.ok) return { ok: false, code: m.code, reason: m.reason, voices: [], credit: POCKET_CREDIT };
-    return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT,
-      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === 'paul' ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
+    // The default: the manifest's own `defaultVoice` when installed, else Paul (the owner's pick) when installed; the app then
+    // falls to the first installed voice (effectiveVoice.ts).
+    const installedIds = m.voices.filter(v => v.installed).map(v => v.id);
+    const defaultId = m.defaultVoice && installedIds.includes(m.defaultVoice) ? m.defaultVoice : installedIds.includes('paul') ? 'paul' : null;
+    return { ok: true, version: m.version, language: m.language, runtime: m.runtime, voiceLicensesVerified: m.voiceLicensesVerified, credit: POCKET_CREDIT, defaultVoice: defaultId ? `pocket:${defaultId}` : null,
+      voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === defaultId ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
   }
   async function status() {
     const m = manifest(), h = await backend.health().catch(() => null);
     return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
-      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
    *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
@@ -323,6 +383,9 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     return { ok: true, engine: 'pocket', voice: id, coldLoadMs, warmFirstAudioMs: med(firsts), warmFirstAudioRuns: firsts.length, rtf: med(rtfs), rssMb: h?.rssMb ?? null, cancelToStopMs, streaming };
   }
   function setIdleMinutes(n) { if (Number.isInteger(n) && n >= 1 && n <= 120) { settings.idleUnloadMin = n; armIdle(); } }
+  /** v6.8.6.5 close: true pauses the idle unload (a timer already running is cancelled); false re-arms it. Not persisted:
+   *  the browser sends it with its settings and with every spoken sentence, so a restarted launcher learns it again. */
+  function setKeepWarm(on) { if (typeof on === 'boolean' && settings.keepWarm !== on) { settings.keepWarm = on; if (on) clearTimeout(idleTimer); else armIdle(); } }
   async function handle(url, req, json, readBody, guard) {
     if (!url.pathname.startsWith('/tai/pocket/')) return false;
     const g = guard ? guard(req, { mutating: req.method !== 'GET' }) : { ok: true };
@@ -331,15 +394,17 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (req.method === 'GET' && p === 'status') { json(200, await status()); return true; }
     if (req.method === 'GET' && p === 'voices') { json(200, voices()); return true; }
     if (req.method === 'GET' && p === 'readiness') { const id = url.searchParams.get('voiceId') ?? ''; if (!isPocketVoiceId(id)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await readiness(id)); return true; }
+    if (req.method === 'POST' && p === 'trace') { const { body, error } = await readBody(req, 4 * 1024); if (error) { json(400, { error }); return true; } const ok = noteAppTrace(body); json(ok ? 200 : 400, { ok }); return true; }
     if (req.method === 'POST' && (p === 'warm' || p === 'settings' || p === 'measure')) {
       const { body, error } = await readBody(req, 16 * 1024); if (error) { json(400, { error }); return true; }
       if (p === 'measure') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await measure(body.voiceId)); return true; }
-      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } json(200, await warm(body.voiceId)); return true; }
+      if (p === 'warm') { if (!isPocketVoiceId(body?.voiceId)) { json(400, { error: 'voiceId must be pocket:<voice>' }); return true; } setKeepWarm(body?.keepWarm); json(200, await warm(body.voiceId)); return true; }
       if (body?.preload === 'start' || body?.preload === 'first-session') settings.preload = body.preload;
       setIdleMinutes(body?.idleUnloadMin);
+      setKeepWarm(body?.keepWarm);
       json(200, { settings: { ...settings } }); return true;
     }
     return false;
   }
-  return { handle, status, voices, readiness, warm, isWarm, synthesize, measure, setIdleMinutes, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
+  return { handle, status, voices, readiness, warm, noteAppTrace, isWarm, synthesize, measure, setIdleMinutes, setKeepWarm, settings, manifest, receipts: () => receipts.slice(0, 20).map(r => ({ ...r })), fixture, shutdown: () => { clearTimeout(idleTimer); backend.shutdown(); } };
 }

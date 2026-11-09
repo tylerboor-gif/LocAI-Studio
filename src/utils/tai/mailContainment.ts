@@ -1,4 +1,6 @@
-// ── mailContainment.ts (v6.8.6.4 close, Astra R64-04) — Mail-derived conversations are local-only ──
+// ── mailContainment.ts (v6.8.6.4 close, Astra R64-04) — SUPERSEDED in v6.8.6.5 Gate 4c by sourcePolicy.ts ──
+// The whole-conversation block was replaced by turn-level restrictions that follow the data into every off-device request
+// (cloudSafeHistory). What remains here is detection only.
 //
 // When TAI quotes an excerpt of a mail, that excerpt becomes part of the conversation history, and a later cloud request
 // (Apple Cloud, MacGPT, a recipe) would carry the history out of the Mac. So: any conversation that contains a turn marked

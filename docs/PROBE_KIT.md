@@ -8,11 +8,11 @@ What matters is the **receipt**: a machine-readable record tied to one exact com
 
 Run these from the LocAI folder on the Mac. The builder's handoff gives you the exact stage and SHA.
 
-```bash
-git fetch origin && git checkout <sha>
-```
+In GitHub Desktop, choose the dev branch and press **Pull origin** (house rule 14). The branch tip is the candidate; you never check out a commit or detach HEAD. Then restart LocAI. The SHA the probe needs is the tip's:
 
-This checks out the exact commit the builder asked you to test.
+```bash
+git rev-parse HEAD
+```
 
 ```bash
 npm run probe -- --stage foundations-a --sha <sha>
@@ -119,6 +119,8 @@ Current stages:
 - `foundations-a` (Owner Stop A): kit self-check, launcher, Swift helper and native builds, native check, three Swift simulations, the #88 notification banner check, and the Gate 6 echo experiment (NOT RUN `PENDING_GATE_6` until Gate 6 lands).
 - `foundations-b` (Owner Stop B): launcher, native builds and check, playback sim, Pocket voice (claim `v6864.pocket_first_audio`), Pocket runtime bench, the echo experiment, design lint, #88.
 - `foundations-c` (Owner Stop C): launcher, native builds and check, playback and Apple-tools sims, Pocket voice, the echo experiment (now names its cause: `NO_GENERATED_SPEECH`, `LISTENING_REFUSED_*`), the Reminders and Mail readers (`reminders-reader`, `mail-reader`: permission, switch, latency, counts; `READER_OFF` is NOT RUN), design lint, #88.
+- `knowing-a` (Owner Checkpoint A): launcher, native builds and check, design lint, `background-presence-retired`, `knowing-fixtures`, `knowing-responsiveness` (live conversation against background indexing; run once normally and once with `LOCAI_PRIORITY_OFF=1 … --no-post` for "before").
+- `knowing-b` (Owner Checkpoint B): launcher, **`knowing-ready`**, native builds and check, design lint, `knowing-fixtures`. `knowing-ready` measures "Keep TAI ready while LocAI is open": it cannot restart LocAI or force anything cold, so **start LocAI fresh (`npm run dev`), open it in the browser, then run the stage straight away**. It reports when each part (LocAI Senses, LocAI Voice, Pocket with the voice the app selected, Apple's model, Qwen) first reports ready (`*ReadyMs`; `coldStart` false means everything was already warm, so those are not cold times), which engine spoke the first reply (it says one word, "Ready.", aloud; `FIRST_REPLY_NOT_POCKET` fails; expected Pocket), and resident memory of the workers and helpers with everything warm. It reads the app's own keep-ready trace from the launcher and stops within seconds with a specific code (`APP_NEVER_PREPARED`, `APP_SKIPPED_*`, `APP_VOICE_NOT_POCKET`, `APP_VOICE_NOT_INSTALLED`, `POCKET_WARM_FAILED`) instead of waiting; the wait is 90 s. `npm run probe -- --stage knowing-ready-only` runs just this probe for a fast check.
 - `fixture`: used by the Linux tests.
 
 **Tests:** `npm run probe:test` (also run by `.github/workflows/probe-kit.yml`).

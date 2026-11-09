@@ -222,3 +222,5 @@ h4.ui-surface-title { font-size: 13.5px; }
   .tai-signal-bars .tai-signal-bar { animation: none !important; opacity: 1; }
   .tai-signal-bars[data-signal-phase="fading"] { opacity: 0; }
 }
+/* v6.8.6.5 Gate 6 — the Shelf screen: a column of shared blocks. */
+.tai-shelf{display:grid;gap:14px}

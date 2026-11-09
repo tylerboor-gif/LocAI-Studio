@@ -48,14 +48,14 @@ import { readDroppedImageText } from '../utils/tai/senses/vision';
 import { createMemoryObserver } from '../utils/tai/memory/observer';
 import { armAmbient, getAmbient } from '../utils/tai/ambient/ambient';
 import { useAmbientLifecycle } from '../utils/tai/ambient/useAmbientLifecycle';
-import { TaiAlwaysOnPanel, AmbientListeningSetting } from './TaiAlwaysOnPanel';
+import { BackgroundPresenceRetiredNotice, AmbientListeningSetting } from './TaiAlwaysOnPanel';
 import { TaiReadinessReport } from './TaiReadinessCheck';
 import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadiness';
+import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
+import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
-import { createQwenResponder } from '../utils/tai/qwenResponder';
-import { nativeEnsure } from '../utils/tai/nativeClient';
 import { TaiNativeRail, TaiRailStatus } from './TaiNativeRail';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
 import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
@@ -119,6 +119,8 @@ const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple
 /** v6.8.5 M6 — text in a dropped image, read by LocAI Senses on this Mac (one consent per image; nothing kept). */
 const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
 const ENDED = ['idle', 'stopped', 'error'];
+/** The owner picked "System default" for this mode after TAI's default voice had been applied once (see the default-voice effect). */
+const systemDefaultChosen = (mode: string): boolean => { try { const a = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); return Array.isArray(a) && a.includes(mode); } catch { return false; } };
 /** v6.8.6.3 Gate S round 3 (READY-01): the composer's words for the one Check Readiness report. */
 const REPORT_COPY: Record<ReadinessReport['overall'], string> = { ready: 'Ready · not listening', partial: 'Partly ready · see Readiness', 'not-ready': 'Not ready · see Readiness' };
 
@@ -183,6 +185,16 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
   const { voices, discovery: voiceDiscovery, load: loadVoices } = useTaiVoices(voiceAdapterFor);
   const [voiceIds, setVoiceIds] = useState<VoicePrefs>(() => loadVoicePrefs());
+  /* v6.8.6.5 Checkpoint B: Pocket's own roster (the owner's manifest, through the launcher) is read at startup. It does not wait
+     for LocAI Voice or for the dropdown, so the effective voice is known before keep-ready, readiness and the composer need it. */
+  const [pocketRoster, setPocketRoster] = useState<PocketRoster | null>(null);
+  const pocketRosterRef = useRef<PocketRoster | null>(null); useLayoutEffect(() => { pocketRosterRef.current = pocketRoster; });
+  useEffect(() => {
+    let dead = false, timer: ReturnType<typeof setTimeout> | undefined;
+    const attempt = async (n: number) => { const r = await fetchPocketRoster(); if (dead) return; if (r) { setPocketRoster(r); return; } if (n < 6) timer = setTimeout(() => void attempt(n + 1), Math.min(30_000, 2_000 * 2 ** n)); };   // the launcher may still be starting
+    void attempt(0);
+    return () => { dead = true; clearTimeout(timer); };
+  }, []);
 
   const [preferredMode, setPreferredMode] = useState(loadTaiTransportPreference);
   useEffect(() => {
@@ -315,11 +327,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
      button ran only the transport probe while a second, same-named rail button ran the coordinator. One run at a time. */
   const [readiness, setReadiness] = useState<{ mode: TaiSessionMode; report: ReadinessReport | null; checking: boolean; error?: string } | null>(null);
   const readinessRun = useRef<Promise<ReadinessReport> | null>(null);
-  const checkReadiness = useCallback((mode: TaiSessionMode): Promise<ReadinessReport> => {
-    if (readinessRun.current) return readinessRun.current;
-    setReadiness(r => ({ mode, report: r?.mode === mode ? r.report : null, checking: true }));
+  const checkReadiness = useCallback((mode: TaiSessionMode, o: { prepare?: boolean; quiet?: boolean } = {}): Promise<ReadinessReport> => {
+    if (readinessRun.current) { if (!o.quiet) setReadiness(r => r ? { ...r, checking: true } : r); return readinessRun.current; }
+    // v6.8.6.5 close: a quiet pass (the keep-ready watch) updates the indicator's report without flashing "Checking…".
+    if (!o.quiet) setReadiness(r => ({ mode, report: r?.mode === mode ? r.report : null, checking: true }));
     const a = mode === 'text' || mode === 'fixture' ? null : controller.adapterFor(mode);
-    const run = checkTaiReadiness({ mode, voiceId: voiceIdsRef.current[mode] ?? null,
+    const run = checkTaiReadiness({ mode, voiceId: effectiveVoiceRef.current(mode), ...(o.prepare ? { prepare: true } : {}),
       ...(a ? { deps: { transportAvailability: async () => { try { const r = await a.availability(); return { available: r.available, reason: r.reason, state: r.state }; } finally { a.dispose(); } } } } : {}) })
       .then(report => { setReadiness({ mode, report, checking: false });
         const t = report.items.find(i => i.id === 'transport');   // start gating keeps the option's own availability
@@ -330,6 +343,33 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     readinessRun.current = run;
     return run;
   }, [controller]);
+  /* v6.8.6.5 close — "Keep TAI ready while LocAI is open" (on by default). The scheduler only decides when; the work is the one
+     readiness coordinator above (prepare: Pocket with the selected voice, Apple's model, Qwen, the native helpers, staggered).
+     It never opens the microphone, starts a session, changes a consent or calls a cloud service. Off: nothing here runs. */
+  const keepReadyOn = loadTtsPrefs().keepReady;
+  const keepReadyRef = useRef<ReturnType<typeof createKeepReady> | null>(null);
+  const keepReadyState = useRef({ on: keepReadyOn, mode: undefined as TaiSessionMode | undefined, voice: null as string | null, live: false });
+  useEffect(() => {
+    const k = createKeepReady({
+      enabled: () => keepReadyState.current.on,
+      target: () => { const m = keepReadyState.current.mode; return m ? { mode: m, voiceId: effectiveVoiceRef.current(m) } : null; },
+      busy: () => keepReadyState.current.live || !!readinessRun.current,
+      check: (t, o) => checkReadiness(t.mode, { prepare: o.prepare, quiet: true }),
+      // Checkpoint B: say what keep-ready decided (mode, the voice and where it came from, the Pocket state, why it skipped) so the probe
+      // and Diagnostics see the app's real selection instead of assuming one. Ids and state words only; loopback to the launcher.
+      note: (e) => {
+        const m = keepReadyState.current.mode, d = m ? resolveEffectiveVoiceDetailed({ saved: voiceIdsRef.current[m], systemDefaultChosen: systemDefaultChosen(m), roster: pocketRosterRef.current }) : null;
+        const item = e.kind === 'pass' ? e.report.items.find(i => i.id === 'tai-voice') : undefined;
+        void postKeepReadyTrace({ kind: e.kind, ...(e.kind === 'skip' ? { why: e.why } : { prepared: e.prepared, overall: e.report.overall, notReady: partsNotReady(e.report), pocketState: item?.state }),
+          mode: e.target?.mode ?? m, composerMode: m, preferredMode: preferredModeRef.current, voiceId: e.target?.voiceId ?? d?.voiceId ?? null, voiceSource: d?.source ?? 'none', rosterLoaded: !!pocketRosterRef.current, keepReadyOn: keepReadyState.current.on });
+      },
+    });
+    keepReadyRef.current = k; k.kick('start');
+    return () => { k.stop(); keepReadyRef.current = null; };
+  }, [checkReadiness]);
+  // Mount sends nothing to the launcher (it learns the flag with the Pocket load and each spoken sentence); only a change does.
+  const keepReadySeen = useRef(keepReadyOn);
+  useEffect(() => { keepReadyState.current.on = keepReadyOn; if (keepReadySeen.current === keepReadyOn) return; keepReadySeen.current = keepReadyOn; void syncKeepWarm(keepReadyOn); if (keepReadyOn) keepReadyRef.current?.kick('enabled'); }, [keepReadyOn]);
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
   const openDiagnostics = useCallback(() => { facts.requestView?.('tai-diagnostics'); }, [facts]);
@@ -399,12 +439,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const startSession = async (mode: TaiSessionMode, consent?: TaiPaidConsent, o: { capture?: boolean } = {}) => {
     setSessionBusy(true); setError('');
     setStartedWith(modelConfigValues());
-    try { await controller.start(mode, { voiceId: voiceIds[mode] ?? null, consent, behavior, ...(o.capture === false ? { capture: false } : {}) }); }
+    try { await controller.start(mode, { voiceId: effectiveVoiceFor(mode), consent, behavior, ...(o.capture === false ? { capture: false } : {}) }); }
     catch (e) { setError(String(e instanceof Error ? e.message : e)); }
     finally { setSessionBusy(false); }
   };
   useLayoutEffect(() => { startSessionRef.current = startSession; });
-  /* v6.8.5 M9 — ambient listening (armed by the owner each time, Test Lab only) and Always on (warm brain, background layer). */
+  /* v6.8.5 M9 — ambient listening (armed by the owner each time, Test Lab only). v6.8.6.5 Gate 1b: Always on / Background presence removed. */
   const liveState = useCallback(() => controller.getSnapshot().state, [controller]);
   const stopSession = useCallback((reason: string) => controller.stop(reason), [controller]);
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
@@ -428,11 +468,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     try { await armAmbient(o); await startSession(preferredMode); if (ENDED.includes(controller.getSnapshot().state)) throw new Error(controller.getSnapshot().error?.reason ?? 'The session did not start.'); }
     catch (e) { await endAmbient('session-ended'); setAmbientError(String(e instanceof Error ? e.message : e)); }
   };
-  const warmBrain = () => {
-    // Always on: keep the selected local brain loaded (Qwen) and LocAI Senses running (Apple). Explicit, owner-started.
-    if (preferredMode === 'qwen-apple' || preferredMode === 'qwen-local') void createQwenResponder({ stopOnClose: false }).prepare?.(new AbortController().signal).catch(() => undefined);
-    if (preferredMode === 'qwen-apple' || preferredMode === 'apple-intelligence') void nativeEnsure('senses').catch(() => undefined);
-  };
   // v6.8.6.3 Gate A (§3.2): choosing a Qwen3-TTS voice loads it now, so TAI's first reply is already in that voice.
   // v6.8.6.4 Gate 6: choosing a Kyutai Pocket TTS voice loads it too (model and voice state, kept warm).
   /* v6.8.6.4 Owner Stop B: Paul (Kyutai Pocket TTS) is TAI's default voice. Applied ONCE per local mode, only where no voice
@@ -441,20 +476,36 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     let applied: string[] = []; try { applied = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
     const next = { ...voiceIds }; let changed = false;
     for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) {
-      if (applied.includes(mode) || !voices[mode]) continue;
-      if (!next[mode] && voices[mode]!.some(v => v.id === DEFAULT_TAI_VOICE)) { next[mode] = DEFAULT_TAI_VOICE; changed = true; applied.push(mode); }
+      if (applied.includes(mode) || (!voices[mode] && !pocketRoster)) continue;
+      const dflt = resolveEffectiveVoice({ saved: null, roster: pocketRoster }) ?? (voices[mode]?.some(v => v.id === DEFAULT_TAI_VOICE) ? DEFAULT_TAI_VOICE : null);
+      if (!next[mode] && dflt) { next[mode] = dflt; changed = true; applied.push(mode); }
       else if (next[mode]) applied.push(mode);
     }
     try { globalThis.localStorage?.setItem(DEFAULT_APPLIED_KEY, JSON.stringify(applied)); } catch { /* page only */ }
     if (changed) { setVoiceIds(next); saveVoicePrefs(next); }
-  }, [voices]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [voices, pocketRoster]);   // eslint-disable-line react-hooks/exhaustive-deps
+  /* The one place the voice is decided (effectiveVoice.ts): saved → manifest default → first installed Pocket voice. */
+  const effectiveVoiceFor = (mode: TaiSessionMode, prefs: VoicePrefs = voiceIds): string | null => resolveEffectiveVoice({ saved: prefs[mode], systemDefaultChosen: systemDefaultChosen(mode), roster: pocketRoster });
+  const effectiveVoiceRef = useRef<(m: TaiSessionMode) => string | null>(() => null);
+  useLayoutEffect(() => { effectiveVoiceRef.current = (m) => resolveEffectiveVoice({ saved: voiceIdsRef.current[m], systemDefaultChosen: systemDefaultChosen(m), roster: pocketRosterRef.current }); });
   const chooseVoice = (mode: TaiSessionMode, id: string) => { if (qwenRetired() && isQwenVoice(id)) return; const next = { ...voiceIds, [mode]: id || undefined }; setVoiceIds(next); saveVoicePrefs(next); if (isGeneratedVoice(id)) void ensureVoiceWarm(id); };
   // …and at LocAI start, when the preferred mode already has one. A Pocket voice loads at start only when the owner chose
   // "at LocAI start"; otherwise with the first voice session (the adapter warms it on connect).
-  useEffect(() => { const id = voiceIds[preferredMode]; if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
+  useEffect(() => { const id = effectiveVoiceFor(preferredMode); if (isQwenVoice(id) || (isPocketVoice(id) && loadTtsPrefs().pocketPreload === 'start')) void ensureVoiceWarm(id); /* once per mode change */ }, [preferredMode]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // v6.8.6.5 close: keep-ready follows the chosen option and voice; a change prepares the new one (the first run is the delayed start).
+  // Keep-ready follows the option the owner actually talks through: the composer's (a live session's own, else the chosen one),
+  // and the voice that option resolves to, which may only be known once Pocket's roster arrives (that also kicks a prepare).
   const composerLive = !ENDED.includes(session.state) && session.mode !== 'text';
   const composerMode = composerLive ? session.mode : preferredMode;
+  const keepReadyMode = composerMode;
+  const keepReadyVoice = effectiveVoiceFor(keepReadyMode);
+  useEffect(() => {
+    const st = keepReadyState.current, first = st.mode === undefined, changed = !first && (st.mode !== keepReadyMode || st.voice !== keepReadyVoice);
+    st.mode = keepReadyMode; st.voice = keepReadyVoice;
+    if (changed) keepReadyRef.current?.kick('mode');
+  }, [keepReadyMode, keepReadyVoice]);
+  useEffect(() => { keepReadyState.current.live = live; }, [live]);
+  // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
   const composerReport = readiness?.mode === composerMode ? readiness : null;
   const composerReadiness = composerReport ? { readiness: composerReport.checking ? 'checking' as const : undefined, reason: undefined } : undefined;
   const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
@@ -476,7 +527,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
-    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={voiceIds[composerMode]} voices={voices[composerMode]} discovery={voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
+    {composerHasVoice ? <VoicePill key={composerMode} compact label="Voice" mode={composerMode} value={effectiveVoiceFor(composerMode) ?? undefined} voices={composerVoices(voices[composerMode], pocketRoster)} discovery={voices[composerMode] === undefined && pocketRoster && voiceDiscovery[composerMode]?.state !== 'loading' ? { state: 'ready' } : voiceDiscovery[composerMode]} qwenOnlyVoices={qwenOnlyVoices}
       onOpen={() => loadVoices(composerMode)} onRefresh={() => loadVoices(composerMode, true)} onPick={id => chooseVoice(composerMode, id)}
       sessionNote={composerLive ? `Active voice: ${session.voice.label ?? session.voice.id ?? 'default'}. Changes apply when you start a new session.` : undefined} />
       : <button className="btn btn-ghost taui-voice-pill" disabled title="This transport has no spoken voice.">Voice · text only</button>}
@@ -519,7 +570,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     <>
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
-      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><TaiAlwaysOnPanel onWarm={warmBrain} /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
+      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
@@ -568,7 +619,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
         voiceEngines={<section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>}
-        voiceDelivery={<><TaiVoiceDelivery voiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={voiceIds[preferredMode] ?? null} onUse={id => chooseVoice(preferredMode, id)} /></>}
+        voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={effectiveVoiceFor(preferredMode)} onUse={id => chooseVoice(preferredMode, id)} /></>}
         voiceStudio={qwenRetired() ? <QwenRetiredNotice /> : <><TaiVoiceStudio activeVoiceId={voiceIds[preferredMode] ?? voiceIds['qwen-apple']} sessionVoiceId={!ENDED.includes(session.state) ? session.voice.id : null} sessionLive={!ENDED.includes(session.state)} onUse={id => {
           // v6.8.6.3 Gate A (§3.2, the saved-voice report): the chosen voice is stored for every local mode, its model is
           // loaded now (never a silent Apple stand-in while it loads), and the voice menus refresh so it is listed at once.

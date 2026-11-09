@@ -34,6 +34,8 @@ export interface CloudPromptInput {
 export interface CloudPrompt {
   text: string; promptChars: number; droppedTurns: number; memoryForm: 'full' | 'compact' | 'none';
   memoryIncluded: boolean; sensoryIncluded: boolean; excludedSensoryTurns: number; includedTurns: number;
+  /** v6.8.6.5 Gate 4b: which turns were sent, which were dropped for budget and which were withheld by policy. */
+  includedTurnIds?: string[]; droppedTurnIds?: string[]; excludedTurnIds?: string[];
 }
 export class CloudPromptTooLong extends Error { constructor(public chars: number, public budget: number) { super(`The request is ${chars} characters even without earlier conversation or memory; the cloud lane accepts ${budget}.`); this.name = 'CloudPromptTooLong'; } }
 
@@ -87,6 +89,7 @@ export function buildCloudPrompt(input: CloudPromptInput): CloudPrompt {
   if (text.length > budget && memoryForm !== 'none') { memoryForm = 'none'; text = compose(); }
   if (text.length > budget) throw new CloudPromptTooLong(text.length, budget);
   const included = eligible.slice(dropped);
-  return { text, promptChars: text.length, droppedTurns: dropped, memoryForm, memoryIncluded: memoryForm !== 'none', sensoryIncluded: included.some(t => sensory.has(t.id)),
+  return { includedTurnIds: included.map(t => t.id), droppedTurnIds: eligible.slice(0, dropped).map(t => t.id), excludedTurnIds: history.filter(t => !eligible.includes(t)).map(t => t.id),
+    text, promptChars: text.length, droppedTurns: dropped, memoryForm, memoryIncluded: memoryForm !== 'none', sensoryIncluded: included.some(t => sensory.has(t.id)),
     excludedSensoryTurns, includedTurns: included.length };
 }

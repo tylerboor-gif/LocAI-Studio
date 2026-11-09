@@ -222,6 +222,11 @@ export function PreviewPane() {
       </div>
       <div className="preview-body scrollbar-thin" ref={bodyRef}>
         {target.kind === 'file' && target.processingWarning && <div className="preview-format-note">{target.processingWarning}</div>}
+        {/* v6.8.6.5 Gate 3 (DOC04): every mode either shows the selected revision or says why it does not. The imported
+            original never follows text revisions; the structured view describes the import, so a historical revision is
+            shown as its own text instead. */}
+        {target.kind === 'file' && viewMode === 'original' && original && <div className="preview-format-note" data-preview-provenance="original">Imported original, preserved byte for byte. It does not change with text revisions{revision ? `; the selected v-${revision} is under Text` : ''}.</div>}
+        {target.kind === 'file' && viewMode === 'rendered' && structured && revision > 0 && <div className="preview-format-note" data-preview-provenance="revision-text">Showing the text of v-{revision}. The formatted view describes the imported file, not this revision.</div>}
         {target.kind === 'file' && viewMode === 'text'
           ? <CodeLines text={currentText} />
           : target.kind === 'file' && viewMode === 'original'
@@ -231,7 +236,7 @@ export function PreviewPane() {
               : original && target.name.toLowerCase().endsWith('.docx')
                 ? <DocxOriginalView blob={original.blob} title={target.title} />
                 : <div className="preview-unsupported">This original is preserved byte-for-byte. Use Original download to open it in its native application.</div>
-            : target.kind === 'file' && structured
+            : target.kind === 'file' && structured && revision === 0
               ? <StructuredBody source={structured} />
               : <Body target={target} revision={revision} />}
       </div>

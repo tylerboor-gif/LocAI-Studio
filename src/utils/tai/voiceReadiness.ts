@@ -48,6 +48,8 @@ export async function checkVoiceReadiness(voiceId: string | null | undefined): P
 /** Warm the voice if it is not ready (one load; nothing when already loaded or already warming). Never throws.
  *  v6.8.6.3 Gate S round 2 (CORR-02): the ONE warm path. Check Readiness, choosing a voice, session start and each owner
  *  turn all come here; concurrent callers for the same voice share one request instead of racing their own. */
+/** Pocket failures a retry cannot fix: the owner's manifest or install, not the worker. */
+const PERMANENT_POCKET_CODES: ReadonlySet<string> = new Set(['no-manifest', 'bad-manifest', 'voice-unknown', 'voice-missing', 'not-installed', 'runtime']);
 const coldChecks = new Set<string>();
 const inFlight = new Map<string, Promise<VoiceReadiness>>();
 export function ensureVoiceWarm(voiceId: string | null | undefined): Promise<VoiceReadiness> {
@@ -72,9 +74,13 @@ async function checkPocket(voiceId: string): Promise<VoiceReadiness> {
 async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadiness> {
   const now = await checkVoiceReadiness(voiceId);
   if (isPocketVoice(voiceId)) {
-    if (now.state !== 'cold') return now;
+    // v6.8.6.5 Checkpoint B: only a COLD voice used to be warmed, so one failed load (or a worker crash) left readiness
+    // "unavailable" for good and nothing ever retried it. A failure that can pass on a second try is warmed again; a
+    // permanent one (no manifest, voice not installed or not in the manifest) is reported, never retried.
+    const retryable = now.state === 'unavailable' && !PERMANENT_POCKET_CODES.has(String(now.code ?? ''));
+    if (now.state !== 'cold' && !retryable) return now;
     try {
-      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
+      const r = await fetchImpl('/launcher/tai/pocket/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId, keepWarm: loadTtsPrefs().keepReady }) });   // v6.8.6.5 close: the launcher learns "Keep TAI ready" with the load, before any idle timer can start
       const b = await r.json().catch(() => ({}));
       if (!r.ok || b.ok === false) return put({ voiceId: voiceId!, state: 'unavailable', reason: String(b.reason ?? b.error ?? `Pocket HTTP ${r.status}`).slice(0, 200), ...(b.code ? { code: String(b.code) } : {}), at: Date.now() });
       return checkPocket(voiceId!);

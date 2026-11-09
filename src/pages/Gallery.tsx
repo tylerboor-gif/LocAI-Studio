@@ -21,7 +21,7 @@ import {
 import { VideoRepair } from './VideoRepair';
 import { downloadDataUri, generationFilename } from '../utils/download';
 import { captureVideoFrame } from '../utils/videoFrame';
-import { ensureEmbeddings, semanticRank, getEmbedBackend } from '../utils/embeddings';
+import { ensureEmbeddings, semanticRank, getEmbedBackend, invalidateEmbedding } from '../utils/embeddings';
 import { ArchiveBackup } from '../components/ArchiveBackup';
 import { ensureCollectionNamed, COMPARE_IMAGE_COLLECTION, COMPARE_VIDEO_COLLECTION, loadDocument } from '../utils/chatArchive';
 import { MessageContent } from '../components/MessageContent';
@@ -605,9 +605,13 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
      A monotonic token gives it one. A result is applied only if it is the
      newest run AND the query it was computed for is still in the box. */
   const semanticRun = React.useRef(0);
+  /* v6.8.6.5 Gate 3 (E03): the running search's cancel handle. A newer search or leaving semantic mode stops it from
+     starting new indexing batches and from embedding its (now obsolete) query; finished vectors are kept. */
+  const semanticAbort = React.useRef<AbortController | null>(null);
 
   function exitSemantic() {
     semanticRun.current += 1;   // orphans anything in flight
+    semanticAbort.current?.abort(); semanticAbort.current = null;
     setSemanticOrder(null);
     setSemanticStatus('');
   }
@@ -622,6 +626,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
     const backend = getEmbedBackend();
     if (!query || (backend === 'openai' && !openaiKey)) return;
     const status = (m: string) => { if (live()) setSemanticStatus(m); };
+    semanticAbort.current?.abort();
+    const ac = new AbortController(); semanticAbort.current = ac;
     try {
       status('Checking index…');
       await ensureEmbeddings(
@@ -630,10 +636,12 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
           ? `Indexing ${d}/${t} prompts on this machine…`
           : `Indexing ${d}/${t} new prompts… (~half a cent for a full archive)`),
         status,
+        ac.signal,
       );
+      if (!live()) return;   // E03: a superseded search never goes on to embed its query
       status('Searching by meaning…');
-      const ids = records.filter(r => (r.prompt ?? '').trim().length > 2).map(r => r.id);
-      const ranked = await semanticRank(query, openaiKey ?? '', ids, status);
+      const candidates = records.filter(r => (r.prompt ?? '').trim().length > 2).map(r => ({ id: r.id, prompt: r.prompt }));
+      const ranked = await semanticRank(query, openaiKey ?? '', candidates, status, ac.signal);
       if (!live()) return;
       setSemanticOrder(new Map(ranked.slice(0, 80).map(r => [r.id, r.score])));
       setSemanticQuery(query);
@@ -2137,6 +2145,8 @@ function GalleryPageInner({ onUsePrompt, loadFull, onImport, refreshKey, onSendT
                         let metaObj: Record<string, unknown> = {};
                         if (typeof raw === 'string' && raw) { try { metaObj = JSON.parse(raw); } catch { /* rebuild */ } }
                         await idbPut(`meta:${detail.id}`, JSON.stringify({ ...metaObj, ...updated, thumb: undefined }));
+                        // v6.8.6.5 E02: a changed prompt's vectors describe the old text; a date-only edit keeps them.
+                        if ((detail.prompt ?? '').trim() !== promptDraft.trim()) await invalidateEmbedding(detail.id);
                         setRecords(prev => prev
                           .map(r => r.id === detail.id ? { ...r, prompt: promptDraft.trim(), displayTimestamp: newTs } : r)
                           .sort((a, b) => (galleryDisplayTimestamp(b) ?? 0) - (galleryDisplayTimestamp(a) ?? 0)));

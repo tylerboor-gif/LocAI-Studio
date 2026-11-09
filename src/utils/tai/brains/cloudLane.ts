@@ -1,3 +1,4 @@
+import { recordModelSaw, requestDigest } from '../../knowing/modelSaw';
 // ── brains/cloudLane.ts (v6.8.6 Gate B) — TAI's two Shortcuts cloud lanes on TAI's existing router ──
 //
 //   Apple Cloud  "TAI Cloud" shortcut → Use Model (Private Cloud Compute). An escalation target inside TAI's local modes:
@@ -22,7 +23,9 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
 import type { Brain } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
-import { conversationHasMail, MAIL_LOCAL_ONLY_NOTICE } from '../mailContainment';
+import { cloudSafeHistory, type SourceCloudPermissions } from '../sourcePolicy';
+/** v6.8.6.5 Gate 4c: no private source may go off-device in this build (each needs its own permission, none granted). */
+const SOURCE_CLOUD_PERMISSIONS: SourceCloudPermissions = Object.freeze({});
 
 export const LANE_LABEL: Readonly<Record<CloudLane, string>> = Object.freeze({ 'apple-cloud': 'Apple Cloud', macgpt: 'MacGPT' });
 export const LANE_DESTINATION: Readonly<Record<CloudLane, NonNullable<TaiCloudRoute['destination']>>> = Object.freeze({ 'apple-cloud': 'apple-private-cloud-compute', macgpt: 'openai-via-apple' });
@@ -78,12 +81,7 @@ export async function laneReadiness(lane: CloudLane, deps: CloudLaneDeps = {}): 
 /** One lane run for one turn. Reports live state and the receipt through context.onRoute; resolves the answer text
  *  (already delivered through onText, after any bridge line), or rejects CloudLaneError after recording the failure. */
 export async function runCloudLane(lane: CloudLane, text: string, context: TaiResponderContext, opts: { trigger: NonNullable<TaiCloudRoute['trigger']>; deps?: CloudLaneDeps }): Promise<string> {
-  // v6.8.6.4 close (R64-04): the one choke point. A conversation with Mail-derived content never reaches any lane.
-  if (conversationHasMail(context.history)) {
-    const failed: TaiCloudRoute = { lane, shortcut: LANE_SHORTCUTS[lane], state: 'failed', trigger: opts.trigger, startedAt: (opts.deps?.now ?? Date.now)(), destination: LANE_DESTINATION[lane], leftThisMac: false, outcome: 'not-approved', reason: MAIL_LOCAL_ONLY_NOTICE, ms: 0 };
-    context.onRoute?.({ answeredBy: 'cloud', cloud: failed, escalationReason: `escalation-failed: ${MAIL_LOCAL_ONLY_NOTICE}` });
-    throw new CloudLaneError(lane, 'not-approved', MAIL_LOCAL_ONLY_NOTICE, failed);
-  }
+  // v6.8.6.5 Gate 4c (replaces the v6.8.6.4 whole-conversation Mail block): runCloudLaneNow packs only the cloud-safe history.
   // v6.8.6.2 Gate B — every lane run (explicit, automatic, selected MacGPT, recipe) is capability `cloud.apple-cloud` /
   // `cloud.macgpt` through the governed dispatcher. The lane's own readiness check, data policy, receipts and failure
   // sentences are unchanged (the binding checks readiness itself and records the failure, as in v6.8.6).
@@ -107,9 +105,13 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
   const name = LANE_SHORTCUTS[lane], startedAt = now();
   const base: TaiCloudRoute = { lane, shortcut: name, state: 'running', trigger: opts.trigger, startedAt, destination: LANE_DESTINATION[lane], leftThisMac: true };
   const report = (cloud: TaiCloudRoute, extra: Record<string, unknown> = {}) => context.onRoute?.({ answeredBy: 'cloud', cloud, ...extra });
+  /* v6.8.6.5 Gate 4c: privacy follows the data. Turns derived from a private source (Mail, Reminders…), local answers made
+     with them, and summaries of them are withheld from every off-device request (Private Cloud Compute included); the owner
+     hears one line saying so. A private source needs its own off-device permission; none is granted in this build. */
+  const safe = cloudSafeHistory(context.history, SOURCE_CLOUD_PERMISSIONS);
   let prompt;
   try {
-    prompt = buildCloudPrompt({ lane, persona: personaFor(BRAIN_MANIFESTS[lane], context.behaviorText ?? loadTaiBehavior().text).text, turn: text, history: context.history, memory: context.memory ?? null, share: prefs.macgptShare });
+    prompt = buildCloudPrompt({ lane, persona: personaFor(BRAIN_MANIFESTS[lane], context.behaviorText ?? loadTaiBehavior().text).text, turn: text, history: safe.history, memory: context.memory ?? null, share: prefs.macgptShare });
   } catch (e) {
     if (!(e instanceof CloudPromptTooLong)) throw e;
     const reason = laneFailureLabel(lane, 'too-long'), failed: TaiCloudRoute = { ...base, state: 'failed', outcome: 'too-long', reason, ms: 0, leftThisMac: false };
@@ -124,13 +126,26 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     report(failed, { escalationReason: `escalation-failed: ${reason}` });
     throw new CloudLaneError(lane, 'unavailable', reason, failed);
   }
-  report(facts, { reason: `${LANE_LABEL[lane]} (${opts.trigger}) · ${DESTINATION_COPY[LANE_DESTINATION[lane]]}` });
+  report(facts, { reason: `${LANE_LABEL[lane]} (${opts.trigger}) · ${DESTINATION_COPY[LANE_DESTINATION[lane]]}${safe.notice ? ` · ${safe.notice}` : ''}` });
+  if (safe.notice) context.onText?.(`${safe.notice} `);
   // Voice only: one deterministic bridge line, unless the answer arrives first.
   let bridged = '';
   const bridge = deps.voice && context.onText ? setTimeout(() => {
     const lines = BRIDGE_LINES[lane], line = lines[Math.floor(startedAt / 1000) % lines.length];
     bridged = `${line} `; context.onText?.(bridged);
   }, deps.bridgeDelayMs ?? BRIDGE_DELAY_MS) : null;
+  /* v6.8.6.5 Gate 4b: "what the model saw" for this cloud call (metadata only), recorded as it leaves the Mac. */
+  void recordModelSaw({
+    surface: 'tai', label: `TAI · ${LANE_LABEL[lane]}`, provider: lane, model: name, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+    supplied: [...(prompt.includedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })),
+      ...(prompt.memoryIncluded ? ((prompt.memoryForm === 'full' ? context.memory?.full.ids : context.memory?.compact.ids) ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })) : []),
+      { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: text.length, extent: 'full' as const }],
+    summaries: [],
+    omitted: [...safe.withheld.map(w => ({ id: w.id, kind: 'conversation-turn', reason: `private source (${w.sources.join(', ')}): stays on this Mac` })), ...(prompt.droppedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'cloud prompt budget' })), ...(prompt.excludedTurnIds ?? []).map(id => ({ id, kind: 'conversation-turn', reason: 'what TAI saw is not shared with this lane (owner setting)' }))],
+    budget: { basis: 'estimated', inputTokens: null, chars: prompt.promptChars },
+    destination: { offDevice: true, decision: 'allowed', reason: DESTINATION_COPY[LANE_DESTINATION[lane]] },
+    requestDigest: await requestDigest(prompt.text), coverage: 'itemized', body: prompt.text,
+  }).catch(() => undefined);
   try {
     const r = await (deps.run ?? runShortcut)(name, prompt.text, { auth: { kind: 'lane', lane }, signal: context.signal,
       onHeartbeat: elapsedMs => report({ ...facts, lastHeartbeatAt: now(), elapsedMs }) });
@@ -139,7 +154,7 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     const answer = r.text.trim();
     report({ ...facts, state: 'answered', outcome: 'ok', ms: r.ms, elapsedMs: r.ms, outputKind: 'text', outputBytes: r.outputBytes });
     context.onText?.(answer);
-    return bridged + answer;
+    return `${safe.notice ? `${safe.notice} ` : ''}${bridged}${answer}`;
   } catch (e) {
     if (bridge) clearTimeout(bridge);
     const lost = e instanceof ShortcutRunError ? e : null;
@@ -187,12 +202,6 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
     const blocked = cloudBlockedReason(prefs());
     if (blocked) {
       if (lane) context.onRoute?.({ answeredBy: 'none', reason: `${LANE_LABEL[lane]} not used: ${blocked} Answered on this Mac.` });
-      return local(text, context);
-    }
-    // v6.8.6.4 close (R64-04): Mail-derived conversation → local only, explicit or automatic, PCC included. One line when the owner asked.
-    if (conversationHasMail(context.history)) {
-      context.onRoute?.({ answeredBy: 'none', reason: `${lane ? `${LANE_LABEL[lane]} not used: ` : ''}${MAIL_LOCAL_ONLY_NOTICE}` });
-      if (lane) context.onText?.(`${MAIL_LOCAL_ONLY_NOTICE} `);
       return local(text, context);
     }
     if (lane === 'macgpt' && responder.source === 'macgpt') return local(text, context);   // MacGPT is already the selected brain
@@ -245,11 +254,6 @@ export function createMacGptBrain(opts: { fallback: TaiResponder; deps?: CloudLa
       if (lookRequest(text)) {
         context.onRoute?.({ answeredBy: 'none', reason: 'MacGPT cannot see images and no pixels leave this Mac; TAI’s local brain takes this look.' });
         return local(text, context);
-      }
-      if (conversationHasMail(context.history)) {   // v6.8.6.4 close (R64-04)
-        context.onRoute?.({ answeredBy: 'none', reason: `MacGPT not used: ${MAIL_LOCAL_ONLY_NOTICE}` });
-        context.onText?.(`${MAIL_LOCAL_ONLY_NOTICE} `);
-        return `${MAIL_LOCAL_ONLY_NOTICE} ${await local(text, context)}`;
       }
       if (explicitCloudLane(text) === 'apple-cloud' && (deps.prefs ?? loadCloudPrefs)().appleCloud) return local(text, context);   // the outer wrapper already ran Apple Cloud
       // v6.8.6.3 Gate A (A04): with Zero-egress on (or unreadable cloud settings), MacGPT is not reached; TAI says so once.

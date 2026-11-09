@@ -34,8 +34,9 @@
 // error it has to reason about.
 
 import { canonicalLeafFor, coreMemoryFamily } from './memoryNames';
-import { resolveFreshness } from './memorySourceRefs';
-import { idbGet, idbPut, idbDelete, idbKeys } from './idb';
+import { resolveFreshness, type MemorySourceRef } from './memorySourceRefs';
+import { idbGet, idbPut, idbPutStrict, idbAtomicUpdate, idbDelete, idbKeys } from './idb';
+import { contentDigest } from './knowing/sourceIdentity';
 import { logWork } from './workLog';
 
 export const MEMORY_ROOT = '/memories';
@@ -644,6 +645,67 @@ export function validPath(raw: unknown): string | null {
 
 const keyFor = (path: string) => `${PREFIX}${path}`;
 
+/* ── v6.8.6.5 Gate 3 (M02/M03) — memory bodies are written strictly and edited atomically ──────────────────────────
+   A body write that did not land REJECTS (idbPutStrict), and the command reports it was not saved (M03); provenance
+   stamps stay best-effort and never stand in for the body. An edit reads and writes under a per-path lock (in this tab)
+   and commits with compare-and-swap against the exact stored value it read (across tabs): two overlapping edits either
+   both land in order or one is refused as a conflict, never silently lost (M02). */
+export class MemoryWriteError extends Error {}
+export class MemoryConflictError extends Error {}
+/** Test seams (fixtures only): pause an edit after it read the body; fail body writes as a broken IndexedDB would. */
+let afterReadForTests: ((path: string) => Promise<void>) | null = null;
+let writeFaultForTests: ((path: string) => Error | null) | null = null;
+export function setMemoryEditSeamsForTests(s: { afterRead?: ((path: string) => Promise<void>) | null; writeFault?: ((path: string) => Error | null) | null }): void {
+  if ('afterRead' in s) afterReadForTests = s.afterRead ?? null;
+  if ('writeFault' in s) writeFaultForTests = s.writeFault ?? null;
+}
+async function putBody(path: string, value: string): Promise<void> {
+  const fault = writeFaultForTests?.(path);
+  if (fault) throw new MemoryWriteError(`${path} was NOT saved: ${fault.message}`);
+  try { await idbPutStrict(keyFor(path), value); }
+  catch (e) { throw new MemoryWriteError(`${path} was NOT saved: ${e instanceof Error ? e.message : String(e)}`); }
+}
+/** Commit `next` only if the stored value is still exactly `expected` (undefined = absent). */
+async function casBody(path: string, expected: string | undefined, next: string): Promise<void> {
+  const key = keyFor(path);
+  const fault = writeFaultForTests?.(path);
+  if (fault) throw new MemoryWriteError(`${path} was NOT saved: ${fault.message}`);
+  try {
+    await idbAtomicUpdate([key], values => {
+      const now = values[key];
+      if ((typeof now === 'string' ? now : undefined) !== expected) throw new MemoryConflictError(`${path} changed while this edit was being made; nothing was written. Read it again and redo the edit.`);
+      return { [key]: next };
+    });
+  } catch (e) {
+    if (e instanceof MemoryConflictError) throw e;
+    throw new MemoryWriteError(`${path} was NOT saved: ${e instanceof Error ? e.message : String(e ?? 'storage unavailable')}`);
+  }
+}
+const pathLocks = new Map<string, Promise<unknown>>();
+/** Serialize read-modify-write of one entry within this tab. */
+function withPathLock<T>(path: string, fn: () => Promise<T>): Promise<T> {
+  const prev = pathLocks.get(path) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(fn);
+  const tail = run.catch(() => undefined);
+  pathLocks.set(path, tail);
+  void tail.then(() => { if (pathLocks.get(path) === tail) pathLocks.delete(path); });
+  return run;
+}
+/** The raw stored value of an entry (header and all), for compare-and-swap. */
+async function readRaw(path: string): Promise<string | undefined> {
+  const v = await idbGet(keyFor(path));
+  return typeof v === 'string' && v !== '' ? v : undefined;
+}
+/** M01: the previous body of an entry a compaction replaced, kept recoverable (one per entry, newest). */
+const PRIOR_PREFIX = 'mem-prior:';
+export async function priorBodyOf(path: string): Promise<{ body: string; at: number; by: string; cmd: string } | null> {
+  const v = await idbGet(`${PRIOR_PREFIX}${path}`);
+  if (typeof v !== 'string' || !v) return null;
+  try { return JSON.parse(v); } catch { return null; }
+}
+/** M01: the digest an approval card binds to (the body exactly as shown, without the header). */
+export const memoryBodyDigest = (body: string | null): Promise<string> => contentDigest(body ?? '');
+
 function humanSize(chars: number): string {
   if (chars < 1024) return `${chars}`;
   if (chars < 1024 * 1024) return `${(chars / 1024).toFixed(1)}K`;
@@ -868,7 +930,7 @@ export async function writeMemoryManually(path: string, body: string, by = 'You'
   if (body.length > MAX_FILE_CHARS) return `That is longer than the ${MAX_FILE_CHARS.toLocaleString()} character limit.`;
   // Editing in Account goes through the same stripper: the header shown in the
   // textarea is generated, so saving it back must not store a copy of it.
-  await idbPut(keyFor(p), forStorage(body));
+  try { await putBody(p, forStorage(body)); } catch (e) { return e instanceof Error ? e.message : String(e); }   // v6.8.6.5 M03
   await stampWrite(p, by);
   return null;
 }
@@ -927,7 +989,7 @@ export async function readMemoryWithProvenance(path: string): Promise<string> {
 export async function clearMemoryFile(path: string, by = 'You'): Promise<string | null> {
   const p = validPath(path);
   if (!p) return 'That path must be inside /memories.';
-  await idbPut(keyFor(p), forStorage('_(entries cleared)_\n'));
+  try { await putBody(p, forStorage('_(entries cleared)_\n')); } catch (e) { return e instanceof Error ? e.message : String(e); }   // v6.8.6.5 M03
   await stampWrite(p, by, 'cleared');
   return null;
 }
@@ -996,12 +1058,27 @@ async function viewDir(path: string, canRead: (p: string) => boolean = () => tru
  * one scope and can read each other's notes, which is the point — and also how a
  * wrong conclusion spreads. Whose note it is should never need looking up.
  */
+/* v6.8.6.5 Gate 3 (M05): the freshness/authority line `view` and `search` carry, from the same resolver and the same
+   live source hashes the manifest last saw, so a response is self-contained about staleness. */
+let lastLiveHashes: Record<string, string> = {};
+async function freshnessNote(path: string): Promise<string> {
+  const p = await readProv(path);
+  if (!p) return '';
+  const name = path.split('/').pop() ?? path;
+  const v = entryFreshness(p, { projectFileHash: n => lastLiveHashes[n] ?? (n === name && p.sourceName ? lastLiveHashes[p.sourceName] : undefined), repositorySnapshot: currentRepositorySnapshot() });
+  const hasRefs = !!(p.sourceRefs?.length || (p.sourceName && p.sourceHash));
+  const auth = p.authority ? `authority ${p.authority}` : '';
+  const fresh = !hasRefs ? '' : v.freshness === 'stale' ? `STALE: ${v.reason}; re-read that source` : v.freshness === 'partial' ? `PARTLY CHECKED: ${v.reason}` : v.freshness === 'unknown' ? 'freshness unknown (its source could not be checked)' : 'current (its sources are unchanged)';
+  return [auth, fresh].filter(Boolean).join(' · ');
+}
+
 export async function memoryManifest(
   scope: MemoryScope = {},
   liveHashes: Record<string, string> = {},
 ): Promise<string> {
   const root = scope.root ?? MEMORY_ROOT;
   const wantCore = scope.allowCore !== false;
+  if (Object.keys(liveHashes).length) lastLiveHashes = { ...liveHashes };   // v6.8.6.5 M05: view/search use the same world
   const all = await listMemory();
   const lines: string[] = [];
   let shown = 0;
@@ -1024,7 +1101,7 @@ export async function memoryManifest(
     const v = entryFreshness(p, { projectFileHash: n => liveHashes[n] ?? (n === name ? live : undefined), repositorySnapshot: currentRepositorySnapshot() });
     const stale = v.freshness === 'stale'
       ? (v.staleRefs[0]?.kind === 'repository' ? ` · STALE (${v.reason} — current LocAI source wins for code truth)` : ` · STALE (source${p?.sourceName ? ` ${p.sourceName}` : ''} changed — re-read that source only)`)
-      : '';
+      : v.freshness === 'partial' ? ` · PARTLY CHECKED (${v.reason})` : '';
     void src;
     const auth = p?.authority ? ` · ${p.authority}` : '';
     const ask = p?.promotionRequested ? ' · Core promotion requested' : '';
@@ -1146,7 +1223,7 @@ export async function applyReconcile(plan: ReconcilePlan, archiveStale: string[]
   const move = async (from: string, to: string, why: string) => {
     const body = await readFile(from);
     if (body === null) { out.push(`skip ${from}: gone`); return; }
-    await idbPut(keyFor(to), forStorage(body));
+    await putBody(to, forStorage(body));
     const prov = await readProv(from);
     if (prov) await idbPut(provKey(to), JSON.stringify({ ...prov, movedFrom: from }));
     await idbDelete([keyFor(from), provKey(from)]);
@@ -1190,7 +1267,7 @@ export async function compactRunTier(jobId: string, projectId: string, jobName: 
     const body = await readFile(f.path);
     if (body === null) continue;
     const dest = `${ARCHIVE_ROOT}/run/${jobId}/${f.path.slice(runRoot.length + 1)}`;
-    await idbPut(keyFor(dest), forStorage(body));
+    await putBody(dest, forStorage(body));
     const prov = await readProv(f.path);
     if (prov) await idbPut(provKey(dest), JSON.stringify({ ...prov, movedFrom: f.path }));
     await idbDelete([keyFor(f.path), provKey(f.path)]);
@@ -1210,7 +1287,8 @@ export async function promoteEntryManually(path: string): Promise<{ ok: boolean;
   const stamp = new Date().toISOString().slice(0, 10);
   const existing = (await readFile(to)) ?? `# Core Memories — ${by}\n`;
   const block = `\n\n## From ${from.includes('/scope/') ? 'project scope' : 'memory'} · ${leaf} · ${stamp} · promoted by you\n${body.trim()}\n`;
-  await idbPut(keyFor(to), forStorage(existing.trimEnd() + block));
+  try { await putBody(to, forStorage(existing.trimEnd() + block)); }
+  catch (e) { return { ok: false, text: `${e instanceof Error ? e.message : String(e)} The original was NOT deleted.`, to }; }
   await stampWrite(to, 'You', 'promote');
   await setEntryMeta(to, { promotedFrom: from, tier: 'core', ...(await lineageOf(from, to)) });
   // Verify before removing the source: the core file must now contain the body.
@@ -1266,22 +1344,33 @@ export async function listProjectKnowledge(projectId: string): Promise<Array<{ p
 export async function runMemoryCommand(
   input: MemoryCommand,
   scope: MemoryScope = {},
+  /** v6.8.6.5 Gate 3 (M01): set only by the approval card's route; never read from the model's arguments. */
+  opts: { approvedDigest?: string } = {},
 ): Promise<MemoryOutcome> {
-  const ctx = { note: '' };
-  const out = await runMemoryCommandCore(input, scope, ctx);
+  const ctx: MemoryCtx = { note: '', ...(opts.approvedDigest ? { approvedDigest: opts.approvedDigest } : {}) };
+  let out: MemoryOutcome;
+  try { out = await runMemoryCommandCore(input, scope, ctx); }
+  catch (e) {
+    /* v6.8.6.5 Gate 3 (M02/M03): a body that did not land, or a conflicting edit, is an unsuccessful outcome. */
+    if (e instanceof MemoryWriteError || e instanceof MemoryConflictError) return { text: `${e.message} Nothing was changed.`, isError: true, wrote: false, title: `memory ${String(input.command ?? '')} not saved` };
+    throw e;
+  }
   /* v6.6.6.9 D5/D6 — an EXPLICIT write during a turn that used LocAI source
-     evidence carries that evidence's refs + origin. Retrieval alone never writes. */
+     evidence carries that evidence's refs + origin. Retrieval alone never writes.
+     v6.8.6.5 Gate 3 (M07): attached to the entry actually written (a redirected create lands in the scope). */
   if (!out.isError && out.wrote && input.command !== 'delete') {
-    const written = validPath(input.command === 'rename' ? (input as { new_path?: unknown }).new_path : input.path);
+    const written = input.command === 'rename' ? validPath((input as { new_path?: unknown }).new_path) : (ctx.writtenPath ?? validPath(input.path));
     if (written) { try { await attachTurnProvenance(scope.root ?? MEMORY_ROOT, written); } catch { /* provenance is best-effort; the write stands */ } }
   }
   return ctx.note && !out.isError ? { ...out, text: `${out.text}${ctx.note}` } : out;
 }
 
+interface MemoryCtx { note: string; approvedDigest?: string; writtenPath?: string }
+
 async function runMemoryCommandCore(
   input: MemoryCommand,
   scope: MemoryScope,
-  ctx: { note: string },
+  ctx: MemoryCtx,
 ): Promise<MemoryOutcome> {
   const cmd = String(input.command ?? '');
   const root = scope.root ?? MEMORY_ROOT;
@@ -1312,7 +1401,7 @@ async function runMemoryCommandCore(
     const body = await readFile(from);
     if (body === null) return err(`Error: The path ${from} does not exist`);
     if (await readFile(to)) return err(`Error: The destination ${to} already exists`);
-    await idbPut(keyFor(to), body);
+    await putBody(to, body);
     await idbDelete(keyFor(from));
     // ⚠️ The history moves with the file. Without this, renaming orphaned every
     // record of who had written to it — the sidecar is keyed by path.
@@ -1362,6 +1451,7 @@ async function runMemoryCommandCore(
     redirected = `${root}/${leaf}`;
     return redirected;
   })();
+  if (path && WRITES.has(cmd)) ctx.writtenPath = path;
   if (!PATHLESS.has(cmd) && !path) {
     return err('Error: the path must be inside /memories and may not contain "..".');
   }
@@ -1391,9 +1481,11 @@ async function runMemoryCommandCore(
         if (!readable(f.path)) continue;
         const body = await readFile(f.path);
         if (!body) continue;
+        const before = hits.length;
         body.split('\n').forEach((ln, i) => {
           if (ln.toLowerCase().includes(q)) hits.push(`${f.path}:${i + 1}: ${ln.trim().slice(0, 200)}`);
         });
+        if (hits.length > before) { const fresh = await freshnessNote(f.path); if (fresh) hits.splice(before, 0, `${f.path} [${fresh}]`); }
         if (hits.length > 60) break;
       }
       return {
@@ -1424,7 +1516,7 @@ async function runMemoryCommandCore(
       }
       const text = String(input.file_text ?? '');
       if (!text.trim()) return err('digest needs file_text describing the source.');
-      await idbPut(keyFor(p), forStorage(text));
+      await putBody(p, forStorage(text));
       await stampWrite(p, by, 'digest');
       await setEntryMeta(p, {
         summary: String(input.summary ?? '').slice(0, 200) || `Digest of ${name}`,
@@ -1475,14 +1567,16 @@ async function runMemoryCommandCore(
         : `${MEMORY_ROOT}/Core_Memories_${by}.md`;
       const stamp = new Date().toISOString().slice(0, 10);
       if (asNew) {
-        await idbPut(keyFor(to), forStorage(body));
+        await putBody(to, forStorage(body));
       } else {
         const existing = (await readFile(to)) ?? `# Core Memories — ${by}\n`;
         const block = `\n\n## From ${from.includes('/scope/') ? 'project scope' : 'memory'} · ${leaf} · ${stamp}\n${body.trim()}\n`;
-        await idbPut(keyFor(to), forStorage(existing.trimEnd() + block));
+        await putBody(to, forStorage(existing.trimEnd() + block));
       }
       await stampWrite(to, by, 'promote');
       await setEntryMeta(to, { promotedFrom: from, tier: 'core', ...(await lineageOf(from, to)) });
+      /* v6.8.6.5 Gate 3 (M04): a model changed this Core destination's content, so owner authority on it does not carry over. */
+      ctx.note += await applyModelAuthority(to, undefined, scope);
       return {
         text: asNew
           ? `Promoted to Core as ${to}. The original is untouched.`
@@ -1515,7 +1609,9 @@ async function runMemoryCommandCore(
       /* The header sits ABOVE the numbering, unnumbered, so line 1 is the
          file's line 1. A model that inserts at 1 now inserts at the top of the
          document, which is what it meant. */
+      const fresh = await freshnessNote(path);
       let text = `${await headerFor(path)}`
+        + (fresh ? `Freshness: ${fresh}\n` : '')
         + `Here's the content of ${path} with line numbers:\n${numbered(body, from, to)}`;
       const budget = memoryReadBudget();
       if (!range && text.length > budget) {
@@ -1556,7 +1652,7 @@ async function runMemoryCommandCore(
       if (!writable(path)) {
         return err(`Error: this conversation may only write inside ${root}.`);
       }
-      await idbPut(keyFor(path), forStorage(body));
+      await putBody(path, forStorage(body));
       await stampWrite(path, by, 'create');
       ctx.note += await applyModelAuthority(path, input.authority, scope);
       // v5.4.0 — the writer's own line for the manifest, when it supplied one.
@@ -1575,16 +1671,28 @@ async function runMemoryCommandCore(
          kept in that entry's own history line via stampWrite. */
       const proposed = String(input.file_text ?? '').trim();
       if (!proposed) return err('compact needs file_text: the whole compacted body you propose.');
-      const body = await readBody(path);
-      if (body === null) return err(`Error: The path ${path} does not exist. Please provide a valid path.`);
+      /* v6.8.6.5 Gate 3 (M01): the approval is bound to the exact body the card showed. A compaction with no approval
+         binding (any route other than the approved card) is refused; a body that changed after the card was shown is
+         refused, so the newer content is never overwritten by an older proposal. The replaced body is kept. */
+      const approved = ctx.approvedDigest;
+      if (!approved) return err('compact needs the user\'s approval card; nothing was changed.');
       if (!writable(path)) return err(`Error: this conversation may only write inside ${root}.`);
-      await idbPut(keyFor(path), forStorage(proposed));
-      await stampWrite(path, by, 'compact');
-      if (input.summary) await setEntryMeta(path, { summary: String(input.summary).slice(0, 200) });
-      return {
-        text: `Compacted ${path}: ${body.length.toLocaleString()} → ${proposed.length.toLocaleString()} characters.`,
-        isError: false, wrote: true, title: `Compacted ${path}`,
-      };
+      return withPathLock(path, async () => {
+        const raw = await readRaw(path);
+        if (raw === undefined) return err(`Error: The path ${path} does not exist. Please provide a valid path.`);
+        const body = stripHeader(raw);
+        if (await memoryBodyDigest(body) !== approved) {
+          return err(`${path} changed after you approved this compaction; nothing was compacted. The newer text is kept. Propose the compaction again against the current text.`);
+        }
+        await idbPutStrict(`${PRIOR_PREFIX}${path}`, JSON.stringify({ body, at: Date.now(), by, cmd: 'compact' })).catch((e: unknown) => { throw new MemoryWriteError(`The previous text of ${path} could not be kept, so nothing was compacted: ${e instanceof Error ? e.message : String(e)}`); });
+        await casBody(path, raw, forStorage(proposed));
+        await stampWrite(path, by, 'compact');
+        if (input.summary) await setEntryMeta(path, { summary: String(input.summary).slice(0, 200) });
+        return {
+          text: `Compacted ${path}: ${body.length.toLocaleString()} → ${proposed.length.toLocaleString()} characters. The previous text is kept and can be restored.`,
+          isError: false, wrote: true, title: `Compacted ${path}`,
+        };
+      });
     }
 
     case 'str_replace': {
@@ -1602,7 +1710,10 @@ async function runMemoryCommandCore(
          The edit is now computed against the HEADERED text — the exact bytes the
          model read — and `forStorage` strips the header again on the way back
          down. Read view and write view are the same view. */
-      const body = await readBody(path);
+      return withPathLock(path, async () => {
+      const raw = await readRaw(path);
+      if (afterReadForTests) await afterReadForTests(path);
+      const body = raw === undefined ? null : stripHeader(raw);
       if (body === null) return err(`Error: The path ${path} does not exist. Please provide a valid path.`);
       const oldStr = String(input.old_str ?? '');
       /* str_replace is an EDIT of existing prose, not a new entry, so it is not
@@ -1625,7 +1736,7 @@ async function runMemoryCommandCore(
       }
       const next = body.slice(0, first) + newStr + body.slice(first + oldStr.length);
       if (!writable(path)) return err(`Error: this conversation may only write inside ${root}.`);
-      await idbPut(keyFor(path), forStorage(next));
+      await casBody(path, raw, forStorage(next));
       await stampWrite(path, by, 'str_replace');
       ctx.note += await applyModelAuthority(path, input.authority, scope);
       if (input.summary) await setEntryMeta(path, { summary: String(input.summary).slice(0, 200) });
@@ -1636,6 +1747,7 @@ async function runMemoryCommandCore(
         text: `The memory file has been edited.\n${snippet}`,
         isError: false, wrote: true, title: `Edited ${path}`,
       };
+      });
     }
 
     case 'insert': {
@@ -1644,7 +1756,10 @@ async function runMemoryCommandCore(
          is an offset into a document five lines longer than the stored one.
          Inserting into the raw body lands the text five lines early, silently —
          the kind of wrong that reads as the model being careless. */
-      const body = await readBody(path);
+      return withPathLock(path, async () => {
+      const raw = await readRaw(path);
+      if (afterReadForTests) await afterReadForTests(path);
+      const body = raw === undefined ? null : stripHeader(raw);
       if (body === null) return err(`Error: The path ${path} does not exist`);
       const lines = body.split('\n');
       const at = typeof input.insert_line === 'number' ? input.insert_line : -1;
@@ -1660,7 +1775,7 @@ async function runMemoryCommandCore(
         return err(`Error: file exceeds the ${humanSize(MAX_FILE_CHARS)} limit for a memory file`);
       }
       if (!writable(path)) return err(`Error: this conversation may only write inside ${root}.`);
-      await idbPut(keyFor(path), forStorage(next));
+      await casBody(path, raw, forStorage(next));
       await stampWrite(path, by, 'insert');
       ctx.note += await applyModelAuthority(path, input.authority, scope);
       if (input.summary) await setEntryMeta(path, { summary: String(input.summary).slice(0, 200) });
@@ -1668,6 +1783,7 @@ async function runMemoryCommandCore(
         text: `The file ${path} has been edited.`,
         isError: false, wrote: true, title: `Edited ${path}`,
       };
+      });
     }
 
     case 'delete': {
@@ -1678,7 +1794,7 @@ async function runMemoryCommandCore(
       const targets = all.filter(p => p === path || p.startsWith(`${path}/`));
       if (!targets.length) return err(`Error: The path ${path} does not exist`);
       /* v6.6.6.9 D8 — bodies AND sidecars. */
-      await idbDelete([...targets.map(keyFor), ...targets.map(provKey)]);
+      await idbDelete([...targets.map(keyFor), ...targets.map(provKey), ...targets.map(t => `${PRIOR_PREFIX}${t}`)]);
       return {
         text: `Successfully deleted ${path}`,
         isError: false, wrote: true,
@@ -1726,7 +1842,10 @@ export async function provenanceOf(path: string): Promise<MemoryProvenance | und
    origin, derivedFrom), not just promotedFrom. */
 async function lineageOf(path: string, into: string): Promise<Pick<MemoryProvenance, 'sourceRefs' | 'origin' | 'derivedFrom'>> {
   const p = await readProv(path), t = await readProv(into);
-  const refs = [...(t?.sourceRefs ?? []), ...(p?.sourceRefs ?? [])];
+  /* v6.8.6.5 Gate 3 (M08): a legacy digest's sourceName/sourceHash pair is a project-file reference; it is normalized
+     into sourceRefs so promotion never drops the source link. */
+  const legacy = (x: MemoryProvenance | undefined): MemorySourceRef[] => x?.sourceName && x.sourceHash ? [{ kind: 'project-file', sourceName: x.sourceName, sourceHash: x.sourceHash }] : [];
+  const refs = [...(t?.sourceRefs ?? []), ...legacy(t), ...(p?.sourceRefs ?? []), ...legacy(p)];
   const uniq = [...new Map(refs.map(r => [`${r.kind}:${r.repositorySnapshot ?? ''}:${r.path ?? r.sourceName ?? ''}:${r.lineStart ?? ''}`, r])).values()];
   /* A Core file holds MANY promoted entries: lineage is the UNION (earlier promotions keep theirs). */
   return { ...(uniq.length ? { sourceRefs: uniq.slice(-80) } : {}), ...(p?.origin ? { origin: p.origin } : t?.origin ? { origin: t.origin } : {}), derivedFrom: [...new Set([...(t?.derivedFrom ?? []), ...(p?.derivedFrom ?? []), path])] };

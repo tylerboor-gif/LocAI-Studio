@@ -16,7 +16,7 @@ class Fixture:
         # v6.8.5.1: a model directory named *novision* stands for a runtime whose vision readiness check fails.
         self.vision_works = "novision" not in str(path)
     def self_check(self): pass
-    def generate(self, messages, max_tokens, cancel, image=None, sampling=None):
+    def generate(self, messages, max_tokens, cancel, image=None, sampling=None, keep=()):
         text = messages[-1]["content"]
         if text == "__crash__": os._exit(7)
         if text == "__hang__": time.sleep(10)

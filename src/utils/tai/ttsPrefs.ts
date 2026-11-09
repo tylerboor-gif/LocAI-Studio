@@ -18,8 +18,12 @@ const KEY = 'locai:tai:voice-engines:v1';
 /** v6.8.6.4 Gate 6 adds:
  *   pocketPreload      when Kyutai Pocket TTS and TAI's Pocket voice load: at LocAI start, or with the first voice session
  *                      (default). Either way they stay warm until the idle unload. */
-export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean; pocketPreload: 'start' | 'first-session' }
-export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false, pocketPreload: 'first-session' });
+/** v6.8.6.5 close adds:
+ *   keepReady          "Keep TAI ready while LocAI is open" (on by default): TAI's parts are prepared in the background and
+ *                      re-prepared after an unload or a mode switch, and the voice's idle-unload timer is paused. Off: the
+ *                      behavior of v6.8.6.4 (parts load when first needed; idle unload applies). */
+export interface TtsPrefs { engines: VoiceEngines | null; fallbackAppleVoice: string | null; firstAudioMs: number; idleUnloadMin: number; speed: number; warmWaitMs: number; appleWhileWarming: boolean; pocketPreload: 'start' | 'first-session'; keepReady: boolean }
+export const TTS_DEFAULTS: Readonly<TtsPrefs> = Object.freeze({ engines: null, fallbackAppleVoice: null, firstAudioMs: 1500, idleUnloadMin: 10, speed: 1, warmWaitMs: 3000, appleWhileWarming: false, pocketPreload: 'first-session', keepReady: true });
 export const SPEED_MIN = 0.75, SPEED_MAX = 1.5;
 /** AVSpeechUtterance's default rate is 0.5 (its range is 0–1); TAI's speed scales it. 1.0× sends no rate (unchanged path). */
 export const appleRateFor = (speed: number): number | null => speed === 1 ? null : Math.max(0.1, Math.min(1, 0.5 * speed));
@@ -35,6 +39,7 @@ function normalize(v: Partial<TtsPrefs>): TtsPrefs {
     warmWaitMs: Number.isInteger(v.warmWaitMs) && (v.warmWaitMs as number) >= 1000 && (v.warmWaitMs as number) <= 10000 ? v.warmWaitMs as number : TTS_DEFAULTS.warmWaitMs,
     appleWhileWarming: v.appleWhileWarming === true,
     pocketPreload: v.pocketPreload === 'start' ? 'start' : 'first-session',
+    keepReady: v.keepReady !== false,
   };
 }
 export function loadTtsPrefs(): TtsPrefs {
@@ -97,6 +102,7 @@ export const FALLBACK_COPY: Readonly<Record<string, string>> = Object.freeze({
   'synthesis-failed': 'Qwen3-TTS failed, so Apple spoke this sentence',
   'failed-mid-sentence': 'Qwen3-TTS stopped mid-sentence; Apple repeated the sentence',
   'no-audio': 'Qwen3-TTS produced no audio, so Apple spoke',
+  'worker-crash': 'The Pocket voice engine crashed, so Apple spoke the rest of this reply',
   'pocket-not-ready': 'Kyutai Pocket TTS was not loaded yet, so Apple spoke this whole reply',
   'voice-missing': 'That Pocket voice is not installed, so Apple spoke this whole reply',
   'voice-unknown': 'That Pocket voice is not in your voice manifest, so Apple spoke this whole reply',

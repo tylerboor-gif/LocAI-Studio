@@ -121,6 +121,41 @@
       "module": "scripts/probe/probes/mail-reader.mjs",
       "platform": "darwin",
       "timeoutSec": 180
+    },
+    "background-presence-retired": {
+      "title": "Background presence removed: old routes gone, read-only notice route answers (v6.8.6.5 Gate 1b)",
+      "kind": "module",
+      "module": "scripts/probe/probes/background-presence-retired.mjs",
+      "platform": "any",
+      "timeoutSec": 30
+    },
+    "knowing-fixtures": {
+      "title": "Knowing II synthetic fixtures (integrity, privacy, Shelf) on this Mac",
+      "kind": "module",
+      "module": "scripts/probe/probes/knowing-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 1800
+    },
+    "knowing-responsiveness": {
+      "title": "Live conversation vs background indexing: p50/p95 first text, first audio, navigation, queue wait, cancel (v6.8.6.5 Gate 5)",
+      "kind": "module",
+      "module": "scripts/probe/probes/knowing-responsiveness.mjs",
+      "platform": "darwin",
+      "timeoutSec": 1800
+    },
+    "shelf-launcher": {
+      "title": "Shelf routes answer on the running LocAI; the home folder is refused (v6.8.6.5 Gate 6)",
+      "kind": "module",
+      "module": "scripts/probe/probes/shelf-launcher.mjs",
+      "platform": "any",
+      "timeoutSec": 60
+    },
+    "knowing-ready": {
+      "title": "Keep TAI ready: cold start until each part is ready, which engine spoke the first reply, memory with everything warm (v6.8.6.5 close)",
+      "kind": "module",
+      "module": "scripts/probe/probes/knowing-ready.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
     }
   },
   "stages": {
@@ -166,6 +201,33 @@
       "mail-reader",
       "design-lint",
       "notification-banner"
+    ],
+    "knowing-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "background-presence-retired",
+      "knowing-fixtures",
+      "knowing-responsiveness"
+    ],
+    "knowing-ready-only": [
+      "kit-self-check",
+      "locai-launcher",
+      "knowing-ready"
+    ],
+    "knowing-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "knowing-ready",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "background-presence-retired",
+      "knowing-fixtures",
+      "shelf-launcher",
+      "knowing-responsiveness"
     ]
   }
 }

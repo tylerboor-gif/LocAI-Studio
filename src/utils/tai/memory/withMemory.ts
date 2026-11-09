@@ -15,46 +15,48 @@ import type { TaiMemory } from '../contracts';
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
   m.source === 'tai-verified' && ((m.sourceRefs ?? []).some(r => String(r).startsWith('eventId:')) || /\bto the calendar for\b/.test(m.text));
 
-export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number }
+/** v6.8.6.5 Gate 5: `fallback` says recall answered by keyword because the query embedding was slow (never hidden). */
+export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number; fallback?: string }
 
 /** v6.8.6.2 Gate S R4 (FINAL-01): each recalled verified memory (written only by the verifier, citing its Activity entry)
  *  becomes an action record: the memory's sentence, the Activity entry's current outcome, and any later repeat of the same
  *  action that the duplicate guard stopped. The memory store and the Activity Ledger are the provenance; nothing is
  *  inferred from conversation text. An unavailable ledger leaves the record without those facts (never invents them). */
 export interface ActionRecordDeps { entry?: (id: string) => Promise<ActivityEntry>; list?: () => Promise<ActivityEntry[]> }
-export async function actionRecords(hits: readonly MemoryHit[], deps: ActionRecordDeps = {}): Promise<ActionRecord[]> {
+export async function actionRecords(hits: readonly MemoryHit[], deps: ActionRecordDeps = {}, signal?: AbortSignal): Promise<ActionRecord[]> {
   const verified = hits.filter(h => h.memory.source === 'tai-verified').slice(0, 4);
   if (!verified.length) return [];
-  const getEntry = deps.entry ?? activityEntry, getList = deps.list ?? (() => activityList({ limit: 200 }));
-  let all: ActivityEntry[] | null = null;
-  const out: ActionRecord[] = [];
-  for (const h of verified) {
+  const getEntry = deps.entry ?? ((id: string) => activityEntry(id, signal)), getList = deps.list ?? (() => activityList({ limit: 200 }));
+  /* v6.8.6.5 Gate 5 (TAI10 residual): the (at most four) verified-action lookups run together, not one after another, and
+     the duplicate list is read once, shared. Output order and provenance are unchanged. */
+  let all: Promise<ActivityEntry[]> | null = null;
+  const one = async (h: MemoryHit): Promise<ActionRecord> => {
     const ref = (h.memory.sourceRefs ?? []).find(x => String(x).startsWith('activity:'));
     const e = ref ? await getEntry(String(ref).slice(9)).catch(() => null) : null;
     let line = h.memory.text.trim();
-    if (!e) { out.push({ id: h.memory.id, line: `${line} (LocAI's Activity record for it is unavailable right now.)` }); continue; }
+    if (!e) return { id: h.memory.id, line: `${line} (LocAI's Activity record for it is unavailable right now.)` };
     line += e.outcome === 'verified' ? ' LocAI verified it.' : ` LocAI's Activity record now says: ${e.outcome ?? 'no outcome'}.`;
     if (e.duplicateKey) {
-      all ??= await getList().catch(() => []);
-      const repeats = all.filter(x => x.capabilityId === e.capabilityId && x.status === 'duplicate' && x.duplicateKey === e.duplicateKey && x.createdAt > e.createdAt).length;
+      all ??= getList().catch(() => []);
+      const repeats = (await all).filter(x => x.capabilityId === e.capabilityId && x.status === 'duplicate' && x.duplicateKey === e.duplicateKey && x.createdAt > e.createdAt).length;
       if (repeats) line += ` Later, ${repeats === 1 ? 'a request to do it again was' : `${repeats} requests to do it again were`} stopped as a duplicate and not repeated; that does not undo this action.`;
     }
-    out.push({ id: h.memory.id, line });
-  }
-  return out;
+    return { id: h.memory.id, line };
+  };
+  return Promise.all(verified.map(one));
 }
 
 export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
-    const r = await search({ text, limit: 12 });
+    const r = await search({ text, limit: 12 }, signal);
     // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TAI's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
     const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
     if (signal?.aborted || !hits.length) return null;
-    const records = await actionRecords(hits, deps).catch(() => []);
-    return { full: packMemory(hits, 'full', r.basis, records), compact: packMemory(hits, 'compact', r.basis, records), ms: Math.round(performance.now() - t) };
+    const records = await actionRecords(hits, deps, signal).catch(() => []);
+    return { full: packMemory(hits, 'full', r.basis, records), compact: packMemory(hits, 'compact', r.basis, records), ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -70,7 +72,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;
-    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms,
+    const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}),
       ids: memory.full.ids.slice(0, 12).map(id => String(id).slice(0, 80)) };
     return responder.respond(text, { ...context, memory,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });
