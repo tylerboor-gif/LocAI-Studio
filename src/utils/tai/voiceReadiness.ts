@@ -34,15 +34,9 @@ const put = (r: VoiceReadiness) => { latest.set(r.voiceId ?? '', r); changed(); 
 /** Ask the launcher. An Apple voice (or none) is always ready: Apple speech needs no load. */
 export async function checkVoiceReadiness(voiceId: string | null | undefined): Promise<VoiceReadiness> {
   if (isPocketVoice(voiceId)) return checkPocket(voiceId!);
-  if (!isQwenVoice(voiceId)) return { voiceId: voiceId ?? null, state: 'apple', at: Date.now() };
-  try {
-    const r = await fetchImpl(`/launcher/tai/tts/readiness?voiceId=${encodeURIComponent(voiceId!)}&boundMs=${Math.round(loadTtsPrefs().warmWaitMs)}`, { headers: HEADERS });
-    const b = await r.json().catch(() => ({}));
-    if (!r.ok) return put({ voiceId: voiceId!, state: 'unknown', reason: String(b.error ?? `Voice engine HTTP ${r.status}`).slice(0, 200), at: Date.now() });
-    const state: VoiceReadinessState = ['ready', 'loaded', 'slow', 'warming', 'cold', 'unavailable'].includes(b.state) ? b.state : 'unknown';
-    const ev = b.evidence && typeof b.evidence.verifiedAt === 'number' ? { verifiedAt: b.evidence.verifiedAt, ageMs: Number(b.evidence.ageMs) || 0, ttfaMs: typeof b.evidence.ttfaMs === 'number' ? b.evidence.ttfaMs : null, loadMs: typeof b.evidence.loadMs === 'number' ? b.evidence.loadMs : null, boundMs: Number(b.evidence.boundMs) || 0, withinBound: b.evidence.withinBound === true } : undefined;
-    return put({ voiceId: voiceId!, state, ...(b.reason ? { reason: String(b.reason).slice(0, 200) } : {}), ...(b.code ? { code: String(b.code) } : {}), at: Date.now(), warmMs: typeof b.warmMs === 'number' ? b.warmMs : null, ...(ev ? { evidence: ev } : {}) });
-  } catch (e) { return put({ voiceId: voiceId!, state: 'unknown', reason: `LocAI could not reach the voice engine (${String((e as Error)?.message ?? e).slice(0, 120)}).`, at: Date.now() }); }
+  // v6.8.6.6 Gate 5d: Qwen3-TTS is removed. A Qwen id (an old caller) is never loaded; it says so.
+  if (isQwenVoice(voiceId)) return put({ voiceId: voiceId!, state: 'unavailable', code: 'qwen-retired', reason: 'Qwen3-TTS is removed; TAI speaks with Kyutai Pocket TTS.', at: Date.now() });
+  return { voiceId: voiceId ?? null, state: 'apple', at: Date.now() };
 }
 
 /** Warm the voice if it is not ready (one load; nothing when already loaded or already warming). Never throws.
@@ -86,13 +80,7 @@ async function warmOnce(voiceId: string | null | undefined): Promise<VoiceReadin
       return checkPocket(voiceId!);
     } catch (e) { return put({ voiceId: voiceId!, state: 'unknown', reason: String((e as Error)?.message ?? e).slice(0, 160), at: Date.now() }); }
   }
-  if (now.state !== 'cold' && now.state !== 'loaded') return now;   // loaded but unheard: one short real synthesis proves it
-  try {
-    const r = await fetchImpl('/launcher/tai/tts/warm', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
-    const b = await r.json().catch(() => ({}));
-    if (!r.ok) return put({ voiceId: voiceId!, state: 'unavailable', reason: String(b.error ?? `Voice engine HTTP ${r.status}`).slice(0, 200), ...(b.code ? { code: String(b.code) } : {}), at: Date.now() });
-    return put({ voiceId: voiceId!, state: 'warming', at: Date.now() });
-  } catch (e) { return put({ voiceId: voiceId!, state: 'unknown', reason: String((e as Error)?.message ?? e).slice(0, 160), at: Date.now() }); }
+  return now;   // v6.8.6.6 Gate 5d: only Pocket voices are warmed (above); nothing else loads
 }
 
 /** Plain words for the owner (TAI Voice, Diagnostics). */
@@ -125,20 +113,3 @@ export const voiceDiagnostics = (since = 0): VoiceDiagnostic[] => diagnostics.fi
 
 export function resetVoiceReadinessForTests(): void { latest.clear(); inFlight.clear(); coldChecks.clear(); diagnostics.length = 0; changed(); }
 
-/** Explicit owner smoke only. The launcher refuses while work is active; no race against automatic prewarming. */
-export async function prepareColdVoiceCheck(voiceId: string): Promise<{ state: 'cold'; at: number; release: () => Promise<void> }> {
-  if (coldChecks.size) throw new Error('Another cold-start check is already running.');
-  coldChecks.add(voiceId);
-  const release = async () => { coldChecks.delete(voiceId); await fetchImpl('/launcher/tai/tts/qualification/end', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => undefined); };
-  try {
-    await Promise.allSettled([...inFlight.values()]);
-    const end = Date.now() + 20000;
-    for (;;) {
-      const r = await fetchImpl('/launcher/tai/tts/qualification/cold', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ voiceId }) });
-      const b = await r.json();
-      if (r.ok && b.state === 'cold') return { state: 'cold', at: Number(b.at), release };
-      if (b.code !== 'busy' || Date.now() >= end) throw new Error(String(b.error ?? 'Cold state was not confirmed.'));
-      await new Promise(resolve => setTimeout(resolve, 100));
-    }
-  } catch (e) { await release(); throw e; }
-}

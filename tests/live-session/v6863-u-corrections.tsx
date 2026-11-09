@@ -9,9 +9,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
-import { resetTtsPrefsForTests, saveTtsPrefs, setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
-// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
-setQwenRollbackForTests(true);
+import { resetTtsPrefsForTests, saveTtsPrefs } from '../../src/utils/tai/ttsPrefs';
 import { reduceTaiSession, newTaiSession, transcriptLines, type TaiSessionV1, type TaiSpeechPlayback } from '../../src/utils/tai/sessionProtocol';
 import { taiTranscriptRecord } from '../../src/utils/tai/transcriptStore';
 import { taiSessionPresentation, replyInProgress } from '../../src/components/tai/sessionPresentation';
@@ -51,7 +49,7 @@ function voiceBridge(started: (id: string, k: number) => Record<string, unknown>
 async function oneReply(started: (id: string, k: number) => Record<string, unknown>) {
   const { bridge, commands } = voiceBridge(started), facts: Array<Record<string, unknown>> = [];
   const adapter = createAppleSpeechAdapter({ bridge, responder: { source: 'local-echo', label: 'test', streaming: false, async respond() { return 'First sentence here. Second one follows.'; } } as never });
-  await adapter.connect({ sink: { emit: (e: Record<string, unknown>) => facts.push(e) }, signal: new AbortController().signal, voiceId: 'qwen:saved:TAI1', sessionId: 's', behavior: { text: '' } } as never);
+  await adapter.connect({ sink: { emit: (e: Record<string, unknown>) => facts.push(e) }, signal: new AbortController().signal, voiceId: 'pocket:jean', sessionId: 's', behavior: { text: '' } } as never);
   await adapter.sendText('u1', 'tell me a robot story');
   await until(() => facts.some(f => f.type === 'response.speech-playback'), 'playback');
   return { playback: facts.find(f => f.type === 'response.speech-playback')!.playback as TaiSpeechPlayback, commands };
@@ -66,8 +64,9 @@ await provesAsync({ ...C, id: 'v6863.u.reply_ids_unique_per_session', evidence: 
 });
 
 await provesAsync({ ...C, id: 'v6863.u.what_spoke_is_reported_never_none_when_heard', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'appleSpeechAdapter ttsStarted (generated / Apple voiceId) → spokenByOf → response.speech-playback; TaiReliabilityCard spokenWords' }, async () => {
-  const qwen = await oneReply(() => ({ voiceId: 'qwen3-tts', generated: true }));
-  assert.equal(qwen.playback.spokenBy, 'qwen'); assert.equal(qwen.playback.selectedEngine, 'qwen'); assert.equal(spokenWords(qwen.playback), 'Heard: Qwen voice');
+  // v6.8.6.6 Gate 5d: TAI's generated voice is Kyutai Pocket TTS (Qwen3-TTS removed); the attribution rules are the same.
+  const own = await oneReply(() => ({ voiceId: 'pocket-tts', generated: true }));   // the engine LocAI Voice reports
+  assert.equal(own.playback.spokenBy, 'pocket'); assert.equal(own.playback.selectedEngine, 'pocket'); assert.match(spokenWords(own.playback), /^Heard: /);
   // The owner's robot-story case: a Qwen reply audibly in Daniel with no fallback event used to read "none · set: qwen".
   const daniel = await oneReply(() => ({ voiceId: 'com.apple.voice.enhanced.en-US.Daniel', voiceLabel: 'Daniel (Enhanced)' }));
   assert.equal(daniel.playback.spokenBy, 'apple-unannounced'); assert.equal(daniel.playback.spokenVoice, 'Daniel (Enhanced)');

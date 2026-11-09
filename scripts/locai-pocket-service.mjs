@@ -1,5 +1,5 @@
 /**
- * LocAI v6.8.6.4 Gate 6 — TAI's new voice engine: Kyutai Pocket TTS, beside Qwen3-TTS (locai-tts-service.mjs).
+ * LocAI v6.8.6.4 Gate 6 — TAI's new voice engine: Kyutai Pocket TTS. (Qwen3-TTS, beside it until v6.8.6.6, is removed.)
  *
  *   GET  /tai/pocket/status        manifest facts, worker state, loaded voices, recent receipts and the preload setting
  *   GET  /tai/pocket/voices        the voices the owner's manifest lists: name, source, licence, installed or missing

@@ -22,7 +22,7 @@ import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
-import { loadTtsPrefs, noteTtsFallback, voicesForEngines, effectiveEngines, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, qwenRetired, QWEN_RETIRED_NOTE, usableVoiceId } from './ttsPrefs';
+import { loadTtsPrefs, noteTtsFallback, voiceMenu, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, usableVoiceId } from './ttsPrefs';
 import { ensureVoiceWarm, noteVoiceDiagnostic } from './voiceReadiness';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
@@ -621,18 +621,11 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       const [received] = await Promise.all([got, command({ cmd: 'voices' })]);
       if (!Array.isArray(received.voices) || !received.voices.every(v => typeof v?.id === 'string' && typeof v?.label === 'string')) throw new Error('Speech helper returned an invalid installed-voice roster. Retry discovery.');
       const apple = (received.voices as TaiVoice[]).map(v => ({ ...v, engine: 'apple' as const }));
-      // v6.8.6.1 Gate F: local Qwen3-TTS voices join the menu by the owner's engine selection (TAI settings › Voice engines).
-      const q = await bridge.get('/tai/tts/voices').catch(() => null);
-      const saved = q?.ok && Array.isArray(q.body.saved) ? q.body.saved as Array<{ id: string; name: string; origin: string }> : [];
-      const presets = q?.ok && Array.isArray(q.body.presets) ? (q.body.presets as Array<{ id: string; name: string; description: string; downloaded: boolean }>).filter(p => p.downloaded) : [];
-      const qwen: TaiVoice[] = (q?.ok ? [...saved.map(v => ({ id: v.id, label: v.name, engine: 'qwen' as const, quality: v.origin, ...(q.body.baseReady ? {} : { note: 'Base model not downloaded: Apple speaks instead' }) })),
-        ...presets.map(p => ({ id: p.id, label: p.name, engine: 'qwen' as const, quality: 'preset', locale: p.description }))] : [] as TaiVoice[])
-        .map(v => qwenRetired() ? { ...v, unavailable: true, note: QWEN_RETIRED_NOTE } : v);   // Owner Stop B: listed, never selectable
       // v6.8.6.4 Gate 6: installed Kyutai Pocket TTS voices (from the owner's manifest) lead the menu.
       const pk = await bridge.get('/tai/pocket/voices').catch(() => null);
       const pocket: TaiVoice[] = pk?.ok && Array.isArray(pk.body.voices) ? (pk.body.voices as Array<{ id: string; name: string; installed: boolean; nonCommercial?: boolean; source?: string }>).filter(v => v.installed)
         .map(v => ({ id: v.id, label: v.name, engine: 'pocket' as const, quality: v.nonCommercial ? 'non-commercial' : 'pocket', ...(v.source ? { locale: v.source } : {}) })) : [];
-      return voicesForEngines(apple, qwen, effectiveEngines(saved.length), pocket);
+      return voiceMenu(apple, pocket);   // v6.8.6.6 Gate 5d: Qwen3-TTS removed
     },
     async connect(c) {
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();

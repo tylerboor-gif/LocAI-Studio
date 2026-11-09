@@ -26,7 +26,7 @@ test('a new violation fails; a grandfathered one passes; the allowlist never gro
 test('the converted reference pages have no violations', () => {
   const s = scan();
   for (const f of ['src/components/NativeCapabilitiesLab.tsx', 'src/components/TaiRemoteAccessPanel.tsx', 'src/components/TaiTuningWorkspace.tsx',
-    'src/components/TaiVoiceDelivery.tsx', 'src/components/TaiVoiceEngines.tsx', 'src/components/TaiVoiceStudio.tsx', 'src/components/TaiWorkspaceFrame.tsx']) {
+    'src/components/TaiVoiceDelivery.tsx', 'src/components/TaiVoiceEngines.tsx', 'src/components/TaiWorkspaceFrame.tsx', 'src/components/LookSourcesSettings.tsx']) {
     assert.equal((s.checkbox[f] ?? 0) + (s.select[f] ?? 0) + (s.inlineCard[f] ?? 0), 0, f);
   }
 });

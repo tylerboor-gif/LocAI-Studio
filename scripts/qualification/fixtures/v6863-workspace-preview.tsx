@@ -4,7 +4,6 @@ import { createRoot } from 'react-dom/client';
 import '../../../src/index.css';
 import { TaiTuningWorkspace } from '../../../src/components/TaiTuningWorkspace';
 import { TaiTriggersPanel } from '../../../src/components/TaiTriggersPanel';
-import { TaiVoiceStudio } from '../../../src/components/TaiVoiceStudio';
 import { TaiVoiceEngines } from '../../../src/components/TaiVoiceEngines';
 import { TaiActivityLedger } from '../../../src/components/TaiActivityLedger';
 import { TaiTranscriptHistory } from '../../../src/components/TaiTranscriptHistory';
@@ -51,5 +50,5 @@ function MiniFixture(){
  return <><p style={{padding:28}}>Production Mini controls · synthetic session · no microphone, audio or WebGL.</p><TaiCompanion active stageVisible={false} selected={false} webgl={false} conversation={{session:s,transports:[],voices:{},voiceIds:{},onVoice(){},onLoadVoices(){},onStart(){},onStop:stop,onInterrupt:interrupt,composer:null,renderComposer:p=><LabComposer m={m} conversationHint="Visual fixture" presentation={p} quick replyActive={s.activeResponseId!=null} onStopReply={interrupt}/>}}/></>;
 }
 const diagnostics=<><div className="ttune-diag-groups"><TaiVisionEvidence diagnostics session={session} onAsk={()=>{}}/><TaiReliabilityCard session={session} voiceId={null}/></div><TaiNativeRail/></>;
-const app=area==='mini'?<MiniFixture/>:<main style={{padding:'28px',maxWidth:'1920px',margin:'auto'}}><TaiTuningWorkspace area={area as never} session={session} tuningSession={createTuningSession()} capabilities={<TaiTriggersPanel/>} native={<NativeCapabilitiesLab/>} activity={<div className="tai-activity-workspace"><TaiTranscriptHistory session={session} saveStatus="Visual fixture" flush={async()=>{}}/><TaiActivityLedger/></div>} diagnostics={diagnostics} voiceEngines={<section className="ttune-card"><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines/></section>} voiceStudio={<TaiVoiceStudio activeVoiceId={null} onUse={()=>{}}/>}/></main>;
+const app=area==='mini'?<MiniFixture/>:<main style={{padding:'28px',maxWidth:'1920px',margin:'auto'}}><TaiTuningWorkspace area={area as never} session={session} tuningSession={createTuningSession()} capabilities={<TaiTriggersPanel/>} native={<NativeCapabilitiesLab/>} activity={<div className="tai-activity-workspace"><TaiTranscriptHistory session={session} saveStatus="Visual fixture" flush={async()=>{}}/><TaiActivityLedger/></div>} diagnostics={diagnostics} voiceEngines={<section className="ttune-card"><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines/></section>} /></main>;
 createRoot(document.getElementById('root')!).render(app);

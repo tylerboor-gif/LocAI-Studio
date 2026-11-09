@@ -111,7 +111,7 @@ Each was re-run on Linux and diagnosed one by one. The network-call causes were 
 | `mounted-ui/v6853-tai-host-lifecycle.tsx` | Contract wording vs. new by-design behavior | **Rewrite** | Change-impact |
 | `mounted-ui/v686-deliberating.tsx` | Fixture drift | **Rewrite** | Change-impact |
 | `mounted-ui/v6861-scribe-ui.tsx` | Fixture drift | **Rewrite** | Change-impact |
-| `mounted-ui/v6861-voice-studio.tsx` | Wording drift | **Rewrite** | Milestone |
+| `mounted-ui/v6861-voice-studio.tsx` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | **Rewrite** | Milestone |
 
 - **Five mounted-UI failures share one cause** (app-root, tai-composer, tai-rail-legibility, test-lab, v6853-tai-host-lifecycle). Since v6.8.6.3, the TAI host polls the local launcher and stops the triggers runner on unmount. Old fixtures count those loopback calls as "sent". The fix is to answer the polls in the fixtures and keep counting provider calls at zero.
 - **Copy bug for Gate 5:** the Apple voice pill's label reads "Voice voice: Voice unavailable."
@@ -283,17 +283,17 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v686-shortcuts.ts` | Keep | Change-impact | Privacy, Governor | 15.9 s | Protects: TAI's Shortcuts runner. |
 | `v6861-closeout.ts` | **Delete** | — | — | 0.3 s | Paperwork: v6.8.6.1's temporary smoke panel removed and its evidence docs kept. |
 | `v6861-dev-startup.ts` | Keep | Change-impact | — | 3.2 s | Protects: npm run dev → dev-local → createLocalServices → native.build; simulated Mac compiler, real HTTP/Vite. |
-| `v6861-managed-setup.ts` | Keep | Change-impact | Governor | 0.2 s | Protects: consent integrity retry persistence; pinned manifest and native orchestration. |
+| `v6861-managed-setup.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | Governor | 0.2 s | Protects: consent integrity retry persistence; pinned manifest and native orchestration. |
 | `v6861-minutes-delivery.ts` | Keep | Change-impact | Security | 1.3 s | Protects: delivery through the real launcher and the fixture LocAI Senses Shortcuts twin (fixture `shortcuts` command, not Apple's). |
 | `v6861-minutes-pipeline.ts` | Keep | Change-impact | Financial, Privacy | 0.5 s | Protects: the minutes pipeline with fixture brains (not models): rolling notes on the transcript clock, Apple-first with Qwen fallback, a failed interval…. |
 | `v6861-scribe-capture.ts` | Keep | Change-impact | Governor | 12.4 s | Protects: scribe sim; segments no turns stop phrase; tail throttle gap cancel. |
 | `v6861-scribe-session.ts` | Keep | Change-impact | Privacy, Governor | 4.9 s | Protects: the scribe session end to end, through the real launcher, the fixture LocAI Voice twin, the production appleSpeechAdapter + TaiSessionController…. |
-| `v6861-tts-cache-resolution.ts` | Keep | Change-impact | — | 2.5 s | Protects: real Node/Python filesystem resolvers and Python ensure/HTTP; fake MLX loader/audio, no Mac acceptance. |
-| `v6861-tts-discovery.ts` | Keep | Change-impact | — | 0.2 s | Protects: monotonic provenance; roster and installed persistence. |
-| `v6861-tts-host.ts` | Keep | Change-impact | Privacy, Governor | 1.7 s | Protects: worker http; models consent download; voices design preview idle. |
+| `v6861-tts-cache-resolution.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | — | 2.5 s | Protects: real Node/Python filesystem resolvers and Python ensure/HTTP; fake MLX loader/audio, no Mac acceptance. |
+| `v6861-tts-discovery.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | — | 0.2 s | Protects: monotonic provenance; roster and installed persistence. |
+| `v6861-tts-host.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | Privacy, Governor | 1.7 s | Protects: worker http; models consent download; voices design preview idle. |
 | `v6861-tts-playback.ts` | Keep | Change-impact | Governor | 6.3 s | Protects: swift playback; build sources; bounds and engines. |
-| `v6861-tts-preview-path.ts` | Keep | Change-impact | Governor | 4.6 s | Protects: unknown discovery attempts worker; long sentence chunked under args cap. |
-| `v6861-tts-runtime.ts` | Keep | Change-impact | — | 0.2 s | Protects: cache without python. |
+| `v6861-tts-preview-path.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | Governor | 4.6 s | Protects: unknown discovery attempts worker; long sentence chunked under args cap. |
+| `v6861-tts-runtime.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | — | 0.2 s | Protects: cache without python. |
 | `v6862-apple-tools.ts` | Keep | Change-impact | Governor | 8.8 s | Protects: Apple-model tool calling, read-only. |
 | `v6862-capability-contract.ts` | Keep | Always-on | Financial, Governor | 0.1 s | **Always-on:** Capability contract: stricter-only policy, unknown propagates. Protects: TaiCapability contract v1 and the resolver. |
 | `v6862-closeout.ts` ✗ | **Delete** | — | — | 0.3 s | Paperwork: checks that v6.8.6.2's temporary smoke panel is gone and its evidence docs kept. Fails only because later tests mention the words "smoke panel". Not a promise TAI makes. |
@@ -318,9 +318,9 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6863-reads.ts` | Keep | Always-on | Governor | 0.4 s | **Always-on:** Standing read consents: revoke at once, damaged file turns nothing on. Protects: standing read consents (OWNER-PREF-01 / D-26), host-first reads (§4.2) and the reply date guard (audit A05, KNOWN-DATE-01). |
 | `v6863-remote-tai.ts` | Keep | Change-impact | Security, Governor | 2.1 s | Protects: Remote TAI, against the REAL launcher process (scripts/dev-local.mjs, launcher only, test ports) with its real Remote TAI listener, the real relay…. |
 | `v6863-triggers.ts` | Keep | Always-on | Financial, Privacy, Governor | 0.4 s | **Always-on:** Trigger schedule: downtime reports one missed run, never stacks; quiet hours. Protects: triggers and the morning brief. |
-| `v6863-tts-scheduling.ts` | Keep | Change-impact | Governor | 18.5 s | Protects: Qwen3-TTS scheduling, cancellation and queue recovery, from the owner's real-Mac receipts (tts-2..tts-5 held behind a slow first sentence; tts-8…. |
+| `v6863-tts-scheduling.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | Governor | 18.5 s | Protects: Qwen3-TTS scheduling, cancellation and queue recovery, from the owner's real-Mac receipts (tts-2..tts-5 held behind a slow first sentence; tts-8…. |
 | `v6863-u-corrections.tsx` | Keep | Change-impact | Privacy, Governor | 0.6 s | Protects: voice binding and truthful voice receipts (U.1), Stop reply vs End session and the microphone label (U.3), the remote-origin presence that drives…. |
-| `v6863-voice.ts` | **Hold** (owner, v6.8.6.4 close; link v6.8.6.6 Qwen cleanup) | Milestone | — | 12.9 s | *Milestone: slow (12.9 s) and not protected.* Protects: TAI's voice: the saved-voice report, warm start, never switching voices inside a reply, the speed slider and sentence gaps. |
+| `v6863-voice.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Milestone | — | 12.9 s | *Milestone: slow (12.9 s) and not protected.* Protects: TAI's voice: the saved-voice report, warm start, never switching voices inside a reply, the speed slider and sentence gaps. |
 | `xai-realtime.ts` | Keep | Change-impact | Security | 0.2 s | Protects: Grok voice wire contract with a scripted socket and fake audio. |
 
 ### model-discovery (9 files: 0 always-on, 9 change-impact, 0 milestone, 0 delete)
@@ -428,9 +428,9 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v686-deliberating.tsx` ✗ | **Rewrite** | Change-impact | Governor | 0.6 s | Fixture drift: since v6.8.6.3 checkpoint C (`52b4415`) "speaking" requires the reply's delivery to be `playing`, which is the more honest rule. The fixture sets only `playbackResponseId`. Add `delivery: playing`. |
 | `v6861-scribe-ui.tsx` ✗ | **Rewrite** | Change-impact | Governor | 4.7 s | Fixture drift: same `delivery: playing` requirement as v686-deliberating. Scribing precedence is unchanged. |
 | `v6861-voice-engines.tsx` | Keep | Milestone | — | 0.3 s | *Milestone: presentation/composition, not protected.* Protects: engine settings ui. |
-| `v6861-voice-studio.tsx` ✗ | **Rewrite** | Milestone | — | 7.5 s | *Milestone: slow (7.5 s) and not protected.* Copy drift: v6.8.6.3 U.1 renamed the saved-voice chip from "Active voice" to "TAI's voice" / "Speaking in this session". Design, save, lock and preview behavior is unchanged. |
+| `v6861-voice-studio.tsx` ✗ | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Milestone | — | 7.5 s | *Milestone: slow (7.5 s) and not protected.* Copy drift: v6.8.6.3 U.1 renamed the saved-voice chip from "Active voice" to "TAI's voice" / "Speaking in this session". Design, save, lock and preview behavior is unchanged. |
 | `v6862-capability-surfaces.tsx` | Keep | Change-impact | Governor | 1.0 s | Protects: the owner-facing surfaces, mounted: the turn's verification chip inside the existing turn row (with its one follow-up line beside it and a tap…. |
-| `v6863-corrective-startup.tsx` | **Hold** (owner, v6.8.6.4 close; link v6.8.6.6 Qwen cleanup) | Milestone | — | 1.2 s | *Milestone: presentation/composition, not protected.* Protects: saved voice discovered before dropdown opens. |
+| `v6863-corrective-startup.tsx` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Milestone | — | 1.2 s | *Milestone: presentation/composition, not protected.* Protects: saved voice discovered before dropdown opens. |
 | `v6863-corrective-workspaces.tsx` | Keep | Change-impact | Security, Governor | 0.7 s | Protects: customize save cancel reset preserve widget; board order width save cancel reset preserve live widget; export menu stays in dialog escape preserves preview. |
 | `v6863-test-lab-nav.tsx` | Keep | Milestone | — | 2.4 s | *Milestone: presentation/composition, not protected.* Protects: Test Lab's header is TAI's settings home: TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics · Native capabilities. |
 | `workspace-recovery.tsx` | Keep | Change-impact | Security, Privacy | 1.2 s | Protects: receipt execution controls; async error scope; project completion warning not thinking. |

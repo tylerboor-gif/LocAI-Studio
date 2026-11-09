@@ -1,1418 +1,1395 @@
 {
- "about": "Quick-lane data (v6.8.6.4 Gate 3). timingsMs: compile+run per file from the v6.8.6.3 Gate H full grid on the GitHub Linux runner (run 42295435120); files without a timing are budgeted at 5000 ms. protected: the invariants each file guards, from docs/TEST_DISPOSITION.md (tags lean inclusive). Tiers and holds live in src/utils/bench/suites.ts.",
- "source": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42295435120",
- "timingsMs": {
-  "tests/artifact-contracts/causal-repair.ts": 4069,
-  "tests/artifact-contracts/deliverables.ts": 2441,
-  "tests/artifact-contracts/execution-binary-roundtrip.ts": 390,
-  "tests/artifact-contracts/owner-exception-eligibility.tsx": 610,
-  "tests/artifact-contracts/owner-verification-exceptions.ts": 426,
-  "tests/artifact-contracts/repair-bookkeeping.ts": 3228,
-  "tests/artifact-contracts/sim-not-run-fails-the-file.ts": 507,
-  "tests/artifact-contracts/stabilization-baseline.ts": 358,
-  "tests/artifact-contracts/tablature-handoff.ts": 10542,
-  "tests/artifact-contracts/tablature-obligations.ts": 2838,
-  "tests/artifact-contracts/v6821-canary-closeout.ts": 863,
-  "tests/artifact-contracts/verification-evidence-compat.tsx": 477,
-  "tests/artifact-contracts/verification-truth.ts": 290,
-  "tests/artifact-runtime/acceptance-condition-wait.ts": 224,
-  "tests/artifact-runtime/blind-acceptance.ts": 347,
-  "tests/artifact-runtime/capability-substrate.ts": 149,
-  "tests/artifact-runtime/package-export.ts": 378,
-  "tests/artifact-runtime/runtime-ii-host.ts": 375,
-  "tests/artifact-runtime/runtime-ii-live-wiring.tsx": 385,
-  "tests/artifact-runtime/runtime-ii-reissue.ts": 2509,
-  "tests/artifact-runtime/viewer-stage.tsx": 370,
-  "tests/artifact-runtime/website-preview.tsx": 2617,
-  "tests/bench-integrity/build-contract.ts": 488,
-  "tests/bench-integrity/candidate-download.tsx": 704,
-  "tests/bench-integrity/evidence-integrity.ts": 150,
-  "tests/bench-integrity/full-release-execution.ts": 1540,
-  "tests/bench-integrity/package-hygiene.ts": 16409,
-  "tests/bench-integrity/permanent-suites.ts": 166,
-  "tests/bench-integrity/qualification-efficiency.ts": 5815,
-  "tests/bench-integrity/reissue-flow.ts": 556,
-  "tests/bench-integrity/self-build-manifest.tsx": 491,
-  "tests/bench-integrity/v6842-evidence-packaging.ts": 344,
-  "tests/bench-integrity/v6843-evidence-hygiene.ts": 19215,
-  "tests/benchmark-canaries/behold-svg.ts": 1660,
-  "tests/benchmark-canaries/chess-owner-path.ts": 314,
-  "tests/benchmark-canaries/chess-vs-grok.ts": 1284,
-  "tests/benchmark-canaries/runtime-verifier-truth.tsx": 858,
-  "tests/benchmark-canaries/tablature.ts": 2042,
-  "tests/benchmark-canaries/website.tsx": 853,
-  "tests/exact-models/frontier-contracts.ts": 223,
-  "tests/exact-models/gemini-capability-authority.tsx": 412,
-  "tests/exact-models/gemini-profile-authority.ts": 207,
-  "tests/exact-models/model-census.ts": 291,
-  "tests/exact-models/sonnet-5-5-contract.ts": 298,
-  "tests/hub-execution/502-complete-job.tsx": 4424,
-  "tests/hub-execution/composed-recovery.tsx": 7672,
-  "tests/hub-execution/durable-ownership.ts": 125,
-  "tests/hub-execution/gate-b-lifecycle.tsx": 532,
-  "tests/hub-execution/hosted-shell-export.tsx": 408,
-  "tests/hub-execution/job-level-live.tsx": 902,
-  "tests/hub-execution/output-coverage.tsx": 1317,
-  "tests/hub-execution/owner-revision-reconciliation.tsx": 1352,
-  "tests/hub-execution/parallel-attempts.tsx": 1806,
-  "tests/hub-execution/recovery-bounds.ts": 390,
-  "tests/hub-execution/retained-handoff.tsx": 822,
-  "tests/hub-execution/structured-protocol-boundary.tsx": 1044,
-  "tests/hub-execution/typed-estimates.tsx": 464,
-  "tests/hub-execution/v6821-contained-large-build.ts": 10652,
-  "tests/hub-execution/v6821-contained-profile.ts": 146244,
-  "tests/hub-execution/v6842-cold-hydration.ts": 373,
-  "tests/live-session/apple-bridge.ts": 748,
-  "tests/live-session/apple-interruption-boundary.ts": 314,
-  "tests/live-session/grok-broker-taxonomy.ts": 298,
-  "tests/live-session/launcher-resilience.ts": 565,
-  "tests/live-session/local-model-retirement.tsx": 1082,
-  "tests/live-session/session-contract.ts": 349,
-  "tests/live-session/tai-acceptance-loop-b.ts": 7907,
-  "tests/live-session/tai-ambient.ts": 6743,
-  "tests/live-session/tai-apple-brain.ts": 1154,
-  "tests/live-session/tai-apple-governor.ts": 928,
-  "tests/live-session/tai-ended-by.ts": 150,
-  "tests/live-session/tai-look-intents.ts": 382,
-  "tests/live-session/tai-memory.ts": 870,
-  "tests/live-session/tai-model-config-wire.ts": 4343,
-  "tests/live-session/tai-native-broker.ts": 2513,
-  "tests/live-session/tai-native-build-stall.ts": 2619,
-  "tests/live-session/tai-native-launcher.ts": 2256,
-  "tests/live-session/tai-perf.ts": 12387,
-  "tests/live-session/tai-persona-registry.tsx": 541,
-  "tests/live-session/tai-qwen-vision.ts": 2156,
-  "tests/live-session/tai-senses.ts": 3268,
-  "tests/live-session/tai-spotlight-conductor.ts": 619,
-  "tests/live-session/tai-telemetry-router.tsx": 8505,
-  "tests/live-session/tai-voice-bargein.ts": 18928,
-  "tests/live-session/tai-voice-tuning.ts": 5789,
-  "tests/live-session/tai-voice-yield.ts": 19970,
-  "tests/live-session/v6834-behavior-runtime.tsx": 20245,
-  "tests/live-session/v684-gemini-live.ts": 483,
-  "tests/live-session/v684-local-text.ts": 200,
-  "tests/live-session/v684-qwen-conversation.ts": 1833,
-  "tests/live-session/v684-qwen-governor-tools.ts": 358,
-  "tests/live-session/v684-qwen-runtime.ts": 2024,
-  "tests/live-session/v684-r1-lifecycle.ts": 347,
-  "tests/live-session/v6841-r3-gemini-start-freeze.ts": 431,
-  "tests/live-session/v6853-direct-look.ts": 16430,
-  "tests/live-session/v6853-look-choice-recovery.ts": 2653,
-  "tests/live-session/v6853-personality.ts": 135,
-  "tests/live-session/v6853-reissue-truth.ts": 4759,
-  "tests/live-session/v6853-screen-geometry.ts": 236,
-  "tests/live-session/v6853-speech-turn-integrity.ts": 1727,
-  "tests/live-session/v6854-ambient-continuation.ts": 443,
-  "tests/live-session/v686-cloud-lanes.ts": 459,
-  "tests/live-session/v686-iphone-senses.ts": 1173,
-  "tests/live-session/v686-macos27-readiness.ts": 361,
-  "tests/live-session/v686-mic.ts": 3503,
-  "tests/live-session/v686-owner-shortcuts.ts": 368,
-  "tests/live-session/v686-shortcuts-boundary.ts": 253,
-  "tests/live-session/v686-shortcuts.ts": 15862,
-  "tests/live-session/v6861-dev-startup.ts": 3235,
-  "tests/live-session/v6861-managed-setup.ts": 193,
-  "tests/live-session/v6861-minutes-delivery.ts": 1264,
-  "tests/live-session/v6861-minutes-pipeline.ts": 528,
-  "tests/live-session/v6861-scribe-capture.ts": 12362,
-  "tests/live-session/v6861-scribe-session.ts": 4887,
-  "tests/live-session/v6861-tts-cache-resolution.ts": 2500,
-  "tests/live-session/v6861-tts-discovery.ts": 179,
-  "tests/live-session/v6861-tts-host.ts": 1732,
-  "tests/live-session/v6861-tts-playback.ts": 6349,
-  "tests/live-session/v6861-tts-preview-path.ts": 4611,
-  "tests/live-session/v6861-tts-runtime.ts": 155,
-  "tests/live-session/v6862-apple-tools.ts": 8791,
-  "tests/live-session/v6862-capability-contract.ts": 146,
-  "tests/live-session/v6862-dispatch.ts": 257,
-  "tests/live-session/v6862-gate-s-r1.ts": 852,
-  "tests/live-session/v6862-gate-s-r2.ts": 1131,
-  "tests/live-session/v6862-gate-s-r3.ts": 3135,
-  "tests/live-session/v6862-gate-s-r4.ts": 400,
-  "tests/live-session/v6862-persona-truth.ts": 325,
-  "tests/live-session/v6862-tool-cards.tsx": 331,
-  "tests/live-session/v6862-verification.ts": 646,
-  "tests/live-session/v6863-ask-tai.ts": 2243,
-  "tests/live-session/v6863-corrective-authority.ts": 254,
-  "tests/live-session/v6863-corrective-delivery.ts": 686,
-  "tests/live-session/v6863-corrective-scheduling.ts": 124,
-  "tests/live-session/v6863-f0-actions.ts": 352,
-  "tests/live-session/v6863-hardening.ts": 257,
-  "tests/live-session/v6863-latency.ts": 1901,
-  "tests/live-session/v6863-qwen-cancel.ts": 25748,
-  "tests/live-session/v6863-r2-corrections.tsx": 1506,
-  "tests/live-session/v6863-r3-corrections.tsx": 3664,
-  "tests/live-session/v6863-reads.ts": 393,
-  "tests/live-session/v6863-remote-tai.ts": 2108,
-  "tests/live-session/v6863-triggers.ts": 375,
-  "tests/live-session/v6863-tts-scheduling.ts": 18514,
-  "tests/live-session/v6863-u-corrections.tsx": 629,
-  "tests/live-session/v6863-voice.ts": 12868,
-  "tests/live-session/xai-realtime.ts": 244,
-  "tests/model-discovery/batch-integration.tsx": 493,
-  "tests/model-discovery/discovery-qualification.tsx": 496,
-  "tests/model-discovery/lifecycle-registry.tsx": 485,
-  "tests/model-discovery/qualification-drafts.tsx": 359,
-  "tests/model-discovery/research-findings.tsx": 399,
-  "tests/model-discovery/research-target-hub.tsx": 1014,
-  "tests/model-discovery/research-target-turns.tsx": 2202,
-  "tests/model-discovery/supported-catalog-reconciliation.ts": 221,
-  "tests/model-discovery/v67-discovery-truth.tsx": 579,
-  "tests/mounted-ui/about-locai.tsx": 930,
-  "tests/mounted-ui/app-root.tsx": 14482,
-  "tests/mounted-ui/batch-offer.tsx": 357,
-  "tests/mounted-ui/code-setup.tsx": 516,
-  "tests/mounted-ui/cohesion-polish.tsx": 971,
-  "tests/mounted-ui/conversation-navigation.tsx": 1008,
-  "tests/mounted-ui/decision-lab-apple-candidate.tsx": 1076,
-  "tests/mounted-ui/decision-lab.tsx": 1288,
-  "tests/mounted-ui/dependency-readiness.tsx": 620,
-  "tests/mounted-ui/draft-header-pill.tsx": 841,
-  "tests/mounted-ui/economics-readouts.tsx": 887,
-  "tests/mounted-ui/export-button-portal.tsx": 300,
-  "tests/mounted-ui/gallery-radial-preview.tsx": 525,
-  "tests/mounted-ui/global-ledger.tsx": 1055,
-  "tests/mounted-ui/governor-apple-preferences.tsx": 597,
-  "tests/mounted-ui/hub-artifact-presentation.tsx": 1034,
-  "tests/mounted-ui/hub-batch-work.tsx": 832,
-  "tests/mounted-ui/hub-product-truth.tsx": 3222,
-  "tests/mounted-ui/hub-toolbar-consolidation.tsx": 921,
-  "tests/mounted-ui/ledger-containment.tsx": 873,
-  "tests/mounted-ui/ledger-visuals.tsx": 1410,
-  "tests/mounted-ui/mission-control-composition.tsx": 1824,
-  "tests/mounted-ui/mission-control-polish.tsx": 1435,
-  "tests/mounted-ui/mission-crew-waveform.tsx": 675,
-  "tests/mounted-ui/native-capabilities-lab.tsx": 1011,
-  "tests/mounted-ui/product-truth.tsx": 2374,
-  "tests/mounted-ui/provider-store-popover.tsx": 288,
-  "tests/mounted-ui/radial-slot-closure.tsx": 637,
-  "tests/mounted-ui/radial-wheel.tsx": 405,
-  "tests/mounted-ui/roundtable-notes.tsx": 240,
-  "tests/mounted-ui/roundtable-presentation-scope.tsx": 1264,
-  "tests/mounted-ui/stabilization-controls.tsx": 532,
-  "tests/mounted-ui/tai-always-on-panel.tsx": 794,
-  "tests/mounted-ui/tai-appearance-save.tsx": 2530,
-  "tests/mounted-ui/tai-companion.tsx": 8247,
-  "tests/mounted-ui/tai-composer.tsx": 2210,
-  "tests/mounted-ui/tai-memory-panel.tsx": 779,
-  "tests/mounted-ui/tai-model-cards.tsx": 2875,
-  "tests/mounted-ui/tai-native-rail.tsx": 5500,
-  "tests/mounted-ui/tai-perf-panel.tsx": 766,
-  "tests/mounted-ui/tai-provider-lifecycle.tsx": 536,
-  "tests/mounted-ui/tai-rail-legibility.tsx": 1016,
-  "tests/mounted-ui/tai-rail-rehome.tsx": 11715,
-  "tests/mounted-ui/tai-retrieval-approvals.tsx": 276,
-  "tests/mounted-ui/tai-stabilization.tsx": 440,
-  "tests/mounted-ui/tai-tuning-workspace.tsx": 5441,
-  "tests/mounted-ui/tai-vision-evidence.tsx": 1562,
-  "tests/mounted-ui/tai-vision-turn-evidence.tsx": 4574,
-  "tests/mounted-ui/tai-void-composer.tsx": 2832,
-  "tests/mounted-ui/taui-stage.tsx": 2133,
-  "tests/mounted-ui/test-lab.tsx": 2916,
-  "tests/mounted-ui/v6821-guided-draft.tsx": 676,
-  "tests/mounted-ui/v6821-preview-quality.tsx": 880,
-  "tests/mounted-ui/v6821-roundtable-conversation.tsx": 1125,
-  "tests/mounted-ui/v6821-roundtable-kimi-web.tsx": 1883,
-  "tests/mounted-ui/v6821-spending-posture.tsx": 233,
-  "tests/mounted-ui/v6822-roundtable-continuity.tsx": 2956,
-  "tests/mounted-ui/v6822-spend-controls.tsx": 260,
-  "tests/mounted-ui/v6831-controls.tsx": 466,
-  "tests/mounted-ui/v6834-gallery-production.tsx": 2497,
-  "tests/mounted-ui/v6834-inspector-ownership.tsx": 851,
-  "tests/mounted-ui/v6835-horizon-lifecycle.tsx": 225,
-  "tests/mounted-ui/v6835-r11-presentation.tsx": 590,
-  "tests/mounted-ui/v6835-tai-image-drop.tsx": 445,
-  "tests/mounted-ui/v684-live-accounts.tsx": 348,
-  "tests/mounted-ui/v684-r1-settings.tsx": 767,
-  "tests/mounted-ui/v684-r1-usage-pacing.tsx": 373,
-  "tests/mounted-ui/v684-tai-stage.tsx": 1541,
-  "tests/mounted-ui/v6841-r3-gemini-rail.tsx": 232,
-  "tests/mounted-ui/v6842-financial-observatory.tsx": 1551,
-  "tests/mounted-ui/v6842-r1-transaction-rows.tsx": 1693,
-  "tests/mounted-ui/v6853-composer-action.tsx": 2015,
-  "tests/mounted-ui/v6853-composer-fidelity.tsx": 541,
-  "tests/mounted-ui/v6853-d2-navigation.tsx": 3019,
-  "tests/mounted-ui/v6853-dock-placement.tsx": 149,
-  "tests/mounted-ui/v6853-hex-tunnel.ts": 151,
-  "tests/mounted-ui/v6853-horizon-phase-continuity.ts": 322,
-  "tests/mounted-ui/v6853-horizon-reissue.ts": 385,
-  "tests/mounted-ui/v6853-tai-host-lifecycle.tsx": 968,
-  "tests/mounted-ui/v6854-composer-safety.tsx": 2340,
-  "tests/mounted-ui/v6854-composer-status.tsx": 434,
-  "tests/mounted-ui/v6854-lint-preservation.tsx": 430,
-  "tests/mounted-ui/v6854-test-lab-header.tsx": 309,
-  "tests/mounted-ui/v6854-ticket-context.tsx": 1029,
-  "tests/mounted-ui/v686-deliberating.tsx": 638,
-  "tests/mounted-ui/v6861-scribe-ui.tsx": 4723,
-  "tests/mounted-ui/v6861-voice-engines.tsx": 289,
-  "tests/mounted-ui/v6861-voice-studio.tsx": 7476,
-  "tests/mounted-ui/v6862-capability-surfaces.tsx": 1033,
-  "tests/mounted-ui/v6863-corrective-startup.tsx": 1194,
-  "tests/mounted-ui/v6863-corrective-workspaces.tsx": 674,
-  "tests/mounted-ui/v6863-test-lab-nav.tsx": 2389,
-  "tests/mounted-ui/workspace-recovery.tsx": 1249,
-  "tests/planner-routing/benchmark-isolation.ts": 1665,
-  "tests/planner-routing/capability-validation.ts": 429,
-  "tests/planner-routing/corrective-lifecycle.ts": 414,
-  "tests/planner-routing/decisioning-provenance.tsx": 796,
-  "tests/planner-routing/decisioning.ts": 265,
-  "tests/planner-routing/native-json-and-recovery.ts": 219,
-  "tests/planner-routing/tool-recommendations.ts": 404,
-  "tests/planner-routing/v6843-interface-quality.ts": 279,
-  "tests/pricing/canonical-registry.ts": 239,
-  "tests/pricing/frontier-pricing.ts": 215,
-  "tests/pricing/gemini-argon.ts": 219,
-  "tests/pricing/gemini-pricing.tsx": 883,
-  "tests/pricing/published-exact-667.ts": 197,
-  "tests/pricing/published-pricing.tsx": 1387,
-  "tests/pricing/service-prices.ts": 43,
-  "tests/pricing/v6834-model-intake.ts": 203,
-  "tests/provider-wire/account-balances.tsx": 1360,
-  "tests/provider-wire/alibaba-request-contracts.tsx": 425,
-  "tests/provider-wire/anthropic-cache-wire.ts": 294,
-  "tests/provider-wire/batch-lifecycle.ts": 298,
-  "tests/provider-wire/billing-allowance.ts": 267,
-  "tests/provider-wire/blind-acceptance-hub.ts": 1299,
-  "tests/provider-wire/cache-production-paths.ts": 504,
-  "tests/provider-wire/canonical-cost-authority.ts": 253,
-  "tests/provider-wire/contained-source-acceptance.ts": 2075,
-  "tests/provider-wire/current-native-tools.ts": 263,
-  "tests/provider-wire/deepseek-control-normalization.ts": 246,
-  "tests/provider-wire/durable-hub-economics.ts": 252,
-  "tests/provider-wire/economics-optimization-off.ts": 1838,
-  "tests/provider-wire/execution-cost-composition.ts": 288,
-  "tests/provider-wire/execution-delivery.ts": 317,
-  "tests/provider-wire/execution-environments.ts": 4068,
-  "tests/provider-wire/execution-recovery.tsx": 1523,
-  "tests/provider-wire/gemini-argon-contract.ts": 289,
-  "tests/provider-wire/gemini-estimate-budget.ts": 4129,
-  "tests/provider-wire/gemini-interactions-engine.ts": 904,
-  "tests/provider-wire/gemini-planning-json.ts": 273,
-  "tests/provider-wire/gemini-transport-resolver.ts": 132,
-  "tests/provider-wire/github-service.ts": 169,
-  "tests/provider-wire/governor-decisions.ts": 280,
-  "tests/provider-wire/hub-adapter-recovery.ts": 248,
-  "tests/provider-wire/hub-spend-authority.tsx": 4252,
-  "tests/provider-wire/hub-spend-truth.tsx": 1079,
-  "tests/provider-wire/interrupted-hub-economics.ts": 272,
-  "tests/provider-wire/kimi-native-search.ts": 271,
-  "tests/provider-wire/managed-provisioning-recovery.ts": 3342,
-  "tests/provider-wire/moonshot-standalone-tools.ts": 338,
-  "tests/provider-wire/openai-settlement.ts": 301,
-  "tests/provider-wire/opus-fast-mode.ts": 1270,
-  "tests/provider-wire/remote-lane-hosted.ts": 2444,
-  "tests/provider-wire/role-params.tsx": 4152,
-  "tests/provider-wire/roundtable-seat-receipts.ts": 266,
-  "tests/provider-wire/roundtable-tool-call-isolation.ts": 426,
-  "tests/provider-wire/runtime-ii-network-edge.tsx": 6316,
-  "tests/provider-wire/shared-spend-admission.tsx": 325,
-  "tests/provider-wire/task-scoped-execution.tsx": 2826,
-  "tests/provider-wire/v682-pricing-economics.tsx": 378,
-  "tests/provider-wire/v6821-authority-lifecycle.tsx": 1811,
-  "tests/provider-wire/v6821-canary-lifecycle.tsx": 1051,
-  "tests/provider-wire/v6821-execution-provenance.ts": 872,
-  "tests/provider-wire/v6821-full-send.tsx": 1216,
-  "tests/provider-wire/v6821-workflow-rehearsals.ts": 1743,
-  "tests/provider-wire/v6821c2-retry-vs-continuation.ts": 265,
-  "tests/provider-wire/v6822-spend-posture.ts": 403,
-  "tests/provider-wire/v6834-haiku55.ts": 317,
-  "tests/provider-wire/v6834-lite-basic.ts": 387,
-  "tests/provider-wire/v6842-r1-creative-receipts.ts": 453,
-  "tests/provider-wire/xai-discovery-auth.ts": 248,
-  "tests/recovery-review/clear-draft.tsx": 793,
-  "tests/recovery-review/closing-review.ts": 2851,
-  "tests/recovery-review/cost-aware-failover.ts": 2847,
-  "tests/recovery-review/creative-closing-review.ts": 2867,
-  "tests/recovery-review/discard-draft.tsx": 1245,
-  "tests/recovery-review/execution-seats.ts": 371,
-  "tests/recovery-review/owner-decision.tsx": 5548,
-  "tests/recovery-review/return-to-plan-owner.ts": 371,
-  "tests/storage-integrity/governor-evidence-integrity.tsx": 577,
-  "tests/storage-integrity/governor-evidence.ts": 301,
-  "tests/storage-integrity/memory-provenance.ts": 217,
-  "tests/storage-integrity/package-fingerprint.ts": 87,
-  "tests/storage-integrity/repository-intelligence.ts": 1808,
-  "tests/storage-integrity/source-production-contract.ts": 2576,
-  "tests/storage-integrity/tai-appearance-store.ts": 296,
-  "tests/storage-integrity/tai-look-media.ts": 594,
-  "tests/storage-integrity/tai-memory-store.ts": 197,
-  "tests/storage-integrity/tai-model-config.ts": 135,
-  "tests/storage-integrity/tai-session-evidence.ts": 179,
-  "tests/storage-integrity/v684-r1-transcript-integrity.ts": 162,
-  "tests/storage-integrity/v684-tai-transcripts.ts": 616,
-  "tests/storage-integrity/v6842-ledger-history.ts": 2186,
-  "tests/storage-integrity/v6842-r1-wallet-hydration.ts": 141,
-  "tests/storage-integrity/v6854-sanitizers.ts": 148,
-  "tests/storage-integrity/v6861-tai-library.ts": 346,
-  "tests/storage-integrity/v6862-activity-ledger.ts": 259,
-  "tests/storage-integrity/v6863-launcher-boundary.ts": 362,
-  "tests/surface-parity/control-coherence.tsx": 482,
-  "tests/surface-parity/conversation-presentation-parity.tsx": 571,
-  "tests/surface-parity/conversation-workspace-lifecycle.tsx": 3286,
-  "tests/surface-parity/exact-contract-parity.ts": 197,
-  "tests/surface-parity/gemini-argon-surfaces.tsx": 861,
-  "tests/surface-parity/gemini-creative-closure.tsx": 13040,
-  "tests/surface-parity/gemini-creative.tsx": 2348,
-  "tests/surface-parity/gemini-defaults.ts": 26207,
-  "tests/surface-parity/gemini-evidence-in-turn.tsx": 1073,
-  "tests/surface-parity/gemini-image-ui.tsx": 485,
-  "tests/surface-parity/gemini-plan-closure.ts": 231,
-  "tests/surface-parity/gemini-projects-roundtable-integration.ts": 351,
-  "tests/surface-parity/gemini-search-widget.tsx": 450,
-  "tests/surface-parity/gemini-surfaces-projects-ledger.tsx": 28451,
-  "tests/surface-parity/gemini-surfaces-transport.ts": 263,
-  "tests/surface-parity/gemini-turn-identity.ts": 498,
-  "tests/surface-parity/locai-source-surfaces.tsx": 750,
-  "tests/surface-parity/moonshot-surface-integration.tsx": 992,
-  "tests/surface-parity/provider-evidence-v6832.tsx": 1468,
-  "tests/surface-parity/roundtable-stances.ts": 232,
-  "tests/surface-parity/source-iterative-authority.tsx": 2726,
-  "tests/surface-parity/v6834-model-intake.tsx": 384,
-  "tests/ui-honesty/approval-resolvers.tsx": 911,
-  "tests/ui-honesty/layer-contract.ts": 365,
-  "tests/ui-honesty/lifecycle-actions.tsx": 1768,
-  "tests/ui-honesty/mission-surfaces.tsx": 1010,
-  "tests/ui-honesty/new-models-containment.ts": 153,
-  "tests/ui-honesty/test-bench-lifecycle.tsx": 539,
-  "tests/ui-honesty/test-bench-ux.tsx": 452,
-  "tests/work-queue/actions-and-resolution.tsx": 652,
-  "tests/work-queue/gate-d4-adversarial.ts": 6855,
-  "tests/work-queue/github-mutations.ts": 159,
-  "tests/work-queue/github-publisher.ts": 1340,
-  "tests/work-queue/github-workqueue.tsx": 828,
-  "tests/work-queue/owner-smoke-ticket.tsx": 473,
-  "tests/work-queue/remote-lane-ui.tsx": 492,
-  "tests/work-queue/remote-lane.ts": 4397,
-  "tests/work-queue/surface-handoffs.ts": 464
- },
- "protected": {
-  "tests/artifact-contracts/causal-repair.ts": [
-   "Security",
-   "Financial"
-  ],
-  "tests/artifact-contracts/deliverables.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/artifact-contracts/execution-binary-roundtrip.ts": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/owner-exception-eligibility.tsx": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/owner-verification-exceptions.ts": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/repair-bookkeeping.ts": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/sim-not-run-fails-the-file.ts": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/tablature-handoff.ts": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/v6821-canary-closeout.ts": [
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/artifact-contracts/verification-evidence-compat.tsx": [
-   "Governor"
-  ],
-  "tests/artifact-contracts/verification-truth.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/artifact-runtime/blind-acceptance.ts": [
-   "Governor"
-  ],
-  "tests/artifact-runtime/capability-substrate.ts": [
-   "Security",
-   "Privacy"
-  ],
-  "tests/artifact-runtime/runtime-ii-host.ts": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/artifact-runtime/runtime-ii-live-wiring.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/artifact-runtime/runtime-ii-reissue.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/artifact-runtime/website-preview.tsx": [
-   "Security"
-  ],
-  "tests/bench-integrity/evidence-integrity.ts": [
-   "Governor"
-  ],
-  "tests/bench-integrity/package-hygiene.ts": [
-   "Privacy"
-  ],
-  "tests/bench-integrity/qualification-efficiency.ts": [
-   "Governor"
-  ],
-  "tests/bench-integrity/v6843-evidence-hygiene.ts": [
-   "Privacy"
-  ],
-  "tests/benchmark-canaries/behold-svg.ts": [
-   "Governor"
-  ],
-  "tests/benchmark-canaries/chess-owner-path.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/benchmark-canaries/runtime-verifier-truth.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/benchmark-canaries/tablature.ts": [
-   "Privacy"
-  ],
-  "tests/benchmark-canaries/website.tsx": [
-   "Governor"
-  ],
-  "tests/exact-models/gemini-capability-authority.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/exact-models/gemini-profile-authority.ts": [
-   "Financial"
-  ],
-  "tests/exact-models/sonnet-5-5-contract.ts": [
-   "Financial"
-  ],
-  "tests/hub-execution/composed-recovery.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/hub-execution/durable-ownership.ts": [
-   "Security"
-  ],
-  "tests/hub-execution/gate-b-lifecycle.tsx": [
-   "Governor"
-  ],
-  "tests/hub-execution/hosted-shell-export.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/hub-execution/job-level-live.tsx": [
-   "Governor"
-  ],
-  "tests/hub-execution/output-coverage.tsx": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/hub-execution/owner-revision-reconciliation.tsx": [
-   "Governor"
-  ],
-  "tests/hub-execution/parallel-attempts.tsx": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/hub-execution/recovery-bounds.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/hub-execution/structured-protocol-boundary.tsx": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/hub-execution/typed-estimates.tsx": [
-   "Financial"
-  ],
-  "tests/hub-execution/v6821-contained-large-build.ts": [
-   "Security"
-  ],
-  "tests/hub-execution/v6821-contained-profile.ts": [
-   "Security"
-  ],
-  "tests/hub-execution/v6842-cold-hydration.ts": [
-   "Financial"
-  ],
-  "tests/live-session/apple-bridge.ts": [
-   "Security"
-  ],
-  "tests/live-session/apple-interruption-boundary.ts": [
-   "Governor"
-  ],
-  "tests/live-session/grok-broker-taxonomy.ts": [
-   "Security",
-   "Financial"
-  ],
-  "tests/live-session/launcher-resilience.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/session-contract.ts": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/tai-acceptance-loop-b.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/tai-ambient.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/tai-apple-brain.ts": [
-   "Governor"
-  ],
-  "tests/live-session/tai-ended-by.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/tai-memory.ts": [
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/tai-model-config-wire.ts": [
-   "Governor"
-  ],
-  "tests/live-session/tai-native-broker.ts": [
-   "Governor"
-  ],
-  "tests/live-session/tai-native-build-stall.ts": [
-   "Security",
-   "Privacy"
-  ],
-  "tests/live-session/tai-native-launcher.ts": [
-   "Governor"
-  ],
-  "tests/live-session/tai-perf.ts": [
-   "Privacy"
-  ],
-  "tests/live-session/tai-qwen-vision.ts": [
-   "Governor"
-  ],
-  "tests/live-session/tai-senses.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/tai-spotlight-conductor.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/tai-telemetry-router.tsx": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/tai-voice-bargein.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/tai-voice-tuning.ts": [
-   "Security"
-  ],
-  "tests/live-session/tai-voice-yield.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6834-behavior-runtime.tsx": [
-   "Governor"
-  ],
-  "tests/live-session/v684-gemini-live.ts": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v684-qwen-conversation.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v684-qwen-governor-tools.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/v684-qwen-runtime.ts": [
-   "Security",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v684-r1-lifecycle.ts": [
-   "Security",
-   "Financial"
-  ],
-  "tests/live-session/v6841-r3-gemini-start-freeze.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/live-session/v6853-direct-look.ts": [
-   "Security",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6853-look-choice-recovery.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6853-personality.ts": [
-   "Security",
-   "Financial"
-  ],
-  "tests/live-session/v6853-reissue-truth.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6853-screen-geometry.ts": [
-   "Security"
-  ],
-  "tests/live-session/v6853-speech-turn-integrity.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/live-session/v6854-ambient-continuation.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v686-cloud-lanes.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/live-session/v686-mic.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v686-owner-shortcuts.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v686-shortcuts-boundary.ts": [
-   "Security"
-  ],
-  "tests/live-session/v686-shortcuts.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6861-managed-setup.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6861-minutes-delivery.ts": [
-   "Security"
-  ],
-  "tests/live-session/v6861-minutes-pipeline.ts": [
-   "Financial",
-   "Privacy"
-  ],
-  "tests/live-session/v6861-scribe-capture.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6861-scribe-session.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6861-tts-host.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6861-tts-playback.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6861-tts-preview-path.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6862-apple-tools.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6862-capability-contract.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/live-session/v6862-dispatch.ts": [
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6862-gate-s-r1.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6862-gate-s-r2.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6862-gate-s-r3.ts": [
-   "Security",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6862-gate-s-r4.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6862-persona-truth.ts": [
-   "Security",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6862-tool-cards.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/live-session/v6862-verification.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6863-ask-tai.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/v6863-corrective-authority.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/v6863-corrective-delivery.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6863-corrective-scheduling.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6863-f0-actions.ts": [
-   "Security",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6863-hardening.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6863-qwen-cancel.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6863-r2-corrections.tsx": [
-   "Security",
-   "Privacy"
-  ],
-  "tests/live-session/v6863-r3-corrections.tsx": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6863-reads.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6863-remote-tai.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/live-session/v6863-triggers.ts": [
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/v6863-tts-scheduling.ts": [
-   "Governor"
-  ],
-  "tests/live-session/v6863-u-corrections.tsx": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/live-session/xai-realtime.ts": [
-   "Security"
-  ],
-  "tests/model-discovery/batch-integration.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/model-discovery/lifecycle-registry.tsx": [
-   "Privacy"
-  ],
-  "tests/model-discovery/qualification-drafts.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/model-discovery/research-target-hub.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/model-discovery/v67-discovery-truth.tsx": [
-   "Financial",
-   "Privacy"
-  ],
-  "tests/mounted-ui/app-root.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/batch-offer.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/conversation-navigation.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/decision-lab.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/dependency-readiness.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/economics-readouts.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/mounted-ui/export-button-portal.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/gallery-radial-preview.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/global-ledger.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/hub-artifact-presentation.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/hub-batch-work.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/hub-product-truth.tsx": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/mounted-ui/ledger-containment.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/mounted-ui/ledger-visuals.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/mounted-ui/mission-control-composition.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/mounted-ui/mission-control-polish.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/mounted-ui/native-capabilities-lab.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/product-truth.tsx": [
-   "Security",
-   "Financial",
-   "Privacy"
-  ],
-  "tests/mounted-ui/roundtable-presentation-scope.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/stabilization-controls.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/tai-companion.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/tai-composer.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/tai-memory-panel.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/tai-model-cards.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/mounted-ui/tai-perf-panel.tsx": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/mounted-ui/tai-provider-lifecycle.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/mounted-ui/tai-rail-legibility.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/tai-retrieval-approvals.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/mounted-ui/tai-stabilization.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/tai-tuning-workspace.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/tai-vision-evidence.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/tai-vision-turn-evidence.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/taui-stage.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/test-lab.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/v6821-guided-draft.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/v6821-roundtable-conversation.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/v6821-roundtable-kimi-web.tsx": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6821-spending-posture.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/mounted-ui/v6822-roundtable-continuity.tsx": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6822-spend-controls.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6834-inspector-ownership.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v6835-horizon-lifecycle.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6835-r11-presentation.tsx": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6835-tai-image-drop.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v684-live-accounts.tsx": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/mounted-ui/v684-r1-settings.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/mounted-ui/v684-r1-usage-pacing.tsx": [
-   "Financial"
-  ],
-  "tests/mounted-ui/v6841-r3-gemini-rail.tsx": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6842-financial-observatory.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/v6853-composer-action.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/mounted-ui/v6853-d2-navigation.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/v6853-hex-tunnel.ts": [
-   "Financial"
-  ],
-  "tests/mounted-ui/v6853-horizon-reissue.ts": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/v6853-tai-host-lifecycle.tsx": [
-   "Privacy"
-  ],
-  "tests/mounted-ui/v6854-composer-safety.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v6854-composer-status.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v6854-lint-preservation.tsx": [
-   "Security"
-  ],
-  "tests/mounted-ui/v686-deliberating.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v6861-scribe-ui.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v6862-capability-surfaces.tsx": [
-   "Governor"
-  ],
-  "tests/mounted-ui/v6863-corrective-workspaces.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/mounted-ui/workspace-recovery.tsx": [
-   "Security",
-   "Privacy"
-  ],
-  "tests/planner-routing/benchmark-isolation.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/planner-routing/capability-validation.ts": [
-   "Governor"
-  ],
-  "tests/planner-routing/corrective-lifecycle.ts": [
-   "Financial"
-  ],
-  "tests/planner-routing/decisioning.ts": [
-   "Financial",
-   "Privacy"
-  ],
-  "tests/planner-routing/native-json-and-recovery.ts": [
-   "Financial"
-  ],
-  "tests/planner-routing/tool-recommendations.ts": [
-   "Security"
-  ],
-  "tests/pricing/canonical-registry.ts": [
-   "Financial"
-  ],
-  "tests/pricing/frontier-pricing.ts": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/pricing/gemini-argon.ts": [
-   "Financial"
-  ],
-  "tests/pricing/gemini-pricing.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/pricing/published-exact-667.ts": [
-   "Financial"
-  ],
-  "tests/pricing/published-pricing.tsx": [
-   "Financial"
-  ],
-  "tests/pricing/service-prices.ts": [
-   "Security",
-   "Financial"
-  ],
-  "tests/pricing/v6834-model-intake.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/account-balances.tsx": [
-   "Security",
-   "Financial",
-   "Privacy"
-  ],
-  "tests/provider-wire/alibaba-request-contracts.tsx": [
-   "Security",
-   "Financial",
-   "Privacy"
-  ],
-  "tests/provider-wire/batch-lifecycle.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/billing-allowance.ts": [
-   "Financial",
-   "Privacy"
-  ],
-  "tests/provider-wire/canonical-cost-authority.ts": [
-   "Security",
-   "Financial"
-  ],
-  "tests/provider-wire/current-native-tools.ts": [
-   "Financial"
-  ],
-  "tests/provider-wire/durable-hub-economics.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/economics-optimization-off.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/execution-cost-composition.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/execution-delivery.ts": [
-   "Financial"
-  ],
-  "tests/provider-wire/execution-environments.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/execution-recovery.tsx": [
-   "Governor"
-  ],
-  "tests/provider-wire/gemini-argon-contract.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/provider-wire/gemini-estimate-budget.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/gemini-interactions-engine.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/gemini-transport-resolver.ts": [
-   "Governor"
-  ],
-  "tests/provider-wire/github-service.ts": [
-   "Security",
-   "Privacy"
-  ],
-  "tests/provider-wire/governor-decisions.ts": [
-   "Governor"
-  ],
-  "tests/provider-wire/hub-adapter-recovery.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/hub-spend-authority.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/hub-spend-truth.tsx": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/interrupted-hub-economics.ts": [
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/provider-wire/managed-provisioning-recovery.ts": [
-   "Security"
-  ],
-  "tests/provider-wire/moonshot-standalone-tools.ts": [
-   "Financial"
-  ],
-  "tests/provider-wire/openai-settlement.ts": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/remote-lane-hosted.ts": [
-   "Security"
-  ],
-  "tests/provider-wire/role-params.tsx": [
-   "Security"
-  ],
-  "tests/provider-wire/roundtable-seat-receipts.ts": [
-   "Financial"
-  ],
-  "tests/provider-wire/runtime-ii-network-edge.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/shared-spend-admission.tsx": [
-   "Security",
-   "Financial"
-  ],
-  "tests/provider-wire/task-scoped-execution.tsx": [
-   "Governor"
-  ],
-  "tests/provider-wire/v682-pricing-economics.tsx": [
-   "Financial"
-  ],
-  "tests/provider-wire/v6821-authority-lifecycle.tsx": [
-   "Security",
-   "Financial",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/provider-wire/v6821-canary-lifecycle.tsx": [
-   "Governor"
-  ],
-  "tests/provider-wire/v6821-execution-provenance.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/v6821-full-send.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/v6821-workflow-rehearsals.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/provider-wire/v6821c2-retry-vs-continuation.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/v6822-spend-posture.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/v6834-haiku55.ts": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/provider-wire/v6842-r1-creative-receipts.ts": [
-   "Financial"
-  ],
-  "tests/provider-wire/xai-discovery-auth.ts": [
-   "Security"
-  ],
-  "tests/recovery-review/clear-draft.tsx": [
-   "Privacy"
-  ],
-  "tests/recovery-review/closing-review.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/recovery-review/cost-aware-failover.ts": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/recovery-review/creative-closing-review.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/recovery-review/discard-draft.tsx": [
-   "Privacy"
-  ],
-  "tests/recovery-review/owner-decision.tsx": [
-   "Governor"
-  ],
-  "tests/storage-integrity/governor-evidence-integrity.tsx": [
-   "Privacy"
-  ],
-  "tests/storage-integrity/governor-evidence.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/storage-integrity/memory-provenance.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/storage-integrity/package-fingerprint.ts": [
-   "Security"
-  ],
-  "tests/storage-integrity/repository-intelligence.ts": [
-   "Security"
-  ],
-  "tests/storage-integrity/tai-look-media.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/storage-integrity/tai-memory-store.ts": [
-   "Privacy"
-  ],
-  "tests/storage-integrity/tai-session-evidence.ts": [
-   "Security",
-   "Privacy",
-   "Governor"
-  ],
-  "tests/storage-integrity/v684-tai-transcripts.ts": [
-   "Privacy"
-  ],
-  "tests/storage-integrity/v6842-ledger-history.ts": [
-   "Privacy"
-  ],
-  "tests/storage-integrity/v6842-r1-wallet-hydration.ts": [
-   "Financial"
-  ],
-  "tests/storage-integrity/v6854-sanitizers.ts": [
-   "Security"
-  ],
-  "tests/storage-integrity/v6861-tai-library.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/storage-integrity/v6862-activity-ledger.ts": [
-   "Privacy",
-   "Governor"
-  ],
-  "tests/storage-integrity/v6863-launcher-boundary.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/surface-parity/control-coherence.tsx": [
-   "Financial"
-  ],
-  "tests/surface-parity/conversation-presentation-parity.tsx": [
-   "Security"
-  ],
-  "tests/surface-parity/conversation-workspace-lifecycle.tsx": [
-   "Security"
-  ],
-  "tests/surface-parity/exact-contract-parity.ts": [
-   "Financial"
-  ],
-  "tests/surface-parity/gemini-creative-closure.tsx": [
-   "Financial",
-   "Privacy"
-  ],
-  "tests/surface-parity/gemini-creative.tsx": [
-   "Financial",
-   "Governor"
-  ],
-  "tests/surface-parity/gemini-image-ui.tsx": [
-   "Financial"
-  ],
-  "tests/surface-parity/gemini-search-widget.tsx": [
-   "Financial"
-  ],
-  "tests/surface-parity/gemini-surfaces-projects-ledger.tsx": [
-   "Financial"
-  ],
-  "tests/surface-parity/gemini-surfaces-transport.ts": [
-   "Security",
-   "Financial",
-   "Governor"
-  ],
-  "tests/surface-parity/gemini-turn-identity.ts": [
-   "Security"
-  ],
-  "tests/surface-parity/locai-source-surfaces.tsx": [
-   "Privacy"
-  ],
-  "tests/surface-parity/roundtable-stances.ts": [
-   "Security"
-  ],
-  "tests/surface-parity/source-iterative-authority.tsx": [
-   "Security"
-  ],
-  "tests/ui-honesty/approval-resolvers.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/ui-honesty/layer-contract.ts": [
-   "Security"
-  ],
-  "tests/ui-honesty/lifecycle-actions.tsx": [
-   "Governor"
-  ],
-  "tests/ui-honesty/mission-surfaces.tsx": [
-   "Financial"
-  ],
-  "tests/work-queue/gate-d4-adversarial.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/work-queue/github-mutations.ts": [
-   "Security"
-  ],
-  "tests/work-queue/github-publisher.ts": [
-   "Security",
-   "Governor"
-  ],
-  "tests/work-queue/github-workqueue.tsx": [
-   "Security",
-   "Governor"
-  ],
-  "tests/work-queue/remote-lane.ts": [
-   "Security",
-   "Governor"
-  ]
- }
+  "about": "Quick-lane data (v6.8.6.4 Gate 3). timingsMs: compile+run per file from the v6.8.6.3 Gate H full grid on the GitHub Linux runner (run 42295435120); files without a timing are budgeted at 5000 ms. protected: the invariants each file guards, from docs/TEST_DISPOSITION.md (tags lean inclusive). Tiers and holds live in src/utils/bench/suites.ts.",
+  "source": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42295435120",
+  "timingsMs": {
+    "tests/artifact-contracts/causal-repair.ts": 4069,
+    "tests/artifact-contracts/deliverables.ts": 2441,
+    "tests/artifact-contracts/execution-binary-roundtrip.ts": 390,
+    "tests/artifact-contracts/owner-exception-eligibility.tsx": 610,
+    "tests/artifact-contracts/owner-verification-exceptions.ts": 426,
+    "tests/artifact-contracts/repair-bookkeeping.ts": 3228,
+    "tests/artifact-contracts/sim-not-run-fails-the-file.ts": 507,
+    "tests/artifact-contracts/stabilization-baseline.ts": 358,
+    "tests/artifact-contracts/tablature-handoff.ts": 10542,
+    "tests/artifact-contracts/tablature-obligations.ts": 2838,
+    "tests/artifact-contracts/v6821-canary-closeout.ts": 863,
+    "tests/artifact-contracts/verification-evidence-compat.tsx": 477,
+    "tests/artifact-contracts/verification-truth.ts": 290,
+    "tests/artifact-runtime/acceptance-condition-wait.ts": 224,
+    "tests/artifact-runtime/blind-acceptance.ts": 347,
+    "tests/artifact-runtime/capability-substrate.ts": 149,
+    "tests/artifact-runtime/package-export.ts": 378,
+    "tests/artifact-runtime/runtime-ii-host.ts": 375,
+    "tests/artifact-runtime/runtime-ii-live-wiring.tsx": 385,
+    "tests/artifact-runtime/runtime-ii-reissue.ts": 2509,
+    "tests/artifact-runtime/viewer-stage.tsx": 370,
+    "tests/artifact-runtime/website-preview.tsx": 2617,
+    "tests/bench-integrity/build-contract.ts": 488,
+    "tests/bench-integrity/candidate-download.tsx": 704,
+    "tests/bench-integrity/evidence-integrity.ts": 150,
+    "tests/bench-integrity/full-release-execution.ts": 1540,
+    "tests/bench-integrity/package-hygiene.ts": 16409,
+    "tests/bench-integrity/permanent-suites.ts": 166,
+    "tests/bench-integrity/qualification-efficiency.ts": 5815,
+    "tests/bench-integrity/reissue-flow.ts": 556,
+    "tests/bench-integrity/self-build-manifest.tsx": 491,
+    "tests/bench-integrity/v6842-evidence-packaging.ts": 344,
+    "tests/bench-integrity/v6843-evidence-hygiene.ts": 19215,
+    "tests/benchmark-canaries/behold-svg.ts": 1660,
+    "tests/benchmark-canaries/chess-owner-path.ts": 314,
+    "tests/benchmark-canaries/chess-vs-grok.ts": 1284,
+    "tests/benchmark-canaries/runtime-verifier-truth.tsx": 858,
+    "tests/benchmark-canaries/tablature.ts": 2042,
+    "tests/benchmark-canaries/website.tsx": 853,
+    "tests/exact-models/frontier-contracts.ts": 223,
+    "tests/exact-models/gemini-capability-authority.tsx": 412,
+    "tests/exact-models/gemini-profile-authority.ts": 207,
+    "tests/exact-models/model-census.ts": 291,
+    "tests/exact-models/sonnet-5-5-contract.ts": 298,
+    "tests/hub-execution/502-complete-job.tsx": 4424,
+    "tests/hub-execution/composed-recovery.tsx": 7672,
+    "tests/hub-execution/durable-ownership.ts": 125,
+    "tests/hub-execution/gate-b-lifecycle.tsx": 532,
+    "tests/hub-execution/hosted-shell-export.tsx": 408,
+    "tests/hub-execution/job-level-live.tsx": 902,
+    "tests/hub-execution/output-coverage.tsx": 1317,
+    "tests/hub-execution/owner-revision-reconciliation.tsx": 1352,
+    "tests/hub-execution/parallel-attempts.tsx": 1806,
+    "tests/hub-execution/recovery-bounds.ts": 390,
+    "tests/hub-execution/retained-handoff.tsx": 822,
+    "tests/hub-execution/structured-protocol-boundary.tsx": 1044,
+    "tests/hub-execution/typed-estimates.tsx": 464,
+    "tests/hub-execution/v6821-contained-large-build.ts": 10652,
+    "tests/hub-execution/v6821-contained-profile.ts": 146244,
+    "tests/hub-execution/v6842-cold-hydration.ts": 373,
+    "tests/live-session/apple-bridge.ts": 748,
+    "tests/live-session/apple-interruption-boundary.ts": 314,
+    "tests/live-session/grok-broker-taxonomy.ts": 298,
+    "tests/live-session/launcher-resilience.ts": 565,
+    "tests/live-session/local-model-retirement.tsx": 1082,
+    "tests/live-session/session-contract.ts": 349,
+    "tests/live-session/tai-acceptance-loop-b.ts": 7907,
+    "tests/live-session/tai-ambient.ts": 6743,
+    "tests/live-session/tai-apple-brain.ts": 1154,
+    "tests/live-session/tai-apple-governor.ts": 928,
+    "tests/live-session/tai-ended-by.ts": 150,
+    "tests/live-session/tai-look-intents.ts": 382,
+    "tests/live-session/tai-memory.ts": 870,
+    "tests/live-session/tai-model-config-wire.ts": 4343,
+    "tests/live-session/tai-native-broker.ts": 2513,
+    "tests/live-session/tai-native-build-stall.ts": 2619,
+    "tests/live-session/tai-native-launcher.ts": 2256,
+    "tests/live-session/tai-perf.ts": 12387,
+    "tests/live-session/tai-persona-registry.tsx": 541,
+    "tests/live-session/tai-qwen-vision.ts": 2156,
+    "tests/live-session/tai-senses.ts": 3268,
+    "tests/live-session/tai-spotlight-conductor.ts": 619,
+    "tests/live-session/tai-telemetry-router.tsx": 8505,
+    "tests/live-session/tai-voice-bargein.ts": 18928,
+    "tests/live-session/tai-voice-tuning.ts": 5789,
+    "tests/live-session/tai-voice-yield.ts": 19970,
+    "tests/live-session/v6834-behavior-runtime.tsx": 20245,
+    "tests/live-session/v684-gemini-live.ts": 483,
+    "tests/live-session/v684-local-text.ts": 200,
+    "tests/live-session/v684-qwen-conversation.ts": 1833,
+    "tests/live-session/v684-qwen-governor-tools.ts": 358,
+    "tests/live-session/v684-qwen-runtime.ts": 2024,
+    "tests/live-session/v684-r1-lifecycle.ts": 347,
+    "tests/live-session/v6841-r3-gemini-start-freeze.ts": 431,
+    "tests/live-session/v6853-direct-look.ts": 16430,
+    "tests/live-session/v6853-look-choice-recovery.ts": 2653,
+    "tests/live-session/v6853-personality.ts": 135,
+    "tests/live-session/v6853-reissue-truth.ts": 4759,
+    "tests/live-session/v6853-screen-geometry.ts": 236,
+    "tests/live-session/v6853-speech-turn-integrity.ts": 1727,
+    "tests/live-session/v6854-ambient-continuation.ts": 443,
+    "tests/live-session/v686-cloud-lanes.ts": 459,
+    "tests/live-session/v686-iphone-senses.ts": 1173,
+    "tests/live-session/v686-macos27-readiness.ts": 361,
+    "tests/live-session/v686-mic.ts": 3503,
+    "tests/live-session/v686-owner-shortcuts.ts": 368,
+    "tests/live-session/v686-shortcuts-boundary.ts": 253,
+    "tests/live-session/v686-shortcuts.ts": 15862,
+    "tests/live-session/v6861-dev-startup.ts": 3235,
+    "tests/live-session/v6861-minutes-delivery.ts": 1264,
+    "tests/live-session/v6861-minutes-pipeline.ts": 528,
+    "tests/live-session/v6861-scribe-capture.ts": 12362,
+    "tests/live-session/v6861-scribe-session.ts": 4887,
+    "tests/live-session/v6861-tts-playback.ts": 6349,
+    "tests/live-session/v6862-apple-tools.ts": 8791,
+    "tests/live-session/v6862-capability-contract.ts": 146,
+    "tests/live-session/v6862-dispatch.ts": 257,
+    "tests/live-session/v6862-gate-s-r1.ts": 852,
+    "tests/live-session/v6862-gate-s-r2.ts": 1131,
+    "tests/live-session/v6862-gate-s-r3.ts": 3135,
+    "tests/live-session/v6862-gate-s-r4.ts": 400,
+    "tests/live-session/v6862-persona-truth.ts": 325,
+    "tests/live-session/v6862-tool-cards.tsx": 331,
+    "tests/live-session/v6862-verification.ts": 646,
+    "tests/live-session/v6863-ask-tai.ts": 2243,
+    "tests/live-session/v6863-corrective-authority.ts": 254,
+    "tests/live-session/v6863-corrective-delivery.ts": 686,
+    "tests/live-session/v6863-corrective-scheduling.ts": 124,
+    "tests/live-session/v6863-f0-actions.ts": 352,
+    "tests/live-session/v6863-hardening.ts": 257,
+    "tests/live-session/v6863-latency.ts": 1901,
+    "tests/live-session/v6863-qwen-cancel.ts": 25748,
+    "tests/live-session/v6863-r2-corrections.tsx": 1506,
+    "tests/live-session/v6863-r3-corrections.tsx": 3664,
+    "tests/live-session/v6863-reads.ts": 393,
+    "tests/live-session/v6863-remote-tai.ts": 2108,
+    "tests/live-session/v6863-triggers.ts": 375,
+    "tests/live-session/v6863-u-corrections.tsx": 629,
+    "tests/live-session/xai-realtime.ts": 244,
+    "tests/model-discovery/batch-integration.tsx": 493,
+    "tests/model-discovery/discovery-qualification.tsx": 496,
+    "tests/model-discovery/lifecycle-registry.tsx": 485,
+    "tests/model-discovery/qualification-drafts.tsx": 359,
+    "tests/model-discovery/research-findings.tsx": 399,
+    "tests/model-discovery/research-target-hub.tsx": 1014,
+    "tests/model-discovery/research-target-turns.tsx": 2202,
+    "tests/model-discovery/supported-catalog-reconciliation.ts": 221,
+    "tests/model-discovery/v67-discovery-truth.tsx": 579,
+    "tests/mounted-ui/about-locai.tsx": 930,
+    "tests/mounted-ui/app-root.tsx": 14482,
+    "tests/mounted-ui/batch-offer.tsx": 357,
+    "tests/mounted-ui/code-setup.tsx": 516,
+    "tests/mounted-ui/cohesion-polish.tsx": 971,
+    "tests/mounted-ui/conversation-navigation.tsx": 1008,
+    "tests/mounted-ui/decision-lab-apple-candidate.tsx": 1076,
+    "tests/mounted-ui/decision-lab.tsx": 1288,
+    "tests/mounted-ui/dependency-readiness.tsx": 620,
+    "tests/mounted-ui/draft-header-pill.tsx": 841,
+    "tests/mounted-ui/economics-readouts.tsx": 887,
+    "tests/mounted-ui/export-button-portal.tsx": 300,
+    "tests/mounted-ui/gallery-radial-preview.tsx": 525,
+    "tests/mounted-ui/global-ledger.tsx": 1055,
+    "tests/mounted-ui/governor-apple-preferences.tsx": 597,
+    "tests/mounted-ui/hub-artifact-presentation.tsx": 1034,
+    "tests/mounted-ui/hub-batch-work.tsx": 832,
+    "tests/mounted-ui/hub-product-truth.tsx": 3222,
+    "tests/mounted-ui/hub-toolbar-consolidation.tsx": 921,
+    "tests/mounted-ui/ledger-containment.tsx": 873,
+    "tests/mounted-ui/ledger-visuals.tsx": 1410,
+    "tests/mounted-ui/mission-control-composition.tsx": 1824,
+    "tests/mounted-ui/mission-control-polish.tsx": 1435,
+    "tests/mounted-ui/mission-crew-waveform.tsx": 675,
+    "tests/mounted-ui/native-capabilities-lab.tsx": 1011,
+    "tests/mounted-ui/product-truth.tsx": 2374,
+    "tests/mounted-ui/provider-store-popover.tsx": 288,
+    "tests/mounted-ui/radial-slot-closure.tsx": 637,
+    "tests/mounted-ui/radial-wheel.tsx": 405,
+    "tests/mounted-ui/roundtable-notes.tsx": 240,
+    "tests/mounted-ui/roundtable-presentation-scope.tsx": 1264,
+    "tests/mounted-ui/stabilization-controls.tsx": 532,
+    "tests/mounted-ui/tai-always-on-panel.tsx": 794,
+    "tests/mounted-ui/tai-appearance-save.tsx": 2530,
+    "tests/mounted-ui/tai-companion.tsx": 8247,
+    "tests/mounted-ui/tai-composer.tsx": 2210,
+    "tests/mounted-ui/tai-memory-panel.tsx": 779,
+    "tests/mounted-ui/tai-model-cards.tsx": 2875,
+    "tests/mounted-ui/tai-native-rail.tsx": 5500,
+    "tests/mounted-ui/tai-perf-panel.tsx": 766,
+    "tests/mounted-ui/tai-provider-lifecycle.tsx": 536,
+    "tests/mounted-ui/tai-rail-legibility.tsx": 1016,
+    "tests/mounted-ui/tai-rail-rehome.tsx": 11715,
+    "tests/mounted-ui/tai-retrieval-approvals.tsx": 276,
+    "tests/mounted-ui/tai-stabilization.tsx": 440,
+    "tests/mounted-ui/tai-tuning-workspace.tsx": 5441,
+    "tests/mounted-ui/tai-vision-evidence.tsx": 1562,
+    "tests/mounted-ui/tai-vision-turn-evidence.tsx": 4574,
+    "tests/mounted-ui/tai-void-composer.tsx": 2832,
+    "tests/mounted-ui/taui-stage.tsx": 2133,
+    "tests/mounted-ui/test-lab.tsx": 2916,
+    "tests/mounted-ui/v6821-guided-draft.tsx": 676,
+    "tests/mounted-ui/v6821-preview-quality.tsx": 880,
+    "tests/mounted-ui/v6821-roundtable-conversation.tsx": 1125,
+    "tests/mounted-ui/v6821-roundtable-kimi-web.tsx": 1883,
+    "tests/mounted-ui/v6821-spending-posture.tsx": 233,
+    "tests/mounted-ui/v6822-roundtable-continuity.tsx": 2956,
+    "tests/mounted-ui/v6822-spend-controls.tsx": 260,
+    "tests/mounted-ui/v6831-controls.tsx": 466,
+    "tests/mounted-ui/v6834-gallery-production.tsx": 2497,
+    "tests/mounted-ui/v6834-inspector-ownership.tsx": 851,
+    "tests/mounted-ui/v6835-horizon-lifecycle.tsx": 225,
+    "tests/mounted-ui/v6835-r11-presentation.tsx": 590,
+    "tests/mounted-ui/v6835-tai-image-drop.tsx": 445,
+    "tests/mounted-ui/v684-live-accounts.tsx": 348,
+    "tests/mounted-ui/v684-r1-settings.tsx": 767,
+    "tests/mounted-ui/v684-r1-usage-pacing.tsx": 373,
+    "tests/mounted-ui/v684-tai-stage.tsx": 1541,
+    "tests/mounted-ui/v6841-r3-gemini-rail.tsx": 232,
+    "tests/mounted-ui/v6842-financial-observatory.tsx": 1551,
+    "tests/mounted-ui/v6842-r1-transaction-rows.tsx": 1693,
+    "tests/mounted-ui/v6853-composer-action.tsx": 2015,
+    "tests/mounted-ui/v6853-composer-fidelity.tsx": 541,
+    "tests/mounted-ui/v6853-d2-navigation.tsx": 3019,
+    "tests/mounted-ui/v6853-dock-placement.tsx": 149,
+    "tests/mounted-ui/v6853-hex-tunnel.ts": 151,
+    "tests/mounted-ui/v6853-horizon-phase-continuity.ts": 322,
+    "tests/mounted-ui/v6853-horizon-reissue.ts": 385,
+    "tests/mounted-ui/v6853-tai-host-lifecycle.tsx": 968,
+    "tests/mounted-ui/v6854-composer-safety.tsx": 2340,
+    "tests/mounted-ui/v6854-composer-status.tsx": 434,
+    "tests/mounted-ui/v6854-lint-preservation.tsx": 430,
+    "tests/mounted-ui/v6854-test-lab-header.tsx": 309,
+    "tests/mounted-ui/v6854-ticket-context.tsx": 1029,
+    "tests/mounted-ui/v686-deliberating.tsx": 638,
+    "tests/mounted-ui/v6861-scribe-ui.tsx": 4723,
+    "tests/mounted-ui/v6861-voice-engines.tsx": 289,
+    "tests/mounted-ui/v6862-capability-surfaces.tsx": 1033,
+    "tests/mounted-ui/v6863-corrective-workspaces.tsx": 674,
+    "tests/mounted-ui/v6863-test-lab-nav.tsx": 2389,
+    "tests/mounted-ui/workspace-recovery.tsx": 1249,
+    "tests/planner-routing/benchmark-isolation.ts": 1665,
+    "tests/planner-routing/capability-validation.ts": 429,
+    "tests/planner-routing/corrective-lifecycle.ts": 414,
+    "tests/planner-routing/decisioning-provenance.tsx": 796,
+    "tests/planner-routing/decisioning.ts": 265,
+    "tests/planner-routing/native-json-and-recovery.ts": 219,
+    "tests/planner-routing/tool-recommendations.ts": 404,
+    "tests/planner-routing/v6843-interface-quality.ts": 279,
+    "tests/pricing/canonical-registry.ts": 239,
+    "tests/pricing/frontier-pricing.ts": 215,
+    "tests/pricing/gemini-argon.ts": 219,
+    "tests/pricing/gemini-pricing.tsx": 883,
+    "tests/pricing/published-exact-667.ts": 197,
+    "tests/pricing/published-pricing.tsx": 1387,
+    "tests/pricing/service-prices.ts": 43,
+    "tests/pricing/v6834-model-intake.ts": 203,
+    "tests/provider-wire/account-balances.tsx": 1360,
+    "tests/provider-wire/alibaba-request-contracts.tsx": 425,
+    "tests/provider-wire/anthropic-cache-wire.ts": 294,
+    "tests/provider-wire/batch-lifecycle.ts": 298,
+    "tests/provider-wire/billing-allowance.ts": 267,
+    "tests/provider-wire/blind-acceptance-hub.ts": 1299,
+    "tests/provider-wire/cache-production-paths.ts": 504,
+    "tests/provider-wire/canonical-cost-authority.ts": 253,
+    "tests/provider-wire/contained-source-acceptance.ts": 2075,
+    "tests/provider-wire/current-native-tools.ts": 263,
+    "tests/provider-wire/deepseek-control-normalization.ts": 246,
+    "tests/provider-wire/durable-hub-economics.ts": 252,
+    "tests/provider-wire/economics-optimization-off.ts": 1838,
+    "tests/provider-wire/execution-cost-composition.ts": 288,
+    "tests/provider-wire/execution-delivery.ts": 317,
+    "tests/provider-wire/execution-environments.ts": 4068,
+    "tests/provider-wire/execution-recovery.tsx": 1523,
+    "tests/provider-wire/gemini-argon-contract.ts": 289,
+    "tests/provider-wire/gemini-estimate-budget.ts": 4129,
+    "tests/provider-wire/gemini-interactions-engine.ts": 904,
+    "tests/provider-wire/gemini-planning-json.ts": 273,
+    "tests/provider-wire/gemini-transport-resolver.ts": 132,
+    "tests/provider-wire/github-service.ts": 169,
+    "tests/provider-wire/governor-decisions.ts": 280,
+    "tests/provider-wire/hub-adapter-recovery.ts": 248,
+    "tests/provider-wire/hub-spend-authority.tsx": 4252,
+    "tests/provider-wire/hub-spend-truth.tsx": 1079,
+    "tests/provider-wire/interrupted-hub-economics.ts": 272,
+    "tests/provider-wire/kimi-native-search.ts": 271,
+    "tests/provider-wire/managed-provisioning-recovery.ts": 3342,
+    "tests/provider-wire/moonshot-standalone-tools.ts": 338,
+    "tests/provider-wire/openai-settlement.ts": 301,
+    "tests/provider-wire/opus-fast-mode.ts": 1270,
+    "tests/provider-wire/remote-lane-hosted.ts": 2444,
+    "tests/provider-wire/role-params.tsx": 4152,
+    "tests/provider-wire/roundtable-seat-receipts.ts": 266,
+    "tests/provider-wire/roundtable-tool-call-isolation.ts": 426,
+    "tests/provider-wire/runtime-ii-network-edge.tsx": 6316,
+    "tests/provider-wire/shared-spend-admission.tsx": 325,
+    "tests/provider-wire/task-scoped-execution.tsx": 2826,
+    "tests/provider-wire/v682-pricing-economics.tsx": 378,
+    "tests/provider-wire/v6821-authority-lifecycle.tsx": 1811,
+    "tests/provider-wire/v6821-canary-lifecycle.tsx": 1051,
+    "tests/provider-wire/v6821-execution-provenance.ts": 872,
+    "tests/provider-wire/v6821-full-send.tsx": 1216,
+    "tests/provider-wire/v6821-workflow-rehearsals.ts": 1743,
+    "tests/provider-wire/v6821c2-retry-vs-continuation.ts": 265,
+    "tests/provider-wire/v6822-spend-posture.ts": 403,
+    "tests/provider-wire/v6834-haiku55.ts": 317,
+    "tests/provider-wire/v6834-lite-basic.ts": 387,
+    "tests/provider-wire/v6842-r1-creative-receipts.ts": 453,
+    "tests/provider-wire/xai-discovery-auth.ts": 248,
+    "tests/recovery-review/clear-draft.tsx": 793,
+    "tests/recovery-review/closing-review.ts": 2851,
+    "tests/recovery-review/cost-aware-failover.ts": 2847,
+    "tests/recovery-review/creative-closing-review.ts": 2867,
+    "tests/recovery-review/discard-draft.tsx": 1245,
+    "tests/recovery-review/execution-seats.ts": 371,
+    "tests/recovery-review/owner-decision.tsx": 5548,
+    "tests/recovery-review/return-to-plan-owner.ts": 371,
+    "tests/storage-integrity/governor-evidence-integrity.tsx": 577,
+    "tests/storage-integrity/governor-evidence.ts": 301,
+    "tests/storage-integrity/memory-provenance.ts": 217,
+    "tests/storage-integrity/package-fingerprint.ts": 87,
+    "tests/storage-integrity/repository-intelligence.ts": 1808,
+    "tests/storage-integrity/source-production-contract.ts": 2576,
+    "tests/storage-integrity/tai-appearance-store.ts": 296,
+    "tests/storage-integrity/tai-look-media.ts": 594,
+    "tests/storage-integrity/tai-memory-store.ts": 197,
+    "tests/storage-integrity/tai-model-config.ts": 135,
+    "tests/storage-integrity/tai-session-evidence.ts": 179,
+    "tests/storage-integrity/v684-r1-transcript-integrity.ts": 162,
+    "tests/storage-integrity/v684-tai-transcripts.ts": 616,
+    "tests/storage-integrity/v6842-ledger-history.ts": 2186,
+    "tests/storage-integrity/v6842-r1-wallet-hydration.ts": 141,
+    "tests/storage-integrity/v6854-sanitizers.ts": 148,
+    "tests/storage-integrity/v6861-tai-library.ts": 346,
+    "tests/storage-integrity/v6862-activity-ledger.ts": 259,
+    "tests/storage-integrity/v6863-launcher-boundary.ts": 362,
+    "tests/surface-parity/control-coherence.tsx": 482,
+    "tests/surface-parity/conversation-presentation-parity.tsx": 571,
+    "tests/surface-parity/conversation-workspace-lifecycle.tsx": 3286,
+    "tests/surface-parity/exact-contract-parity.ts": 197,
+    "tests/surface-parity/gemini-argon-surfaces.tsx": 861,
+    "tests/surface-parity/gemini-creative-closure.tsx": 13040,
+    "tests/surface-parity/gemini-creative.tsx": 2348,
+    "tests/surface-parity/gemini-defaults.ts": 26207,
+    "tests/surface-parity/gemini-evidence-in-turn.tsx": 1073,
+    "tests/surface-parity/gemini-image-ui.tsx": 485,
+    "tests/surface-parity/gemini-plan-closure.ts": 231,
+    "tests/surface-parity/gemini-projects-roundtable-integration.ts": 351,
+    "tests/surface-parity/gemini-search-widget.tsx": 450,
+    "tests/surface-parity/gemini-surfaces-projects-ledger.tsx": 28451,
+    "tests/surface-parity/gemini-surfaces-transport.ts": 263,
+    "tests/surface-parity/gemini-turn-identity.ts": 498,
+    "tests/surface-parity/locai-source-surfaces.tsx": 750,
+    "tests/surface-parity/moonshot-surface-integration.tsx": 992,
+    "tests/surface-parity/provider-evidence-v6832.tsx": 1468,
+    "tests/surface-parity/roundtable-stances.ts": 232,
+    "tests/surface-parity/source-iterative-authority.tsx": 2726,
+    "tests/surface-parity/v6834-model-intake.tsx": 384,
+    "tests/ui-honesty/approval-resolvers.tsx": 911,
+    "tests/ui-honesty/layer-contract.ts": 365,
+    "tests/ui-honesty/lifecycle-actions.tsx": 1768,
+    "tests/ui-honesty/mission-surfaces.tsx": 1010,
+    "tests/ui-honesty/new-models-containment.ts": 153,
+    "tests/ui-honesty/test-bench-lifecycle.tsx": 539,
+    "tests/ui-honesty/test-bench-ux.tsx": 452,
+    "tests/work-queue/actions-and-resolution.tsx": 652,
+    "tests/work-queue/gate-d4-adversarial.ts": 6855,
+    "tests/work-queue/github-mutations.ts": 159,
+    "tests/work-queue/github-publisher.ts": 1340,
+    "tests/work-queue/github-workqueue.tsx": 828,
+    "tests/work-queue/owner-smoke-ticket.tsx": 473,
+    "tests/work-queue/remote-lane-ui.tsx": 492,
+    "tests/work-queue/remote-lane.ts": 4397,
+    "tests/work-queue/surface-handoffs.ts": 464
+  },
+  "protected": {
+    "tests/artifact-contracts/causal-repair.ts": [
+      "Security",
+      "Financial"
+    ],
+    "tests/artifact-contracts/deliverables.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/artifact-contracts/execution-binary-roundtrip.ts": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/owner-exception-eligibility.tsx": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/owner-verification-exceptions.ts": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/repair-bookkeeping.ts": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/sim-not-run-fails-the-file.ts": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/tablature-handoff.ts": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/v6821-canary-closeout.ts": [
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/artifact-contracts/verification-evidence-compat.tsx": [
+      "Governor"
+    ],
+    "tests/artifact-contracts/verification-truth.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/artifact-runtime/blind-acceptance.ts": [
+      "Governor"
+    ],
+    "tests/artifact-runtime/capability-substrate.ts": [
+      "Security",
+      "Privacy"
+    ],
+    "tests/artifact-runtime/runtime-ii-host.ts": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/artifact-runtime/runtime-ii-live-wiring.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/artifact-runtime/runtime-ii-reissue.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/artifact-runtime/website-preview.tsx": [
+      "Security"
+    ],
+    "tests/bench-integrity/evidence-integrity.ts": [
+      "Governor"
+    ],
+    "tests/bench-integrity/package-hygiene.ts": [
+      "Privacy"
+    ],
+    "tests/bench-integrity/qualification-efficiency.ts": [
+      "Governor"
+    ],
+    "tests/bench-integrity/v6843-evidence-hygiene.ts": [
+      "Privacy"
+    ],
+    "tests/benchmark-canaries/behold-svg.ts": [
+      "Governor"
+    ],
+    "tests/benchmark-canaries/chess-owner-path.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/benchmark-canaries/runtime-verifier-truth.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/benchmark-canaries/tablature.ts": [
+      "Privacy"
+    ],
+    "tests/benchmark-canaries/website.tsx": [
+      "Governor"
+    ],
+    "tests/exact-models/gemini-capability-authority.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/exact-models/gemini-profile-authority.ts": [
+      "Financial"
+    ],
+    "tests/exact-models/sonnet-5-5-contract.ts": [
+      "Financial"
+    ],
+    "tests/hub-execution/composed-recovery.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/hub-execution/durable-ownership.ts": [
+      "Security"
+    ],
+    "tests/hub-execution/gate-b-lifecycle.tsx": [
+      "Governor"
+    ],
+    "tests/hub-execution/hosted-shell-export.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/hub-execution/job-level-live.tsx": [
+      "Governor"
+    ],
+    "tests/hub-execution/output-coverage.tsx": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/hub-execution/owner-revision-reconciliation.tsx": [
+      "Governor"
+    ],
+    "tests/hub-execution/parallel-attempts.tsx": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/hub-execution/recovery-bounds.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/hub-execution/structured-protocol-boundary.tsx": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/hub-execution/typed-estimates.tsx": [
+      "Financial"
+    ],
+    "tests/hub-execution/v6821-contained-large-build.ts": [
+      "Security"
+    ],
+    "tests/hub-execution/v6821-contained-profile.ts": [
+      "Security"
+    ],
+    "tests/hub-execution/v6842-cold-hydration.ts": [
+      "Financial"
+    ],
+    "tests/live-session/apple-bridge.ts": [
+      "Security"
+    ],
+    "tests/live-session/apple-interruption-boundary.ts": [
+      "Governor"
+    ],
+    "tests/live-session/grok-broker-taxonomy.ts": [
+      "Security",
+      "Financial"
+    ],
+    "tests/live-session/launcher-resilience.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/session-contract.ts": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/tai-acceptance-loop-b.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/tai-ambient.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/tai-apple-brain.ts": [
+      "Governor"
+    ],
+    "tests/live-session/tai-ended-by.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/tai-memory.ts": [
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/tai-model-config-wire.ts": [
+      "Governor"
+    ],
+    "tests/live-session/tai-native-broker.ts": [
+      "Governor"
+    ],
+    "tests/live-session/tai-native-build-stall.ts": [
+      "Security",
+      "Privacy"
+    ],
+    "tests/live-session/tai-native-launcher.ts": [
+      "Governor"
+    ],
+    "tests/live-session/tai-perf.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/tai-qwen-vision.ts": [
+      "Governor"
+    ],
+    "tests/live-session/tai-senses.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/tai-spotlight-conductor.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/tai-telemetry-router.tsx": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/tai-voice-bargein.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/tai-voice-tuning.ts": [
+      "Security"
+    ],
+    "tests/live-session/tai-voice-yield.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6834-behavior-runtime.tsx": [
+      "Governor"
+    ],
+    "tests/live-session/v684-gemini-live.ts": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v684-qwen-conversation.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v684-qwen-governor-tools.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/v684-qwen-runtime.ts": [
+      "Security",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v684-r1-lifecycle.ts": [
+      "Security",
+      "Financial"
+    ],
+    "tests/live-session/v6841-r3-gemini-start-freeze.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/live-session/v6853-direct-look.ts": [
+      "Security",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6853-look-choice-recovery.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6853-personality.ts": [
+      "Security",
+      "Financial"
+    ],
+    "tests/live-session/v6853-reissue-truth.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6853-screen-geometry.ts": [
+      "Security"
+    ],
+    "tests/live-session/v6853-speech-turn-integrity.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/live-session/v6854-ambient-continuation.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v686-cloud-lanes.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/live-session/v686-mic.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v686-owner-shortcuts.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v686-shortcuts-boundary.ts": [
+      "Security"
+    ],
+    "tests/live-session/v686-shortcuts.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6861-minutes-delivery.ts": [
+      "Security"
+    ],
+    "tests/live-session/v6861-minutes-pipeline.ts": [
+      "Financial",
+      "Privacy"
+    ],
+    "tests/live-session/v6861-scribe-capture.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6861-scribe-session.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6861-tts-playback.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6862-apple-tools.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6862-capability-contract.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/live-session/v6862-dispatch.ts": [
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6862-gate-s-r1.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6862-gate-s-r2.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6862-gate-s-r3.ts": [
+      "Security",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6862-gate-s-r4.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6862-persona-truth.ts": [
+      "Security",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6862-tool-cards.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/live-session/v6862-verification.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6863-ask-tai.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/v6863-corrective-authority.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/v6863-corrective-delivery.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6863-corrective-scheduling.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6863-f0-actions.ts": [
+      "Security",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6863-hardening.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6863-qwen-cancel.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6863-r2-corrections.tsx": [
+      "Security",
+      "Privacy"
+    ],
+    "tests/live-session/v6863-r3-corrections.tsx": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6863-reads.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6863-remote-tai.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/live-session/v6863-triggers.ts": [
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6863-u-corrections.tsx": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/xai-realtime.ts": [
+      "Security"
+    ],
+    "tests/model-discovery/batch-integration.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/model-discovery/lifecycle-registry.tsx": [
+      "Privacy"
+    ],
+    "tests/model-discovery/qualification-drafts.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/model-discovery/research-target-hub.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/model-discovery/v67-discovery-truth.tsx": [
+      "Financial",
+      "Privacy"
+    ],
+    "tests/mounted-ui/app-root.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/batch-offer.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/conversation-navigation.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/decision-lab.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/dependency-readiness.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/economics-readouts.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/mounted-ui/export-button-portal.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/gallery-radial-preview.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/global-ledger.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/hub-artifact-presentation.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/hub-batch-work.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/hub-product-truth.tsx": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/mounted-ui/ledger-containment.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/mounted-ui/ledger-visuals.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/mounted-ui/mission-control-composition.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/mounted-ui/mission-control-polish.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/mounted-ui/native-capabilities-lab.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/product-truth.tsx": [
+      "Security",
+      "Financial",
+      "Privacy"
+    ],
+    "tests/mounted-ui/roundtable-presentation-scope.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/stabilization-controls.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/tai-companion.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/tai-composer.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/tai-memory-panel.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/tai-model-cards.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/mounted-ui/tai-perf-panel.tsx": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/mounted-ui/tai-provider-lifecycle.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/mounted-ui/tai-rail-legibility.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/tai-retrieval-approvals.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/mounted-ui/tai-stabilization.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/tai-tuning-workspace.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/tai-vision-evidence.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/tai-vision-turn-evidence.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/taui-stage.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/test-lab.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/v6821-guided-draft.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/v6821-roundtable-conversation.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/v6821-roundtable-kimi-web.tsx": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6821-spending-posture.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/mounted-ui/v6822-roundtable-continuity.tsx": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6822-spend-controls.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6834-inspector-ownership.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v6835-horizon-lifecycle.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6835-r11-presentation.tsx": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6835-tai-image-drop.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v684-live-accounts.tsx": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/mounted-ui/v684-r1-settings.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/mounted-ui/v684-r1-usage-pacing.tsx": [
+      "Financial"
+    ],
+    "tests/mounted-ui/v6841-r3-gemini-rail.tsx": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6842-financial-observatory.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/v6853-composer-action.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/mounted-ui/v6853-d2-navigation.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6853-hex-tunnel.ts": [
+      "Financial"
+    ],
+    "tests/mounted-ui/v6853-horizon-reissue.ts": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6853-tai-host-lifecycle.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6854-composer-safety.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v6854-composer-status.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v6854-lint-preservation.tsx": [
+      "Security"
+    ],
+    "tests/mounted-ui/v686-deliberating.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v6861-scribe-ui.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v6862-capability-surfaces.tsx": [
+      "Governor"
+    ],
+    "tests/mounted-ui/v6863-corrective-workspaces.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/mounted-ui/workspace-recovery.tsx": [
+      "Security",
+      "Privacy"
+    ],
+    "tests/planner-routing/benchmark-isolation.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/planner-routing/capability-validation.ts": [
+      "Governor"
+    ],
+    "tests/planner-routing/corrective-lifecycle.ts": [
+      "Financial"
+    ],
+    "tests/planner-routing/decisioning.ts": [
+      "Financial",
+      "Privacy"
+    ],
+    "tests/planner-routing/native-json-and-recovery.ts": [
+      "Financial"
+    ],
+    "tests/planner-routing/tool-recommendations.ts": [
+      "Security"
+    ],
+    "tests/pricing/canonical-registry.ts": [
+      "Financial"
+    ],
+    "tests/pricing/frontier-pricing.ts": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/pricing/gemini-argon.ts": [
+      "Financial"
+    ],
+    "tests/pricing/gemini-pricing.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/pricing/published-exact-667.ts": [
+      "Financial"
+    ],
+    "tests/pricing/published-pricing.tsx": [
+      "Financial"
+    ],
+    "tests/pricing/service-prices.ts": [
+      "Security",
+      "Financial"
+    ],
+    "tests/pricing/v6834-model-intake.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/account-balances.tsx": [
+      "Security",
+      "Financial",
+      "Privacy"
+    ],
+    "tests/provider-wire/alibaba-request-contracts.tsx": [
+      "Security",
+      "Financial",
+      "Privacy"
+    ],
+    "tests/provider-wire/batch-lifecycle.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/billing-allowance.ts": [
+      "Financial",
+      "Privacy"
+    ],
+    "tests/provider-wire/canonical-cost-authority.ts": [
+      "Security",
+      "Financial"
+    ],
+    "tests/provider-wire/current-native-tools.ts": [
+      "Financial"
+    ],
+    "tests/provider-wire/durable-hub-economics.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/economics-optimization-off.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/execution-cost-composition.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/execution-delivery.ts": [
+      "Financial"
+    ],
+    "tests/provider-wire/execution-environments.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/execution-recovery.tsx": [
+      "Governor"
+    ],
+    "tests/provider-wire/gemini-argon-contract.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/provider-wire/gemini-estimate-budget.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/gemini-interactions-engine.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/gemini-transport-resolver.ts": [
+      "Governor"
+    ],
+    "tests/provider-wire/github-service.ts": [
+      "Security",
+      "Privacy"
+    ],
+    "tests/provider-wire/governor-decisions.ts": [
+      "Governor"
+    ],
+    "tests/provider-wire/hub-adapter-recovery.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/hub-spend-authority.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/hub-spend-truth.tsx": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/interrupted-hub-economics.ts": [
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/provider-wire/managed-provisioning-recovery.ts": [
+      "Security"
+    ],
+    "tests/provider-wire/moonshot-standalone-tools.ts": [
+      "Financial"
+    ],
+    "tests/provider-wire/openai-settlement.ts": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/remote-lane-hosted.ts": [
+      "Security"
+    ],
+    "tests/provider-wire/role-params.tsx": [
+      "Security"
+    ],
+    "tests/provider-wire/roundtable-seat-receipts.ts": [
+      "Financial"
+    ],
+    "tests/provider-wire/runtime-ii-network-edge.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/shared-spend-admission.tsx": [
+      "Security",
+      "Financial"
+    ],
+    "tests/provider-wire/task-scoped-execution.tsx": [
+      "Governor"
+    ],
+    "tests/provider-wire/v682-pricing-economics.tsx": [
+      "Financial"
+    ],
+    "tests/provider-wire/v6821-authority-lifecycle.tsx": [
+      "Security",
+      "Financial",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/provider-wire/v6821-canary-lifecycle.tsx": [
+      "Governor"
+    ],
+    "tests/provider-wire/v6821-execution-provenance.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/v6821-full-send.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/v6821-workflow-rehearsals.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/provider-wire/v6821c2-retry-vs-continuation.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/v6822-spend-posture.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/v6834-haiku55.ts": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/provider-wire/v6842-r1-creative-receipts.ts": [
+      "Financial"
+    ],
+    "tests/provider-wire/xai-discovery-auth.ts": [
+      "Security"
+    ],
+    "tests/recovery-review/clear-draft.tsx": [
+      "Privacy"
+    ],
+    "tests/recovery-review/closing-review.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/recovery-review/cost-aware-failover.ts": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/recovery-review/creative-closing-review.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/recovery-review/discard-draft.tsx": [
+      "Privacy"
+    ],
+    "tests/recovery-review/owner-decision.tsx": [
+      "Governor"
+    ],
+    "tests/storage-integrity/governor-evidence-integrity.tsx": [
+      "Privacy"
+    ],
+    "tests/storage-integrity/governor-evidence.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/storage-integrity/memory-provenance.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/storage-integrity/package-fingerprint.ts": [
+      "Security"
+    ],
+    "tests/storage-integrity/repository-intelligence.ts": [
+      "Security"
+    ],
+    "tests/storage-integrity/tai-look-media.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/storage-integrity/tai-memory-store.ts": [
+      "Privacy"
+    ],
+    "tests/storage-integrity/tai-session-evidence.ts": [
+      "Security",
+      "Privacy",
+      "Governor"
+    ],
+    "tests/storage-integrity/v684-tai-transcripts.ts": [
+      "Privacy"
+    ],
+    "tests/storage-integrity/v6842-ledger-history.ts": [
+      "Privacy"
+    ],
+    "tests/storage-integrity/v6842-r1-wallet-hydration.ts": [
+      "Financial"
+    ],
+    "tests/storage-integrity/v6854-sanitizers.ts": [
+      "Security"
+    ],
+    "tests/storage-integrity/v6861-tai-library.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/storage-integrity/v6862-activity-ledger.ts": [
+      "Privacy",
+      "Governor"
+    ],
+    "tests/storage-integrity/v6863-launcher-boundary.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/surface-parity/control-coherence.tsx": [
+      "Financial"
+    ],
+    "tests/surface-parity/conversation-presentation-parity.tsx": [
+      "Security"
+    ],
+    "tests/surface-parity/conversation-workspace-lifecycle.tsx": [
+      "Security"
+    ],
+    "tests/surface-parity/exact-contract-parity.ts": [
+      "Financial"
+    ],
+    "tests/surface-parity/gemini-creative-closure.tsx": [
+      "Financial",
+      "Privacy"
+    ],
+    "tests/surface-parity/gemini-creative.tsx": [
+      "Financial",
+      "Governor"
+    ],
+    "tests/surface-parity/gemini-image-ui.tsx": [
+      "Financial"
+    ],
+    "tests/surface-parity/gemini-search-widget.tsx": [
+      "Financial"
+    ],
+    "tests/surface-parity/gemini-surfaces-projects-ledger.tsx": [
+      "Financial"
+    ],
+    "tests/surface-parity/gemini-surfaces-transport.ts": [
+      "Security",
+      "Financial",
+      "Governor"
+    ],
+    "tests/surface-parity/gemini-turn-identity.ts": [
+      "Security"
+    ],
+    "tests/surface-parity/locai-source-surfaces.tsx": [
+      "Privacy"
+    ],
+    "tests/surface-parity/roundtable-stances.ts": [
+      "Security"
+    ],
+    "tests/surface-parity/source-iterative-authority.tsx": [
+      "Security"
+    ],
+    "tests/ui-honesty/approval-resolvers.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/ui-honesty/layer-contract.ts": [
+      "Security"
+    ],
+    "tests/ui-honesty/lifecycle-actions.tsx": [
+      "Governor"
+    ],
+    "tests/ui-honesty/mission-surfaces.tsx": [
+      "Financial"
+    ],
+    "tests/work-queue/gate-d4-adversarial.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/work-queue/github-mutations.ts": [
+      "Security"
+    ],
+    "tests/work-queue/github-publisher.ts": [
+      "Security",
+      "Governor"
+    ],
+    "tests/work-queue/github-workqueue.tsx": [
+      "Security",
+      "Governor"
+    ],
+    "tests/work-queue/remote-lane.ts": [
+      "Security",
+      "Governor"
+    ]
+  }
 }

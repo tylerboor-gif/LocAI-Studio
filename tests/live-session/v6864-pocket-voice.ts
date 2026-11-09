@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ttsLauncher, until } from '../support/v6861-tts-launcher';
 import { readPocketManifest, POCKET_VOICE_PACK } from '../../scripts/locai-pocket-service.mjs';
-import { voicesForEngines, isPocketVoice, isGeneratedVoice, engineOfVoice } from '../../src/utils/tai/ttsPrefs';
+import { voiceMenu, isPocketVoice, isGeneratedVoice, engineOfVoice } from '../../src/utils/tai/ttsPrefs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: 'v6864.pocket_voice' } as const;
@@ -38,9 +38,9 @@ await provesAsync({ ...C, id: 'v6864.p.manifest_voices_missing_and_licences', ev
     assert.equal(v.voices.find((x: { id: string }) => x.id === 'pocket:jane').licenseVerified, false);
     assert.equal((await pocket(L, 'readiness?voiceId=pocket:vera')).state, 'unavailable');
   } finally { await L.close(); }
-  // The menu: installed Pocket voices lead; Apple stays; Qwen stays selectable as the rollback.
-  const menu = voicesForEngines([{ id: 'apple.ava', engine: 'apple' as const }], [{ id: 'qwen:preset:Ryan', engine: 'qwen' as const }], 'both', [{ id: 'pocket:jane', engine: 'pocket' as const }]);
-  assert.deepEqual(menu.map(x => x.id), ['pocket:jane', 'apple.ava', 'qwen:preset:Ryan']);   // Owner Stop B: retired Qwen voices are listed last (unavailable)
+  // The menu: installed Pocket voices lead; Apple stays (the fallback). v6.8.6.6 Gate 5d: no Qwen voices.
+  const menu = voiceMenu([{ id: 'apple.ava', engine: 'apple' as const }], [{ id: 'pocket:jane', engine: 'pocket' as const }]);
+  assert.deepEqual(menu.map(x => x.id), ['pocket:jane', 'apple.ava']);
   assert.ok(isPocketVoice('pocket:jane') && isGeneratedVoice('pocket:jane') && engineOfVoice('pocket:jane') === 'pocket' && !isPocketVoice('pocket:../x'));
 });
 

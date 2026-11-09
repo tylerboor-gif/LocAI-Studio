@@ -182,7 +182,7 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
       <PageColumns data-ttune-layout="columns"
         main={<>
           <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
-          <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>
+          {voiceStudio && <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>}
           <section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
         <div className="ttune-card-head">
           <h3 id="ttune-accept-title">Mac acceptance · voice closure</h3>

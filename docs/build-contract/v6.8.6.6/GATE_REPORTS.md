@@ -39,7 +39,7 @@ Tests: `v6866-voice-receipts.ts` 3/3, `v6866-background-yield.ts` 4/4, `probe:te
 - **5b** Mini composer travels with Mini-TAI or closes with its draft kept — `8846ce90`; `v6866-mini-navigation.tsx` (three workspaces; fails without the fix).
 - **5c** `tai-void-composer` / `v684-tai-stage` captured calls (`POST /tai/pocket/trace`; `GET /tai/pocket/voices`, `/tai/retired/background-presence`) and now use `tests/support/launcherRoutes.ts` (every write except named local readiness writes, and every provider call, still forbidden; self-tested). `tai-ambient` expiry made consistent (ledger read expires, timer orders ledger → capture stop → event); targeted fixture in `v6866-gate5-fixes.tsx`. `app-root` re-run: passes. #102: `tai-vision-evidence`'s Stop step was selector drift (fixed); it now fails later ("Screen or camera?" never shown) — still held, reason updated; `tai-vision-turn-evidence` still held.
 - **5e** retired Laya decide path and worker card removed — `8e260b22`.
-- **5d** Qwen voice retirement: **not started** (42 test files reference it); after Checkpoint A.
+- **5d** Qwen voice retirement: **done** (see below).
 
 ## Quick lane at Checkpoint A
 
@@ -101,3 +101,12 @@ Scoring by re-reading every chunk list per question was too slow at the supporte
 | Hybrid | 4/4 | 4/4 | 2/2 | 3/3 | **13/13** |
 
 With Apple's real vectors the same set runs on Ty's Mac (`shelf-relevance` in `ready-b`), with the right answers' similarity and the best no-answer similarity, so the threshold can be set from real numbers. `v6866-shelf-meaning.ts` 8/8, `v6866-shelf-scale.ts` 2/2 (+ stress with `LOCAI_SHELF_STRESS=1`); `v6865-shelf.ts` unchanged and passing.
+
+## Gate 5d — Qwen3-TTS removed, surgically
+
+**Removed:** the Qwen3-TTS launcher service, worker, runtime setup, model cache resolver, model catalog and setup script (`locai-tts-service.mjs`, `locai-tts-worker.py`, `locai-tts-runtime.mjs`, `locai-tts-cache.mjs`, `tts-runtime/`, `tts-models.json`, `setup-locai-tts.sh`); the Qwen voice studio (`TaiVoiceStudio.tsx`) and its client (`ttsClient.ts`); the Apple / Qwen3-TTS / Both engine choice, its saved-voice count and the `LOCAI_QWEN_ROLLBACK` switch; Qwen readiness, warm and cold-check paths.
+**Kept:** Qwen's reasoning and vision model and its worker (`locai-qwen-service.mjs`, `locai-qwen-worker.py`); the shared playback path in LocAI Voice (`GeneratedPlayback.swift`); Kyutai Pocket TTS; the Apple fallback. What remains of the old service is the fallback log (`locai-speech-fallbacks.mjs`): `/tai/tts/status` says Qwen3-TTS is retired and lists recent fallbacks; every other `/tai/tts/*` route is 410 `qwen-retired`. A Qwen voice id from an old caller is never synthesized: Apple speaks that reply, reason `qwen-retired`.
+**Migration:** a saved Qwen voice is dropped when read (`voicePrefs`), so the effective-voice resolver decides: a saved Pocket choice, else the Pocket manifest's default (Jean on Ty's Mac), else the first installed. Before, it read as a hard-coded Paul. The Reliability card reads Pocket's receipts.
+**Tests** (Ty authorized "feature removed"): deleted `v6861-managed-setup`, `v6861-tts-cache-resolution`, `v6861-tts-discovery`, `v6861-tts-host`, `v6861-tts-preview-path`, `v6861-tts-runtime`, `v6861-voice-studio`, `v6863-tts-scheduling` and the two held Qwen saved-voice tests (`v6863-voice`, `v6863-corrective-startup`), plus their Python fixtures. Rewritten: `v6864-qwen-retired` (now the removal: migration to the resolver, no Qwen in the menu, never synthesized, old routes gone), `v6861-voice-engines` (the settings without an engine choice), `v6861-tts-playback` (kept the Swift playback simulation and the adapter look-ahead, now with a Pocket voice; the Qwen fixture-worker proofs went — Pocket's equivalents are in `v6864-pocket-voice`, `v6865-keep-ready`, `v6866-voice-receipts`), `v6863-u-corrections` (attribution with Pocket), `v6863-r3-corrections` and `v6863-corrective-delivery` (their Qwen-only proofs removed). Four of the deleted files were tagged protected (Governor or Privacy); what they protected was the Qwen3-TTS worker, its downloads and its queue, which no longer exist.
+
+**Ty, after the merge:** run `bash locai-voice-setup.sh cleanup` to delete the Qwen voice models yourself (house rule 5). LocAI never touches them.

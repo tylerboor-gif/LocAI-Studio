@@ -14,9 +14,7 @@ import { readFileSync } from 'node:fs';
 import TestRenderer, { act } from 'react-test-renderer';
 import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { setVoiceReadinessTransportForTests, resetVoiceReadinessForTests, ensureVoiceWarm, checkVoiceReadiness } from '../../src/utils/tai/voiceReadiness';
-import { resetTtsPrefsForTests, saveTtsPrefs, setQwenRollbackForTests } from '../../src/utils/tai/ttsPrefs';
-// v6.8.6.4 Owner Stop B: Qwen3-TTS is retired (voices unavailable). This file tests its kept rollback path until it leaves.
-setQwenRollbackForTests(true);
+import { resetTtsPrefsForTests, saveTtsPrefs } from '../../src/utils/tai/ttsPrefs';
 import { checkTaiReadiness, type ReadinessDeps } from '../../src/utils/tai/taiReadiness';
 import { TaiReadinessReport } from '../../src/components/TaiReadinessCheck';
 import { createAppleBrain, scopeLine } from '../../src/utils/tai/brains/appleBrain';
@@ -34,84 +32,8 @@ const delay = (ms: number) => new Promise(r => setTimeout(r, ms));
 type Receipt = Record<string, unknown> & { utteranceId?: string; purpose?: string; outcome?: string };
 const receipts = async (L: { request: (p: string) => Promise<Response> }): Promise<Receipt[]> => (await (await L.request('status')).json()).receipts;
 
-/* ── VOICE-01: receipts and readiness through the real launcher routes (fixture Qwen3-TTS + fixture LocAI Voice) ── */
-{
-  const L = await ttsLauncher('all-downloaded,slow-load');
-  try {
-    await L.listen();
-    await provesAsync({ claim: 'v6863.r3_voice_evidence', id: 'v6863.r3.receipts_and_verified_readiness', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'locai-tts-service.mjs synthesize receipts + readiness/warm (verified synthesis) → status.receipts; locai-tai-services.mjs speakGenerated noteReceipt; voiceReadiness.ensureVoiceWarm' }, async () => {
-      const ready = async (v: string, bound?: number) => (await (await L.request(`readiness?voiceId=${encodeURIComponent(v)}${bound ? `&boundMs=${bound}` : ''}`)).json());
-      assert.equal((await ready('qwen:preset:Ryan')).state, 'cold');
-      // A live sentence in Ryan's voice loads the model (2.5 s) and is spoken; its receipt has the queue, load, first audio,
-      // its deadline and when LocAI Voice acknowledged the first chunk.
-      await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'v1', replyId: 'rv', voiceId: 'qwen:preset:Ryan', text: 'One sentence in this voice.', whenNotReady: 'wait', waitMs: 5000 });
-      await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'v1'), 'v1 spoken', 9000);
-      const v1 = (await receipts(L)).find(r => r.utteranceId === 'v1')!;
-      assert.equal(v1.purpose, 'live'); assert.equal(v1.outcome, 'completed'); assert.equal(v1.voice, 'preset:Ryan', 'a label, never a path or the words');
-      assert.equal(v1.loadMs, 2500); assert.equal(typeof v1.queueWaitMs, 'number'); assert.equal(typeof v1.ttfaMs, 'number'); assert.equal(v1.deadlineMs, 5000);
-      assert.equal(typeof v1.playAckMs, 'number', 'native playback acknowledged the first chunk'); assert.equal(typeof v1.freeMemoryMb, 'number');
-      assert.ok(!JSON.stringify(v1).includes('One sentence'), 'no words on a receipt');
-      // Ryan was heard: ready, with its evidence. The same model, another voice (Serena) never heard: loaded, NOT ready.
-      const r = await ready('qwen:preset:Ryan');
-      assert.equal(r.state, 'ready'); assert.equal(r.evidence.withinBound, true); assert.equal(typeof r.evidence.ageMs, 'number');
-      assert.equal((await ready('qwen:preset:Ryan', 200)).state, r.evidence.ttfaMs <= 200 ? 'ready' : 'slow', 'judged against the live limit it is asked about');
-      const serena = await ready('qwen:preset:Serena');
-      assert.equal(serena.state, 'loaded', 'weights in memory are not readiness'); assert.match(serena.reason, /not been heard recently/);
-      // The browser's one warm path treats "loaded" as not ready: it asks for a real test phrase in that voice.
-      setVoiceReadinessTransportForTests(L.fetcher); resetVoiceReadinessForTests();
-      assert.equal((await checkVoiceReadiness('qwen:preset:Serena')).state, 'loaded');
-      assert.equal((await ensureVoiceWarm('qwen:preset:Serena')).state, 'warming');
-      let s = await ready('qwen:preset:Serena'); const t0 = Date.now();
-      while (s.state !== 'ready' && Date.now() - t0 < 5000) { await delay(50); s = await ready('qwen:preset:Serena'); }
-      assert.equal(s.state, 'ready');
-      assert.ok((await receipts(L)).some(x => x.purpose === 'warm' && x.voice === 'preset:Serena' && x.outcome === 'completed'), 'the warm-up is a real synthesis, on the record');
-      // An interrupt cancels a running job: its receipt says cancelled, why and when (round 2: cancelled jobs left nothing).
-      await L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: 'v2', replyId: 'rv2', voiceId: 'qwen:preset:Ryan', text: 'A long sentence that will be interrupted before it is finished speaking, with plenty of words in it to keep it going.', whenNotReady: 'wait', waitMs: 3000 });
-      await until(() => L.events.some(e => e.type === 'ttsStarted' && e.utteranceId === 'v2'), 'v2 started');
-      await L.bridge.post('/tai/speech/command', { cmd: 'interrupt', cause: 'stop-control' });
-      let v2: Receipt | undefined; const t1 = Date.now();
-      while (Date.now() - t1 < 4000) { v2 = (await receipts(L)).find(x => x.utteranceId === 'v2'); if (v2 && v2.outcome !== 'running') break; await delay(50); }
-      assert.equal(v2?.outcome, 'cancelled', JSON.stringify(v2)); assert.equal(v2!.cancelReason, 'interrupt'); assert.equal(typeof v2!.cancelledAt, 'number');
-      assert.ok((await receipts(L)).length <= 10, 'bounded: the newest 10 are reported');
-    });
-  } finally { await L.close(); setVoiceReadinessTransportForTests(null); resetVoiceReadinessForTests(); }
-}
-
-/* ── VOICE-01: the adapter, when the first sentence is held and the rest are spoken ── */
-await provesAsync({ claim: 'v6863.r3_voice_evidence', id: 'v6863.r3.held_first_sentence_reply_still_heard', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'appleSpeechAdapter prefetchNext (no held stop) / ttsHeld heldSentences / finishReply → response.speech-playback' }, async () => {
-  resetTtsPrefsForTests(); saveTtsPrefs({ warmWaitMs: 1000 });
-  let on: (e: HelperEvent) => void = () => {};
-  const commands: Record<string, unknown>[] = [], facts: Array<Record<string, unknown>> = [];
-  let n = 0;
-  const bridge = {
-    async get() { return { ok: true, status: 200, body: { state: 'running', built: true, saved: [], presets: [] } }; },
-    async post(_p: string, raw?: Record<string, unknown>) {
-      const body = raw ?? {};
-      commands.push(body);
-      if (body.cmd === 'hello') on({ type: 'ready', transcriberAvailable: true });
-      if (body.cmd === 'speakGenerated') {
-        const id = String(body.utteranceId), k = ++n;
-        // The launcher's wait mode: sentence 1 misses its first-audio limit (held, shown as text); the rest speak in Qwen.
-        setTimeout(() => { if (k === 1) { on({ type: 'ttsWarming', utteranceId: id, waitMs: 1000 }); on({ type: 'ttsHeld', utteranceId: id, reason: 'slow-first-audio', detail: 'no audio within 1000 ms (waited 0 ms in the queue, running 1000 ms)' }); on({ type: 'ttsEnded', utteranceId: id, completed: true, heardText: '', heardMs: 0, held: true }); }
-          else { on({ type: 'ttsStarted', utteranceId: id, voiceId: 'qwen3-tts' }); setTimeout(() => on({ type: 'ttsEnded', utteranceId: id, completed: true, heardText: String(body.text), heardMs: 10 }), 20); } }, 5);
-      }
-      return { ok: true, status: 202, body: {} };
-    },
-    async events(cb: (e: HelperEvent) => void) { on = cb; await new Promise(() => {}); },
-  } as unknown as SpeechBridge;
-  const adapter = createAppleSpeechAdapter({ bridge, responder: { source: 'local-echo', label: 'test', streaming: false, async respond() { return 'First sentence here. Second sentence follows. Third one now.'; } } as never });
-  const ac = new AbortController();
-  await adapter.connect({ sink: { emit: (e: Record<string, unknown>) => facts.push(e) }, signal: ac.signal, voiceId: 'qwen:preset:Ryan', sessionId: 's', behavior: { text: '' } } as never);
-  await adapter.sendText('u1', 'hello');
-  await until(() => facts.some(f => f.type === 'response.speech-playback'), 'playback', 6000);
-  assert.ok(commands.some(c => c.cmd === 'ttsPrefetch'), 'later sentences are still prepared after the first was held');
-  const pb = facts.find(f => f.type === 'response.speech-playback')!.playback as { held: string; heldSentences: number; sentences: number; engine: string };
-  assert.equal(pb.held, 'slow-first-audio'); assert.equal(pb.heldSentences, 1); assert.equal(pb.sentences, 2, 'the rest of the reply was heard'); assert.equal(pb.engine, 'qwen');
-  assert.ok(facts.some(f => f.type === 'playback.ended'), 'it ends as a heard reply'); assert.ok(!facts.some(f => f.type === 'response.text-only'));
-  assert.ok(!commands.some(c => c.cmd === 'speak'), 'no Apple voice');
-  ac.abort(); adapter.dispose(); resetTtsPrefsForTests();
-});
-
+/* v6.8.6.6 Gate 5d: VOICE-01's Qwen3-TTS receipts and readiness proofs left with Qwen3-TTS (feature removed). Pocket's
+   receipts and readiness are proved in v6865-keep-ready.ts and v6866-voice-receipts.ts. */
 /* ── READY-01: one Check Readiness ── */
 await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_readiness_control', evidence: ['production-callsite', 'production-behavior', 'production-mount'], sourceRef: 'TaiAppHost checkReadiness (composer ComposerReadiness onProbe) → taiReadiness.checkTaiReadiness(transportAvailability); TaiReadinessReport (rail, no button); readiness is invoked only by the visible composer button' }, async () => {
   const host = readFileSync('src/components/TaiAppHost.tsx', 'utf8');

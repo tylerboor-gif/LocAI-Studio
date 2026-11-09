@@ -7,7 +7,7 @@
 // Now: saved choice → else the Pocket manifest's default voice → else the first installed Pocket voice. Keep-ready, readiness,
 // the composer, session start and speech all read this. Pocket's own roster (the launcher reads the owner's manifest) is
 // loaded at startup and does not wait for LocAI Voice, so it is known before anything needs it.
-import { usableVoiceId, isQwenVoice, qwenRetired } from './ttsPrefs';
+import { usableVoiceId } from './ttsPrefs';
 
 export interface PocketRosterVoice { id: string; label: string; installed: boolean; nonCommercial?: boolean; source?: string }
 export interface PocketRoster { defaultVoice: string | null; voices: PocketRosterVoice[] }
@@ -31,8 +31,9 @@ export type VoiceSource = 'saved' | 'manifest-default' | 'first-installed' | 'sy
 
 /** The voice TAI uses for a mode, and why. `systemDefaultChosen`: the owner picked "System default" after the default had been applied. */
 export function resolveEffectiveVoiceDetailed(o: { saved?: string | null; systemDefaultChosen?: boolean; roster?: PocketRoster | null }): { voiceId: string | null; source: VoiceSource } {
-  const saved = o.saved ? String(usableVoiceId(o.saved)) : null;
-  if (saved && !(qwenRetired() && isQwenVoice(saved))) return { voiceId: saved, source: 'saved' };
+  // v6.8.6.6 Gate 5d: a saved Qwen3-TTS voice (removed) is no saved choice: the manifest default speaks.
+  const saved = o.saved ? usableVoiceId(o.saved) : null;
+  if (saved) return { voiceId: saved, source: 'saved' };
   if (o.systemDefaultChosen) return { voiceId: null, source: 'system-default' };
   const installed = (o.roster?.voices ?? []).filter(v => v.installed);
   const def = o.roster?.defaultVoice;

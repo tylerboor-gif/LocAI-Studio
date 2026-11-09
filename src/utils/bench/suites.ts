@@ -130,16 +130,9 @@ const V6861_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6861-minutes-pipeline.ts',
   'tests/live-session/v6861-minutes-delivery.ts',
   'tests/mounted-ui/v6861-scribe-ui.tsx',
-  'tests/live-session/v6861-tts-host.ts',
-  'tests/live-session/v6861-tts-runtime.ts',
-  'tests/live-session/v6861-tts-discovery.ts',
-  'tests/live-session/v6861-tts-cache-resolution.ts',
-  'tests/live-session/v6861-tts-preview-path.ts',
   'tests/live-session/v6861-tts-playback.ts',
-  'tests/live-session/v6861-managed-setup.ts',
   'tests/live-session/v6861-dev-startup.ts',
   'tests/mounted-ui/v6861-voice-engines.tsx',
-  'tests/mounted-ui/v6861-voice-studio.tsx',
   'tests/live-session/v6861-closeout.ts',
   'tests/storage-integrity/v6861-tai-library.ts',
 ];
@@ -209,7 +202,6 @@ const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
       'tests/live-session/v6863-qwen-cancel.ts',
-      'tests/live-session/v6863-voice.ts',
       'tests/live-session/v6863-latency.ts',
       'tests/live-session/v6863-reads.ts',
       // v6.8.6.3 Gate S round 2 (corrective reissue)
@@ -217,7 +209,6 @@ const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Gate S round 3 (corrective reissue)
       'tests/live-session/v6863-r3-corrections.tsx',
       // v6.8.6.3 Stage 2 (owner authorization with documented Stage 1 exceptions)
-      'tests/live-session/v6863-tts-scheduling.ts',
       'tests/mounted-ui/v6863-test-lab-nav.tsx',
       'tests/storage-integrity/v6863-launcher-boundary.ts',
       'tests/live-session/v6863-remote-tai.ts',
@@ -230,7 +221,6 @@ const V6863_REGRESSIONS: readonly string[] = [
       'tests/live-session/v6863-corrective-scheduling.ts',
       'tests/live-session/v6863-corrective-delivery.ts',
       'tests/mounted-ui/v6863-corrective-workspaces.tsx',
-      'tests/mounted-ui/v6863-corrective-startup.tsx',
 ];
 
 // ── v6.8.6.4 Gate 3 — test tiers, retirements and holds (docs/TEST_DISPOSITION.md, owner-approved 2026-11-07) ──
@@ -279,7 +269,6 @@ export const MILESTONE_ONLY_TESTS: readonly string[] = [
   'tests/benchmark-canaries/chess-vs-grok.ts',
   'tests/hub-execution/v6821-contained-profile.ts',
   'tests/live-session/tai-perf.ts',
-  'tests/live-session/v6863-voice.ts',
   'tests/mounted-ui/about-locai.tsx',
   'tests/mounted-ui/code-setup.tsx',
   'tests/mounted-ui/cohesion-polish.tsx',
@@ -310,8 +299,6 @@ export const MILESTONE_ONLY_TESTS: readonly string[] = [
   'tests/mounted-ui/v6854-test-lab-header.tsx',
   'tests/mounted-ui/v6854-ticket-context.tsx',
   'tests/mounted-ui/v6861-voice-engines.tsx',
-  'tests/mounted-ui/v6861-voice-studio.tsx',
-  'tests/mounted-ui/v6863-corrective-startup.tsx',
   'tests/mounted-ui/v6863-test-lab-nav.tsx',
   'tests/surface-parity/gemini-defaults.ts',
 ];
@@ -352,8 +339,6 @@ export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file ==
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
   { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'v6.8.6.6: the Stop step was selector drift (the rehearsal reply is still playing, so the control reads Stop reply; fixed in the test). It now fails later: after "TAI, visual analysis" in a Qwen text session the reply "Screen or camera?" never reaches the page. Cause not yet known.' },
   { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: 102, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
-  { file: 'tests/live-session/v6863-voice.ts', issue: null, reason: 'Held (owner, v6.8.6.4 close): its Qwen saved-voice premise changed when the owner retired Qwen’s voice at Stop B. Linked to the v6.8.6.6 Qwen cleanup, which rewrites or removes it.' },
-  { file: 'tests/mounted-ui/v6863-corrective-startup.tsx', issue: null, reason: 'Held (owner, v6.8.6.4 close): its Qwen saved-voice premise changed when the owner retired Qwen’s voice at Stop B. Linked to the v6.8.6.6 Qwen cleanup, which rewrites or removes it.' },
 ];
 export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
 

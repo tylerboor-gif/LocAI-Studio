@@ -5,7 +5,7 @@ import { usableVoiceId } from './ttsPrefs';
 const KEY = 'locai:tai:voices:v1';
 export type VoicePrefs = Partial<Record<TaiSessionMode, string>>;
 export function loadVoicePrefs(): VoicePrefs {
-  try { const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(k) && typeof x === 'string' && x.length <= 200).map(([k, x]) => [k, usableVoiceId(x as string)])) as VoicePrefs : {}; }   // Owner Stop B: a saved Qwen voice reads as Paul
+  try { const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); return v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([k, x]) => ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(k) && typeof x === 'string' && x.length <= 200).map(([k, x]) => [k, usableVoiceId(x as string)]).filter(([, x]) => !!x)) as VoicePrefs : {}; }   // v6.8.6.6 Gate 5d: a saved Qwen voice is dropped: the resolver's default speaks
   catch { return {}; }
 }
 export function saveVoicePrefs(p: VoicePrefs) { try { globalThis.localStorage?.setItem(KEY, JSON.stringify(p)); } catch { /* private mode: keep in memory */ } }

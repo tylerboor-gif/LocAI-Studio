@@ -8,7 +8,7 @@ import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '.
 import { reduceTaiSession, newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { taiRuntimeVisual } from '../../src/components/tai/taiModel';
 import { ttsLauncher, until } from '../support/v6861-tts-launcher';
-import { prepareColdVoiceCheck, setVoiceReadinessTransportForTests, ensureVoiceWarm, resetVoiceReadinessForTests } from '../../src/utils/tai/voiceReadiness';
+import { setVoiceReadinessTransportForTests, ensureVoiceWarm, resetVoiceReadinessForTests } from '../../src/utils/tai/voiceReadiness';
 const C={claim:'v6863.g_triggers',evidence:'production-behavior' as const,sourceRef:'prepared notices + actual adapter delivery callback + brief builder + Notification API contract'};
 const notice={id:'n1',triggerId:'stretch',kind:'reminder',name:'Stretch',headline:'Stretch',text:'Stretch your legs.',at:Date.now()};
 const brain={source:'qwen-local',streaming:true,respond:async(_text:string,ctx:any)=>{ctx.onText?.('The ordinary answer.');return 'The ordinary answer.';}} as never;
@@ -56,12 +56,6 @@ await provesAsync({...C,claim:'v6863.u_corrections',id:'corrective_terminal_play
  ev({type:'response.cancelled',responseId:'old',remote:true});assert.equal(s.playbackResponseId,null);assert.equal(taiRuntimeVisual(s).speaking,false);
  ev({type:'response.started',responseId:'new',source:'qwen-local'});ev({type:'playback.started',responseId:'new'});ev({type:'response.cancelled',responseId:'old',remote:true});assert.equal(s.activeResponseId,'new');assert.equal(s.playbackResponseId,'new');
 });
-await provesAsync({...C,claim:'v6863.r3_voice_evidence',id:'corrective_cold_qualification_suppresses_prewarm_without_removing_receipts'},async()=>{
- const L=await ttsLauncher('all-downloaded');try{await L.listen();setVoiceReadinessTransportForTests(L.fetcher);resetVoiceReadinessForTests();
- await ensureVoiceWarm('qwen:preset:Ryan');let ready=(await (await L.request('readiness?voiceId=qwen:preset:Ryan')).json()).state;const end=Date.now()+8000;while(ready!=='ready'&&Date.now()<end){await new Promise(r=>setTimeout(r,20));ready=(await (await L.request('readiness?voiceId=qwen:preset:Ryan')).json()).state;}assert.equal(ready,'ready');
- const before=await (await L.request('status')).json();const cold=await prepareColdVoiceCheck('qwen:preset:Ryan');assert.equal(cold.state,'cold');assert.equal((await ensureVoiceWarm('qwen:preset:Ryan')).state,'cold');
- const after=await (await L.request('status')).json();assert.equal(after.receipts.length,before.receipts.length,'prewarming did not synthesize or erase history');
- await cold.release();assert.equal((await ensureVoiceWarm('qwen:preset:Ryan')).state,'warming');await until(()=>true,'coordinator released');
- }finally{setVoiceReadinessTransportForTests(null);resetVoiceReadinessForTests();await L.close();}
-});
+// v6.8.6.6 Gate 5d: the Qwen3-TTS cold-start qualification check left with Qwen3-TTS (feature removed).
+
 finishEvidenceSuite('Stage 3 corrective delivery/voice lifecycle: cloud fixtures only, actual speech and notification visibility remain owner-only.');
