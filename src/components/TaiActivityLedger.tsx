@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { activityAppend, activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
 import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
+import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, subscribeActionRecords } from '../utils/tai/capabilities/actionRecords';
 import { clearRecordingIssue } from '../utils/tai/capabilities/verify';
 import { deleteCreatedEvent } from '../utils/tai/senses/calendar';
 import { confirmCapabilityRun } from '../utils/tai/capabilities/dispatch';
@@ -16,7 +17,8 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
   verified: { label: 'Verified', state: 'ready' }, unverified: { label: 'Unverified', state: 'unknown' }, failed: { label: 'Failed', state: 'failed' },
   'needs-owner-look': { label: 'Needs your look', state: 'ask' }, checking: { label: 'Checking…', state: 'checking' },
   refused: { label: 'Refused', state: 'missing' }, duplicate: { label: 'Stopped as duplicate', state: 'ask' }, declined: { label: 'Declined', state: 'missing' }, cancelled: { label: 'Cancelled', state: 'missing' },
-  interrupted: { label: 'Interrupted · check it', state: 'ask' },
+  // v6.8.6.6 Gate 2a: an attempt whose outcome LocAI cannot confirm (older builds wrote "interrupted" for the same truth).
+  interrupted: { label: 'Uncertain · check it', state: 'ask' }, uncertain: { label: 'Uncertain · check it', state: 'ask' },
 };
 export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
 const outcomeKey = (e: ActivityEntry) => e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
@@ -41,6 +43,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   // v6.8.6.3 Gate A (A03): actions that ran but are not in this list yet. Opening TAI Activity retries them (records only).
   useSyncExternalStore(subscribePendingActivity, pendingActivityRevision, pendingActivityRevision);
   const pending = pendingSummary();
+  // v6.8.6.6 Gate 2a: outcomes that could not be written this session, and attempts whose outcome is uncertain.
+  useSyncExternalStore(subscribeActionRecords, actionRecordsRevision, actionRecordsRevision);
+  const outcomeIssues = actionRecordIssues();
+  const uncertain = actionRecords().filter(r => actionState(r) === 'uncertain');
   const [recovering, setRecovering] = useState(false);
   const recover = useCallback(async () => {
     setRecovering(true);
@@ -98,6 +104,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     {(pending.unrecorded > 0 || pending.storageError) && <div className="tai-activity-banner" role="alert" data-tai-activity-unrecorded={pending.unrecorded}>
       <p className="tai-fine">{pending.unrecorded > 0 ? `${pending.unrecorded} ${pending.unrecorded === 1 ? 'action TAI ran is' : 'actions TAI ran are'} not in this list yet. LocAI kept ${pending.unrecorded === 1 ? 'it' : 'them'} on this Mac and keeps trying to add ${pending.unrecorded === 1 ? 'it' : 'them'}; nothing is run again.` : ''}{pending.storageError ? ` ${pending.storageError}` : ''}</p>
       {pending.unrecorded > 0 && <button type="button" className="locai-pill" disabled={recovering} onClick={() => void recover()} data-tai-activity-recover>{recovering ? 'Adding…' : 'Try again now'}</button>}
+    </div>}
+    {(outcomeIssues.length > 0 || uncertain.length > 0) && <div className="tai-activity-banner" role="alert" data-tai-activity-uncertain={uncertain.length}>
+      <p className="tai-fine">{uncertain.length > 0 ? `${uncertain.length === 1 ? `TAI can't confirm whether “${uncertain[0].title}” happened` : `TAI can't confirm whether ${uncertain.length} actions happened`}. Check ${uncertain.length === 1 ? 'it' : 'them'} before asking again; TAI won't retry on his own.` : ''}
+        {outcomeIssues.length > 0 ? ` ${outcomeIssues[0].problem}` : ''}</p>
     </div>}
     {error && <p className="tai-fine" role="status">{error}</p>}
     {note && <p className="tai-fine" role="status">{note}</p>}

@@ -16,7 +16,8 @@ import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 
 export const ACTIVITY_EFFECTS = Object.freeze(['create', 'send', 'delete', 'spend', 'unknown']);
 // v6.8.6.3 Gate A (A03): `interrupted` = LocAI stopped before the action finished (written by recovery; outcome unknown).
-export const ACTIVITY_STATUSES = Object.freeze(['ran', 'failed', 'refused', 'declined', 'duplicate', 'cancelled', 'interrupted']);
+// v6.8.6.6 Gate 2a: `uncertain` = attempted, outcome not confirmed (a timeout, a cancel mid-run, or no outcome ever written).
+export const ACTIVITY_STATUSES = Object.freeze(['ran', 'failed', 'refused', 'declined', 'duplicate', 'cancelled', 'interrupted', 'uncertain']);
 export const VERIFICATION_OUTCOMES = Object.freeze(['checking', 'verified', 'unverified', 'failed', 'needs-owner-look']);
 export const RETENTION_CHOICES = Object.freeze({ '90-days': 90, '1-year': 365, forever: null });
 const MAX_ENTRIES = 50000, MAX_TEXT = 600;
