@@ -9,7 +9,12 @@
 //             switched on and refuses any other; this module checks again and never reads another kind.
 //   message   one message's text, for a summary the owner asked for. Bodies are untrusted data: LocAI wraps them as data,
 //             never instructions, and they follow the standing egress rules (nothing new leaves the Mac).
-// VERIFY on the owner's Mac (macOS 26, Mail 16): `account type` of an iCloud account stringifies as "iCloud"; Gmail is
+// v6.8.6.6 Gate 2b (R64-07): every account has its own identity, Mail's `id of account` (stable across reordering and
+// renaming). The owner switches on individual accounts (`acct:<id>`); a legacy kind grant (`icloud`, `gmail`) still reads
+// an account of that kind only while it is the ONLY enabled account of that kind (several Gmail accounts: none is read
+// until the owner picks which; the list reports `ambiguous-gmail`). Message references are `<account id>/<message id>`,
+// so reordering accounts can never make a reference resolve to another account; an old index reference is refused.
+// VERIFY on the owner's Mac (macOS 26, Mail 16): `id of account` is a stable UUID string; `account type` of an iCloud account stringifies as "iCloud"; Gmail is
 // an IMAP account whose server is imap.gmail.com; message 1 of INBOX is the newest (the list is re-sorted by date anyway).
 import AppKit
 import Foundation
@@ -23,6 +28,20 @@ func mailAccountKind(type: String, server: String, address: String) -> String {
     if t.contains("icloud") || s.hasSuffix("mail.me.com") || a.hasSuffix("@icloud.com") || a.hasSuffix("@me.com") || a.hasSuffix("@mac.com") { return "icloud" }
     if s.contains("gmail.com") || s.contains("googlemail.com") || a.hasSuffix("@gmail.com") || a.hasSuffix("@googlemail.com") { return "gmail" }
     return "other"
+}
+/// Which accounts a grant list allows: explicit `acct:<id>` entries, and a legacy kind only when exactly one enabled
+/// account has that kind. Unsupported kinds are never read. Also returns the kinds a legacy grant could not resolve.
+func mailAllowed(_ all: [MailModule.Account], grants: [String]) -> (allowed: [MailModule.Account], ambiguous: [String]) {
+    let ids = Set(grants.filter { $0.hasPrefix("acct:") }.map { String($0.dropFirst(5)) })
+    let kinds = Set(grants.filter { MAIL_KINDS.contains($0) })
+    var ambiguous: [String] = []
+    for k in kinds where all.filter({ $0.kind == k && $0.enabled }).count > 1 { ambiguous.append(k) }
+    let allowed = all.filter { a in
+        guard MAIL_KINDS.contains(a.kind), a.enabled else { return false }
+        if ids.contains(a.accountId) { return true }
+        return kinds.contains(a.kind) && !ambiguous.contains(a.kind)
+    }
+    return (allowed, ambiguous.sorted())
 }
 /// An AppleScript string literal.
 func appleScriptLiteral(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
@@ -57,7 +76,7 @@ final class MailModule: BrokerModule {
     }
     private func str(_ d: NSAppleEventDescriptor?) -> String { d?.stringValue ?? "" }
 
-    struct Account { let index: Int; let name: String; let kind: String; let enabled: Bool }
+    struct Account { let index: Int; let accountId: String; let name: String; let kind: String; let enabled: Bool }
     private func accounts() -> ([Account], String?, String?) {
         let src = """
         tell application "Mail"
@@ -79,7 +98,11 @@ final class MailModule: BrokerModule {
             try
               set en to (enabled of a)
             end try
-            set out to out & {{(name of a) as string, t, sv, em, en}}
+            set ai to ""
+            try
+              set ai to (id of a) as string
+            end try
+            set out to out & {{(name of a) as string, t, sv, em, en, ai}}
           end repeat
           return out
         end tell
@@ -88,9 +111,9 @@ final class MailModule: BrokerModule {
         if let code { return ([], code, message) }
         let rows = items(d).enumerated().map { i, row -> Account in
             let f = items(row)
-            return Account(index: i + 1, name: str(f[safe: 0]), kind: mailAccountKind(type: str(f[safe: 1]), server: str(f[safe: 2]), address: str(f[safe: 3])), enabled: f[safe: 4]?.booleanValue ?? true)
+            return Account(index: i + 1, accountId: str(f[safe: 5]), name: str(f[safe: 0]), kind: mailAccountKind(type: str(f[safe: 1]), server: str(f[safe: 2]), address: str(f[safe: 3])), enabled: f[safe: 4]?.booleanValue ?? true)
         }
-        return (rows, nil, nil)
+        return (rows.filter { !$0.accountId.isEmpty }, nil, nil)   // an account without an id is never read
     }
 
     func shutdown() {}   // nothing held between calls
@@ -101,11 +124,11 @@ final class MailModule: BrokerModule {
         case "accounts":
             let (rows, code, message) = accounts()
             if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
-            let out: [[String: Any]] = rows.map { ["kind": $0.kind, "name": $0.name, "enabled": $0.enabled, "supported": MAIL_KINDS.contains($0.kind)] }
+            let out: [[String: Any]] = rows.map { ["id": "acct:\($0.accountId)", "kind": $0.kind, "name": $0.name, "enabled": $0.enabled, "supported": MAIL_KINDS.contains($0.kind)] }
             call.finish(["accounts": out], receiptExtra: ["count": rows.count])
         case "list":
-            let kinds = Set(((call.args["accounts"] as? [String]) ?? []).filter { MAIL_KINDS.contains($0) })
-            guard !kinds.isEmpty else { call.fail("consent", "No Mail account is switched on for TAI.", .refused); return }
+            let grants = (call.args["accounts"] as? [String]) ?? []
+            guard !grants.isEmpty else { call.fail("consent", "No Mail account is switched on for TAI.", .refused); return }
             let mode = (call.args["mode"] as? String).flatMap { ["recent", "unread", "search"].contains($0) ? $0 : nil } ?? "recent"
             let limit = max(1, min((call.args["limit"] as? Int) ?? 10, 25))
             let sender = (call.args["sender"] as? String).map { String($0.prefix(80)) } ?? ""
@@ -113,7 +136,7 @@ final class MailModule: BrokerModule {
             if mode == "search" && sender.isEmpty && subject.isEmpty { call.fail("invalid", "A mail search needs a sender or a subject.", .invalid); return }
             let (all, code, message) = accounts()
             if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
-            let chosen = all.filter { kinds.contains($0.kind) && $0.enabled }
+            let (chosen, ambiguous) = mailAllowed(all, grants: grants)
             var filter = ""
             if mode == "unread" { filter = " whose read status is false" }
             if mode == "search" {
@@ -122,7 +145,7 @@ final class MailModule: BrokerModule {
                 if !subject.isEmpty { parts.append("subject contains \(appleScriptLiteral(subject))") }
                 filter = " whose " + parts.joined(separator: " and ")
             }
-            var messages: [[String: Any]] = [], unread = 0, matched = 0, failures: [String] = []
+            var messages: [[String: Any]] = [], unread = 0, matched = 0, failures: [String] = ambiguous.map { "ambiguous-\($0)" }
             for a in chosen {
                 let src = """
                 tell application "Mail"
@@ -151,25 +174,28 @@ final class MailModule: BrokerModule {
                 unread += Int(parts[safe: 0]?.int32Value ?? 0); matched += Int(parts[safe: 1]?.int32Value ?? 0)
                 for row in items(parts[safe: 2]) {
                     let f = items(row)
-                    var m: [String: Any] = ["ref": "\(a.index)/\(f[safe: 0]?.int32Value ?? 0)", "account": a.kind, "subject": str(f[safe: 1]), "from": str(f[safe: 2]), "unread": !(f[safe: 4]?.booleanValue ?? true)]
+                    var m: [String: Any] = ["ref": "\(a.accountId)/\(f[safe: 0]?.int32Value ?? 0)", "account": a.kind, "accountId": "acct:\(a.accountId)", "accountName": a.name, "subject": str(f[safe: 1]), "from": str(f[safe: 2]), "unread": !(f[safe: 4]?.booleanValue ?? true)]
                     if let date = f[safe: 3]?.dateValue { m["date"] = ISO8601DateFormatter().string(from: date) }
                     messages.append(m)
                 }
             }
             messages.sort { ($0["date"] as? String ?? "") > ($1["date"] as? String ?? "") }
             let shown = Array(messages.prefix(limit))
-            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "failures": failures], receiptExtra: ["count": shown.count])
+            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "accountIds": chosen.map { "acct:\($0.accountId)" } as [String], "failures": failures], receiptExtra: ["count": shown.count])
         case "message":
-            let kinds = Set(((call.args["accounts"] as? [String]) ?? []).filter { MAIL_KINDS.contains($0) })
+            let grants = (call.args["accounts"] as? [String]) ?? []
             let ref = (call.args["ref"] as? String) ?? ""
-            let bits = ref.split(separator: "/").compactMap { Int($0) }
-            guard bits.count == 2, !kinds.isEmpty else { call.fail("invalid", "Which message? Ask for your recent mail first.", .invalid); return }
+            guard let slash = ref.lastIndex(of: "/"), !grants.isEmpty else { call.fail("invalid", "Which message? Ask for your recent mail first.", .invalid); return }
+            let refAccount = String(ref[..<slash]), refMessage = Int(ref[ref.index(after: slash)...])
+            guard let messageId = refMessage, !refAccount.isEmpty else { call.fail("invalid", "Which message? Ask for your recent mail first.", .invalid); return }
             let (all, code, message) = accounts()
             if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
-            guard let a = all.first(where: { $0.index == bits[0] }), kinds.contains(a.kind), a.enabled else { call.fail("consent", "That message is in an account you haven't switched on for TAI.", .refused); return }
+            // By the account's own id, never its position: an old index reference finds no account and is refused.
+            guard let a = all.first(where: { $0.accountId == refAccount }) else { call.fail("invalid", "That message reference is from before LocAI tracked accounts by identity. Ask for your recent mail again.", .invalid); return }
+            guard mailAllowed(all, grants: grants).allowed.contains(where: { $0.accountId == a.accountId }) else { call.fail("consent", "That message is in an account you haven't switched on for TAI.", .refused); return }
             let src = """
             tell application "Mail"
-              set m to first message of mailbox "INBOX" of account \(appleScriptLiteral(a.name)) whose id is \(bits[1])
+              set m to first message of mailbox "INBOX" of account \(appleScriptLiteral(a.name)) whose id is \(messageId)
               return {subject of m, sender of m, date received of m, content of m}
             end tell
             """
@@ -177,7 +203,7 @@ final class MailModule: BrokerModule {
             if let c2 { call.fail(c2, m2 ?? "Mail could not answer.", c2 == "permission" ? .denied : .unavailable); return }
             let f = items(d)
             let body = str(f[safe: 3])
-            var out: [String: Any] = ["ref": ref, "account": a.kind, "subject": str(f[safe: 0]), "from": str(f[safe: 1]), "body": String(body.prefix(6000)), "truncated": body.count > 6000]
+            var out: [String: Any] = ["ref": ref, "account": a.kind, "accountId": "acct:\(a.accountId)", "accountName": a.name, "subject": str(f[safe: 0]), "from": str(f[safe: 1]), "body": String(body.prefix(6000)), "truncated": body.count > 6000]
             if let date = f[safe: 2]?.dateValue { out["date"] = ISO8601DateFormatter().string(from: date) }
             call.finish(out, receiptExtra: ["count": 1, "chars": min(body.count, 6000)])
         default:

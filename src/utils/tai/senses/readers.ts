@@ -21,11 +21,13 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 export interface ReminderItem { title: string; list: string; listId: string; due?: string; allDay?: boolean; overdue: boolean; today: boolean; priority?: number }
 export interface RemindersRead { items: ReminderItem[]; scope: ReminderScope; counts: { open: number; overdue: number; today: number }; lists: number; truncated?: boolean; ms?: number }
 export type ReminderScope = 'all' | 'overdue' | 'today';
-export interface MailMessage { ref: string; account: string; subject: string; from: string; date?: string; unread: boolean }
-export interface MailList { messages: MailMessage[]; mode: MailMode; unread: number; matched: number; accounts: string[]; failures?: string[]; ms?: number }
+/** v6.8.6.6 Gate 2b: `ref` is `<account id>/<message id>` (never an account position); `accountId` is `acct:<Mail account id>`. */
+export interface MailMessage { ref: string; account: string; accountId?: string; accountName?: string; subject: string; from: string; date?: string; unread: boolean }
+export interface MailList { messages: MailMessage[]; mode: MailMode; unread: number; matched: number; accounts: string[]; accountIds?: string[]; failures?: string[]; ms?: number }
 export type MailMode = 'recent' | 'unread' | 'search';
-export interface MailBody { ref: string; account: string; subject: string; from: string; date?: string; body: string; truncated: boolean }
-export interface MailAccount { kind: 'icloud' | 'gmail' | 'other'; name: string; enabled: boolean; supported: boolean }
+export interface MailBody { ref: string; account: string; accountId?: string; accountName?: string; subject: string; from: string; date?: string; body: string; truncated: boolean }
+/** v6.8.6.6 Gate 2b: `id` is the account's own identity (`acct:<Mail account id>`), stable across reordering and renaming. */
+export interface MailAccount { id: string; kind: 'icloud' | 'gmail' | 'other'; name: string; enabled: boolean; supported: boolean }
 
 /* ── native calls (the launcher's consent ledger decides; these never pass accounts or lists themselves) ── */
 export const requestRemindersAccess = async () => (await nativeInvoke<{ permission: string }>('senses', 'reminders', 'requestAccess', {}, { deadlineMs: 120000 })).result.permission;
@@ -96,8 +98,13 @@ const ACCOUNT = (k: string) => k === 'icloud' ? 'iCloud' : k === 'gmail' ? 'Gmai
 const who = (from: string) => (/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/.exec(from)?.[1] ?? from).trim().slice(0, 60);
 const when = (iso?: string) => !iso ? '' : new Date(iso).toDateString() === new Date().toDateString() ? ` at ${timeOf(iso)}` : ` on ${dayWithYear(iso)}`;
 export function mailAnswer(m: MailList): string {
-  const where = m.accounts.length ? ` in ${m.accounts.map(ACCOUNT).join(' and ')}` : '';
-  const failed = m.failures?.length ? ' One account did not answer, so this may be incomplete.' : '';
+  // Two accounts of one kind (two Gmail accounts) are named by their Mail names, never merged into "Gmail and Gmail".
+  const names = m.accounts.map(ACCOUNT), dup = names.some((n, i) => names.indexOf(n) !== i);
+  const shownNames = dup ? [...new Set(m.messages.map(x => x.accountName ?? ACCOUNT(x.account)))] : [...new Set(names)];
+  const where = shownNames.length ? ` in ${shownNames.join(' and ')}` : '';
+  const ambiguous = (m.failures ?? []).filter(f => f.startsWith('ambiguous-')).map(f => ACCOUNT(f.slice(10)));
+  const failedOther = (m.failures ?? []).some(f => !f.startsWith('ambiguous-'));
+  const failed = `${failedOther ? ' One account did not answer, so this may be incomplete.' : ''}${ambiguous.length ? ` You have more than one ${ambiguous.join(' and ')} account, so I didn't read ${ambiguous.length === 1 ? 'them' : 'those'}: choose which ones in What TAI can do.` : ''}`;
   const rows = m.messages.slice(0, 5).map(x => `${x.unread ? 'unread, ' : ''}from ${who(x.from)}, “${x.subject.slice(0, 80) || 'no subject'}”${when(x.date)}`);
   if (m.mode === 'unread') return m.unread === 0 ? `No unread mail${where}.${failed}` : `You have ${plural(m.unread, 'unread message')}${where}. The newest: ${rows.join('; ')}.${failed}`;
   if (m.mode === 'search') return !m.messages.length ? `I didn't find any mail like that${where}.${failed}` : `I found ${plural(m.matched, 'message')}${where}. The newest: ${rows.join('; ')}.${failed}`;

@@ -1,5 +1,8 @@
 // ── TaiReadersPanel.tsx (v6.8.6.4 Gate 7) — Reminders and Mail in "What TAI can do": clear on/off, read only ───────────
-// Reminders: on/off, and each list in or out (all lists by default). Mail: on/off per account kind. iCloud first; the
+// Reminders: on/off, and each list in or out (all lists by default). Mail: on/off per ACCOUNT (v6.8.6.6 Gate 2b, R64-07):
+// each Mail account has its own id, so two Gmail accounts are two switches and reordering accounts in Mail changes
+// nothing. A legacy kind grant shows as on for the one account of that kind; changing any switch saves account ids.
+// (Before v6.8.6.6: on/off per account kind.) iCloud first; the
 // Gmail row is always shown, and can be switched on as soon as the Mail app has a Gmail account (it is read from Mail
 // each time this panel opens or refreshes, so adding Gmail to Mail needs no LocAI update). Other Mail accounts are listed
 // as not supported in this build. The launcher's consent ledger enforces all of it; this panel only asks it.
@@ -32,11 +35,15 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
   const remOn = !!rem?.armed, excluded = rem?.exclude ?? [];
   const setReminders = (on: boolean, exclude = excluded) => act(() => on ? nativeConsentArm('reminders-read', { standing: true, exclude }) : nativeConsentDisarm('reminders-read'));
   const kindsOn = mail?.armed ? (mail.accounts ?? []) : [];
-  const inMail = (kind: string) => !!accounts?.some(a => a.kind === kind && a.enabled);
-  const setKind = (kind: string, on: boolean) => {
-    const next = on ? [...new Set([...kindsOn, kind])] : kindsOn.filter(k => k !== kind);
-    return act(() => next.length ? nativeConsentArm('mail-read', { standing: true, accounts: next }) : nativeConsentDisarm('mail-read'));
+  const supported = (accounts ?? []).filter(a => a.supported && a.enabled);
+  /** Is this account read today: its own id, or a legacy kind grant that names only it. */
+  const accountOn = (a: MailAccount) => kindsOn.includes(a.id) || (kindsOn.includes(a.kind) && supported.filter(x => x.kind === a.kind).length === 1);
+  const setAccount = (a: MailAccount, on: boolean) => {
+    // Saved as account ids (legacy kinds are converted to the accounts they cover today).
+    const ids = supported.filter(x => x.id === a.id ? on : accountOn(x)).map(x => x.id);
+    return act(() => ids.length ? nativeConsentArm('mail-read', { standing: true, accounts: ids }) : nativeConsentDisarm('mail-read'));
   };
+  const ambiguousKinds = (['icloud', 'gmail'] as const).filter(k => kindsOn.includes(k) && supported.filter(x => x.kind === k).length > 1);
   const others = (accounts ?? []).filter(a => !a.supported);
 
   return <Surface data-tai-readers aria-labelledby="tai-readers-h">
@@ -50,14 +57,14 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
       {/not-requested/i.test(listsWhy) && <Button size="sm" onClick={() => void act(requestRemindersAccess)}>Ask macOS for Reminders access</Button>}</p>}
     {remOn && lists && <div className="tai-reader-lists" data-tai-reader-lists>{lists.map(l => <SettingRow key={l.id} label={l.name} help={`${l.open} open`}
       control={<Toggle label={`Include ${l.name}`} checked={!excluded.includes(l.id)} onChange={inc => void setReminders(true, inc ? excluded.filter(x => x !== l.id) : [...excluded, l.id])} data-tai-reader-list={l.id} />} />)}</div>}
-    {(['icloud', 'gmail'] as const).map(kind => {
-      const present = inMail(kind), on = kindsOn.includes(kind);
-      const help = !accounts ? (mailWhy || 'Checking the Mail app…') : !present
-        ? (kind === 'gmail' ? 'Not in the Mail app yet. Add your Gmail account in Mail › Settings › Accounts; it shows up here when you press Refresh, no LocAI update needed.' : 'No iCloud account in the Mail app.')
-        : on ? `On. Ask “any new email?”, “emails from Sam” or “summarize the email from Sam”.` : 'Off. TAI can’t see this account.';
-      return <SettingRow key={kind} label={`Read Mail: ${KIND_LABEL[kind]}`} help={help}
-        control={<Toggle label={`Read Mail: ${KIND_LABEL[kind]}`} checked={on && present} disabled={!present && !on} onChange={next => void setKind(kind, next)} data-tai-reader-toggle={`mail-${kind}`} />} />;
+    {!accounts && <SettingRow label="Read Mail" help={mailWhy || 'Checking the Mail app…'} control={<Toggle label="Read Mail" checked={false} disabled onChange={() => undefined} data-tai-reader-toggle="mail-checking" />} />}
+    {accounts && !supported.length && <p className="ui-note" data-tai-reader-mail-none>No iCloud or Gmail account in the Mail app. Add one in Mail › Settings › Accounts; it shows up here when you press Refresh, no LocAI update needed.</p>}
+    {supported.map(a => {
+      const on = accountOn(a), label = `Read Mail: ${a.name || KIND_LABEL[a.kind]}${a.name && a.name !== KIND_LABEL[a.kind] ? ` (${KIND_LABEL[a.kind]})` : ''}`;
+      return <SettingRow key={a.id} label={label} help={on ? 'On. Ask “any new email?”, “emails from Sam” or “summarize the email from Sam”.' : 'Off. TAI can’t see this account.'}
+        control={<Toggle label={label} checked={on} onChange={next => void setAccount(a, next)} data-tai-reader-toggle={`mail-${a.id}`} data-tai-reader-kind={a.kind} />} />;
     })}
+    {ambiguousKinds.length > 0 && <p className="ui-note" role="status" data-tai-reader-ambiguous>You switched on {ambiguousKinds.map(k => KIND_LABEL[k]).join(' and ')} before LocAI told accounts apart, and Mail now has more than one. TAI reads none of them until you switch on the ones he may read.</p>}
     {others.length > 0 && <p className="ui-note" data-tai-reader-other>{others.length} other Mail account{others.length === 1 ? '' : 's'} (not iCloud or Gmail) {others.length === 1 ? 'is' : 'are'} never read in this build.</p>}
     {kindsOn.length > 0 && <ButtonRow><Button size="sm" variant="quiet" onClick={() => void act(() => nativeConsentDisarm('mail-read'))} data-tai-reader-mail-off>Turn Mail reading off</Button></ButtonRow>}
   </Surface>;

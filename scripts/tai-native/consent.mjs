@@ -27,7 +27,10 @@ export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'remi
 /** v6.8.6.4 Gate 7: the Mail account kinds the reader can be switched on for. iCloud first; Gmail can be switched on once
  *  Ty has added it to the Mail app (no LocAI update needed). Any other account is never read in this build. */
 export const MAIL_KINDS = Object.freeze(['icloud', 'gmail']);
-const cleanKinds = (v) => Array.isArray(v) ? [...new Set(v.filter(k => MAIL_KINDS.includes(k)))] : [];
+/** v6.8.6.6 Gate 2b (R64-07): a Mail grant names individual accounts by their own id (`acct:<Mail account id>`); the legacy
+ *  kinds stay valid (read only while exactly one account of that kind exists; LocAI Senses enforces that). */
+export const MAIL_ACCOUNT_ID = /^acct:[A-Za-z0-9._-]{1,80}$/;
+const cleanKinds = (v) => Array.isArray(v) ? [...new Set(v.filter(k => typeof k === 'string' && (MAIL_KINDS.includes(k) || MAIL_ACCOUNT_ID.test(k))))].slice(0, 20) : [];
 const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && x.length >= 1 && x.length <= 200))].slice(0, 100) : [];
 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
