@@ -1,34 +1,43 @@
 # v6.8.6.6 Ready to Act — resume pointer
 
-**Building toward OWNER CHECKPOINT B** on `claude/ecstatic-noether-xbuqcm`. Based on `main` `43e88925` (v6.8.6.5). Not released, not qualified. Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
+**OWNER CHECKPOINT B · candidate = the branch tip of `claude/ecstatic-noether-xbuqcm`** (the commit that carries this file; nothing is pushed after it). Based on `main` `43e88925` (v6.8.6.5). App version 6.8.6.6. Not released, not qualified. State: [BUILD_STATE](BUILD_STATE.md). Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 ## Status
 
 | Gate | State |
 |---|---|
-| Desk look (owner addition) | Done; camera picker moved to Native capabilities › Where TAI looks |
-| 1 One voice, TAI yields · 2 Action records, identities | Done; **Checkpoint A passed** (Ty, 2026-11-09) |
-| Budget | **Provisional** (below); Ty confirms at Checkpoint B |
-| 3 Shelf: local check, meaning search | **Done**: macOS volume check (fail closed), bounded index (2,000 files: p50 ~4 ms), hybrid search (relevance 13/13 vs 9/13 words only, test embedder) |
-| 5d Qwen voice retirement | **Done**: Qwen3-TTS code removed; saved Qwen choice → resolver default. **Ty runs `bash locai-voice-setup.sh cleanup` after the merge** |
-| 6 Desk Lab | **Done**: Test Lab › Desk Lab (analyzed frames with joints, own camera picker, gestures, compare); `desk-lab-tracking` in `ready-b` |
-| 4 Contacts, Shortcuts tool, Mail summaries | Not started (4d may slide) |
-| 7 Close (version 6.8.6.6) | Not started |
+| Desk look + camera picker | Done; picker in Test Lab › Native capabilities › Where TAI looks |
+| 1, 2 | Done; Checkpoint A passed |
+| 3 Shelf | Done: macOS volume check (fail closed), bounded index (2,000 files: search p50 ~4 ms), hybrid meaning search |
+| 4 | 4a Contacts, 4b Shortcuts bound to identity and input, 4c local Mail summaries done; **4d slid** |
+| 5 | Done; 5d Qwen3-TTS removed |
+| 6 Desk Lab | Done |
+| 7 Close | Done: version 6.8.6.6, release notes, `ready-b` |
 
-## Voice limit and regression budget (provisional, applied in the `ready-b` probes)
+## Owner Checkpoint B — what Ty does
 
-- **First-audio limit (when Apple takes the first sentence): stays 1,500 ms, counted from when the job started.**
-- **Regression budget** (`ready-b` fails above it): first audio in the selected voice under load **≤ 600 ms** per sentence (wait + synthesis + playback start); Qwen first text under background load **p95 ≤ 1,500 ms**; Qwen cancel under load **p95 ≤ 300 ms**; memory recall under load **p95 ≤ 400 ms**; Stop → next reply **≤ 1 s**.
+1. Pull the branch in GitHub Desktop, restart LocAI (`npm run dev`), open it in the browser, then:
+   ```bash
+   npm run probe -- --stage ready-b
+   ```
+   It speaks fixed sentences, stops the Pocket worker once on purpose, asks before turning each camera on for 4 s (hold a hand in view), and needs your Language switch on for `shelf-relevance`.
+2. Ask the Shelf a question in your own words. Ask TAI about a contact (turn on "Read your contacts" in What TAI can do › Readers first). Run an approved Shortcut through TAI: it asks "Run X with “…”?"; say yes, then check its record in TAI Activity. Check the slash menu and Mini-TAI navigation. Open Test Lab › Desk Lab and track your hands on each camera.
+3. Confirm or change the budget below. Then the milestone run and the merge decision.
+4. **After the merge, run `bash locai-voice-setup.sh cleanup`** to delete the Qwen voice models yourself (house rule 5).
 
-Why: `ready-a` measured Pocket's first audio at 77–257 ms in every normal step (0 ms waiting for the worker, 66–90 ms synthesis), including while Qwen streamed and while the Shelf was read, and recall p95 at 198 ms under load. The limit only decides when Apple takes over, so lowering it would buy nothing audible in the healthy case and could only add the Apple fallbacks this build exists to remove; the real-conversation miss from v6.8.6.5 is still not reproduced, and receipts now name its phase when it happens. The budget is where tightness belongs: about 2× the worst measured first audio and recall, so a real regression fails `ready-b` while normal jitter doesn't. Qwen first-text and cancel had **no sample** in `ready-a`, so those two numbers are placeholders until `ready-b` measures them. Background yield latency is measured in the browser only (TAI Diagnostics), not by a probe.
+## Voice limit and regression budget (provisional; `ready-b` judges against it)
 
-**Not exercised in `ready-a`, carried into `ready-b`:** steps 6–7 Stop and new reply (NOT RUN, probe used fixed reply ids; fixed); Qwen first text and cancel under load (no sample; fixed); `knowing-ready` first reply (FAIL, facts cut by the 24-metric limit; fixed reporting, cause unknown); `mail-reader` (FAIL `BROKER_EXITED`, fixed in Senses). Steps 3 (72 ms overlap) and 4 (268 Shelf scans) were exercised.
+- First-audio limit (when Apple takes the first sentence): **stays 1,500 ms**, counted from when the job started.
+- Budget: first audio ≤ **600 ms** per sentence; Qwen first text under load p95 ≤ **1,500 ms**; Qwen cancel p95 ≤ **300 ms**; memory recall under load p95 ≤ **400 ms**; Stop → next reply ≤ **1 s**.
+- Why: `ready-a` measured 77–257 ms first audio in every normal step and 198 ms recall p95 under load. The limit only decides when Apple takes over, so lowering it buys nothing audible and risks the fallbacks this build removes; tightness belongs in the budget (~2× the worst measured). Qwen first text and cancel had no sample in `ready-a`, so those two are placeholders until `ready-b`.
+- Carried into `ready-b` from `ready-a`: steps 6–7 (NOT RUN, probe fixed), Qwen samples (none, probe fixed), `knowing-ready` first reply (facts were cut; reporting fixed, cause unknown), `mail-reader` (`BROKER_EXITED`; fixed in Senses).
 
 ## Questions for Ty
 
-1. The budget and limit above: confirm or change at Checkpoint B.
-2. **Meaning threshold:** `SHELF_MIN_SIMILARITY` 0.55 is provisional for Apple's vectors. `ready-b`'s `shelf-relevance` reports the right answers' similarity and the best no-answer similarity; if it fails `RELEVANCE_BELOW_BAR`, the threshold moves to between those two numbers (a one-line change).
+1. The budget and limit above: confirm or change.
+2. The meaning threshold (`SHELF_MIN_SIMILARITY` 0.55) is provisional for Apple's vectors; `shelf-relevance` reports the real similarities. If it fails `RELEVANCE_BELOW_BAR`, the threshold moves to between the two reported numbers.
+3. Shortcuts: macOS gives no fingerprint of a shortcut's definition, so "Run freely" is withdrawn and every run is confirmed with its exact input (also when TAI's model asks to run one). OK, or do you want a named exception?
 
-## Quick lane, escalations for the milestone run
+## Quick lane at the candidate, escalations for the milestone run
 
-Carried from Checkpoint A: **E1** `suites.ts`; **E2/E3** as listed in the [gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md#quick-lane-at-checkpoint-a); **E4** budget; **deleted code** `layaWorker.ts`. Swift simulations report NOT RUN without `swiftc`. New since: none beyond these (updated per gate).
+Running on `8e25ae9f` (results land in this section before the candidate is named).
