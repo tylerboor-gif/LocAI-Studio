@@ -46,10 +46,11 @@ await provesAsync({ claim: 'v6863.r3_check_readiness', id: 'v6863.r3.one_check_r
     nativeStatus: async () => ({ mode: 'fixture', apps: { senses: { state: 'ready' }, voice: { state: 'ready' } } }) as never, nativeEnsure: async () => { throw new Error('not needed'); },
     nativeConsent: async () => ({ capabilities: [{ id: 'calendar-read', armed: true, standing: true }] }) as never,
     qwenStatus: async () => ({ state: 'ready' }), qwenLaunch: async () => undefined, appleAvailability: async () => ({ available: true }),
-    warmVoice: async () => ({ voiceId: 'qwen:preset:Ryan', state: 'loaded', reason: 'Loaded, not yet heard.', at: 1 }),
+    // v6.8.6.6 Gate 5d: TAI's voice is Pocket (Qwen3-TTS removed); a voice still loading is reported as warming, never ready.
+    warmVoice: async () => ({ voiceId: 'pocket:jean', state: 'warming', at: 1 }), checkVoice: async () => ({ voiceId: 'pocket:jean', state: 'warming', at: 1 }),
     transportAvailability: async () => { transportCalls++; return { available: true }; },
   };
-  const report = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'qwen:preset:Ryan', deps });
+  const report = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'pocket:jean', deps });
   assert.equal(transportCalls, 1); assert.equal(report.items[0].id, 'transport'); assert.equal(report.items[0].state, 'ready');
   const voice = report.items.find(i => i.id === 'tai-voice')!;
   assert.equal(voice.state, 'warming', 'a voice merely loaded is never reported ready'); assert.equal(report.overall, 'partial');

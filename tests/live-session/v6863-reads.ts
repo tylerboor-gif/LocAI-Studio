@@ -30,7 +30,7 @@ const root = mkdtempSync(join(tmpdir(), 'locai-v6863-consent-'));
 let clock = at('2026-11-02T09:00:00').getTime();
 const ledger = () => createConsentLedger({ selfRoot: root, now: () => clock, write: true });
 await provesAsync({ ...CONSENT, id: 'v6863.consent.standing_survives_restart_and_new_day', evidence: 'production-behavior', sourceRef: 'scripts/tai-native/consent.mjs arm({standing}) + standing.json + disarmAll' }, async () => {
-  assert.deepEqual([...STANDING_READS], ['calendar-read', 'spotlight', 'reminders-read', 'mail-read'], 'reads only');   // v6.8.6.4 Gate 7 adds the two readers (still reads only)
+  assert.deepEqual([...STANDING_READS], ['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read'], 'reads only');   // v6.8.6.6 Gate 4a adds Contacts   // v6.8.6.4 Gate 7 adds the two readers (still reads only)
   const a = ledger();
   const r = a.arm('calendar-read', { standing: true });
   assert.equal(r.ok, true); assert.equal(r.expiresAt, null);

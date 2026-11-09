@@ -40,4 +40,7 @@
 
 ## Quick lane at the candidate, escalations for the milestone run
 
-Running on `8e25ae9f` (results land in this section before the candidate is named).
+Run on `8e25ae9f` (the close commit): `typecheck`, `build`, `preflight.mjs` (PREFLIGHT_METADATA_PASS) and `probe:test` 31/31 pass.
+- `npm run test:quick` vs `origin/main`: **E1** `package.json`, `package-lock.json` (version 6.8.6.6), `suites.ts`; **E2** `locai-speech-fallbacks.mjs`, `TaiReadersPanel.tsx`, `TaiTuningWorkspace.tsx`, `TaiVoiceEngines.tsx`, `planIntent.ts`, `governor/laya.ts`; **E3** `consent.mjs`, `activity.mjs`, `TaiLookConsent.tsx`, `activity/client.ts`, `actionRecords.ts`, `declared.ts`, `dispatch.ts`, `pendingActivity.ts`; **E4** 594 s selected (134 protected run, **69 deferred** to the milestone run); **deleted code** `locai-tts-service.mjs`, `locai-tts-runtime.mjs`, `locai-tts-cache.mjs`, `TaiVoiceStudio.tsx`, `ttsClient.ts`, `layaWorker.ts`; **UNCOVERED** probe modules `desk-lab-tracking`, `shelf-relevance`, `shelf-volume` (covered by `ready-b`), `fixture-shortcuts.mjs`, the qualification preview fixture.
+- Failures: the Swift simulations report NOT RUN without `swiftc` (`tai-senses`, `v686-mic`, `v6861-tts-playback`, `tai-ambient`, `v6862-apple-tools`). Five real failures were stale expectations (the standing-read list, the Senses module list, the Test Lab pills ×2, one Qwen-era readiness check): fixed in the candidate commit, each file re-run and passing.
+- New this build, all passing: `v6866-look-sources`, `-shelf-local`, `-shelf-scale`, `-shelf-meaning`, `-desk-lab`, `-mail-summary`, `-contacts`; rewritten Shortcuts, voice and readers tests pass.
