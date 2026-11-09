@@ -77,6 +77,7 @@ import { CapabilitySwitch } from './CapabilitySwitch';
 import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils/tai/sessionProtocol';
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
+import { DeskLab } from './DeskLab';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiPocketVoices } from './TaiPocketVoices';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
@@ -642,7 +643,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             </section>) },
           { id: 'tools', title: 'Diagnostic tools & evidence', span: 12, content: <TaiNativeRail onRate={telemetry.rate} sessionLive={live} /> },
         ]} />}
-        native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>} />, facts.tuningEl)}
+        native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}
+        deskLab={<DeskLab />} />, facts.tuningEl)}
     </>
   );
 }

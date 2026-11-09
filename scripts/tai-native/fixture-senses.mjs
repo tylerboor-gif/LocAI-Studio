@@ -360,7 +360,39 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume };
+  // v6.8.6.6 Gate 6 — twin of HandPoseModule.swift (the Desk Lab). Streams synthetic analyzed frames: a tiny JPEG and one
+  // hand of 21 joints whose fingertips move, so pinch / point / open palm come and go. behave: hand-camera-gone (the camera
+  // disconnects after 3 frames). Same refusals and shapes as the Swift module; the purpose comes from the launcher's grant.
+  const JOINTS = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
+  const TINY_JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+  let handRun = null;
+  const handFrame = (seq) => {
+    const pinch = seq % 3 === 0, cx = 0.5, cy = 0.6, joints = {};
+    JOINTS.forEach((n, i) => { const finger = Math.floor(Math.max(0, i - 1) / 4), k = i === 0 ? 0 : ((i - 1) % 4) + 1; joints[n] = [+(cx + (finger - 2) * 0.04).toFixed(4), +(cy - k * 0.05).toFixed(4), 0.9]; });
+    if (pinch) { joints.thumbTip = [...joints.indexTip.slice(0, 2), 0.9]; }
+    return { seq, frame: TINY_JPEG, w: 1, h: 1, sourceWidth: 1920, sourceHeight: 1080, hands: [{ chirality: 'right', confidence: 0.95, joints }], analyzeMs: 12.5, captureToSendMs: 41.2, cpuPercent: 18.3, sentAt: now(), fixture: true };
+  };
+  const handPose = {
+    manifest: () => ({ id: 'handPose', version: '1', operations: ['track'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: '', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', joints: 21, maxHands: 2, fixture: true }),
+    invoke(call) {
+      if (call.op !== 'track') return call.fail('unsupported', `handPose has no operation ${call.op}.`, 'invalid');
+      if (call.args.purpose !== 'desk-lab') return call.fail('consent', "Hand tracking runs only from the Desk Lab's Start button.", 'refused');
+      if (handRun) return call.fail('busy', 'The Desk Lab is already tracking. Stop it first.', 'refused');
+      if (!camera.some(c => c.id === call.args.deviceId)) return call.fail('camera-gone', "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", 'unavailable');
+      const fps = Math.max(1, Math.min(Number(call.args.fps) || 10, 15));
+      let seq = 0;
+      const timer = setInterval(() => {
+        seq++;
+        if (behave.has('hand-camera-gone') && seq > 3) { clearInterval(timer); handRun = null; return call.fail('camera-gone', 'The camera you chose disconnected, so tracking stopped. The Desk Lab didn\'t switch to another camera.', 'unavailable'); }
+        call.chunk(handFrame(seq));
+      }, 1000 / fps);
+      handRun = { timer };
+      call.onCancel = () => { clearInterval(timer); handRun = null; };
+    },
+    shutdown() { if (handRun) clearInterval(handRun.timer); handRun = null; },
+  };
+
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose };
 }
 
 /* ── shortcuts (v6.8.6 Gate A) ─────────────────────────────────────────────────────────────────── */

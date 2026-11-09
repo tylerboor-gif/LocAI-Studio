@@ -7,13 +7,15 @@
 /** v6.8.6.3 Stage 2 Gate C — Test Lab's header pills are TAI's settings home: TAI Companion · TAI Voice · What TAI can
  *  do · TAI Activity · TAI Diagnostics · Native capabilities. Every pill after the first is one area of the same TAI
  *  settings view (the former TAI Tuning). Ids are stable; `tai-tuning` (the retired pill) maps to TAI Voice. */
-export type TaiSettingsArea = 'voice' | 'capabilities' | 'activity' | 'diagnostics' | 'native';
+export type TaiSettingsArea = 'voice' | 'capabilities' | 'activity' | 'diagnostics' | 'native' | 'desk-lab';
 export const TAI_SETTINGS_VIEWS = [
   { id: 'tai-voice', area: 'voice', name: 'TAI Voice', description: 'How TAI sounds and listens: voice calibration, voice engines, voice delivery and the voice studio.' },
   { id: 'tai-capabilities', area: 'capabilities', name: 'What TAI can do', description: 'Everything TAI can do for you, how each one runs, what leaves this Mac and how it is approved.' },
   { id: 'tai-activity', area: 'activity', name: 'TAI Activity', description: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it.' },
   { id: 'tai-diagnostics', area: 'diagnostics', name: 'TAI Diagnostics', description: 'Speed, voice receipts, intelligence, memory, native apps, telemetry and Mac acceptance.' },
   { id: 'tai-native', area: 'native', name: 'Native capabilities', description: "TAI's senses and permissions on this Mac: macOS permission, LocAI consent, last used and one-tap revoke." },
+  // v6.8.6.6 Gate 6: Ty's workbench for hand tracking, ahead of the projected desk. Not TAI watching: TAI has no access.
+  { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose and see exactly what it analyzes. Nothing is saved or sent to a model.' },
 ] as const satisfies ReadonlyArray<{ id: string; area: TaiSettingsArea; name: string; description: string }>;
 export type TaiSettingsViewId = (typeof TAI_SETTINGS_VIEWS)[number]['id'];
 /** Retired ids (deep links, saved navigation) → their new home. Unknown ids → null (the caller keeps its default). */

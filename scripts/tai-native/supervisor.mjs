@@ -25,7 +25,7 @@ export const MAX_IN_FLIGHT = 32;
 export const DEFAULT_DEADLINE_MS = 15000;
 export const MAX_DEADLINE_MS = 120000;
 /** v6.8.6 Gate A: a shortcut run may take up to 300 s (its own deadline), plus 10 s for the runner to report. */
-export const MODULE_MAX_DEADLINE_MS = Object.freeze({ shortcuts: 310000 });
+export const MODULE_MAX_DEADLINE_MS = Object.freeze({ shortcuts: 310000, handPose: 600000 });   // v6.8.6.6: a Desk Lab run streams for up to 10 minutes
 export const DEADLINE_GRACE_MS = 1500;
 export const HEARTBEAT_MS = 1000;
 export const HEARTBEAT_TIMEOUT_MS = 3500;

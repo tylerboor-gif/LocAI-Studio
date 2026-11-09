@@ -197,6 +197,7 @@ const V6866_REGRESSIONS: readonly string[] = [
   'tests/storage-integrity/v6866-shelf-local.ts',
   'tests/storage-integrity/v6866-shelf-scale.ts',
   'tests/storage-integrity/v6866-shelf-meaning.ts',
+  'tests/mounted-ui/v6866-desk-lab.tsx',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1

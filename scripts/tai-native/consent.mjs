@@ -41,6 +41,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
   'camera-look':     { kind: 'per-use',  label: 'Show TAI one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TAI answers', purposes: ['owner-look'] },
   'screen-look':     { kind: 'per-use',  label: 'Show TAI one window or display you chose', how: 'Asked every time: one capture, discarded after TAI answers' },
+  // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click; nothing saved, nothing to any model, TAI
+  // has no access. Per use, never standing: it ends on Stop, leaving the page, a hidden tab or a locked screen.
+  'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands on the camera you chose', how: 'Only when you press Start in the Desk Lab; it stops on Stop, when you leave, or when the screen locks. Nothing is saved or sent to a model', purposes: ['desk-lab'] },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
@@ -78,6 +81,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       const source = String(args?.source ?? '');
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
+    case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.
@@ -264,7 +268,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
-      const out = need === 'camera-smoke' || need === 'camera-look' ? { ...args, purpose: g.purpose } : args;
+      const out = need === 'camera-smoke' || need === 'camera-look' || need === 'desk-lab' ? { ...args, purpose: g.purpose } : args;
       return { ok: true, args: out, capability: need, consume: () => { grants.delete(consentRef); log({ action: 'use', capability: need, op, consentRef }); } };
     },
     state() {

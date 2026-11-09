@@ -11,7 +11,7 @@
 | Budget | **Provisional** (below); Ty confirms at Checkpoint B |
 | 3 Shelf: local check, meaning search | **Done**: macOS volume check (fail closed), bounded index (2,000 files: p50 ~4 ms), hybrid search (relevance 13/13 vs 9/13 words only, test embedder) |
 | 5d Qwen voice retirement | **Done**: Qwen3-TTS code removed; saved Qwen choice → resolver default. **Ty runs `bash locai-voice-setup.sh cleanup` after the merge** |
-| 6 Desk Lab (Ty: important, before 4d) | Not started |
+| 6 Desk Lab | **Done**: Test Lab › Desk Lab (analyzed frames with joints, own camera picker, gestures, compare); `desk-lab-tracking` in `ready-b` |
 | 4 Contacts, Shortcuts tool, Mail summaries | Not started (4d may slide) |
 | 7 Close (version 6.8.6.6) | Not started |
 
