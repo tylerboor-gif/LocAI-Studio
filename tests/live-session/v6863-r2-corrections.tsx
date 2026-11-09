@@ -79,7 +79,7 @@ try {
     resetTtsPrefsForTests(); resetVoiceReadinessForTests();
     const seen: TaiSessionEvent[] = [];
     const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder: echo, speechTimeoutMs: 5000 }) }, observe: e => seen.push(e) });
-    await c.start('qwen-local', { voiceId: 'qwen:preset:Ryan', capture: false });
+    await c.start('qwen-local', { voiceId: 'pocket:jean', capture: false });
     assert.equal(c.getSnapshot().state, 'listening'); assert.equal(c.getSnapshot().captureActive ?? false, false, 'typed-only start: no microphone');
     assert.equal(commands.filter(x => x.cmd === 'start').length, 0, 'LocAI Voice was never asked to capture');
     // 1. Every sentence held (the voice was not ready): the reply ends, as text only, with nothing reported heard.
@@ -126,7 +126,7 @@ try {
     function Harness({ c, preferred }: { c: TaiSessionController; preferred: 'qwen-local' | 'qwen-text' | 'xai-realtime' }) {
       const starting = useRef(false);
       const m = useLabComposer({ active: true, onNavigate: async plan => { navigations.push(plan.destination); return 'committed'; },
-        onSay: t => submitTypedTurn(c, t, { preferredMode: preferred, starting, start: async mode => { await c.start(mode, { voiceId: 'qwen:preset:Ryan', capture: false }); } }) });
+        onSay: t => submitTypedTurn(c, t, { preferredMode: preferred, starting, start: async mode => { await c.start(mode, { voiceId: 'pocket:jean', capture: false }); } }) });
       return <LabComposer m={m} quick conversationHint="Enter sends" />;
     }
     const c = make();
@@ -185,8 +185,9 @@ try {
       qwenLaunch: async () => { calls.push('qwen-launch'); qwen = 'loading'; },
       appleAvailability: async () => { calls.push('apple'); return { available: true }; },
       warmVoice: async v => { calls.push(`warm:${v}`); return { voiceId: v, state: 'warming', at: Date.now() }; },
+      checkVoice: async v => { calls.push(`check:${v}`); return { voiceId: v, state: 'warming', at: Date.now() }; },
       sleep: () => delay(1), ...over });
-    const r1 = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'qwen:preset:Ryan', deps: deps() });
+    const r1 = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'pocket:jean', deps: deps() });
     const by = Object.fromEntries(r1.items.map(i => [i.id, i]));
     assert.equal(by.senses.state, 'ready'); assert.equal(by.senses.started, true); assert.equal(by['voice-app'].reason, 'Already running.');
     assert.equal(by.qwen.state, 'ready'); assert.equal(by.apple.state, 'ready'); assert.equal(by['tai-voice'].state, 'warming');
@@ -196,7 +197,7 @@ try {
     assert.ok(calls.includes('ensure:senses') && !calls.includes('ensure:voice'), 'only what was not running is started');
     // A second check finds everything healthy: nothing is started again.
     calls.length = 0;
-    const r2 = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'qwen:preset:Ryan', deps: deps() });
+    const r2 = await checkTaiReadiness({ mode: 'qwen-apple', voiceId: 'pocket:jean', deps: deps() });
     assert.ok(!calls.some(x => x.startsWith('ensure:') || x === 'qwen-launch'), `no redundant initialization: ${calls.join(',')}`);
     assert.equal(r2.items.find(i => i.id === 'qwen')!.reason, 'Already loaded.');
     // Bounded: a launcher that never answers is reported (unknown), never as ready.
@@ -209,13 +210,13 @@ try {
     resetVoiceReadinessForTests();
     const posts: string[] = [];
     setVoiceReadinessTransportForTests((async (u: RequestInfo | URL, init?: RequestInit) => { posts.push(`${init?.method ?? 'GET'} ${String(u).split('?')[0]}`); await delay(20); return new Response(JSON.stringify({ state: 'cold' }), { headers: { 'Content-Type': 'application/json' } }); }) as typeof fetch);
-    await Promise.all([ensureVoiceWarm('qwen:preset:Ryan'), ensureVoiceWarm('qwen:preset:Ryan'), ensureVoiceWarm('qwen:preset:Ryan')]);
+    await Promise.all([ensureVoiceWarm('pocket:jean'), ensureVoiceWarm('pocket:jean'), ensureVoiceWarm('pocket:jean')]);
     assert.equal(posts.filter(p => p.startsWith('POST')).length, 1, `one warm request (${posts.join(' | ')})`);
     setVoiceReadinessTransportForTests((async () => new Response(JSON.stringify({ state: 'ready' }), { headers: { 'Content-Type': 'application/json' } })) as typeof fetch);
     // Mounted: one click shows the per-part report; nothing runs on render.
     let ran = 0;
     let r!: TestRenderer.ReactTestRenderer;
-    await act(async () => { r = TestRenderer.create(<TaiReadinessCheck mode="qwen-apple" modeLabel="Qwen + Apple Intelligence" voiceId="qwen:preset:Ryan" check={async o => { ran++; return checkTaiReadiness({ ...o, deps: deps() }); }} />); });
+    await act(async () => { r = TestRenderer.create(<TaiReadinessCheck mode="qwen-apple" modeLabel="Qwen + Apple Intelligence" voiceId="pocket:jean" check={async o => { ran++; return checkTaiReadiness({ ...o, deps: deps() }); }} />); });
     assert.equal(ran, 0, 'nothing on render');
     await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-tai-readiness-check'] !== undefined)[0].props.onClick(); }); await settle(50);
     assert.equal(ran, 1); assert.match(text(r.root), /He is not listening/);

@@ -157,19 +157,7 @@ export async function checkTaiReadiness(opts: { mode: TaiSessionMode; voiceId: s
         : v.state === 'cold' ? { id: 'tai-voice', label, state: 'degraded', reason: 'Not loaded yet: an Apple voice speaks the first reply until it is.', action: 'Turn on “Keep TAI ready while LocAI is open” in TAI Voice, or press Check Readiness again.' }
         : v.state === 'unavailable' ? { id: 'tai-voice', label, state: 'unavailable', reason: v.reason, action: 'Run the voice setup script, or choose another voice in TAI Voice.' }
         : { id: 'tai-voice', label, state: 'unknown', reason: v.reason };
-    })) : VOICE_MODES.has(mode) && isQwenVoice(opts.voiceId) ? timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
-      const r = await within(d.warmVoice(opts.voiceId!), dl.voiceMs);
-      if (!r.ok) return { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'unknown', reason: r.timeout ? 'The voice engine did not answer in time.' : r.error };
-      const v = r.value;
-      // Gate S round 3 (VOICE-01): ready only with a recent real synthesis in this voice inside the limit (its evidence is
-      // shown); a model merely loaded in memory is not ready.
-      const ev = v.evidence ? `Heard ${Math.max(0, Math.round(v.evidence.ageMs / 1000))} s ago; first audio ${Math.round(v.evidence.ttfaMs ?? 0)} ms (limit ${v.evidence.boundMs} ms). The next sentence is not guaranteed.` : undefined;
-      return v.state === 'ready' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'ready', ...(ev ? { reason: ev } : {}) }
-        : v.state === 'warming' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'warming', reason: 'Loading and speaking one test phrase now; a held sentence is shown as text, never switched to another voice.', started: true }
-        : v.state === 'loaded' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'warming', reason: v.reason ?? 'Loaded, not yet heard in this voice.' }
-        : v.state === 'slow' ? { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: 'degraded', reason: v.reason, action: 'Open Diagnostics › Reliability & speed › Voice synthesis to see where the time went.' }
-        : { id: 'tai-voice', label: 'TAI’s voice (Qwen)', state: v.state === 'unavailable' ? 'unavailable' : 'unknown', reason: v.reason, action: 'Choose another voice in TAI Voice, or download its model.' };
-    }) : Promise.resolve(notNeeded('tai-voice', 'TAI’s voice (Qwen)', VOICE_MODES.has(mode) ? 'An Apple voice is selected: no load needed.' : 'Text only.')),
+    })) : Promise.resolve(notNeeded('tai-voice', 'TAI’s voice', VOICE_MODES.has(mode) ? 'An Apple voice is selected: no load needed.' : 'Text only.')),
     timed(async (): Promise<Omit<ReadinessItem, 'ms'>> => {
       const c = await within(d.nativeConsent(), dl.consentMs);
       if (!c.ok) return { id: 'calendar', label: 'Calendar reading', state: 'unknown', reason: 'LocAI could not read its consent ledger.' };
