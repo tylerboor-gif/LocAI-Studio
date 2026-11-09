@@ -763,11 +763,27 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return { code: 200, body: { kind: 'ok', value, expiresAt, requestedSeconds: seconds, keySource: envKey ? 'server-env' : 'loopback-request' } };
   }
 
+  /* v6.8.6.6 Gate 3c — meaning search for the Shelf uses the SAME embedder as TAI's memory: Apple's NaturalLanguage
+     sentence vectors through LocAI Senses, under the owner's Language switch (refused when it is off). Nothing is
+     downloaded; the text is embedded on this Mac and only numbers come back. At most 32 sentences of 2,000 characters. */
+  async function knowingEmbed(req, json) {
+    const g = guardRequest(req, { mutating: true }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    if (req.method !== 'POST') { json(405, { error: 'POST required.' }); return true; }
+    if (!memoryEmbedder) { json(503, { error: 'Meaning search needs Apple’s language model on macOS.', code: 'embedder-unavailable' }); return true; }
+    const { body, error } = await readBoundedJson(req, 96 * 1024); if (error) { json(400, { error }); return true; }
+    const sentences = body?.sentences;
+    if (!Array.isArray(sentences) || !sentences.length || sentences.length > 32 || !sentences.every(x => typeof x === 'string' && x.length <= 2000)) { json(400, { error: 'Up to 32 texts of at most 2,000 characters.', code: 'invalid' }); return true; }
+    try { const out = await memoryEmbedder.embed(sentences); json(200, { vectors: out.vectors, model: out.model }); }
+    catch (e) { json(e?.code === 'consent' || e?.code === 'refused' ? 403 : 503, { error: String(e?.message ?? e).slice(0, 200), code: e?.code === 'consent' || e?.code === 'refused' ? 'language-off' : 'embedder-unavailable' }); }
+    return true;
+  }
+
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
+    if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, res, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);

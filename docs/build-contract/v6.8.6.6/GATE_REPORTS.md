@@ -71,3 +71,33 @@ Ty: **passed** (Pocket ready on first use, the desk look works, action records l
 - `mail-reader` `BROKER_EXITED` after 3,984 ms: Mail's AppleScript ran on LocAI Senses' main thread, so a read longer than the launcher's 3.5 s heartbeat limit got Senses restarted mid-read. Scripts now run one at a time on a background queue; answers go back on the main queue. Swift compile and the read are Mac checks (`ready-b`).
 
 **Desk look camera picker** moved to Test Lab › Native capabilities › **Where TAI looks** (shared `Select` and `SettingRow`): every camera the Mac offers, the current choice, and the order in plain words ("TAI uses Desk View…; when it isn't, Logitech C960. If neither is there, TAI tells you and captures nothing"). Camera for other looks and the display are there too. Diagnostics keeps a read-only line. The camera list is shared (`senses/cameraList.ts`) for the Desk Lab; each keeps its own choice. `v6866-look-sources.tsx` 2/2; the held `tai-vision-evidence` updated to the read-only line.
+
+## Gate 3 — Shelf: honest about local, and finds by meaning
+
+**3a local only, asked of macOS (`c3cb331e`).** LocAI Senses has a read-only `volume` module: `statfs` `MNT_LOCAL` plus the volume's own local / internal / removable values and its remounting URL (only network volumes have one). Local only when all agree. The launcher refuses network **and unconfirmed** volumes (Senses not answering, no answer from macOS) with the reason, at preview and add (always fresh) and before every scan and read (remembered per drive for 15 s, so indexing 2,000 files isn't 2,000 checks). Linux (CI) uses a known-local `statfs` list; anything unrecognised is refused. A drive that stops being confirmed mid-index stops the index (`not-local`) without deleting what was indexed, and search drops those passages before any model sees them. `v6866-shelf-local.ts` 3/3. Mac check: `shelf-volume` in `ready-b`.
+
+**3b scale, measured first.** Production launcher and index on synthetic folders (Linux runner with fake IndexedDB: an order-of-magnitude reference, not Mac numbers):
+
+| Files | Index | Search before (whole-collection scoring) | Search after (bounded in-memory index) | Heap |
+|---|---|---|---|---|
+| 200 | 0.4 s | p50 14 ms, p95 21 ms | p50 0.7 ms, p95 2.4 ms | +10 MB |
+| 2,000 (product limit) | 4.7 s | **p50 3,985 ms, p95 5,284 ms** | **p50 3.9 ms, p95 5.8 ms** (first search after a change 0.7 s) | +25 MB |
+| 2,100 | 10.5 s | — | p50 7.7 ms (100 files listed `over-limit`) | — |
+| 10,000 (**stress only**, limit raised for that run) | STRESS_INDEX | — | STRESS_SEARCH | STRESS_HEAP |
+
+Scoring by re-reading every chunk list per question was too slow at the supported size, so a bounded index came first, before meaning search: postings and vectors per exact revision in memory (bounded by 5 folders × 2,000 files), refreshed only when a generation stamp says a write happened, and then only for revisions it doesn't hold. **The product limit stays 2,000 files**; only Ty changes it.
+
+**3c meaning search, local and free.** The same embedder as TAI's memory: Apple's NaturalLanguage sentence vectors through the launcher (`/tai/knowing/embed` → LocAI Senses, under the Language switch). Nothing is downloaded.
+- Hybrid: BM25 and cosine lists fused by reciprocal rank; a question with an exact token (a number, `INV-20931`, a "quoted phrase") puts passages containing all of them first. A passage counts only if half the question's words are in it or its meaning is close enough (`SHELF_MIN_SIMILARITY` 0.55, provisional for Apple's vectors); otherwise TAI says the Shelf doesn't answer it instead of citing the nearest passage.
+- Only changed content is embedded (the file's new revision); vectors are stored per exact revision with the model and chunker version; a model change (macOS update) is noticed at the next question (words only, said) and every file is re-embedded in the background. Files indexed before this build get vectors on the next index run without re-reading their text.
+- Embedder unavailable (Language off, Senses down, slow > 600 ms for the question): words only, and TAI says so in the answer.
+- Every v6.8.6.5 guarantee kept: a vector is used only with its own revision; deleted and revoked sources leave retrieval at once and their vectors are purged; passages are re-checked against the file before a model sees them; Shelf text stays local-only.
+
+**Relevance set** (`knowing/shelfRelevance.ts`, 8 synthetic documents, 13 questions), test embedder:
+
+| | Meaning | Exact | Similar-but-wrong | No answer | Total |
+|---|---|---|---|---|---|
+| Words only | 0/4 | 4/4 | 2/2 | 3/3 | 9/13 |
+| Hybrid | 4/4 | 4/4 | 2/2 | 3/3 | **13/13** |
+
+With Apple's real vectors the same set runs on Ty's Mac (`shelf-relevance` in `ready-b`), with the right answers' similarity and the best no-answer similarity, so the threshold can be set from real numbers. `v6866-shelf-meaning.ts` 8/8, `v6866-shelf-scale.ts` 2/2 (+ stress with `LOCAI_SHELF_STRESS=1`); `v6865-shelf.ts` unchanged and passing.

@@ -198,6 +198,20 @@
       "module": "scripts/probe/probes/ready-voice-extra.mjs",
       "platform": "darwin",
       "timeoutSec": 600
+    },
+    "shelf-volume": {
+      "title": "Shelf local-only check: LocAI Senses asks macOS whether a folder's drive is local (v6.8.6.6 Gate 3a)",
+      "kind": "module",
+      "module": "scripts/probe/probes/shelf-volume.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "shelf-relevance": {
+      "title": "Shelf relevance set with Apple's real sentence vectors: words only vs hybrid, per kind (v6.8.6.6 Gate 3c)",
+      "kind": "module",
+      "module": "scripts/probe/probes/shelf-relevance.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
     }
   },
   "stages": {
@@ -300,7 +314,10 @@
       "ready-voice-failure",
       "ready-voice-stop",
       "knowing-responsiveness",
-      "mail-reader"
+      "mail-reader",
+      "shelf-launcher",
+      "shelf-volume",
+      "shelf-relevance"
     ]
   }
 }

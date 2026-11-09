@@ -1,6 +1,7 @@
 // ── senses/shelfReader.ts (v6.8.6.5 Gate 6) — asking TAI about Shelf documents, on this Mac only ──────────────────────
 //
-// "TAI, check my Shelf: when does the warranty end?" The HOST searches the Shelf first (words, on this Mac), re-checks
+// "TAI, check my Shelf: when does the warranty end?" The HOST searches the Shelf first (words and, from v6.8.6.6, meaning;
+// on this Mac; words only says so in the answer), re-checks
 // each passage against the file right before the model sees it, and hands the local brain the passages as labelled DATA
 // with the owner's message (never in its instructions), with model tools off for the turn. The reply cites [S1]… and
 // LocAI appends the exact sources (file, lines). The turn carries the `shelf` restriction (sourcePolicy.ts), so no later
@@ -10,7 +11,7 @@
 //   · Managing the Shelf (add, remove, index) is done in What TAI can do › Shelf, not by voice.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { explicitCloudLane } from '../brains/cloudIntents';
-import { DROP_COPY, rememberShelfAnswer, reconcileShelfOnce, searchShelf, shelfStatus, verifyPassages, type ShelfCitation, type ShelfPassage } from '../../knowing/shelf';
+import { DROP_COPY, WORDS_ONLY_COPY, rememberShelfAnswer, reconcileShelfOnce, searchShelfDetailed, shelfStatus, verifyPassages, type ShelfCitation, type ShelfPassage } from '../../knowing/shelf';
 import { sourceLocalNotice } from '../sourcePolicy';
 import type { SuppliedItem } from '../../knowing/modelSaw';
 
@@ -47,17 +48,19 @@ export function withShelf<T extends TaiResponder>(responder: T): T {
     try { folders = (await shelfStatus()).folders.filter(f => f.state === 'active').map(f => f.id); }
     catch { return say(context, 'I can\'t reach your Shelf right now, so I won\'t guess.', 'Shelf status unavailable: LocAI said so; no model.'); }
     if (!folders.length) return say(context, 'Your Shelf has no folders to read yet. Add one in What TAI can do, under Shelf.', 'A Shelf question with no active Shelf folder: LocAI answered; no model.');
-    const found = await searchShelf(text, { folders });
+    const { passages: found, search } = await searchShelfDetailed(text, { folders, signal: context.signal });
     if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     const { kept, dropped } = await verifyPassages(found);
     const droppedLine = dropped.length ? ` I left out ${dropped.map(d => `${d.rel} (${DROP_COPY[d.reason]})`).join('; ')}.` : '';
-    if (!kept.length) return say(context, found.length ? `The Shelf passages that matched couldn't be used right now.${droppedLine}` : 'I didn\'t find anything about that in your Shelf documents.', found.length ? 'Shelf passages failed their check before sending: LocAI said so; no model.' : 'Shelf search found nothing: LocAI said so; no model.');
+    // v6.8.6.6 Gate 3c: words only is said, never hidden. Nothing close enough is "the Shelf doesn't say", not the nearest passage.
+    const wordsLine = search.mode === 'words' && WORDS_ONLY_COPY[search.why] ? ` ${WORDS_ONLY_COPY[search.why]}` : '';
+    if (!kept.length) return say(context, found.length ? `The Shelf passages that matched couldn't be used right now.${droppedLine}${wordsLine}` : `I didn't find anything in your Shelf documents that answers that.${wordsLine}`, found.length ? 'Shelf passages failed their check before sending: LocAI said so; no model.' : `Shelf search found nothing close enough (${search.mode === 'hybrid' ? 'words and meaning' : `words only: ${search.why}`}): LocAI said so; no model.`);
     const items: SuppliedItem[] = kept.map((p, i) => ({ id: `${label(i)} ${p.rel}`, kind: 'shelf-passage', revision: p.digest, span: { unit: 'lines', start: p.range.start, end: p.range.end }, chars: p.text.length, extent: 'partial' }));
     const onRoute: TaiResponderContext['onRoute'] = r => context.onRoute?.({ ...r, intent: 'shelf', read: 'host-first', restrictedSources: [...new Set([...(r.restrictedSources ?? []), 'shelf' as const])] });
     onRoute({ answeredBy: 'none', tier: 'rules', reason: `A Shelf question: LocAI searched the Shelf on this Mac and checked ${kept.length} passage(s) against the files; a local brain answers from them.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     const answer = await responder.respond(text, { ...context, onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: SHELF_INSTRUCTION, hostData: { text: shelfDataBlock(kept), items } });
     const citations: ShelfCitation[] = kept.map((p, i) => ({ label: label(i), sourceId: p.sourceId, rel: p.rel, digest: p.digest, range: p.range }));
-    const sources = `\n\nSources: ${citations.map(c => `[${c.label}] ${where(c)}`).join('; ')}.${droppedLine}`;
+    const sources = `\n\nSources: ${citations.map(c => `[${c.label}] ${where(c)}`).join('; ')}.${droppedLine}${wordsLine}`;
     context.onText?.(sources);
     if (context.currentTurnId) await rememberShelfAnswer({ turnId: context.currentTurnId, at: Date.now(), citations, dropped });
     return `${answer}${sources}`;
