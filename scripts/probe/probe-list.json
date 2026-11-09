@@ -286,6 +286,21 @@
       "knowing-responsiveness",
       "ready-voice-extra",
       "mail-reader"
+    ],
+    "ready-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "knowing-ready",
+      "ready-voice-cold-warm",
+      "ready-voice-overlap",
+      "ready-voice-background",
+      "ready-voice-failure",
+      "ready-voice-stop",
+      "knowing-responsiveness",
+      "mail-reader"
     ]
   }
 }

@@ -1,44 +1,33 @@
 # v6.8.6.6 Ready to Act — resume pointer
 
-**OWNER CHECKPOINT A · candidate = branch tip of `claude/ecstatic-noether-xbuqcm`.** Based on `main` `43e88925` (v6.8.6.5, merged with named owner exceptions). Not released, not qualified. Plan and reports: [build folder](docs/build-contract/v6.8.6.6/). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
+**Building toward OWNER CHECKPOINT B** on `claude/ecstatic-noether-xbuqcm`. Based on `main` `43e88925` (v6.8.6.5). Not released, not qualified. Plan and reports: [build folder](docs/build-contract/v6.8.6.6/) ([gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md)). House rules win: [HOUSE_RULES](docs/HOUSE_RULES.md); test budget: [TESTING](docs/TESTING.md).
 
 ## Status
 
 | Gate | State |
 |---|---|
-| Owner addition: desk look | **Done**: "TAI, look at my desk" / "What's on my desk?" ([report](docs/build-contract/v6.8.6.6/GATE_REPORTS.md#owner-addition--the-desk-look-c6a24cad)) |
-| 1 One voice in charge, TAI yields | **Code done; numbers come from `ready-a`.** Receipts carry three timings; `ready-a` probe stage; background work yields mid-run |
-| 2 What TAI did, and to whom | **Done**: durable action records (A03), per-account Mail identity (R64-07) |
-| **Owner Checkpoint A** | **Waiting for Ty** (below) |
-| 3 Shelf: local check, meaning search | Not started |
+| Desk look (owner addition) | Done; camera picker moved to Native capabilities › Where TAI looks |
+| 1 One voice, TAI yields · 2 Action records, identities | Done; **Checkpoint A passed** (Ty, 2026-11-09) |
+| Budget | **Provisional** (below); Ty confirms at Checkpoint B |
+| 3 Shelf: local check, meaning search | In progress |
+| 5d Qwen voice retirement | Not started |
+| 6 Desk Lab (Ty: important, before 4d) | Not started |
 | 4 Contacts, Shortcuts tool, Mail summaries | Not started (4d may slide) |
-| 5 Fixes and cleanup | 5a, 5b, 5c, 5e **done**; 5d Qwen voice retirement **not started** |
-| 6 Desk Lab (optional) | Not started |
-| 7 Close | Not started |
+| 7 Close (version 6.8.6.6) | Not started |
 
-## Owner Checkpoint A — what Ty does
+## Voice limit and regression budget (provisional, applied in the `ready-b` probes)
 
-1. Pull the branch in GitHub Desktop, restart LocAI (`npm run dev`), open it in the browser, then straight away:
-   ```bash
-   npm run probe -- --stage ready-a
-   ```
-   It speaks fixed sentences aloud and stops the Pocket worker once on purpose (step 5). Step 4 needs at least one Shelf folder; without one it reports NOT_EXERCISED.
-2. Talk with TAI normally, including stopping a long reply and asking again right away. Try "TAI, look at my desk" (Desk View, or choose a desk camera in TAI Tuning › Diagnostics › Preferred look sources).
-3. Open TAI Activity and check the records from that session (an unconfirmed outcome shows "Uncertain · check it").
-4. From the `ready-a` numbers, **set the voice first-audio limit and the regression budget.** Facts to read: `sNWaitForWorkerMs` / `sNSynthesisMs` / `sNPlaybackStartMs`, `sNSlowWhile_waiting` vs `_synthesizing`, `s3OverlapMs`, `sNQwenBusy`, `sNPocketThreads`, and the responsiveness p50/p95. The limit currently counts from when the job started, so worker wait is inside it (see the gate report, 1c). `LOCAI_POCKET_THREADS=<n>` pins Pocket's threads if you want to compare.
+- **First-audio limit (when Apple takes the first sentence): stays 1,500 ms, counted from when the job started.**
+- **Regression budget** (`ready-b` fails above it): first audio in the selected voice under load **≤ 600 ms** per sentence (wait + synthesis + playback start); Qwen first text under background load **p95 ≤ 1,500 ms**; Qwen cancel under load **p95 ≤ 300 ms**; memory recall under load **p95 ≤ 400 ms**; Stop → next reply **≤ 1 s**.
+
+Why: `ready-a` measured Pocket's first audio at 77–257 ms in every normal step (0 ms waiting for the worker, 66–90 ms synthesis), including while Qwen streamed and while the Shelf was read, and recall p95 at 198 ms under load. The limit only decides when Apple takes over, so lowering it would buy nothing audible in the healthy case and could only add the Apple fallbacks this build exists to remove; the real-conversation miss from v6.8.6.5 is still not reproduced, and receipts now name its phase when it happens. The budget is where tightness belongs: about 2× the worst measured first audio and recall, so a real regression fails `ready-b` while normal jitter doesn't. Qwen first-text and cancel had **no sample** in `ready-a`, so those two numbers are placeholders until `ready-b` measures them. Background yield latency is measured in the browser only (TAI Diagnostics), not by a probe.
+
+**Not exercised in `ready-a`, carried into `ready-b`:** steps 6–7 Stop and new reply (NOT RUN, probe used fixed reply ids; fixed); Qwen first text and cancel under load (no sample; fixed); `knowing-ready` first reply (FAIL, facts cut by the 24-metric limit; fixed reporting, cause unknown); `mail-reader` (FAIL `BROKER_EXITED`, fixed in Senses). Steps 3 (72 ms overlap) and 4 (268 Shelf scans) were exercised.
 
 ## Questions for Ty
 
-1. **Desk look source:** Desk View first, then a desk camera you choose; never your webcam unless you chose it. OK?
-2. **Several Gmail accounts:** each is its own switch; an older "Gmail" switch reads none of them while two exist, and TAI says so. OK?
-3. **Plan vs code:** the plan says to record unfinished attempts as "uncertain"; TAI Activity used to say "Interrupted · check it". Both now read "Uncertain · check it" (old entries keep their stored status).
+1. The budget and limit above: confirm or change at Checkpoint B.
 
-## Quick lane (builder budget), escalations for the milestone run
+## Quick lane, escalations for the milestone run
 
-- `npm run test:quick` vs `origin/main` (65 changed files): **E1** `suites.ts`; **E2** `TaiReadersPanel.tsx`, `governor/laya.ts`; **E3** `consent.mjs`, `activity.mjs`, `TaiLookConsent.tsx`, `activity/client.ts`, `actionRecords.ts`, `dispatch.ts`, `pendingActivity.ts`; **E4** 492 s selected (102 protected run, 44 deferred); **deleted code** `src/utils/governor/layaWorker.ts`.
-- Results: every executed test passed except the Swift simulations, which report NOT RUN without `swiftc` (`tai-senses`, `v686-mic`, `v6861-tts-playback`, `tai-ambient` engine sim, `v6862-apple-tools`, `v6861-scribe-capture`, `v686-shortcuts`). The deferred files were then run one by one: all pass except Swift NOT RUN (`tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`) and the two held #102 tests. `tai-persona-registry` caught the new probe's fixed Qwen prompt; registered.
-- `npm run probe:test` 31/31; `scripts/preflight.mjs` PREFLIGHT_METADATA_PASS (new claims declared in `planIntent.ts`, which also joins the E2 list); `npm run typecheck` and `npm run build` pass. Swift Mail module change (account ids) is compiled and checked on Ty's Mac (`native-apps-build`, `mail-reader` in `ready-a`).
-
-## After Checkpoint A (next steps)
-
-Gate 3 (macOS local-volume check, scale numbers, hybrid meaning search), Gate 4 (Contacts reader with stable ids, Shortcuts allowlist with fingerprint-bound approval, local Mail summaries), Gate 5d (retire the Qwen voice code; then Ty runs `bash locai-voice-setup.sh cleanup`), Gate 6 if usage allows, Gate 7 close.
+Carried from Checkpoint A: **E1** `suites.ts`; **E2/E3** as listed in the [gate reports](docs/build-contract/v6.8.6.6/GATE_REPORTS.md#quick-lane-at-checkpoint-a); **E4** budget; **deleted code** `layaWorker.ts`. Swift simulations report NOT RUN without `swiftc`. New since: none beyond these (updated per gate).

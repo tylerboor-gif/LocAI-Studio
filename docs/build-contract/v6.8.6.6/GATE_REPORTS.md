@@ -43,4 +43,31 @@ Tests: `v6866-voice-receipts.ts` 3/3, `v6866-background-yield.ts` 4/4, `probe:te
 
 ## Quick lane at Checkpoint A
 
-See `RESUME.md` (escalations E1 `suites.ts`, E2/E3, E4 budget, deleted code; Swift simulations NOT RUN without `swiftc`).
+- `npm run test:quick` vs `origin/main` (65 changed files): **E1** `suites.ts`; **E2** `TaiReadersPanel.tsx`, `governor/laya.ts`; **E3** `consent.mjs`, `activity.mjs`, `TaiLookConsent.tsx`, `activity/client.ts`, `actionRecords.ts`, `dispatch.ts`, `pendingActivity.ts`; **E4** 492 s selected (102 protected run, 44 deferred); **deleted code** `src/utils/governor/layaWorker.ts`.
+- Results: every executed test passed except the Swift simulations, which report NOT RUN without `swiftc` (`tai-senses`, `v686-mic`, `v6861-tts-playback`, `tai-ambient` engine sim, `v6862-apple-tools`, `v6861-scribe-capture`, `v686-shortcuts`). The deferred files were then run one by one: all pass except Swift NOT RUN (`tai-voice-bargein`, `tai-voice-yield`, `v686-iphone-senses`) and the two held #102 tests. `tai-persona-registry` caught the new probe's fixed Qwen prompt; registered.
+- `npm run probe:test` 31/31; `scripts/preflight.mjs` PREFLIGHT_METADATA_PASS (new claims declared in `planIntent.ts`, which also joins the E2 list); `npm run typecheck` and `npm run build` pass. Swift Mail module change (account ids) is compiled and checked on Ty's Mac (`native-apps-build`, `mail-reader` in `ready-a`).
+
+## Owner Checkpoint A — results and follow-ups
+
+Ty: **passed** (Pocket ready on first use, the desk look works, action records look good). `ready-a` receipt on #101 for `34fa41ed`: VALID, 11 pass · 2 fail · 1 not run.
+
+**What the receipt shows (selected voice, Pocket, M2 Pro, `pocketThreads` 1):**
+
+| Step | First audio = wait + synthesis + playback start | Notes |
+|---|---|---|
+| 1 cold-ish (`warmAtEnqueue` true) | 0 + 69 + 188 = **257 ms** | selected voice spoke |
+| 2 warm | 0 + 66 + 16 = 82 ms | |
+| 3 while Qwen streams | 0 + 72 + 5 = 77 ms | overlap 72 ms: the whole synthesis ran inside Qwen's stream (152 text events). Exercised, if briefly |
+| 4 while the Shelf is read | 0 + 90 + 7 = 97 ms | 268 Shelf scans during the step. Exercised |
+| 5 worker stopped | Apple, reason `worker-crash` | correct fallback |
+| 6–7 Stop, new reply | **NOT RUN** `S6_NEVER_AUDIBLE` | see below |
+| extra voices | 8 voices, load p50 1 ms, max 5 ms, +0 MB | warming them all is cheap |
+| load (recall) | p50 192, **p95 198 ms**, query wait p95 194 ms | `qwenSamples` 0: no Qwen first-text or cancel number |
+
+**Defects found in the receipt and fixed:**
+- `ready-voice-stop` used fixed reply ids. The launcher remembers every reply that was due when Stop was pressed (house rule 3), so a second run's step 6 was dropped before it spoke. Reply ids are now unique per run, and "no receipt at all" reports `S6_NO_RECEIPT`.
+- `knowing-ready` failed `FIRST_REPLY_NOT_POCKET`, but the receipt keeps only 24 metrics and the first-reply facts were cut. The verdict's facts now come first (plus `firstReplyNoReceipt`, the fallback reason and slow phase). Cause still unknown; `appPrepared` was false at that moment. In `ready-b`.
+- `knowing-responsiveness` took no Qwen sample (`"Say OK."`, 8 tokens). It now asks a short sentence with room to answer, and records the refusal status. No sample under load is NOT RUN, never in-budget.
+- `mail-reader` `BROKER_EXITED` after 3,984 ms: Mail's AppleScript ran on LocAI Senses' main thread, so a read longer than the launcher's 3.5 s heartbeat limit got Senses restarted mid-read. Scripts now run one at a time on a background queue; answers go back on the main queue. Swift compile and the read are Mac checks (`ready-b`).
+
+**Desk look camera picker** moved to Test Lab › Native capabilities › **Where TAI looks** (shared `Select` and `SettingRow`): every camera the Mac offers, the current choice, and the order in plain words ("TAI uses Desk View…; when it isn't, Logitech C960. If neither is there, TAI tells you and captures nothing"). Camera for other looks and the display are there too. Diagnostics keeps a read-only line. The camera list is shared (`senses/cameraList.ts`) for the Desk Lab; each keeps its own choice. `v6866-look-sources.tsx` 2/2; the held `tai-vision-evidence` updated to the read-only line.

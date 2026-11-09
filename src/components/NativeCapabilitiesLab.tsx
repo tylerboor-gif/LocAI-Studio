@@ -11,6 +11,7 @@ import { senseStates, type SenseState } from '../utils/tai/senses/capabilities';
 import { smokeCalendarPreview, smokeCalendarRead, smokeLanguage, smokeScreen, smokeSpotlight, smokeVision, type SmokeOutcome } from '../utils/tai/senses/smoke';
 import { requestCalendarAccess } from '../utils/tai/senses/calendar';
 import { CalendarPreviewCard } from './CalendarPreviewCard';
+import { LookSourcesSettings } from './LookSourcesSettings';
 import { MICRO_BENCHES, composeVisionQuestion, type ComposeResult, type MicroBench } from '../utils/tai/senses/microbench';
 
 const SMOKES: Record<string, () => Promise<SmokeOutcome> | SmokeOutcome> = {
@@ -110,6 +111,8 @@ export function NativeCapabilitiesLab() {
             </Surface>
           );
         })}
+        {/* v6.8.6.6: the desk look's camera and the other look sources, beside the camera and screen senses. */}
+        {group === 'Vision & capture' && <LookSourcesSettings />}
       </div></section>})), {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
       <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
       <Surface level={2} as="article" data-capability="apple-model">

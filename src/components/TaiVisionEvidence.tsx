@@ -4,8 +4,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
-import { lookPreferredTarget, lookRetainPreference, setLookPreferredTarget, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain, type LookPreferenceKind, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
-import { Select } from './ui';
+import { lookPreferredTarget, lookRetainPreference, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain } from '../utils/tai/senses/lookDirect';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -48,7 +47,7 @@ export function TaiVisionEvidence(props: Props) {
     <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-prefs" data-tai-vision-preferences>
       <header className="ttune-card-head"><h3 id="ttune-vision-prefs">Vision Preferences</h3><p>How conversational looks behave. Images stay on this Mac; macOS permission and each look's capture grant always apply.</p></header>
       <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
-      <PreferredSources />
+      <PreferredSourcesSummary />
     </section>
     <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-diag" data-tai-vision-diagnostics>
       <header className="ttune-card-head"><h3 id="ttune-vision-diag">Vision Diagnostics</h3><p>Readiness checks and explicit one-shot source tests. Conversation (“look at my screen…”) is the normal control.</p></header>
@@ -64,45 +63,16 @@ export function TaiVisionEvidence(props: Props) {
 }
 
 /**
- * v6.8.5.3 Gate E corrective — the owner's preferred camera / display for conversational looks. Only an explicit choice
- * here is a default (never list order or a device name); if it is not connected, TAI asks rather than switching. It is
- * not a permission: macOS access and the per-look capture grant still apply.
+ * v6.8.6.6 — the look sources moved to Test Lab → Native capabilities › Where TAI looks (Ty: Diagnostics was the wrong home).
+ * Diagnostics keeps one read-only line with what is chosen now.
  */
-function PreferredSources() {
+function PreferredSourcesSummary() {
   const camera = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('camera'), () => null);
   const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
   const desk = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('desk'), () => null);
-  const [found, setFound] = useState<{ camera: LookPreferredTarget[]; screen: LookPreferredTarget[] } | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  const load = async () => {
-    setBusy(true); setError(null);
-    try {
-      const [cams, targets] = await Promise.all([lookCameras(), screenTargets()]);
-      setFound({ camera: cams.map(c => ({ id: c.id, label: c.label })), screen: targets.targets.filter(t => t.kind === 'display').map(t => ({ id: t.id, label: t.label })) });
-    } catch (e) { setError(message(e)); }
-    finally { setBusy(false); }
-  };
-  const row = (source: LookPreferenceKind, current: LookPreferredTarget | null) => {
-    const list = found?.[source === 'desk' ? 'camera' : source];
-    const missing = !!current && !!list && !list.some(x => x.id === current.id);
-    const name = source === 'camera' ? 'camera' : source === 'desk' ? 'desk camera' : 'display';
-    const none = source === 'desk' ? 'Desk View only' : 'Ask each time';
-    return <div className="tn-row" data-tai-look-preferred={source}>
-      <span className="tai-fine">Preferred {name}: <strong>{current ? current.label : none}</strong>{missing && ' · not connected now (TAI will ask, not switch)'}</span>
-      {list && <Select label={`Preferred ${name}`} value={current && !missing ? current.id : ''} width="lg"
-        options={[{ value: '', label: none }, ...list.map(x => ({ value: x.id, label: x.label }))]}
-        onChange={v => { const pick = list.find(x => x.id === v); setLookPreferredTarget(source, pick ?? null); }} />}
-      {current && <button type="button" className="btn btn-ghost" onClick={() => setLookPreferredTarget(source, null)}>Clear</button>}
-    </div>;
-  };
-  return <section className="tai-vision-preferred" aria-label="Preferred look sources" data-tai-look-preferred-sources>
-    {row('camera', camera)}
-    {row('screen', display)}
-    {row('desk', desk)}
-    {!found && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>{busy ? 'Listing devices…' : 'Choose preferred camera or display'}</button>}
-    {error && <p className="tn-error">{error}</p>}
-    <p className="tai-fine">Used when you ask TAI to look without naming a device. “Look at my desk” uses Desk View, or the desk camera when Desk View isn't offered. Listing devices captures nothing.</p>
-  </section>;
+  return <p className="tai-fine" data-tai-look-preferred-sources>
+    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in Test Lab › Native capabilities › Where TAI looks.
+  </p>;
 }
 
 function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose: () => void }) {

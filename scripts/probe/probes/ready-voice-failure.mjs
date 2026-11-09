@@ -2,7 +2,7 @@
 // (the launcher restarts it and keep-ready prepares the voice again) just after a fixed sentence is queued. The selected
 // voice is NOT required here: the requirement is the correct fallback with its reason on the receipt.
 import { launcher, sleep } from './launcher-client.mjs';
-import { selectedVoice, speak, stepMetrics, judge, STEP_TEXT } from './ready-voice-lib.mjs';
+import { selectedVoice, speak, stepMetrics, judge, STEP_TEXT, runReplyId } from './ready-voice-lib.mjs';
 
 export async function run(ctx, { kill = (pid) => process.kill(pid, 'SIGKILL') } = {}) {
   const v = await selectedVoice(ctx);
@@ -11,7 +11,7 @@ export async function run(ctx, { kill = (pid) => process.kill(pid, 'SIGKILL') } 
   const st = await launcher(ctx, '/tai/pocket/status');
   const pid = st.body?.worker?.pid;
   if (!Number.isInteger(pid)) return { status: 'not-run', code: 'POCKET_WORKER_NOT_RUNNING' };
-  const speaking = speak(ctx, { voiceId: v.voiceId, text: STEP_TEXT.failure, replyId: 'ready-a-5' });
+  const speaking = speak(ctx, { voiceId: v.voiceId, text: STEP_TEXT.failure, replyId: runReplyId('ready-a-5') });
   await sleep(60);
   let killed = false; try { kill(pid); killed = true; } catch { killed = false; }
   const s = await speaking;

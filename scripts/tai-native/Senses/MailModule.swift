@@ -118,8 +118,30 @@ final class MailModule: BrokerModule {
 
     func shutdown() {}   // nothing held between calls
 
+    /// v6.8.6.6 (ready-a `mail-reader` BROKER_EXITED): Mail's AppleScript can take seconds. Run on the main thread, a read
+    /// longer than the launcher's 3.5 s heartbeat limit made it restart LocAI Senses mid-read. Scripts now run one at a time
+    /// on this serial queue, and every answer goes back to the main queue, where the broker's frames are sent.
+    private let scriptQueue = DispatchQueue(label: "locai.senses.mail", qos: .userInitiated)
+
+    /// The call as seen from the script queue: finish and fail hop to the main queue.
+    struct MainCall {
+        let call: BrokerCall
+        var op: String { call.op }
+        var args: [String: Any] { call.args }
+        func finish(_ result: [String: Any], receiptExtra: [String: Any] = [:]) { DispatchQueue.main.async { call.finish(result, receiptExtra: receiptExtra) } }
+        func fail(_ code: String, _ message: String, _ resultClass: BrokerResultClass = .error) { DispatchQueue.main.async { call.fail(code, message, resultClass) } }
+    }
+
     func invoke(_ call: BrokerCall) {
         guard mailOpen else { call.fail("mail-not-open", "Mail isn't open. Open the Mail app and ask again; LocAI doesn't open it for you.", .unavailable); return }
+        let main = MainCall(call: call)
+        scriptQueue.async { [weak self] in
+            guard let self else { main.fail("unavailable", "LocAI Senses is stopping.", .unavailable); return }
+            self.serve(main)
+        }
+    }
+
+    private func serve(_ call: MainCall) {
         switch call.op {
         case "accounts":
             let (rows, code, message) = accounts()

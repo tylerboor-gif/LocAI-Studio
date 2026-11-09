@@ -131,6 +131,15 @@ export async function run(ctx, { maxWaitMs = 90_000, pollMs = 500, exec = ctx.ex
   const mp = /free percentage:\s*(\d{1,3})%/i.exec(String(exec('memory_pressure', ['-Q'])?.stdout ?? ''));
   if (mp) metrics.systemFreePercent = Number(mp[1]);
   for (const k of Object.keys(metrics)) if (metrics[k] === undefined) delete metrics[k];
+  // v6.8.6.6: a receipt keeps the first 24 metrics only. ready-a lost the first-reply facts behind the readiness list, so the
+  // verdict's own facts come first.
+  if (reply === null && metrics.firstReplySpokenByPocket === false) metrics.firstReplyNoReceipt = true;
+  if (reply?.fallbackReason) metrics[`firstReplyFallback_${String(reply.fallbackReason).replace(/[^a-zA-Z0-9]/g, '_').slice(0, 24)}`] = true;
+  if (reply?.slowPhase) metrics[`firstReplySlowWhile_${reply.slowPhase === 'waiting-for-worker' ? 'waiting' : 'synthesizing'}`] = true;
+  const FIRST = /^(firstReply|receiptVoice|coldStart|partsReady$|partsExpected|appPrepared|appVoiceIsPocket|warmOk|workerModelLoaded|selectedVoiceLoaded)/;
+  const ordered = Object.fromEntries([...Object.entries(metrics).filter(([k]) => FIRST.test(k)), ...Object.entries(metrics).filter(([k]) => !FIRST.test(k))]);
+  for (const k of Object.keys(metrics)) delete metrics[k];
+  Object.assign(metrics, ordered);
 
   if (early) return { status: 'fail', code: early.code, metrics };
   if (!allReady) return { status: 'fail', code: 'PARTS_NOT_READY', metrics };

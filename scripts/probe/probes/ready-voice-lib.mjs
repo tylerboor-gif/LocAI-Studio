@@ -16,6 +16,30 @@ export const STEP_TEXT = Object.freeze({
   next: 'Okay, what is next?',
 });
 
+/**
+ * v6.8.6.6 provisional regression budget (proposed after ready-a; Ty confirms or changes it at Checkpoint B). ready-b fails
+ * a step over budget. ready-a measured first audio 77–257 ms (enqueue → LocAI Voice accepted the first chunk).
+ *   firstAudioMs      per sentence, the selected voice, under load: wait for worker + synthesis + playback start.
+ *   firstTextP95Ms    local Qwen first text under background load (ready-a took no sample; provisional).
+ *   cancelP95Ms       local Qwen cancel under background load (ready-a took no sample; provisional).
+ *   recallP95Ms       memory recall under background load (ready-a: 198 ms).
+ *   newReplyAfterStopMs  Stop → the next reply is asked for (plan 1a step 7).
+ * The fallback limit itself (when Apple takes the first sentence) stays 1,500 ms from when the job started.
+ */
+export const BUDGET = Object.freeze({ firstAudioMs: 600, firstTextP95Ms: 1500, cancelP95Ms: 300, recallP95Ms: 400, newReplyAfterStopMs: 1000 });
+/** enqueue → playback accepted, from the receipt's three timings; null when a phase is missing. */
+export function firstAudioTotal(rec) {
+  const t = rec?.timings ?? {};
+  return ['waitForWorkerMs', 'synthesisMs', 'playbackStartMs'].every(k => typeof t[k] === 'number') ? t.waitForWorkerMs + t.synthesisMs + t.playbackStartMs : null;
+}
+
+/**
+ * A reply id unique to this run. ready-a's first run used fixed ids ('ready-a-6'); the launcher remembers a stopped reply
+ * (house rule 3), so a re-run's step 6 was dropped before it spoke (S6_NEVER_AUDIBLE). Every run now has its own ids.
+ */
+const RUN = Date.now().toString(36);
+export const runReplyId = (step) => `${step}-${RUN}`;
+
 /** The voice the app selected (its keep-ready trace), with how it was chosen. */
 export async function selectedVoice(ctx) {
   const ps = await launcher(ctx, '/tai/pocket/status');
@@ -60,6 +84,7 @@ export function stepMetrics(p, voiceId, rec) {
   if (rec?.slowPhase) m[`${p}SlowWhile_${rec.slowPhase === 'waiting-for-worker' ? 'waiting' : 'synthesizing'}`] = true;
   if (typeof rec?.qwenChatActiveAtStart === 'boolean') m[`${p}QwenBusy`] = rec.qwenChatActiveAtStart;
   if (typeof rec?.pocketThreads === 'number') m[`${p}PocketThreads`] = rec.pocketThreads;
+  const total = firstAudioTotal(rec); if (total !== null) m[`${p}FirstAudioMs`] = total;
   return m;
 }
 
@@ -75,5 +100,6 @@ export function judge(step, { rec, exercised = true, lateAudio = false }) {
   if (!rec) return { status: 'fail', code: 'NO_RECEIPT' };
   if (lateAudio) return { status: 'fail', code: 'STOPPED_REPLY_PLAYED' };
   if (step === 'failure') return rec.spokenBy === 'apple' && rec.fallbackReason ? { status: 'pass', code: 'FALLBACK_WITH_REASON' } : { status: 'fail', code: rec.spokenBy === 'pocket' ? 'WORKER_DID_NOT_FAIL' : 'FALLBACK_WITHOUT_REASON' };
+  if (rec.spokenBy === 'pocket' && rec.outcome === 'completed' && (firstAudioTotal(rec) ?? 0) > BUDGET.firstAudioMs) return { status: 'fail', code: 'OVER_BUDGET_FIRST_AUDIO' };
   return rec.spokenBy === 'pocket' && rec.outcome === 'completed' ? { status: 'pass', code: 'SELECTED_VOICE_SPOKE' } : { status: 'fail', code: rec.fallbackReason ? `FELL_BACK_${String(rec.fallbackReason).toUpperCase().replace(/[^A-Z0-9]+/g, '_').slice(0, 30)}` : 'SELECTED_VOICE_DID_NOT_SPEAK' };
 }

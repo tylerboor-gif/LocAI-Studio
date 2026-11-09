@@ -4,7 +4,7 @@
 // synthesis and Qwen's token stream; if they did not overlap the step is NOT_EXERCISED, never a pass. Local only, $0.
 import { LAUNCHER } from './launcher-client.mjs';
 import { launcher } from './launcher-client.mjs';
-import { selectedVoice, speak, stepMetrics, judge, overlapMs, STEP_TEXT } from './ready-voice-lib.mjs';
+import { selectedVoice, speak, stepMetrics, judge, overlapMs, STEP_TEXT, runReplyId } from './ready-voice-lib.mjs';
 
 const H = { 'x-locai-client': 'locai-app', 'content-type': 'application/json' };
 export async function run(ctx, { now = () => Date.now() } = {}) {
@@ -26,7 +26,7 @@ export async function run(ctx, { now = () => Date.now() } = {}) {
       let i; while ((i = buf.indexOf('\n')) >= 0) {
         const line = buf.slice(0, i); buf = buf.slice(i + 1);
         let e; try { e = JSON.parse(line); } catch { continue; }
-        if (e.type === 'text') { tokens++; lastToken = now(); if (!firstToken) { firstToken = lastToken; speaking = speak(ctx, { voiceId: v.voiceId, text: STEP_TEXT.overlap, replyId: 'ready-a-3', final: false }); } }
+        if (e.type === 'text') { tokens++; lastToken = now(); if (!firstToken) { firstToken = lastToken; speaking = speak(ctx, { voiceId: v.voiceId, text: STEP_TEXT.overlap, replyId: runReplyId('ready-a-3'), final: false }); } }
       }
     }
   })().catch(() => undefined);
