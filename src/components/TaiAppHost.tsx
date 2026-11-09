@@ -576,6 +576,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       <TaiCompanion
         {...companion}
         active
+        routeKey={`${space ?? ''}:${route ?? ''}`}
         stageHost={embedded ? undefined : facts.stageEl}
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}

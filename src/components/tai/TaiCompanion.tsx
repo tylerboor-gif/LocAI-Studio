@@ -197,9 +197,12 @@ export interface TaiCompanionProps {
   scribing?: boolean;
   /** Changes each time LocAI Voice hears words while scribing (presentation only; never the words). */
   scribeBeat?: number;
+  /** v6.8.6.6 Gate 5b — the workspace on screen (route identity). A change re-places the Mini composer beside the orb at
+   *  the new page, or closes it cleanly (the draft lives in the host and is kept) when the orb is not on screen there. */
+  routeKey?: string;
 }
 
-export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat }: TaiCompanionProps) {
+export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -253,6 +256,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   const [whisperPos, setWhisperPos] = useState<{ left: number; top: number; width: number } | null>(null);
   const summonPointer = useRef<{ x: number; y: number; moved: number; cancelled: boolean } | null>(null);
   const summonRef = useRef<HTMLButtonElement | null>(null), whisperRef = useRef<HTMLDivElement | null>(null);
+  const placedRoute = useRef<string | undefined>(routeKey);
   const canWhisper = active && mode === 'minimized' && !!conversation;
   const whisperOpen = whisper && canWhisper;
   const openWhisper = useCallback(() => {
@@ -286,8 +290,19 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     if (whisperRef.current) ro?.observe(whisperRef.current);
     const dock = dockRef.current?.closest<HTMLElement>('.tai-dock'); if (dock) ro?.observe(dock);
     window.addEventListener('resize', place);
-    return () => { ro?.disconnect(); window.removeEventListener('resize', place); };
-  }, [whisperOpen]);
+    // v6.8.6.6 Gate 5b — a page change moves the orb without resizing it: re-place on the next frames, once the new page
+    // has laid out. If the orb is not on screen at the new page, close the Mini rather than leave it stranded.
+    let frames = 0, raf = 0;
+    const settle = () => {
+      const dk = dockRef.current?.closest<HTMLElement>('.tai-dock');
+      const r = dk?.isConnected ? dk.getBoundingClientRect() : null;
+      if (!r || (r.width === 0 && r.height === 0)) { setWhisper(false); return; }
+      place();
+      if (++frames < 3 && typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(settle);
+    };
+    if (routeKey !== placedRoute.current) { placedRoute.current = routeKey; if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(settle); else settle(); }
+    return () => { ro?.disconnect(); window.removeEventListener('resize', place); if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
+  }, [whisperOpen, routeKey]);
 
   // Placing the Mini moves the composer without resizing it, which ResizeObserver cannot see: tell the Surface Field's void
   // (surface/useSurfaceVoid SURFACE_LAYOUT_EVENT) so the deformation follows the opening, not where it was first mounted.

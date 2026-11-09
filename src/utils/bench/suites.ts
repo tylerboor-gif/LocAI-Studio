@@ -195,6 +195,7 @@ const V6865_REGRESSIONS: readonly string[] = [
 const V6866_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6866-desk-look.ts',
   'tests/mounted-ui/v6866-gate5-fixes.tsx',
+  'tests/mounted-ui/v6866-mini-navigation.tsx',
 ];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
