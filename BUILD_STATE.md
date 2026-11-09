@@ -1,3 +1,7 @@
+# LocAI v6.8.6.6 — current authority checkpoint
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The active v6.8.6.6 back-out is **NOT FULLY QUALIFIED**. The historical qualified baseline remains v6.8.6 (344/344 at the recorded source), not the current candidate. The exact-source macOS native build passed on 14676d9; the subsequent change is authority metadata only, with no new release claim. GitHub milestone attempt 42718586835 stopped at ENTRYPOINT_SCOPE before running product tests. The two named owner exceptions remain recorded in RESUME; raw failures stay failures. This paragraph supersedes older status language below.
+
 # LocAI v6.8.6.6 Ready to Act — build state NOT RELEASED
 
 **Status: CLOSED FOR OWNER CHECKPOINT B (final corrective after the `b999a9e` live session: Mail truthfulness, scope and account identity, Pocket warm-up readiness, voice attribution; earlier corrective after `e635473` kept) · NOT RELEASED · NOT QUALIFIED.** Branch `claude/ecstatic-noether-xbuqcm` from `main` `43e88925768c43ef7c37bbc89512d259e109144e` (v6.8.6.5 Knowing II, merged with named owner exceptions). App version **6.8.6.6**. The candidate is the branch tip named in `RESUME.md`.

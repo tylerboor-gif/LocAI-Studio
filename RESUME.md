@@ -1,3 +1,7 @@
+# LocAI v6.8.6.6 — authority gate correction
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The active v6.8.6.6 back-out is **NOT FULLY QUALIFIED**. The historical qualified baseline remains v6.8.6 (344/344 at the recorded source), not the current candidate. The exact-source macOS native build passed on 14676d9; the subsequent change is authority metadata only, with no new release claim. GitHub milestone attempt 42718586835 stopped at ENTRYPOINT_SCOPE before running product tests. The two named owner exceptions remain recorded in RESUME; raw failures stay failures. This paragraph supersedes older status language below.
+
 # v6.8.6.6 — Owner-authorized third-corrective back-out (2026-11-09)
 
 **STATUS: BACK-OUT / NATIVE PREFLIGHT PENDING — NOT YET A CANDIDATE.** The third corrective `c89566a87336775af9b77030c20e1cf91b74b3a6` is reverted to parent `37851271aa7b45ab895921bf2046121a98f448d6` for all changed paths except the retained native-preflight workflow and the owner's surgical MailModule.swift edit: direct per-property AppleScript non-search fetch and AppleScript error number in per-account failure records. Earlier corrective work is preserved. This checkpoint supersedes any older candidate wording below.

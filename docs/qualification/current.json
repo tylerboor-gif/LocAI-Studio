@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "version": "6.8.6.3",
+  "version": "6.8.6.6",
   "standing_decisions": "docs/architecture/LOCAI_PROJECT_STATE_AND_DIRECTION.md",
   "current_work": {
-    "branch": "chore/v6.8.6.3-gate-h-closure",
-    "logical_branch": "feat/v6.8.6.3-reach",
-    "status": "ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED",
-    "source_identity": "Gate H source 40277d3e50455393a65d4c16815afd56a9dd6c45; tree daac0c54a2a94742cd60b678832f120f5ce87b55; code/test fingerprint 885edeefdc2bc468c709b73369d04acf179ab3821315a4b217f67f1d6b75756e. Version 6.8.6.3 unchanged. Independent final qualification pending.",
+    "branch": "claude/ecstatic-noether-xbuqcm",
+    "logical_branch": "claude/ecstatic-noether-xbuqcm",
+    "status": "IN_PROGRESS_NOT_QUALIFIED",
+    "source_identity": "Active v6.8.6.6 back-out branch; code-bearing checkpoint 14676d95081cfc973b1a4103191761f45730acec, native-preflight PASS at GitHub Actions 42718186399. The present authority-only correction does not change production source; no completed milestone grid on this corrected authority source.",
     "release_designation": "NOT_RELEASED",
-    "qualification": "GATE_H_BOUNDED_CHECKS_COMPLETE_INDEPENDENT_QUALIFICATION_PENDING",
-    "owner_mac": "OWNER_ACCEPTED_KNOWN_EXCEPTIONS_NOT_FULLY_QUALIFIED",
-    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
+    "qualification": "NATIVE_COMPILE_PASS_AUTHORITY_POINTER_CORRECTION_FULL_GRID_PENDING",
+    "owner_mac": "PENDING_WITH_TWO_NAMED_OWNER_EXCEPTIONS",
+    "development_baseline_status": "NOT_QUALIFIED",
     "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
-    "progress": "docs/build-contract/v6.8.6.3/PROGRESS.md",
-    "status_explanation": "Temporary Stage 1\u20133 smoke UI/runner/test-only event suppression/fixture identity bypass removed. Historical receipts retained. Typecheck/build and scoped lifecycle, claim and Test Lab UI tests pass; Gate H did not run the independent final grid. Known owner failures and deferrals remain documented. No release."
+    "progress": "RESUME.md",
+    "status_explanation": "Current v6.8.6.6 back-out preserves all pre-third-corrective product behavior except the owner-scoped Mail non-search property fetch and numeric AppleScript account error evidence; native preflight PASS was measured on 14676d9, the previous SHA. Full milestone run 42718586835 aborted at authority ENTRYPOINT_SCOPE before product tests. Existing v6.8.6.3 Gate H current_work is preserved as previous_work_v6863; the old qualified 344/344 v6.8.6 baseline and all failure histories remain unchanged. Owner exceptions: VOICE-FIRST-REPLY (first post-restart Apple fallback with Pocket/Qwen contention); GMAIL-30K-DEADLINE (large inbox can exceed 30 seconds). Neither exception converts a raw failure to PASS."
   },
   "latest_qualified_baseline": {
     "integrated_commit": "9b9152cf9db157c0ece2f2b65c2d00f630976d09",
@@ -173,5 +173,18 @@
     "status_explanation": "Gate S accepted by owner (Round 5); Gate H closure complete. Independent GitHub full grid #41471731249 executed 375 files with 373 PASS and 2 FAIL (no reuse/skips/unknown); historical FAIL preserved. Surgical test-harness correction at 08401f8 passed both affected files freshly, individually with no cache/reuse, and typecheck in focused CI #41479567484. No new full-grid PASS is claimed. PR #82 merged into main (d7af9b9); the owner accepted v6.8.6.2 as a development baseline with documented exceptions on 2026-11-02 (same terms as v6.8.6.1). Not fully qualified, tagged or released. KNOWN-DATE-01 remains owner-deferred and real Shortcut, paid Batch, day-use and native smoke obligations remain open.",
     "development_baseline_review": "docs/build-contract/v6.8.6.2/RECOVERY_REPORT.md",
     "main_merge": "d7af9b9da1c6afc23cc87af0cd10392aa0e9401a (PR #82)"
+  },
+  "previous_work_v6863": {
+    "branch": "chore/v6.8.6.3-gate-h-closure",
+    "logical_branch": "feat/v6.8.6.3-reach",
+    "status": "ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED",
+    "source_identity": "Gate H source 40277d3e50455393a65d4c16815afd56a9dd6c45; tree daac0c54a2a94742cd60b678832f120f5ce87b55; code/test fingerprint 885edeefdc2bc468c709b73369d04acf179ab3821315a4b217f67f1d6b75756e. Version 6.8.6.3 unchanged. Independent final qualification pending.",
+    "release_designation": "NOT_RELEASED",
+    "qualification": "GATE_H_BOUNDED_CHECKS_COMPLETE_INDEPENDENT_QUALIFICATION_PENDING",
+    "owner_mac": "OWNER_ACCEPTED_KNOWN_EXCEPTIONS_NOT_FULLY_QUALIFIED",
+    "development_baseline_status": "OWNER_ACCEPTED_WITH_EXCEPTIONS",
+    "development_baseline_acceptance": "docs/build-contract/v6.8.6.2/DEVELOPMENT_BASELINE_ACCEPTANCE.md",
+    "progress": "docs/build-contract/v6.8.6.3/PROGRESS.md",
+    "status_explanation": "Temporary Stage 1–3 smoke UI/runner/test-only event suppression/fixture identity bypass removed. Historical receipts retained. Typecheck/build and scoped lifecycle, claim and Test Lab UI tests pass; Gate H did not run the independent final grid. Known owner failures and deferrals remain documented. No release."
   }
 }
