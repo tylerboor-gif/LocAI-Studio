@@ -1,87 +1,13 @@
 /**
  * v6.8.3 Gate A — Decision Lab additions for the LOCAL Governor audition.
  *
- *  LayaReadinessCard   explicit Start/Stop of the supervised worker; real status, provenance,
- *                      cold/warm and memory facts from THIS machine. Nothing auto-starts on render.
+ *  (v6.8.6.6 Gate 5e: the retired Laya worker's Start/Stop card is removed; Laya stays readable as history.)
  *  PairedComparison    latest Laya run vs latest Luna run on the SAME case ids: per-question
  *                      values side by side, disagreements, coverage and grades by decision class.
  *                      No single "win rate": classes are reported separately.
  */
-import { useCallback, useEffect, useState } from "react";
-import { governorWorkerAction, governorWorkerStatus, type GovernorWorkerStatus } from "../utils/governor/layaWorker";
-import { LAYA, LUNA, candidateRetirement, type AuditionResult, type AuditionRun, type Evaluation, type Judgment, type GovernorCandidate } from "../utils/governor/protocol";
+import { LAYA, LUNA, type AuditionResult, type AuditionRun, type Evaluation, type Judgment, type GovernorCandidate } from "../utils/governor/protocol";
 
-type Status = GovernorWorkerStatus | { state: "launcher-offline"; error: string } | null;
-
-const STATE_COPY: Record<string, string> = {
-  stopped: "Stopped — not using memory",
-  starting: "Starting — loading the checkpoint and running a self-check",
-  ready: "Ready — self-check passed on this Mac",
-  missing: "Missing — checkpoint or package not found locally (nothing was downloaded)",
-  failed: "Failed — see the error below",
-  "port-in-use": "Port busy — another process (not started by LocAI) holds it; left alone",
-  "launcher-offline": "Launcher offline",
-};
-
-export function LayaReadinessCard({ onReady }: { onReady?: (ready: boolean) => void }) {
-  const [status, setStatus] = useState<Status>(null);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-  const refresh = useCallback(async () => {
-    const s = await governorWorkerStatus();
-    setStatus(s);
-    onReady?.(s.state === "ready");
-    return s;
-  }, [onReady]);
-  useEffect(() => { void refresh(); }, [refresh]);
-  /* Poll only while a launch is in flight; a stopped worker is never polled into existence. */
-  useEffect(() => {
-    if (status?.state !== "starting") return;
-    const t = window.setInterval(() => void refresh(), 1500);
-    return () => window.clearInterval(t);
-  }, [status?.state, refresh]);
-  const act = async (action: "launch" | "stop") => {
-    setBusy(true);
-    const r = await governorWorkerAction(action);
-    setNote(r.message);
-    await refresh();
-    setBusy(false);
-  };
-  const s = status && "owned" in status ? status : null;
-  const health = (s?.health ?? {}) as Record<string, unknown>;
-  const model = (health.model ?? {}) as { id?: string; revision?: string | null; package?: string | null };
-  const mlx = health.mlx as { activeMb?: number; peakMb?: number } | null | undefined;
-  /* v6.8.3.3 GOV-03 — Laya is retired; the supervised worker stays for a future, explicitly configured and qualified
-     candidate. Start is unavailable (with the reason) when none is configured; Stop still releases a worker LocAI started. */
-  const noCandidate = !s || s.configured?.candidate !== "configured";
-  const retired = candidateRetirement(LAYA);
-  return (
-    <section className="dl-surface dl-local-readiness" aria-label="Local Governor readiness" data-laya-state={status?.state ?? "unknown"} data-local-candidate={noCandidate ? "none" : "configured"}>
-      <h2>Local Governor worker</h2>
-      <p className="gp-why">Runs entirely on this Mac. Audition only — it cannot route, send, spend or execute anything.</p>
-      {noCandidate && <p role="status" data-local-governor-none><strong>No candidate is configured for the retired Laya worker.</strong> {LAYA.label} is retired · {retired?.qualification}: {retired?.reason}</p>}
-      <p role="status"><strong>{STATE_COPY[status?.state ?? ""] ?? "Checking…"}</strong>{s?.state === "ready" && s.coldStartMs != null ? ` · cold start ${(s.coldStartMs / 1000).toFixed(1)} s` : ""}</p>
-      {(s?.lastError || (status && "error" in status)) && <p className="dl-error" role="alert">{s?.lastError ?? (status as { error: string }).error}</p>}
-      <div className="locai-pill-group" role="group" aria-label="Local Governor process">
-        <button type="button" className="locai-pill" data-laya-action="launch" disabled={busy || !s || noCandidate || ["ready", "starting", "port-in-use"].includes(s.state)} title={noCandidate ? "No local Governor candidate is configured" : undefined} onClick={() => void act("launch")}>Start local Governor</button>
-        <button type="button" className="locai-pill" data-laya-action="stop" disabled={busy || !s?.owned} onClick={() => void act("stop")}>Stop &amp; release memory</button>
-        <button type="button" className="locai-pill" disabled={busy} onClick={() => void refresh()}>Refresh</button>
-      </div>
-      {note && <p className="hub-fine">{note}</p>}
-      <dl>
-        <dt>Egress</dt><dd>None — loopback only. No provider request, $0 provider charge.</dd>
-        <dt>Checkpoint</dt><dd>{model.id || s?.configured?.model || "None configured"}{model.revision ? ` @ ${String(model.revision).slice(0, 12)}` : ""}</dd>
-        <dt>Runtime</dt><dd>{String(health.runtime ?? s?.configured?.runtime ?? "Unknown")} {model.package ? `· laya-mlx ${model.package}` : ""}{String(health.runtime ?? s?.configured?.runtime) === "laya-mlx" ? " · retired Laya adapter (unofficial MLX port of convaiinnovations/laya)" : ""}</dd>
-        <dt>Interpreter</dt><dd><code>{s?.configured?.python ?? "Unknown"}</code>{s?.configured && !s.configured.pythonExists ? " — not found" : ""}</dd>
-        <dt>Self-check schema</dt><dd>{String(health.schema ?? "Not yet proven")}</dd>
-        <dt>Load · self-check</dt><dd>{health.loadMs != null ? `${health.loadMs} ms · ${health.selfCheckMs} ms` : "—"}</dd>
-        <dt>Memory (measured here)</dt><dd>{health.rssPeakMb != null ? `process peak ${health.rssPeakMb} MB` : "—"}{mlx?.activeMb != null ? ` · MLX active ${mlx.activeMb} MB` : ""}{mlx?.peakMb != null ? ` · MLX peak ${mlx.peakMb} MB` : ""}</dd>
-        <dt>Retired Laya window</dt><dd>1,024 tokens across state + question + options; over-window questions were refused, never truncated</dd>
-      </dl>
-      <p className="hub-fine">Published M3 Max latency figures are third-party and are not shown as this machine's results.</p>
-    </section>
-  );
-}
 
 /* ── paired comparison ───────────────────────────────────────────────────── */
 const KIND_LABEL: Record<string, string> = {

@@ -63,7 +63,7 @@ await provesAsync({ claim: ['v6833.ollama.hub_unavailable_honest', 'v6833.ollama
   await act(async () => r.unmount());
 });
 
-await provesAsync({ claim: ['v6833.governor.laya_retired_visible', 'v6833.governor.history_preserved', 'v6833.governor.no_local_candidate_honest'], id: 'v6833.e.decision_lab_retired_card', evidence: ['production-mount'], sourceRef: 'DecisionLab Candidates tab + GovernorLocalPanel worker card' }, async () => {
+await provesAsync({ claim: ['v6833.governor.laya_retired_visible', 'v6833.governor.history_preserved', 'v6833.governor.no_local_candidate_honest'], id: 'v6833.e.decision_lab_retired_card', evidence: ['production-mount'], sourceRef: 'DecisionLab Candidates tab (retired Laya card; no worker controls since v6.8.6.6 Gate 5e)' }, async () => {
   resetLabProjectionForTests(); await loadLab(true);
   await updateLab(s => { s.candidates = [structuredClone(LUNA), structuredClone(LAYA), structuredClone(QWEN)]; });
   let r!: TestRenderer.ReactTestRenderer;
@@ -72,11 +72,9 @@ await provesAsync({ claim: ['v6833.governor.laya_retired_visible', 'v6833.govern
   const cards = r.root.findAll(n => n.type === 'article' && n.props['data-candidate-status'] !== undefined);
   assert.deepEqual(cards.map(c => [textOf(c.findByType('h3')).startsWith(LAYA.label) ? 'laya' : textOf(c.findByType('h3')).startsWith(QWEN.label) ? 'qwen' : 'luna', c.props['data-candidate-status']]).sort(), [['laya', 'retired'], ['luna', 'active'], ['qwen', 'active']]);
   assert.match(textOf(cards.find(c => c.props['data-candidate-status'] === 'retired')!), /Retired · NOT QUALIFIED/);
-  const worker = r.root.findAll(n => n.type === 'section' && n.props['data-local-candidate'] !== undefined)[0];
-  assert.equal(worker.props['data-local-candidate'], 'none');
-  assert.match(textOf(worker), /No candidate is configured for the retired Laya worker/);
-  const start = worker.findAll(n => n.type === 'button' && n.props['data-laya-action'] === 'launch')[0];
-  assert.equal(start.props.disabled, true, 'Start is unavailable without a configured candidate');
+  // v6.8.6.6 Gate 5e: the retired Laya worker's Start/Stop card is removed; nothing on the page can start it.
+  assert.equal(r.root.findAll(n => n.props?.['data-laya-action'] !== undefined).length, 0, 'no control starts the retired Laya worker');
+  assert.equal(r.root.findAll(n => n.type === 'section' && n.props['data-local-candidate'] !== undefined).length, 0);
   assert.equal(chats(), 0);
   await act(async () => r.unmount());
 });
