@@ -27,7 +27,8 @@ LANGUAGE = os.environ.get("LOCAI_POCKET_LANGUAGE", "english_2026-10")
 # threaded, and Pocket's model (torch) is not safe to mutate while another thread is generating: a /load that added a
 # voice state mid-reply is the suspect for the owner's EXC_BAD_ACCESS (SIGSEGV) after he stopped a long story.
 # `gen` is taken NON-blocking by /synthesize, so "one generation at a time" is one atomic acquire, not a check-then-set.
-state = {"model": None, "voices": {}, "busy": None, "cancel": set(), "lock": threading.Lock(), "gen": threading.Lock()}
+state = {"model": None, "voices": {}, "warmed": set(), "busy": None, "cancel": set(), "lock": threading.Lock(), "gen": threading.Lock()}
+WARMUP_TEXT = "Ready."
 
 
 def rss_mb():
@@ -80,6 +81,28 @@ def load_voice(voice, prompt):
             raise RuntimeError(f"voice-missing: {e}")
         ms += int((time.time() - t0) * 1000)
     return ms
+
+
+def warm_up(voice):
+    """v6.8.6.6 corrective: loading the model and a voice state does not run a generation, so the first real sentence used to
+    pay one-time initialization (kernels, caches, first allocations) and missed its first-audio limit. Run one short silent
+    generation now, discard every chunk, never send or play it. Caller holds the generation lock. Returns ms, or None when
+    it failed (a failed warm-up never fails the load: the first real reply simply pays the cost, as before)."""
+    if voice in state["warmed"]:
+        return 0
+    t0 = time.time()
+    try:
+        model, vstate = state["model"], state["voices"][voice]
+        gen = getattr(model, "generate_audio_stream", None)
+        if gen is not None:
+            for _ in gen(vstate, WARMUP_TEXT):
+                pass
+        else:
+            model.generate_audio(vstate, WARMUP_TEXT)
+    except Exception:
+        return None
+    state["warmed"].add(voice)
+    return int((time.time() - t0) * 1000)
 
 
 def to_pcm16(chunk):
@@ -141,9 +164,10 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     with state["lock"]:
                         ms = load_voice(voice, b.get("prompt"))
+                        warm_ms = warm_up(voice)
                 finally:
                     state["gen"].release()
-                return self._json(200, {"ok": True, "loadMs": ms})
+                return self._json(200, {"ok": True, "loadMs": ms, "warmupMs": warm_ms})
             except Exception as e:
                 code = "voice-missing" if str(e).startswith("voice-missing") else "load"
                 return self._json(500, {"error": {"code": code, "message": str(e)[:300]}})
@@ -157,6 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 with state["lock"]:
                     state["model"] = None
                     state["voices"] = {}
+                    state["warmed"] = set()
             finally:
                 state["gen"].release()
             return self._json(200, {"ok": True})

@@ -20,7 +20,7 @@
  * chunk and the worker stays loaded for the next reply. Every job gets a receipt (engine, voice, first audio, cancel).
  *
  * LOCAI_POCKET_FIXTURE=1 replaces the worker with a deterministic twin (Linux CI cannot run Pocket);
- * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, slow-load, slow-first, fail, fail-mid, missing-voice:<id>.
+ * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, slow-load, slow-first, cold-first-gen (the first generation after a load pays initialization unless prepare ran its silent warm-up), no-warmup (the pre-fix behavior: load never generates), fail, fail-mid, missing-voice:<id>.
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -85,7 +85,7 @@ export function readPocketManifest(path, home = homedir()) {
 
 /* ── the fixture twin (Linux CI) ─────────────────────────────────────────────────────────────────────────────────── */
 function createFixtureBackend({ behave, now }) {
-  let loaded = false, loadedVoices = new Set(), busy = null;
+  let loaded = false, loadedVoices = new Set(), busy = null, firstGenPaid = false;
   const missing = new Set([...behave].filter(b => b.startsWith('missing-voice:')).map(b => b.slice('missing-voice:'.length)));
   return {
     fixture: true,
@@ -97,9 +97,14 @@ function createFixtureBackend({ behave, now }) {
       const t0 = now();
       if (!loaded) { await new Promise(r => setTimeout(r, behave.has('slow-load') ? 1200 : 20)); loaded = true; }
       loadedVoices.add(voice);
-      return { loadMs: now() - t0 };
+      const loadMs = now() - t0;
+      // v6.8.6.6 corrective: like the real worker, prepare runs one short silent generation (discarded, never played), so the
+      // one-time first-generation initialization is not paid by the first real reply. `cold-first-gen` models that cost.
+      let warmupMs = 0;
+      if (!firstGenPaid && !behave.has('no-warmup')) { const w0 = now(); if (behave.has('cold-first-gen')) await new Promise(r => setTimeout(r, 300)); firstGenPaid = true; warmupMs = now() - w0; }
+      return { loadMs, warmupMs };
     },
-    async unload() { loaded = false; loadedVoices = new Set(); },
+    async unload() { loaded = false; loadedVoices = new Set(); firstGenPaid = false; },
     /** Tones of the right length, 0.3 s per word in 0.2 s chunks; stops at the next chunk on cancel. */
     async synthesize(req, onChunk, signal) {
       if (busy) throw Object.assign(new Error('One generation at a time.'), { code: 'busy' });
@@ -108,6 +113,7 @@ function createFixtureBackend({ behave, now }) {
         const t0 = now();
         const loadMs = loaded && loadedVoices.has(req.voice) ? 0 : (await this.load(req.voice)).loadMs;
         // v6.8.6.6: `slow-first` makes the first chunk late (a contended CPU), for the first-audio fallback fixtures.
+        if (!firstGenPaid) { if (behave.has('cold-first-gen')) await new Promise(r => setTimeout(r, 2200)); firstGenPaid = true; }   // no warm-up ran: this sentence pays the initialization
         await new Promise(r => setTimeout(r, behave.has('slow-first') ? 2200 : 25));
         if (behave.has('fail')) throw Object.assign(new Error('Pocket synthesis failed (fixture).'), { code: 'synthesis' });
         const words = req.text.split(/\s+/).filter(Boolean).length, total = Math.max(1, Math.round(words * 0.3 * POCKET_SAMPLE_RATE)), chunk = Math.round(0.2 * POCKET_SAMPLE_RATE);
@@ -277,7 +283,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-missing', at: now() }; return { ok: false, code: 'voice-missing', reason }; }
     if (warming.has(id)) return warming.get(id);
     const p = (async () => {
-      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); void health().catch(() => undefined); /* threads for the receipts */ lastWarm = { voice: id, ok: true, at: now(), loadMs: r?.loadMs ?? null }; return { ok: true, loadMs: r?.loadMs ?? null }; }
+      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }); warmErrors.delete(id); armIdle(); void health().catch(() => undefined); /* threads for the receipts */ lastWarm = { voice: id, ok: true, at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }; return { ok: true, loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }; }
       catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); lastWarm = { voice: id, ok: false, code: String(e.code ?? 'load').slice(0, 40), at: now() }; return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
     })().finally(() => warming.delete(id));
     warming.set(id, p);
@@ -342,7 +348,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       try {
         const m = await backend.synthesize({ jobId: rec.id, voice: id, prompt: v.prompt, text }, c => { if (!chunks) { rec.firstChunkAt = now(); rec.firstChunkMs = rec.firstChunkAt - rec.dispatchedAt; } chunks++; rec.chunks = chunks; onChunk(c); }, signal);
         Object.assign(rec, facts(m), { outcome: m.cancelled || signal?.aborted ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
-        if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null });
+        if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null, warmupMs: warmed.get(id)?.warmupMs ?? null });
         if (!lastHealth?.threads) void health().catch(() => undefined);
         return { ...m, engine: 'pocket', voice: id };
       } catch (e) {
