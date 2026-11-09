@@ -77,3 +77,25 @@ export async function evaluateRelevance(embed: Embed | null, minSimilarity?: num
   const sorted = answered.sort((a, b) => a - b);
   return { words: w, hybrid: h, model, similarity: { answeredP50: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null, noAnswerMax } };
 }
+
+/** v6.8.6.6 corrective: the threshold sweep. One embedding pass, then the same set ranked at each threshold. A threshold
+ *  "meets the bar" when no no-answer question returns a passage and every similar-but-wrong passage ranks below the right
+ *  one; the best of those has the most correct hits (ties go to the higher, stricter value). None meets it → `best: null`
+ *  and words-only stays primary. */
+export const SWEEP_GRID: readonly number[] = [0.26, 0.28, 0.30, 0.32, 0.34];
+export interface SweepRow { threshold: number; hits: number; meaning: number; exact: number; similar: number; noAnswer: number; falsePositives: number; meetsBar: boolean }
+export async function sweepThresholds(embed: Embed, grid: readonly number[] = SWEEP_GRID): Promise<{ rows: SweepRow[]; best: number | null; wordsHits: number; total: number }> {
+  const cache = new Map<string, Promise<{ vectors: number[][]; model: string }>>();
+  const once: Embed = texts => { const k = JSON.stringify(texts); if (!cache.has(k)) cache.set(k, embed(texts)); return cache.get(k)!; };
+  const rows: SweepRow[] = []; let wordsHits = 0, total = 0;
+  for (const threshold of grid) {
+    const rep = await evaluateRelevance(once, threshold), h = rep.hybrid;
+    wordsHits = rep.words.hits; total = rep.words.total;
+    if (!h) continue;
+    const falsePositives = h.byKind['no-answer'].total - h.byKind['no-answer'].hits;
+    rows.push({ threshold, hits: h.hits, meaning: h.byKind.meaning.hits, exact: h.byKind.exact.hits, similar: h.byKind.similar.hits, noAnswer: h.byKind['no-answer'].hits, falsePositives,
+      meetsBar: falsePositives === 0 && h.byKind.similar.hits === h.byKind.similar.total && h.byKind.exact.hits === h.byKind.exact.total && h.hits > rep.words.hits });
+  }
+  const ok = rows.filter(r => r.meetsBar).sort((a, b) => b.hits - a.hits || b.threshold - a.threshold);
+  return { rows, best: ok[0]?.threshold ?? null, wordsHits, total };
+}

@@ -25,7 +25,7 @@ import { idbDelete, idbGet, idbGetAll, idbKeys, idbPutStrict } from '../idb';
 import { canonicalText, contentDigest, type SourcePermission, type SourceRevision, type SourceRange } from './sourceIdentity';
 import { extractBounded, SHELF_LIMITS, type ShelfFileType, type ShelfLimits } from './extractionLimits';
 import { yieldToOwner } from './workPriority';
-import { rankHybrid, words as rankWords, SHELF_MIN_SIMILARITY, type RankChunk } from './hybridRank';
+import { rankHybrid, words as rankWords, minSimilarityFor, type RankChunk } from './hybridRank';
 
 export const SHELF_POLICY_REVISION = 'shelf@1';
 export const SHELF_EXTRACTOR_VERSION = 'shelf-extract@1';
@@ -329,14 +329,29 @@ export async function revokeShelfFolder(folderId: string): Promise<{ removed: nu
   return { removed: rows.length, launcher };
 }
 
-/** At startup (first use): finish an index interrupted by a restart, and catch file changes missed while LocAI was closed. */
+/** At startup: finish an index interrupted by a restart, and catch file changes missed while LocAI was closed. LocAI runs it
+ *  once in the background when it starts (indexing yields to the owner between files); the Shelf panel and TAI's first
+ *  Shelf answer call it too and share the same run. A launcher that was not up yet is retried on the next call. */
 let reconciled: Promise<void> | null = null;
 export function reconcileShelfOnce(): Promise<void> {
   reconciled ??= (async () => {
-    let s: ShelfStatus; try { s = await shelfStatus(); } catch { return; }
+    let s: ShelfStatus; try { s = await shelfStatus(); } catch { reconciled = null; return; }
     for (const f of s.folders) if (f.state === 'active' && f.availability === 'online') void indexShelfFolder(f.id).catch(() => undefined);
   })();
   return reconciled;
+}
+
+/** A Shelf answer's bounded wait for its folders to catch up: the start-up reconcile has begun, and each folder's running
+ *  index gets up to `waitMs` to finish. `done: false` means the index is still catching up (said plainly, never hidden). */
+export async function shelfCatchUp(folderIds: readonly string[], opts: { waitMs?: number; signal?: AbortSignal } = {}): Promise<{ done: boolean; pending: string[] }> {
+  await Promise.race([reconcileShelfOnce(), new Promise<void>(r => setTimeout(r, Math.min(opts.waitMs ?? 4000, 2000)))]);
+  const running = () => folderIds.filter(id => inFlight.has(id) || queued.has(id));   // a queued follow-up run counts: it starts the moment the running one ends
+  if (!running().length) return { done: true, pending: [] };
+  const deadline = new Promise<'late'>(r => setTimeout(() => r('late'), opts.waitMs ?? 4000));
+  const aborted = new Promise<'late'>(r => opts.signal?.addEventListener('abort', () => r('late'), { once: true }));
+  await Promise.race([Promise.allSettled(running().map(id => (queued.get(id) ?? inFlight.get(id))!)).then(() => 'done' as const), deadline, aborted]);
+  const pending = running();
+  return { done: pending.length === 0, pending };
 }
 export async function interruptedShelfJobs(): Promise<string[]> { return (await idbKeys(JOB)).map(k => k.slice(JOB.length)); }
 
@@ -409,7 +424,7 @@ export async function searchShelfDetailed(query: string, o: { limit?: number; pe
     } catch { embedFailedAt = Date.now(); search = { mode: 'words', why: 'embedder-unavailable' }; }
     finally { clearTimeout(timer); }
   }
-  const ranked = rankHybrid(query, chunks, { queryVector, minSimilarity: SHELF_MIN_SIMILARITY, limit: 200 });
+  const ranked = rankHybrid(query, chunks, { queryVector, minSimilarity: minSimilarityFor(current), limit: 200 });
   const byId = new Map(chunks.map(c => [c.id, c]));
   const per = new Map<string, number>(), out: ShelfPassage[] = [];
   for (const x of ranked) {

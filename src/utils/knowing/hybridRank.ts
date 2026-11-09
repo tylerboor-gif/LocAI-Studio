@@ -34,9 +34,16 @@ export interface RankOptions {
   limit?: number;
 }
 export const cosine = (a: readonly number[], b: readonly number[]): number => { let d = 0, na = 0, nb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return na && nb ? d / Math.sqrt(na * nb) : 0; };
-/** Provisional, per embedder family: Apple's sentence vectors (apple-nl). The `shelf-relevance` probe reports the real
- *  distribution on Ty's Mac; the fixture embedder in tests has its own. */
-export const SHELF_MIN_SIMILARITY = 0.55;
+/** Provisional, per embedder family: Apple's sentence vectors (apple-nl). Apple's real numbers (ready-b, e635473): right
+ *  answers had a median similarity of 0.346 and the best no-answer passage 0.226, so 0.55 returned no meaning hit at all.
+ *  0.30 sits in the sweep grid (0.26-0.34) above every measured no-answer. The `shelf-relevance` probe sweeps the grid
+ *  with the real vectors on Ty's Mac and reports the best value; it fails (never a silent pass) if this one does not meet
+ *  the bar. The fixture embedder in tests has its own. */
+export const SHELF_MIN_SIMILARITY = 0.30;
+/** A model LocAI has not measured gets the strict value: better to return nothing than the nearest passage. */
+export const UNMEASURED_MODEL_MIN_SIMILARITY = 0.55;
+/** The cutoff for the embedding model that made the vectors (Senses tags Apple's as `apple-nl/sentence/<lang>/r<rev>`). */
+export const minSimilarityFor = (model: unknown): number => typeof model === 'string' && model.startsWith('apple-nl/') ? SHELF_MIN_SIMILARITY : UNMEASURED_MODEL_MIN_SIMILARITY;
 const RRF_K = 60;
 
 /** BM25 over the given chunks for the query's words; also how many distinct query words each chunk contains. */

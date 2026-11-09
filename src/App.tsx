@@ -454,6 +454,8 @@ function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: bo
 export default function App() {
   const accountLedger=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
   useEffect(()=>{void ensureLedgerLoaded();},[]);
+  // v6.8.6.6 corrective: the Shelf catches up with file changes at LocAI start, in the background (indexing yields to live work).
+  useEffect(()=>{const t=setTimeout(()=>{void import('./utils/knowing/shelf').then(m=>m.reconcileShelfOnce()).catch(()=>undefined);},3000);return()=>clearTimeout(t);},[]);
   const [apiKey, setApiKeyState] = useState(() => getApiKey());
   const [page, setPage] = useState<Page>(() => lastNavigation().page || (getApiKey() || Object.values(storedAuxiliaryCredentials()).some(Boolean) ? 'image-to-video' : 'connections'));
   /* v6.1.2 — same redirect for a page restored from a previous session. */

@@ -10,8 +10,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createShelf } from '../../scripts/tai-store/shelf.mjs';
-import { setShelfTransportForTests, setShelfEmbedderForTests, previewShelfFolder, addShelfFolder, indexShelfFolder, searchShelfDetailed, revokeShelfFolder, resetShelfForTests, type ShelfEmbedder } from '../../src/utils/knowing/shelf';
-import { evaluateRelevance, RELEVANCE_DOCS, RELEVANCE_QUESTIONS } from '../../src/utils/knowing/shelfRelevance';
+import { setShelfTransportForTests, setShelfEmbedderForTests, previewShelfFolder, addShelfFolder, indexShelfFolder, shelfCatchUp, searchShelfDetailed, revokeShelfFolder, resetShelfForTests, type ShelfEmbedder } from '../../src/utils/knowing/shelf';
+import { evaluateRelevance, sweepThresholds, SWEEP_GRID, RELEVANCE_DOCS, RELEVANCE_QUESTIONS } from '../../src/utils/knowing/shelfRelevance';
 import { exactTokens, rankHybrid } from '../../src/utils/knowing/hybridRank';
 import { withShelf } from '../../src/utils/tai/senses/shelfReader';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -131,6 +131,34 @@ await provesAsync({ ...C, id: 'v6866.g3c.model_change_reembeds', evidence: 'prod
   await indexShelfFolder(folderId);
   assert.ok(embedCalls.filter(c => c.purpose === 'index').reduce((n, c) => n + c.n, 0) >= 7, 'every file re-embedded under the new model');
   assert.deepEqual((await searchShelfDetailed('What does it cost to leave my car there for a month?', { folders: [folderId] })).search, { mode: 'hybrid', model: 'fixture-nl@2' });
+});
+
+await provesAsync({ ...C, id: 'v6866.g3c.threshold_sweep_picks_by_the_rule', evidence: 'production-behavior', sourceRef: 'shelfRelevance.sweepThresholds' }, async () => {
+  const grid = [0.3, 0.4, 0.5, 0.6, 0.7];   // the fixture embedder's own range; Apple's real grid (SWEEP_GRID) is swept by the Mac probe
+  assert.deepEqual([...SWEEP_GRID], [0.26, 0.28, 0.3, 0.32, 0.34]);
+  const sw = await sweepThresholds(embed, grid);
+  assert.deepEqual(sw.rows.map(r => r.threshold), grid, 'every grid value is reported');
+  const ok = sw.rows.filter(r => r.meetsBar);
+  assert.ok(sw.best !== null && ok.some(r => r.threshold === sw.best), 'the best value meets the bar');
+  assert.ok(sw.rows.find(r => r.threshold === sw.best)!.falsePositives === 0, 'zero no-answer false positives');
+  assert.ok(ok.every(r => r.hits <= sw.rows.find(x => x.threshold === sw.best)!.hits), 'most correct hits wins');
+  // Nothing meets the bar (an embedder that thinks everything is alike): no value is picked; words only stays primary.
+  const flat = await sweepThresholds(async (t: string[]) => ({ vectors: t.map(() => [1, 0, 0]), model }), grid);
+  assert.equal(flat.best, null); assert.ok(flat.rows.every(r => r.falsePositives > 0));
+});
+
+await provesAsync({ ...C, id: 'v6866.shelf.catch_up_is_bounded_and_said', evidence: 'production-behavior', sourceRef: 'shelf.shelfCatchUp; shelfReader withShelf' }, async () => {
+  resetShelfForTests(); embedOff = false;
+  const slow: ShelfEmbedder = { async embed(texts, purpose) { await new Promise(r => setTimeout(r, texts[0] === 'Shelf model check.' ? 0 : 500)); return fixtureEmbedder.embed(texts, purpose); } };
+  setShelfEmbedderForTests(slow);
+  writeFileSync(join(root, 'catchup.md'), 'A file added while LocAI was closed: the lift code is 4471.');
+  void indexShelfFolder(folderId);                                     // what the start-up catch-up does
+  const early = await shelfCatchUp([folderId], { waitMs: 60 });
+  assert.equal(early.done, false); assert.deepEqual(early.pending, [folderId], 'bounded wait: still catching up, said so');
+  const late = await shelfCatchUp([folderId], { waitMs: 5000 });
+  assert.equal(late.done, true, 'given time, the folders catch up');
+  assert.equal((await shelfCatchUp([folderId], { waitMs: 60 })).done, true, 'nothing running: no wait');
+  setShelfEmbedderForTests(fixtureEmbedder);
 });
 
 await provesAsync({ ...C, id: 'v6866.g3c.revoked_vectors_never_ranked', evidence: 'production-behavior', sourceRef: 'revokeShelfFolder → retrievableRecord; purgeRevision' }, async () => {

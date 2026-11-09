@@ -24,7 +24,7 @@ const MACOS = /^\d{1,3}(\.\d{1,3}){0,2}$/;
 const MACOS_BUILD = /^[0-9]{2}[A-Z][0-9]{1,5}[a-z]?$/;
 const CHIP = /^(Apple M\d{1,2}( Pro| Max| Ultra)?|Apple Silicon|Intel|unknown)$/;
 const VERSION = /^\d+(\.\d+){1,4}$/;
-const MAX_METRICS = 24;
+const MAX_METRICS = 32;
 
 export const isSha = v => typeof v === 'string' && SHA40.test(v);
 export const isStage = v => typeof v === 'string' && STAGE.test(v);
