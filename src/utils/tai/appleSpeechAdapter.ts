@@ -36,6 +36,9 @@ export interface SpeechBridge {
   post(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }>;
   /** Streams helper events until the stream ends or the signal aborts. */
   events(onEvent: (e: HelperEvent) => void, signal: AbortSignal): Promise<void>;
+  /** Installed Apple voices as one request and one response. Never opens or replaces the event stream, so a voice menu
+   *  can be opened while a live session is listening. Bridges without it fall back to the event stream. */
+  voices?(): Promise<Array<{ id: string; label: string; [k: string]: unknown }>>;
 }
 
 /** Production bridge: loopback launcher with the LocAI client header (required by the launcher guard). */
@@ -48,8 +51,14 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
   return {
     get: (path) => call(path, {}),
     post: (path, body) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+    async voices() {
+      const r = await call('/tai/speech/voices', {});
+      if (!r.ok) throw new Error(String(r.body.error ?? `Voice list unavailable (HTTP ${r.status})`));
+      return r.body.voices as Array<{ id: string; label: string }>;
+    },
     async events(onEvent, signal) {
       const r = await fetchImpl('/launcher/tai/speech/events', { headers, signal });
+      if (r.status === 409) throw new Error('Another LocAI view is already listening to the speech helper. Close it, or restart the session there.');
       if (!r.ok || !r.body) throw new Error(`Speech event stream unavailable (HTTP ${r.status})`);
       const reader = r.body.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -616,11 +625,12 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       return { available: false, state: 'helper-unavailable' as const, reason: String(b.lastError ?? b.buildHint ?? 'Speech helper unavailable') };
     },
     async voices() {
-      await ensureHelper(false);
-      const got = waitFor('voices', READY_TIMEOUT_MS);
-      const [received] = await Promise.all([got, command({ cmd: 'voices' })]);
-      if (!Array.isArray(received.voices) || !received.voices.every(v => typeof v?.id === 'string' && typeof v?.label === 'string')) throw new Error('Speech helper returned an invalid installed-voice roster. Retry discovery.');
-      const apple = (received.voices as TaiVoice[]).map(v => ({ ...v, engine: 'apple' as const }));
+      // Discovery never subscribes to the speech events: the launcher keeps one subscriber and the live session owns it.
+      let rosterRaw: unknown;
+      if (bridge.voices) rosterRaw = await bridge.voices();
+      else { await ensureHelper(false); const got = waitFor('voices', READY_TIMEOUT_MS); const [received] = await Promise.all([got, command({ cmd: 'voices' })]); rosterRaw = received.voices; }
+      if (!Array.isArray(rosterRaw) || !(rosterRaw as Array<{ id?: unknown; label?: unknown }>).every(v => typeof v?.id === 'string' && typeof v?.label === 'string')) throw new Error('Speech helper returned an invalid installed-voice roster. Retry discovery.');
+      const apple = (rosterRaw as TaiVoice[]).map(v => ({ ...v, engine: 'apple' as const }));
       // v6.8.6.4 Gate 6: installed Kyutai Pocket TTS voices (from the owner's manifest) lead the menu.
       const pk = await bridge.get('/tai/pocket/voices').catch(() => null);
       const pocket: TaiVoice[] = pk?.ok && Array.isArray(pk.body.voices) ? (pk.body.voices as Array<{ id: string; name: string; installed: boolean; nonCommercial?: boolean; source?: string }>).filter(v => v.installed)

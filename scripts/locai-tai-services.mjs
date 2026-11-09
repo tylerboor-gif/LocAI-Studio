@@ -4,7 +4,9 @@
  *   GET  /tai/speech/status       helper binary, ownership, last error
  *   POST /tai/speech/launch       start the Apple speech helper (does NOT open the microphone)
  *   POST /tai/speech/command      relay ONE allowlisted verb with re-built, validated fields
- *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a new one replaces it)
+ *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a second connection is REFUSED with 409
+ *                                 `subscriber-active` unless it says ?takeover=1: a live session's hearing is never dropped silently)
+ *   GET  /tai/speech/voices       installed Apple voices as a plain request/response (never subscribes, never replaces the live stream)
  *   POST /tai/speech/stop         shut down the helper this LocAI session started
  *   POST /tai/xai/client-secret   mint a short-lived xAI Realtime client secret (≤ 300 s)
  *   GET  /tai/speech/tuning       v6.8.5 voice closure: TAI Tuning values (active, previous, saved, LocAI Voice's own)
@@ -220,7 +222,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      listening route, and generated sentences Apple spoke instead (by reason code). Counts and codes only. */
   const routeStarts = { separate: 0, listening: 0 }, genFallbacks = {};
   let lastRouteRefusal = null;
+  /* v6.8.6.6 corrective: one-shot listeners for the roster, so voice discovery is a request and a response, never a second
+     event subscriber (a second subscriber used to replace the live session's stream and TAI stopped hearing). */
+  const voiceTaps = new Set();
   const deliver = (event) => {
+    if (event?.type === 'voices') { for (const tap of [...voiceTaps]) tap(event); if (!subscriber) return; }   // informational; never queued for a later subscriber
     if (event?.type === 'micStarted' && event.voiceProcessing && typeof event.voiceProcessing === 'object') lastVoiceProcessing = { requested: event.voiceProcessing.requested === true, enabled: event.voiceProcessing.enabled === true, at: now() };
     if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') {
       lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate'; routeStarts[lastPlaybackRoute]++;
@@ -705,6 +711,27 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return { code: 202, body: { ok: true } };
   }
 
+  /** Installed Apple voices without touching the event stream: start the helper if needed, ask once, wait for the roster. */
+  async function listVoices() {
+    const l = launch();
+    if (l.code >= 400) return { code: l.code, body: l.body };
+    for (let waited = 0; status().state === 'building'; waited += 500) {   // first run builds the helper once (about a minute)
+      if (waited > 240000) return { code: 504, body: { error: 'Building the speech helper took longer than 4 minutes.' } };
+      await new Promise(r => setTimeout(r, 500));
+    }
+    if (status().state === 'failed') return { code: 503, body: { error: String(status().lastError ?? 'The speech helper is unavailable.') } };
+    let tap;
+    const got = new Promise((resolve) => { tap = resolve; voiceTaps.add(tap); });
+    let timer;
+    try {
+      const sent = await command({ cmd: 'voices' });
+      if (sent.code >= 400) return sent;
+      const ev = await Promise.race([got, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 8000); })]);
+      return { code: 200, body: { ok: true, voices: Array.isArray(ev.voices) ? ev.voices : [] } };
+    } catch (e) { return { code: 504, body: { error: e?.message === 'timeout' ? 'The speech helper did not list voices in time.' : String(e?.message ?? e).slice(0, 200) } }; }
+    finally { clearTimeout(timer); voiceTaps.delete(tap); }
+  }
+
   async function stop() {
     if (voicePath === 'broker') return broker.stop();
     const mine = helper;
@@ -772,7 +799,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
-    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
+    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
@@ -782,11 +809,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
+    if (url.pathname === '/tai/speech/voices') { const r = await listVoices(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/events') {
       if (!res) { json(500, { error: 'streaming unavailable' }); return true; }
-      if (subscriber && writable(subscriber)) { try { subscriber.end(); } catch (e) { fault('subscriber-end', e); } }
+      if (subscriber && writable(subscriber)) {
+        // A live session is listening on the open stream. Never drop it silently: refuse the second connection (409)
+        // unless the caller states it is taking over (?takeover=1).
+        if (url.searchParams.get('takeover') !== '1') { json(409, { error: 'Another LocAI view is already listening to the speech helper.', code: 'subscriber-active' }); return true; }
+        try { subscriber.end(); } catch (e) { fault('subscriber-end', e); }
+      }
       res.on('error', (e) => { fault('subscriber-socket', e); if (subscriber === res) subscriber = null; });
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();   // the stream is live NOW, even before the first event (an empty backlog wrote nothing)
