@@ -100,6 +100,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/tai/senses/microbench.ts', what: 'Native capabilities compose test: one fixed instruction asking Apple\'s model a typed yes/no question about text Vision read.' },
   { source: 'src/utils/tai/memory/packer.ts', what: 'TAI memory: the header line that introduces recalled memories to each brain.' },
   { source: 'scripts/gemini-live-wire.mjs', what: 'Gemini Live setup: the rendered TAI persona plus the launcher boundary line (entries above).' },
+  { source: 'scripts/probe/probes/ready-voice-overlap.mjs', what: 'Owner-Mac ready-a probe (v6.8.6.6 Gate 1a step 3): one fixed neutral instruction and one fixed harmless prompt to an already-running local Qwen, only to keep it generating while Pocket speaks; the reply is read and dropped. Local only.' },
   { source: 'scripts/tai-native/guardrail-diff.mjs', what: 'Owner-Mac guardrail differential (v6.8.5.2): one fixed neutral instruction and fixed harmless prompts sent to Apple (Default and Permissive) and an already-running Qwen; local only.' },
 ]);
 
