@@ -20,9 +20,9 @@ async function consentOn(ctx, id) {
   return { on: row?.armed === true, row };
 }
 /** One native call through the launcher (the consent ledger decides, as for TAI). */
-async function invoke(ctx, module, op, args = {}) {
+async function invoke(ctx, module, op, args = {}, deadlineMs) {
   const t = performance.now();
-  const r = await launcher(ctx, '/tai/native/invoke', { app: 'senses', module, op, args }, 60_000);
+  const r = await launcher(ctx, '/tai/native/invoke', { app: 'senses', module, op, args, ...(deadlineMs ? { deadlineMs } : {}) }, 60_000);
   const ms = performance.now() - t;
   if (r.body?.t === 'result') return { ok: true, result: r.body.result, ms };
   return { ok: false, code: String(r.body?.code ?? (r.status ? `HTTP_${r.status}` : 'ERROR')), ms };
@@ -45,6 +45,10 @@ export async function runReminders(ctx) {
   return { status: 'pass', code: 'OK', metrics: { ...metrics, readMs: r.ms, open: Number(c.open) || 0, overdue: Number(c.overdue) || 0, dueToday: Number(c.today) || 0, listsRead: Number(r.result.lists) || 0 } };
 }
 
+/** A cold first read gets a generous deadline; a warm one must be quick. Read only either way. */
+export const MAIL_COLD_DEADLINE_MS = 45_000;
+export const MAIL_WARM_DEADLINE_MS = 10_000;
+
 export async function runMail(ctx) {
   const s = await senses(ctx); if (s.notRun) return s.notRun;
   if (!s.modules.find(x => x.id === 'mail')) return { status: 'fail', code: 'MODULE_MISSING' };
@@ -56,7 +60,16 @@ export async function runMail(ctx) {
   const kinds = on ? (row?.accounts ?? []) : [];
   Object.assign(metrics, { readerOn: on, icloudOn: kinds.includes('icloud'), gmailOn: kinds.includes('gmail') });
   if (!on) return { status: 'not-run', code: 'READER_OFF', metrics };
-  const r = await invoke(ctx, 'mail', 'list', { mode: 'unread', limit: 10 });
-  if (!r.ok) return { status: 'fail', code: CODE(r.code), metrics: { ...metrics, readMs: r.ms } };
-  return { status: 'pass', code: 'OK', metrics: { ...metrics, readMs: r.ms, unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures: (r.result.failures ?? []).length } };
+  // v6.8.6.6 corrective: the first read (cold: Mail may still be loading its mailboxes) and the next one (warm) have their own
+  // deadlines. ready-b read for 16.5 s against the 15 s default and said only DEADLINE; now the time is split into the account
+  // listing and the message fetch (Senses reports both), for each read, so it says where the time goes.
+  const timing = (p, r) => ({ [`${p}ReadMs`]: r.ms, ...(Number.isFinite(r.result?.timings?.accountsMs) ? { [`${p}AccountsMs`]: r.result.timings.accountsMs } : {}), ...(Number.isFinite(r.result?.timings?.fetchMs) ? { [`${p}FetchMs`]: r.result.timings.fetchMs } : {}) });
+  const cold = await invoke(ctx, 'mail', 'list', { mode: 'unread', limit: 10 }, MAIL_COLD_DEADLINE_MS);
+  Object.assign(metrics, timing('cold', cold));
+  if (!cold.ok) return { status: 'fail', code: `COLD_${CODE(cold.code)}`, metrics };
+  const warm = await invoke(ctx, 'mail', 'list', { mode: 'unread', limit: 10 }, MAIL_WARM_DEADLINE_MS);
+  Object.assign(metrics, timing('warm', warm), { readMs: warm.ok ? warm.ms : cold.ms });
+  if (!warm.ok) return { status: 'fail', code: `WARM_${CODE(warm.code)}`, metrics };
+  const r = warm;
+  return { status: 'pass', code: 'OK', metrics: { ...metrics, unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures: (r.result.failures ?? []).length, windowed: r.result.windowed === true } };
 }

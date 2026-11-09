@@ -654,3 +654,23 @@ test('ready-voice-stop: Pocket must be warm and audible again after the worker k
   const silent = await ensurePocketRecovered({ fetchImpl: async (u, i) => { const x = await fetchImpl(u, i); if (String(u).includes('/tai/pocket/status')) { const b = await x.json(); return json({ receipts: b.receipts.map(({ playAckMs, ...rest }) => rest) }); } return x; }, sleep: async () => {} }, 'pocket:jean', { now: (() => { let t = 0; return () => (t += 1000); })() });
   assert.equal(silent.ok, false);
 });
+
+test('mail-reader: cold and warm reads have their own deadlines and report where the time goes', async () => {
+  const { MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS } = await import('./probes/readers.mjs');
+  assert.ok(MAIL_COLD_DEADLINE_MS > MAIL_WARM_DEADLINE_MS);
+  const deadlines = [];
+  const mk = (listFail) => async (u, init) => {
+    const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null;
+    if (url.pathname === '/tai/native/capabilities') return new Response(JSON.stringify({ apps: { senses: { state: 'ready', modules: [{ id: 'mail' }] } } }));
+    if (url.pathname === '/tai/native/consent') return new Response(JSON.stringify({ capabilities: [{ id: 'mail-read', armed: true, accounts: ['icloud'] }] }));
+    if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', supported: true }] } }));
+    deadlines.push(body.deadlineMs);
+    if (listFail && deadlines.length === listFail.at) return new Response(JSON.stringify({ t: 'error', code: 'deadline' }));
+    return new Response(JSON.stringify({ t: 'result', result: { unread: 2, messages: [], failures: [], windowed: true, timings: { accountsMs: 300, fetchMs: 900, totalMs: 1200 } } }));
+  };
+  const ok = await runMail({ fetchImpl: mk(null) });
+  assert.equal(ok.status, 'pass'); assert.deepEqual(deadlines, [MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS]);
+  assert.equal(ok.metrics.coldFetchMs, 900); assert.equal(ok.metrics.warmAccountsMs, 300); assert.equal(ok.metrics.windowed, true);
+  deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 1 }) })).code, 'COLD_DEADLINE');
+  deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 2 }) })).code, 'WARM_DEADLINE', 'a slow warm read is its own failure, not hidden by the cold allowance');
+});

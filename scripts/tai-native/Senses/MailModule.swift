@@ -44,6 +44,9 @@ func mailAllowed(_ all: [MailModule.Account], grants: [String]) -> (allowed: [Ma
     return (allowed, ambiguous.sorted())
 }
 /// An AppleScript string literal.
+/// How many of an inbox's newest messages an unread read looks through (a recent read looks at three times its limit).
+let MAIL_UNREAD_WINDOW = 60
+
 func appleScriptLiteral(_ s: String) -> String { "\"" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
 
 final class MailModule: BrokerModule {
@@ -156,8 +159,10 @@ final class MailModule: BrokerModule {
             let sender = (call.args["sender"] as? String).map { String($0.prefix(80)) } ?? ""
             let subject = (call.args["subject"] as? String).map { String($0.prefix(80)) } ?? ""
             if mode == "search" && sender.isEmpty && subject.isEmpty { call.fail("invalid", "A mail search needs a sender or a subject.", .invalid); return }
+            let startedAt = Date()
             let (all, code, message) = accounts()
             if let code { call.fail(code, message ?? "Mail could not answer.", code == "permission" ? .denied : .unavailable); return }
+            let accountsMs = Int(Date().timeIntervalSince(startedAt) * 1000)
             let (chosen, ambiguous) = mailAllowed(all, grants: grants)
             var filter = ""
             if mode == "unread" { filter = " whose read status is false" }
@@ -167,8 +172,51 @@ final class MailModule: BrokerModule {
                 if !subject.isEmpty { parts.append("subject contains \(appleScriptLiteral(subject))") }
                 filter = " whose " + parts.joined(separator: " and ")
             }
-            var messages: [[String: Any]] = [], unread = 0, matched = 0, failures: [String] = ambiguous.map { "ambiguous-\($0)" }
+            var messages: [[String: Any]] = [], unread = 0, matched = 0, fetchMs = 0, failures: [String] = ambiguous.map { "ambiguous-\($0)" }
             for a in chosen {
+                if mode != "search" {
+                    // v6.8.6.6 corrective (mail-reader DEADLINE, a 16.5 s read): the old read resolved `whose read status is false`
+                    // over the whole mailbox and then asked Mail for five properties of each message, one Apple event each. A
+                    // recent or unread read now looks only at the newest MAIL_WINDOW messages of the inbox (message 1 is the
+                    // newest) and takes each property for the whole window in one Apple event. Still read only.
+                    let window = mode == "unread" ? MAIL_UNREAD_WINDOW : limit * 3
+                    let fetchSrc = """
+                    tell application "Mail"
+                      set a to account \(appleScriptLiteral(a.name))
+                      set mb to missing value
+                      try
+                        set mb to mailbox "INBOX" of a
+                      end try
+                      if mb is missing value then return {0, 0, {}, {}, {}, {}, {}}
+                      set uc to unread count of mb
+                      set n to count of messages of mb
+                      set k to n
+                      if k > \(window) then set k to \(window)
+                      if k < 1 then return {uc, n, {}, {}, {}, {}, {}}
+                      set rng to messages 1 thru k of mb
+                      return {uc, n, id of rng, subject of rng, sender of rng, date received of rng, read status of rng}
+                    end tell
+                    """
+                    let fetchStart = Date()
+                    let (d, code, _) = run(fetchSrc)
+                    fetchMs += Int(Date().timeIntervalSince(fetchStart) * 1000)
+                    if let code { failures.append(code); continue }
+                    let parts = items(d)
+                    let unreadCount = Int(parts[safe: 0]?.int32Value ?? 0), inboxCount = Int(parts[safe: 1]?.int32Value ?? 0)
+                    unread += unreadCount; matched += mode == "unread" ? unreadCount : inboxCount
+                    let ids = items(parts[safe: 2]), subjects = items(parts[safe: 3]), senders = items(parts[safe: 4]), dates = items(parts[safe: 5]), reads = items(parts[safe: 6])
+                    var taken = 0
+                    for i in 0..<ids.count {
+                        let isUnread = !(reads[safe: i]?.booleanValue ?? true)
+                        if mode == "unread" && !isUnread { continue }
+                        var m: [String: Any] = ["ref": "\(a.accountId)/\(ids[i].int32Value)", "account": a.kind, "accountId": "acct:\(a.accountId)", "accountName": a.name, "subject": str(subjects[safe: i]), "from": str(senders[safe: i]), "unread": isUnread]
+                        if let date = dates[safe: i]?.dateValue { m["date"] = ISO8601DateFormatter().string(from: date) }
+                        messages.append(m)
+                        taken += 1
+                        if taken >= limit { break }
+                    }
+                    continue
+                }
                 let src = """
                 tell application "Mail"
                   set a to account \(appleScriptLiteral(a.name))
@@ -203,7 +251,8 @@ final class MailModule: BrokerModule {
             }
             messages.sort { ($0["date"] as? String ?? "") > ($1["date"] as? String ?? "") }
             let shown = Array(messages.prefix(limit))
-            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "accountIds": chosen.map { "acct:\($0.accountId)" } as [String], "failures": failures], receiptExtra: ["count": shown.count])
+            call.finish(["messages": shown, "mode": mode, "unread": unread, "matched": matched, "accounts": chosen.map { $0.kind } as [String], "accountIds": chosen.map { "acct:\($0.accountId)" } as [String], "failures": failures,
+                         "windowed": mode != "search", "timings": ["accountsMs": accountsMs, "fetchMs": fetchMs, "totalMs": Int(Date().timeIntervalSince(startedAt) * 1000)]], receiptExtra: ["count": shown.count])
         case "message":
             let grants = (call.args["accounts"] as? [String]) ?? []
             let ref = (call.args["ref"] as? String) ?? ""

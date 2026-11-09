@@ -326,7 +326,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
           const hit = box.filter(m => mode === 'unread' ? m.unread : mode === 'search' ? (!sender || m.from.toLowerCase().includes(sender)) && (!subject || m.subject.toLowerCase().includes(subject)) : true);
           matched += hit.length; for (const m of hit) out.push({ ref: `${a.id}/${m.id}`, account: a.kind, accountId: `acct:${a.id}`, accountName: a.name, subject: m.subject, from: m.from, unread: m.unread, date: iso(now() - m.at * 3600000) }); }
         out.sort((x, y) => y.date.localeCompare(x.date));
-        return call.finish({ messages: out.slice(0, limit), mode, unread, matched, accounts: chosen.map(a => a.kind), accountIds: chosen.map(a => `acct:${a.id}`), failures: ambiguous.map(k => `ambiguous-${k}`), fixture: true });
+        return call.finish({ messages: out.slice(0, limit), mode, unread, matched, accounts: chosen.map(a => a.kind), accountIds: chosen.map(a => `acct:${a.id}`), failures: ambiguous.map(k => `ambiguous-${k}`), windowed: mode !== 'search', timings: { accountsMs: 0, fetchMs: 0, totalMs: 0 }, fixture: true });
       }
       if (call.op === 'message') {
         const ref = String(call.args.ref ?? ''), cut = ref.lastIndexOf('/');
