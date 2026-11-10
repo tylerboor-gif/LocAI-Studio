@@ -67,7 +67,7 @@ async function exercise(page, app, outName) {
   await page.waitForFunction(() => document.querySelector('[data-desk-action-state]')?.getAttribute('data-desk-action-state') === 'armed');
   const rest = async () => { app.hands([syntheticHand('fist', 0.5)]); await page.waitForTimeout(1200); };
   const stroke = async direction => {
-    for (let i = 0; i < 6; i++) { app.hands([syntheticHand('open', direction > 0 ? 0.65 - i * 0.04 : 0.35 + i * 0.04)]); await page.waitForTimeout(220); }
+    for (let i = 0; i < 7; i++) { app.hands([syntheticHand('open', direction > 0 ? 0.65 - i * 0.045 : 0.35 + i * 0.045)]); await page.waitForTimeout(220); }
   };
   await stroke(1); await page.waitForFunction(() => document.querySelector('[data-desk-step="swipe-right"]')?.getAttribute('data-desk-step-state') === 'complete');
   assert.equal(await page.locator('[data-desk-gesture-guide]').getAttribute('data-desk-gesture-guide'), '1');
@@ -123,7 +123,9 @@ async function rehearsal(page, name) {
   await page.locator('[data-tai-activity-detail]').waitFor();
   assert.match(await page.locator('[data-tai-activity]').innerText(),/Simulation|simulation/,'actual Activity history contains the fake receipts');
   await page.getByRole('tab',{name:'Parking simulation',exact:true}).click();
-  await page.getByRole('button',{name:'Start another simulation',exact:true}).click();
+  const another = page.getByRole('button',{name:'Start another simulation',exact:true});
+  await another.scrollIntoViewIfNeeded(); await page.waitForTimeout(350); // pane and Mini finish their scroll reflow before the click
+  await another.click(); await page.locator('[data-hands-start]').waitFor();
   await chooseScenario('A lost confirmation'); await page.locator('[data-hands-start]').click();
   assert.equal(await page.locator('[data-hands-stage]').getAttribute('data-hands-stage'),'search','a new simulation resets its flow');
   for(const target of ['results','options','payment']) await continueTo(target);
@@ -149,8 +151,9 @@ try {
   ]) {
     if (process.env.DESK_VISUAL_SCENARIO && name !== process.env.DESK_VISUAL_SCENARIO) continue;
     const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    let page;
     try {
-      const page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, reducedMotion: 'reduce' });
+      page = await browser.newPage({ viewport: { width, height: 1000 }, colorScheme: theme, reducedMotion: 'reduce' });
       page.setDefaultTimeout(15000);
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => {
@@ -197,6 +200,13 @@ try {
       if (name !== 'before') { await rehearsal(page, name); assert.deepEqual(errors, [], 'no errors through the guided Activity workflow'); }
       results.push({ name, theme, width, ...layout, status: 'PASS' });
       console.log(`${name}: PASS`);
+    } catch (e) {
+      if (page) {
+        await page.screenshot({path:join(out, name+'-failed.png'),animations:'disabled'}).catch(()=>undefined);
+        console.error(name, await page.locator('[data-desk-lab]').evaluate(el=>({camera:el.querySelector('[data-desk-camera-state]')?.textContent,feedback:el.querySelector('[data-desk-action-state]')?.textContent,accepted:el.querySelector('[data-desk-accepted]')?.textContent})).catch(()=>({view:'TAI Activity'})));
+      }
+      results.push({name,theme,width,status:'FAIL',error:String(e.message).slice(0,500)});
+      throw e;
     } finally { await browser.close(); }
   }
 } finally {

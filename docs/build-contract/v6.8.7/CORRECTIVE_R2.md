@@ -56,6 +56,16 @@ inspection, email, lost confirmation, restart and reconciliation in light/dark
 and narrow layouts. Images/receipts belong in CI artifacts, never git. Local dirty
 runs are diagnostic; exact pushed-tip CI remains the source-bound evidence.
 
+The first R2 browser CI on `9a7d9fd3` failed its first synthetic swipe: its
+0.20-wide stroke ended exactly at the recognizer's capped threshold and depended
+on whether the opening idle frame was sampled. Local runs had sampled that frame.
+The browser fixture now deliberately crosses the threshold (0.27 stroke), with
+no product threshold change, and captures failure screenshots/readouts. The
+failed run is retained, not promoted to passing evidence. Gesture, host and Activity recording logic are
+unchanged after `9a7d9fd3`. Narrow booking details now stack labels and values;
+the browser waits for pane/Mini scroll reflow before starting a second simulation.
+Final-tip browser CI must qualify the corrected script and small-screen layout.
+
 ## Updated toolchain scope
 
 Owner-observed discovery: standalone CLT 27.2 selected, Swift 6.4.2, SDK 27.2,

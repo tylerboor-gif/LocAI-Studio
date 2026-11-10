@@ -239,5 +239,6 @@ h4.ui-surface-title { font-size: 13.5px; }
 .tai-activity-controls .ui-setting-control { justify-content: flex-start; }
 
 @container (max-width: 420px) {
+  [data-hands-pilot] .tai-activity-detail { grid-template-columns: minmax(0, 1fr); }
   [data-tai-actions-workspace] .ui-button { white-space: normal; height: auto; min-height: var(--ui-control-h); max-width: 100%; padding-block: 8px; }
 }
