@@ -1,6 +1,14 @@
-import { launcher } from './launcher-client.mjs';
+import { LAUNCHER } from './launcher-client.mjs';
 export async function run(ctx) {
- const invoke=(op,args)=>launcher(ctx,'/tai/native/invoke',{app:'senses',module:'appleModel',op,args,deadlineMs:60000},65000);
+ const invoke=async(op,args)=>{
+  try {
+   const response=await (ctx.fetchImpl??fetch)(LAUNCHER+'/tai/native/invoke',{method:'POST',headers:{'x-locai-client':'locai-app','content-type':'application/json'},body:JSON.stringify({app:'senses',module:'appleModel',op,args,deadlineMs:60000}),signal:AbortSignal.timeout(65000),redirect:'error'});
+   const text=await response.text();
+   if(text.length>1048576)return {body:{t:'error'}};
+   const frames=text.trim().split('\n').filter(Boolean).map(line=>JSON.parse(line));
+   return {body:frames.findLast(frame=>frame.t==='result'||frame.t==='error')??{}};
+  }catch(error){return {notRunning:error?.cause?.code==='ECONNREFUSED',body:{}};}
+ };
  const ready=await invoke('availability',{});
  if(ready.notRunning)return {status:'not-run',code:'LOCAI_NOT_RUNNING'};
  if(ready.body?.result?.state!=='available')return {status:'not-run',code:'AFM_UNAVAILABLE'};

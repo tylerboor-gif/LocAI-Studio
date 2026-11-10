@@ -856,6 +856,7 @@ test('AFM native context probe requires real component counts and keeps model qu
   return Response.json({t:'result',result:b.op==='availability'?{state:'available'}:b.op==='respond'?{text:'Not four',contextAccounting:{basis:'native-components',promptTokens:8,instructionTokens:0,toolTokens:0,contextTokens:32768,countMs:3}}:{}});
  };
  const r=await run({fetchImpl});assert.equal(r.status,'pass');assert.equal(r.metrics.replyMatches,false);assert.equal(r.metrics.retainedHistoryKnown,false);assert.equal(calls.at(-1),'close');
+ const ndjson=await run({fetchImpl:async(url,init)=>{const result=await fetchImpl(url,init);return new Response(JSON.stringify({t:'stream',chunk:{delta:'4'}})+'\n'+await result.text()+'\n');}});assert.equal(ndjson.status,'pass');
  const unavailable=await run({fetchImpl:async()=>Response.json({t:'result',result:{state:'unavailable'}})});
  assert.equal(unavailable.status,'not-run');
 });
