@@ -6,7 +6,7 @@ No Swift, model, capture permission, financial approval or TAI executor route ad
 | Gesture | Local action | Activation |
 | --- | --- | --- |
 | One-hand swipe right / left | Next / previous gesture guide | Gesture actions On; open palm still for 300 ms, then horizontal stroke of 20% of the view within 900 ms |
-| Two-hand widening | Camera view window at twice its prior width, capped to available screen | Two open or cupped hands, both moving outward; ≥350 ms, ≥55% wider and ≥18% of frame wider |
+| Two-hand widening | Camera view window at twice its prior width, capped to available screen | Two open/ cupped hands or thumb/index L-corners, both moving outward; ≥350 ms, ≥55% wider and ≥18% of frame wider |
 | Isolated middle finger | Abort the camera run, clear frames, close expanded view | Pointer/ring/little folded; middle extended and steady for ≥700 ms |
 | Pointer | Pose readout only | Cannot satisfy middle-finger Stop |
 

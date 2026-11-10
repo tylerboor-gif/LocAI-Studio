@@ -1,0 +1,45 @@
+# Gate 0 focused recovery
+
+Historical milestone receipt is unchanged: source
+`2f0dd9b9d0f189a9d09977586434d3311c2eb8c3`, run
+[42722652635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42722652635),
+411 executed / 404 PASS / 7 FAIL. No full grid was rerun or dispatched here.
+
+Focused reproductions used the merged development baseline plus the independent
+Desk Lab slice. Both raw reproduction and recovery output remain in the local
+ignored `.locai/` tree, not committed logs. Results below are focused Linux
+fixture evidence, not a new qualification of the whole application.
+
+| Inherited failed file | Demonstrated cause / correction | Focused result |
+| --- | --- | --- |
+| `tests/mounted-ui/app-root.tsx` | Current release badge omitted qualification and smoke disposition. Badge now states development exceptions, original 404/411 FAIL and not released. Test accepts explicitly recorded exceptions without inventing a successful smoke. Historical changes remain accessible. | PASS |
+| `tests/mounted-ui/v6863-test-lab-nav.tsx` | Expected lists omitted Desk Lab. Expectations now include its actual stable `tai-desk-lab` ID; test opens its actual mounted view, checks a single selected view and saved navigation. | PASS |
+| `tests/live-session/tai-persona-registry.tsx` | Synthetic local Qwen responsiveness prompt missing from inventory. Registered its exact source as read-only; inventory scan and locked-entry protections retained. | PASS |
+| `tests/live-session/v6864-gate4-corrections.ts` | Trigger store used a fixed clock; notice wrapper used wall time, so its notice had expired. Pass the same existing injectable clock to the wrapper. Unrelated weather still cannot inherit delete approval; no production expiry rule changed. | PASS |
+| `tests/live-session/v6865-keep-ready.ts` | Fake worker `/load` omitted `warmed`, unlike the real worker's successful silent generation contract. Fixture now returns explicit loaded/warmed fields. Crash/receipt/backoff/restart and rewarm assertions unchanged. | PASS |
+| `tests/mounted-ui/tai-vision-evidence.tsx` | Reproduced `v6851.c.one_camera_look_inspected_confirmed_answered_and_graded`: source-choice assertion failed (`TAI asked which source`). One focused source/fixture inspection did not establish a safe correction. | FAIL / retained HOLD |
+| `tests/mounted-ui/tai-vision-turn-evidence.tsx` | Reproduced `v6852.b2.evidence_lives_on_the_turn_with_the_retained_original`: `TAI answered the look` failed. Capture/confirmation/turn-retention chain remains unqualified. | FAIL / retained HOLD |
+
+The two held failures remain blockers for dependent Gate 1/3 vision acceptance
+and Hands approval/outcome evidence. No test was held anew, deleted, suppressed or
+reclassified as passing. Owner exceptions stay limited to first-reply Apple
+fallback and a large-Gmail read deadline, as in the original acceptance.
+
+## macOS 27.2 capability matrix
+
+| Capability | Source / cloud observation | Owner runtime |
+| --- | --- | --- |
+| OS, Xcode/SDK, signing and permissions | Linux; no Swift compiler. Hosted native workflow selects macos-15 / installed Xcode 26. | NOT RUN; `os-check` required |
+| AFM context size | `appleRuntimeContextSize()` is SDK-27 opt-in; the bridge labels unavailable values `verify-on-mac`. | NOT RUN |
+| AFM image input / native dynamic profiles | Current Apple bridge has text/tool operations; no approved-image or native-profile integration. Must verify actual SDK/runtime APIs before Gate 1 implementation. | NOT RUN / not wired |
+| AX and OCR / selected window | Existing screen capture and Vision modules are present. Selected-site AX availability and complete observation identity/freshness contract are unproven. | NOT RUN |
+| Camera / gestures | Existing native `handPose.track`; new recognizer and actions fixture-tested locally. No Swift changed. | NOT RUN; `desk-gestures` probe prepared |
+| Mail / Contacts / Shortcuts | Existing source and grants retained. Bounded real-account reads, new OS permissions and Shortcut creation not exercised. | NOT RUN |
+| Pocket/Qwen / Stop / contention | Recovery fixtures passed; owner voices/models untouched. | NOT RUN; existing `os-check` / voice probes needed |
+
+Gate 0 remains IN PROGRESS. Target parking site/browser was requested from the
+owner; no selection invented. Performance budgets await owner measurements.
+Shortcut creation is explicitly scheduled for a bounded follow-up after the
+Hands pilot's platform/vision prerequisites; existing execution is not creation.
+Gates 1–5 and 7–9 remain pending. The independent direct-request gesture slice
+advances Gate 6 implementation only, with live acceptance still NOT RUN.

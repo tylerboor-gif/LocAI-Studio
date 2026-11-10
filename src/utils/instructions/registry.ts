@@ -101,6 +101,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/tai/memory/packer.ts', what: 'TAI memory: the header line that introduces recalled memories to each brain.' },
   { source: 'scripts/gemini-live-wire.mjs', what: 'Gemini Live setup: the rendered TAI persona plus the launcher boundary line (entries above).' },
   { source: 'scripts/probe/probes/ready-voice-overlap.mjs', what: 'Owner-Mac ready-a probe (v6.8.6.6 Gate 1a step 3): one fixed neutral instruction and one fixed harmless prompt to an already-running local Qwen, only to keep it generating while Pocket speaks; the reply is read and dropped. Local only.' },
+  { source: 'scripts/probe/probes/knowing-responsiveness.mjs', what: 'Owner-Mac responsiveness probe: fixed synthetic Qwen system instruction and neutral benchmark prompts, sent only to the already-running local model while measuring background contention. Replies are discarded; no personal content or provider route.' },
   { source: 'scripts/tai-native/guardrail-diff.mjs', what: 'Owner-Mac guardrail differential (v6.8.5.2): one fixed neutral instruction and fixed harmless prompts sent to Apple (Default and Permissive) and an already-running Qwen; local only.' },
 ]);
 

@@ -29,7 +29,8 @@ const settle = async (ms = 60) => { await act(async () => { await new Promise(r 
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
 
 provesStatic({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.retired_ids_and_deep_links_map', sourceRef: 'utils/tai/hostBridge resolveTestLabView / settingsAreaFor / TAI_SETTINGS_VIEWS' }, () => {
-  assert.deepEqual(TAI_SETTINGS_VIEWS.map(v => v.name), ['TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities']);
+  assert.deepEqual(TAI_SETTINGS_VIEWS.map(v => v.name), ['TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities', 'Desk Lab']);
+  assert.equal(resolveTestLabView('tai-desk-lab'), 'tai-desk-lab');
   assert.equal(resolveTestLabView('tai-tuning'), 'tai-voice', 'the retired TAI Tuning pill lands on TAI Voice');
   assert.equal(resolveTestLabView('tai-personality'), 'tai-voice'); assert.equal(resolveTestLabView('tai-appearance'), 'tai-voice');
   assert.equal(resolveTestLabView('tai-companion'), 'tai-companion');
@@ -46,7 +47,7 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
   try {
     await act(async () => root.render(page())); await settle(150);
     const nav = host.querySelector('.studio-banner [data-page-header-nav="test-lab"]')!;
-    assert.deepEqual([...nav.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent), ['TAI Companion', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities']);
+    assert.deepEqual([...nav.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent), ['TAI Companion', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities', 'Desk Lab']);
     assert.equal(nav.querySelector('[aria-selected="true"]')!.getAttribute('data-tl-experiment'), 'tai-voice', 'saved "TAI Tuning" opens TAI Voice');
     assert.equal(nav.querySelectorAll('[aria-selected="true"]').length, 1);
     assert.ok(!/TAI Tuning|Personality|Appearance|planned/i.test(nav.textContent!), 'retired and placeholder pills are gone');
@@ -63,6 +64,12 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
     }
     assert.equal(host.querySelectorAll('[data-native-capabilities]').length, 1, 'Native capabilities: one component');
     assert.equal(localStorage.getItem('test-lab:view:v1'), 'tai-native', 'navigation is saved');
+    await click(nav.querySelector('[data-tl-experiment="tai-desk-lab"]'));
+    assert.ok(host.querySelector('[data-desk-lab]'), 'Desk Lab has its own mounted view');
+    assert.equal(host.querySelector('[data-tai-tuning]')?.getAttribute('data-ttune-view'), 'desk-lab');
+    assert.equal(host.querySelectorAll('[data-tai-tuning]').length, 1, 'one selected settings view');
+    assert.equal(nav.querySelectorAll('[aria-selected="true"]').length, 1);
+    assert.equal(localStorage.getItem('test-lab:view:v1'), 'tai-desk-lab');
     // The companion: Personality is chosen from the siderail (Conversation style); saved appearance is in the left pane.
     await click(nav.querySelector('[data-tl-experiment="tai-companion"]')); await settle(150);
     assert.equal(host.querySelector('[data-tai-tuning]'), null);

@@ -40,17 +40,17 @@ await provesAsync({ ...C, id: 'v6864.g4.weather_never_gets_pending_calendar_dele
   assert.deepEqual(notices.map(n => n.kind), ['status'], 'a capability outcome is a status notice, not a reminder');
 
   const chunks: string[] = [];
-  const r = withTriggerNotices(brain, { notices: async () => notices, consume: async () => undefined, present: async () => undefined });
+  const r = withTriggerNotices(brain, { now: () => clock, notices: async () => notices, consume: async () => undefined, present: async () => undefined });
   const answer = await r.respond("What's the temperature gonna be today?", { turnIndex: 1, onText: (s: string) => chunks.push(s) } as never);
   assert.equal(answer, 'It will be 12° and cloudy.'); assert.equal(chunks.join(''), 'It will be 12° and cloudy.', 'only the weather answer');
   assert.doesNotMatch(chunks.join(''), /approval|Delete an event/);
   // The status is still there for the owner: on an explicit "any updates?" and on a greeting.
   assert.equal(await r.respond('Any updates?', { turnIndex: 2 } as never), waiting);
-  const r2 = withTriggerNotices(brain, { notices: async () => notices, consume: async () => undefined, present: async () => undefined });
+  const r2 = withTriggerNotices(brain, { now: () => clock, notices: async () => notices, consume: async () => undefined, present: async () => undefined });
   assert.equal(await r2.respond('Hey TAI', { turnIndex: 1 } as never), waiting);
   // An owner reminder (instruction trigger) still leads the next answer, as v6.8.6.3 decided.
   const reminder = { id: 'n2', triggerId: 'stretch', kind: 'reminder', name: 'Stretch', headline: 'Stretch', text: 'Stretch your legs.', at: clock };
-  const r3 = withTriggerNotices(brain, { notices: async () => [notices[0]!, reminder], consume: async () => undefined, present: async () => undefined });
+  const r3 = withTriggerNotices(brain, { now: () => clock, notices: async () => [notices[0]!, reminder], consume: async () => undefined, present: async () => undefined });
   assert.match(await r3.respond("What's the temperature gonna be today?", { turnIndex: 1 } as never), /^Stretch your legs\.\n\nIt will be 12°/);
 });
 

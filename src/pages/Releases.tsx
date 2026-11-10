@@ -25,7 +25,8 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.6.6',date:'Nov 9, 2026',label:'Ready to Act · Development build · Owner Checkpoint A passed · Checkpoint B pending · Candidate, not released',changes:[
+  {version:'v6.8.6.6',date:'Nov 9, 2026',label:'Ready to Act · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification failed (404/411) · Candidate, not released',changes:[
+    {type:'⚠️',text:'The owner accepted this as a development baseline. The exact-source grid failed: 404 of 411 files passed. The two operational exceptions concern first-reply Apple voice fallback and large Gmail inbox deadlines; they do not waive the seven failed files or qualify a release. macOS 27.2 acceptance remains unverified.'},
     {type:'✨',text:'One voice in charge: every sentence records how long it waited for the voice engine, how long it took to make audio and how long it took to start playing, and background work steps aside when you speak or type. After Stop, nothing of the stopped reply plays.'},
     {type:'✨',text:'TAI remembers what he did: every action that creates, sends or deletes is written down before it runs, then marked done, failed or uncertain. An unfinished attempt reads as “Uncertain · check it” and is never retried on its own. Mail accounts are told apart by their own identity, so two Gmail accounts are two switches.'},
     {type:'✨',text:'The Shelf finds by meaning as well as by words, with Apple’s on-device language model (nothing downloaded), and says when it searched by words only. It reads only folders macOS confirms are on a drive attached to this Mac. Searches stay fast at the 2,000-file limit.'},

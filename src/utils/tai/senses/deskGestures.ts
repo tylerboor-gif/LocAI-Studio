@@ -10,14 +10,17 @@ const pose = (hand: TrackedHand, mirror: boolean): Pose => {
   const w = hand.joints.wrist!, m = hand.joints.middleMCP!;
   return { x: mirror ? 1 - (w[0] + m[0]) / 2 : (w[0] + m[0]) / 2, y: (w[1] + m[1]) / 2, size: distance(w, m), hand };
 };
-/** Both palms or cupped C-shapes can frame a square/sphere. Pointers, fists and
- * middle fingers cannot arm widening. Thumb/index must be visibly separated. */
+/** Palms, cupped C-shapes and two thumb/index L-corners can frame a square/sphere.
+ * Plain pointers, fists and middle fingers cannot arm widening. */
 function framing(p: Pose, sensitivity: number) {
   const g = gestures(p.hand, sensitivity), j = p.hand.joints;
-  return !g.point && !g['middle-finger'] && !g.pinch &&
-    distance(j.thumbTip!, j.indexTip!) > p.size * 0.55 &&
-    distance(j.wrist!, j.indexTip!) > p.size * 1.3 &&
-    distance(j.wrist!, j.middleTip!) > p.size * 1.3;
+  const thumb = [j.thumbTip![0] - j.thumbMP![0], j.thumbTip![1] - j.thumbMP![1]];
+  const index = [j.indexTip![0] - j.indexMCP![0], j.indexTip![1] - j.indexMCP![1]];
+  const thumbLength = Math.hypot(...thumb), indexLength = Math.hypot(...index);
+  const corner = g.point && thumbLength > p.size * 0.4 && indexLength > p.size * 0.6 &&
+    Math.abs(thumb[0] * index[0] + thumb[1] * index[1]) < thumbLength * indexLength * 0.5;
+  const cup = distance(j.wrist!, j.indexTip!) > p.size * 1.3 && distance(j.wrist!, j.middleTip!) > p.size * 1.3;
+  return !g['middle-finger'] && !g.pinch && distance(j.thumbTip!, j.indexTip!) > p.size * 0.55 && (corner || cup);
 }
 const idle = (hint: string, progress = 0): DeskGestureReading => ({ action: null, hint, progress });
 

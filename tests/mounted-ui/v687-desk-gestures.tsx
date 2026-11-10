@@ -9,17 +9,18 @@ import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/ta
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-type Shape = 'open' | 'cup' | 'pointer' | 'middle' | 'fist' | 'two-fingers';
+type Shape = 'open' | 'cup' | 'square' | 'pointer' | 'middle' | 'fist' | 'two-fingers';
 function hand(shape: Shape, x = 0.5, chirality: TrackedHand['chirality'] = 'right'): TrackedHand {
   const joints: TrackedHand['joints'] = { wrist: [x, 0.8, 0.95] };
   for (const [i, f] of (['index', 'middle', 'ring', 'little'] as const).entries()) {
     const px = x - 0.045 + i * 0.03;
-    const up = shape === 'open' || shape === 'cup' || shape === 'two-fingers' && i < 2 || shape === 'pointer' && i === 0 || shape === 'middle' && i === 1;
+    const up = shape === 'open' || shape === 'cup' || shape === 'two-fingers' && i < 2 || (shape === 'pointer' || shape === 'square') && i === 0 || shape === 'middle' && i === 1;
     joints[`${f}MCP`] = [px, 0.65, 0.95]; joints[`${f}PIP`] = [px, up ? 0.56 : 0.64, 0.95];
     joints[`${f}DIP`] = [px, up ? 0.49 : 0.69, 0.95]; joints[`${f}Tip`] = [px, up ? (shape === 'cup' ? 0.57 : 0.43) : 0.72, 0.95];
   }
   joints.thumbCMC = [x - 0.05, 0.75, 0.95]; joints.thumbMP = [x - 0.09, 0.7, 0.95];
   joints.thumbIP = [x - 0.12, 0.66, 0.95]; joints.thumbTip = [x - 0.15, 0.62, 0.95];
+  if (shape === 'square') { joints.thumbMP = [x - 0.05, 0.72, 0.95]; joints.thumbIP = [x - 0.11, 0.72, 0.95]; joints.thumbTip = [x - 0.17, 0.72, 0.95]; }
   return { chirality, confidence: 0.95, joints };
 }
 const frame = (at: number, hands: TrackedHand[], seq = at): DeskFrame => ({ seq, hands, frame: '', w: 640, h: 480, sourceWidth: 640, sourceHeight: 480, analyzeMs: 10, captureToSendMs: 20, cpuPercent: 15, sentAt: at - 5, receivedAt: at });
@@ -71,7 +72,7 @@ proves({ id: 'v687.gestures.swipes_follow_display_and_require_arm_hold_motion', 
 });
 
 proves({ id: 'v687.gestures.two_hand_square_and_sphere_expansion', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'DeskGestureTracker paired outward movement' }, () => {
-  for (const shape of ['open', 'cup'] as const) {
+  for (const shape of ['open', 'cup', 'square'] as const) {
     const rows: Array<[number, TrackedHand[]]> = Array.from({ length: 8 }, (_, i) => [1000 + i * 100, [hand(shape, 0.37 - i * 0.02, 'left'), hand(shape, 0.63 + i * 0.02)]]);
     assert.deepEqual(run(rows), ['expand'], shape);
     assert.deepEqual(run(rows, { mirror: true }), ['expand']);
