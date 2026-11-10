@@ -1,4 +1,4 @@
-import type { HandsPresence } from '../../utils/tai/hands/pilot';
+import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
 /**
@@ -455,6 +455,7 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
   const attention = hands && ['awaiting owner approval', 'owner takeover', 'paused/stopped', 'uncertain', 'failed', 'unavailable'].includes(hands.state);
   const runtime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
   const handsStatus = hands && <span className="ui-note" role="status" data-tai-hands-state={hands.state} data-tai-hands-task={hands.id}>Simulation · {hands.state}</span>;
+  const handsStop = hands && <button type="button" className="locai-pill" disabled={['completed', 'paused/stopped', 'owner takeover', 'uncertain'].includes(hands.state)} onClick={hands.onStop}>Stop simulation</button>;
   /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
      it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
      core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
@@ -684,7 +685,7 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
   const renderer = <>{controlsNode}<div className="tai-columns">{reactionsNode}{rehearseNode}</div></>;
 
   const liveness = (
-          <>{handsStatus}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+          <>{handsStatus}{handsStop}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
           </p></>
   );
@@ -782,7 +783,7 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>
           )}
-          {hands && working && <button type="button" className="locai-pill" onClick={hands.onStop}>Stop simulation</button>}
+          {handsStop}
           <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>

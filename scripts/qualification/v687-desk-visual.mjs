@@ -129,6 +129,15 @@ async function rehearsal(page, name) {
   await page.locator('[data-hands-resume]').click();
   assert.match(await page.locator('[data-hands-proposal]').innerText(),/79.00/);
   await page.locator('[data-hands-browser]').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  const obscured = await page.evaluate(() => {
+    const dock = document.querySelector('.tai-dock'), frame = document.querySelector('[data-hands-browser] iframe');
+    const target = frame?.contentDocument?.querySelector('[data-target]');
+    if (!dock || !target) return false;
+    const d = dock.getBoundingClientRect(), f = frame.getBoundingClientRect(), t = target.getBoundingClientRect();
+    return d.left < f.left+t.right && d.right > f.left+t.left && d.top < f.top+t.bottom && d.bottom > f.top+t.top;
+  });
+  assert.equal(obscured, false, 'Mini clears the actual highlighted iframe target');
   await page.screenshot({path:join(out,name+'-visible-simulation.png'),animations:'disabled'});
   await page.locator('[data-hands-approve]').click(); await state('confirmed');
   assert.match(await page.locator('[data-hands-attempts]').innerText(),/1/);

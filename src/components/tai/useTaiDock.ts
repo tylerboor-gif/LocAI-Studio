@@ -204,7 +204,10 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       const own = ownerSpot && ((f: { width: number; height: number }) => ownerSpot!.left >= 0 && ownerSpot!.top >= 0 && ownerSpot!.left + f.width <= window.innerWidth && ownerSpot!.top + f.height <= window.innerHeight
         && !ownerHard.some(r => !(ownerSpot!.left + f.width <= r.left || ownerSpot!.left >= r.right || ownerSpot!.top + f.height <= r.top || ownerSpot!.top >= r.bottom)))(footprint(ownerSpot.size));
       if (ownerSpot && !own) ownerSpot = null;
-      const plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard, soft, footprint, last });
+      // Hands must keep its observed target visible. Reuse the existing measured
+      // sidebar clearance (only empty space below actual controls) when needed.
+      const placementHard = dock.querySelector('[data-tai-hands-state]') ? ownerHard : hard;
+      const plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard: placementHard, soft, footprint, last });
       dock.dataset.taiDockCostMs = (performance.now() - t0).toFixed(2);
       dock.dataset.taiDockPlacement = !plan ? 'no-safe-region' : own ? 'owner' : plan.clean ? 'clear' : 'least-crowded';
       lastHard = ownerHard; lastFootprint = footprint;

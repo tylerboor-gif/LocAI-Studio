@@ -77,3 +77,18 @@ Gesture telemetry's rejected/no-action classification means the detector did not
 dispatch on that sampled frame; it is not a measured false-negative or accuracy
 claim. Native send/receive timestamps and capture-to-send duration remain distinct.
 The owner supplies the remaining real-camera usability judgment in one prompt.
+
+## Visual / containment correction after Slice 2
+
+0ce301b0 browser CI passed all scenarios, but direct inspection of its narrow
+screenshot found MiniTAI covering the actual highlighted iframe target. Its quick
+CI also failed the protected pure-companion boundary: even a type import from the
+Hands host was outside that visual layer's contract. Both findings are retained.
+The presentation enum now lives in the existing pure visual model; the scene
+imports no host/action authority. Hands placement reuses the existing measured
+empty-sidebar clearance, never sidebar controls. Small local pages stack their
+fields, and full/Mini retain a Stop control while awaiting approval as well as
+while working. A browser assertion now measures the actual iframe target against
+the Mini footprint. Focused companion, placement and Activity tests pass; the
+narrow browser check passes with the target visibly clear. This correction needs
+new exact-tip CI and a new candidate; 0ce301b0 is not the final handoff.

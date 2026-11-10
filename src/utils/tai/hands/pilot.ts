@@ -1,3 +1,4 @@
+import type { HandsPresence } from '../../../components/tai/taiModel';
 import { emitHandsEvent } from './events';
 // Host-controlled rehearsal for Hands. This module has no native executor or network transport.
 // Consequential attempts use the existing durable action records; task context uses existing strict IDB.
@@ -11,7 +12,7 @@ export interface ParkingTerms {
   vehicle: string; options: string[]; amountMinor: number; feesMinor: number; currency: string; materialTerms: string;
 }
 export type PilotScenario = 'standard' | 'owner-handoff' | 'lost-confirmation';
-export type HandsPresence = 'preparing' | 'observing' | 'planning' | 'acting' | 'verifying' | 'completed' | 'awaiting owner approval' | 'owner takeover' | 'paused/stopped' | 'uncertain' | 'failed' | 'unavailable';
+export type { HandsPresence } from '../../../components/tai/taiModel';
 export type PilotRecordKind = 'started' | 'intent' | 'result' | 'reconciled' | 'mail' | 'paused' | 'step' | 'observed' | 'proposed' | 'approved' | 'dispatch' | 'denied';
 export type PilotPage = 'search' | 'results' | 'options' | 'login' | 'captcha' | 'payment' | 'confirmation';
 export interface PilotObservation { id: string; at: number; revision: number; window: string; page: PilotPage; terms: ParkingTerms; surface?: SurfaceProof; tags: Array<{ id: number; action: 'press' | 'type' | 'select' | 'scroll'; secure?: boolean }> }
