@@ -21,6 +21,7 @@ import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilit
 import { compactCapabilityFacts } from '../capabilities/personaFacts';
 
 export interface AppleReplyMetrics {
+  contextAccounting?: { basis: string; promptTokens?: number; instructionTokens?: number; toolTokens?: number; contextTokens?: number; retainedTranscriptTokens: null; imageTokens: null; countMs?: number };
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
   compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string; personaHash: string;
 }
@@ -219,7 +220,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         const prompt = `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}The owner says: ${userText}`;
         const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
         // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
-        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
+        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
           'senses', 'appleModel', 'respond', { sessionId, prompt, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
@@ -236,7 +237,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
           budget: { basis: requestBudget.basis, inputTokens: requestBudget.inputTokens, chars: requestBudget.chars },
           destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
         lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
-        lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
+        lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
         context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
           ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });

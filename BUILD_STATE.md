@@ -1,5 +1,14 @@
 # v6.8.7 — Owner continuation
 
+Native continuation: SDK API receipt 3b38d7b1 VERIFIED / VALID (2 PASS /
+0 FAIL / 1 NOT RUN); model receiver bindings compile. Native prompt/instruction/
+tool counts and capacity are integrated for SDK27, with cancellation, SDK26
+fallback and feature-aware helper cache invalidation. Owner runtime NOT RUN;
+use registered afm-native-context stage after pulling the next pushed tip.
+Native images/profiles/retained-context/AX/executor/evaluation remain unfinished.
+ENGINEERING PARTIAL; latest detail is in ENGINEERING_DECISIONS.md.
+
+
 Engineering continuation: c03ee7a8 owner receipt VERIFIED / VALID, 13 PASS /
 0 FAIL / 2 NOT RUN. Current-request Apple input accounting corrected; native
 SDK excerpts received; native API binding compile proof pending before adapters. ENGINEERING PARTIAL /

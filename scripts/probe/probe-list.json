@@ -352,6 +352,13 @@
       "module": "scripts/probe/probes/hands-sdk-api.mjs",
       "platform": "darwin",
       "timeoutSec": 420
+    },
+    "afm-native-context": {
+      "title": "Actual AFM native token components (fixed local prompt; no speech)",
+      "kind": "module",
+      "module": "scripts/probe/probes/afm-native-context.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
     }
   },
   "stages": {
@@ -525,6 +532,13 @@
       "kit-self-check",
       "os-build",
       "hands-sdk-api"
+    ],
+    "afm-native-context": [
+      "kit-self-check",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "afm-native-context"
     ]
   }
 }

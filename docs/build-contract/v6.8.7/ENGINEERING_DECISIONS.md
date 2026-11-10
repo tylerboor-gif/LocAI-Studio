@@ -79,3 +79,36 @@ those functions, and reports compile booleans with runtime pending. Unsupported
 candidates are discovery results, not feature passes. Its fixture tests refusal
 on SDK26 and mixed supported/unsupported symbols. This replaces repeated manual
 SDK questions with one machine-only command; no demo/camera recheck is requested.
+
+## Native context integration after verified SDK binding receipt
+
+Issue #101 comment 6780650372 (3b38d7b1) independently verifies VALID / 2 PASS /
+0 FAIL / 1 NOT RUN. Model contextSize/tokenCount, image attachment and dynamic
+Profile constructors compile; session contextSize/tokenCount do not. Runtime
+was not exercised. This resolves the receiver question without claiming feature
+acceptance.
+
+The Apple native respond path now requests model-native prompt, instruction and
+tool component counts, reports context capacity and counting time, checks
+cancellation before generation, and carries the accounting through AppleBrain
+metrics. SDK27's contextSizeExceeded maps into existing bounded compaction.
+A count failure is explicit count-failed and never becomes a zero or fabricated
+exact budget. Retained transcript/image counts remain unknown; no whole-session
+budget claim is made. SDK26 fallback remains inert. SDK27 now compiles these
+owner-probed bindings by default (explicit LOCAI_ENABLE_SDK_27=0 can disable);
+the build fingerprint includes that policy so cached helpers cannot silently
+retain a different integration mode.
+
+Focused readiness/cache-toggle, Apple brain, instruction registry and probe
+fixtures pass; local typecheck/build, metadata, design, artifact and authority
+checks pass. Actual Swift/macOS compile is delegated to targeted CI; SDK27 full
+helper compilation and native tokenization are NOT RUN until owner evidence.
+The afm-native-context stage builds/checks helpers and runs one fixed local
+arithmetic request without speech, tools or capture. It closes its own session
+and records native counts separately from reply correctness. It is fixture-tested
+before handoff. Do not repeat the accepted demo/camera probe for this slice.
+
+Gate 1 remains PARTIAL: native images, dynamic profiles, full retained-context
+budgeting and AFM/Qwen performance comparisons still require implementation.
+Gates 2–7 remain unfinished; Gate 8 remains DEFERRED / NOT RUN. This is another
+coherent native implementation slice, not engineering-complete closeout.

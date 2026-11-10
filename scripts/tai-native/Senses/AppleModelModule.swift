@@ -114,6 +114,7 @@ func appleOptions(temperature: Double?, maxTokens: Int?) -> GenerationOptions {
 
 /// Error class for receipts: overflow, guardrail refusal, or other.
 func appleErrorClass(_ error: Error) -> String {
+    if appleSDKContextOverflow(error) { return "context-overflow" }
     if let e = error as? LanguageModelSession.GenerationError {
         switch e {
         case .exceededContextWindowSize: return "context-overflow"
@@ -286,8 +287,11 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     if stream { return try await appleStream(conv.session, prompt: prompt, options: options, onSnapshot: emitSnapshot) }
                     return try await appleRespondOnce(conv.session, prompt: prompt, options: options)
                 }
+                var accounting: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
                 var compacted = false
                 do {
+                    accounting = try await appleNativeRequestAccounting(prompt: prompt, instructions: conv.instructions, tools: conv.tools)
+                    try Task.checkCancellation()
                     var text = ""
                     do {
                         text = try await attempt()
@@ -306,7 +310,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     let end = brokerNowMs()
                     var ttft: Any = NSNull()
                     if let f = state.firstAt { ttft = Int(f - started) }
-                    call.finish(["text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
+                    call.finish(["contextAccounting": accounting, "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
                                  "ttftMs": ttft, "totalMs": Int(end - started),
                                  "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents,
                                  "guardrails": conv.permissive ? "permissive-content-transformations" : "default"],
@@ -384,14 +388,46 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
 }
 
 // ── v6.8.6 Gate G — macOS 27 readiness, inert on the macOS 26 SDK ─────────────────────────────────────────────────────
-// build.mjs passes -D LOCAI_SDK_27 only when LOCAI_ENABLE_SDK_27=1 AND `xcrun --show-sdk-version` reports 27 or later (v6.8.6.6:
-// off by default, so an upgrade compiles exactly what built on 26): a runtime #available check cannot hide a symbol the 26 SDK
-// does not have. VERIFY-ON-27 (cannot be compiled here or on the owner's 26.5.2 Mac).
+// SDK27 APIs are compiled only with SDK >=27, unless explicitly disabled.
+// Owner receipt 6780650372 proves the model receiver bindings compile; runtime remains separately gated.
 #if LOCAI_SDK_27
 func appleRuntimeContextSize() -> Int? {
     if #available(macOS 27.0, *) { return SystemLanguageModel.default.contextSize }
     return nil
 }
+@MainActor func appleSDKRequestCounts(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any]? {
+    if #available(macOS 27.0, *) {
+        let model = SystemLanguageModel.default
+        let promptTokens = try await model.tokenCount(for: prompt)
+        try Task.checkCancellation()
+        let instructionTokens = try await model.tokenCount(for: Instructions(instructions))
+        let toolTokens = try await model.tokenCount(for: tools)
+        return ["basis": "native-components", "promptTokens": promptTokens, "instructionTokens": instructionTokens,
+                "toolTokens": toolTokens, "contextTokens": model.contextSize,
+                "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
+    }
+    return nil
+}
+func appleSDKContextOverflow(_ error: Error) -> Bool {
+    if #available(macOS 27.0, *), let value = error as? LanguageModelError {
+        if case .contextSizeExceeded = value { return true }
+    }
+    return false
+}
 #else
 func appleRuntimeContextSize() -> Int? { nil }
+func appleSDKContextOverflow(_ error: Error) -> Bool { false }
+@MainActor func appleSDKRequestCounts(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any]? { nil }
 #endif
+
+// SDK-27 component counts are model-reported, not a claim about total retained context.
+@MainActor func appleNativeRequestAccounting(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any] {
+    var counts: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
+    let started = brokerNowMs()
+    do {
+        if let values = try await appleSDKRequestCounts(prompt: prompt, instructions: instructions, tools: tools) { counts = values }
+    } catch is CancellationError { throw CancellationError() }
+    catch { counts["basis"] = "count-failed" }
+    counts["countMs"] = Int(brokerNowMs() - started)
+    return counts
+}

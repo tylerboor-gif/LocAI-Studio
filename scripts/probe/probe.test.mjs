@@ -847,3 +847,15 @@ test('SDK API probe separates compile binding from native runtime acceptance', a
   assert.equal((await run({exec:()=>({status:0,stdout:'26.5'})})).code,'SDK_27_REQUIRED');
  } finally {rmSync(dir,{recursive:true,force:true});}
 });
+
+test('AFM native context probe requires real component counts and keeps model quality separate',async()=>{
+ const {run}=await import('./probes/afm-native-context.mjs');
+ const calls=[];
+ const fetchImpl=async(_url,init)=>{
+  const b=JSON.parse(init.body);calls.push(b.op);
+  return Response.json({t:'result',result:b.op==='availability'?{state:'available'}:b.op==='respond'?{text:'Not four',contextAccounting:{basis:'native-components',promptTokens:8,instructionTokens:0,toolTokens:0,contextTokens:32768,countMs:3}}:{}});
+ };
+ const r=await run({fetchImpl});assert.equal(r.status,'pass');assert.equal(r.metrics.replyMatches,false);assert.equal(r.metrics.retainedHistoryKnown,false);assert.equal(calls.at(-1),'close');
+ const unavailable=await run({fetchImpl:async()=>Response.json({t:'result',result:{state:'unavailable'}})});
+ assert.equal(unavailable.status,'not-run');
+});
