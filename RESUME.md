@@ -2,7 +2,7 @@
 
 Engineering continuation: c03ee7a8 owner receipt VERIFIED / VALID, 13 PASS /
 0 FAIL / 2 NOT RUN. Current-request Apple input accounting corrected; native
-SDK signatures requested before image/profile adapters. ENGINEERING PARTIAL /
+SDK excerpts received; native API binding compile proof pending before adapters. ENGINEERING PARTIAL /
 BLOCKED; Gates 1–7 remain unfinished. See [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md).
 
 

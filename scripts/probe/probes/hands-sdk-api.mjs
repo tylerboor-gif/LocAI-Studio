@@ -16,7 +16,7 @@ export async function run(ctx) {
   const metrics={ cases: Object.keys(API_CASES).length, compiled:0, runtimeExercised:false };
   for(const [name,body] of Object.entries(API_CASES)) {
     const file=join(dir,name+'.swift');
-    writeFileSync(file,'import FoundationModels\nimport CoreGraphics\n@available(macOS 27.0, *)\n'+body+'\n',{mode:0o600});
+    writeFileSync(file,'import FoundationModels\nimport CoreGraphics\n@available(macOS 27.0, *)\n@MainActor\n'+body+'\n',{mode:0o600});
     const r=ctx.exec('xcrun',['swiftc','-typecheck','-module-cache-path',join(dir,'cache'),file],{timeout:60000});
     metrics[name]=r.status===0; if(metrics[name])metrics.compiled++;
     writeFileSync(join(dir,name+'.txt'),String(r.stderr??'')+'\n'+String(r.stdout??''),{mode:0o600});
