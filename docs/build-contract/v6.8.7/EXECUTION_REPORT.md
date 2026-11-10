@@ -73,3 +73,13 @@ pending. `desk-gestures` is an independent owner addition, not a replacement for
 the Hands checkpoints. No Mac receipt was posted by the builder, no owner
 decision requested for an unbuilt checkpoint, and no booking, merge or release
 performed. The two held vision failures remain FAIL.
+
+## Recognition follow-through
+
+A final anatomical negative case identified natural thumb contact with the folded
+pointer during middle-finger Stop. The recognizer now prioritizes the isolated
+middle-finger pose and requires pinch fingertips away from the palm. Both thumb
+positions are covered, and the temporal/mounted Stop tests use the natural folded
+thumb pose. This is a new product tip after `0dc86745`; applicable gesture/lifecycle
+checks and final-tip CI must be read on the new source. Prior screenshots remain
+applicable to the unchanged layout, not evidence of new recognition accuracy.

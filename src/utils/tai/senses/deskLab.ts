@@ -91,12 +91,14 @@ export function gestures(h: TrackedHand, sensitivity = 0.5): Record<Gesture, boo
   const s = Math.max(0, Math.min(1, sensitivity));
   const extended = (f: 'index' | 'middle' | 'ring' | 'little') => dist(j.wrist, j[`${f}Tip`]) > dist(j.wrist, j[`${f}PIP`]) * (1.25 - 0.2 * s);
   const folded = (f: 'index' | 'middle' | 'ring' | 'little') => !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
-  const pinch = dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
+  // The thumb commonly rests on the folded index during a middle-finger pose.
+  // That contact is not a pinch and must not suppress the owner's Stop gesture.
+  const middle = extended('middle') && folded('index') && folded('ring') && folded('little');
+  const pinch = !middle && dist(j.wrist, j.indexTip) > size * 1.1 && dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
   const point = extended('index') && folded('middle') && folded('ring') && folded('little') && !pinch;
   const openPalm = extended('index') && extended('middle') && extended('ring') && extended('little') && dist(j.thumbTip, j.indexMCP) > size * (0.55 - 0.2 * s) && !pinch;
   // The middle finger is landmark 12 (middleTip), never indexTip. Require the
   // index to be folded and the middle to be extended: ambiguous two-finger poses refuse Stop.
-  const middle = extended('middle') && folded('index') && folded('ring') && folded('little') && !pinch;
   return { pinch, point, 'open-palm': openPalm, 'middle-finger': middle };
 }
 

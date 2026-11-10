@@ -5,7 +5,7 @@
 404 PASS / 7 FAIL remains unchanged. This is not Owner Checkpoint A.
 
 - Branch: `claude/v6.8.7-sol-hands`; draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
-- Product implementation: `11bd50fb2738582ff583b15506f5db9b1bdabe82`; manifest registration: `b54892f347980583e73cbc79054a644746f71502`. Use the branch tip for owner probes, not a detached commit.
+- Original product slice: `11bd50fb2738582ff583b15506f5db9b1bdabe82`; current tip also includes natural thumb-on-folded-pointer Stop recognition (11 gesture/lifecycle cases rechecked PASS); manifest registration: `b54892f347980583e73cbc79054a644746f71502`. Use the branch tip for owner probes, not a detached commit.
 - Implemented: left/right one-hand swipes (local guide), square/sphere widening (camera view 2×, screen-capped), held middle finger (camera Stop); pointer cannot Stop. Per-run arming, release/cooldown and confidence/freshness guards.
 - Focused tests: five new gesture and six inherited Desk Lab cases pass; five non-held inherited failures recovered. Two held vision tests remain FAIL and block dependent Hands work.
 - Owner target: `parkrdu.com`. Read-only inspection blocked by cloud domain policy (CONNECT 403). Dedicated browser/profile remains open; no real account or payment touched.

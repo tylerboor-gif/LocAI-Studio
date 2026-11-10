@@ -15,6 +15,8 @@ adjusts pose shape, never bypasses confidence, freshness or middle/index identit
 Held gestures fire once. Neutral release for 300 ms and a one-second cooldown
 precede another action. Mirror changes direction in displayed coordinates.
 Changing mirror/sensitivity/arming resets motion history. Run end disarms actions.
+The thumb may rest on the folded pointer during middle-finger Stop; that contact
+does not count as a pinch. Pinch requires the joined fingertips away from the palm.
 Hidden tab, unmount, camera loss and screen lock retain their existing Stop paths.
 Aborted runs suppress late chunks; stale frames clear the camera display. An
 expanded view uses a native modal dialog, Escape, focus return and a Stop button.

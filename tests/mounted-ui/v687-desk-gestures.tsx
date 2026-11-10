@@ -20,6 +20,7 @@ function hand(shape: Shape, x = 0.5, chirality: TrackedHand['chirality'] = 'righ
   }
   joints.thumbCMC = [x - 0.05, 0.75, 0.95]; joints.thumbMP = [x - 0.09, 0.7, 0.95];
   joints.thumbIP = [x - 0.12, 0.66, 0.95]; joints.thumbTip = [x - 0.15, 0.62, 0.95];
+  if (shape === 'middle') joints.thumbTip = [...joints.indexTip!]; // natural thumb resting on the folded pointer
   if (shape === 'square') { joints.thumbMP = [x - 0.05, 0.72, 0.95]; joints.thumbIP = [x - 0.11, 0.72, 0.95]; joints.thumbTip = [x - 0.17, 0.72, 0.95]; }
   return { chirality, confidence: 0.95, joints };
 }
@@ -38,10 +39,13 @@ proves({ id: 'v687.gestures.finger_identity_and_confidence', claim: undefined as
   for (const chirality of ['left', 'right', 'unknown'] as const) for (const sensitivity of [0, 0.5, 1]) {
     assert.equal(gestures(hand('middle', 0.5, chirality), sensitivity)['middle-finger'], true);
     assert.equal(gestures(hand('middle', 0.5, chirality), sensitivity).point, false);
+    assert.equal(gestures(hand('middle', 0.5, chirality), sensitivity).pinch, false, 'folded thumb/index contact is not a pinch');
     assert.equal(gestures(hand('pointer', 0.5, chirality), sensitivity).point, true);
     assert.equal(gestures(hand('pointer', 0.5, chirality), sensitivity)['middle-finger'], false);
     assert.equal(gestures(hand('two-fingers', 0.5, chirality), sensitivity)['middle-finger'], false);
   }
+  const thumbOpen = hand('middle'); thumbOpen.joints.thumbTip = [0.35, 0.62, 0.95];
+  assert.equal(gestures(thumbOpen)['middle-finger'], true, 'middle finger also works with thumb away from pointer');
   for (const name of JOINT_NAMES) {
     const missing = hand('middle'); delete missing.joints[name];
     assert.ok(!Object.values(gestures(missing)).some(Boolean), `missing ${name}`);
