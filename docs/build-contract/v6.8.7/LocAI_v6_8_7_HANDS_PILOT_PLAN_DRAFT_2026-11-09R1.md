@@ -7,6 +7,31 @@
 **Base:** v6.8.6.6 is **merged into `main`** as an owner-accepted DEVELOPMENT baseline with documented exceptions (PR #106, merge SHA `d6603f984cf3991a61c6c18b35b6b515eb170ab7`; merged source tree `7368769ce67a764c39fb079c35871103b9cdb733`). Reverify current `main` and pin the actual branch baseline at kickoff; do not reinterpret the tested source `2f0dd9b9d0f189a9d09977586434d3311c2eb8c3` as a fresh PASS. macOS 27.2 is owner-reported; do not claim native 27.2 runtime verification from the hosted macOS 15/Xcode compiler pass. Full automated qualification remains FAIL.
 **Precedence:** `docs/HOUSE_RULES.md`, then this plan, then supporting references. Follow `docs/TESTING.md` and `docs/DESIGN_RULES.md`. Resolve contradictions against current code before handoff.
 
+## Owner continuation amendment — November 10, 2026
+
+This amendment supersedes the live-pilot requirements below for this build.
+**Gate 8 is DEFERRED / NOT RUN by explicit owner decision.** No real parking
+reservation, payment credentials or financial submission is authorized. The safe
+local parking demonstration remains the first target; it establishes no parkRDU
+compatibility. Gates 1–5 and applicable Gate 7 native, safety, continuity and model
+evaluation obligations remain required and open until implemented and proven.
+
+Delivery: Slice 1 visible local webpage, bounded automatic host steps, shared TAI
+presence, grouped Activity and Desk Lab cleanup; Slice 2 measured local evidence
+and a short owner probe; Slice 3 native Gates 1–5 and targeted Gate 7 continuation.
+The next owner checkpoint must have a pushed source-bound, tested probe first.
+
+| Acceptance area | Current disposition |
+| --- | --- |
+| Previous corrective gestures/rehearsal on 70497bf6 | VERIFIED owner receipt: 9 PASS / 0 FAIL / 1 NOT RUN; scoped evidence only |
+| Original Checkpoint A failure on c7ce3fd0 | Preserved: 9 PASS / 2 FAIL / 1 NOT RUN; never rewritten |
+| Visible automatic simulation, shared presence, grouped history | Slice 1 implementation and focused verification in progress |
+| Efficient source-bound instrumentation/probe | Slice 2 required before next owner checkpoint |
+| Gates 1–5: AFM images/profiles/accounting, native AX/OCR/executor | OPEN; synthetic simulation cannot qualify them |
+| Gate 7 native/model comparison/contention | OPEN; actual runtime evidence required |
+| Gate 8 real airport-parking pilot | **DEFERRED / NOT RUN**; excluded from v6.8.7 acceptance scope |
+| Gate 9 closeout, merge, release | NOT RUN; owner decision after truthful revised-scope review |
+
 ## Sol cloud execution and delivery contract — supplements the gates below
 
 **Kickoff authority:** Follow the separate `LocAI_v6_8_7_SOL_CLOUD_KICKOFF_2026-11-09.md` (provide it as the first task instruction). This section makes the delivery requirements part of the build plan; it does not change the product scope, feature priorities, Gate 0's seven inherited failures, or the two narrow owner exceptions.
@@ -292,7 +317,9 @@ Complete `hands-b`, focused regression checks, and the single project-required m
 
 Record passing evidence and any remaining blocker. Fixes after this point require the relevant checks again; do not mechanically repeat unrelated expensive runs.
 
-## Gate 8 — Real pilot preparation and supervised booking
+## Gate 8 — DEFERRED / NOT RUN: real pilot preparation and supervised booking
+
+The following is retained historical planning, outside this build’s accepted scope.
 
 Default proposal: TAI's own browser profile/window on the Mini, with only the target site set up. Gate 0 confirms the actual browser/AX route; an extension or browser automation transport is not automatically in scope.
 

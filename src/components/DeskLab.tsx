@@ -143,8 +143,6 @@ export function DeskLab() {
     <Surface data-desk-lab-live aria-labelledby="desk-live-h">
       <SurfaceHead id="desk-live-h" level={3} title="What Vision analyzes" help="The camera frames Apple Vision receives, as it receives them, with the joints and hand outlines it found." />
       <p className="ui-note" role="status" data-desk-camera-state={running ? 'on' : 'off'}>{running ? <strong>● Camera on · tracking {chosen?.label}</strong> : ended ? ENDED_WORDS[ended] ?? ENDED_WORDS.error : 'Camera off. Choose a camera and press Start.'}</p>
-      <p className="ui-note" role="status" data-desk-action-state={running && armed ? 'armed' : 'off'}>{running && armed ? reading.hint : 'Gesture actions off'} · <span data-desk-accepted>{accepted}</span> accepted · {completed.length} / {GUIDE.length} steps complete</p>
-      <progress aria-label="Camera gesture progress" max={1} value={reading.progress} />
       <canvas ref={canvas} className="desk-lab-canvas" data-desk-canvas aria-label="Analyzed camera frames with hand joints" style={{ width: '100%', maxWidth: 640, aspectRatio: frame ? `${frame.w} / ${frame.h}` : '16 / 9' }} />
       <ButtonRow><Button variant="quiet" disabled={!running} onClick={expand} data-desk-expand>Expand view 2×</Button></ButtonRow>
       <ReadoutGrid data-desk-readouts>
@@ -168,7 +166,7 @@ export function DeskLab() {
           return <Readout key={action} data-gesture={action} data-gesture-state={completed.includes(action) ? 'accepted' : active ? 'tracking' : 'waiting'} label={item.title} value={completed.includes(action) ? 'Accepted' : active ? `${Math.round(reading.progress * 100)}%` : 'Waiting'} hint={active ? reading.hint : MOTION_HINTS[action]} tone={completed.includes(action) ? 'ok' : undefined} />;
         })}
       </ReadoutGrid>
-      <p className="ui-note" role="status" data-desk-gesture-feedback>{running && armed ? reading.hint : 'Gesture actions off. Turn them on for this camera run.'}</p>
+      <p className="ui-note" role="status" data-desk-gesture-feedback data-desk-action-state={running && armed ? 'armed' : 'off'}>{running && armed ? reading.hint : 'Gesture actions off. Turn them on for this camera run.'} · <span data-desk-accepted>{accepted}</span> accepted</p>
       <progress aria-label="Gesture hold or motion progress" max={1} value={reading.progress} />
       <p className="ui-note" data-desk-last-action>Last gesture: {lastAction}</p>
       <Surface level={2} data-desk-gesture-guide={guide}>

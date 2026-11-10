@@ -62,3 +62,25 @@ Do not infer AFM image input, dynamic profiles, context APIs or new Vision runti
 capabilities from SDK installation. The SDK-27 compile feature flag remains off
 by default; targeted native/runtime checks remain required. Preserve all existing
 passing evidence, owner failures and the historical grid. No full-grid rerun.
+
+## Reconciled later corrective receipt — verified November 10, 2026
+
+[Owner corrective receipt](https://github.com/tylerboor-gif/LocAI-Studio/issues/101#issuecomment-6774848393)
+binds `hands-corrective` to commit `70497bf6ef80183d3a1aedb20e43f1c819c5a4d8`,
+tree `788c53a7e25762bd6e639cf89c91053891cf4e1e`, list hash
+`dbc2e32dd3ffacb548895989b0e894a23c1aa675e82a45738f3f13cc839270fc`.
+Local verifier against the GitHub-fetched comment reports **VERIFIED / VALID:
+9 PASS / 0 FAIL / 1 NOT RUN** (schema, payload hash, exact commit/tree/list).
+Finished 12:50 PM America/New_York. SDK 27.2 / Swift 6.4 discovery and native
+build/check pass. All nine gesture and eight rehearsal observations pass,
+including the four earlier failing checks. These are owner observations, not
+instrumented camera classification or evidence for newer modified source.
+
+The original c7ce3fd0 receipt independently re-verifies as VALID, 9/2/1. Its
+ordinary-motion, middle Stop, handoff and recovery FAILs remain immutable.
+Checkpoint A is still incomplete: `hands-native-readiness` remains NOT RUN /
+NATIVE_MODEL_GATES_PENDING (executor and AFM image/profile wiring false).
+The later receipt resolves the corrective regressions on its own source; it does
+not qualify the unimplemented native/model work. Gate 8 is now explicitly owner
+deferred, not passed. PR #107 is open/draft, remote head exactly 70497bf6; no
+newer commits or PR comments existed at resumption. Working tree was clean.

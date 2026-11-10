@@ -1,3 +1,5 @@
+import { parseHTML, Event as DOMEvent } from 'linkedom';
+import { PARKING_DOCUMENT } from '../../src/utils/tai/hands/surface';
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -27,22 +29,30 @@ setActivityTransportForTests((async(url,init)=>offline?Response.json({error:'sim
 globalThis.fetch=(async()=>Response.json({triggers:[],runs:[],pending:[],loadError:null,now:Date.now()})) as typeof fetch;
 const host=document.createElement('div');document.body.append(host);let root=createRoot(host);
 const settle=async()=>act(async()=>{await new Promise(r=>setTimeout(r,10));});
-const until=async(test:()=>boolean,label:string)=>{for(let i=0;i<150&&!test();i++)await settle();assert.ok(test(),label);};
+const until=async(test:()=>boolean,label:string)=>{for(let i=0;i<450&&!test();i++)await settle();assert.ok(test(),label);};
 const click=async(selector:string)=>{const e=host.querySelector<HTMLElement>(selector);assert.ok(e,selector);await act(async()=>{e.click();});await settle();};
 const choose=async(value:string)=>{await click('[aria-label^="Parking simulation scenario:"]');await click(`[role="option"][data-value="${value}"]`);};
+const attachFrame = async () => {
+  await until(() => !!host.querySelector('iframe'), 'visible browsing surface mounted');
+  const frame = host.querySelector('iframe')!;
+  const { document: site } = parseHTML(PARKING_DOCUMENT);
+  Object.defineProperty(frame, 'contentDocument', { value: site, configurable: true });
+  await act(async () => frame.dispatchEvent(new DOMEvent('load')));
+  await settle();
+};
 const state=()=>host.querySelector('[data-hands-state]')?.getAttribute('data-hands-state');
 const readyButton=()=>!(host.querySelector('[data-hands-pilot] [data-hands-continue], [data-hands-pilot] [data-hands-approve], [data-hands-pilot] [data-hands-start], [data-hands-pilot] [data-hands-resume], [data-hands-pilot] [data-hands-reconcile], [data-hands-history]') as HTMLButtonElement|null)?.disabled;
 const E={claim:undefined as never,evidence:['production-mount','production-callsite','production-behavior'] as const,sourceRef:'TaiActionsWorkspace → guided HandsPilot → actual Activity HTTP handler / SQLite store and durable pending journal'};
 try {
   await provesAsync({...E,id:'v687.hands.activity_guides_handoffs_records_and_recovers_after_restart'},async()=>{
     resetActionRecordsForTests();resetPendingActivityForTests();
-    await act(async()=>root.render(<TaiActionsWorkspace/>));
+    await act(async()=>root.render(<TaiActionsWorkspace/>));await attachFrame();
     await until(()=>!!host.querySelector('[data-hands-start]')&&readyButton(),'Start Simulation is ready');
     assert.equal(host.textContent!.includes('Inspect fake page'),false);
     await click('#parking-simulation-tab');await choose('owner-handoff');await act(async()=>{(host.querySelector('[data-hands-start]') as HTMLElement).click();(host.querySelector('[data-hands-start]') as HTMLElement).click();});
-    await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')==='search'&&readyButton(),'search starts');
+    await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')==='login'&&readyButton(),'automatic steps reach handoff');
     assert.equal(store.list({limit:100}).filter((e:any)=>e.title==='Parking simulation started').length,1,'rapid duplicate Start is ignored');
-    for(const page of ['results','options','login']){await click('[data-hands-continue]');await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')===page&&readyButton(),page);}
+    assert.equal(host.querySelector('iframe')!.contentDocument!.querySelector('main')!.getAttribute('data-page'), 'login', 'observation follows the actual local webpage');
     assert.match(host.querySelector('[data-hands-handoff]')!.textContent!,/no password/);assert.equal(host.querySelector('[data-hands-approve]'),null);
     await click('[data-hands-continue]');await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')==='captcha'&&readyButton(),'CAPTCHA handoff');
     await click('[data-hands-continue]');await until(()=>!!host.querySelector('[data-hands-proposal]')&&readyButton(),'review');
@@ -55,16 +65,17 @@ try {
     assert.match(host.querySelector('[data-tai-activity-detail]')!.textContent!,/DEMO-123/,'receipt includes the exact approved vehicle, options and price');
     await click('#parking-simulation-tab');
     const another=[...host.querySelectorAll('button')].find(e=>e.textContent==='Start another simulation')!;await act(async()=>another.click());await settle();
-    await choose('lost-confirmation');await click('[data-hands-start]');await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')==='search'&&readyButton(),'new simulation resets previous page');
-    for(const page of ['results','options','payment']){await click('[data-hands-continue]');await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')===page&&readyButton(),page);}
+    await choose('lost-confirmation');await click('[data-hands-start]');await until(()=>host.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage')==='payment'&&readyButton(),'new simulation automatically reaches review');
+
     await click('[data-hands-approve]');await until(()=>state()==='uncertain','lost confirmation remains uncertain');
     assert.equal(host.querySelector('[data-hands-approve]'),null);const attempted=actionRecords().at(-1)!;assert.equal(attempted.outcome,'uncertain');
-    await act(async()=>root.unmount());root=createRoot(host);await act(async()=>root.render(<TaiActionsWorkspace/>));
+    await act(async()=>root.unmount());root=createRoot(host);await act(async()=>root.render(<TaiActionsWorkspace/>));await attachFrame();
     await until(()=>state()==='uncertain'&&readyButton(),'uncertainty restored');await click('#parking-simulation-tab');
     await click('[data-hands-reconcile], [data-hands-history]');await until(()=>state()==='confirmed'&&readyButton(),'read-only reconciliation');
-    assert.equal(actionRecords().at(-1)!.outcome,'uncertain');assert.match(host.querySelector('[data-hands-attempts]')!.textContent!,/2/);
+    assert.equal(actionRecords().at(-1)!.outcome,'uncertain');assert.match(host.querySelector('[data-hands-attempts]')!.textContent!,/1/);
     await click('[data-hands-history]');await until(()=>host.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only')??false,'later check appears beside original receipt');
     assert.match(host.querySelector('[data-tai-activity]')!.textContent!,/Confirmed later/);
+    assert.equal(host.querySelectorAll('[data-hands-run]').length, 2, 'restart and reconciliation preserve one card per run');
   });
   await provesAsync({...E,id:'v687.hands.activity_outage_recovers_receipt_without_replaying_effect'},async()=>{
     const world=createParkingRehearsal();await world.pilot.open();

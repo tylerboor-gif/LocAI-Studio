@@ -92,6 +92,7 @@ import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
+import { handsPresence, subscribeHandsPresence, pauseHandsForOwnerAction } from '../utils/tai/hands/pilot';
 import { activityList } from '../utils/tai/activity/client';
 import '../utils/tai/capabilities/bindings';
 import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, isPocketVoice, isGeneratedVoice, DEFAULT_TAI_VOICE } from '../utils/tai/ttsPrefs';
@@ -179,6 +180,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const [controller] = useState(() => createTaiController({ observe: (event, session) => { testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles, geminiLiveProfilesVersion);
+  const handsTask = useSyncExternalStore(subscribeHandsPresence, handsPresence, handsPresence);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
   const voiceAdapterFor = useCallback((mode: TaiSessionMode) => controller.adapterFor(mode), [controller]);
@@ -584,6 +586,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
         vision={vision}
         appearance={appearance}
+        hands={handsTask?.started ? { id: handsTask.id, state: handsTask.activity ?? 'paused/stopped', detail: handsTask.detail, onStop: pauseHandsForOwnerAction } : undefined}
         scribing={scribe.phase === 'starting' || scribe.phase === 'scribing' || scribe.phase === 'stopping'}
         scribeBeat={scribe.heard}
         diagnosticsHost={rehearsalEl}

@@ -1,3 +1,5 @@
+import { parseHTML } from 'linkedom';
+import { createDOMParkingSurface, PARKING_DOCUMENT } from '../../src/utils/tai/hands/surface';
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { HandsPilot, DUMMY_PARKING, FIXTURE_WINDOW, pauseHandsForOwnerAction, type ParkingTerms } from '../../src/utils/tai/hands/pilot';
@@ -133,4 +135,23 @@ await provesAsync({ ...E, id: 'v687.hands.receipt_intent_failure_prevents_effect
   const w=world(),p=new HandsPilot({...w.deps,record:async kind=>{if(kind==='intent')throw new Error('receipt storage refused');}});
   try {await ready(p);await assert.rejects(p.submit(),/receipt storage/);assert.equal(w.attempts(),0);assert.equal(p.snapshot()!.phase,'paused');}finally{p.dispose();}
 });
+await provesAsync({ ...E, id: 'v687.hands.visible_dom_targets_stop_and_automatic_approval_boundary' }, async () => {
+  resetActionRecordsForTests(); const w = world(), { document: doc } = parseHTML(PARKING_DOCUMENT);
+  const surface = createDOMParkingSurface(doc), p = new HandsPilot(w.deps, true);
+  try {
+    await p.open(); p.bindSurface(surface); await p.startSimulation('standard', true);
+    const pending = p.demonstrate();
+    p.pause('Owner takeover'); await assert.rejects(pending, /Paused|stopped/);
+    assert.equal(doc.querySelector('[data-target]'), null); assert.equal(w.attempts(), 0);
+    await p.resumeSimulation(); await p.demonstrate();
+    assert.equal(doc.querySelector('main')!.getAttribute('data-page'), 'payment');
+    assert.equal(p.snapshot()!.activity, 'awaiting owner approval'); assert.equal(w.attempts(), 0, 'Start never authorizes commitment');
+    const observed = p.snapshot()!.observation!;
+    doc.querySelector('dd')!.textContent = 'Changed externally';
+    assert.throws(() => p.validateTag(observed.id, 1, 'press'), /changed/);
+    await assert.rejects(p.approveSimulation(p.snapshot()!.proposal!.terms), /changed|differs/);
+    assert.equal(w.attempts(), 0);
+  } finally { p.dispose(); }
+});
+
 finishEvidenceSuite('Hands host safeguards against a local fake parking site; no native or live model acceptance');

@@ -242,3 +242,12 @@ h4.ui-surface-title { font-size: 13.5px; }
   [data-hands-pilot] .tai-activity-detail { grid-template-columns: minmax(0, 1fr); }
   [data-tai-actions-workspace] .ui-button { white-space: normal; height: auto; min-height: var(--ui-control-h); max-width: 100%; padding-block: 8px; }
 }
+
+/* The local browsing surface leaves the persistent Mini a visible lane. */
+@media (min-width: 1100px) {
+  [data-hands-browser] { margin-inline-end: 240px; }
+}
+[data-hands-pilot] { padding-bottom: 260px; }
+[data-tai-hands-state] { display: block; overflow-wrap: anywhere; }
+[data-hands-timeline] { padding-inline-start: 1.2rem; }
+[data-hands-timeline] .ui-note { overflow-wrap: anywhere; }

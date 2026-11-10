@@ -13,7 +13,7 @@ function entryFor(t: HandsTask, kind: PilotRecordKind): ActivityEntryInput {
   const terms = t.proposal?.terms ?? t.terms;
   return {
     id: handsActivityId(key), createdAt: Date.now(), capabilityId: 'hands.fixture.commit', method: 'simulation', effect: 'create',
-    title: kind === 'started' ? 'Parking simulation started' : kind === 'reconciled' ? 'Simulation outcome checked' : kind === 'paused' ? 'Parking simulation paused' : kind === 'step' ? `Simulation · ${t.page ?? 'search'}` : kind === 'mail' ? 'Simulation email checked' : 'Parking simulation attempt',
+    title: ['observed', 'proposed', 'approved', 'dispatch', 'denied'].includes(kind) ? `Simulation · ${kind}` : kind === 'started' ? 'Parking simulation started' : kind === 'reconciled' ? 'Simulation outcome checked' : kind === 'paused' ? 'Parking simulation paused' : kind === 'step' ? `Simulation · ${t.page ?? 'search'}` : kind === 'mail' ? 'Simulation email checked' : 'Parking simulation attempt',
     status: kind === 'intent' || (kind === 'result' && t.phase === 'uncertain') ? 'uncertain' : 'ran',
     reason: kind === 'intent' ? 'Simulated attempt prepared; result not yet known.' : `${t.detail} No real reservation or charge.`,
     why: { turnId: null, sessionId: null, paraphrase: t.goal.slice(0, 200), requestedBy: 'owner-intent', origin: 'local' },
@@ -21,7 +21,7 @@ function entryFor(t: HandsTask, kind: PilotRecordKind): ActivityEntryInput {
     approval: action?.approval ? { ...action.approval, what: `Exact proposal ${action.paramsDigest}, revision ${t.revision}` } : t.approval ? { policy: 'exact simulation', by: 'owner', at: t.approval.at, what: `Revision ${t.revision} · ${t.proposal?.digest}` } : null,
     inputs: terms ? `${terms.airport} · ${terms.lot} · ${terms.arrival} / ${terms.departure} ${terms.timezone} · ${terms.amountMinor} ${terms.currency} minor units · simulation only`.slice(0, 400) : 'Earlier simulation; exact trip terms are unavailable.',
     verification: { spec: null, channel: null }, duplicateKey: null, undo: null, money: null, globalLedgerRefs: [],
-    evidence: { simulation: true, taskId: t.id, revision: t.revision, actionId: t.actionId, originalActionId: kind === 'reconciled' ? t.actionId : null, confirmation: t.confirmation, proposalDigest: t.proposal?.digest ?? action?.paramsDigest ?? null, ...(action && t.proposal ? { approvedTerms: t.proposal.terms } : {}) },
+    evidence: { simulation: true, stepKind: kind, observationId: t.observation?.id ?? null, source: t.observation?.surface?.source ?? 'deterministic-fixture', observedAt: t.observation?.at ?? null, proposedTarget: t.observation?.surface?.label ?? null, taskId: t.id, revision: t.revision, actionId: t.actionId, originalActionId: kind === 'reconciled' ? t.actionId : null, confirmation: t.confirmation, proposalDigest: t.proposal?.digest ?? action?.paramsDigest ?? null, ...(action && t.proposal ? { approvedTerms: t.proposal.terms } : {}) },
   };
 }
 async function appendDurably(entry: ActivityEntryInput) {
@@ -62,6 +62,6 @@ function legacyEntry(r: ActionRecord, state: ReturnType<typeof actionState>): Ac
     where: { app: null, shortcut: null, module: 'parking-simulation' },
     approval: r.approval ? { ...r.approval, what: `Recorded exact-parameter digest ${r.paramsDigest}` } : null,
     inputs: r.params, verification: { spec: null, channel: null }, duplicateKey: null, undo: null, money: null, globalLedgerRefs: [],
-    evidence: { simulation: true, actionId: r.actionId, proposalDigest: r.paramsDigest, recovered: true },
+    evidence: { simulation: true, taskId: r.actionId.startsWith('hands-fixture:') ? r.actionId.split(':')[1] : null, actionId: r.actionId, proposalDigest: r.paramsDigest, recovered: true },
   };
 }

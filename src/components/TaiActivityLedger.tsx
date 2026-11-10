@@ -9,6 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { activityAppend, activityRevision, subscribeActivity, activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
 import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
 import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, subscribeActionRecords } from '../utils/tai/capabilities/actionRecords';
+import { groupHandsHistory } from '../utils/tai/hands/history';
 import type { ParkingTerms } from '../utils/tai/hands/pilot';
 import { Surface, SurfaceHead, Button, ButtonRow, Select, SettingRow } from './ui';
 import { clearRecordingIssue } from '../utils/tai/capabilities/verify';
@@ -70,19 +71,21 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   useEffect(() => {
     if (!focusId) return;
     if (focusedReceipt.current !== focusId && entries?.some(e => e.id === focusId)) {
-      [...document.querySelectorAll<HTMLElement>('[data-tai-activity-entry]')].find(el => el.getAttribute('data-tai-activity-entry') === focusId)?.querySelector('button')?.focus();
+      [...document.querySelectorAll<HTMLElement>('[data-tai-activity-entry]')].find(el => el.getAttribute('data-tai-activity-entry') === focusId || !!el.querySelector(`[data-hands-step-receipt="${focusId}"]`))?.querySelector('button')?.focus();
       focusedReceipt.current = focusId;
     }
   }, [focusId, entries]);
   const shown = useMemo(() => (entries ?? []).filter(e => (kind !== 'simulation' || simulated(e)) && (!effect || e.effect === effect) && (!outcome || keyFor(e) === outcome)), [entries, kind, effect, outcome]);
-  const days = useMemo(() => { const m = new Map<string, ActivityEntry[]>(); for (const e of shown) { const k = dayKey(e.createdAt); m.set(k, [...(m.get(k) ?? []), e]); } return [...m.entries()]; }, [shown]);
+  const groups = useMemo(() => groupHandsHistory(shown), [shown]);
+  const days = useMemo(() => { const m = new Map<string, typeof groups>(); for (const group of groups) { const k = dayKey(group.entries[0].createdAt); m.set(k, [...(m.get(k) ?? []), group]); } return [...m.entries()]; }, [groups]);
   const undo = async (e: ActivityEntry) => {
     const eventId = String(e.undo?.args?.eventId ?? '');
     if (!eventId) return;
     const r = await deleteCreatedEvent(eventId, confirmCapabilityRun('sense.calendar.delete-created', { eventId }), { why: `Undo “${e.title}”` });
     setUndoing(null); setNote(r.deleted ? 'Deleted. The deletion is in your Activity list too.' : `Nothing was deleted: ${r.reason ?? 'unknown reason'}`); void load();
   };
-  const selectedEntry = shown.find(e => e.id === open);
+  const selectedGroup = groups.find(g => g.id === open || g.entries.some(e => e.id === open));
+  const selectedEntry = selectedGroup?.entries.find(e => e.id === open) ?? selectedGroup?.entries.at(-1);
   const inspector = (e: ActivityEntry) => {
     const approved = simulated(e) && e.evidence?.approvedTerms ? e.evidence.approvedTerms as ParkingTerms : null;
     return (<dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
@@ -106,7 +109,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
             : 'Undo needs the event id; delete it in Calendar.'}</dd>
         </dl>); };
   return <Surface className="tai-activity" aria-labelledby="tai-activity-h" data-tai-activity>
-    <SurfaceHead id="tai-activity-h" title="Activity history" help="Actions and their receipts. Simulations are clearly marked and never represent real bookings or charges." actions={<><span className="tai-chip is-passive" data-tai-activity-count>{entries ? `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}` : 'Loading…'}</span><Button variant="quiet" onClick={() => void load()}>Refresh</Button></>} />
+    <SurfaceHead id="tai-activity-h" title="Activity history" help="Actions and their receipts. Simulations are clearly marked and never represent real bookings or charges." actions={<><span className="tai-chip is-passive" data-tai-activity-count>{entries ? `${groups.length} items · ${entries.length} receipts` : 'Loading…'}</span><Button variant="quiet" onClick={() => void load()}>Refresh</Button></>} />
     <div className="tai-activity-controls">
       <SettingRow label="Show" control={<Select label="Activity kind" value={kind} options={[{value:'all',label:'All activity'},{value:'simulation',label:'Simulations only'}]} onChange={setKind} data-tai-activity-kind />} />
       <SettingRow label="Effect" control={<Select<ActivityEffect | ''> label="Activity effect" value={effect} options={[{value:'',label:'All'},...(['create','send','delete','spend','unknown'] as const).map(value=>({value,label:EFFECT_LABEL[value]}))]} onChange={setEffect} data-tai-activity-filter="effect" />} />
@@ -137,15 +140,21 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     <div className="tai-activity-browser"><div className="tai-activity-browser-list">
     {days.map(([day, list]) => <div key={day} className="tai-activity-day" data-tai-activity-day={day}>
       <h4>{day}</h4>
-      <ul className="tai-activity-list">{list.map(e => { const k = keyFor(e), isOpen = open === e.id; return <li key={e.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-open={isOpen ? 'true' : 'false'}>
-        <button type="button" className="tai-activity-summary" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : e.id)}>
-          <span className="tai-activity-title" title={e.title}>{e.title}</span>
-          <span className="tai-chip" data-effect={e.effect}>{simulated(e) ? 'Simulation' : EFFECT_LABEL[e.effect] ?? e.effect}</span>
-          <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{labelFor(e)}</span>
-          <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>
-        </button>
-
-      </li>; })}</ul>
+      <ul className="tai-activity-list">{list.map(group => {
+        const e = group.entries.at(-1)!, k = keyFor(e), isOpen = group.id === open || group.entries.some(step => step.id === open);
+        return <li key={group.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-hands-run={group.run ?? undefined} data-open={isOpen ? 'true' : 'false'}>
+          <button type="button" className="tai-activity-summary" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : group.id)}>
+            <span className="tai-activity-title">{group.run ? 'Parking simulation run' : e.title}</span>
+            <span className="tai-chip" data-effect={e.effect}>{simulated(e) ? 'Simulation' : EFFECT_LABEL[e.effect] ?? e.effect}</span>
+            <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{labelFor(e)}</span>
+            <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>
+          </button>
+          {isOpen && group.run && <ol aria-label="Run steps" data-hands-timeline>{group.entries.map(step => <li key={step.id}>
+            <Button variant="quiet" data-hands-step-receipt={step.id} onClick={() => setOpen(step.id)}>{time(step.createdAt)} · {step.title} · {outcomeLabel(step)}</Button>
+            <p className="ui-note">{step.reason} {step.evidence?.source ? `Source: ${step.evidence.source} · observation ${step.evidence.observationId ?? 'none'}` : ''}</p>
+          </li>)}</ol>}
+        </li>;
+      })}</ul>
     </div>)}
     </div><Surface as="aside" level={2} className="tai-activity-inspector" data-tai-avoid aria-label="Action inspector"><h4>{selectedEntry?.title ?? 'Action inspector'}</h4>{selectedEntry ? inspector(selectedEntry) : <p>Select an action or simulation to inspect its origin, exact approval, result, verification and undo.</p>}</Surface></div>
   </Surface>;
