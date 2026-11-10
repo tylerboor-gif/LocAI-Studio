@@ -345,6 +345,13 @@
       "module": "scripts/probe/probes/hands-sdk-surface.mjs",
       "platform": "darwin",
       "timeoutSec": 20
+    },
+    "hands-sdk-api": {
+      "title": "SDK 27 native API compile bindings (no model/capture execution)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-sdk-api.mjs",
+      "platform": "darwin",
+      "timeoutSec": 420
     }
   },
   "stages": {
@@ -513,6 +520,11 @@
       "hands-workspace-recovery",
       "hands-workspace-camera",
       "hands-native-readiness"
+    ],
+    "hands-sdk-api": [
+      "kit-self-check",
+      "os-build",
+      "hands-sdk-api"
     ]
   }
 }

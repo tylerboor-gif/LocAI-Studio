@@ -66,3 +66,16 @@ closeout. Lower-cost closeout must wait for the remaining engineering, targeted
 native proofs and consolidated final probe. Then target its own final commit for
 the separately owner-authorized milestone; no version bump, packaging, merge,
 release or real purchase is authorized here.
+
+## SDK excerpts received
+
+The owner supplied hands-sdk-declarations.txt after the input-accounting push.
+Attachment<ImageAttachmentContent>, dynamic Profile/Instructions and tokenCount
+signatures are present. The filtered file omits enclosing type/availability lines,
+so it does not establish the receiver for tokenCount/contextSize. The existing
+SystemLanguageModel.default.contextSize binding remains unverified, not enabled.
+A narrow hands-sdk-api stage typechecks six candidate bindings, never invokes
+those functions, and reports compile booleans with runtime pending. Unsupported
+candidates are discovery results, not feature passes. Its fixture tests refusal
+on SDK26 and mixed supported/unsupported symbols. This replaces repeated manual
+SDK questions with one machine-only command; no demo/camera recheck is requested.

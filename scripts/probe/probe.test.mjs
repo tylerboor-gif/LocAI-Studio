@@ -836,3 +836,14 @@ test('hands-workspace: SDK declaration discovery never claims feature/runtime im
     assert.ok(readFileSync(join(dir,'.locai/probe/logs/hands-sdk-declarations.txt'),'utf8').includes('not runtime acceptance'));
   } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+
+test('SDK API probe separates compile binding from native runtime acceptance', async()=>{
+ const {run,API_CASES}=await import('./probes/hands-sdk-api.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'locai-sdk-api-'));
+ try {
+  const result=await run({root:dir,exec:(cmd,args)=>({status:args.includes('--show-sdk-version')?0:args.at(-1).includes('modelContextSize')?1:0,stdout:args.includes('--show-sdk-version')?'27.2':'',stderr:''})});
+  assert.equal(result.status,'not-run');assert.equal(result.metrics.runtimeExercised,false);
+  assert.equal(result.metrics.modelContextSize,false);assert.equal(result.metrics.compiled,Object.keys(API_CASES).length-1);
+  assert.equal((await run({exec:()=>({status:0,stdout:'26.5'})})).code,'SDK_27_REQUIRED');
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
