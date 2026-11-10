@@ -523,6 +523,28 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
 
 // ── v6.8.6.6 ready-a: the voice acceptance pass rules (plan Gate 1a) ─────────────────────────────────────────────────
 import { judge, overlapMs, stepMetrics } from './probes/ready-voice-lib.mjs';
+test('Desk Lab owner gesture probe separates observed success, failure, partial and no owner', async () => {
+  const { run, CASES } = await import('./probes/desk-gesture-owner.mjs');
+  const { run: fixtures, DESK_GESTURE_FIXTURES } = await import('./probes/desk-gesture-fixtures.mjs');
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.ok(list.stages['desk-gestures'].includes('desk-gesture-owner'));
+  assert.equal((await run({})).status, 'not-run');
+  assert.equal((await run({ ask: async () => 's' })).code, 'OWNER_SKIPPED');
+  for (const [answers, status] of [
+    [['y', ...CASES.map(() => 'y')], 'pass'],
+    [['y', 'n', ...CASES.slice(1).map(() => 'y')], 'fail'],
+    [['y', 's', ...CASES.slice(1).map(() => 'y')], 'not-run'],
+  ]) {
+    const queue = [...answers]; const result = await run({ ask: async () => queue.shift() });
+    assert.equal(result.status, status);
+    assert.equal(result.metrics.checks, 8);
+    assert.equal(result.metrics.passed + result.metrics.failed + result.metrics.notRun, 8);
+    for (const value of Object.values(result.metrics)) assert.ok(typeof value === 'number' || typeof value === 'boolean');
+  }
+  const seen = []; const good = await fixtures({}, { runTest: async file => { seen.push(file); return 0; } });
+  assert.deepEqual(seen, [...DESK_GESTURE_FIXTURES]); assert.equal(good.metrics.passed, 2);
+  assert.equal((await fixtures({}, { runTest: async () => 1 })).status, 'fail');
+});
 test('ready-a: the selected voice must speak in normal steps; the failure step needs a reasoned fallback; not exercised is not a pass', () => {
   const pocket = { spokenBy: 'pocket', outcome: 'completed', voice: 'jean', timings: { waitForWorkerMs: 3, synthesisMs: 410, playbackStartMs: 22 } };
   const apple = { spokenBy: 'apple', fallbackReason: 'slow-first-audio', slowPhase: 'waiting-for-worker', outcome: 'cancelled', voice: 'jean' };

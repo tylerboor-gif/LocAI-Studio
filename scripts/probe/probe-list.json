@@ -261,6 +261,20 @@
       "module": "scripts/probe/probes/os-diff.mjs",
       "platform": "any",
       "timeoutSec": 30
+    },
+    "desk-gesture-fixtures": {
+      "title": "Desk Lab deterministic gesture and lifecycle checks",
+      "kind": "module",
+      "module": "scripts/probe/probes/desk-gesture-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 120
+    },
+    "desk-gesture-owner": {
+      "title": "Owner observes gesture actions and camera Stop",
+      "kind": "module",
+      "module": "scripts/probe/probes/desk-gesture-owner.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
     }
   },
   "stages": {
@@ -380,6 +394,12 @@
       "os-engines",
       "os-remote",
       "os-diff"
+    ],
+    "desk-gestures": [
+      "kit-self-check",
+      "design-lint",
+      "desk-gesture-fixtures",
+      "desk-gesture-owner"
     ]
   }
 }
