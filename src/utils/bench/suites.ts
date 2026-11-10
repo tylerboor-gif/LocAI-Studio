@@ -238,7 +238,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.6.6';
+export const DEVELOPMENT_RELEASE = '6.8.7';
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -355,6 +355,16 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.7',
+    note: 'Hands pilot in progress on the owner-accepted v6.8.6.6 development baseline. Gate 0 focused recovery and independent Desk Lab gesture slice only; native/owner capability proof and remaining Hands gates pending. NOT RELEASED / NOT QUALIFIED. Held vision failures remain blockers for dependent Hands evidence.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS,
+      'tests/mounted-ui/v687-desk-gestures.tsx',
+    ].filter(f => !isRetiredTest(f)),
+  },
   {
     version: '6.8.6.6',
     note: 'Ready to Act (development build on the merged v6.8.6.5 baseline; not released, not qualified). One voice in charge, durable action records, stable identities, the Shelf by meaning, Contacts, bound Shortcut runs, local Mail summaries, the Desk Lab; Qwen3-TTS removed. Every kept permanent suite blocks; held tests are reported, not blocking.',
