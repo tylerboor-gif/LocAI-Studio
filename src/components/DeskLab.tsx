@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Surface, SurfaceHead, Select, SettingRow, Toggle, Button, ButtonRow, Readout, ReadoutGrid, PageColumns, Disclosure } from './ui';
 import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraList } from '../utils/tai/senses/cameraList';
-import { compareSources, deskLabCamera, DeskMeter, gestures, HAND_BONES, JOINT_NAMES, setDeskLabCamera, startDeskRun, type CompareRow, type DeskFrame, type DeskRun, type DeskStats, type Gesture } from '../utils/tai/senses/deskLab';
+import { compareSources, deskLabCamera, DeskMeter, gestures, middleFingerAssessment, HAND_BONES, JOINT_NAMES, setDeskLabCamera, startDeskRun, type CompareRow, type DeskFrame, type DeskRun, type DeskStats, type Gesture } from '../utils/tai/senses/deskLab';
 import { DeskGestureTracker, type DeskGestureReading, type DeskGestureAction } from '../utils/tai/senses/deskGestures';
 import { HandsPilotLab } from './HandsPilotLab';
 import { pauseHandsForOwnerAction } from '../utils/tai/hands/pilot';
@@ -18,6 +18,7 @@ const GUIDE = [
   { action: 'swipe-right', title: 'Swipe right', help: 'Move one open hand right across the displayed view. An accepted swipe completes this step.' },
   { action: 'swipe-left', title: 'Swipe left', help: 'Move one open hand left across the displayed view. An accepted swipe completes this step.' },
   { action: 'expand', title: 'Expand', help: 'Frame a square or cup a sphere with two hands, then widen both sides. Doubles the camera view, up to the screen edge.' },
+  { action: 'collapse', title: 'Collapse', help: 'With the preview expanded, slowly bring both framed hands inward, like a slow clap. Returns to the lab with the camera still on.' },
   { action: 'stop-camera', title: 'Stop camera', help: 'Fold the pointer, ring and little fingers. Hold only the middle finger up for 0.7 seconds. The pointer alone never stops the camera.' },
 ];
 const IDLE_READING: DeskGestureReading = { action: null, hint: 'Gesture actions off', progress: 0 };
@@ -60,7 +61,7 @@ function ExpandedCamera({ frame, mirror, width, reading, guide, armed, onClose, 
   useEffect(() => draw(canvas.current, frame, mirror), [frame, mirror]);
   return createPortal(<dialog ref={dialog} className="desk-lab-expanded" aria-label="Expanded camera view" data-desk-expanded style={{ width }} onCancel={e => { e.preventDefault(); onClose(); }}>
     <Surface>
-      <SurfaceHead title="Camera view · 2×" help="Wider view of the same camera. Escape returns to the lab." />
+      <SurfaceHead title="Camera view · 2×" help="Slowly bring your two framed hands inward to return to the lab. Escape also returns; the camera stays on." />
       <canvas ref={canvas} className="desk-lab-canvas" aria-label="Expanded analyzed camera frames" style={{ width: '100%', aspectRatio: frame ? `${frame.w} / ${frame.h}` : '16 / 9' }} />
       <p className="ui-note" role="status">{armed ? reading.hint : 'Gesture actions off'} · Guide {guide + 1}: {GUIDE[guide].title}</p>
       <progress aria-label="Expanded gesture hold or motion progress" max={1} value={reading.progress} />
@@ -80,15 +81,16 @@ export function DeskLab() {
   const [completed, setCompleted] = useState<DeskGestureAction[]>([]), [accepted, setAccepted] = useState(0);
   const completedRef = useRef(new Set<DeskGestureAction>());
   const tracker = useRef(new DeskGestureTracker()), generation = useRef(0), frameTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const config = useRef({ armed, mirror, sensitivity: Number(sensitivity) });
-  config.current = { armed, mirror, sensitivity: Number(sensitivity) };
+  const config = useRef({ armed, mirror, sensitivity: Number(sensitivity), expanded: false });
+  config.current = { armed, mirror, sensitivity: Number(sensitivity), expanded: expandedWidth !== null };
   const [compareA, setCompareA] = useState(''), [compareB, setCompareB] = useState(''), [compare, setCompare] = useState<CompareRow[] | null>(null), [comparing, setComparing] = useState<string | null>(null);
   const run = useRef<DeskRun | null>(null), meter = useRef(new DeskMeter()), canvas = useRef<HTMLCanvasElement | null>(null), stopWhy = useRef<string | null>(null), compareAc = useRef<AbortController | null>(null);
 
   useEffect(() => { void refreshCameraList(); }, []);   // listing captures nothing
   const clearTracking = () => { generation.current++; tracker.current.reset(); if (frameTimer.current) clearTimeout(frameTimer.current); setArmed(false); setReading(IDLE_READING); setFrame(null); setExpandedWidth(null); };
   const stop = (why = 'stopped') => { stopWhy.current = why; clearTracking(); run.current?.stop(); compareAc.current?.abort(); };
-  const expand = () => setExpandedWidth(old => old ?? Math.max(1, (canvas.current?.getBoundingClientRect().width || 640) * 2));
+  const expand = () => { config.current.expanded = true; setExpandedWidth(old => old ?? Math.max(1, (canvas.current?.getBoundingClientRect().width || 640) * 2)); };
+  const collapse = () => { config.current.expanded = false; setExpandedWidth(null); };
   // Leaving the page, or hiding the tab, turns the camera off.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden' && (run.current || compareAc.current)) stop('hidden'); };
@@ -118,6 +120,7 @@ export function DeskLab() {
         setGuide(nextStep < 0 ? GUIDE.length - 1 : nextStep);
         if (next.action === 'stop-camera') stop('middle-finger');
         else if (next.action === 'expand') expand();
+        else if (next.action === 'collapse') collapse();
       }
     } });
     run.current = r;
@@ -140,7 +143,7 @@ export function DeskLab() {
     <Surface data-desk-lab-live aria-labelledby="desk-live-h">
       <SurfaceHead id="desk-live-h" level={3} title="What Vision analyzes" help="The camera frames Apple Vision receives, as it receives them, with the joints and hand outlines it found." />
       <p className="ui-note" role="status" data-desk-camera-state={running ? 'on' : 'off'}>{running ? <strong>● Camera on · tracking {chosen?.label}</strong> : ended ? ENDED_WORDS[ended] ?? ENDED_WORDS.error : 'Camera off. Choose a camera and press Start.'}</p>
-      <p className="ui-note" role="status" data-desk-action-state={running && armed ? 'armed' : 'off'}>{running && armed ? reading.hint : 'Gesture actions off'} · <span data-desk-accepted>{accepted}</span> accepted · {completed.length} / 4 steps complete</p>
+      <p className="ui-note" role="status" data-desk-action-state={running && armed ? 'armed' : 'off'}>{running && armed ? reading.hint : 'Gesture actions off'} · <span data-desk-accepted>{accepted}</span> accepted · {completed.length} / {GUIDE.length} steps complete</p>
       <progress aria-label="Camera gesture progress" max={1} value={reading.progress} />
       <canvas ref={canvas} className="desk-lab-canvas" data-desk-canvas aria-label="Analyzed camera frames with hand joints" style={{ width: '100%', maxWidth: 640, aspectRatio: frame ? `${frame.w} / ${frame.h}` : '16 / 9' }} />
       <ButtonRow><Button variant="quiet" disabled={!running} onClick={expand} data-desk-expand>Expand view 2×</Button></ButtonRow>
@@ -159,14 +162,18 @@ export function DeskLab() {
     <Surface data-desk-gestures aria-labelledby="desk-gestures-h">
       <SurfaceHead id="desk-gestures-h" level={3} title="Gesture tests" help="Try each one and see what the detector picks up. Sensitivity is on the right." />
       <ReadoutGrid>
-        {(Object.keys(GESTURE_WORDS) as Gesture[]).map(k => <Readout key={k} data-gesture={k} data-gesture-state={g?.[k] ? 'detected' : 'not-detected'} label={GESTURE_WORDS[k]} value={g ? (g[k] ? 'Detected' : 'Not detected') : '—'} tone={g?.[k] ? 'ok' : undefined} />)}
+        {(Object.keys(GESTURE_WORDS) as Gesture[]).map(k => <Readout key={k} data-gesture={k} data-gesture-state={g?.[k] ? 'detected' : 'not-detected'} label={GESTURE_WORDS[k]} value={k === 'middle-finger' && completed.includes('stop-camera') ? 'Accepted · camera stopped' : g ? (g[k] ? 'Detected' : 'Not detected') : '—'} hint={k === 'middle-finger' ? hand ? middleFingerAssessment(hand).hint : 'Only the middle finger raised · hold 0.7 seconds to stop' : 'Pose recognition'} tone={g?.[k] ? 'ok' : undefined} />)}
+        {GUIDE.filter(item => item.action !== 'stop-camera').map(item => {
+          const action = item.action as DeskGestureAction, active = reading.candidate === action;
+          return <Readout key={action} data-gesture={action} data-gesture-state={completed.includes(action) ? 'accepted' : active ? 'tracking' : 'waiting'} label={item.title} value={completed.includes(action) ? 'Accepted' : active ? `${Math.round(reading.progress * 100)}%` : 'Waiting'} hint={active ? reading.hint : item.help} tone={completed.includes(action) ? 'ok' : undefined} />;
+        })}
       </ReadoutGrid>
       <p className="ui-note" role="status" data-desk-gesture-feedback>{running && armed ? reading.hint : 'Gesture actions off. Turn them on for this camera run.'}</p>
       <progress aria-label="Gesture hold or motion progress" max={1} value={reading.progress} />
       <p className="ui-note" data-desk-last-action>Last gesture: {lastAction}</p>
       <Surface level={2} data-desk-gesture-guide={guide}>
         <SurfaceHead level={4} title={`${guide + 1} / ${GUIDE.length} · ${GUIDE[guide].title}`} help={GUIDE[guide].help} />
-        <p className="ui-note" data-desk-guide-complete={completed.length === 4}>{completed.length === 4 ? 'All four gestures accepted. The camera is stopped.' : `${completed.length} of 4 gestures accepted. Detected poses need the motion or hold above before an action is accepted.`}</p>
+        <p className="ui-note" data-desk-guide-complete={completed.length === GUIDE.length}>{completed.length === GUIDE.length ? 'All five action gestures accepted. The camera is stopped.' : `${completed.length} of ${GUIDE.length} action gestures accepted. Each gesture has a test card above.`}</p>
         <ul className="ui-note">{GUIDE.map(item => <li key={item.action} data-desk-step={item.action} data-desk-step-state={completed.includes(item.action as DeskGestureAction) ? 'complete' : 'waiting'}>{item.title}: {completed.includes(item.action as DeskGestureAction) ? 'Accepted' : 'Waiting'}</li>)}</ul>
         <ButtonRow><Button variant="quiet" onClick={() => setGuide(n => (n + GUIDE.length - 1) % GUIDE.length)}>Previous guide</Button><Button variant="quiet" onClick={() => setGuide(n => (n + 1) % GUIDE.length)}>Next guide</Button></ButtonRow>
       </Surface>
@@ -199,5 +206,5 @@ export function DeskLab() {
         <tbody>{compare.map(r => <tr key={r.deviceId}><td>{r.label}{r.ended !== 'stopped' ? ` (${r.ended})` : ''}</td><td>{r.fps}</td><td>{r.delayMs ?? '—'}</td><td>{pct(r.detectionRate)}%</td><td>{pct(r.meanConfidence)}%</td></tr>)}</tbody></table>}
     </Surface>
   </>;
-  return <><PageColumns data-desk-lab main={main} side={side} />{expandedWidth !== null && running && <ExpandedCamera frame={frame} mirror={mirror} width={expandedWidth} reading={reading} guide={guide} armed={armed} onClose={() => setExpandedWidth(null)} onStop={() => stop()} />}</>;
+  return <><PageColumns data-desk-lab main={main} side={side} />{expandedWidth !== null && running && <ExpandedCamera frame={frame} mirror={mirror} width={expandedWidth} reading={reading} guide={guide} armed={armed} onClose={collapse} onStop={() => stop()} />}</>;
 }

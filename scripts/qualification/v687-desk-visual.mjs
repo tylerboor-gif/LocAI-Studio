@@ -72,13 +72,16 @@ async function exercise(page, app, outName) {
   for (let i = 0; i < 6; i++) { app.hands([syntheticHand('cup', 0.37 - i * 0.014, 'left'), syntheticHand('cup', 0.63 + i * 0.014)]); await page.waitForTimeout(220); }
   await page.locator('[data-desk-expanded]').waitFor().catch(async e => { await page.screenshot({path:join(out, outName+'-expand-failed.png')}); console.error(outName, await page.locator('[data-desk-lab]').evaluate(el=>({camera:el.querySelector('[data-desk-camera-state]')?.textContent,feedback:el.querySelector('[data-desk-action-state]')?.textContent,accepted:el.querySelector('[data-desk-accepted]')?.textContent,last:el.querySelector('[data-desk-last-action]')?.textContent}))); throw e; });
   if (outName === 'after-dark') await page.screenshot({ path: join(out, 'expanded-streamed-actions.png'), animations: 'disabled' });
-  await page.keyboard.press('Escape'); await rest();
+  for (let i = 0; i < 8; i++) { app.hands([syntheticHand('cup', 0.30 + i * 0.015, 'left'), syntheticHand('cup', 0.70 - i * 0.015)]); await page.waitForTimeout(220); }
+  await page.locator('[data-desk-expanded]').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('[data-desk-camera-state]').getAttribute('data-desk-camera-state'), 'on', 'Collapse keeps the camera running');
+  await rest();
   app.hands([syntheticHand('pointer', 0.5)]); await page.waitForTimeout(1200);
   assert.equal(await page.locator('[data-desk-camera-state]').getAttribute('data-desk-camera-state'), 'on', 'pointer cannot stop camera');
   await rest(); app.hands([syntheticHand('middle', 0.5)]);
   await page.waitForFunction(() => document.querySelector('[data-desk-camera-state]')?.getAttribute('data-desk-camera-state') === 'off');
   assert.equal(await page.locator('[data-desk-guide-complete]').getAttribute('data-desk-guide-complete'), 'true');
-  assert.equal(await page.locator('[data-desk-accepted]').innerText(), '4', 'four gestures actually dispatched once each');
+  assert.equal(await page.locator('[data-desk-accepted]').innerText(), '5', 'five action gestures actually dispatched once each');
   await page.waitForTimeout(200); assert.equal(app.active(), 0, 'Stop closes the streaming camera transport');
 }
 async function rehearsal(page) {
@@ -138,6 +141,7 @@ try {
         await page.getByRole('button', { name: 'Previous guide', exact: true }).focus(); await page.keyboard.press('Enter');
         assert.equal(await page.locator('[data-desk-gesture-guide]').getAttribute('data-desk-gesture-guide'), '0');
         assert.equal(await page.locator('[data-gesture="middle-finger"]').count(), 1);
+        assert.equal(await page.locator('[data-gesture]').count(), 8, 'every pose and motion gesture has a card');
         assert.equal(await page.getByRole('switch', { name: 'Gesture actions', exact: true }).getAttribute('aria-checked'), 'false');
         await exercise(page, app, name);
         await rehearsal(page);

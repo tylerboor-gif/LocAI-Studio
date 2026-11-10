@@ -537,8 +537,8 @@ test('Desk Lab owner gesture probe separates observed success, failure, partial 
   ]) {
     const queue = [...answers]; const result = await run({ ask: async () => queue.shift() });
     assert.equal(result.status, status);
-    assert.equal(result.metrics.checks, 8);
-    assert.equal(result.metrics.passed + result.metrics.failed + result.metrics.notRun, 8);
+    assert.equal(result.metrics.checks, CASES.length);
+    assert.equal(result.metrics.passed + result.metrics.failed + result.metrics.notRun, CASES.length);
     for (const value of Object.values(result.metrics)) assert.ok(typeof value === 'number' || typeof value === 'boolean');
   }
   const seen = []; const good = await fixtures({}, { runTest: async file => { seen.push(file); return 0; } });

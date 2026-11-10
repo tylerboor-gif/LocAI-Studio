@@ -35,7 +35,7 @@ function swipe(direction: number, shape: Shape = 'open'): Array<[number, Tracked
   return Array.from({ length: 9 }, (_, i) => [1000 + i * 100, [hand(shape, 0.5 + direction * Math.max(0, i - 3) * 0.055)]]);
 }
 
-proves({ id: 'v687.gestures.finger_identity_and_confidence', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'gestures → named index/middle joints, all-joint confidence gate' }, () => {
+proves({ id: 'v687.gestures.finger_identity_and_confidence', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'gestures → named index/middle joints, per-finger confidence and curl geometry' }, () => {
   for (const chirality of ['left', 'right', 'unknown'] as const) for (const sensitivity of [0, 0.5, 1]) {
     assert.equal(gestures(hand('middle', 0.5, chirality), sensitivity)['middle-finger'], true);
     assert.equal(gestures(hand('middle', 0.5, chirality), sensitivity).point, false);
@@ -66,7 +66,7 @@ proves({ id: 'v687.gestures.finger_identity_and_confidence', claim: undefined as
   }
 });
 
-proves({ id: 'v687.gestures.swipes_follow_display_and_require_arm_hold_motion', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'DeskGestureTracker swipe state machine' }, () => {
+proves({ id: 'v687.gestures.swipes_follow_display_and_require_deliberate_motion', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'DeskGestureTracker swipe state machine' }, () => {
   assert.deepEqual(run(swipe(1)), ['swipe-right']); assert.deepEqual(run(swipe(-1)), ['swipe-left']);
   assert.deepEqual(run(swipe(1), { mirror: true }), ['swipe-left']);
   assert.deepEqual(run(swipe(-1), { mirror: true }), ['swipe-right']);
@@ -117,7 +117,7 @@ proves({ id: 'v687.gestures.stop_dwell_release_replay_and_loss', claim: undefine
 proves({ id: 'v687.gestures.realistic_cadence_and_partial_landmarks', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'DeskGestureTracker irregular frames and per-gesture confidence' }, () => {
   for (const interval of [120, 200, 300, 500]) {
     const rows: Array<[number, TrackedHand[]]> = Array.from({ length: 5 }, (_, i) => {
-      const h = hand('open', 0.3 + i * 0.055); h.confidence = 0.6;
+      const h = hand('open', 0.3 + i * (interval === 500 ? 0.07 : 0.055)); h.confidence = 0.6;
       for (const n of JOINT_NAMES) if (h.joints[n]) h.joints[n]![2] = 0.58;
       delete h.joints.thumbCMC; delete h.joints.thumbMP; h.joints.littleTip![2] = 0.2;
       return [1000 + i * interval, [h]];
@@ -163,19 +163,44 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicit
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 8; i++) await send('cup', 0.37 - i * 0.02, hand('cup', 0.63 + i * 0.02, 'left'));
     assert.ok(document.querySelector('[data-desk-expanded]'), 'expand opens the doubled view');
-    await click('[data-desk-restore]');
+    assert.equal(host.querySelectorAll('[data-gesture]').length, 8, 'every pose and action has a test card');
+    for (let i = 0; i < 10; i++) await send('cup', 0.23 + i * 0.015, hand('cup', 0.77 - i * 0.015, 'left'));
+    assert.equal(document.querySelector('[data-desk-expanded]'), null, 'slow inward movement closes only the expanded preview');
+    assert.equal(aborted, false, 'Collapse leaves camera running');
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 10; i++) await send('pointer');
     assert.equal(aborted, false, 'pointer never stops camera');
     for (let i = 0; i < 8; i++) await send('middle');
     assert.equal(aborted, true, 'middle finger calls the real run abort');
     assert.equal(host.querySelector('[data-desk-guide-complete]')!.getAttribute('data-desk-guide-complete'), 'true');
-    assert.equal(host.querySelector('[data-desk-accepted]')!.textContent, '4', 'each gesture dispatches once and completes its step');
+    assert.equal(host.querySelector('[data-desk-accepted]')!.textContent, '5', 'each gesture dispatches once and completes its step');
     assert.match(host.querySelector('[data-desk-camera-state]')!.textContent!, /Stopped by your middle finger/);
     assert.equal(host.querySelector('[data-desk-camera-state]')!.getAttribute('data-desk-camera-state'), 'off');
     await click('[data-desk-start]');
     assert.equal(host.querySelector('[aria-label="Gesture actions"]')!.getAttribute('aria-checked'), 'true', 'a new explicit Start arms a fresh run');
     await click('[data-desk-stop]');
   } finally { Date.now = realNow; await act(async () => root.unmount()); host.remove(); setNativeTransportForTests(null); setDeskLabCamera(null); __setCameraListerForTests(null); }
+});
+proves({ id: 'v687.gestures.curl_geometry_and_natural_motion_negatives', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'middle-finger curl geometry and swipe trajectory guards' }, () => {
+  const curled = hand('middle');
+  curled.joints.indexPIP = [0.455, 0.58, 0.95]; curled.joints.indexTip = [0.455, 0.61, 0.95];
+  for (const angle of [0, Math.PI / 3, -Math.PI / 3, Math.PI]) {
+    const rotated = structuredClone(curled);
+    for (const p of Object.values(rotated.joints)) { const x = p[0] - 0.5, y = p[1] - 0.8; p[0] = 0.5 + 0.8 * (x * Math.cos(angle) - y * Math.sin(angle)); p[1] = 0.5 + 0.8 * (x * Math.sin(angle) + y * Math.cos(angle)); }
+    assert.equal(gestures(rotated)['middle-finger'], true, 'a curled pointer tip above its knuckle is still folded');
+  }
+  const slowReach: Array<[number, TrackedHand[]]> = Array.from({length:12},(_,i)=>[1000+i*200,[hand('open',0.3+i*0.014)]]);
+  assert.deepEqual(run(slowReach), [], 'slow ordinary reaching is not a swipe');
+  const approaching = swipe(1).map(([at, hs], i): [number, TrackedHand[]] => { for (const p of Object.values(hs[0].joints)) { p[0] = hs[0].joints.wrist![0] + (p[0] - hs[0].joints.wrist![0]) * (1 + i * 0.05); p[1] = 0.8 + (p[1] - 0.8) * (1 + i * 0.05); } return [at,hs]; });
+  assert.deepEqual(run(approaching), [], 'an open hand reaching toward the camera does not swipe');
+});
+proves({ id: 'v687.gestures.collapse_requires_expanded_view_and_slow_paired_motion', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'DeskGestureTracker inward motion with expanded target' }, () => {
+  const rows: Array<[number, TrackedHand[]]> = Array.from({length:10},(_,i)=>[1000+i*150,[hand('cup',0.25+i*0.015,'left'),hand('cup',0.75-i*0.015)]]);
+  assert.deepEqual(run(rows), [], 'no collapse action while the preview is already closed');
+  assert.deepEqual(run(rows,{expanded:true}), ['collapse']);
+  assert.deepEqual(run(rows,{expanded:true,mirror:true}), ['collapse']);
+  assert.deepEqual(run(rows.map(([at, hs],i)=>[1000+i*40,hs]),{expanded:true}), [], 'a fast clap is not a deliberate Collapse');
+  const translation: Array<[number, TrackedHand[]]> = rows.map(([at],i)=>[at,[hand('cup',0.25+i*0.015,'left'),hand('cup',0.75+i*0.015)]]);
+  assert.deepEqual(run(translation,{expanded:true}), [], 'moving both hands together does not collapse');
 });
 finishEvidenceSuite();
