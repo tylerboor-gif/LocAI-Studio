@@ -1,3 +1,14 @@
+# v6.8.7 — Owner review corrective in progress
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The posted c7ce3fd0 hands-a
+receipt verifies: 9 PASS / 2 FAIL / 1 NOT RUN. macOS 27.2.1 with SDK 26.5,
+native build/check and Apple model availability are measured. Ordinary-motion
+gesture rejection, middle-finger Stop, rehearsal handoffs and uncertain recovery
+failed. Owner requested complete gesture cards, Collapse, and a guided simulation
+inside TAI Activity with actual history receipts. Corrections are in progress;
+Checkpoint A is not accepted. See [owner review](docs/build-contract/v6.8.7/OWNER_REVIEW_2026-11-10.md).
+Earlier status entries are historical where superseded.
+
 # v6.8.7 — Gesture corrective / bounded Hands rehearsal
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** Development
