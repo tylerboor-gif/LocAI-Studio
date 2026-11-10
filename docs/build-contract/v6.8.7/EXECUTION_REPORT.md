@@ -1,0 +1,67 @@
+# v6.8.7 scoped execution — Gate 0 and independent Desk Lab gestures
+
+This is an in-progress development PR, not the completed Hands build or Owner
+Checkpoint A. Baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`, tree
+`7368769ce67a764c39fb079c35871103b9cdb733`. Branch:
+`claude/v6.8.7-sol-hands`; [draft PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
+
+## Implemented and pushed
+
+- `66d85c7f`: execution authority and actual push proof; startup quick CI PASS.
+- `14cde6dd`: swipes, expand, middle-finger Stop and source-bound `desk-gestures` probe.
+- `11bd50fb`: five inherited failures recovered and explicit square L-corner support.
+- `b54892f3`: v6.8.7 development test manifest; inherited manifests retained.
+- `c2bc2191`: bounded browser workflow and source-bound artifact receipt.
+
+## Verification actually run
+
+| Check | Result / scope |
+| --- | --- |
+| `npm ci --ignore-scripts --no-audit --no-fund --cache /workspace/.npm-cache` | PASS; Node 24.19.0 / npm 11.9.0 |
+| `npm run typecheck`, `npm run build` | PASS locally; native compilation explicitly NOT RUN on Linux |
+| Metadata preflight / design lint / artifact guard / current authority | PASS; 412 executable files registered; historical evidence unchanged |
+| New gesture test | 5 behavior cases PASS, including mounted navigation, expand and real run-abort call through synthetic transport |
+| Existing Desk Lab lifecycle test | 6 cases PASS; comparison measures from first frame and has a bounded startup wait |
+| Five inherited non-held files | Focused reruns PASS; exact causes in INHERITED_DEBT.md |
+| Two held vision files | Reproduced FAIL; retained as blockers for dependent vision/Hands evidence |
+| Probe kit | 37 fixtures PASS in the local quick run; owner absence, partial answers and failures cannot pass the new stage |
+| Local quick run | 43 selected files PASS. Selection began before development-manifest registration; not a PASS claim for the final cumulative branch delta. Final CI must classify its E1/UNCOVERED result honestly. |
+| Actual Chromium app | Baseline light; updated light/dark at 1440 px; dark at 900 px all PASS. Keyboard Previous/Next works; narrow layout one column; no Desk Lab overflow or browser page errors. Camera off and synthetic launcher only. |
+
+Browser receipts/screenshots remain in ignored `.locai/desk-visual/` locally and
+in the `Desk Lab browser visuals (NOT Mac acceptance)` workflow's 14-day
+artifacts. The PR links the workflow; no images or raw logs were committed.
+The visual script records actual source/baseline hashes. It does not prove
+native rendering or owner-Mac visual acceptance.
+
+## CI reconciliation
+
+The first gesture push's quick lane passed typecheck/build but failed metadata
+preflight because the new test was not registered. The v6.8.7 development
+manifest fixes that omission; no failed receipt is relabeled. On `b54892f3`,
+quick CI passed typecheck, build, preflight, current authority, artifact guard
+and all kit/selector/design fixtures before entering selected tests. The source
+manifest change triggers E1 and the visual script may trigger UNCOVERED: an
+escalated lane is not a product assertion failure or a PASS. The owner alone
+dispatches the single later milestone grid. No full grid was dispatched here.
+
+Probe-kit CI on `14cde6dd`:
+[42739725988](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42739725988) PASS.
+Current-tip CI is available in PR #107; final status must be read there, not
+inferred from an older source. Native sources did not change; no new macOS
+compile or owner runtime success is claimed.
+
+## Work still gated
+
+Gate 0 needs source-bound `os-check` receipts on the owner's macOS 27.2 machine,
+actual SDK/API and native permission proof, voice/Stop/contention budgets and
+the dedicated browser/profile. The owner chose `parkrdu.com`; cloud network
+policy currently blocks read-only inspection. No lot, dates, prices, sign-in or
+payment details were invented or accessed.
+
+AFM image input, native profiles, scoped AX observations, the durable Hands
+loop/executor, trip proposals, fake booking and `hands-a`/`hands-b` remain
+pending. `desk-gestures` is an independent owner addition, not a replacement for
+the Hands checkpoints. No Mac receipt was posted by the builder, no owner
+decision requested for an unbuilt checkpoint, and no booking, merge or release
+performed. The two held vision failures remain FAIL.

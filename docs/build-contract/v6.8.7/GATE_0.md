@@ -30,3 +30,18 @@ actions remain local owner controls without financial approval authority.
 Authority installed before implementation. Dependency install, focused tests,
 seven-failure triage and capability probes pending. Gate 0 is IN PROGRESS;
 this is a startup record, not Owner Checkpoint A.
+
+## Startup follow-through
+
+First actual push verified: `66d85c7fd8316d30ef2fa00265e9f9e0e262f86f`, tree
+`9a0057f4cef08495dad18caff81346dee3d28b36`; remote ref matched. Startup quick CI
+[42737869123](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42737869123)
+passed. Locked install succeeded with a writable workspace npm cache; no owner
+model, voice or private data was installed. The initial default-cache attempt
+failed because `/home/agent/.npm` was outside the writable workspace.
+
+The direct gesture slice and focused triage are now implemented. See
+[INHERITED_DEBT.md](INHERITED_DEBT.md) for the five recovered failures, the two
+still-failing vision dependencies and the actual source/runtime capability matrix.
+Owner selected `parkrdu.com`; policy blocks cloud inspection (CONNECT 403).
+See [EXECUTION_REPORT.md](EXECUTION_REPORT.md) for checks and limitations.

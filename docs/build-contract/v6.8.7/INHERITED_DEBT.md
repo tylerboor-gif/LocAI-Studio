@@ -37,9 +37,11 @@ fallback and a large-Gmail read deadline, as in the original acceptance.
 | Mail / Contacts / Shortcuts | Existing source and grants retained. Bounded real-account reads, new OS permissions and Shortcut creation not exercised. | NOT RUN |
 | Pocket/Qwen / Stop / contention | Recovery fixtures passed; owner voices/models untouched. | NOT RUN; existing `os-check` / voice probes needed |
 
-Gate 0 remains IN PROGRESS. Target parking site/browser was requested from the
-owner; no selection invented. Performance budgets await owner measurements.
-Shortcut creation is explicitly scheduled for a bounded follow-up after the
-Hands pilot's platform/vision prerequisites; existing execution is not creation.
+Gate 0 remains IN PROGRESS. The owner selected `parkrdu.com`; a read-only HEAD request was blocked by cloud
+policy (CONNECT 403). No site flow or AX behavior was inferred. Dedicated
+browser/profile remains open. Performance budgets await owner measurements.
+Proposed named follow-up: **Shortcut Creation Pilot**, after platform/vision
+prerequisites, with a bounded supported workflow. Owner scheduling remains open;
+existing execution is not creation.
 Gates 1–5 and 7–9 remain pending. The independent direct-request gesture slice
 advances Gate 6 implementation only, with live acceptance still NOT RUN.
