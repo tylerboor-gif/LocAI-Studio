@@ -17,13 +17,14 @@ fixture evidence, not a new qualification of the whole application.
 | `tests/live-session/tai-persona-registry.tsx` | Synthetic local Qwen responsiveness prompt missing from inventory. Registered its exact source as read-only; inventory scan and locked-entry protections retained. | PASS |
 | `tests/live-session/v6864-gate4-corrections.ts` | Trigger store used a fixed clock; notice wrapper used wall time, so its notice had expired. Pass the same existing injectable clock to the wrapper. Unrelated weather still cannot inherit delete approval; no production expiry rule changed. | PASS |
 | `tests/live-session/v6865-keep-ready.ts` | Fake worker `/load` omitted `warmed`, unlike the real worker's successful silent generation contract. Fixture now returns explicit loaded/warmed fields. Crash/receipt/backoff/restart and rewarm assertions unchanged. | PASS |
-| `tests/mounted-ui/tai-vision-evidence.tsx` | Reproduced `v6851.c.one_camera_look_inspected_confirmed_answered_and_graded`: source-choice assertion failed (`TAI asked which source`). One focused source/fixture inspection did not establish a safe correction. | FAIL / retained HOLD |
-| `tests/mounted-ui/tai-vision-turn-evidence.tsx` | Reproduced `v6852.b2.evidence_lives_on_the_turn_with_the_retained_original`: `TAI answered the look` failed. Capture/confirmation/turn-retention chain remains unqualified. | FAIL / retained HOLD |
+| `tests/mounted-ui/tai-vision-evidence.tsx` | The scripted launcher returned `{ok:true}` for `/tai/triggers/notices`, so the trigger wrapper failed before source choice. Return the actual empty `{notices:[]}` shape; all look/hash/cancel assertions remain. | PASS; returns to blocking status |
+| `tests/mounted-ui/tai-vision-turn-evidence.tsx` | Same missing trigger-notice fixture contract; fixed without changing capture/confirmation/retention assertions. Exact original-byte retention and deletion pass. | PASS; returns to blocking status |
 
-The two held failures remain blockers for dependent Gate 1/3 vision acceptance
-and Hands approval/outcome evidence. No test was held anew, deleted, suppressed or
-reclassified as passing. Owner exceptions stay limited to first-reply Apple
-fallback and a large-Gmail read deadline, as in the original acceptance.
+These are focused fixture recoveries of all seven inherited files. Historical
+404/411 remains unchanged; actual Mac vision/runtime and dependent Hands native
+contracts are unqualified. Neither held test was deleted or suppressed; both
+return to blocking status. Owner exceptions remain first-reply Apple fallback
+and the large-Gmail deadline; neither becomes a PASS from these fixtures.
 
 ## macOS 27.2 capability matrix
 
@@ -43,5 +44,4 @@ browser/profile remains open. Performance budgets await owner measurements.
 Proposed named follow-up: **Shortcut Creation Pilot**, after platform/vision
 prerequisites, with a bounded supported workflow. Owner scheduling remains open;
 existing execution is not creation.
-Gates 1–5 and 7–9 remain pending. The independent direct-request gesture slice
-advances Gate 6 implementation only, with live acceptance still NOT RUN.
+Gates 1–5 and 8–9 remain pending. Gate 7 has a bounded fake-site host rehearsal and runnable hands-a; its full exit and Checkpoint A remain incomplete. Gate 6 has the owner-reported failure corrected in fixtures and streamed browser checks, with live acceptance still NOT RUN. See HANDS_REHEARSAL.md.

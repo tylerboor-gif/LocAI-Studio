@@ -93,3 +93,54 @@ per file, captures raw output locally and returns `FIXTURE_TIMEOUT` as FAIL.
 It does not rely solely on the kit's outer timer while a synchronous child is
 running. Fixture tests prove timeout/failure cannot pass. Prior valid receipts
 remain bound to their own sources, not silently promoted to this new source.
+
+## Owner-reported failure corrective (2026-11-10)
+
+This section supersedes prior current-status statements. The owner reported that
+new poses were acknowledged but none accepted, advanced the guide or acted.
+Previous fixture PASS was insufficient evidence; owner outcome is FAIL.
+
+Demonstrated barriers: all 21 joints had to exceed 65%, a >250 ms frame gap
+reset motion, the display watchdog reset at 350 ms, swipes required an unnatural
+stationary prelude, and Start left controls unarmed. Left swipe also navigated
+backward rather than completing its step. The corrective uses per-pose needed
+joints, realistic cadence, natural stroke onset, visible Start arming and
+completion by actual dispatched action. Critical pointer/middle confidence and
+the existing 450 ms maximum captured-frame age stay protected. Six new gesture
+cases include 120–500 ms intervals/occluded joints; six inherited lifecycle cases
+remain passing. See DESK_GESTURES.md for exact thresholds and negative cases.
+
+The two held vision failures now have a demonstrated fixture cause: every turn
+queries trigger notices; these launcher fixtures returned `{ok:true}` instead of
+`{notices:[]}`. The trigger wrapper failed on `undefined.filter` before a look.
+Both mounted canaries pass with the real empty response, leaving protected
+look/hash/cancel/retention assertions intact. They return to blocking status.
+All seven inherited failed files now have focused recoveries; raw historical
+411/404/7 evidence remains immutable.
+
+Continued Gate 7 work: local fake parking UI and host with durable task/revision
+context, exact terms, bounded in-page lease, Stop/takeover, fresh observation tags,
+no duplicate retry, uncertain outcome, durable fake-site state and later read-only
+reconciliation. Existing action records retain the original outcome unchanged.
+Page/email prose has no action authority. Seven host cases plus the protected
+look/dispatcher/action-record/gesture checks pass across nine fixture files.
+This proves deterministic host behavior only, not native/model behavior. The browser visual review also exposed Mini TAI covering Desk Lab controls after scrolling; Desk Lab controls now join its hard obstacles, with one debounced geometry refresh after scrolling settles. Existing dock behavior tests pass; the browser checks control clearance in all updated layouts.
+
+`hands-a` is registered and fixture-tested; its native-readiness probe explicitly
+returns NOT RUN for unimplemented AFM image/profile and native executor gates.
+Eight owner-observed fake-booking checks complement the existing eight gesture
+checks. The stage preserves exact-source fingerprinting and the existing
+preview/approval before posting. No owner receipt was posted here.
+
+Local verification: typecheck/build and design/artifact guards pass; preflight
+passes its applicable metadata checks (native/product grid NOT RUN); probe kit
+38/38 PASS; hands-fixtures 9/9 files PASS. Streamed browser checks use actual
+NDJSON/real clocks and synthetic partial landmarks; final browser CI and its
+light/dark/narrow artifact are source-bound to the pushed candidate. Local runs
+from a dirty tree are diagnostic evidence only. No full grid was dispatched.
+
+**Checkpoint A remains incomplete**, with prerequisites and limitations in
+HANDS_REHEARSAL.md. Native AFM image/profile APIs, AX/native execution, model
+comparisons and owner Mac contention are pending. Generic dummy parking flow is
+not verified site parity; parkrdu.com is blocked by cloud network policy. These
+are explicit gaps, not deferred evidence being counted as a completed gate.

@@ -27,12 +27,12 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
  * position, a hysteresis term, + a small edge/corner bias). Size reacts to the space but never diminishes him: 164 → 144 →
  * 128 px (owner, Gate P sign-off); a slightly smaller orb beats covering content. The owner can also MOVE him (Move →
  * preview sphere → warp); a placed spot is kept until a hard obstacle (a composer) claims it.
- * Gathered on layout settle only (existing observers), never per frame, scroll or keystroke.
+ * Gathered on layout settle and after scrolling stops, never per frame or keystroke.
  */
 const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
 /* v6.8.6.4 Gate 5: on workspace pages the Mini orb never covers a control (owner, 11-06 screenshots: Restore/Move/Close
  * sat on top of Native capabilities' switches). The shared blocks' control areas are hard obstacles; prose stays soft. */
-const PAGE_CONTROLS = '.tai-workspace-content :is(.ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
+const PAGE_CONTROLS = ':is(.tai-workspace-content, [data-desk-lab]) :is(.ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
 export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
@@ -260,10 +260,15 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     const transition = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(TAI_HARD)) queue(); };
     document.addEventListener('transitionend', transition);
     window.addEventListener('resize', queue);
+    // Desk Lab scrolls inside its workbench. Controls move without resizing;
+    // refresh their final rectangles once scrolling settles, not on every tick.
+    let scrollSettle: ReturnType<typeof setTimeout> | null = null;
+    const scrolled = () => { if (scrollSettle) clearTimeout(scrollSettle); scrollSettle = setTimeout(() => { scrollSettle = null; queue(); }, 120); };
+    document.addEventListener('scroll', scrolled, true);
     // A route commit: wait one frame for the destination to lay out, then measure on the next (bounded, one move).
     let settle: number | null = null;
     const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
-    return () => { dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    return () => { dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('scroll', scrolled, true); if (scrollSettle) clearTimeout(scrollSettle); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref]);
 }

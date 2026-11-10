@@ -4,6 +4,9 @@ on:
     branches: ['claude/v6.8.7-sol-hands']
     paths:
       - 'src/components/DeskLab.tsx'
+      - 'src/components/HandsPilotLab.tsx'
+      - 'src/utils/tai/hands/**'
+      - 'src/components/tai/useTaiDock.ts'
       - 'src/utils/tai/senses/desk*.ts'
       - 'src/styles/78-ui-blocks.css'
       - 'scripts/qualification/v687-desk-visual.mjs'
@@ -38,7 +41,7 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/node_modules" "$RUNNER_TEMP/desk-before/node_modules"
           cd "$RUNNER_TEMP/desk-before"
           node node_modules/vite/bin/vite.js build
-      - name: Keyboard, themes and narrow layout with cameras off
+      - name: Streamed gestures and fake parking across themes and narrow layout
         run: |
           PLAYWRIGHT_MODULE_PATH="$RUNNER_TEMP/desk-browser/node_modules/playwright/index.mjs" DESK_BEFORE_ROOT="$RUNNER_TEMP/desk-before" DESK_VISUAL_OUT="$RUNNER_TEMP/desk-visual-out" node scripts/qualification/v687-desk-visual.mjs
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

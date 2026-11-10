@@ -1,26 +1,29 @@
-# v6.8.7 — Gate 0 and Desk Lab gesture slice
+# v6.8.7 — Gesture corrective and Hands rehearsal
 
-**QUALIFICATION IN PROGRESS / NOT RELEASED.** Development baseline: merged
-`d6603f984cf3991a61c6c18b35b6b515eb170ab7`; historical grid 411 executed /
-404 PASS / 7 FAIL remains unchanged. This is not Owner Checkpoint A.
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** Branch `claude/v6.8.7-sol-hands`,
+draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
+Merged development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`;
+historical 411 executed / 404 PASS / 7 FAIL is unchanged.
 
-- Branch: `claude/v6.8.7-sol-hands`; draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
-- Original product slice: `11bd50fb2738582ff583b15506f5db9b1bdabe82`; current tip also includes natural thumb-on-folded-pointer Stop recognition (11 gesture/lifecycle cases rechecked PASS); manifest registration: `b54892f347980583e73cbc79054a644746f71502`. Use the branch tip for owner probes, not a detached commit.
-- Implemented: left/right one-hand swipes (local guide), square/sphere widening (camera view 2×, screen-capped), held middle finger (camera Stop); pointer cannot Stop. Per-run arming, release/cooldown and confidence/freshness guards.
-- Focused tests: five new gesture and six inherited Desk Lab cases pass; five non-held inherited failures recovered. Two held vision tests remain FAIL and block dependent Hands work.
-- Owner target: `parkrdu.com`. Read-only inspection blocked by cloud domain policy (CONNECT 403). Dedicated browser/profile remains open; no real account or payment touched.
-- Gate 0 macOS 27.2/SDK, AFM APIs, native permissions and live performance/gesture/voice measurements remain NOT RUN. Gates 1–5 and 7–9 pending; Gate 6 live acceptance pending.
+Owner rejected the previous gesture candidate. Corrective: Start visibly arms,
+natural swipes tolerate slower/partial landmarks, each accepted action advances
+its guide, Expand doubles the view, middle-finger Stop closes the transport and
+pointer cannot Stop. Real captured-frame freshness stays at 450 ms.
 
-Local typecheck/build/guards, five recovered files, 11 gesture/lifecycle cases and 43 selected quick files pass. Browser light/dark/narrow checks pass. Final cumulative CI may escalate for manifest/script coverage; no full grid dispatched. Details: [execution report](docs/build-contract/v6.8.7/EXECUTION_REPORT.md).
+The local fake-parking rehearsal now has durable tasks, revisions, exact approval,
+Stop/takeover, a bounded in-page lease, immutable action receipts, uncertain
+outcomes and read-only reconciliation. Live execution is disabled. Both inherited
+vision canaries now pass after repairing the trigger-notice fixture response;
+they return to blocking status. See [correction evidence](docs/build-contract/v6.8.7/EXECUTION_REPORT.md).
 
-Next: reconcile final-tip CI, then owner capability receipts.
-Pull this branch with GitHub Desktop, restart LocAI, and run `npm run probe -- --stage os-check --sha <branch-tip>` and optionally `npm run probe -- --stage desk-gestures --sha <branch-tip>`.
-The probe previews minimal facts and asks before any issue #101 post. A receipt
-is not an acceptance decision. `hands-a`/`hands-b` still must be built before their
-named checkpoints; `desk-gestures` does not replace them. Ty alone dispatches the
-milestone grid; no merge, release or financial action authorized here.
+`hands-a` is runnable; **Checkpoint A is not ready for acceptance**. Native AFM
+images/profiles, AX execution, conversational Hands and actual Mac contention
+remain pending. The probe explicitly reports these gaps. No `hands-b`, real
+booking, full grid, merge or release. Owner target `parkrdu.com` remains blocked
+by cloud network policy; browser/profile and actual OS/SDK receipts are open.
 
-Details: [Gate 0](docs/build-contract/v6.8.7/GATE_0.md),
-[debt and capability matrix](docs/build-contract/v6.8.7/INHERITED_DEBT.md),
-[gestures](docs/build-contract/v6.8.7/DESK_GESTURES.md),
-[prior handoff](docs/build-contract/v6.8.7/INHERITED_RESUME.md).
+Next: reconcile tip CI; pull this branch in GitHub Desktop, restart LocAI and run
+`npm run probe -- --stage hands-a --sha <FULL_PUSHED_TIP>`. Preview/approve any
+minimal-facts post before the builder verifies it; no receipt was posted here.
+This requests evidence, not acceptance. See [rehearsal/gaps](docs/build-contract/v6.8.7/HANDS_REHEARSAL.md)
+and [gesture behavior](docs/build-contract/v6.8.7/DESK_GESTURES.md).

@@ -45,3 +45,13 @@ The direct gesture slice and focused triage are now implemented. See
 still-failing vision dependencies and the actual source/runtime capability matrix.
 Owner selected `parkrdu.com`; policy blocks cloud inspection (CONNECT 403).
 See [EXECUTION_REPORT.md](EXECUTION_REPORT.md) for checks and limitations.
+
+## Corrective follow-through (2026-11-10)
+
+Owner reported the gesture candidate failed. See EXECUTION_REPORT.md and
+DESK_GESTURES.md for the acceptance/dispatch correction and new realistic-cadence
+coverage. Both held vision failures now pass after correcting their missing
+trigger-notice fixture contract; both return to blocking status. All seven
+inherited files have focused recoveries, with the historical receipt unchanged.
+HANDS_REHEARSAL.md records new deterministic fake-site work and runnable hands-a,
+plus the explicit native/model and owner-Mac gaps. This is not Checkpoint A.

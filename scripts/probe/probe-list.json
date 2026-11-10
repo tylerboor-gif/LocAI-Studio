@@ -275,6 +275,27 @@
       "module": "scripts/probe/probes/desk-gesture-owner.mjs",
       "platform": "darwin",
       "timeoutSec": 900
+    },
+    "hands-fixtures": {
+      "title": "Hands fake-site safeguards, gestures and protected vision/action checks",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 600
+    },
+    "hands-native-readiness": {
+      "title": "Hands native/model gate gaps (fake-site success cannot qualify the live path)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-readiness.mjs",
+      "platform": "darwin",
+      "timeoutSec": 30
+    },
+    "hands-owner-rehearsal": {
+      "title": "Owner observes fake parking, interruption, changed requirements and recovery",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-owner-rehearsal.mjs",
+      "platform": "darwin",
+      "timeoutSec": 1200
     }
   },
   "stages": {
@@ -400,6 +421,20 @@
       "design-lint",
       "desk-gesture-fixtures",
       "desk-gesture-owner"
+    ],
+    "hands-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "os-permissions",
+      "os-apple-model",
+      "design-lint",
+      "hands-fixtures",
+      "hands-native-readiness",
+      "desk-gesture-owner",
+      "hands-owner-rehearsal"
     ]
   }
 }

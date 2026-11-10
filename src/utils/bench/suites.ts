@@ -344,8 +344,8 @@ export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file ==
 
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
-  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'v6.8.6.6: the Stop step was selector drift (the rehearsal reply is still playing, so the control reads Stop reply; fixed in the test). It now fails later: after "TAI, visual analysis" in a Qwen text session the reply "Screen or camera?" never reaches the page. Cause not yet known.' },
-  { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: 102, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
+  // v6.8.7: both #102 vision fixtures now return the actual empty trigger-notice response.
+  // Capture, hash binding, cancellation and image-retention assertions pass unchanged.
 ];
 export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
 
@@ -357,12 +357,15 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
   {
     version: '6.8.7',
-    note: 'Hands pilot in progress on the owner-accepted v6.8.6.6 development baseline. Gate 0 focused recovery and independent Desk Lab gesture slice only; native/owner capability proof and remaining Hands gates pending. NOT RELEASED / NOT QUALIFIED. Held vision failures remain blockers for dependent Hands evidence.',
+    note: 'Hands pilot in progress on the owner-accepted v6.8.6.6 development baseline. Gesture acceptance correction, seven inherited focused recoveries and bounded fake-parking rehearsal; native/model and owner capability gates remain pending. NOT RELEASED / NOT QUALIFIED. hands-a reports these gaps explicitly; no live execution is enabled.',
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
       ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
+      'tests/live-session/v687-hands-pilot.ts',
+      'tests/mounted-ui/tai-vision-evidence.tsx',
+      'tests/mounted-ui/tai-vision-turn-evidence.tsx',
     ].filter(f => !isRetiredTest(f)),
   },
   {

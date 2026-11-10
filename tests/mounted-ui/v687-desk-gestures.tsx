@@ -50,12 +50,16 @@ proves({ id: 'v687.gestures.finger_identity_and_confidence', claim: undefined as
   pinchWithMiddle.joints.indexTip = [0.455, 0.58, 0.95]; pinchWithMiddle.joints.thumbTip = [0.455, 0.58, 0.95];
   assert.equal(gestures(pinchWithMiddle, 1)['middle-finger'], false, 'a forward curled pointer/pinch is not a fully folded pointer, even at Loose');
   assert.equal(gestures(pinchWithMiddle, 1).pinch, true);
-  for (const name of JOINT_NAMES) {
+  for (const name of ['wrist', 'middleMCP', 'indexMCP', 'indexPIP', 'indexTip', 'middlePIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleTip'] as const) {
     const missing = hand('middle'); delete missing.joints[name];
-    assert.ok(!Object.values(gestures(missing)).some(Boolean), `missing ${name}`);
-    const uncertain = hand('middle'); uncertain.joints[name]![2] = 0.4;
-    assert.ok(!Object.values(gestures(uncertain)).some(Boolean), `uncertain ${name}`);
+    assert.equal(gestures(missing)['middle-finger'], false, `Stop needs ${name}`);
+    const uncertain = hand('middle'); uncertain.joints[name]![2] = 0.1;
+    assert.equal(gestures(uncertain)['middle-finger'], false, `Stop refuses uncertain ${name}`);
   }
+  const occludedThumb = hand('middle');
+  for (const name of JOINT_NAMES.filter(n => n.startsWith('thumb') || n.endsWith('DIP'))) delete occludedThumb.joints[name];
+  assert.equal(gestures(occludedThumb)['middle-finger'], true, 'folded thumb / DIP occlusion must not reject an otherwise proven middle finger');
+  for (const name of ['indexTip', 'middleTip'] as const) { const ambiguous = hand('middle'); ambiguous.joints[name]![2] = 0.4; assert.equal(gestures(ambiguous)['middle-finger'], false); }
   for (const bad of [NaN, Infinity, -1, 2]) {
     const invalid = hand('middle'); invalid.joints.middleTip![0] = bad;
     assert.equal(gestures(invalid)['middle-finger'], false);
@@ -71,7 +75,7 @@ proves({ id: 'v687.gestures.swipes_follow_display_and_require_arm_hold_motion', 
   assert.deepEqual(run(swipe(1, 'pointer')), []);
   assert.deepEqual(run(swipe(1, 'fist')), []);
   const noHold: Array<[number, TrackedHand[]]> = Array.from({ length: 9 }, (_, i) => [1000 + i * 100, [hand('open', 0.3 + i * 0.05)]]);
-  assert.deepEqual(run(noHold), [], 'reaching without stationary palm does not arm');
+  assert.deepEqual(run(noHold), ['swipe-right'], 'an armed natural open-hand swipe needs no artificial stationary prelude');
   const diagonal = swipe(1).map(([at, hands], i): [number, TrackedHand[]] => {
     for (const p of Object.values(hands[0].joints)) p[1] += Math.max(0, i - 3) * 0.04;
     return [at, hands];
@@ -110,7 +114,25 @@ proves({ id: 'v687.gestures.stop_dwell_release_replay_and_loss', claim: undefine
   assert.deepEqual(run(missing), [], 'camera/hand loss resets dwell');
 });
 
-await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_disarmed', claim: undefined as never, evidence: ['production-mount', 'production-callsite', 'production-behavior'], sourceRef: 'DeskLab → production startDeskRun/native transport with synthetic streamed landmarks' }, async () => {
+proves({ id: 'v687.gestures.realistic_cadence_and_partial_landmarks', claim: undefined as never, evidence: 'production-behavior', sourceRef: 'DeskGestureTracker irregular frames and per-gesture confidence' }, () => {
+  for (const interval of [120, 200, 300, 500]) {
+    const rows: Array<[number, TrackedHand[]]> = Array.from({ length: 5 }, (_, i) => {
+      const h = hand('open', 0.3 + i * 0.055); h.confidence = 0.6;
+      for (const n of JOINT_NAMES) if (h.joints[n]) h.joints[n]![2] = 0.58;
+      delete h.joints.thumbCMC; delete h.joints.thumbMP; h.joints.littleTip![2] = 0.2;
+      return [1000 + i * interval, [h]];
+    });
+    assert.deepEqual(run(rows), ['swipe-right'], `natural swipe at ${interval} ms cadence`);
+  }
+  const held: Array<[number, TrackedHand[]]> = Array.from({ length: 5 }, (_, i) => {
+    const h = hand('middle'); delete h.joints.thumbCMC; h.confidence = 0.6;
+    return [1000 + i * 300, [h]];
+  });
+  assert.deepEqual(run(held), ['stop-camera'], 'three-fps camera can complete the deliberate middle-finger hold');
+  assert.deepEqual(run(held, { armed: false }), [], 'tracking-only still dispatches nothing');
+});
+
+await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicitly_armed', claim: undefined as never, evidence: ['production-mount', 'production-callsite', 'production-behavior'], sourceRef: 'DeskLab → production startDeskRun/native transport with synthetic streamed landmarks' }, async () => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   let stream: ReadableStreamDefaultController<Uint8Array> | null = null, aborted = false, seq = 0;
   const encoder = new TextEncoder(); let clock = Date.now(); const realNow = Date.now;
@@ -131,10 +153,13 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_disarmed
   };
   try {
     await refreshCameraList(); await act(async () => root.render(<DeskLab />));
-    await click('[data-desk-start]'); await click('[aria-label="Gesture actions"]');
+    await click('[data-desk-start]'); assert.equal(host.querySelector('[aria-label="Gesture actions"]')!.getAttribute('aria-checked'), 'true', 'Start visibly arms the local controls');
     // Mirrored by default: raw decreasing x is right on the displayed image.
     for (let i = 0; i < 9; i++) await send('open', 0.5 - Math.max(0, i - 3) * 0.055);
     assert.equal(host.querySelector('[data-desk-gesture-guide]')?.getAttribute('data-desk-gesture-guide'), '1');
+    for (let i = 0; i < 14; i++) await send('fist');
+    for (let i = 0; i < 9; i++) await send('open', 0.5 + Math.max(0, i - 3) * 0.055);
+    assert.equal(host.querySelector('[data-desk-gesture-guide]')!.getAttribute('data-desk-gesture-guide'), '2', 'left swipe completes step two rather than moving backward');
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 8; i++) await send('cup', 0.37 - i * 0.02, hand('cup', 0.63 + i * 0.02, 'left'));
     assert.ok(document.querySelector('[data-desk-expanded]'), 'expand opens the doubled view');
@@ -144,10 +169,12 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_disarmed
     assert.equal(aborted, false, 'pointer never stops camera');
     for (let i = 0; i < 8; i++) await send('middle');
     assert.equal(aborted, true, 'middle finger calls the real run abort');
+    assert.equal(host.querySelector('[data-desk-guide-complete]')!.getAttribute('data-desk-guide-complete'), 'true');
+    assert.equal(host.querySelector('[data-desk-accepted]')!.textContent, '4', 'each gesture dispatches once and completes its step');
     assert.match(host.querySelector('[data-desk-camera-state]')!.textContent!, /Stopped by your middle finger/);
     assert.equal(host.querySelector('[data-desk-camera-state]')!.getAttribute('data-desk-camera-state'), 'off');
     await click('[data-desk-start]');
-    assert.equal(host.querySelector('[aria-label="Gesture actions"]')!.getAttribute('aria-checked'), 'false');
+    assert.equal(host.querySelector('[aria-label="Gesture actions"]')!.getAttribute('aria-checked'), 'true', 'a new explicit Start arms a fresh run');
     await click('[data-desk-stop]');
   } finally { Date.now = realNow; await act(async () => root.unmount()); host.remove(); setNativeTransportForTests(null); setDeskLabCamera(null); __setCameraListerForTests(null); }
 });

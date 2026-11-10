@@ -1,48 +1,44 @@
-# Desk Lab gesture slice — v6.8.7 in progress
+# Desk Lab corrective — v6.8.7
 
-Direct owner additions implemented on the existing Apple Vision landmark stream.
-No Swift, model, capture permission, financial approval or TAI executor route added.
+Owner reported that detected poses failed to advance or act. Treat the previous
+candidate as **owner FAIL**; its fixture PASS did not prove usable gestures.
 
-| Gesture | Local action | Activation |
+Start now visibly turns Gesture actions On for that camera run. Off remains
+available for tracking only. The status above the camera shows motion/hold
+progress and accepted action count. Each dispatched action completes its own
+guide step, then opens the first unfinished step. Left swipe advances to Expand.
+The guide reports completion only after all four actions actually dispatch.
+
+| Gesture | Action | Acceptance |
 | --- | --- | --- |
-| One-hand swipe right / left | Next / previous gesture guide | Gesture actions On; open palm still for 300 ms, then horizontal stroke of 20% of the view within 900 ms |
-| Two-hand widening | Camera view window at twice its prior width, capped to available screen | Two open/ cupped hands or thumb/index L-corners, both moving outward; ≥350 ms, ≥55% wider and ≥18% of frame wider |
-| Isolated middle finger | Abort the camera run, clear frames, close expanded view | Pointer/ring/little folded; middle extended and steady for ≥700 ms |
-| Pointer | Pose readout only | Cannot satisfy middle-finger Stop |
+| One open hand right / left | Complete that guide step | Natural horizontal stroke, ≥3 samples / 140 ms; palm-scaled distance 10–18% of view, within 2.2 s; no stationary prelude |
+| Two hands widen square / sphere | Camera view doubles, screen-capped | Open, cupped or thumb/index corners; both sides outward ≥3.5% of view and gap grows ≥10% or 25% of original gap; ≥3 samples / 220 ms |
+| Isolated middle finger | Abort camera, clear frames and close expanded view | Middle extended; pointer/ring/little visibly folded, ≥700 ms / 3 fresh samples; drift bounded |
+| Pointer | Pose readout | Cannot satisfy middle-finger Stop |
 
-All actions require fresh frames and hand/joint confidence ≥0.65. Sensitivity
-adjusts pose shape, never bypasses confidence, freshness or middle/index identity.
-Held gestures fire once. Neutral release for 300 ms and a one-second cooldown
-precede another action. Mirror changes direction in displayed coordinates.
-Changing mirror/sensitivity/arming resets motion history. Run end disarms actions.
-The thumb may rest on the folded pointer during middle-finger Stop; that contact
-does not count as a pinch. Pinch requires the joined fingertips away from the palm.
-Stop also requires the other fingertips within the palm's folded-finger boundary;
-Loose sensitivity cannot turn a forward curled pointer/pinch into Stop.
-Hidden tab, unmount, camera loss and screen lock retain their existing Stop paths.
-Aborted runs suppress late chunks; stale frames clear the camera display. An
-expanded view uses a native modal dialog, Escape, focus return and a Stop button.
+The former all-21-joints ≥65% requirement rejected ordinary partial/occluded
+hands. Recognition now checks only the joints needed for each pose: hand ≥45%,
+position joints ≥35%, and Stop's critical middle/index joints ≥50%. Unknown
+pointer identity never counts as folded. The thumb can rest on the folded
+pointer; pinch still requires joined fingertips away from the palm. Loose shape
+sensitivity never bypasses freshness or the strict Stop identity check.
 
-Comparison measurement now starts with the first frame, excluding camera startup;
-each source has a bounded 15-second startup wait. An already-aborted parent signal
-does not open a run or obtain a grant.
+Inter-frame continuity tolerates up to 650 ms, while the original **450 ms
+maximum captured-frame age remains unchanged**. Replay, stale/future frames and
+critical Stop confidence loss clear the hold. Brief motion-only uncertainty is
+bounded to 180 ms. Rest or lower the hands between actions (300 ms neutral,
+800 ms cooldown). Mirror, sensitivity, arming and run changes reset history.
+Hidden-tab, unmount, camera-loss and screen-lock Stop paths remain in force.
 
-## Verification
+A dispatched owner gesture also pauses the local Hands rehearsal, invalidates
+its observation/approval and requires explicit inspection/resume. It grants no
+booking or payment authority.
 
-New `v687-desk-gestures.tsx`: five passing behavior cases, including a real mounted
-DeskLab with a synthetic native transport. Tests cover both swipe directions,
-mirroring, cupped/open expansion, pointer versus middle, hold/release/repeat,
-confidence/hand loss, replay/stale frames, ordinary reaching and two-hand
-translation negatives, UI navigation, expand, abort and restart disarmed.
-Existing `v6866-desk-lab.tsx`: six passing cases after measuring from first frame.
-These are fixtures, not measured real-hand accuracy or Mac acceptance.
-
-`desk-gestures` is a separate source-bound probe stage: deterministic fixtures plus
-eight explicitly owner-observed gesture/negative/lifecycle checks. No owner means
-NOT RUN. Partial answers cannot pass. It uses the existing receipt preview and
-approval flow; no posting is performed by the builder.
-
-`hands-a` / `hands-b` remain required before the plan's Hands checkpoints. This
-gesture probe does not replace them, qualify the fake booking or authorize a live
-action. Real camera quality, false-activation rate and Pocket/AFM contention remain
-NOT RUN until owner receipts are available.
+Six new gesture cases plus six inherited lifecycle cases pass. New cases cover
+120/200/300/500 ms frame intervals, partially hidden joints, natural motion,
+pointer/middle negatives, freshness/replay, all four mounted actions, visible
+Start arming, guide completion, transport abort and restart. Browser checks
+stream actual NDJSON against the built app with real clocks and 125 ms capture
+delay in light/dark/narrow layouts. Synthetic imagery is not a real-hand or
+owner-Mac accuracy measurement. The existing `desk-gestures` probe has eight
+owner-observed checks; any failed or unexercised case cannot pass.

@@ -771,3 +771,29 @@ test('os-check: stage is seeded, probes read without asking, and nothing hard-fa
   // Receipts carry only numbers and booleans.
   for (const v of Object.values({ ...ok.metrics, ...p.metrics, ...d.metrics })) assert.ok(typeof v === 'number' || typeof v === 'boolean');
 });
+
+test('hands-a: bounded fixtures, truthful native gaps and partial owner observations', async () => {
+  const { run: fixtures, HANDS_FIXTURES } = await import('./probes/hands-fixtures.mjs');
+  const seen = [];
+  const ok = await fixtures({}, { runTest: async file => { seen.push(file); return { exitCode: 0, timedOut: false }; } });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.passed, HANDS_FIXTURES.length); assert.deepEqual(seen, [...HANDS_FIXTURES]);
+  const bad = await fixtures({}, { runTest: async file => ({ exitCode: file.includes('hands-pilot') ? 1 : 0 }) });
+  assert.equal(bad.status, 'fail'); assert.equal(bad.metrics.failed, 1);
+  const timeout = await fixtures({}, { runTest: async () => ({ exitCode: null, timedOut: true }) });
+  assert.equal(timeout.code, 'FIXTURE_TIMEOUT'); assert.equal(timeout.metrics.timedOut, HANDS_FIXTURES.length);
+  const { run: readiness } = await import('./probes/hands-native-readiness.mjs');
+  const ready = await readiness({ fetchImpl: async () => Response.json({ apps: { senses: { state: 'ready', modules: [{ id: 'appleModel' }, { id: 'handPose' }] } } }) });
+  assert.equal(ready.status, 'not-run'); assert.equal(ready.code, 'NATIVE_MODEL_GATES_PENDING');
+  assert.equal(ready.metrics.appleModelListed, true); assert.equal(ready.metrics.nativeExecutorWired, false);
+  assert.equal((await readiness({ fetchImpl: async () => Response.json({ ok: true }) })).status, 'fail');
+  const { run: owner, CASES } = await import('./probes/hands-owner-rehearsal.mjs');
+  assert.equal((await owner({})).status, 'not-run');
+  for (const [answer, expected] of [['y', 'pass'], ['n', 'fail'], ['s', 'not-run']]) {
+    const replies = ['y', ...CASES.map(() => answer)]; const result = await owner({ ask: async () => replies.shift() });
+    assert.equal(result.status, expected); assert.equal(result.metrics.checks, CASES.length);
+    for (const value of Object.values(result.metrics)) assert.ok(typeof value === 'number' || typeof value === 'boolean');
+  }
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.deepEqual(probeListProblems(list), []);
+  for (const id of ['hands-fixtures', 'hands-native-readiness', 'hands-owner-rehearsal', 'desk-gesture-owner']) assert.ok(list.stages['hands-a'].includes(id));
+});

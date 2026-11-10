@@ -1,3 +1,5 @@
+> v6.8.7 recovery: both #102 vision tests return to blocking status. Their launcher fixtures omitted `/tai/triggers/notices` and returned `{ok:true}`; the trigger wrapper failed before any look. Supplying the real empty `{notices:[]}` response restores all existing capture, hash-binding, Stop and retention assertions. Focused production-mounted checks pass; historical 404/411 evidence stays unchanged. The original disposition below is historical where it calls these tests held.
+
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
 
 **Status: APPROVED by Ty at Owner Stop A (2026-11-07), including the 13 deletions and the tiers. Carried out in Gate 3:**

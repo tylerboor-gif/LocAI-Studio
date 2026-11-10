@@ -77,10 +77,11 @@ export type Gesture = 'pinch' | 'point' | 'open-palm' | 'middle-finger';
 const dist = (a?: Joint, b?: Joint) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity;
 /** Missing, uncertain or invalid joints must never stand in for a folded finger. */
 export function confidentHand(h: TrackedHand): boolean {
-  return Number.isFinite(h.confidence) && h.confidence >= 0.65 && h.confidence <= 1 && JOINT_NAMES.every(n => {
-    const p = h.joints[n];
-    return !!p && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && p[2] >= 0.65 && p[2] <= 1;
-  });
+  return Number.isFinite(h.confidence) && h.confidence >= 0.45 && h.confidence <= 1 &&
+    (['wrist', 'middleMCP'] as JointName[]).every(n => reliableJoint(h.joints[n]));
+}
+export function reliableJoint(p: Joint | undefined, minimum = 0.35): p is Joint {
+  return !!p && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && p[2] >= minimum && p[2] <= 1;
 }
 /** Is each gesture showing in this hand? `sensitivity` 0–1 (0.5 default): higher accepts looser shapes. Thresholds are
  *  relative to the hand's own size (wrist → middle knuckle), so distance from the camera doesn't matter. */
@@ -89,15 +90,16 @@ export function gestures(h: TrackedHand, sensitivity = 0.5): Record<Gesture, boo
   const none = { pinch: false, point: false, 'open-palm': false, 'middle-finger': false };
   if (!confidentHand(h) || !Number.isFinite(size) || size < 0.025) return none;
   const s = Math.max(0, Math.min(1, sensitivity));
-  const extended = (f: 'index' | 'middle' | 'ring' | 'little') => dist(j.wrist, j[`${f}Tip`]) > dist(j.wrist, j[`${f}PIP`]) * (1.25 - 0.2 * s);
-  const folded = (f: 'index' | 'middle' | 'ring' | 'little') => !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
+  const known = (f: 'index' | 'middle' | 'ring' | 'little', minimum = 0.35) => (['MCP', 'PIP', 'Tip'] as const).every(k => reliableJoint(j[`${f}${k}`], minimum));
+  const extended = (f: 'index' | 'middle' | 'ring' | 'little') => known(f) && dist(j.wrist, j[`${f}Tip`]) > dist(j.wrist, j[`${f}PIP`]) * (1.25 - 0.2 * s);
+  const folded = (f: 'index' | 'middle' | 'ring' | 'little') => known(f) && !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
   // The thumb commonly rests on the folded index during a middle-finger pose.
   // That contact is not a pinch and must not suppress the owner's Stop gesture.
-  const closedForStop = (f: 'index' | 'ring' | 'little') => !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * 1.15;
-  const middle = extended('middle') && closedForStop('index') && closedForStop('ring') && closedForStop('little');
-  const pinch = !middle && dist(j.wrist, j.indexTip) > size * 1.1 && dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
+  const closedForStop = (f: 'index' | 'ring' | 'little') => known(f, f === 'index' ? 0.5 : 0.35) && !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * 1.15;
+  const middle = reliableJoint(j.middleTip, 0.5) && extended('middle') && closedForStop('index') && closedForStop('ring') && closedForStop('little');
+  const pinch = !middle && reliableJoint(j.thumbTip, 0.45) && reliableJoint(j.indexTip, 0.45) && dist(j.wrist, j.indexTip) > size * 1.1 && dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
   const point = extended('index') && folded('middle') && folded('ring') && folded('little') && !pinch;
-  const openPalm = extended('index') && extended('middle') && extended('ring') && extended('little') && dist(j.thumbTip, j.indexMCP) > size * (0.55 - 0.2 * s) && !pinch;
+  const openPalm = extended('index') && extended('middle') && (extended('ring') || extended('little')) && !pinch;
   // The middle finger is landmark 12 (middleTip), never indexTip. Require the
   // index to be folded and the middle to be extended: ambiguous two-finger poses refuse Stop.
   return { pinch, point, 'open-palm': openPalm, 'middle-finger': middle };

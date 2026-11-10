@@ -1,3 +1,33 @@
+# v6.8.7 — Gesture corrective / bounded Hands rehearsal
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** Development
+branch `claude/v6.8.7-sol-hands`, draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
+The owner reported the prior gesture candidate failed acceptance. Start arming,
+partial-landmark/cadence handling, guide completion and actual dispatch are now
+corrected. Pointer/middle identity and the 450 ms captured-frame freshness bound
+remain protected. Real-camera owner acceptance is NOT RUN on this corrective.
+
+The local fake-parking rehearsal implements durable task/revision state, exact
+approval, Stop/takeover, in-page lease, no duplicate retry, truthful uncertainty,
+later read-only reconciliation and page/email matching. It has no native or
+network action binding. `hands-a` is registered and fixture-tested; its native
+readiness row deliberately reports the unimplemented native/model gates NOT RUN.
+**Checkpoint A is not ready for acceptance.** AFM images/profiles, AX execution,
+conversational planning, model comparisons and Mac contention remain pending.
+
+All seven inherited failed files now have focused fixture recoveries; the two
+#102 vision tests failed because their trigger-notice fixture returned the wrong
+response shape. Their protected assertions remain intact and blocking. This does
+not rewrite the original 411 executed / 404 PASS / 7 FAIL, replace the historical
+v6.8.6 qualified baseline, or establish any whole-app/Mac qualification.
+
+Native source, models and voices remain untouched. Site `parkrdu.com` cannot be
+inspected under current cloud network policy. No real booking, full-grid run,
+merge or release. Current handoff: [RESUME](RESUME.md). Details:
+[execution report](docs/build-contract/v6.8.7/EXECUTION_REPORT.md),
+[rehearsal](docs/build-contract/v6.8.7/HANDS_REHEARSAL.md).
+Earlier status below is historical and superseded by this entry.
+
 # v6.8.7 — Gate 0 / independent Desk Lab implementation
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** The merged development baseline is `d6603f984cf3991a61c6c18b35b6b515eb170ab7` (tree `7368769ce67a764c39fb079c35871103b9cdb733`). Its original full-grid receipt remains 411 executed / 404 PASS / 7 FAIL; the historical qualified baseline remains v6.8.6. No grid or owner acceptance is inferred from this work.
