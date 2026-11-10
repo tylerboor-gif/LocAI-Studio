@@ -19,6 +19,10 @@
  * a camera look (v6.8.5.3 Gate E) TAI himself is the lens — the ring tightens and goes crisp, the honeycomb racks focus,
  * a faint chromatic edge settles out, and the real shutter is one brief ring contraction with a flash. Nothing is drawn
  * over his core. Zero presence draws nothing, so every other state is pixel-identical.
+ *
+ * v6.8.6.6 — a desk look ("TAI, look at my desk") is related to the screen look but reads differently at a glance: a warm
+ * amber tabletop drawn in perspective (narrow far edge, wide near edge), round object markers instead of window panes,
+ * and a scanner bar that crosses the desk from left to right instead of a line running down the screen.
  */
 
 export const HZ_VERT = `#version 300 es
@@ -56,7 +60,7 @@ uniform vec3  u_stage;     // x = stage left edge, y = right edge (CSS px), z = 
 uniform vec3  u_aperture;  // camera look: presence, opening (0.2–1), shutter flash
 uniform float u_hot;       // v6.8.5.3 Gate E reissue: ambient microphone actually capturing (red ring + 12 o'clock dot)
 uniform float u_mic;       // v6.8.6: live microphone still capturing during another state (12 o'clock dot only; ring keeps its tint)
-uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind
+uniform vec4 u_sight;     // damped focus, confirmed lock pulse, one-shot camera request, kind (1 camera, 2 screen, 3 desk)
 uniform vec4 u_scanDetail; // frame morph, schematic regions, attention phase, actual model examination
 uniform vec3  u_scan;      // screen look: frame presence, sweep position (0–1), sweep strength
 uniform vec4  u_tunnel;    // v6.8.5.3 Gate D: Hex Tunnel presence, travel (cells), rotational shear, glow
@@ -117,7 +121,10 @@ void main() {
   float vr = r / u_rh;
   // The same horizon, transitioning from its circle toward the reference's spatial frame. No second scene.
   if (u_scanDetail.x > 0.001) {
-    vec2 box = abs(ve / u_rh) - vec2(0.97, 0.58);
+    vec2 bq = ve / u_rh;
+    bool deskBox = u_sight.w > 2.5;
+    if (deskBox) bq.x *= 1.0 - 0.30 * bq.y;          // desk: a tabletop in perspective, narrow far edge
+    vec2 box = abs(bq) - (deskBox ? vec2(1.0, 0.50) : vec2(0.97, 0.58));
     float boxDistance = length(max(box, 0.0)) + min(max(box.x, box.y), 0.0) - 0.12;
     vr = 1.0 + mix(vr - 1.0, boxDistance, u_scanDetail.x);
   }
@@ -272,7 +279,9 @@ void main() {
   // ── Owner sight reference, adapted to one still. Presence zero preserves the resting horizon.
   vec3 cameraCol = mix(vec3(0.30, 0.70, 0.60), vec3(0.25, 0.88, 0.52), u_sight.z);
   vec3 screenCol = mix(vec3(0.62, 0.32, 0.75), vec3(1.0, 0.42, 0.83), u_dark);
-  vec3 visCol = u_sight.w < 1.5 ? cameraCol : screenCol;
+  vec3 deskCol = mix(vec3(0.78, 0.50, 0.16), vec3(1.0, 0.72, 0.36), u_dark);
+  bool deskLook = u_sight.w > 2.5;
+  vec3 visCol = deskLook ? deskCol : u_sight.w < 1.5 ? cameraCol : screenCol;
   float pxu = 1.0 / max(u_rh, 1.0);
   if (u_aperture.x > 0.001) {
     // v6.8.5.3 Gate E — TAI himself is the lens: no blades, barrel or glass OVER his core.
@@ -316,7 +325,7 @@ void main() {
   if (u_scan.x > .001) {
     vec2 qv = v / u_rh;
     // Perspective schematic surface, not detected bounding boxes. Draw only after approved pixels reach Qwen.
-    vec2 surface = vec2(qv.x * (1.0 - qv.y * .08), qv.y / .64);
+    vec2 surface = deskLook ? vec2(qv.x * (1.0 - qv.y * .30), qv.y / .54) : vec2(qv.x * (1.0 - qv.y * .08), qv.y / .64);
     float frameD = max(abs(surface.x),abs(surface.y));
     float frameInside = 1.0 - smoothstep(.86,.89,frameD);
     float bracket = exp(-sq((frameD - .91)/(1.4*pxu))) * smoothstep(.52,.70,min(abs(surface.x),abs(surface.y)));
@@ -331,6 +340,21 @@ void main() {
       // A bounded set of schematic attention regions mirrors the reference, without claiming object detection.
       for(int i=0;i<7;i++) {
         vec2 center; vec2 halfSize;
+        if (deskLook) {
+          // Round markers where things usually sit on a desk; schematic attention, never claimed detections.
+          if(i==0){center=vec2(-.58,-.42);halfSize=vec2(.16,.16);}
+          else if(i==1){center=vec2(.10,-.48);halfSize=vec2(.34,.16);}
+          else if(i==2){center=vec2(.64,-.30);halfSize=vec2(.12,.12);}
+          else if(i==3){center=vec2(-.30,.22);halfSize=vec2(.22,.20);}
+          else if(i==4){center=vec2(.30,.30);halfSize=vec2(.26,.18);}
+          else if(i==5){center=vec2(.72,.40);halfSize=vec2(.10,.10);}
+          else{center=vec2(-.72,.52);halfSize=vec2(.12,.12);}
+          float de=(length((surface-center)/halfSize)-1.0)*min(halfSize.x,halfSize.y);
+          float ring=exp(-sq(de/(1.0*pxu)));
+          float litD=smoothstep(float(i)/9.,float(i)/9.+.2,u_scanDetail.y);
+          acc=over(vec4(visCol,1.) * (ring*.34 + (1.-smoothstep(-.01,0.,de))*.03) * litD * u_scan.x,acc);
+          continue;
+        }
         if(i==0){center=vec2(0.,-.74);halfSize=vec2(.80,.07);}
         else if(i==1){center=vec2(-.68,.10);halfSize=vec2(.12,.65);}
         else if(i==2){center=vec2(-.28,-.35);halfSize=vec2(.20,.19);}
@@ -345,15 +369,17 @@ void main() {
         acc=over(vec4(visCol,1.) * (outline*.30 + (1.-smoothstep(-.01,0.,d))*.024) * lit * u_scan.x,acc);
       }
       // Attention moves only during actual examination; reduced motion fixes it at the first focus point.
-      vec2 focus = u_scanDetail.z < 1. ? vec2(-.04,.36) : mod(floor(u_scanDetail.z),4.)<1. ? vec2(.20,-.35) : mod(floor(u_scanDetail.z),4.)<2. ? vec2(-.68,.1) : mod(floor(u_scanDetail.z),4.)<3. ? vec2(.66,.36) : vec2(-.04,.36);
+      vec2 focus = deskLook ? (u_scanDetail.z < 1. ? vec2(.10,-.48) : mod(floor(u_scanDetail.z),4.)<1. ? vec2(-.58,-.42) : mod(floor(u_scanDetail.z),4.)<2. ? vec2(.30,.30) : mod(floor(u_scanDetail.z),4.)<3. ? vec2(-.30,.22) : vec2(.64,-.30))
+        : u_scanDetail.z < 1. ? vec2(-.04,.36) : mod(floor(u_scanDetail.z),4.)<1. ? vec2(.20,-.35) : mod(floor(u_scanDetail.z),4.)<2. ? vec2(-.68,.1) : mod(floor(u_scanDetail.z),4.)<3. ? vec2(.66,.36) : vec2(-.04,.36);
       float fd=length(surface-focus);
       float point=exp(-sq(fd/.022)) + .3*exp(-sq((fd-.075)/(.008+pxu)));
       acc=over(vec4(visCol,1.)*point*.65*u_scan.x,acc);
     }
     // A scan represents model examination, never source selection or capture success.
     float sy=mix(-.88,.88,u_scan.y);
-    float scanLine=exp(-sq((surface.y-sy)/(1.5*pxu)))*frameInside;
-    float trail=smoothstep(sy-.20,sy,surface.y)*(1.0-step(sy,surface.y))*frameInside*.16;
+    float sc = deskLook ? surface.x : surface.y;    // desk: a scanner bar crossing left to right; screen: a line running down
+    float scanLine=exp(-sq((sc-sy)/(1.5*pxu)))*frameInside;
+    float trail=smoothstep(sy-.20,sy,sc)*(1.0-step(sy,sc))*frameInside*.16;
     acc=over(vec4(visCol,1.)*clamp((scanLine*.6+trail)*u_scan.z,0.,1.),acc);
   }
   float beam = 0.55 + 0.45 * cos(atan(v.y, v.x) - u_beamPhase + 0.6);

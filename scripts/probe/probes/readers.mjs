@@ -20,9 +20,9 @@ async function consentOn(ctx, id) {
   return { on: row?.armed === true, row };
 }
 /** One native call through the launcher (the consent ledger decides, as for TAI). */
-async function invoke(ctx, module, op, args = {}) {
+async function invoke(ctx, module, op, args = {}, deadlineMs) {
   const t = performance.now();
-  const r = await launcher(ctx, '/tai/native/invoke', { app: 'senses', module, op, args }, 60_000);
+  const r = await launcher(ctx, '/tai/native/invoke', { app: 'senses', module, op, args, ...(deadlineMs ? { deadlineMs } : {}) }, 60_000);
   const ms = performance.now() - t;
   if (r.body?.t === 'result') return { ok: true, result: r.body.result, ms };
   return { ok: false, code: String(r.body?.code ?? (r.status ? `HTTP_${r.status}` : 'ERROR')), ms };
@@ -45,6 +45,13 @@ export async function runReminders(ctx) {
   return { status: 'pass', code: 'OK', metrics: { ...metrics, readMs: r.ms, open: Number(c.open) || 0, overdue: Number(c.overdue) || 0, dueToday: Number(c.today) || 0, listsRead: Number(r.result.lists) || 0 } };
 }
 
+/** A cold first read gets a generous deadline; a warm one must be quick. Read only either way. */
+export const MAIL_COLD_DEADLINE_MS = 45_000;
+export const MAIL_WARM_DEADLINE_MS = 10_000;
+/** The conversational Mail list deadline (src/utils/tai/senses/readers.ts MAIL_LIST_DEADLINE_MS). The probe measures a cold read with a longer
+ *  deadline so it can say how long it took, but a cold read over THIS limit is a failure: the live feature would have timed out. */
+export const MAIL_CONVERSATIONAL_DEADLINE_MS = 30_000;
+
 export async function runMail(ctx) {
   const s = await senses(ctx); if (s.notRun) return s.notRun;
   if (!s.modules.find(x => x.id === 'mail')) return { status: 'fail', code: 'MODULE_MISSING' };
@@ -56,7 +63,37 @@ export async function runMail(ctx) {
   const kinds = on ? (row?.accounts ?? []) : [];
   Object.assign(metrics, { readerOn: on, icloudOn: kinds.includes('icloud'), gmailOn: kinds.includes('gmail') });
   if (!on) return { status: 'not-run', code: 'READER_OFF', metrics };
-  const r = await invoke(ctx, 'mail', 'list', { mode: 'unread', limit: 10 });
-  if (!r.ok) return { status: 'fail', code: CODE(r.code), metrics: { ...metrics, readMs: r.ms } };
-  return { status: 'pass', code: 'OK', metrics: { ...metrics, readMs: r.ms, unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures: (r.result.failures ?? []).length } };
+  // v6.8.6.6 corrective: the first read (cold: Mail may still be loading its mailboxes) and the next one (warm) have their own
+  // deadlines. ready-b read for 16.5 s against the 15 s default and said only DEADLINE; now the time is split into the account
+  // listing and the message fetch (Senses reports both), for each read, so it says where the time goes.
+  const timing = (p, r) => ({ [`${p}ReadMs`]: r.ms, ...(Number.isFinite(r.result?.timings?.accountsMs) ? { [`${p}AccountsMs`]: r.result.timings.accountsMs } : {}), ...(Number.isFinite(r.result?.timings?.fetchMs) ? { [`${p}FetchMs`]: r.result.timings.fetchMs } : {}) });
+  const cold = await invoke(ctx, 'mail', 'list', { mode: 'unread', limit: 10 }, MAIL_COLD_DEADLINE_MS);
+  Object.assign(metrics, timing('cold', cold));
+  if (!cold.ok) return { status: 'fail', code: `COLD_${CODE(cold.code)}`, metrics };
+  const warm = await invoke(ctx, 'mail', 'list', { mode: 'unread', limit: 10 }, MAIL_WARM_DEADLINE_MS);
+  Object.assign(metrics, timing('warm', warm), { readMs: warm.ok ? warm.ms : cold.ms });
+  if (!warm.ok) return { status: 'fail', code: `WARM_${CODE(warm.code)}`, metrics };
+  const r = warm;
+  const accountFailures = (r.result.failures ?? []).length, failedAccounts = (r.result.accountResults ?? []).filter(x => x.status !== 'ok').length;
+  Object.assign(metrics, { unread: Number(r.result.unread) || 0, listed: (r.result.messages ?? []).length, accountFailures, failedAccounts, coverageComplete: r.result.coverage === 'complete', windowed: r.result.windowed === true,
+    ...(['queueWaitMs', 'mailboxMs'].reduce((o, k) => Number.isFinite(r.result?.timings?.[k]) ? { ...o, [`warm${k[0].toUpperCase()}${k.slice(1)}`]: r.result.timings[k] } : o, {})) });
+  // Scoped reads (counts, codes and timings only): the owner's "my iCloud inbox" and "today" must reach the module as a scope.
+  const scoped = async (label, args) => {
+    const x = await invoke(ctx, 'mail', 'list', { mode: 'recent', limit: 3, ...args }, MAIL_WARM_DEADLINE_MS);
+    metrics[`${label}Ms`] = x.ms;
+    if (!x.ok) { return x.code === 'no-authorized-account' ? 'not-authorized' : 'failed'; }
+    metrics[`${label}Complete`] = x.result.coverage === 'complete'; metrics[`${label}Listed`] = (x.result.messages ?? []).length;
+    return x.result.coverage === 'complete' ? 'ok' : x.result.coverage === 'partial' ? 'partial' : 'unreported';
+  };
+  const midnight = new Date(); midnight.setHours(0, 0, 0, 0);
+  const scopes = { icloudScope: await scoped('icloud', { kind: 'icloud' }), gmailScope: await scoped('gmail', { kind: 'gmail' }), todayScope: await scoped('today', { since: midnight.toISOString().replace(/\.\d{3}Z$/, 'Z'), until: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') }) };
+  Object.assign(metrics, Object.fromEntries(Object.entries(scopes).flatMap(([k, v]) => [[`${k}Ok`, v === 'ok'], [`${k}NotAuthorized`, v === 'not-authorized']])));
+  // PASS means complete: every account asked about answered. Partial coverage and nonzero account failures are never an unqualified PASS.
+  if (accountFailures > 0 || r.result.coverage === 'partial') return { status: 'fail', code: 'PARTIAL_COVERAGE', metrics };
+  if (!['complete', 'partial'].includes(r.result.coverage) || Object.values(scopes).includes('unreported')) return { status: 'fail', code: 'COVERAGE_UNREPORTED', metrics };
+  if (Object.values(scopes).includes('failed')) return { status: 'fail', code: 'SCOPED_READ_FAILED', metrics };
+  if (Object.values(scopes).includes('partial')) return { status: 'fail', code: 'PARTIAL_COVERAGE', metrics };
+  // The contract is the conversation's: a read that only fits the probe's longer cold deadline would have timed out for the owner.
+  if (cold.ms > MAIL_CONVERSATIONAL_DEADLINE_MS) return { status: 'fail', code: 'COLD_OVER_CONVERSATIONAL_DEADLINE', metrics };
+  return { status: 'pass', code: 'OK', metrics };
 }

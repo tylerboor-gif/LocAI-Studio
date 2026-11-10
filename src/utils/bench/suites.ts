@@ -130,16 +130,9 @@ const V6861_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6861-minutes-pipeline.ts',
   'tests/live-session/v6861-minutes-delivery.ts',
   'tests/mounted-ui/v6861-scribe-ui.tsx',
-  'tests/live-session/v6861-tts-host.ts',
-  'tests/live-session/v6861-tts-runtime.ts',
-  'tests/live-session/v6861-tts-discovery.ts',
-  'tests/live-session/v6861-tts-cache-resolution.ts',
-  'tests/live-session/v6861-tts-preview-path.ts',
   'tests/live-session/v6861-tts-playback.ts',
-  'tests/live-session/v6861-managed-setup.ts',
   'tests/live-session/v6861-dev-startup.ts',
   'tests/mounted-ui/v6861-voice-engines.tsx',
-  'tests/mounted-ui/v6861-voice-studio.tsx',
   'tests/live-session/v6861-closeout.ts',
   'tests/storage-integrity/v6861-tai-library.ts',
 ];
@@ -191,11 +184,31 @@ const V6865_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6865-shelf-panel.tsx',
   'tests/live-session/v6865-keep-ready.ts',
 ];
+/** v6.8.6.6 Ready to Act focused files, added gate by gate. */
+const V6866_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6866-desk-look.ts',
+  'tests/mounted-ui/v6866-gate5-fixes.tsx',
+  'tests/mounted-ui/v6866-mini-navigation.tsx',
+  'tests/live-session/v6866-action-records.ts',
+  'tests/live-session/v6866-mail-identity.ts',
+  'tests/live-session/v6866-background-yield.ts',
+  'tests/live-session/v6866-voice-receipts.ts',
+  'tests/mounted-ui/v6866-look-sources.tsx',
+  'tests/storage-integrity/v6866-shelf-local.ts',
+  'tests/storage-integrity/v6866-shelf-scale.ts',
+  'tests/storage-integrity/v6866-shelf-meaning.ts',
+  'tests/mounted-ui/v6866-desk-lab.tsx',
+  'tests/live-session/v6866-mail-summary.ts',
+  'tests/live-session/v6866-contacts.ts',
+  'tests/live-session/v6866-voice-picker.ts',
+  'tests/live-session/v6866-pocket-warmup.ts',
+  'tests/live-session/v6866-mail-truth.ts',
+  'tests/live-session/v6866-voice-attribution.ts',
+];
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
       'tests/live-session/v6863-qwen-cancel.ts',
-      'tests/live-session/v6863-voice.ts',
       'tests/live-session/v6863-latency.ts',
       'tests/live-session/v6863-reads.ts',
       // v6.8.6.3 Gate S round 2 (corrective reissue)
@@ -203,7 +216,6 @@ const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Gate S round 3 (corrective reissue)
       'tests/live-session/v6863-r3-corrections.tsx',
       // v6.8.6.3 Stage 2 (owner authorization with documented Stage 1 exceptions)
-      'tests/live-session/v6863-tts-scheduling.ts',
       'tests/mounted-ui/v6863-test-lab-nav.tsx',
       'tests/storage-integrity/v6863-launcher-boundary.ts',
       'tests/live-session/v6863-remote-tai.ts',
@@ -216,7 +228,6 @@ const V6863_REGRESSIONS: readonly string[] = [
       'tests/live-session/v6863-corrective-scheduling.ts',
       'tests/live-session/v6863-corrective-delivery.ts',
       'tests/mounted-ui/v6863-corrective-workspaces.tsx',
-      'tests/mounted-ui/v6863-corrective-startup.tsx',
 ];
 
 // ── v6.8.6.4 Gate 3 — test tiers, retirements and holds (docs/TEST_DISPOSITION.md, owner-approved 2026-11-07) ──
@@ -227,7 +238,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.6.5';
+export const DEVELOPMENT_RELEASE = '6.8.6.6';
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -265,7 +276,6 @@ export const MILESTONE_ONLY_TESTS: readonly string[] = [
   'tests/benchmark-canaries/chess-vs-grok.ts',
   'tests/hub-execution/v6821-contained-profile.ts',
   'tests/live-session/tai-perf.ts',
-  'tests/live-session/v6863-voice.ts',
   'tests/mounted-ui/about-locai.tsx',
   'tests/mounted-ui/code-setup.tsx',
   'tests/mounted-ui/cohesion-polish.tsx',
@@ -296,8 +306,6 @@ export const MILESTONE_ONLY_TESTS: readonly string[] = [
   'tests/mounted-ui/v6854-test-lab-header.tsx',
   'tests/mounted-ui/v6854-ticket-context.tsx',
   'tests/mounted-ui/v6861-voice-engines.tsx',
-  'tests/mounted-ui/v6861-voice-studio.tsx',
-  'tests/mounted-ui/v6863-corrective-startup.tsx',
   'tests/mounted-ui/v6863-test-lab-nav.tsx',
   'tests/surface-parity/gemini-defaults.ts',
 ];
@@ -336,10 +344,8 @@ export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file ==
 
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
-  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'Camera-look rehearsal cannot find its Stop control after the v6.8.6.3 Stop reply / End session split; selector drift or a real lifecycle change is not yet known.' },
+  { file: 'tests/mounted-ui/tai-vision-evidence.tsx', issue: 102, reason: 'v6.8.6.6: the Stop step was selector drift (the rehearsal reply is still playing, so the control reads Stop reply; fixed in the test). It now fails later: after "TAI, visual analysis" in a Qwen text session the reply "Screen or camera?" never reaches the page. Cause not yet known.' },
   { file: 'tests/mounted-ui/tai-vision-turn-evidence.tsx', issue: 102, reason: 'Scripted camera look never reaches "answered"; cause not yet known.' },
-  { file: 'tests/live-session/v6863-voice.ts', issue: null, reason: 'Held (owner, v6.8.6.4 close): its Qwen saved-voice premise changed when the owner retired Qwen’s voice at Stop B. Linked to the v6.8.6.6 Qwen cleanup, which rewrites or removes it.' },
-  { file: 'tests/mounted-ui/v6863-corrective-startup.tsx', issue: null, reason: 'Held (owner, v6.8.6.4 close): its Qwen saved-voice premise changed when the owner retired Qwen’s voice at Stop B. Linked to the v6.8.6.6 Qwen cleanup, which rewrites or removes it.' },
 ];
 export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
 
@@ -350,6 +356,19 @@ export const KNOWN_FAILING: readonly { file: string; until: string; reason: stri
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
   {
+    version: '6.8.6.6',
+    note: 'Ready to Act (development build on the merged v6.8.6.5 baseline; not released, not qualified). One voice in charge, durable action records, stable identities, the Shelf by meaning, Contacts, bound Shortcut runs, local Mail summaries, the Desk Lab; Qwen3-TTS removed. Every kept permanent suite blocks; held tests are reported, not blocking.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: [
+      ...V6861_REGRESSIONS,
+      ...V6862_REGRESSIONS,
+      ...V6863_REGRESSIONS,
+      ...V6864_REGRESSIONS,
+      ...V6865_REGRESSIONS,
+      ...V6866_REGRESSIONS,
+    ].filter(f => !isRetiredTest(f)),
+  },
+  {
     version: '6.8.6.5',
     note: 'Knowing II: Integrity and the Shelf (development build on the merged v6.8.6.4 baseline; not released, not qualified). Every kept permanent suite blocks; held tests are reported, not blocking.',
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
@@ -359,6 +378,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       ...V6863_REGRESSIONS,
       ...V6864_REGRESSIONS,
       ...V6865_REGRESSIONS,
+      ...V6866_REGRESSIONS,
     ].filter(f => !isRetiredTest(f)),
   },
   {

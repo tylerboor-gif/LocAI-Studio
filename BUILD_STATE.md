@@ -1,25 +1,37 @@
-# LocAI v6.8.6.5 Knowing II — build state NOT RELEASED
+# v6.8.6.6 — Owner-accepted development baseline for PR review (2026-11-09)
 
-**Status: OWNER-REVIEW DEVELOPMENT BASELINE · AUTOMATED QUALIFICATION FAILED (397/403) · NOT RELEASED · NOT FULLY QUALIFIED.** Branch `claude/brave-allen-ypz9mu` from `main` `becc3319db901ef10202a13df76e0d2cee115a92`. The last merged baseline is v6.8.6.4 Foundations (owner-accepted development baseline, not released, not fully qualified; [v6.8.6.4 close notes](docs/build-contract/v6.8.6.4/CLOSE_NOTES.md), [gate reports](docs/build-contract/v6.8.6.4/GATE_REPORTS.md)). Its failed milestone verdict (run 42428121738 on `4134d9a`: 389 executed, 386 PASS, 3 FAIL) and accepted exceptions stand unchanged.
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** Owner has elected to promote the v6.8.6.6 back-out as a **development baseline with exceptions**, rather than request another .6.6 corrective. The historical qualified baseline remains v6.8.6 (344/344); it is NOT replaced. Exact-source milestone run [42722652635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42722652635) on `2f0dd9b9d0f189a9d09977586434d3311c2eb8c3`: **411 executed / 404 PASS / 7 FAIL / 0 skipped / 0 reused / 0 not run**. Of seven failures, five are blocking and two are previously held; all remain FAIL. The two named owner Mac exceptions are first-after-restart Apple voice fallback during Pocket/Qwen contention and potential Mail deadline on a ~30,000-message Gmail inbox. Owner reports macOS 27.2 is installed; runtime acceptance on that OS is NOT independently verified. Exact details: [development-baseline decision](docs/build-contract/v6.8.6.6/DEVELOPMENT_BASELINE_ACCEPTANCE_2026-11-09.md); unresolved items and native 27.2 checks are **Gate 0** of [the v6.8.7 plan](docs/build-contract/v6.8.7/LocAI_v6_8_7_HANDS_PILOT_PLAN_DRAFT_2026-11-09R1.md). No release designation, no rewritten receipt, no automatic merge. Earlier status sections below are historical and superseded by this decision.
 
-Plan: [v6.8.6.5 build plan](docs/build-contract/v6.8.6.5/LocAI_v6_8_6_5_KNOWING_II_BUILD_PLAN_2026-11-07.md). Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
+# LocAI v6.8.6.6 — current authority checkpoint
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The active v6.8.6.6 back-out is **NOT FULLY QUALIFIED**. The historical qualified baseline remains v6.8.6 (344/344 at the recorded source), not the current candidate. The exact-source macOS native build passed on 14676d9; the subsequent change is authority metadata only, with no new release claim. GitHub milestone attempt 42718586835 stopped at ENTRYPOINT_SCOPE before running product tests. The two named owner exceptions remain recorded in RESUME; raw failures stay failures. This paragraph supersedes older status language below.
+
+# LocAI v6.8.6.6 Ready to Act — build state NOT RELEASED
+
+**Status: CLOSED FOR OWNER CHECKPOINT B (final corrective after the `b999a9e` live session: Mail truthfulness, scope and account identity, Pocket warm-up readiness, voice attribution; earlier corrective after `e635473` kept) · NOT RELEASED · NOT QUALIFIED.** Branch `claude/ecstatic-noether-xbuqcm` from `main` `43e88925768c43ef7c37bbc89512d259e109144e` (v6.8.6.5 Knowing II, merged with named owner exceptions). App version **6.8.6.6**. The candidate is the branch tip named in `RESUME.md`.
+
+Plan: [v6.8.6.6 build plan](docs/build-contract/v6.8.6.6/LocAI_v6_8_6_6_READY_TO_ACT_BUILD_PLAN_2026-11-09.md). Reports: [GATE_REPORTS.md](docs/build-contract/v6.8.6.6/GATE_REPORTS.md). Permanent rules: [HOUSE_RULES](docs/HOUSE_RULES.md).
 
 | Gate | State | Evidence |
 |---|---|---|
-| 1a Findings ledger | Done | [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md): every card checked against `becc331` |
-| 1b Remove Background presence | Done | `102f013`. Quick lane escalated (E1, deleted code, E4); all selected tests pass except Swift sims NOT RUN (no `swiftc` in the build container) |
-| 1c `knowing-a` probe skeleton | Done | `41cd14e`; `npm run probe:test` 26/26 |
-| 2 Source identity | Done | `src/utils/knowing/`, [SOURCE_IDENTITY.md](docs/build-contract/v6.8.6.5/SOURCE_IDENTITY.md); restore B01–B04 fixed; `v6865-source-identity.ts` 9/9, `v6865-restore-integrity.ts` 4/4 |
-| 3 Integrity | Done | M01–M08, E01–E03, DOC01/02(DOCX)/04–06, Shelf extraction limits; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
-| 4 What the model saw, privacy | Done | R64-01/02/03/05/06, record for TAI/Chat/Projects, sourcePolicy replaces Mail containment; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
-| 5 Live beats background | Done | priority layer, bounded recall, parallel lookups, summary publish guard, `knowing-responsiveness` probe; [gate reports](docs/build-contract/v6.8.6.5/GATE_REPORTS.md) |
-| Owner Checkpoint A | Passed 2026-11-08 | Both `knowing-a` receipts VALID 8/0/0 on `3efa1d0` (layer on posted to #101; layer off attached by Ty); visual smoke PASS; Hub/Roundtable stay by kind; no merge at A ([results](docs/build-contract/v6.8.6.5/GATE_REPORTS.md)) |
-| A follow-up | Done | "What the model saw" linked by shared reference (trace id, economic request id) to the usage receipts in Chat, Projects and Roundtable and to the Hub Ledger; `v6865-model-context-link.tsx` 4/4 |
-| 6 Shelf | Done | Launcher `scripts/tai-store/shelf.mjs`, window `src/utils/knowing/shelf.ts`, TAI `senses/shelfReader.ts`, screen What TAI can do › Shelf; `v6865-shelf.ts` 13/13, `v6865-shelf-panel.tsx` 1/1 |
-| 7 Close | Done | [Close notes](docs/build-contract/v6.8.6.5/CLOSE_NOTES.md) (coverage matrix, stored data, rollback, exceptions); `knowing-b` probe stage |
-| Close touches | Done | Keep TAI ready (`keepReady.ts`, `taiReadiness` prepare, Pocket idle pause), version 6.8.6.5, notice in every browser, `knowing-ready` probe in `knowing-b`; `v6865-keep-ready.ts`, `probe:test` 28/28 |
-| Checkpoint B fixes | Done | probe reads Apple `state`; one effective-voice resolver and Pocket roster at startup; Pocket worker atomic generation lock, crash notice/receipt/restart, no audio after Stop; house rule 14 ([RESUME](RESUME.md)) |
-| Checkpoint B round 2 | Done | Pocket warm retried after a transient failure; keep-ready trace and last-warm facts on the launcher; refused voice leaves a receipt with the real fallback reason; probe measures the app's selected voice and fails fast (`knowing-ready-only` stage) ([RESUME](RESUME.md)) |
-| Owner Checkpoint B | **Scoped owner acceptance** | Shelf live functionality reported proven; focused `knowing-ready-only` on `fadbdd9` VALID 3/0/0; real Pocket first-audio Apple fallback deferred to .6; [RCA and owner exceptions](docs/build-contract/v6.8.6.5/OWNER_EXCEPTION_RCA_2026-11-08.md). No new full `knowing-b` stage on that SHA. |
+| Owner addition: desk look | Done; picker in Native capabilities › Where TAI looks | `c6a24cad`, `408f2d8c`; `v6866-desk-look.ts` 5/5, `v6866-look-sources.tsx` 2/2 |
+| 1 One voice in charge, TAI yields | Done; budget provisional | `64602f3c`, `ec069d93`, `408f2d8c`; `ready-a` VALID on `34fa41ed` |
+| 2 Action records and identities | Done | `94c55ac0`, `025dde60`; Mail ref gaps fixed in Gate 4 |
+| Owner Checkpoint A | **Passed** (Ty, 2026-11-09) | |
+| 3 Shelf: local check, scale, meaning search | Done | `c3cb331e`, `c1e0728c`; `v6866-shelf-local` 3/3, `-scale` 2/2 (+stress), `-meaning` 8/8 |
+| 4 Contacts, Shortcuts tool, Mail summaries | 4a/4b/4c done; **4d slid** | `715e0fe8`, `9a86a9fe`, `c13f721f`; `v6866-contacts` 3/3, `v6866-mail-summary` 3/3 |
+| 5 Fixes and cleanup | Done (5d: Qwen3-TTS removed) | `37f0f269`, `fed89bd5` |
+| 6 Desk Lab | Done | `f5da4ee9`; `v6866-desk-lab.tsx` 6/6 |
+| 7 Close | Done | version 6.8.6.6, release notes, `ready-b` |
 
-**Milestone grid COMPLETE and FAILED:** [run #42538010171](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42538010171) on tested SHA `fadbdd9a470d91033e6557c0818a160a9875f92b`: 403 executed, 397 PASS, 6 FAIL, 0 skipped/reused/unknown/not-run. Two explicitly held vision failures (#102) and four other blocking failures; GitHub verifier `verified: false`. [Preserved artifact](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42538010171/artifacts/13640682095) and [owner exception / RCA](docs/build-contract/v6.8.6.5/OWNER_EXCEPTION_RCA_2026-11-08.md). Owner requested a review PR for a **not-fully-qualified development baseline**. The review branch changes docs/visible release notes only; it is not the tested exact SHA. No merger or release designation is implied. Findings: [FINDINGS_LEDGER.md](docs/build-contract/v6.8.6.5/FINDINGS_LEDGER.md).
+**Final corrective tests:** `v6866-mail-truth.ts`, `v6866-pocket-warmup.ts` (+ real Python worker over a stand-in), `v6866-voice-attribution.ts`, `v6866-mail-identity.ts`/`v6864-readers.ts` (kept; one date expectation updated), `probe:test` 36/36. Mac-only and pending: Swift compile of `MailModule.swift`, real Mail speed, live local summary, real Pocket worker.
+
+**Held tests:** #102 `tai-vision-evidence.tsx` (updated for the look-sources move; still held) and `tai-vision-turn-evidence.tsx`. The two Qwen saved-voice tests were deleted with Qwen3-TTS (owner-authorized, feature removed).
+
+**Stored data added:** `locai:tai:action-records:v1`; `locai.tai.lookPreferredDesk`; `locai.deskLab.camera` (the Desk Lab's camera); Shelf vectors `shelf-vec:<source>@<revision>`, `shelf-gen`, `shelf-embed-model` (IndexedDB, derived and replaceable); shortcut rows gain `id`/`replacedAt`; consent ledger gains `contacts-read` (standing read) and `desk-lab` (per use). Removed: the saved-voice-count key and the `engines` voice setting (ignored if present).
+
+**Migration:** a saved Qwen voice is dropped when read; the resolver picks the saved Pocket choice or the manifest default. Shelf files indexed by v6.8.6.5 get vectors on the next index run (text not re-read). An older "Run freely" shortcut reads as approved and asks before each run.
+
+**Rollback:** reverting to `main` keeps stored data readable by the older build: new keys are ignored, `acct:` Mail grants are dropped by the older ledger's kind filter (Ty switches Mail on again), Shelf vectors are ignored. Qwen3-TTS does not come back by rollback alone if Ty has run the voice cleanup script (house rule 5: his models, his choice).
+
+**Not verified here (Mac checks in `ready-b`):** Swift compile of the new Senses modules (volume, handPose, contacts, Mail off the main thread, shortcut identifiers), the real Apple embedder's relevance numbers, hand-tracking frame rate and delay per camera, the voice budget, Qwen first text and cancel under load.

@@ -11,7 +11,7 @@ export function TaiLookConsent() {
   if (!req) return null;
   const left = Math.max(0, Math.ceil((req.expiresAt - Date.now()) / 1000));
   return <div className="tai-look-consent" role="alertdialog" aria-live="assertive" aria-label="Confirm TAI look" data-tai-look-consent={req.id}>
-    <p>Heard “{req.heard}”. Let TAI look at your {req.source === 'camera' ? 'camera' : 'screen'} once?</p>
+    <p>Heard “{req.heard}”. Let TAI look at your {req.desk ? 'desk' : req.source === 'camera' ? 'camera' : 'screen'} once?</p>
     <div className="tai-look-consent-actions">
       <button type="button" className="btn btn-primary" data-look-consent="allow" onClick={() => answerLookConsent(req.id, true)}>Allow</button>
       <button type="button" className="btn btn-ghost" data-look-consent="cancel" onClick={() => answerLookConsent(req.id, false)} autoFocus>Cancel</button>

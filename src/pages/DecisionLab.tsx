@@ -34,7 +34,7 @@ import {
 import { telemetryCases, whatIfCase, type EvidenceContext } from "../utils/governor/evidence";
 import { previewAudition, runAudition, requireProjection, withoutUnanswerableCases, type ExcludedCase } from "../utils/governor/audition";
 import { adapterFor } from "../utils/governor/adapter";
-import { LayaReadinessCard, PairedComparison } from "../components/GovernorLocalPanel";
+import { PairedComparison } from "../components/GovernorLocalPanel";
 import {
   ensureTelemetryLoaded,
   subscribeTelemetry,
@@ -778,7 +778,6 @@ export function DecisionLab({
               ); })}
               <QwenReadinessCard />
               <AppleGovernorReadinessCard />
-              <LayaReadinessCard />
               <p>Model prices come from the shared registry. No Lab-only pricing table.</p>
             </section>
           )}

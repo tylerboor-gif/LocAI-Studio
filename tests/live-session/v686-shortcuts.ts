@@ -14,7 +14,7 @@ import { plainTextFromRTF } from '../../scripts/tai-native/fixture-senses.mjs';
 import { MODULE_MAX_DEADLINE_MS, MAX_DEADLINE_MS } from '../../scripts/tai-native/supervisor.mjs';
 import { setNativeTransportForTests, nativeCapabilities } from '../../src/utils/tai/nativeClient';
 import { runShortcut, listTaiShortcuts, cancelShortcut, openShortcut, confirmShortcutRun, ShortcutRunError, LANE_SHORTCUTS, SMOKE_MISSING_SHORTCUT, SHORTCUT_LIMITS } from '../../src/utils/tai/senses/shortcuts';
-import { recordShortcutListing, setShortcutApproval, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
+import { recordShortcutListing, setShortcutApproval, resetShortcutPrefsForTests, shortcutApproval } from '../../src/utils/tai/shortcutPrefs';
 import { provesAsync, proves, provesRan, finishEvidenceSuite } from '../support/evidence';
 
 const PCC_PROMPT = 'Reply with exactly: PCC test complete.';
@@ -87,21 +87,31 @@ try {
     assert.equal((await failure(runShortcut('Morning Brief', null, { auth: cloud }))).outcome, 'not-approved', 'a lane runs only its reserved name');
     assert.equal((await failure(runShortcut(LANE_SHORTCUTS.macgpt, null, { auth: { kind: 'owner' } }))).outcome, 'not-approved', 'lane shortcuts are brains, not tools');
     setShortcutApproval('Morning Brief', 'ask');
-    assert.match((await failure(runShortcut('Morning Brief', null, { auth: { kind: 'owner' } }))).message, /Ask first/);
+    assert.match((await failure(runShortcut('Morning Brief', null, { auth: { kind: 'owner' } }))).message, /confirm this exact run/);
     assert.equal(invokes, before, 'no refused run reached LocAI Senses');
-    const token = confirmShortcutRun('Morning Brief');
-    assert.equal((await failure(runShortcut('Morning Brief', null, { auth: { kind: 'owner', confirmation: confirmShortcutRun('Summarize Clipboard') } }))).outcome, 'not-approved', 'a confirmation is bound to one name');
+    const token = confirmShortcutRun('Morning Brief', Date.now(), 'hi');
+    assert.equal((await failure(runShortcut('Morning Brief', 'hi', { auth: { kind: 'owner', confirmation: confirmShortcutRun('Summarize Clipboard', Date.now(), 'hi') } }))).outcome, 'not-approved', 'a confirmation is bound to one name');
+    // v6.8.6.6 Gate 4b: bound to the exact input too.
+    assert.match((await failure(runShortcut('Morning Brief', 'something else', { auth: { kind: 'owner', confirmation: confirmShortcutRun('Morning Brief', Date.now(), 'hi') } }))).message, /not the input you confirmed/);
     assert.equal((await runShortcut('Morning Brief', 'hi', { auth: { kind: 'owner', confirmation: token } })).outcome, 'ok');
-    assert.equal((await failure(runShortcut('Morning Brief', null, { auth: { kind: 'owner', confirmation: token } }))).outcome, 'not-approved', 'single use');
+    assert.equal((await failure(runShortcut('Morning Brief', 'hi', { auth: { kind: 'owner', confirmation: token } }))).outcome, 'not-approved', 'single use');
+    // v6.8.6.6 Gate 4b: an older "Run freely" is no standing consent: macOS can't tell LocAI when a shortcut was edited.
     setShortcutApproval('Summarize Clipboard', 'free');
-    assert.match((await runShortcut('Summarize Clipboard', 'abc', { auth: { kind: 'owner' } })).text ?? '', /Fixture output from Summarize Clipboard/);
+    assert.equal((await failure(runShortcut('Summarize Clipboard', 'abc', { auth: { kind: 'owner' } }))).outcome, 'not-approved', 'no run without confirming it');
+    assert.match((await runShortcut('Summarize Clipboard', 'abc', { auth: { kind: 'owner', confirmation: confirmShortcutRun('Summarize Clipboard', Date.now(), 'abc') } })).text ?? '', /Fixture output from Summarize Clipboard/);
+    // A different shortcut under the same name (a new identifier): the approval does not carry over.
+    recordShortcutListing(['Summarize Clipboard', 'Morning Brief', 'sim-stderr-flood'], false, Date.now(), undefined, { 'Summarize Clipboard': '11111111-1111-4111-8111-111111111111' });
+    const stale = confirmShortcutRun('Summarize Clipboard', Date.now(), 'abc');
+    recordShortcutListing(['Summarize Clipboard', 'Morning Brief', 'sim-stderr-flood'], false, Date.now(), undefined, { 'Summarize Clipboard': '22222222-2222-4222-8222-222222222222' });
+    assert.equal(shortcutApproval('Summarize Clipboard'), null, 'replaced: approval cleared');
+    assert.equal((await failure(runShortcut('Summarize Clipboard', 'abc', { auth: { kind: 'owner', confirmation: stale } }))).outcome, 'not-approved');
     recordShortcutListing(['Morning Brief'], false);
     assert.equal((await failure(runShortcut('Summarize Clipboard', null, { auth: { kind: 'owner' } }))).outcome, 'not-approved', 'a Missing shortcut does not run');
   });
 
   await provesAsync({ claim: ['v686.shortcuts_runner'], id: 'v686.a.stderr_bounded_and_redacted', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'twin stderr bound (4 KB) → runShortcut redactText' }, async () => {
-    recordShortcutListing(['sim-stderr-flood'], false); setShortcutApproval('sim-stderr-flood', 'free');
-    const e = await failure(runShortcut('sim-stderr-flood', null, { auth: { kind: 'owner' } }));
+    recordShortcutListing(['sim-stderr-flood'], false); setShortcutApproval('sim-stderr-flood', 'ask');
+    const e = await failure(runShortcut('sim-stderr-flood', null, { auth: { kind: 'owner', confirmation: confirmShortcutRun('sim-stderr-flood') } }));
     assert.equal(e.outcome, 'nonzero-exit');
     assert.ok(e.result.stderr.length <= SHORTCUT_LIMITS.stderrChars + 1);
     assert.doesNotMatch(e.result.stderr, /sk-fixture-secret/); assert.match(e.result.stderr, /\[redacted\]/);

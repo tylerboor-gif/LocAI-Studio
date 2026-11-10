@@ -156,6 +156,111 @@
       "module": "scripts/probe/probes/knowing-ready.mjs",
       "platform": "darwin",
       "timeoutSec": 180
+    },
+    "ready-voice-cold-warm": {
+      "title": "One voice in charge: the first reply after a cold start and a warm reply, each in the app's selected voice; three timings each (v6.8.6.6 Gate 1a steps 1-2)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-cold-warm.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-overlap": {
+      "title": "A reply while local Qwen generates: measured overlap; not exercised if they did not overlap (v6.8.6.6 Gate 1a step 3)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-overlap.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "ready-voice-background": {
+      "title": "A reply while the Shelf is being read (v6.8.6.6 Gate 1a step 4)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-background.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-failure": {
+      "title": "Intentional Pocket worker failure: the correct fallback with its reason (v6.8.6.6 Gate 1a step 5)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-failure.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-stop": {
+      "title": "Stop mid-reply, nothing of it plays after; a new reply within 1 s in the selected voice (v6.8.6.6 Gate 1a steps 6-7)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-stop.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "ready-voice-extra": {
+      "title": "The cost of warming the other installed voices: load time and memory, reported only (v6.8.6.6 Gate 1b)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ready-voice-extra.mjs",
+      "platform": "darwin",
+      "timeoutSec": 600
+    },
+    "shelf-volume": {
+      "title": "Shelf local-only check: LocAI Senses asks macOS whether a folder's drive is local (v6.8.6.6 Gate 3a)",
+      "kind": "module",
+      "module": "scripts/probe/probes/shelf-volume.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "shelf-relevance": {
+      "title": "Shelf relevance set with Apple's real sentence vectors: words only vs hybrid, per kind (v6.8.6.6 Gate 3c)",
+      "kind": "module",
+      "module": "scripts/probe/probes/shelf-relevance.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "desk-lab-tracking": {
+      "title": "Desk Lab: hand-tracking frame rate, delay and detection per camera, each on for 4 s after you say yes (v6.8.6.6 Gate 6)",
+      "kind": "module",
+      "module": "scripts/probe/probes/desk-lab-tracking.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "os-build": {
+      "title": "OS check: macOS version and build, and the toolchain that builds the native apps (Command Line Tools, SDK, Swift)",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-build.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "os-permissions": {
+      "title": "OS check: state of each permission (microphone, camera, screen, calendar, reminders, contacts, automation), read without asking",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-permissions.mjs",
+      "platform": "darwin",
+      "timeoutSec": 120
+    },
+    "os-apple-model": {
+      "title": "OS check: Apple's on-device model availability",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-apple-model.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "os-engines": {
+      "title": "OS check: Pocket and Qwen environments import and run; the device MLX uses",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-engines.mjs",
+      "platform": "darwin",
+      "timeoutSec": 480
+    },
+    "os-remote": {
+      "title": "OS check: Remote access state and whether Tailscale is running (read only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-remote.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "os-diff": {
+      "title": "OS check: what changed since the previous os-check run on this Mac",
+      "kind": "module",
+      "module": "scripts/probe/probes/os-diff.mjs",
+      "platform": "any",
+      "timeoutSec": 30
     }
   },
   "stages": {
@@ -228,6 +333,53 @@
       "knowing-fixtures",
       "shelf-launcher",
       "knowing-responsiveness"
+    ],
+    "ready-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "knowing-ready",
+      "ready-voice-cold-warm",
+      "ready-voice-overlap",
+      "ready-voice-background",
+      "ready-voice-failure",
+      "ready-voice-stop",
+      "knowing-responsiveness",
+      "ready-voice-extra",
+      "mail-reader"
+    ],
+    "ready-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "knowing-ready",
+      "ready-voice-cold-warm",
+      "ready-voice-overlap",
+      "ready-voice-background",
+      "ready-voice-failure",
+      "ready-voice-stop",
+      "knowing-responsiveness",
+      "mail-reader",
+      "shelf-launcher",
+      "shelf-volume",
+      "shelf-relevance",
+      "desk-lab-tracking"
+    ],
+    "os-check": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "os-permissions",
+      "os-apple-model",
+      "os-engines",
+      "os-remote",
+      "os-diff"
     ]
   }
 }

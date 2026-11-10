@@ -1,22 +1,24 @@
+// v6.8.6.1 Gate F, rewritten v6.8.6.6 Gate 5d — TAI Voice › Voice engines after Qwen3-TTS was removed: no Apple / Qwen3-TTS /
+// Both choice; the settings that remain (fallback Apple voice, first-audio limit, keep TAI ready, idle unload) are the
+// shared blocks and save; the copy names Kyutai Pocket TTS. Production TaiVoiceEngines, mounted.
 import '../support/setup';
 import {strict as assert} from 'node:assert';
-import React,{act} from 'react';
+import {act} from 'react';
 import {createRoot} from 'react-dom/client';
 import {TaiVoiceEngines} from '../../src/components/TaiVoiceEngines';
-import {VoicePill} from '../../src/components/tai/TaiConversation';
-import {loadTtsPrefs,resetTtsPrefsForTests,noteSavedVoiceCount,effectiveEngines} from '../../src/utils/tai/ttsPrefs';
+import {loadTtsPrefs,resetTtsPrefsForTests} from '../../src/utils/tai/ttsPrefs';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
 const host=document.createElement('div');document.body.appendChild(host);const root=createRoot(host);
-await provesAsync({claim:['v6861.tts_playback'],id:'v6861.f.engine_settings_ui',evidence:['mounted-ui','production-behavior'],sourceRef:'TaiVoiceEngines owner choices + VoicePill engine badges'},async()=>{
- resetTtsPrefsForTests();noteSavedVoiceCount(1);assert.equal(effectiveEngines(),'both');let changed=0;
- await act(async()=>root.render(<TaiVoiceEngines savedCount={1} onChange={()=>changed++}/>));
- assert.equal(host.querySelector('[aria-checked="true"]')?.textContent,'Both');
- await act(async()=>Array.from(host.querySelectorAll('button')).find(e=>e.textContent==='Qwen3-TTS')!.click());assert.equal(loadTtsPrefs().engines,'qwen');assert.equal(changed,1);/* v6.8.6.4 Gate 5 rewrite: the shared Select names itself "Fallback Apple voice: <current choice>". */assert.ok(host.querySelector('[aria-label^="Fallback Apple voice"]'));assert.ok(host.querySelector('[aria-label="First audio limit (ms)"]'));
- await act(async()=>root.render(<VoicePill label="Voice" mode="qwen-apple" qwenOnlyVoices={loadTtsPrefs().engines==='qwen'} value="qwen:voice:test" voices={[{id:'qwen:voice:test',label:'TAI',engine:'qwen'},{id:'apple',label:'Ava',engine:'apple'}]} discovery={{state:'ready'}} onOpen={()=>{}} onRefresh={()=>{}} onPick={()=>{}}/>));
- await act(async()=>host.querySelector('button')!.click());
- assert.ok(!Array.from(document.querySelectorAll('[role=option]')).some(e=>e.textContent==='System default'),'Qwen-only hides Apple default');
-  const options=Array.from(document.querySelectorAll('[role="option"]'));
- assert.ok(options.some(e=>e.textContent?.includes('Qwen')&&e.textContent.includes('Active')));assert.ok(options.some(e=>e.textContent?.includes('Apple')));
+await provesAsync({claim:['v6861.tts_playback'],id:'v6866.f.voice_settings_without_qwen',evidence:['mounted-ui','production-behavior'],sourceRef:'TaiVoiceEngines (v6.8.6.6 Gate 5d)'},async()=>{
+ resetTtsPrefsForTests();let changed=0;
+ await act(async()=>root.render(<TaiVoiceEngines onChange={()=>changed++}/>));
+ assert.equal(host.querySelector('[role="radiogroup"]'),null,'no engine choice');
+ assert.doesNotMatch(host.textContent??'',/Qwen/,'nothing says Qwen');
+ assert.match(host.textContent??'',/Kyutai Pocket TTS/);
+ assert.equal(host.querySelectorAll('.ui-setting-row').length,4,'fallback voice, first-audio limit, keep ready, idle unload');
+ assert.equal(host.querySelector('select, input[type="checkbox"]'),null,'shared blocks only');
+ const sw=host.querySelector('[role="switch"]') as HTMLElement;assert.equal(sw.getAttribute('aria-checked'),'true');
+ await act(async()=>sw.click());assert.equal(loadTtsPrefs().keepReady,false);assert.equal(changed,1);
  await act(async()=>root.unmount());resetTtsPrefsForTests();
 });
 finishEvidenceSuite('v6861-voice-engines');

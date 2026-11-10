@@ -55,12 +55,15 @@ await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.os_change_reb
   assert.equal(staleReason(root, 'voice', null), null, 'off the Mac only sources count');
 });
 
-await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.sdk27_flag_only_for_27', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs sdkCompileFlags → swiftc args' }, async () => {
-  assert.deepEqual(sdkCompileFlags('26.5'), []); assert.deepEqual(sdkCompileFlags('26.6.1'), []); assert.deepEqual(sdkCompileFlags('Unknown'), []);
-  assert.deepEqual(sdkCompileFlags('27.0'), ['-D', 'LOCAI_SDK_27']); assert.deepEqual(sdkCompileFlags('28.1'), ['-D', 'LOCAI_SDK_27']);
-  for (const [sdk, want] of [['26.5', false], ['27.0', true]] as const) {
+await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.sdk27_flag_off_unless_opted_in', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs sdkCompileFlags → swiftc args' }, async () => {
+  // v6.8.6.6: no 27-only feature is enabled by an OS or SDK upgrade. The flag needs an explicit opt-in AND an SDK 27 or later.
+  const off = {} as NodeJS.ProcessEnv, on = { LOCAI_ENABLE_SDK_27: '1' } as NodeJS.ProcessEnv;
+  for (const sdk of ['26.5', '26.6.1', 'Unknown', '27.0', '27.2', '28.1']) assert.deepEqual(sdkCompileFlags(sdk, off), [], `default build, SDK ${sdk}`);
+  assert.deepEqual(sdkCompileFlags('26.5', on), []); assert.deepEqual(sdkCompileFlags('Unknown', on), []);
+  assert.deepEqual(sdkCompileFlags('27.0', on), ['-D', 'LOCAI_SDK_27']); assert.deepEqual(sdkCompileFlags('28.1', on), ['-D', 'LOCAI_SDK_27']);
+  for (const sdk of ['26.5', '27.0', '27.2']) {
     const t = toolchain({ os: '27A1', sdk }); const r = await buildNative({ selfRoot: fakeRoot(), run: t.run as never, platform: 'darwin' });
-    for (const c of t.compiles()) assert.equal(c.args.includes('LOCAI_SDK_27'), want, `SDK ${sdk}`);
+    for (const c of t.compiles()) assert.equal(c.args.includes('LOCAI_SDK_27'), false, `SDK ${sdk}: the default build compiles exactly what built on macOS 26`);
     assert.equal(r.apps.senses.rebuildReason, undefined, 'a first build has no rebuild reason');
   }
 });

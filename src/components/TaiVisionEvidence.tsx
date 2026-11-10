@@ -4,7 +4,7 @@ import { HubSheet } from './HubMissionControlUI';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import { captureLook, confirmLook, discardLook, ensureVisionReady, lookCameras, lookOperationCurrent, lookOperationSignal, lookState, lookUnsupportedReason, qwenVisionStatus, requestLook, runVisionCheck, setLookPhase, showCapture, subscribeLook, type LookPhase, type LookSource, type VisionCheck } from '../utils/tai/senses/look';
 import { screenTargets } from '../utils/tai/senses/vision';
-import { lookPreferredTarget, lookRetainPreference, setLookPreferredTarget, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain, type LookPreferredTarget } from '../utils/tai/senses/lookDirect';
+import { lookPreferredTarget, lookRetainPreference, setLookRetainPreference, subscribeLookPreferred, subscribeLookRetain } from '../utils/tai/senses/lookDirect';
 import { NativeCallError } from '../utils/tai/nativeClient';
 import { applyOwnerAnswer, checksForLoop, runCheck } from '../utils/tai/acceptance';
 import { setAcceptanceRecord } from '../utils/tai/acceptanceStore';
@@ -47,7 +47,7 @@ export function TaiVisionEvidence(props: Props) {
     <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-prefs" data-tai-vision-preferences>
       <header className="ttune-card-head"><h3 id="ttune-vision-prefs">Vision Preferences</h3><p>How conversational looks behave. Images stay on this Mac; macOS permission and each look's capture grant always apply.</p></header>
       <CapabilitySwitch glyph="◉" label="Save look images with the conversation" blurb="On this Mac only, within the saved-image quota" hint="Applies to looks you ask for in conversation. Off by default." on={retainPref} onToggle={setLookRetainPreference} />
-      <PreferredSources />
+      <PreferredSourcesSummary />
     </section>
     <section className="ttune-card ttune-diag-card" aria-labelledby="ttune-vision-diag" data-tai-vision-diagnostics>
       <header className="ttune-card-head"><h3 id="ttune-vision-diag">Vision Diagnostics</h3><p>Readiness checks and explicit one-shot source tests. Conversation (“look at my screen…”) is the normal control.</p></header>
@@ -63,43 +63,16 @@ export function TaiVisionEvidence(props: Props) {
 }
 
 /**
- * v6.8.5.3 Gate E corrective — the owner's preferred camera / display for conversational looks. Only an explicit choice
- * here is a default (never list order or a device name); if it is not connected, TAI asks rather than switching. It is
- * not a permission: macOS access and the per-look capture grant still apply.
+ * v6.8.6.6 — the look sources moved to Test Lab → Native capabilities › Where TAI looks (Ty: Diagnostics was the wrong home).
+ * Diagnostics keeps one read-only line with what is chosen now.
  */
-function PreferredSources() {
+function PreferredSourcesSummary() {
   const camera = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('camera'), () => null);
   const display = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('screen'), () => null);
-  const [found, setFound] = useState<{ camera: LookPreferredTarget[]; screen: LookPreferredTarget[] } | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
-  const load = async () => {
-    setBusy(true); setError(null);
-    try {
-      const [cams, targets] = await Promise.all([lookCameras(), screenTargets()]);
-      setFound({ camera: cams.map(c => ({ id: c.id, label: c.label })), screen: targets.targets.filter(t => t.kind === 'display').map(t => ({ id: t.id, label: t.label })) });
-    } catch (e) { setError(message(e)); }
-    finally { setBusy(false); }
-  };
-  const row = (source: LookSource, current: LookPreferredTarget | null) => {
-    const list = found?.[source];
-    const missing = !!current && !!list && !list.some(x => x.id === current.id);
-    const name = source === 'camera' ? 'camera' : 'display';
-    return <div className="tn-row" data-tai-look-preferred={source}>
-      <span className="tai-fine">Preferred {name}: <strong>{current ? current.label : 'Ask each time'}</strong>{missing && ' · not connected now (TAI will ask, not switch)'}</span>
-      {list && <select aria-label={`Preferred ${name}`} value={current && !missing ? current.id : ''} onChange={e => { const pick = list.find(x => x.id === e.target.value); setLookPreferredTarget(source, pick ?? null); }}>
-        <option value="">Ask each time</option>
-        {list.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}
-      </select>}
-      {current && <button type="button" className="btn btn-ghost" onClick={() => setLookPreferredTarget(source, null)}>Clear</button>}
-    </div>;
-  };
-  return <section className="tai-vision-preferred" aria-label="Preferred look sources" data-tai-look-preferred-sources>
-    {row('camera', camera)}
-    {row('screen', display)}
-    {!found && <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void load()}>{busy ? 'Listing devices…' : 'Choose preferred camera or display'}</button>}
-    {error && <p className="tn-error">{error}</p>}
-    <p className="tai-fine">Used when you ask TAI to look without naming a device. Listing devices captures nothing.</p>
-  </section>;
+  const desk = useSyncExternalStore(subscribeLookPreferred, () => lookPreferredTarget('desk'), () => null);
+  return <p className="tai-fine" data-tai-look-preferred-sources>
+    Look sources: desk look {desk ? `Desk View, then ${desk.label}` : 'Desk View only'} · camera {camera ? camera.label : 'ask each time'} · display {display ? display.label : 'ask each time'}. Change them in Test Lab › Native capabilities › Where TAI looks.
+  </p>;
 }
 
 function VisionBody({ session, onAsk, onStartLocal, onClose }: Props & { onClose: () => void }) {
@@ -264,7 +237,7 @@ export function TaiVisionInspect({ session, responseId, onClose }: { session: Ta
         {url ? <figure className="tai-vision-frame" data-tai-vision-original><img src={url} alt={`The exact ${r.source} still TAI was shown`} draggable={false} /><figcaption className="tai-fine">Original approved bytes · retained locally · SHA-256 matches the receipt</figcaption></figure>
           : <p className="tai-vision-gone" role="status" data-tai-vision-original-state={status?.state ?? 'loading'}>{status ? gone : 'Checking for a retained original…'}</p>}
         <dl className="tai-vision-facts">
-          <dt>Source</dt><dd>{r.source === 'camera' ? `Camera${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
+          <dt>Source</dt><dd>{r.source === 'camera' ? `${r.subject === 'desk' ? 'Desk' : 'Camera'}${r.target ? ` · ${r.target}` : ''}` : `Screen · ${r.target ?? 'display'}`}</dd>
           <dt>Captured</dt><dd>{when(r.capturedAt)}{r.captureMs != null ? ` · ${fmt(r.captureMs, ' ms')} capture` : ''}</dd>
           <dt>Approval</dt><dd>{r.origin ? `Your ${r.origin === 'typed' ? 'typed' : r.origin === 'active-speech' ? 'spoken' : 'ambient (confirmed)'} request authorized one look; the exact captured bytes were verified automatically at ${r.confirmedAt ? when(r.confirmedAt) : 'an unrecorded time'}`
             : r.confirmedAt ? `You confirmed the exact preview at ${when(r.confirmedAt)}` : 'Confirmation time not recorded'} · {r.consent}</dd>

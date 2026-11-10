@@ -23,11 +23,14 @@ import { createHash, randomBytes } from 'node:crypto';
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
 /** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
-export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read']);
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read']);
 /** v6.8.6.4 Gate 7: the Mail account kinds the reader can be switched on for. iCloud first; Gmail can be switched on once
  *  Ty has added it to the Mail app (no LocAI update needed). Any other account is never read in this build. */
 export const MAIL_KINDS = Object.freeze(['icloud', 'gmail']);
-const cleanKinds = (v) => Array.isArray(v) ? [...new Set(v.filter(k => MAIL_KINDS.includes(k)))] : [];
+/** v6.8.6.6 Gate 2b (R64-07): a Mail grant names individual accounts by their own id (`acct:<Mail account id>`); the legacy
+ *  kinds stay valid (read only while exactly one account of that kind exists; LocAI Senses enforces that). */
+export const MAIL_ACCOUNT_ID = /^acct:[A-Za-z0-9._-]{1,80}$/;
+const cleanKinds = (v) => Array.isArray(v) ? [...new Set(v.filter(k => typeof k === 'string' && (MAIL_KINDS.includes(k) || MAIL_ACCOUNT_ID.test(k))))].slice(0, 20) : [];
 const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x === 'string' && x.length >= 1 && x.length <= 200))].slice(0, 100) : [];
 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
@@ -38,6 +41,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
   'camera-look':     { kind: 'per-use',  label: 'Show TAI one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TAI answers', purposes: ['owner-look'] },
   'screen-look':     { kind: 'per-use',  label: 'Show TAI one window or display you chose', how: 'Asked every time: one capture, discarded after TAI answers' },
+  // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click; nothing saved, nothing to any model, TAI
+  // has no access. Per use, never standing: it ends on Stop, leaving the page, a hidden tab or a locked screen.
+  'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands on the camera you chose', how: 'Only when you press Start in the Desk Lab; it stops on Stop, when you leave, or when the screen locks. Nothing is saved or sent to a model', purposes: ['desk-lab'] },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
@@ -46,6 +52,8 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   'spotlight':       { kind: 'standing', label: 'Search file names and details in folders you chose', how: 'You choose the folders; contents are never read', needsScopes: true },
   // v6.8.6.4 Gate 7: the first readers. Read only: nothing is ever created, changed, moved, marked or deleted.
   'reminders-read':  { kind: 'standing', label: 'Read your reminders', how: 'All lists unless you leave some out; read only', excludes: true },
+  // v6.8.6.6 Gate 4a: contacts, read only, by stable identifier.
+  'contacts-read':   { kind: 'standing', label: 'Read your contacts when you ask about someone', how: 'Names, numbers, emails and birthdays; read only, never changed' },
   'mail-read':       { kind: 'standing', label: 'Read your Mail', how: 'Only the accounts you switch on (iCloud first); read only, through the Mail app on this Mac', needsAccounts: true },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
@@ -75,11 +83,13 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       const source = String(args?.source ?? '');
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
+    case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.
     // v6.8.6.4 Gate 7: lists/accounts describe what exists (names of lists, kinds of accounts), never items or messages.
     case 'reminders': return op === 'requestAccess' || op === 'lists' ? null : op === 'read' ? 'reminders-read' : { refuse: `reminders has no governed operation ${op}.` };
+    case 'contacts': return op === 'requestAccess' ? null : op === 'search' || op === 'contact' ? 'contacts-read' : { refuse: `contacts has no governed operation ${op}.` };
     case 'mail': return op === 'accounts' ? null : op === 'list' || op === 'message' ? 'mail-read' : { refuse: `mail has no governed operation ${op}.` };
     case 'calendar': return op === 'requestAccess' ? null : op === 'upcoming' ? 'calendar-read' : op === 'create' ? 'calendar-create' : op === 'deleteCreated' ? 'calendar-delete' : op === 'createdStatus' ? null : { refuse: `calendar has no governed operation ${op}.` };
     case 'voice': return op === 'start' && args?.ambient ? 'ambient-listening' : null;   // M9: only ambient capture is governed here
@@ -261,7 +271,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
-      const out = need === 'camera-smoke' || need === 'camera-look' ? { ...args, purpose: g.purpose } : args;
+      const out = need === 'camera-smoke' || need === 'camera-look' || need === 'desk-lab' ? { ...args, purpose: g.purpose } : args;
       return { ok: true, args: out, capability: need, consume: () => { grants.delete(consentRef); log({ action: 'use', capability: need, op, consentRef }); } };
     },
     state() {
@@ -289,6 +299,8 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     /** Expire anything past its time now (the launcher calls this from a timer set at the expiry). */
     expireDue() { for (const cap of [...standing.keys()]) expireStanding(cap); },
-    expiresAt: (cap) => standing.get(cap)?.expiresAt ?? null,
+    /** v6.8.6.6 Gate 5c — expiry-consistent: a consent past its time is expired here (and reported) before it is read,
+     *  so the raw expiry, status and authorization always agree. */
+    expiresAt: (cap) => expireStanding(cap)?.expiresAt ?? null,
   };
 }

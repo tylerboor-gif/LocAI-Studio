@@ -132,7 +132,7 @@ await provesAsync({ claim: 'v6863.a03_activity_guarantee', id: 'v6863.a03.succes
   const got: ActivityEntryInput[] = [];
   const ids = await recoverPendingActivity(async e => { if (e.id === 'act-old-done-2') throw new Error('That activity entry already exists; entries are never edited.'); got.push(e); return e as never; });
   assert.deepEqual(ids.sort(), ['act-old-done-2', 'act-old-run-1']);
-  assert.equal(got.length, 1); assert.equal(got[0].status, 'interrupted'); assert.equal(got[0].reason, INTERRUPTED_REASON);
+  assert.equal(got.length, 1); assert.equal(got[0].status, 'uncertain', 'v6.8.6.6 Gate 2a: an unfinished attempt is recorded as uncertain'); assert.equal(got[0].reason, INTERRUPTED_REASON);
   assert.equal(pendingRecords().length, 0, '"already exists" counts as recorded');
 });
 

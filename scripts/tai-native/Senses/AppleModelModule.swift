@@ -384,8 +384,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
 }
 
 // ── v6.8.6 Gate G — macOS 27 readiness, inert on the macOS 26 SDK ─────────────────────────────────────────────────────
-// build.mjs passes -D LOCAI_SDK_27 only when `xcrun --show-sdk-version` reports 27 or later: a runtime #available check
-// cannot hide a symbol the 26 SDK does not have. VERIFY-ON-27 (cannot be compiled here or on the owner's 26.5.2 Mac).
+// build.mjs passes -D LOCAI_SDK_27 only when LOCAI_ENABLE_SDK_27=1 AND `xcrun --show-sdk-version` reports 27 or later (v6.8.6.6:
+// off by default, so an upgrade compiles exactly what built on 26): a runtime #available check cannot hide a symbol the 26 SDK
+// does not have. VERIFY-ON-27 (cannot be compiled here or on the owner's 26.5.2 Mac).
 #if LOCAI_SDK_27
 func appleRuntimeContextSize() -> Int? {
     if #available(macOS 27.0, *) { return SystemLanguageModel.default.contextSize }

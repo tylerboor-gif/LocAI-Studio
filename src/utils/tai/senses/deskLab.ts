@@ -1,0 +1,105 @@
+// ── senses/deskLab.ts (v6.8.6.6 Gate 6) — the Desk Lab: Ty's hand-tracking workbench in Test Lab ───────────────────────
+//
+// Not TAI watching. A run starts only from the Desk Lab's Start button: a per-use `desk-lab` grant (purpose set by the
+// launcher), then LocAI Senses' `handPose.track` streams each ANALYZED frame (the exact buffer Apple Vision saw, downscaled)
+// with up to two hands of 21 joints. Nothing is saved, nothing leaves the Mac, nothing goes to a model; no standing consent
+// is created. The run ends on Stop, when the page is left (unmount), when the tab is hidden, when the screen locks (Senses)
+// and when the camera disconnects, which is said and never replaced by another camera (the TAI12 rule).
+// The camera list is shared with Native capabilities (senses/cameraList.ts); the Desk Lab's choice is its own setting.
+import { nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
+
+export type JointName = 'wrist' | 'thumbCMC' | 'thumbMP' | 'thumbIP' | 'thumbTip' | 'indexMCP' | 'indexPIP' | 'indexDIP' | 'indexTip' | 'middleMCP' | 'middlePIP' | 'middleDIP' | 'middleTip' | 'ringMCP' | 'ringPIP' | 'ringDIP' | 'ringTip' | 'littleMCP' | 'littlePIP' | 'littleDIP' | 'littleTip';
+export const JOINT_NAMES: readonly JointName[] = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
+/** Bones for drawing the hand outline (joint pairs). */
+export const HAND_BONES: ReadonlyArray<[JointName, JointName]> = [
+  ['wrist', 'thumbCMC'], ['thumbCMC', 'thumbMP'], ['thumbMP', 'thumbIP'], ['thumbIP', 'thumbTip'],
+  ...(['index', 'middle', 'ring', 'little'] as const).flatMap(f => [['wrist', `${f}MCP`], [`${f}MCP`, `${f}PIP`], [`${f}PIP`, `${f}DIP`], [`${f}DIP`, `${f}Tip`]] as Array<[JointName, JointName]>),
+  ['indexMCP', 'middleMCP'], ['middleMCP', 'ringMCP'], ['ringMCP', 'littleMCP'],
+];
+/** x, y normalized to the analyzed frame (top-left origin), confidence 0–1. */
+export type Joint = [number, number, number];
+export interface TrackedHand { chirality: 'left' | 'right' | 'unknown'; confidence: number; joints: Partial<Record<JointName, Joint>> }
+export interface DeskFrame { seq: number; frame: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number }
+
+/* ── the Desk Lab's own camera choice (separate from the desk look's) ── */
+const CAMERA_KEY = 'locai.deskLab.camera';
+export function deskLabCamera(): { id: string; label: string } | null { try { const v = JSON.parse(globalThis.localStorage?.getItem(CAMERA_KEY) ?? 'null'); return v && typeof v.id === 'string' && typeof v.label === 'string' ? { id: v.id, label: v.label } : null; } catch { return null; } }
+export function setDeskLabCamera(c: { id: string; label: string } | null): void { try { if (c) localStorage.setItem(CAMERA_KEY, JSON.stringify(c)); else localStorage.removeItem(CAMERA_KEY); } catch { /* a convenience */ } }
+
+/* ── one run ── */
+export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'camera-gone' | 'screen-locked' | 'error'; frames: number; message?: string }> }
+export interface DeskRunOptions { deviceId: string; fps?: number; width?: number; onFrame: (f: DeskFrame) => void; signal?: AbortSignal }
+export function startDeskRun(o: DeskRunOptions): DeskRun {
+  const ac = new AbortController();
+  o.signal?.addEventListener('abort', () => ac.abort(), { once: true });
+  let frames = 0;
+  const done = (async () => {
+    try {
+      const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
+      if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
+      const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', 'track', { deviceId: o.deviceId, fps: o.fps ?? 10, width: o.width ?? 480 }, {
+        consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
+        onChunk: chunk => { frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() }); },
+      });
+      return { ended: out.result.stopped === 'screen-locked' ? 'screen-locked' as const : 'stopped' as const, frames };
+    } catch (e) {
+      if (ac.signal.aborted || (e instanceof NativeCallError && e.code === 'cancelled')) return { ended: 'stopped' as const, frames };
+      if (e instanceof NativeCallError && e.code === 'camera-gone') return { ended: 'camera-gone' as const, frames, message: e.message };
+      return { ended: 'error' as const, frames, message: (e as Error).message };
+    }
+  })();
+  return { stop: () => ac.abort(), done };
+}
+
+/* ── measurements ── */
+export interface DeskStats { fps: number; delayMs: number | null; analyzeMs: number | null; cpuPercent: number | null; detectionRate: number; meanConfidence: number | null; frames: number }
+/** Rolling numbers over the last `windowMs` of frames. Delay = capture → sent (Senses) + sent → received here. */
+export class DeskMeter {
+  private rows: DeskFrame[] = [];
+  private total = 0;
+  constructor(private windowMs = 2000) {}
+  add(f: DeskFrame) { this.rows.push(f); this.total++; const cut = f.receivedAt - this.windowMs; while (this.rows.length && this.rows[0].receivedAt < cut) this.rows.shift(); }
+  stats(): DeskStats {
+    const r = this.rows, n = r.length;
+    const span = n > 1 ? (r[n - 1].receivedAt - r[0].receivedAt) / 1000 : 0;
+    const mean = (xs: number[]) => xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length * 10) / 10 : null;
+    const conf = r.flatMap(f => f.hands.map(h => h.confidence));
+    return { fps: span > 0 ? Math.round((n - 1) / span * 10) / 10 : 0, delayMs: mean(r.map(f => f.captureToSendMs + Math.max(0, f.receivedAt - f.sentAt))), analyzeMs: mean(r.map(f => f.analyzeMs)),
+      cpuPercent: mean(r.map(f => f.cpuPercent)), detectionRate: n ? Math.round(r.filter(f => f.hands.length > 0).length / n * 100) / 100 : 0, meanConfidence: conf.length ? Math.round(conf.reduce((a, b) => a + b, 0) / conf.length * 100) / 100 : null, frames: this.total };
+  }
+}
+
+/* ── gestures ── */
+export type Gesture = 'pinch' | 'point' | 'open-palm';
+const dist = (a?: Joint, b?: Joint) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity;
+/** Is each gesture showing in this hand? `sensitivity` 0–1 (0.5 default): higher accepts looser shapes. Thresholds are
+ *  relative to the hand's own size (wrist → middle knuckle), so distance from the camera doesn't matter. */
+export function gestures(h: TrackedHand, sensitivity = 0.5): Record<Gesture, boolean> {
+  const j = h.joints, size = dist(j.wrist, j.middleMCP);
+  if (!Number.isFinite(size) || size < 1e-3) return { pinch: false, point: false, 'open-palm': false };
+  const s = Math.max(0, Math.min(1, sensitivity));
+  const extended = (f: 'index' | 'middle' | 'ring' | 'little') => dist(j.wrist, j[`${f}Tip`]) > dist(j.wrist, j[`${f}PIP`]) * (1.25 - 0.2 * s);
+  const folded = (f: 'middle' | 'ring' | 'little') => dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
+  const pinch = dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
+  const point = extended('index') && folded('middle') && folded('ring') && folded('little') && !pinch;
+  const openPalm = extended('index') && extended('middle') && extended('ring') && extended('little') && dist(j.thumbTip, j.indexMCP) > size * (0.55 - 0.2 * s) && !pinch;
+  return { pinch, point, 'open-palm': openPalm };
+}
+
+/* ── compare two sources ── */
+export interface CompareRow { deviceId: string; label: string; frames: number; fps: number; delayMs: number | null; detectionRate: number; meanConfidence: number | null; ended: string }
+/** The same short test on each source in turn (numbers only). One camera at a time; each run ends before the next starts. */
+export async function compareSources(sources: Array<{ id: string; label: string }>, o: { seconds?: number; signal?: AbortSignal; run?: typeof startDeskRun; onProgress?: (label: string) => void } = {}): Promise<CompareRow[]> {
+  const out: CompareRow[] = [];
+  for (const src of sources) {
+    if (o.signal?.aborted) break;
+    o.onProgress?.(src.label);
+    const meter = new DeskMeter(60_000);
+    const run = (o.run ?? startDeskRun)({ deviceId: src.id, onFrame: f => meter.add(f), signal: o.signal });
+    const timer = setTimeout(() => run.stop(), (o.seconds ?? 5) * 1000);
+    const end = await run.done; clearTimeout(timer);
+    const s = meter.stats();
+    out.push({ deviceId: src.id, label: src.label, frames: end.frames, fps: s.fps, delayMs: s.delayMs, detectionRate: s.detectionRate, meanConfidence: s.meanConfidence, ended: end.ended });
+  }
+  return out;
+}

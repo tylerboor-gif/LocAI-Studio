@@ -19,7 +19,7 @@ import { pendingSummary, subscribePendingActivity, pendingActivityRevision } fro
 import { checkVoiceReadiness, voiceReadinessLabel, type VoiceReadiness } from '../utils/tai/voiceReadiness';
 
 type QwenStatus = { state?: string; features?: Record<string, { enabled?: boolean; reason?: string; probeCachedTokens?: number }>; restarts?: Array<{ at: number; cause: string; outcome: string }>; cancels?: Array<{ at: number; cause: string; outcome: string; prefillWaitMs?: number }> };
-/** One voice-engine receipt (scripts/locai-tts-service.mjs synthesize + the speech path's facts). */
+/** One voice-engine receipt (Kyutai Pocket TTS, scripts/locai-pocket-service.mjs synthesize + the speech path's facts). */
 export interface SynthesisReceipt { id: string; enqueuedAt: number; purpose: string; voice: string; chars: number; outcome: string; jobsAhead?: number; queueWaitMs?: number; loadMs?: number | null; ttfaMs?: number | null; firstChunkMs?: number;
   genMs?: number | null; rtf?: number | null; audioSec?: number | null; peakMemoryGb?: number | null; freeMemoryMb?: number; qwenChatActive?: boolean | null; qwenChatActiveAtStart?: boolean; deadlineMs?: number; dueAtMs?: number | null;
   held?: string; heldAtMs?: number; heldDetail?: string; audioReadyMs?: number; playAckMs?: number; cancelReason?: string; cancelledAt?: number; code?: string; error?: string; doneMs?: number;
@@ -56,7 +56,7 @@ export function TaiReliabilityCard({ session, voiceId, voiceLabel }: { session: 
       const s = await r.json();
       setQwen({ state: s.state, features: s.health?.features ?? {}, restarts: s.restarts ?? [], cancels: s.cancels ?? [] });
     } catch (e) { setError(`Qwen status unavailable: ${String((e as Error).message ?? e).slice(0, 120)}`); }
-    try { const t = await (await fetch('/launcher/tai/tts/status', { headers: { 'X-LocAI-Client': 'locai-app' } })).json(); setReceipts(Array.isArray(t.receipts) ? t.receipts.slice(0, 10) : []); }
+    try { const t = await (await fetch('/launcher/tai/pocket/status', { headers: { 'X-LocAI-Client': 'locai-app' } })).json(); setReceipts(Array.isArray(t.receipts) ? t.receipts.slice(0, 10) : []); }   // v6.8.6.6 Gate 5d: Pocket's receipts (Qwen3-TTS removed)
     catch { setReceipts(null); }
     setVoice(await checkVoiceReadiness(voiceId));
   }, [voiceId]);

@@ -37,17 +37,18 @@ const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
   { id: 'activity', title: 'TAI Activity', lede: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it. Model costs stay in the Global Ledger.' },
   { id: 'diagnostics', title: 'TAI Diagnostics', lede: 'Speed, intelligence, activity, memory, native apps, telemetry, speed pass and Mac acceptance. Each fold reads only when you open it.' },
   { id: 'native', title: 'Native capabilities', lede: "What TAI can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TAI from your phone is here too." },
+  { id: 'desk-lab', title: 'Desk Lab', lede: 'Your workbench for hand tracking on the desk. Pick a camera, press Start, and watch exactly the frames Apple Vision analyzes with the joints it finds. Nothing is saved, nothing leaves this Mac, and TAI has no access.' },
 ];
 
 /** The settings area the Test Lab header pill selected. The host renders it into Test Lab's settings slot. */
-export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabilities, activity, native, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
+export function TaiTuningWorkspace({ session, tuningSession, diagnostics, capabilities, activity, native, deskLab, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; diagnostics?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; deskLab?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
   /** v6.8.6.4 Gate 5: "How TAI speaks", its own block in the side column (no longer inside Voice Studio). */
   voiceDelivery?: ReactNode; area?: TuningArea;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
-  const content: Partial<Record<TuningArea, ReactNode>> = { diagnostics, capabilities, activity, native };
+  const content: Partial<Record<TuningArea, ReactNode>> = { diagnostics, capabilities, activity, native, 'desk-lab': deskLab };
   const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : 'voice';
   if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} voiceDelivery={voiceDelivery} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
@@ -182,7 +183,7 @@ function VoiceCalibration({ session, tuningSession, nav, voiceStudio, voiceEngin
       <PageColumns data-ttune-layout="columns"
         main={<>
           <LiveReadings levels={levels} retained={retained} running={voiceRunning} tuningSession={tuningSession} />
-          <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>
+          {voiceStudio && <div className="ttune-studio" aria-label="Voice Studio workbench">{voiceStudio}</div>}
           <section className="ttune-card ttune-accept" aria-labelledby="ttune-accept-title">
         <div className="ttune-card-head">
           <h3 id="ttune-accept-title">Mac acceptance · voice closure</h3>

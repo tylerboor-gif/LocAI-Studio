@@ -8,6 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
+import { noteOwnerActivity } from '../knowing/workPriority';
 import { bindSignalToTurn } from './origin/turnOrigin';
 import { ambientCapture, disarmAmbient, noteAmbientEngagement, noteAmbientEnded } from './ambient/ambient';
 import type { TaiSpeechPlayback } from './sessionProtocol';
@@ -21,7 +22,7 @@ import type { TaiInterruptionMark, TaiVoiceTiming } from './sessionProtocol';
 import { lookState } from './senses/look';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
-import { loadTtsPrefs, noteTtsFallback, voicesForEngines, effectiveEngines, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, qwenRetired, QWEN_RETIRED_NOTE, usableVoiceId } from './ttsPrefs';
+import { loadTtsPrefs, noteTtsFallback, voiceMenu, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, usableVoiceId } from './ttsPrefs';
 import { ensureVoiceWarm, noteVoiceDiagnostic } from './voiceReadiness';
 
 /** v6.8.5.3 Gate E reissue — the browser's own bound on waiting for LocAI Voice to settle a turn it closed on provisional
@@ -35,9 +36,19 @@ export interface SpeechBridge {
   post(path: string, body?: unknown): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }>;
   /** Streams helper events until the stream ends or the signal aborts. */
   events(onEvent: (e: HelperEvent) => void, signal: AbortSignal): Promise<void>;
+  /** Installed Apple voices as one request and one response. Never opens or replaces the event stream, so a voice menu
+   *  can be opened while a live session is listening. Bridges without it fall back to the event stream. */
+  voices?(): Promise<Array<{ id: string; label: string; [k: string]: unknown }>>;
 }
 
 /** Production bridge: loopback launcher with the LocAI client header (required by the launcher guard). */
+/** v6.8.6.6 final corrective: is this speech event this session's own for the reply `replyId`? Not when it was replayed from the launcher's buffer
+ *  when the stream connected, and not when it names another reply. Attribution of a fallback (and the voice the app shows) follows this alone. */
+export function fallbackIsCurrent(e: object, replyId: string): boolean {
+  const ev = e as { replayed?: unknown; replyId?: unknown };
+  if (ev.replayed === true) return false;
+  return typeof ev.replyId !== 'string' || !ev.replyId || ev.replyId === replyId;
+}
 export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(...a)): SpeechBridge {
   const headers = { 'X-LocAI-Client': 'locai-app' };
   const call = async (path: string, init: RequestInit) => {
@@ -47,8 +58,14 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
   return {
     get: (path) => call(path, {}),
     post: (path, body) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+    async voices() {
+      const r = await call('/tai/speech/voices', {});
+      if (!r.ok) throw new Error(String(r.body.error ?? `Voice list unavailable (HTTP ${r.status})`));
+      return r.body.voices as Array<{ id: string; label: string }>;
+    },
     async events(onEvent, signal) {
       const r = await fetchImpl('/launcher/tai/speech/events', { headers, signal });
+      if (r.status === 409) throw new Error('Another LocAI view is already listening to the speech helper. Close it, or restart the session there.');
       if (!r.ok || !r.body) throw new Error(`Speech event stream unavailable (HTTP ${r.status})`);
       const reader = r.body.getReader(), dec = new TextDecoder();
       let buf = '';
@@ -469,7 +486,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         emit({ type: 'mic.stopped', at, reason: e.reason === 'device-lost' ? 'device-lost' : e.reason === 'timeout' ? 'timeout' : e.reason === 'error' ? 'error' : 'stop' }); break;
       // Provisional recognition is not confirmed barge-in. Partial events still
       // present the transcript; only the helper's energy/echo-qualified signal cancels.
-      case 'speechStarted': void responder.prewarm?.().catch(() => undefined); break; // v6.8.5: warm Apple's model while the owner is still speaking
+      case 'speechStarted': noteOwnerActivity(); void responder.prewarm?.().catch(() => undefined); break;   // v6.8.6.6 Gate 1e: background work yields while Ty speaks // v6.8.5: warm Apple's model while the owner is still speaking
       case 'bargeIn':
         if (!reply || !current(reply) || reply.terminal || (typeof e.replyId === 'string' && e.replyId && e.replyId !== reply.id)) break;
         if (e.cause === 'yield-expired') markReply('hard-stop', { cause: 'yield-expired' });
@@ -489,7 +506,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.5 voice closure: words heard while TAI talks that are not (yet) an authorized interruption are `held` by
       // LocAI Voice. They are not shown as something the owner said; if the interruption is confirmed, LocAI Voice sends
       // them again unheld, and if it never is, the turn is dropped there and nothing of it reached the conversation.
-      case 'partial': if (e.held === true) break; emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
+      case 'partial': if (e.held === true) break; noteOwnerActivity(); emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); break;
       case 'final': onFinal(e, at); break;
       case 'ttsStarted': {
         if(typeof e.voiceId==='string')emit({type:'voice.resolved',at,requestedId:voiceId,resolvedId:e.voiceId||null,label:typeof e.voiceLabel==='string'?e.voiceLabel:null});
@@ -541,10 +558,14 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.6.1 Gate F: a Qwen3-TTS sentence was spoken by the fallback Apple voice (or stopped mid-sentence), with why.
       case 'ttsFallback': {
         const segment = speech.get(String(e.utteranceId));
-        if (segment && !segment.reply.appleFallback) segment.reply.appleFallback = { reason: String(e.reason ?? 'unknown').slice(0, 60), atMs: typeof e.atMs === 'number' ? Math.round(e.atMs) : null };
-        noteVoiceDiagnostic({ at, kind: 'fallback', voiceId, ...(segment ? { responseId: segment.reply.id } : {}), reason: String(e.reason ?? 'unknown'), ...(typeof e.atMs === 'number' ? { ms: Math.round(e.atMs) } : {}), ...(typeof e.detail === 'string' ? { detail: e.detail } : {}) });
-        noteTtsFallback({ at, utteranceId: String(e.utteranceId ?? ''), voiceId: String(e.voiceId ?? ''), reason: String(e.reason ?? 'unknown'), fallbackVoiceId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, ...(e.partial === true ? { partial: true } : {}) });
-        emit({ type: 'voice.resolved', at, requestedId: voiceId, resolvedId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, label: `Apple (fallback: ${String(e.reason ?? 'unknown')})` });
+        // v6.8.6.6 final corrective: a fallback belongs to THIS session's reply only when it names an utterance this reply spoke, its reply id
+        // (when it has one) matches, and it is not a buffered event replayed when the helper stream connected. Anything else is history: recorded
+        // as such, never attributed to the current reply and never changing which voice the app shows as active.
+        const mine = !!segment && fallbackIsCurrent(e, segment.reply.id);
+        if (mine && !segment.reply.appleFallback) segment.reply.appleFallback = { reason: String(e.reason ?? 'unknown').slice(0, 60), atMs: typeof e.atMs === 'number' ? Math.round(e.atMs) : null };
+        noteVoiceDiagnostic({ at, kind: 'fallback', voiceId, ...(mine ? { responseId: segment.reply.id } : { historical: true }), reason: String(e.reason ?? 'unknown'), ...(typeof e.atMs === 'number' ? { ms: Math.round(e.atMs) } : {}), ...(typeof e.detail === 'string' ? { detail: e.detail } : {}) });
+        noteTtsFallback({ at, utteranceId: String(e.utteranceId ?? ''), voiceId: String(e.voiceId ?? ''), reason: String(e.reason ?? 'unknown'), fallbackVoiceId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, ...(typeof e.replyId === 'string' && e.replyId ? { replyId: e.replyId.slice(0, 80) } : {}), ...(mine ? {} : { historical: true }), ...(e.partial === true ? { partial: true } : {}) });
+        if (mine) emit({ type: 'voice.resolved', at, requestedId: voiceId, resolvedId: typeof e.fallbackVoiceId === 'string' ? e.fallbackVoiceId : null, label: `Apple (fallback: ${String(e.reason ?? 'unknown')})` });
         break;
       }
       case 'error': reply?.abort.abort(); emit({ type: 'error', at, reason: `Speech helper: ${String(e.message ?? e.code)}`, retryable: e.code !== 'transcriber-unavailable' && e.code !== 'locale-not-installed' }); break;
@@ -615,23 +636,17 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       return { available: false, state: 'helper-unavailable' as const, reason: String(b.lastError ?? b.buildHint ?? 'Speech helper unavailable') };
     },
     async voices() {
-      await ensureHelper(false);
-      const got = waitFor('voices', READY_TIMEOUT_MS);
-      const [received] = await Promise.all([got, command({ cmd: 'voices' })]);
-      if (!Array.isArray(received.voices) || !received.voices.every(v => typeof v?.id === 'string' && typeof v?.label === 'string')) throw new Error('Speech helper returned an invalid installed-voice roster. Retry discovery.');
-      const apple = (received.voices as TaiVoice[]).map(v => ({ ...v, engine: 'apple' as const }));
-      // v6.8.6.1 Gate F: local Qwen3-TTS voices join the menu by the owner's engine selection (TAI settings › Voice engines).
-      const q = await bridge.get('/tai/tts/voices').catch(() => null);
-      const saved = q?.ok && Array.isArray(q.body.saved) ? q.body.saved as Array<{ id: string; name: string; origin: string }> : [];
-      const presets = q?.ok && Array.isArray(q.body.presets) ? (q.body.presets as Array<{ id: string; name: string; description: string; downloaded: boolean }>).filter(p => p.downloaded) : [];
-      const qwen: TaiVoice[] = (q?.ok ? [...saved.map(v => ({ id: v.id, label: v.name, engine: 'qwen' as const, quality: v.origin, ...(q.body.baseReady ? {} : { note: 'Base model not downloaded: Apple speaks instead' }) })),
-        ...presets.map(p => ({ id: p.id, label: p.name, engine: 'qwen' as const, quality: 'preset', locale: p.description }))] : [] as TaiVoice[])
-        .map(v => qwenRetired() ? { ...v, unavailable: true, note: QWEN_RETIRED_NOTE } : v);   // Owner Stop B: listed, never selectable
+      // Discovery never subscribes to the speech events: the launcher keeps one subscriber and the live session owns it.
+      let rosterRaw: unknown;
+      if (bridge.voices) rosterRaw = await bridge.voices();
+      else { await ensureHelper(false); const got = waitFor('voices', READY_TIMEOUT_MS); const [received] = await Promise.all([got, command({ cmd: 'voices' })]); rosterRaw = received.voices; }
+      if (!Array.isArray(rosterRaw) || !(rosterRaw as Array<{ id?: unknown; label?: unknown }>).every(v => typeof v?.id === 'string' && typeof v?.label === 'string')) throw new Error('Speech helper returned an invalid installed-voice roster. Retry discovery.');
+      const apple = (rosterRaw as TaiVoice[]).map(v => ({ ...v, engine: 'apple' as const }));
       // v6.8.6.4 Gate 6: installed Kyutai Pocket TTS voices (from the owner's manifest) lead the menu.
       const pk = await bridge.get('/tai/pocket/voices').catch(() => null);
       const pocket: TaiVoice[] = pk?.ok && Array.isArray(pk.body.voices) ? (pk.body.voices as Array<{ id: string; name: string; installed: boolean; nonCommercial?: boolean; source?: string }>).filter(v => v.installed)
         .map(v => ({ id: v.id, label: v.name, engine: 'pocket' as const, quality: v.nonCommercial ? 'non-commercial' : 'pocket', ...(v.source ? { locale: v.source } : {}) })) : [];
-      return voicesForEngines(apple, qwen, effectiveEngines(saved.length), pocket);
+      return voiceMenu(apple, pocket);   // v6.8.6.6 Gate 5d: Qwen3-TTS removed
     },
     async connect(c) {
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();

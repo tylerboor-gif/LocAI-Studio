@@ -16,7 +16,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
 
 export type ActivityEffect = 'create' | 'send' | 'delete' | 'spend' | 'unknown';
 /** `interrupted` (v6.8.6.3 A03): LocAI stopped before the action finished; written only by recovery; outcome unknown. */
-export type ActivityStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled' | 'interrupted';
+export type ActivityStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled' | 'interrupted' | 'uncertain';
 export type VerificationOutcome = 'checking' | 'verified' | 'unverified' | 'failed' | 'needs-owner-look';
 export interface ActivityEntryInput {
   id: string; createdAt?: number; capabilityId: string; title: string; method: string; effect: ActivityEffect; status: ActivityStatus; reason: string;

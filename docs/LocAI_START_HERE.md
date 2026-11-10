@@ -1,3 +1,11 @@
+# LocAI start here — current v6.8.6.6 work
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The active v6.8.6.6 back-out is **NOT FULLY QUALIFIED**. The historical qualified baseline remains v6.8.6 (344/344 at the recorded source), not the current candidate. The exact-source macOS native build passed on 14676d9; the subsequent change is authority metadata only, with no new release claim. GitHub milestone attempt 42718586835 stopped at ENTRYPOINT_SCOPE before running product tests. The two named owner exceptions remain recorded in RESUME; raw failures stay failures. This paragraph supersedes older status language below.
+
+Current branch: `claude/ecstatic-noether-xbuqcm`. Machine-readable pointer: [current.json](qualification/current.json). Owner-authorized back-out and its two exact exceptions: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). The section that follows describes the superseded v6.8.6.3 Gate H work and is retained strictly as historical context, not current instructions.
+
+---
+
 # LocAI start here — v6.8.6.3 Gate H
 
 **ENGINEERING CLOSED / NOT FULLY QUALIFIED / KNOWN EXCEPTIONS. NOT RELEASED.** Frozen source `40277d3e50455393a65d4c16815afd56a9dd6c45`; independent qualification is pending. Version remains 6.8.6.3. The v6.8.6.2 development baseline was owner-accepted with exceptions, not a full-grid PASS.

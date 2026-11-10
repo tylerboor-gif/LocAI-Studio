@@ -18,7 +18,7 @@ import { discoverTaiShortcuts, type DiscoverySummary } from '../utils/tai/ownerS
 import { LANE_SHORTCUTS, NOTES_SHORTCUT, READ_NOTE_SHORTCUT, RESERVED_RECIPES, openShortcut } from '../utils/tai/senses/shortcuts';
 
 const STATE: Record<'none' | ShortcutApproval | 'missing', { label: string; state: string }> = {
-  none: { label: 'Discovered · not approved', state: 'unknown' }, ask: { label: 'Ask first', state: 'ask' }, free: { label: 'Run freely', state: 'ready' }, missing: { label: 'Missing', state: 'missing' },
+  none: { label: 'Discovered · not approved', state: 'unknown' }, ask: { label: 'Approved · confirm each run', state: 'ask' }, free: { label: 'Approved · confirm each run', state: 'ask' }, missing: { label: 'Missing', state: 'missing' },
 };
 
 type CardDraft = Omit<ShortcutToolCard, 'at'>;
@@ -108,7 +108,8 @@ export function TaiShortcutsPanel() {
         {s.missing
           ? <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => removeShortcut(s.name)}>Remove</button>
           : <div className="locai-pill-group tai-shortcut-approval" role="radiogroup" aria-label={`${s.name} approval`}>
-              {([[null, 'Not approved'], ['ask', 'Ask first'], ['free', 'Run freely']] as const).map(([v, label]) => <button key={label} type="button" role="radio" aria-checked={s.approval === v} className={`locai-pill tai-pill-tertiary${s.approval === v ? ' on' : ''}`} onClick={() => approve(s, v)}>{label}</button>)}
+              {/* v6.8.6.6 Gate 4b: no "Run freely": macOS can't tell LocAI when a shortcut was edited, so each run is confirmed with its exact input. An older "Run freely" reads as approved. */}
+              {([[null, 'Not approved'], ['ask', 'Approved · confirm each run']] as const).map(([v, label]) => { const on = v === 'ask' ? !!s.approval : s.approval === v; return <button key={label} type="button" role="radio" aria-checked={on} className={`locai-pill tai-pill-tertiary${on ? ' on' : ''}`} onClick={() => approve(s, v)}>{label}</button>; })}
               <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void open(s.name)}>Open</button>
             </div>}
         {!s.missing && s.approval && (s.card

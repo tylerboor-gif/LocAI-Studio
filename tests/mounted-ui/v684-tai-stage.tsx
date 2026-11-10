@@ -1,4 +1,5 @@
 import '../support/setup';
+import { prohibitedLauncherCalls, type LauncherCall } from '../support/launcherRoutes';   // v6.8.6.6 Gate 5c: route-aware, not a total count
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -10,7 +11,7 @@ import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 // v6.8.6.3 Stage 3 (rewrite R-21): LocAI-local launcher reads that are not a mic or provider session are not counted:
 // TAI Activity's actions and triggers (U.5), and the Remote TAI relay's inbox/stop long polls (Stage 2 Gate D; this
 // assertion failed from Gate D on, TEST-S2-01). Remote access answers "off" here.
-let network=0;globalThis.fetch=(async(input:RequestInfo|URL)=>{if(/^\/launcher\/tai\/remote\/(inbox|stop)\b/.test(String(input)))return Response.json({enabled:false,item:null,seq:0});if(/^\/launcher\/tai\/(activity|triggers)/.test(String(input)))return Response.json(/triggers/.test(String(input))?{triggers:[],runs:[],pending:[],loadError:null,now:0}:{entries:[],retention:'1-year'});network++;assert.ok(String(input).startsWith('/launcher/'),'no provider endpoint');return Response.json({state:'stopped',configured:{pythonExists:true,modelExists:true}});}) as typeof fetch;
+const launcherCalls:LauncherCall[]=[];globalThis.fetch=(async(input:RequestInfo|URL,init?:RequestInit)=>{launcherCalls.push({method:init?.method??'GET',path:String(input)});if(/^\/launcher\/tai\/remote\/(inbox|stop)\b/.test(String(input)))return Response.json({enabled:false,item:null,seq:0});if(/^\/launcher\/tai\/(activity|triggers)/.test(String(input)))return Response.json(/triggers/.test(String(input))?{triggers:[],runs:[],pending:[],loadError:null,now:0}:{entries:[],retention:'1-year'});assert.ok(String(input).startsWith('/launcher/'),'no provider endpoint');return Response.json({state:'stopped',configured:{pythonExists:true,modelExists:true}});}) as typeof fetch;
 const settle=async()=>{await act(async()=>{await new Promise(r=>setTimeout(r,80));});};
 await provesAsync({claim:['v6842.r1.rail_transcripts','v6842.tai_controls','v6842.transcript_actions','v684.e01','v684.e02','v684.e03','v684.e04','v684.e05'],id:'v684.stage.real_host_contextual_portal_history_mode_containment',evidence:['production-mount','production-callsite'],sourceRef:'TestLab actual host → same TaiCompanion → existing Studio rail portal / local history callback'},async()=>{
   await idbPutStrict('test-lab:experiments:v1',JSON.stringify([{id:'tai-companion',status:'experiment',note:'',updatedAt:0}]));
@@ -33,10 +34,10 @@ await provesAsync({claim:['v6842.r1.rail_transcripts','v6842.tai_controls','v684
     assert.ok(volatility,'accepted volatility control remains in its associated label in the left Test Lab context');
     assert.equal(volatility!.getAttribute('min'),'0');assert.equal(volatility!.getAttribute('max'),'100');
     const propsKey=Object.keys(volatility!).find(k=>k.startsWith('__reactProps'))!;await act(async()=>{(volatility as any)[propsKey].onChange({target:{value:'37'}});});
-    assert.equal(network,0,'render/selection does not open a mic or provider session');
+    assert.deepEqual(prohibitedLauncherCalls(launcherCalls),[],'render/selection does not open a mic or provider session');
     active=false;await act(async()=>root.render(page()));await settle();assert.equal(rail.querySelector('[data-tai-contextual-settings]'),null,'hidden KeepAlive Test Lab never portals controls');assert.equal(usage.querySelector('[data-tai-usage-session]'),null);
     assert.equal(host.querySelector('[data-taui]'),null,'stage remains Test Lab contained');
-    active=true;await act(async()=>root.render(page()));await settle();assert.ok(rail.querySelector('[data-tai-contextual-settings]'));const restored=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))!.querySelector('input')!;assert.equal(restored.getAttribute('value'),'37','relocation/leave-return preserves the session graphics value');assert.equal(network,0);
+    active=true;await act(async()=>root.render(page()));await settle();assert.ok(rail.querySelector('[data-tai-contextual-settings]'));const restored=[...host.querySelectorAll('.taui-rail-context label.tai-range')].find(n=>n.textContent?.includes('Volatility'))!.querySelector('input')!;assert.equal(restored.getAttribute('value'),'37','relocation/leave-return preserves the session graphics value');assert.deepEqual(prohibitedLauncherCalls(launcherCalls),[]);
     // The same library checks, in TAI Activity (opened from the rail's link), last (this harness has no header pills to come back).
     await act(async()=>(rail.querySelector('[data-tai-history-link]') as HTMLButtonElement).click());await settle();
     const lib=host.querySelector('[data-tai-activity-conversations]')!;assert.ok(lib?.querySelector('[data-tai-history]'),'the library is in TAI Activity');assert.ok(host.querySelector('[data-tai-activity-actions]'),'beside the actions, as a separate record');

@@ -81,7 +81,7 @@ await provesAsync({ claim: ['v6864.mail_local_only'], id: 'v6864.mail.reader_mar
   const dispatch = (async (req: { id: string }) => ({ status: 'ran', result: { value: req.id === 'sense.mail.read' ? list : body } })) as never;
   const reader = withReaders(qwen, { dispatch });
   const routes: TaiTurnRoute[] = [];
-  const said = await reader.respond('summarize the email from Sam', { turnIndex: 1, onRoute: r => routes.push(r) });
+  const said = await reader.respond('read me the email from Sam', { turnIndex: 1, onRoute: r => routes.push(r) });
   assert.ok(said.includes('ZEBRA-QUARTZ-7731'), 'the host quoted the mail');
   assert.ok(routes.some(r => r.mailDerived === true), 'the reply is marked Mail-derived');
   let ss = newTaiSession({ sessionId: 's', mode: 'qwen-local', at: 1 });

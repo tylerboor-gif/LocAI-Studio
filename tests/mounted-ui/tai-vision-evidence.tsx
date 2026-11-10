@@ -101,6 +101,9 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     await click(document.querySelector('[data-tai-session="start"]'), 'start rehearsal'); await settle(120);
     await say('TAI, camera analysis');
     assert.equal(sheet(), null); assert.equal(calls.filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length, 0);
+    // v6.8.6.6 Gate 5c (#102): since the v6.8.6.3 split, the one control reads "Stop reply" while the rehearsal's spoken
+    // reply is still playing and "End session" between replies. Stop the reply first, then end the session.
+    const stopReply = document.querySelector('[data-tai-session="stop-reply"]'); if (stopReply) { await click(stopReply, 'stop the rehearsal reply'); await settle(120); }
     await click(document.querySelector('[data-tai-session="stop"]'), 'stop the rehearsal'); await settle(120);
 
     // Local Qwen text: "TAI, visual analysis" → "Screen or camera?" (nothing selected or captured) → "camera" → the pane.
@@ -146,18 +149,11 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     // The manual pane survives as diagnostics (TAI Tuning › Diagnostics), never on the mainstage.
     await click(usage.querySelector('[data-open-diagnostics]'));
     await until(() => !!document.querySelector('[data-tai-vision-diagnostics] button'), 'diagnostics entry');
-    // v6.8.5.3 Gate E corrective — the owner's explicit preferred camera (a default, never a permission); Clear restores asking.
+    // v6.8.6.6 — the look sources moved to Native capabilities › Where TAI looks (tests/mounted-ui/v6866-look-sources.tsx);
+    // Diagnostics keeps a read-only line pointing there.
     const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;
-    assert.match(prefs.textContent!, /Preferred camera: Ask each time/);
-    const nativeBefore = visionCalls().filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length;
-    await click(byText(prefs, /Choose preferred camera or display/));
-    const camSelect = prefs.querySelector('select[aria-label="Preferred camera"]')!;
-    assert.match(camSelect.textContent!, /Ask each time.*Studio Display Camera/);
-    await act(async () => { props(camSelect).onChange({ target: { value: 'cam-1' } }); }); await settle();
-    assert.deepEqual(lookPreferredTarget('camera'), { id: 'cam-1', label: 'Studio Display Camera' });
-    assert.match(prefs.textContent!, /Preferred camera: Studio Display Camera/);
-    assert.equal(visionCalls().filter(c => c.path === '/tai/native/look' || c.path === '/tai/native/consent/grant').length, nativeBefore, 'choosing a preference captures nothing and grants nothing');
-    await click(byText(prefs, /^Clear$/));
+    assert.match(prefs.textContent!, /desk look Desk View only · camera ask each time .*Native capabilities › Where TAI looks/);
+    assert.equal(prefs.querySelector('button, [role="listbox"], select'), null, 'read-only');
     assert.equal(lookPreferredTarget('camera'), null);
     await click(byText(document.querySelector('[data-tai-vision-diagnostics]')!, /Open manual Look diagnostics/));
     await until(() => !!sheet(), 'diagnostics opened the manual pane');

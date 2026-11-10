@@ -77,8 +77,8 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
         aria-autocomplete="list"
         aria-activedescendant={menu && suggestions.length ? `tl-option-${Math.min(index, suggestions.length - 1)}` : undefined}
         onChange={(e) => model.update(e.target.value)}
-        onFocus={() => { if (!model.command.trim() || model.command.trimStart().startsWith("/")) model.setMenu(true); }}
-        onClick={() => { if (!model.command.trim() || model.command.trimStart().startsWith('/')) model.setMenu(true); }}
+        /* v6.8.6.6 Gate 5a — the destination list opens only when "/" is typed as the first character (useLabComposer.update),
+           never on focus or click; deleting the "/" or Esc closes it. */
         onBlur={() => model.setMenu(false)}
         onKeyDown={model.onKeyDown}
       />

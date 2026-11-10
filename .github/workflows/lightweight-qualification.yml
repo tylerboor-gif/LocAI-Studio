@@ -58,6 +58,8 @@ jobs:
         run: npm run build
       - name: Preflight (metadata, claims, version)
         run: node scripts/preflight.mjs
+      - name: Current authority and historical evidence (pre-milestone gate)
+        run: python3 scripts/check-current-authority.py
       - name: No evidence images or run artifacts under docs/ or tests/ (house rule 8)
         run: node scripts/check-no-artifacts.mjs
       - name: Probe-kit, quick-lane, Vite denied-file and design-lint fixtures

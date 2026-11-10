@@ -4,7 +4,9 @@
  *   GET  /tai/speech/status       helper binary, ownership, last error
  *   POST /tai/speech/launch       start the Apple speech helper (does NOT open the microphone)
  *   POST /tai/speech/command      relay ONE allowlisted verb with re-built, validated fields
- *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a new one replaces it)
+ *   GET  /tai/speech/events       NDJSON stream of helper events (one subscriber; a second connection is REFUSED with 409
+ *                                 `subscriber-active` unless it says ?takeover=1: a live session's hearing is never dropped silently)
+ *   GET  /tai/speech/voices       installed Apple voices as a plain request/response (never subscribes, never replaces the live stream)
  *   POST /tai/speech/stop         shut down the helper this LocAI session started
  *   POST /tai/xai/client-secret   mint a short-lived xAI Realtime client secret (≤ 300 s)
  *   GET  /tai/speech/tuning       v6.8.5 voice closure: TAI Tuning values (active, previous, saved, LocAI Voice's own)
@@ -39,7 +41,7 @@ import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
-import { createTtsService } from './locai-tts-service.mjs';
+import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 
 const VERBS = {
@@ -114,9 +116,7 @@ export const isOwnerNameAlone = (phrase) => String(phrase).toLowerCase().split(/
 
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform, qwen = null }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
-  /* v6.8.6.4 Owner Stop B (2026-11-07): Qwen3-TTS voices are retired (listed as unavailable; never synthesized). Tests of
-     the kept Qwen path (its modules leave in a later build) set LOCAI_QWEN_ROLLBACK=1. */
-  const qwenRetired = () => envValue('LOCAI_QWEN_ROLLBACK') !== '1';
+  // v6.8.6.6 Gate 5d: Qwen3-TTS is removed (retired since v6.8.6.4 Owner Stop B); no rollback switch remains.
   const pathSetting = envValue('LOCAI_TAI_VOICE_PATH');
   const voicePath = pathSetting === 'legacy' ? 'legacy' : pathSetting === 'broker' ? 'broker' : fixture || platform !== 'darwin' ? 'legacy' : 'broker';
   // Tests only: fixture-twin behaviours (the supervisor passes them to the fixture broker alone, never to a native app).
@@ -150,24 +150,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const priorityOff = envValue('LOCAI_PRIORITY_OFF') === '1';
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
     ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) }));
-  /* v6.8.6.1 Gate E — TAI's local voice engine (Qwen3-TTS via mlx-audio, a sibling worker; LOCAI_TTS_FIXTURE=1 in tests). */
-  // Gate S round 3 (VOICE-01): each synthesis receipt notes whether Qwen chat was generating at the same time.
-  /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS (a second generated-speech engine; LOCAI_POCKET_FIXTURE=1 in tests). */
-  const pocket = createPocketService({ selfRoot, envValue, now });
-  const tts = createTtsService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }), playPreview: async ({ pcm16, sampleRate, text }) => {
-    await native.ready('voice');
-    const utteranceId = `tts-preview-${now()}`;
-    // One native call's arguments are capped at 256 KiB (supervisor MAX_ARGS_BYTES) — about 4 s of base64 24 kHz PCM16 —
-    // so a whole preview sentence (the default reference line is longer than that) was refused with args-too-large
-    // before LocAI Voice played anything. It now goes as ordered 2 s chunks, the same playAudio sequence conversation
-    // speech uses (its streamed chunks are ~0.4 s). The first carries the text; `final` describes the sentence.
-    const pcm = Buffer.from(pcm16, 'base64'), step = Math.max(2, Math.floor(sampleRate * 2) * 2);
-    const count = Math.max(1, Math.ceil(pcm.length / step));
-    for (let i = 0; i < count; i++) {
-      const part = pcm.subarray(i * step, (i + 1) * step).toString('base64'), last = i === count - 1;
-      await native.supervisor.invoke('voice', 'voice', 'playAudio', { utteranceId, replyId: utteranceId, ...(i === 0 ? { text } : {}), seq: i + 1, pcm16: part, sampleRate, last, final: true }, { deadlineMs: 8000 });
-    }
-  }, ...(envValue('LOCAI_TAI_VOICES_DIR') ? { voicesDir: envValue('LOCAI_TAI_VOICES_DIR') } : native.mode === 'fixture' ? { voicesDir: mkdtempSync(join(tmpdir(), 'locai-tai-voices-')) } : {}) });
+  /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is
+     removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
+  const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
+  const tts = createSpeechFallbackLog({ now });
   /* v6.8.6.5 Gate 1b: Background presence is removed (calendar triggers replace it). One read-only route remains for the
      one-time notice; LOCAI_TAI_BACKGROUND_DIR points tests at a fixture of the old saved state. */
   const backgroundRetired = createBackgroundRetiredRoute({ dir: envValue('LOCAI_TAI_BACKGROUND_DIR') || backgroundDirFor(selfRoot) });
@@ -236,7 +222,11 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      listening route, and generated sentences Apple spoke instead (by reason code). Counts and codes only. */
   const routeStarts = { separate: 0, listening: 0 }, genFallbacks = {};
   let lastRouteRefusal = null;
+  /* v6.8.6.6 corrective: one-shot listeners for the roster, so voice discovery is a request and a response, never a second
+     event subscriber (a second subscriber used to replace the live session's stream and TAI stopped hearing). */
+  const voiceTaps = new Set();
   const deliver = (event) => {
+    if (event?.type === 'voices') { for (const tap of [...voiceTaps]) tap(event); if (!subscriber) return; }   // informational; never queued for a later subscriber
     if (event?.type === 'micStarted' && event.voiceProcessing && typeof event.voiceProcessing === 'object') lastVoiceProcessing = { requested: event.voiceProcessing.requested === true, enabled: event.voiceProcessing.enabled === true, at: now() };
     if (event?.type === 'ttsStarted' && event.generated === true && typeof event.playbackRoute === 'string') {
       lastPlaybackRoute = event.playbackRoute === 'listening' ? 'listening' : 'separate'; routeStarts[lastPlaybackRoute]++;
@@ -263,7 +253,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     voiceWasReady = s.state === 'ready';
   });
   /* v6.8.5 M9 — ambient listening ends when its consent ends (timeout, end of day, owner disarm, LocAI closing). */
-  let ambientActive = false, ambientTimer = null;
+  let ambientActive = false, ambientTimer = null, endReason = null;
   const clearAmbient = () => { ambientActive = false; if (ambientTimer) clearTimeout(ambientTimer); ambientTimer = null; };
   async function stopAmbient(reason) {
     if (!ambientActive) return;
@@ -276,10 +266,20 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (ambientTimer) clearTimeout(ambientTimer);
     const until = native.consent.expiresAt('ambient-listening');
     // The reason is decided here, before the ledger's own expire event (which only knows "timeout") reaches stopAmbient.
-    if (until != null) ambientTimer = setTimeout(() => { void stopAmbient(until >= endOfToday(until) ? 'end-of-day' : 'timeout'); native.consent.expireDue(); }, Math.max(0, until - now()));
+    // v6.8.6.6 Gate 5c: one order on expiry. A timer that fires a moment early waits for the real time; then the ledger
+    // expires first (authorization, status and the raw expiry deny it from here on), its expire event stops the capture
+    // with the reason decided here, LocAI Voice stops, and only then does the browser hear ambientDisarmed.
+    const fire = () => {
+      if (now() < until) { ambientTimer = setTimeout(fire, Math.max(1, until - now())); ambientTimer?.unref?.(); return; }
+      endReason = until >= endOfToday(until) ? 'end-of-day' : 'timeout';
+      native.consent.expireDue();                       // → the ledger's expire event → stopAmbient(endReason)
+      if (ambientActive) void stopAmbient(endReason);   // the ledger had already ended it (disarm raced the timer)
+      endReason = null;
+    };
+    if (until != null) ambientTimer = setTimeout(fire, Math.max(0, until - now()));
     ambientTimer?.unref?.();
   }
-  native.consent.onChange((e) => { if (e.capability === 'ambient-listening' && (e.action === 'disarm' || e.action === 'expire')) void stopAmbient(e.reason ?? 'disarmed'); });
+  native.consent.onChange((e) => { if (e.capability === 'ambient-listening' && (e.action === 'disarm' || e.action === 'expire')) void stopAmbient(e.action === 'expire' && endReason ? endReason : e.reason ?? 'disarmed'); });
   /* v6.8.5 Gate C — LocAI Voice's scalar counters end with its process (a session's end stops it) and its barge-in
      counters reset at each capture, so loop C's checks read zeros after the fact. The launcher keeps the sums since
      LocAI started: barge-in counts just before each new capture, both sets just before LocAI Voice stops. Counts only. */
@@ -318,8 +318,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const ac = new AbortController(), info = { purpose, utteranceId: f.utteranceId, ...(f.replyId ? { replyId: f.replyId } : {}) };
     const job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now(), info, claimed: false };
     const poke = () => { const w = job.wake; job.wake = null; w?.(); };
-    // v6.8.6.4 Gate 6: the engine is the voice's own: pocket:<voice> → Kyutai Pocket TTS, qwen:… → Qwen3-TTS.
-    (isPocketVoiceId(f.voiceId) ? pocket : tts).synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
+    // Kyutai Pocket TTS synthesizes every generated sentence (v6.8.6.6 Gate 5d: a Qwen voice id never reaches here).
+    pocket.synthesize({ voiceId: f.voiceId, text: f.text }, c => { job.chunks.push(c); poke(); }, ac.signal, info)
       .then(m => { job.metrics = m; }, e => { job.error = e; }).finally(() => { job.done = true; clearTimeout(job.heldTimer); heldJobs.delete(job); poke(); });
     jobs.set(job.id, job);
     for (const [k, old] of [...jobs]) { if (jobs.size <= 4) break; if (old.claimed) continue; old.ac.abort('evicted'); jobs.delete(k); }   // never a sentence being played
@@ -345,6 +345,19 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   /** The speech path's facts on this job's receipt (deadline, hold, playback acknowledgement). */
   const noteReceipt = (job, facts) => { const r = job?.info?.receipt; if (r) Object.assign(r, facts); };
+  /* v6.8.6.6 Gate 1a: three separate timings per sentence (the ready-a probe reads them):
+       waitForWorkerMs  enqueue → synthesis start (time behind other work for the worker)
+       synthesisMs      synthesis start → first audio chunk
+       playbackStartMs  first chunk (or the moment the sentence was due, if later) → LocAI Voice accepted it for playback
+     A phase that has not happened yet is left out, never guessed. */
+  const noteTimings = (job, dueAt) => {
+    const r = job?.info?.receipt; if (!r) return;
+    const t = {};
+    if (typeof r.dispatchedAt === 'number') t.waitForWorkerMs = r.dispatchedAt - r.enqueuedAt; else t.waitForWorkerMs = now() - r.enqueuedAt;
+    if (typeof r.firstChunkAt === 'number' && typeof r.dispatchedAt === 'number') t.synthesisMs = r.firstChunkAt - r.dispatchedAt;
+    if (typeof r.playAckMs === 'number' && typeof r.firstChunkAt === 'number') t.playbackStartMs = Math.max(0, dueAt + r.playAckMs - Math.max(r.firstChunkAt, dueAt));
+    r.timings = t;
+  };
   /* v6.8.6.3 Gate A (§3.2b): a reply keeps one voice. Apple mode (only when the owner chose it): once a reply was handed
      to the Apple voice its later sentences stay Apple, never back to Qwen mid-reply. Bounded.
      Gate S round 3 (VOICE-01): wait mode is no longer reply-sticky. "Never switch voices inside a reply" means never
@@ -361,7 +374,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   async function speakGeneratedInner(f) {
     const isPocket = isPocketVoiceId(f.voiceId), engine = isPocket ? 'pocket' : 'qwen';
-    if (isPocket) { pocket.setKeepWarm(f.keepWarm); pocket.setIdleMinutes(f.idleUnloadMin); } else tts.setIdleMinutes(f.idleUnloadMin);
+    if (isPocket) { pocket.setKeepWarm(f.keepWarm); pocket.setIdleMinutes(f.idleUnloadMin); }
     const meta = { utteranceId: f.utteranceId, text: f.text, engine, ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.final ? { final: true } : {}), ...(f.ambientTurnId ? { ambientTurnId: f.ambientTurnId } : {}) };
     // The sentence is not spoken (wait mode): LocAI Voice never received it, so the sentence is finished here, in the same
     // shape as a spoken one, and the browser shows its text without audio. Its synthesis keeps running in the background.
@@ -369,10 +382,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       deliver({ type: 'ttsHeld', utteranceId: f.utteranceId, voiceId: f.voiceId, replyId: f.replyId ?? null, reason, ...(detail ? { detail: String(detail).slice(0, 200) } : {}), at: now() });
       deliver({ type: 'ttsEnded', utteranceId: f.utteranceId, completed: true, heardText: '', heardMs: 0, basis: 'synthesizer-range', held: true, at: now() });
     };
-    /* v6.8.6.4 Owner Stop B: Qwen3-TTS is retired. A Qwen voice id (an old saved choice or an old caller) is never
-       synthesized: Apple speaks the whole reply at once, said with reason 'qwen-retired'. The Qwen service code leaves in a
-       later build; the owner's model files are his to remove (setup script cleanup), never LocAI's. */
-    if (!isPocket && qwenRetired()) {
+    /* Qwen3-TTS is removed (v6.8.6.6 Gate 5d; retired at v6.8.6.4 Owner Stop B). A Qwen voice id (an old caller) is never
+       synthesized: Apple speaks the whole reply at once, said with reason 'qwen-retired'. The owner's model files are his to
+       remove (`bash locai-voice-setup.sh cleanup`), never LocAI's. */
+    if (!isPocket) {
       noteReplyVoice(f.replyId, 'apple');
       deliver({ type: 'ttsFallback', utteranceId: f.utteranceId, voiceId: f.voiceId, fallbackVoiceId: f.fallbackVoiceId ?? null, replyId: f.replyId ?? null, atMs: 0, reason: 'qwen-retired', at: now() });
       try { await voiceInvoke('speak', { ...meta, engine: 'apple', ...(f.fallbackVoiceId ? { voiceId: f.fallbackVoiceId } : {}), ...(f.rate ? { rate: f.rate } : {}) }); }
@@ -413,7 +426,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         noteReceipt(job, { spokenBy: 'text-only', ...(heardInQwen && f.whenNotReady !== 'wait' ? { appleRefused: 'reply-already-heard-in-qwen' } : {}) });
         if (!job.done) {
           // Checkpoint V: the background synthesis yields at once when another sentence already waits for the worker.
-          if ((tts.queueState?.().active ?? 0) > 1) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
+          if ([...jobs.values()].some(j => j !== job && !j.done)) { noteReceipt(job, { yieldedTo: 'queued' }); job.ac.abort('held-yield-to-queue'); }
           else { heldJobs.add(job); job.heldTimer = setTimeout(() => { if (!job.done) job.ac.abort('held-background-limit'); }, HELD_BACKGROUND_MS); job.heldTimer.unref?.(); }
         }
         tts.noteFallback({ utteranceId: f.utteranceId, voiceId: f.voiceId, reason: `held:${reason}`, detail: detail ? String(detail).slice(0, 200) : undefined });
@@ -453,6 +466,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (job.ac.signal.aborted) return;
     if (!job.chunks.length) {
       if (job.error && job.error.code === 'cancelled') return;
+      // v6.8.6.6 Gate 1c: where the time went when the first audio missed its limit: still waiting for the worker (another
+      // sentence or job ahead of it), or synthesizing. The limit is counted from when the job started (Apple may still
+      // take the reply), which includes any wait for the worker; both are on the receipt for the owner to judge.
+      if (!job.done && !job.error) { const r = job.info?.receipt; noteReceipt(job, { slowPhase: !r || r.outcome === 'queued' ? 'waiting-for-worker' : 'synthesizing', deadlineFrom: appleAllowed ? 'job-start' : 'due' }); noteTimings(job, dueAt); }
       return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message ?? (job.done ? undefined : `no audio within ${bound} ms (${describeJob(job)})`));
     }
     noteReceipt(job, { audioReadyMs: now() - dueAt, spokenBy: engine });
@@ -461,7 +478,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const speedField = f.speed ? { speed: f.speed } : {};
     try {
       for (;;) {
-        while (sent < job.chunks.length && !job.ac.signal.aborted) { const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); if (sent === 1) noteReceipt(job, { playAckMs: now() - dueAt }); }
+        while (sent < job.chunks.length && !job.ac.signal.aborted) { if (isStopped(f.replyId)) { noteReceipt(job, { chunksAfterStop: (job.info?.receipt?.chunksAfterStop ?? 0) + 1 }); break; } const c = job.chunks[sent++]; await voiceInvoke('playAudio', { ...meta, ...speedField, seq: sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); if (sent === 1) { noteReceipt(job, { playAckMs: now() - dueAt }); noteTimings(job, dueAt); } }
         if (job.done || job.ac.signal.aborted) break;
         await waitFor(60_000);
         if (job.ac.signal.aborted && !job.done) break;
@@ -593,7 +610,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         if (brokerStarting) await brokerStarting;
         if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
         if (isStopped(f.replyId)) return { code: 202, body: { ok: true, skipped: 'stopped' } };   // the owner stopped this reply
-        if (verb === 'ttsPrefetch') { if (qwenRetired() && !isPocketVoiceId(f.voiceId)) return { code: 202, body: { ok: true, skipped: 'qwen-retired' } }; prefetch(f); return { code: 202, body: { ok: true } }; }
+        if (verb === 'ttsPrefetch') { if (!isPocketVoiceId(f.voiceId)) return { code: 202, body: { ok: true, skipped: 'qwen-retired' } }; prefetch(f); return { code: 202, body: { ok: true } }; }
         void speakGenerated(f);
         return { code: 202, body: { ok: true } };
       }
@@ -694,6 +711,27 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return { code: 202, body: { ok: true } };
   }
 
+  /** Installed Apple voices without touching the event stream: start the helper if needed, ask once, wait for the roster. */
+  async function listVoices() {
+    const l = launch();
+    if (l.code >= 400) return { code: l.code, body: l.body };
+    for (let waited = 0; status().state === 'building'; waited += 500) {   // first run builds the helper once (about a minute)
+      if (waited > 240000) return { code: 504, body: { error: 'Building the speech helper took longer than 4 minutes.' } };
+      await new Promise(r => setTimeout(r, 500));
+    }
+    if (status().state === 'failed') return { code: 503, body: { error: String(status().lastError ?? 'The speech helper is unavailable.') } };
+    let tap;
+    const got = new Promise((resolve) => { tap = resolve; voiceTaps.add(tap); });
+    let timer;
+    try {
+      const sent = await command({ cmd: 'voices' });
+      if (sent.code >= 400) return sent;
+      const ev = await Promise.race([got, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('timeout')), 8000); })]);
+      return { code: 200, body: { ok: true, voices: Array.isArray(ev.voices) ? ev.voices : [] } };
+    } catch (e) { return { code: 504, body: { error: e?.message === 'timeout' ? 'The speech helper did not list voices in time.' : String(e?.message ?? e).slice(0, 200) } }; }
+    finally { clearTimeout(timer); voiceTaps.delete(tap); }
+  }
+
   async function stop() {
     if (voicePath === 'broker') return broker.stop();
     const mine = helper;
@@ -736,16 +774,32 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     return { code: 200, body: { kind: 'ok', value, expiresAt, requestedSeconds: seconds, keySource: envKey ? 'server-env' : 'loopback-request' } };
   }
 
+  /* v6.8.6.6 Gate 3c — meaning search for the Shelf uses the SAME embedder as TAI's memory: Apple's NaturalLanguage
+     sentence vectors through LocAI Senses, under the owner's Language switch (refused when it is off). Nothing is
+     downloaded; the text is embedded on this Mac and only numbers come back. At most 32 sentences of 2,000 characters. */
+  async function knowingEmbed(req, json) {
+    const g = guardRequest(req, { mutating: true }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    if (req.method !== 'POST') { json(405, { error: 'POST required.' }); return true; }
+    if (!memoryEmbedder) { json(503, { error: 'Meaning search needs Apple’s language model on macOS.', code: 'embedder-unavailable' }); return true; }
+    const { body, error } = await readBoundedJson(req, 96 * 1024); if (error) { json(400, { error }); return true; }
+    const sentences = body?.sentences;
+    if (!Array.isArray(sentences) || !sentences.length || sentences.length > 32 || !sentences.every(x => typeof x === 'string' && x.length <= 2000)) { json(400, { error: 'Up to 32 texts of at most 2,000 characters.', code: 'invalid' }); return true; }
+    try { const out = await memoryEmbedder.embed(sentences); json(200, { vectors: out.vectors, model: out.model }); }
+    catch (e) { json(e?.code === 'consent' || e?.code === 'refused' ? 403 : 503, { error: String(e?.message ?? e).slice(0, 200), code: e?.code === 'consent' || e?.code === 'refused' ? 'language-off' : 'embedder-unavailable' }); }
+    return true;
+  }
+
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/')) return false;
     if (url.pathname.startsWith('/tai/native/')) return native.handle(url, req, json, res);
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
+    if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
-    if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, res, readBoundedJson, guardRequest);
+    if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
-    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
+    const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
@@ -755,16 +809,23 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
+    if (url.pathname === '/tai/speech/voices') { const r = await listVoices(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/events') {
       if (!res) { json(500, { error: 'streaming unavailable' }); return true; }
-      if (subscriber && writable(subscriber)) { try { subscriber.end(); } catch (e) { fault('subscriber-end', e); } }
+      if (subscriber && writable(subscriber)) {
+        // A live session is listening on the open stream. Never drop it silently: refuse the second connection (409)
+        // unless the caller states it is taking over (?takeover=1).
+        if (url.searchParams.get('takeover') !== '1') { json(409, { error: 'Another LocAI view is already listening to the speech helper.', code: 'subscriber-active' }); return true; }
+        try { subscriber.end(); } catch (e) { fault('subscriber-end', e); }
+      }
       res.on('error', (e) => { fault('subscriber-socket', e); if (subscriber === res) subscriber = null; });
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();   // the stream is live NOW, even before the first event (an empty backlog wrote nothing)
       subscriber = res;
-      for (const e of backlog.splice(0)) if (!safeWrite(res, JSON.stringify(e) + '\n', 'subscriber-replay')) break;
+      // v6.8.6.6 final corrective: a buffered event is marked, so a subscriber can tell history from this session's own speech.
+      for (const e of backlog.splice(0)) if (!safeWrite(res, JSON.stringify({ ...e, replayed: true }) + '\n', 'subscriber-replay')) break;
       req.on('close', () => { if (subscriber === res) subscriber = null; });
       res.on('close', () => { if (subscriber === res) subscriber = null; });
       return true;

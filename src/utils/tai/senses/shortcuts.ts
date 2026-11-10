@@ -13,7 +13,7 @@
 // A shortcut's text output is the answer: empty output is a failed run. stderr is bounded natively and redacted here.
 import { nativeInvoke, NativeCallError, type NativeReceipt } from '../nativeClient';
 import { redactText } from '../../redact';
-import { shortcutApproval } from '../shortcutPrefs';
+import { shortcutApproval, shortcutIdentity } from '../shortcutPrefs';
 
 export const TAI_SHORTCUTS_FOLDER = 'TAI';
 /** The reserved shortcut names behind TAI's two cloud brains. The owner names their shortcuts exactly this. */
@@ -67,17 +67,19 @@ const MESSAGES: Partial<Record<ShortcutOutcome, (r: ShortcutRunResult, deadlineM
   'not-approved': r => `“${r.name}” is not approved to run. Approve it in TAI’s Shortcuts panel first.`,
 };
 
-/* ── confirmations for "Ask first" ── one per owner confirmation, bound to one name, two minutes, single use. */
-const confirmations = new Map<string, { name: string; expiresAt: number }>();
+/* ── confirmations ── one per owner confirmation, two minutes, single use, bound to what the owner reviewed: the name,
+   the shortcut's identifier when macOS gave one, and the EXACT input (v6.8.6.6 Gate 4b). A different input, or a shortcut
+   that was replaced under the same name, needs a fresh approval. */
+const confirmations = new Map<string, { name: string; id: string | null; input: string; expiresAt: number }>();
 /** Called only by the deterministic owner-confirmation paths (the chip, or the owner's spoken/typed "yes"). */
-export function confirmShortcutRun(name: string, now = Date.now()): string {
+export function confirmShortcutRun(name: string, now = Date.now(), input: string | null = null): string {
   const token = `sc-${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  confirmations.set(token, { name, expiresAt: now + 120000 });
+  confirmations.set(token, { name, id: shortcutIdentity(name), input: input ?? '', expiresAt: now + 120000 });
   return token;
 }
 
 /** Why this run may not happen, or null when it may. Checked at execution; the UI is not the enforcement. */
-export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date.now()): string | null {
+export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date.now(), input: string | null = null): string | null {
   if (auth.kind === 'lane') return LANE_SHORTCUTS[auth.lane] === name ? null : 'A cloud lane runs only its own reserved shortcut.';
   if (auth.kind === 'smoke-missing') return name === SMOKE_MISSING_SHORTCUT ? null : 'The smoke check runs only its nonexistent name.';
   if (auth.kind === 'notes') return name === NOTES_SHORTCUT ? null : 'The Notes lane runs only “TAI Save to Notes”.';
@@ -86,11 +88,14 @@ export function runRefusal(name: string, auth: ShortcutAuthorization, now = Date
   if (isLaneShortcut(name)) return 'TAI Cloud and TAI ChatGPT are TAI’s brains, not tools.';
   if (name === NOTES_SHORTCUT) return '“TAI Save to Notes” is TAI’s minutes lane; it runs from a minutes card, not as a tool.';
   const approval = shortcutApproval(name);
-  if (approval === 'free') return null;
-  if (approval === 'ask') {
+  // v6.8.6.6 Gate 4b: macOS gives no fingerprint of a shortcut's definition, so an approved shortcut ("Ask first", or an
+  // older "Run freely") still needs the owner's confirmation of this exact run: same shortcut identity, same input.
+  if (approval === 'ask' || approval === 'free') {
     const c = auth.confirmation ? confirmations.get(auth.confirmation) : undefined;
-    if (c && c.name === name && c.expiresAt > now) { confirmations.delete(auth.confirmation!); return null; }
-    return 'This shortcut is set to Ask first, and it has not been confirmed.';
+    if (!c || c.name !== name || c.expiresAt <= now) return 'This shortcut runs only after you confirm this exact run, and it has not been confirmed.';
+    if ((c.input ?? '') !== (input ?? '')) return 'That is not the input you confirmed; nothing ran. Confirm the run again with this input.';
+    if (c.id && shortcutIdentity(name) !== c.id) return 'That shortcut changed since you confirmed it (it is a different shortcut under the same name); nothing ran.';
+    confirmations.delete(auth.confirmation!); return null;
   }
   return 'not-approved';
 }
@@ -110,7 +115,7 @@ export interface RunShortcutOptions { auth: ShortcutAuthorization; signal?: Abor
 /** Run one shortcut. Resolves on text (or reported non-text) output; rejects ShortcutRunError with a typed outcome. */
 export async function runShortcut(name: string, inputText: string | null, opts: RunShortcutOptions): Promise<ShortcutRunResult> {
   const deadlineMs = Math.max(1000, Math.min(opts.deadlineMs ?? SHORTCUT_LIMITS.defaultDeadlineMs, SHORTCUT_LIMITS.maxDeadlineMs));
-  const refused = runRefusal(name, opts.auth);
+  const refused = runRefusal(name, opts.auth, Date.now(), inputText);
   if (refused) fail(blank(name, 'not-approved'), deadlineMs, refused === 'not-approved' ? undefined : refused);
   if (inputText != null && [...inputText].length > SHORTCUT_LIMITS.maxInputChars) fail(blank(name, 'invalid'), deadlineMs, `The input is ${[...inputText].length} characters; the limit is ${SHORTCUT_LIMITS.maxInputChars}.`);
   if (queued >= 2) fail(blank(name, 'busy'), deadlineMs);
@@ -161,11 +166,12 @@ async function runNow(name: string, inputText: string | null, deadlineMs: number
   }
 }
 
-export interface ShortcutListing { names: string[]; folderMissing: boolean; ms: number }
+export interface ShortcutListing { names: string[]; folderMissing: boolean; ms: number; /** name → macOS identifier (v6.8.6.6 Gate 4b) */ ids?: Record<string, string> }
 /** The shortcuts in the owner's "TAI" folder (`all`: every shortcut on this Mac, names only). */
 export async function listTaiShortcuts(opts: { all?: boolean; signal?: AbortSignal } = {}): Promise<ShortcutListing> {
   const { result } = await nativeInvoke<ShortcutListing>('senses', 'shortcuts', 'list', { folder: TAI_SHORTCUTS_FOLDER, ...(opts.all ? { all: true } : {}) }, { signal: opts.signal, deadlineMs: 50000 });
-  return { names: (result.names ?? []).filter(n => typeof n === 'string').slice(0, 500), folderMissing: result.folderMissing === true, ms: result.ms ?? 0 };
+  const ids = result.ids && typeof result.ids === 'object' ? Object.fromEntries(Object.entries(result.ids).filter(([k, v]) => typeof k === 'string' && typeof v === 'string' && /^[0-9A-F-]{36}$/.test(v))) : {};
+  return { names: (result.names ?? []).filter(n => typeof n === 'string').slice(0, 500), folderMissing: result.folderMissing === true, ms: result.ms ?? 0, ids };
 }
 /** Stop whatever shortcut LocAI Senses is running (the AbortSignal path is the usual one). */
 export async function cancelShortcut(): Promise<boolean> {

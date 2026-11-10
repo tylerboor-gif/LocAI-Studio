@@ -104,7 +104,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl }); } catch { r = { status: 'fail', code: 'PROBE_THREW' }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
-    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl });
+    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })) });   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
     results.push(result);
     onResult(result, def);

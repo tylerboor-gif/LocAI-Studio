@@ -4,7 +4,12 @@
  *  The run path (senses/shortcuts.ts `runShortcut`) reads these at the moment of execution: hiding a control is not
  *  the enforcement. */
 export type ShortcutApproval = 'ask' | 'free';
-export interface KnownShortcut { name: string; approval: ShortcutApproval | null; firstSeenAt: number; lastSeenAt: number; missing: boolean;
+/** v6.8.6.6 Gate 4b: `id` is macOS's stable identifier for the shortcut (when the listing gave one). A different id under the
+ *  same name is a different shortcut: its approval is cleared (`replacedAt`). macOS gives LocAI no fingerprint of a
+ *  shortcut's definition, so an edit can't be detected: no shortcut gets standing consent ("Run freely" is not offered);
+ *  every run is approved with its exact input. */
+export const SHORTCUT_CHANGE_DETECTABLE = false;
+export interface KnownShortcut { name: string; approval: ShortcutApproval | null; firstSeenAt: number; lastSeenAt: number; missing: boolean; id?: string; replacedAt?: number;
   /** v6.8.6.2 — the owner's on/off switch for this shortcut as a TAI capability (absent = on). */
   enabled?: boolean;
   /** v6.8.6.2 Gate C — the tool card: the owner's three answers (and optional description / verify-with). Absent on
@@ -81,6 +86,7 @@ export const shortcutPrefsRevision = () => revision;
 export function resetShortcutPrefsForTests() { memory = null; revision++; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } }
 
 /** The owner's approval for this exact name, or null (unapproved, unknown or missing from the folder). */
+export const shortcutIdentity = (name: string): string | null => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.id ?? null;
 export function shortcutApproval(name: string): ShortcutApproval | null {
   const k = loadShortcutPrefs().shortcuts.find(s => s.name === name);
   return k && !k.missing ? k.approval : null;
@@ -88,11 +94,17 @@ export function shortcutApproval(name: string): ShortcutApproval | null {
 
 /** Record a folder listing: new names are discovered unapproved; names no longer listed are Missing (kept until the
  *  owner removes them or they return). Lane shortcuts are excluded by the caller. */
-export function recordShortcutListing(names: readonly string[], folderMissing: boolean, at = Date.now(), reservedPresent?: Record<string, boolean>): ShortcutPrefsDoc {
+export function recordShortcutListing(names: readonly string[], folderMissing: boolean, at = Date.now(), reservedPresent?: Record<string, boolean>, ids: Readonly<Record<string, string>> = {}): ShortcutPrefsDoc {
   const doc0 = loadShortcutPrefs(), seen = new Set(names);
   const doc = reservedPresent ? { ...doc0, reservedPresent } : doc0;
-  const kept = doc.shortcuts.map(s => seen.has(s.name) ? { ...s, missing: false, lastSeenAt: at } : { ...s, missing: true });
-  const fresh = names.filter(n => !doc.shortcuts.some(s => s.name === n)).map(name => ({ name, approval: null, firstSeenAt: at, lastSeenAt: at, missing: false }));
+  const kept = doc.shortcuts.map(s => {
+    if (!seen.has(s.name)) return { ...s, missing: true };
+    const id = ids[s.name];
+    // Same name, different identifier: a different shortcut. Its approval does not carry over.
+    if (id && s.id && id !== s.id) return { ...s, id, approval: null, replacedAt: at, missing: false, lastSeenAt: at };
+    return { ...s, ...(id ? { id } : {}), missing: false, lastSeenAt: at };
+  });
+  const fresh = names.filter(n => !doc.shortcuts.some(s => s.name === n)).map(name => ({ name, approval: null, firstSeenAt: at, lastSeenAt: at, missing: false, ...(ids[name] ? { id: ids[name] } : {}) }));
   const next: ShortcutPrefsDoc = { ...doc, version: 1, shortcuts: [...kept, ...fresh].slice(0, MAX), listedAt: at, folderMissing };
   save(next);
   return next;

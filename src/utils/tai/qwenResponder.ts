@@ -5,7 +5,7 @@ import { nowLine } from './now';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
-import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource } from './senses/look';
+import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource, type LookSubject } from './senses/look';
 import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
@@ -124,8 +124,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.5.3 Gate B — conversation is the control: a direct owner request runs ONE look end to end on this turn
       // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
       let look: ArmedLook | null = null, lookText = userText;
-      const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption) => {
-        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}) });
+      const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption, subject?: LookSubject) => {
+        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}), ...(subject ? { subject } : {}) });
         if (r.kind === 'reply') return hostReply(r.text, r.reason);
         look = r.look; lookText = question ?? userText; return null;
       };
@@ -138,7 +138,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       if (pending.kind === 'unclear') return hostReply(lookChoiceClarification(pending), pending.gaveUp
         ? `Look target choice: ${pending.attempt} unclear answers; ended without capture.`
         : `Look target choice: unclear answer (${pending.attempt}/${LOOK_CHOICE_MAX_UNCLEAR}); original question kept, asked again. Nothing captured.`);
-      if (pending.kind === 'chosen') { const said = await runLook(pending.source, pending.question, pending.option); if (said !== null) return said; }
+      if (pending.kind === 'chosen') { const said = await runLook(pending.source, pending.question, pending.option, pending.subject); if (said !== null) return said; }
       if (pending.kind === 'new-intent') context.onRoute?.({ answeredBy: 'qwen', reason: 'Pending look target choice ended by a new request; nothing captured.' });
       if (!look && !lookFor(userText) && lookClarifying()) {
         const answer = lookClarificationAnswer(userText);
@@ -192,7 +192,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const promptSections = { personaChars: persona.length, contextChars: system.length - persona.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: (look ? lookText : userText).length };
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
         promptSections, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
-      let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
+      let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),
         // A camera's device name is kept; a window title can hold private text, so a screen look keeps only its kind.

@@ -14,6 +14,7 @@ import { useSharedProjects } from "../projectStore";
 import { loadProjects } from "../projectChat";
 import { commandSuggestions, parseCommand, chooseEntity, type CommandSuggestion, type NamedEntity, type NavigationPlan } from "./commands";
 import { emitTestLabEvent } from "./events";
+import { noteOwnerActivity } from "../knowing/workPriority";
 /** v6.8.5.3 Gate E reissue (C): what the host reports after asking for a route — it changed, it was already there, or it
  *  did not commit. A host that returns nothing (the original Test Lab contract) is treated as committed. */
 export type ComposerNavOutcome = "committed" | "already" | "failed";
@@ -86,6 +87,7 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
 
   const update = (text: string) => {
     setCommand(text); setChosen(null); setIndex(0); setNotice("");
+    if (text.trim()) noteOwnerActivity();   // v6.8.6.6 Gate 1e: typing makes background work yield
     setMenu(text.trimStart().startsWith("/"));
   };
   const select = (text: string) => { update(text); setMenu(false); input.current?.focus(); };
@@ -117,7 +119,7 @@ export function useLabComposer({ active, onNavigate, onSay }: LabComposerOptions
   const onKeyDown = (e: { key: string; shiftKey?: boolean; nativeEvent?: { isComposing?: boolean }; preventDefault(): void }) => {
     if (e.nativeEvent?.isComposing) return;
     if (e.key === "Escape") { e.preventDefault(); setMenu(false); return; }
-    if (e.key === 'ArrowDown' && !menu && (!command.trim() || command.trimStart().startsWith('/'))) {
+    if (e.key === 'ArrowDown' && !menu && command.trimStart().startsWith('/')) {   // reopen a "/" draft after Esc; an empty field never opens it
       e.preventDefault(); setMenu(true); setIndex(0); return;
     }
     if (menu && suggestions.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {

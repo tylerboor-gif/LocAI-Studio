@@ -76,7 +76,9 @@ await provesAsync({ ...C, id: 'v6862.b.send_delete_always_ask_spend_refused', ev
   assert.equal(asked, 4, 'asked every run, no remembered consent'); assert.equal(ran, 4);
   const token = confirmCapabilityRun('shortcut:Text Sam', { input: 'hi' });
   assert.equal((await dispatchCapability({ id: 'shortcut:Text Sam', args: { input: 'hi' }, requestedBy: 'owner-intent', exec, confirmation: token })).status, 'ran');
-  assert.equal((await dispatchCapability({ id: 'shortcut:Text Sam', args: { input: 'hi' }, requestedBy: 'owner-intent', exec, confirmation: token })).status, 'refused', 'a confirmation is single use');
+  const again = await dispatchCapability({ id: 'shortcut:Text Sam', args: { input: 'hi' }, requestedBy: 'owner-intent', exec, confirmation: token });
+  // v6.8.6.6 Gate 2a: the reused confirmation names an action that already ran: it reads that record and runs nothing.
+  assert.equal(again.status, 'duplicate', 'a confirmation is single use'); assert.equal(again.existingAction?.outcome, 'completed'); assert.equal(ran, 5, 'not executed twice');
   const other = confirmCapabilityRun('shortcut:Text Sam', { input: 'hi' });
   assert.equal((await dispatchCapability({ id: 'shortcut:Text Sam', args: { input: 'something else' }, requestedBy: 'owner-intent', exec, confirmation: other })).status, 'refused', 'bound to the exact arguments');
   const spend = await dispatchCapability({ id: 'shortcut:Buy Coffee', requestedBy: 'owner-intent', exec, approve });
@@ -92,8 +94,9 @@ await provesAsync({ ...C, id: 'v6862.b.cancellation', evidence: 'production-beha
   assert.equal(ran, 0, 'cancelling a turn cancels phase 1');
   const ac2 = new AbortController();
   const out = await dispatchCapability({ id: 'scribe.start', requestedBy: 'owner-intent', signal: ac2.signal, exec: async () => { ran++; ac2.abort(); throw new DOMException('stopped', 'AbortError'); } });
-  assert.equal(out.status, 'cancelled'); await out.pendingVerification;
-  assert.ok(records.includes('cancelled'), 'an action that started is still recorded in phase 2');
+  // v6.8.6.6 Gate 2a: cancelled after the action started, its effect cannot be confirmed: uncertain, never "cancelled".
+  assert.equal(out.status, 'uncertain'); assert.match(out.reason, /can't confirm whether/); await out.pendingVerification;
+  assert.ok(records.includes('uncertain'), 'an action that started is still recorded in phase 2');
 });
 
 fresh();

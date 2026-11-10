@@ -2,7 +2,7 @@ import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lan
 import { ingressDecision, benchInputPath } from './launcher-boundary.mjs';
 import { createRemoteTai, remoteDirFor, REMOTE_PORT } from './remote/remote-tai.mjs';
 import { createTriggers, triggersDirFor } from './tai-store/triggers.mjs';
-import { createShelf, shelfDirFor } from './tai-store/shelf.mjs';
+import { classifyVolume, createShelf, shelfDirFor } from './tai-store/shelf.mjs';
 import { readBoundedJson } from './locai-local-services.mjs';
 import {createRemoteCoordinator} from './heal/remote-coordinator.mjs';
 import {createPublisher} from './github/publisher.mjs';
@@ -949,7 +949,10 @@ function startLauncher() {
   // v6.8.6.3 Stage 3 Gate G — TAI's triggers (durable records, schedule, missed runs, quiet hours, pending approvals).
   triggers = createTriggers({ dir: process.env.LOCAI_TAI_TRIGGERS_DIR_FOR_TESTS || triggersDirFor(SELF_ROOT), log: (m) => console.log(dim(m)) });
   // v6.8.6.5 Gate 6 — the Shelf: Ty's chosen folders, preview, scan and contained reads (no indexing or network here).
-  shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)) });
+  // v6.8.6.6 Gate 3a: on macOS the folder's volume is classified by LocAI Senses (macOS itself); unknown is refused.
+  const sensesVolume = async (path) => { const tai = localServices?.tai ?? await localServices?.taiReady; if (!tai?.native) throw Object.assign(new Error('LocAI Senses unavailable'), { code: 'senses-unavailable' }); await tai.native.ready('senses'); return (await tai.native.supervisor.invoke('senses', 'volume', 'classify', { path }, { deadlineMs: 5000 })).result; };
+  shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)),
+    volumeCheck: (real) => classifyVolume(real, { senses: process.platform === 'darwin' ? sensesVolume : null }) });
   // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
   remoteTai = createRemoteTai({ triggers, dir: process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });

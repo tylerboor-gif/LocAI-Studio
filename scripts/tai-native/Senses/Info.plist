@@ -14,11 +14,12 @@
   <key>LSUIElement</key><true/>
   <key>NSCalendarsFullAccessUsageDescription</key><string>TAI, your LocAI assistant, reads your upcoming calendar events on this Mac so he can remind you and answer questions about your schedule. Nothing is sent anywhere.</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>TAI reads your reminders on this Mac so he can tell you what's on your lists, what's overdue and what's due today. He never adds, completes, changes or deletes a reminder. Nothing is sent anywhere.</string>
+  <key>NSContactsUsageDescription</key><string>TAI reads your contacts on this Mac when you ask about someone (a number, an email, a birthday). He never changes them, and nothing leaves this Mac.</string>
   <key>NSAppleEventsUsageDescription</key><string>TAI reads your mail through the Mail app on this Mac, only for the accounts you switch on in LocAI: recent and unread messages, a search, or one message you ask about. He never sends, moves, marks or deletes mail.</string>
   <key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>TAI adds a calendar event only after you see a preview card and confirm it.</string>
   <key>NSDesktopFolderUsageDescription</key><string>TAI searches file names and details in Desktop folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
   <key>NSDocumentsFolderUsageDescription</key><string>TAI searches file names and details in Documents folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
   <key>NSDownloadsFolderUsageDescription</key><string>TAI searches file names and details in Downloads folders you chose in LocAI. He reads a file's contents only if you allow that separately.</string>
-  <key>NSCameraUsageDescription</key><string>Used only when you ask in LocAI's Test Lab: Camera smoke, or showing TAI one camera frame from Vision Evidence. One still is taken on this Mac, you see it before TAI does, and it is discarded after one answer. Never in the background.</string>
+  <key>NSCameraUsageDescription</key><string>Used only when you ask in LocAI's Test Lab: Camera smoke, showing TAI one camera frame from Vision Evidence, or the Desk Lab's hand tracking after you press Start. One still is taken on this Mac, you see it before TAI does, and it is discarded after one answer. Never in the background.</string>
 </dict>
 </plist>

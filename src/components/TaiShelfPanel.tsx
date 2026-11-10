@@ -17,7 +17,7 @@ const REASONS: Record<string, string> = {
 const TYPE: Record<string, string> = { text: 'Text', markdown: 'Markdown', pdf: 'PDF', docx: 'Word' };
 const mb = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`;
 const when = (at: number | null) => at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet';
-const STOPPED: Record<NonNullable<ShelfIndexReport['stopped']>, string> = { cancelled: 'Stopped.', paused: 'Paused before it finished.', revoked: 'Removed from the Shelf.', offline: 'The folder isn’t available (its drive may be disconnected).' };
+const STOPPED: Record<NonNullable<ShelfIndexReport['stopped']>, string> = { cancelled: 'Stopped.', paused: 'Paused before it finished.', revoked: 'Removed from the Shelf.', offline: 'The folder isn’t available (its drive may be disconnected).', 'not-local': 'Stopped: the folder’s drive isn’t confirmed as attached to this Mac, so it isn’t read.' };
 
 export function TaiShelfPanel() {
   const [status, setStatus] = useState<ShelfStatus | null>(null), [error, setError] = useState('');

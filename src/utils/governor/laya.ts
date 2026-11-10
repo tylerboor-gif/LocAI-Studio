@@ -1,8 +1,10 @@
 /**
  * v6.8.3 Gate A — LAYA-MLX GOVERNOR ADAPTER (audition only, no authority).
  *
- *   Canonical snapshot → recorded CandidateEvidenceProjection → THIS adapter → loopback
- *   launcher (/launcher/governor/decide) → supervised Laya worker on this Mac.
+ *   Canonical snapshot → recorded CandidateEvidenceProjection → THIS adapter (read-only history since GOV-03).
+ *
+ * v6.8.6.6 Gate 5e: Laya is retired (v6.8.3.3 GOV-03). The unused decide path (sendLaya, the worker reply parser) and the
+ * Decision Lab Start/Stop card for its worker are removed; preview, forecast and readiness stay for historical auditions.
  *
  * Deterministic mapping, recorded per judgment:
  *   boolean     → noul   value = P(true) ≥ 0.5 (explicit threshold, recorded in `basis`)
@@ -14,9 +16,7 @@
  * The estimate below is deliberately conservative (characters / 3). Over-window questions are
  * marked unsupported — never truncated — and the reason is recorded.
  */
-import { recordLedger } from "../ledger";
-import type { UsageReceipt } from "../requestTrace";
-import { LAYA, type CandidateEvidenceProjection, type Choice, type EvidenceSnapshot, type Judgment, type Question, type QuestionSet } from "./protocol";
+import type { CandidateEvidenceProjection, QuestionSet } from "./protocol";
 
 export const LAYA_TOKEN_WINDOW = 1024;
 /** Laya's documentation recommends keeping choice sets below ~20 options. LocAI never shortlists silently. */
@@ -99,104 +99,4 @@ export function layaForecast(_evidence?: CandidateEvidenceProjection, _set?: Que
   return { usd: 0, basis: "Local inference on this Mac — no provider request, so $0 provider charge. Local compute is real but not metered." };
 }
 
-const prob = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1;
-
-/** Validate the worker reply against what was asked and convert to Judgments. Throws on any mismatch. */
-export function parseLayaAnswers(raw: unknown, set: QuestionSet, plan: LayaPlan): Judgment[] {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid Laya worker reply");
-  const r = raw as { protocol?: unknown; answers?: unknown };
-  if (r.protocol !== "locai-laya-worker/1") throw new Error("Unexpected Laya worker protocol");
-  const answers = r.answers as Record<string, Record<string, unknown>> | undefined;
-  if (!answers || typeof answers !== "object") throw new Error("Laya worker reply has no answers");
-  const asked = new Map(plan.questions.map(q => [q.name, q]));
-  if (Object.keys(answers).some(k => !asked.has(k))) throw new Error("Laya answered a question it was not asked");
-  return set.questions.map((q: Question): Judgment => {
-    if (q.kind === "unsupported") return { questionId: q.id, kind: q.kind, unsupported: q.reason };
-    if (plan.unsupported[q.id]) return { questionId: q.id, kind: q.kind, unsupported: plan.unsupported[q.id] };
-    const a = answers[q.id];
-    if (!a) throw new Error(`Laya omitted ${q.id}`);
-    const dist = Array.isArray(a.distribution) ? (a.distribution as Array<{ label: unknown; p: unknown }>) : null;
-    if (q.kind === "boolean") {
-      if (a.kind !== "noul" || !prob(a.pTrue)) throw new Error(`Invalid noul answer for ${q.id}`);
-      const p = a.pTrue;
-      return { questionId: q.id, kind: q.kind, value: p >= NOUL_THRESHOLD, confidence: Math.max(p, 1 - p),
-        distribution: [{ value: true, probability: p }, { value: false, probability: 1 - p }], basis: `P(true)=${p.toFixed(3)} ${p >= NOUL_THRESHOLD ? "≥" : "<"} ${NOUL_THRESHOLD} threshold` };
-    }
-    if (q.kind === "categorical") {
-      const labels = q.choices.map(String);
-      const idx = labels.indexOf(String(a.choice));
-      if (a.kind !== "choice" || idx < 0) throw new Error(`Laya chose an ineligible value for ${q.id}`);
-      const distribution = dist ? normalizeDist(dist, labels).map((d, i) => ({ value: q.choices[i] as Choice, probability: d })) : undefined;
-      return { questionId: q.id, kind: q.kind, value: q.choices[idx], confidence: distribution?.[idx]?.probability, distribution, basis: "model's chosen label" };
-    }
-    if (a.kind !== "score" || typeof a.expected !== "number" || !Number.isFinite(a.expected)) throw new Error(`Invalid score answer for ${q.id}`);
-    const levels = q.levels.length;
-    const probs = dist ? normalizeDist(dist, q.levels) : null;
-    const value = probs ? probs.indexOf(Math.max(...probs)) : Math.min(levels - 1, Math.max(0, Math.round(a.expected)));
-    return { questionId: q.id, kind: q.kind, value, confidence: probs?.[value],
-      distribution: probs?.map((p, i) => ({ value: i, probability: p })),
-      basis: probs ? `argmax of level probabilities (expected level ${a.expected.toFixed(2)})` : `round(expected level ${a.expected.toFixed(2)}); no level probabilities returned` };
-  });
-}
-
-/** Map a worker distribution onto the offered labels in order; it must cover them exactly and sum to ~1. */
-function normalizeDist(dist: Array<{ label: unknown; p: unknown }>, labels: string[]): number[] {
-  const byLabel = new Map(dist.map(d => [String(d.label), d.p]));
-  if (byLabel.size !== labels.length || labels.some(l => !prob(byLabel.get(l)))) throw new Error("Laya distribution does not cover the offered labels");
-  const out = labels.map(l => byLabel.get(l) as number);
-  if (Math.abs(out.reduce((n, p) => n + p, 0) - 1) > 1e-3) throw new Error("Laya distribution does not sum to 1");
-  return out;
-}
-
 export interface LayaLocalReceipt { inferenceMs: number | null; roundTripMs: number | null; warm: boolean | null; rssPeakMb: number | null; mlx: Record<string, number> | null; model: { id: string; revision: string | null; path: string | null }; runtime: string; schema: string | null }
-
-/** decide(): same envelope as sendLuna so audition storage, grading and outcome links are unchanged. */
-export async function sendLaya(opts: {
-  apiKey?: string;
-  snapshot: EvidenceSnapshot;
-  evidence: CandidateEvidenceProjection;
-  questions: QuestionSet;
-  runId: string;
-  signal?: AbortSignal;
-  retainClassification?: boolean;
-  fetchImpl?: typeof fetch;
-}) {
-  if (opts.evidence.snapshotId !== opts.snapshot.id) throw new Error("Candidate evidence does not belong to this snapshot");
-  const plan = layaPlan(opts.evidence, opts.questions);
-  const start = Date.now();
-  const localUsage: UsageReceipt = { usd: 0, confidence: "local-zero", source: "Local Laya-MLX inference on this Mac; no provider request was made" };
-  if (!plan.questions.length) {
-    const readiness = layaReadiness(opts.evidence, opts.questions);
-    const reason = readiness.note ?? `No question in this case is answerable by Laya: ${Object.entries(plan.unsupported).map(([q, why]) => `${q} — ${why}`).join("; ")}`;
-    return { answers: [] as Judgment[], usage: localUsage, latencyMs: 0, executionId: undefined as string | undefined, error: reason, status: "blocked" as const, local: undefined as LayaLocalReceipt | undefined };
-  }
-  let error: string | undefined, answers: Judgment[] = [], local: LayaLocalReceipt | undefined;
-  try {
-    const res = await (opts.fetchImpl ?? fetch)("/launcher/governor/decide", {
-      method: "POST", signal: opts.signal,
-      headers: { "Content-Type": "application/json", "X-LocAI-Client": "locai-app" },
-      body: JSON.stringify({ state: plan.state, questions: plan.questions }),
-    });
-    const raw = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error((raw as { error?: string }).error ?? `Local Governor HTTP ${res.status}`);
-    answers = parseLayaAnswers(raw, opts.questions, plan);
-    const r = raw as Record<string, unknown>;
-    local = { inferenceMs: typeof r.inferenceMs === "number" ? r.inferenceMs : null, roundTripMs: typeof r.roundTripMs === "number" ? r.roundTripMs : null, warm: typeof r.warm === "boolean" ? r.warm : null,
-      rssPeakMb: typeof r.rssPeakMb === "number" ? r.rssPeakMb : null, mlx: (r.mlx as Record<string, number>) ?? null,
-      model: { id: String((r.model as { id?: string })?.id ?? LAYA.model), revision: (r.model as { revision?: string })?.revision ?? null, path: (r.model as { path?: string })?.path ?? null },
-      runtime: String(r.runtime ?? "unknown"), schema: typeof r.schema === "string" ? r.schema : null };
-  } catch (e) {
-    error = e instanceof Error ? e.message : String(e);
-  }
-  const latencyMs = Date.now() - start;
-  /* A local decision is a real EXECUTION with $0 provider charge: telemetry yes, money no. */
-  const execution = recordLedger({
-    space: "decision-lab", provider: LAYA.provider, model: LAYA.model, usd: 0, spendClassification: "measured",
-    runId: opts.runId, taskClass: opts.snapshot.request.taskType, operation: "governor-audition", parentOperation: opts.runId,
-    contextManifestRef: opts.snapshot.id, wallMs: latencyMs,
-    ...(opts.retainClassification ? { requestSummary: opts.snapshot.request.summary.slice(0, 240), jobTypeLabel: opts.snapshot.request.taskType } : {}),
-    ...(typeof answers.find(a => a.questionId === "route")?.value === "string" ? { routing: { source: "governor-lab", origin: opts.snapshot.request.origin, destination: answers.find(a => a.questionId === "route")!.value as string, candidateId: LAYA.id, confidence: answers.find(a => a.questionId === "route")!.confidence, override: false, at: Date.now() } } : {}),
-  } as Parameters<typeof recordLedger>[0]);
-  return { answers, usage: { ...localUsage, serviceUnits: (local?.inferenceMs != null ? { local_inference_ms: local.inferenceMs } : {}) as Record<string, number> }, latencyMs, executionId: execution.id, error, status: error ? ("failed" as const) : ("completed" as const), local };
-}
-

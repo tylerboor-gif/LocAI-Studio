@@ -140,14 +140,14 @@ export function composerOpening(anchor: HTMLElement) {
 export const SpeakerGlyph = () => <svg aria-hidden="true" width="22" height="15" viewBox="0 0 34 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9h4l5-4v14l-5-4H3z" /><path d="M16 8.5a5 5 0 0 1 0 7" /><path d="M19.5 5.5a9 9 0 0 1 0 13" /><path d="M26 10.5l3 3 3-3" /></svg>;
 
 /** Compact voice chooser: a pill that opens a short list; a single reported voice is stated, not offered as a menu. */
-export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote, qwenOnlyVoices = false }: { qwenOnlyVoices?: boolean; label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen' | 'pocket'; note?: string; unavailable?: boolean }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
+export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRefresh, onPick, compact = false, sessionNote, qwenOnlyVoices = false, settling = false }: { settling?: boolean; qwenOnlyVoices?: boolean; label: string; mode: TaiSessionMode; value?: string; voices?: Array<{ id: string; label: string; locale?: string; quality?: string; engine?: 'apple' | 'qwen' | 'pocket'; note?: string; unavailable?: boolean }>; discovery?: VoiceDiscovery; onOpen: () => void; onRefresh: () => void; onPick: (id: string) => void; compact?: boolean; sessionNote?: string }) {
   const [open,setOpen]=useState(false),[placement,setPlacement]=useState<ReturnType<typeof taiVoiceMenuRect>>({left:8,top:8,width:220,maxHeight:260});
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
   const qwenOnly=local&&qwenOnlyVoices;   // the owner's Voice engines choice, read by the host (local persistence stays there)
   const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
-  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? value ? 'Saved voice · checking availability…' : 'Voice · Choose…' : value&&!selected ? 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
+  const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? value ? 'Saved voice · checking availability…' : 'Voice · Choose…' : value&&!selected ? settling ? 'Voice · Loading…' : 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
     : selected?.label??(value?'Unavailable selection':fallback);
   const close=(focus=false)=>{setOpen(false);if(focus)button.current?.focus();};
   useEffect(()=>{

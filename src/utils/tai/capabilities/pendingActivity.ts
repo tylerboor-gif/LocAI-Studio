@@ -9,7 +9,7 @@
 //      banner, and recovery retries.
 //   4. Recovery (host start, TAI Activity open, a timer while anything is unrecorded) appends what is left. "Already
 //      exists" counts as recorded. A record that was still RUNNING in an earlier page (LocAI closed mid-action) is
-//      appended as `interrupted` ("outcome unknown; check it"). Recovery NEVER re-executes an action: it only writes the
+//      appended as `uncertain` ("outcome unknown; check it"; `interrupted` before v6.8.6.6). Recovery NEVER re-executes an action: it only writes the
 //      record of one.
 // The journal holds the same bounded fields as the ledger entry (no message bodies; inputs are the ledger's brief form).
 import type { ActivityEntryInput } from '../activity/client';
@@ -93,7 +93,8 @@ export async function recoverPendingActivity(append: (entry: ActivityEntryInput)
   for (const r of read()) {
     const stale = r.pageId !== PAGE;
     if (!stale && r.state !== 'unrecorded') continue;   // this page's running or ending record: its own run records it
-    const entry: ActivityEntryInput = r.state === 'running' ? { ...r.entry, status: 'interrupted', reason: INTERRUPTED_REASON } : r.entry;
+    // v6.8.6.6 Gate 2a: an attempt that never got an outcome is UNCERTAIN (not done, not failed): check it, never re-run it.
+    const entry: ActivityEntryInput = r.state === 'running' ? { ...r.entry, status: 'uncertain', reason: INTERRUPTED_REASON } : r.entry;
     try { await append(entry); recorded.push(r.activityId); }
     catch (e) {
       if (alreadyRecorded(e)) { recorded.push(r.activityId); continue; }

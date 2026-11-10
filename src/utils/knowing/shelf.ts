@@ -5,8 +5,11 @@
 //
 //   · Folders, consent, preview and every read go through the launcher (scripts/tai-store/shelf.mjs), which checks the
 //     real path at use time and never follows a link. This module never touches the file system itself.
-//   · Extraction is local, through the Gate 3 limits (`extractBounded`). Search is by words (BM25) on this Mac. No
-//     embeddings in this build: the in-tab embedder downloads weights on first use, and nothing here may fetch.
+//   · Extraction is local, through the Gate 3 limits (`extractBounded`). Search is by words (BM25) and, from v6.8.6.6
+//     (Gate 3c), by meaning: Apple's NaturalLanguage sentence vectors, the same embedder as TAI's memory, through the
+//     launcher (LocAI Senses). Nothing is downloaded. Without the embedder, search is by words only and says so.
+//   · v6.8.6.6 Gate 3b: a bounded in-memory index (postings and vectors per exact revision), refreshed from storage only
+//     when a write changed something (a generation stamp), so a query no longer re-reads every chunk of every file.
 //   · Every Shelf source is `shelf-file`, local-only, needs its own consent, untrusted text (sourceIdentity.ts). No cloud
 //     model sees Shelf text; summaries and answers inherit that (sourcePolicy.ts).
 //   · Publication is atomic per file: the new revision's text and chunks are written first, then the source record that
@@ -21,6 +24,8 @@
 import { idbDelete, idbGet, idbGetAll, idbKeys, idbPutStrict } from '../idb';
 import { canonicalText, contentDigest, type SourcePermission, type SourceRevision, type SourceRange } from './sourceIdentity';
 import { extractBounded, SHELF_LIMITS, type ShelfFileType, type ShelfLimits } from './extractionLimits';
+import { yieldToOwner } from './workPriority';
+import { rankHybrid, words as rankWords, minSimilarityFor, type RankChunk } from './hybridRank';
 
 export const SHELF_POLICY_REVISION = 'shelf@1';
 export const SHELF_EXTRACTOR_VERSION = 'shelf-extract@1';
@@ -54,6 +59,46 @@ const scanFolder = (id: string) => call<{ files: ShelfScanFile[]; excluded: Shel
 const readFile = (id: string, rel: string) => call<ShelfRead>('read', { id, rel });
 const bytesOf = (b64: string): Uint8Array => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 
+/* ── meaning: the embedder (v6.8.6.6 Gate 3c) ───────────────────────────────────────────────────────────────────────
+   The launcher's /tai/knowing/embed: Apple's NaturalLanguage sentence vectors through LocAI Senses, under the owner's
+   Language switch, exactly as TAI's memory. A refusal or an error means words only (said in the answer), never a guess. */
+export interface ShelfEmbedder { embed(texts: string[], purpose: 'index' | 'query', signal?: AbortSignal): Promise<{ vectors: number[][]; model: string }> }
+const launcherEmbedder: ShelfEmbedder = {
+  async embed(texts, purpose, signal) {
+    const r = await transport('/launcher/tai/knowing/embed', { method: 'POST', headers: H, body: JSON.stringify({ sentences: texts, purpose }), ...(signal ? { signal } : {}) });
+    const b = await r.json().catch(() => ({})) as { vectors?: number[][]; model?: string; error?: string; code?: string };
+    if (!r.ok || !Array.isArray(b.vectors) || typeof b.model !== 'string' || b.vectors.length !== texts.length) throw new ShelfRefusal(b.error ?? `HTTP ${r.status}`, b.code ?? 'embedder-unavailable', r.status);
+    return { vectors: b.vectors, model: b.model };
+  },
+};
+let embedder: ShelfEmbedder | null = launcherEmbedder;
+export function setShelfEmbedderForTests(e: ShelfEmbedder | null | 'launcher'): void { embedder = e === 'launcher' ? launcherEmbedder : e; embedFailedAt = 0; }
+/** After a refusal the index doesn't ask again for a minute (one refusal, not one per file). */
+let embedFailedAt = 0;
+const EMBED_BACKOFF_MS = 60_000, EMBED_BATCH = 32, EMBED_MAX_CHARS = 2000;
+/** How long a question waits for its own vector before answering by words (and saying so). Same bound as memory recall. */
+export const SHELF_QUERY_EMBED_WAIT_MS = 600;
+const embedderUsable = () => !!embedder && Date.now() - embedFailedAt > EMBED_BACKOFF_MS;
+interface VectorRecord { model: string; chunker: string; vectors: number[][] }
+const round4 = (v: number[]) => v.map(x => Math.round(x * 1e4) / 1e4);
+/** Vectors for one revision's chunks, or null (embedder unavailable, refused or cancelled). Never partial. */
+async function embedChunks(text: string, chunks: readonly Chunk[], signal?: AbortSignal): Promise<VectorRecord | null> {
+  if (!embedderUsable()) return null;
+  const texts = chunks.map(c => linesOf(text, c.range).slice(0, EMBED_MAX_CHARS));
+  const out: number[][] = []; let model: string | null = null;
+  try {
+    for (let i = 0; i < texts.length; i += EMBED_BATCH) {
+      if (signal?.aborted) return null;
+      const r = await embedder!.embed(texts.slice(i, i + EMBED_BATCH), 'index', signal);
+      if (model && r.model !== model) return null;   // the model changed mid-file: embed again later, never mix
+      model = r.model; out.push(...r.vectors.map(round4));
+    }
+  } catch { embedFailedAt = Date.now(); return null; }
+  if (!model) return null;
+  await idbPutStrict(MODEL, model);
+  return { model, chunker: SHELF_CHUNKER_VERSION, vectors: out };
+}
+
 /* ── the derived index (IndexedDB) ──────────────────────────────────────────────────────────────────────────────── */
 export interface ShelfSourceRecord {
   sourceId: string; folderId: string; rel: string; type: ShelfFileType;
@@ -64,7 +109,7 @@ export interface ShelfSourceRecord {
   failure?: { reason: string; detail: string; at: number };
 }
 interface Chunk { n: number; range: SourceRange; len: number; tf: Record<string, number> }
-const SRC = 'shelf-src:', TEXT = 'shelf-text:', IDX = 'shelf-idx:', JOB = 'shelf-job:', ANSWERS = 'shelf-answer:', REVOKED = 'shelf-revoked';
+const SRC = 'shelf-src:', TEXT = 'shelf-text:', IDX = 'shelf-idx:', VEC = 'shelf-vec:', JOB = 'shelf-job:', ANSWERS = 'shelf-answer:', REVOKED = 'shelf-revoked', GEN = 'shelf-gen', MODEL = 'shelf-embed-model';
 const revKey = (sourceId: string, digest: string) => `${sourceId}@${digest}`;
 const parse = <T>(v: unknown): T | null => { try { return typeof v === 'string' ? JSON.parse(v) as T : null; } catch { return null; } };
 
@@ -72,8 +117,10 @@ export async function shelfSources(folderId?: string): Promise<ShelfSourceRecord
   const rows = (await idbGetAll(SRC)).map(r => parse<ShelfSourceRecord>(r.value)).filter((x): x is ShelfSourceRecord => !!x);
   return rows.filter(r => !folderId || r.folderId === folderId).sort((a, b) => a.rel.localeCompare(b.rel));
 }
-const putRecord = (r: ShelfSourceRecord) => idbPutStrict(`${SRC}${r.sourceId}`, JSON.stringify(r));
-async function purgeRevision(sourceId: string, digest: string): Promise<void> { if (digest) await idbDelete([`${TEXT}${revKey(sourceId, digest)}`, `${IDX}${revKey(sourceId, digest)}`]); }
+/** Every write that can change what search sees bumps the generation, so each tab's in-memory index reloads what changed. */
+const bumpGen = () => idbPutStrict(GEN, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
+const putRecord = async (r: ShelfSourceRecord) => { await idbPutStrict(`${SRC}${r.sourceId}`, JSON.stringify(r)); await bumpGen(); };
+async function purgeRevision(sourceId: string, digest: string): Promise<void> { if (digest) { await idbDelete([`${TEXT}${revKey(sourceId, digest)}`, `${IDX}${revKey(sourceId, digest)}`, `${VEC}${revKey(sourceId, digest)}`]); await bumpGen(); } }
 
 /* Revoked folders are refused here at once, even before the launcher has answered (and across a restart). */
 let revokedCache: Set<string> | null = null;
@@ -83,8 +130,7 @@ async function revokedFolders(): Promise<Set<string>> { if (!revokedCache) revok
 const retrievableRecord = (r: ShelfSourceRecord, revoked: Set<string>) => r.revision.lifecycle === 'active' && !r.failure && !!r.revision.digest && !revoked.has(r.folderId);
 
 /* ── words ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-const STOP = new Set('a an and are as at be but by can could did do does for from had has have how i if in into is it its me my of on or our shelf so than that the their them then there these they this to was we were what when where which who why will with would you your about any documents document doc docs tell say says said please check look find according'.split(' '));
-export const words = (text: string): string[] => (text.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').match(/[a-z0-9]+(?:'[a-z]+)?/g) ?? []).map(w => w.replace(/'s$/, '')).filter(w => w.length > 1 && !STOP.has(w));
+export const words = rankWords;
 
 /** Line-range chunks over the canonical text (1-based inclusive), so a citation names exact lines of an exact revision. */
 export function chunkLines(text: string, maxChunks = SHELF_LIMITS.maxChunksPerFile): Chunk[] | null {
@@ -107,7 +153,7 @@ export function chunkLines(text: string, maxChunks = SHELF_LIMITS.maxChunksPerFi
 export const linesOf = (text: string, range: SourceRange): string => text.split('\n').slice(range.start - 1, range.end).join('\n');
 
 /* ── indexing ───────────────────────────────────────────────────────────────────────────────────────────────────── */
-export interface ShelfIndexReport { folderId: string; added: number; updated: number; unchanged: number; moved: number; removed: number; failed: Array<{ rel: string; reason: string; detail: string }>; stopped?: 'cancelled' | 'paused' | 'revoked' | 'offline'; scannedAt?: number }
+export interface ShelfIndexReport { folderId: string; added: number; updated: number; unchanged: number; moved: number; removed: number; failed: Array<{ rel: string; reason: string; detail: string }>; /** unchanged files that got their meaning vectors this run */ embedded?: number; stopped?: 'cancelled' | 'paused' | 'revoked' | 'offline' | 'not-local'; scannedAt?: number }
 export interface ShelfIndexOptions { signal?: AbortSignal; limits?: ShelfLimits; onProgress?: (done: number, total: number, rel: string) => void;
   /** Test seam: runs before each file is read (fixtures change the folder mid-index). */
   beforeFile?: (rel: string) => Promise<void> | void }
@@ -141,7 +187,7 @@ async function runIndex(folderId: string, opts: ShelfIndexOptions): Promise<Shel
   if (revoked.has(folderId)) return { ...report, stopped: 'revoked' };
   let scan;
   try { scan = await scanFolder(folderId); }
-  catch (e) { const r = e instanceof ShelfRefusal ? e.reason : 'offline'; return { ...report, stopped: r === 'paused' ? 'paused' : r === 'revoked' ? 'revoked' : 'offline' }; }
+  catch (e) { const r = e instanceof ShelfRefusal ? e.reason : 'offline'; return { ...report, stopped: r === 'paused' ? 'paused' : r === 'revoked' ? 'revoked' : NOT_LOCAL.has(r) ? 'not-local' : 'offline' }; }
   report.scannedAt = scan.scannedAt;
   const existing = await shelfSources(folderId);
   const byRel = new Map(existing.map(r => [r.rel, r]));
@@ -174,24 +220,58 @@ async function runIndex(folderId: string, opts: ShelfIndexOptions): Promise<Shel
     await opts.beforeFile?.(f.rel);
     opts.onProgress?.(done, todo.length, f.rel);
     const out = await indexOne(folderId, f, prior, opts);
-    if (out === 'stop:paused' || out === 'stop:revoked' || out === 'stop:offline') { report.stopped = out.slice(5) as ShelfIndexReport['stopped']; break; }
+    if (out === 'stop:paused' || out === 'stop:revoked' || out === 'stop:offline' || out === 'stop:not-local') { report.stopped = out.slice(5) as ShelfIndexReport['stopped']; break; }
     if (out === 'stop:cancelled') { report.stopped = 'cancelled'; break; }
     if (typeof out === 'object') report.failed.push(out);
     else if (out === 'added') report.added++; else if (out === 'updated') report.updated++; else if (out === 'removed') report.removed++;
     done++;
-    await new Promise(r => setTimeout(r, 0));   // let the owner's conversation in between files (Gate 5)
+    // v6.8.6.6 Gate 1e: between two files is the index's safe point: while the owner speaks or types it waits here,
+    // then carries on with the next file (the files already indexed are kept, never redone).
+    await yieldToOwner(opts.signal);
   }
   if (!report.stopped) await idbDelete([`${JOB}${folderId}`]);
+  if (!report.stopped) report.embedded = await backfillVectors(folderId, opts);
   return report;
 }
 
-type IndexOutcome = 'added' | 'updated' | 'removed' | `stop:${'paused' | 'revoked' | 'offline' | 'cancelled'}` | { rel: string; reason: string; detail: string };
+/** Unchanged files indexed before meaning search existed (or while the embedder was off, or under an older model) get
+ *  vectors now, one file at a time, yielding to the owner between files. Text and chunks are not redone. */
+async function backfillVectors(folderId: string, opts: ShelfIndexOptions): Promise<number> {
+  if (!embedderUsable()) return 0;
+  // Which model is current now (a macOS update can change it): one short call, then anything older is re-embedded.
+  let current: unknown;
+  try { current = (await embedder!.embed(['Shelf model check.'], 'index', opts.signal)).model; await idbPutStrict(MODEL, current as string); }
+  catch { embedFailedAt = Date.now(); return 0; }
+  let n = 0;
+  for (const r of await shelfSources(folderId)) {
+    if (opts.signal?.aborted || (await revokedFolders()).has(folderId) || !embedderUsable()) break;
+    if (r.revision.lifecycle !== 'active' || r.failure || !r.revision.digest) continue;
+    const have = parse<VectorRecord>(await idbGet(`${VEC}${revKey(r.sourceId, r.revision.digest)}`));
+    if (have && have.chunker === SHELF_CHUNKER_VERSION && (!current || have.model === current)) continue;
+    const text = await idbGet(`${TEXT}${revKey(r.sourceId, r.revision.digest)}`), chunks = parse<Chunk[]>(await idbGet(`${IDX}${revKey(r.sourceId, r.revision.digest)}`));
+    if (typeof text !== 'string' || !chunks) continue;
+    const vec = await embedChunks(text, chunks, opts.signal);
+    if (!vec) break;
+    // Still the same revision? (an edit may have published a newer one meanwhile)
+    const now = parse<ShelfSourceRecord>(await idbGet(`${SRC}${r.sourceId}`));
+    if (now?.revision.digest !== r.revision.digest || now.revision.lifecycle !== 'active') continue;
+    await idbPutStrict(`${VEC}${revKey(r.sourceId, r.revision.digest)}`, JSON.stringify(vec)); await bumpGen(); n++;
+    await yieldToOwner(opts.signal);
+  }
+  return n;
+}
+
+type IndexOutcome = 'added' | 'updated' | 'removed' | `stop:${'paused' | 'revoked' | 'offline' | 'cancelled' | 'not-local'}` | { rel: string; reason: string; detail: string };
+/** v6.8.6.6 Gate 3a: the launcher refused the folder's drive (network, or not confirmed local). The index stops; nothing
+ *  already indexed is removed for it (the files did not change), and search drops those passages at verification. */
+const NOT_LOCAL = new Set(['network-volume', 'unknown-volume']);
 async function indexOne(folderId: string, f: ShelfScanFile, prior: ShelfSourceRecord | undefined, opts: ShelfIndexOptions): Promise<IndexOutcome> {
   let read: ShelfRead;
   try { read = await readFile(folderId, f.rel); }
   catch (e) {
     const reason = e instanceof ShelfRefusal ? e.reason : 'offline';
     if (reason === 'paused' || reason === 'revoked' || reason === 'offline' || reason === 'replaced') return `stop:${reason === 'replaced' ? 'offline' : reason}`;
+    if (NOT_LOCAL.has(reason)) return 'stop:not-local';
     // The file went away, became a link, or is now excluded between the scan and the read: it is not a source any more.
     if (prior) { await removeSource(prior, 'deleted'); return 'removed'; }
     return { rel: f.rel, reason, detail: (e as Error).message };
@@ -216,6 +296,9 @@ async function indexOne(folderId: string, f: ShelfScanFile, prior: ShelfSourceRe
   // Publish atomically: revision data first, then the record that points at it, then purge the old revision.
   await idbPutStrict(`${TEXT}${revKey(sourceId, digest)}`, text);
   await idbPutStrict(`${IDX}${revKey(sourceId, digest)}`, JSON.stringify(chunks));
+  // v6.8.6.6 Gate 3c: only changed content is embedded (this file's new revision), stored under that exact revision.
+  const vec = await embedChunks(text, chunks, opts.signal);
+  if (vec) await idbPutStrict(`${VEC}${revKey(sourceId, digest)}`, JSON.stringify(vec));
   if ((await revokedFolders()).has(folderId)) { await purgeRevision(sourceId, digest); return 'stop:revoked'; }
   const revision: SourceRevision = { sourceId, kind: 'shelf-file', digest, parents: [], locationRef: `${folderId}:${f.rel}`, extractorVersion: SHELF_EXTRACTOR_VERSION, chunkerVersion: SHELF_CHUNKER_VERSION, permission: SHELF_PERMISSION, lifecycle: 'active', verified: true };
   await putRecord({ ...base, revision, chunks: chunks.length, indexedAt: Date.now() });
@@ -246,49 +329,127 @@ export async function revokeShelfFolder(folderId: string): Promise<{ removed: nu
   return { removed: rows.length, launcher };
 }
 
-/** At startup (first use): finish an index interrupted by a restart, and catch file changes missed while LocAI was closed. */
+/** At startup: finish an index interrupted by a restart, and catch file changes missed while LocAI was closed. LocAI runs it
+ *  once in the background when it starts (indexing yields to the owner between files); the Shelf panel and TAI's first
+ *  Shelf answer call it too and share the same run. A launcher that was not up yet is retried on the next call. */
 let reconciled: Promise<void> | null = null;
 export function reconcileShelfOnce(): Promise<void> {
   reconciled ??= (async () => {
-    let s: ShelfStatus; try { s = await shelfStatus(); } catch { return; }
+    let s: ShelfStatus; try { s = await shelfStatus(); } catch { reconciled = null; return; }
     for (const f of s.folders) if (f.state === 'active' && f.availability === 'online') void indexShelfFolder(f.id).catch(() => undefined);
   })();
   return reconciled;
 }
+
+/** A Shelf answer's bounded wait for its folders to catch up: the start-up reconcile has begun, and each folder's running
+ *  index gets up to `waitMs` to finish. `done: false` means the index is still catching up (said plainly, never hidden). */
+export async function shelfCatchUp(folderIds: readonly string[], opts: { waitMs?: number; signal?: AbortSignal } = {}): Promise<{ done: boolean; pending: string[] }> {
+  await Promise.race([reconcileShelfOnce(), new Promise<void>(r => setTimeout(r, Math.min(opts.waitMs ?? 4000, 2000)))]);
+  const running = () => folderIds.filter(id => inFlight.has(id) || queued.has(id));   // a queued follow-up run counts: it starts the moment the running one ends
+  if (!running().length) return { done: true, pending: [] };
+  const deadline = new Promise<'late'>(r => setTimeout(() => r('late'), opts.waitMs ?? 4000));
+  const aborted = new Promise<'late'>(r => opts.signal?.addEventListener('abort', () => r('late'), { once: true }));
+  await Promise.race([Promise.allSettled(running().map(id => (queued.get(id) ?? inFlight.get(id))!)).then(() => 'done' as const), deadline, aborted]);
+  const pending = running();
+  return { done: pending.length === 0, pending };
+}
 export async function interruptedShelfJobs(): Promise<string[]> { return (await idbKeys(JOB)).map(k => k.slice(JOB.length)); }
 
 /* ── search, verification and citations ─────────────────────────────────────────────────────────────────────────── */
-export interface ShelfPassage { sourceId: string; folderId: string; rel: string; digest: string; rawDigest: string; range: SourceRange; text: string; score: number }
+export interface ShelfPassage { sourceId: string; folderId: string; rel: string; digest: string; rawDigest: string; range: SourceRange; text: string; score: number; /** v6.8.6.6: found by words, by meaning, or both */ via?: 'words' | 'meaning' | 'both' }
 
-/** Word search (BM25) over retrievable sources. Revoked, deleted, failed and paused-by-record sources never appear. */
-export async function searchShelf(query: string, o: { limit?: number; perSource?: number; folders?: readonly string[] } = {}): Promise<ShelfPassage[]> {
-  const q = [...new Set(words(query))];
-  if (!q.length) return [];
-  const revoked = await revokedFolders();
-  const sources = (await shelfSources()).filter(r => retrievableRecord(r, revoked) && (!o.folders || o.folders.includes(r.folderId)));
-  const all: Array<{ r: ShelfSourceRecord; c: Chunk }> = [];
-  for (const r of sources) for (const c of parse<Chunk[]>(await idbGet(`${IDX}${revKey(r.sourceId, r.revision.digest)}`)) ?? []) all.push({ r, c });
-  if (!all.length) return [];
-  const N = all.length, avg = all.reduce((n, x) => n + x.c.len, 0) / N || 1;
-  const df = new Map(q.map(w => [w, all.filter(x => x.c.tf[w]).length]));
-  const scored = all.map(x => ({ ...x, score: q.reduce((s, w) => { const tf = x.c.tf[w] ?? 0; if (!tf) return s; const d = df.get(w)!; return s + Math.log(1 + (N - d + 0.5) / (d + 0.5)) * (tf * 2.2) / (tf + 1.2 * (0.25 + 0.75 * x.c.len / avg)); }, 0) }))
-    .filter(x => x.score > 0).sort((a, b) => b.score - a.score);
-  const per = new Map<string, number>(), out: ShelfPassage[] = [];
-  for (const x of scored) {
-    if (out.length >= (o.limit ?? 5)) break;
-    if ((per.get(x.r.sourceId) ?? 0) >= (o.perSource ?? 2)) continue;
-    const text = await idbGet(`${TEXT}${revKey(x.r.sourceId, x.r.revision.digest)}`);
-    if (typeof text !== 'string') continue;
-    per.set(x.r.sourceId, (per.get(x.r.sourceId) ?? 0) + 1);
-    out.push({ sourceId: x.r.sourceId, folderId: x.r.folderId, rel: x.r.rel, digest: x.r.revision.digest, rawDigest: x.r.file.rawDigest, range: x.c.range, text: linesOf(text, x.c.range), score: Math.round(x.score * 1000) / 1000 });
+/* ── the in-memory index (v6.8.6.5 → v6.8.6.6 Gate 3b) ─────────────────────────────────────────────────────────
+   Measured at 2,000 files, scoring by re-reading every chunk list from storage took seconds per question. The index now
+   lives in memory per exact revision (chunks and vectors), bounded by the Shelf's own limits (5 folders × 2,000 files),
+   and is refreshed only when the generation stamp says a write happened: only revisions it doesn't hold are read. */
+interface MemEntry { rec: ShelfSourceRecord; chunks: Chunk[]; vec: VectorRecord | null }
+const mem: { gen: unknown; entries: Map<string, MemEntry>; loaded: boolean } = { gen: undefined, entries: new Map(), loaded: false };
+async function memoryIndex(): Promise<Map<string, MemEntry>> {
+  const gen = await idbGet(GEN);
+  if (mem.loaded && mem.gen === gen) return mem.entries;
+  const next = new Map<string, MemEntry>(), model = await idbGet(MODEL);
+  for (const r of await shelfSources()) {
+    if (r.revision.lifecycle !== 'active' || r.failure || !r.revision.digest) continue;
+    const prev = mem.entries.get(r.sourceId);
+    if (prev && prev.rec.revision.digest === r.revision.digest) {
+      // Vectors may have arrived for the same revision (backfill): re-read only when this entry has none from the current model.
+      const vec = prev.vec && prev.vec.model === model ? prev.vec : parse<VectorRecord>(await idbGet(`${VEC}${revKey(r.sourceId, r.revision.digest)}`));
+      next.set(r.sourceId, { rec: r, chunks: prev.chunks, vec }); continue;
+    }
+    const chunks = parse<Chunk[]>(await idbGet(`${IDX}${revKey(r.sourceId, r.revision.digest)}`)) ?? [];
+    next.set(r.sourceId, { rec: r, chunks, vec: parse<VectorRecord>(await idbGet(`${VEC}${revKey(r.sourceId, r.revision.digest)}`)) });
   }
-  return out;
+  mem.entries = next; mem.gen = gen; mem.loaded = true;
+  return next;
 }
 
-export type DropReason = 'changed' | 'missing' | 'symlink' | 'excluded' | 'outside' | 'paused' | 'revoked' | 'offline' | 'replaced' | 'unavailable';
+const searchStats = { chunks: 0 };
+/** How many chunks the last search scored (the scale measurement reads it). */
+export const shelfSearchStats = () => ({ ...searchStats });
+
+/** How a search was done: by meaning and words, or by words only and why (said to Ty in the answer). */
+export type ShelfSearchMode = { mode: 'hybrid'; model: string } | { mode: 'words'; why: 'embedder-unavailable' | 'query-slow' | 'not-embedded-yet' | 'model-changed' | 'no-words' };
+export const WORDS_ONLY_COPY: Readonly<Record<Extract<ShelfSearchMode, { mode: 'words' }>['why'], string>> = Object.freeze({
+  'embedder-unavailable': 'I searched by words only: meaning search isn’t available right now (it uses Apple’s language model through LocAI Senses, under your Language switch).',
+  'query-slow': 'I searched by words only: meaning search didn’t answer in time.',
+  'not-embedded-yet': 'I searched by words only: your Shelf documents aren’t ready for meaning search yet.',
+  'model-changed': 'I searched by words only: Apple’s language model changed, so your Shelf is being prepared again for meaning search.',
+  'no-words': '',
+});
+
+/** Hybrid search (words + meaning) over retrievable sources. Revoked, deleted, failed and stale revisions never appear:
+ *  a vector is used only with its own exact revision, and only from the current embedder model. */
+export async function searchShelfDetailed(query: string, o: { limit?: number; perSource?: number; folders?: readonly string[]; signal?: AbortSignal } = {}): Promise<{ passages: ShelfPassage[]; search: ShelfSearchMode }> {
+  const revoked = await revokedFolders();
+  const entries = [...(await memoryIndex()).values()].filter(e => retrievableRecord(e.rec, revoked) && (!o.folders || o.folders.includes(e.rec.folderId)));
+  const chunks: Array<RankChunk & { e: MemEntry; c: Chunk }> = [];
+  const current = await idbGet(MODEL);
+  for (const e of entries) for (const c of e.chunks) {
+    const v = e.vec && e.vec.model === current && e.vec.chunker === SHELF_CHUNKER_VERSION ? e.vec.vectors[c.n] ?? null : null;
+    chunks.push({ id: `${e.rec.sourceId}#${c.n}`, tf: c.tf, len: c.len, vector: v, e, c });
+  }
+  searchStats.chunks = chunks.length;
+  let search: ShelfSearchMode = { mode: 'words', why: 'not-embedded-yet' };
+  let queryVector: number[] | null = null;
+  const anyVectors = chunks.some(c => c.vector);
+  if (!rankWords(query).length && !query.trim()) return { passages: [], search: { mode: 'words', why: 'no-words' } };
+  if (!embedder || (!embedderUsable() && !anyVectors)) search = { mode: 'words', why: 'embedder-unavailable' };
+  else if (anyVectors && typeof current === 'string') {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const r = await Promise.race([embedder.embed([query.slice(0, EMBED_MAX_CHARS)], 'query', o.signal), new Promise<null>(res => { timer = setTimeout(() => res(null), SHELF_QUERY_EMBED_WAIT_MS); })]);
+      if (!r) search = { mode: 'words', why: 'query-slow' };
+      else if (r.model !== current) { search = { mode: 'words', why: 'model-changed' }; await idbPutStrict(MODEL, r.model); void reembedAll(); }
+      else { queryVector = r.vectors[0]; search = { mode: 'hybrid', model: r.model }; }
+    } catch { embedFailedAt = Date.now(); search = { mode: 'words', why: 'embedder-unavailable' }; }
+    finally { clearTimeout(timer); }
+  }
+  const ranked = rankHybrid(query, chunks, { queryVector, minSimilarity: minSimilarityFor(current), limit: 200 });
+  const byId = new Map(chunks.map(c => [c.id, c]));
+  const per = new Map<string, number>(), out: ShelfPassage[] = [];
+  for (const x of ranked) {
+    if (out.length >= (o.limit ?? 5)) break;
+    const { e, c } = byId.get(x.id)!;
+    if ((per.get(e.rec.sourceId) ?? 0) >= (o.perSource ?? 2)) continue;
+    const text = await idbGet(`${TEXT}${revKey(e.rec.sourceId, e.rec.revision.digest)}`);
+    if (typeof text !== 'string') continue;
+    per.set(e.rec.sourceId, (per.get(e.rec.sourceId) ?? 0) + 1);
+    out.push({ sourceId: e.rec.sourceId, folderId: e.rec.folderId, rel: e.rec.rel, digest: e.rec.revision.digest, rawDigest: e.rec.file.rawDigest, range: c.range, text: linesOf(text, c.range), score: Math.round(x.score * 1000) / 1000, via: x.via });
+  }
+  return { passages: out, search };
+}
+/** A new embedder model: re-embed every active folder in the background (text and chunks are kept). */
+function reembedAll(): void { void shelfStatus().then(st => { for (const f of st.folders) if (f.state === 'active' && f.availability === 'online') void indexShelfFolder(f.id).catch(() => undefined); }).catch(() => undefined); }
+/** The passages only (word and meaning search combined when available). */
+export async function searchShelf(query: string, o: { limit?: number; perSource?: number; folders?: readonly string[] } = {}): Promise<ShelfPassage[]> {
+  return (await searchShelfDetailed(query, o)).passages;
+}
+
+export type DropReason = 'changed' | 'missing' | 'symlink' | 'excluded' | 'outside' | 'paused' | 'revoked' | 'offline' | 'replaced' | 'unavailable' | 'network-volume' | 'unknown-volume';
 export const DROP_COPY: Readonly<Record<DropReason, string>> = Object.freeze({
   changed: 'changed since it was indexed', missing: 'no longer there', symlink: 'replaced by a link', excluded: 'now left out by the Shelf rules', outside: 'not inside the folder any more',
   paused: 'its folder is paused', revoked: 'its folder was removed from the Shelf', offline: 'its drive isn’t available', replaced: 'its folder was replaced', unavailable: 'couldn’t be checked',
+  'network-volume': 'its folder is on a network volume', 'unknown-volume': 'its drive couldn’t be confirmed as local',
 });
 /** Right before a model sees them: each passage's file is read again (containment at use time) and must still be the
  *  exact bytes that were indexed. Anything else is dropped and named; a changed file is re-indexed in the background. */
@@ -340,4 +501,4 @@ export async function recentShelfAnswers(): Promise<ShelfAnswerRecord[]> {
 }
 
 /** Test seam. */
-export function resetShelfForTests(): void { revokedCache = null; reconciled = null; inFlight.clear(); queued.clear(); }
+export function resetShelfForTests(): void { revokedCache = null; reconciled = null; inFlight.clear(); queued.clear(); mem.loaded = false; mem.entries = new Map(); embedFailedAt = 0; }

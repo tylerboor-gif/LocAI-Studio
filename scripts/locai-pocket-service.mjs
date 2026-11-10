@@ -1,5 +1,5 @@
 /**
- * LocAI v6.8.6.4 Gate 6 — TAI's new voice engine: Kyutai Pocket TTS, beside Qwen3-TTS (locai-tts-service.mjs).
+ * LocAI v6.8.6.4 Gate 6 — TAI's new voice engine: Kyutai Pocket TTS. (Qwen3-TTS, beside it until v6.8.6.6, is removed.)
  *
  *   GET  /tai/pocket/status        manifest facts, worker state, loaded voices, recent receipts and the preload setting
  *   GET  /tai/pocket/voices        the voices the owner's manifest lists: name, source, licence, installed or missing
@@ -20,7 +20,7 @@
  * chunk and the worker stays loaded for the next reply. Every job gets a receipt (engine, voice, first audio, cancel).
  *
  * LOCAI_POCKET_FIXTURE=1 replaces the worker with a deterministic twin (Linux CI cannot run Pocket);
- * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, slow-load, fail, fail-mid, missing-voice:<id>.
+ * LOCAI_POCKET_FIXTURE_BEHAVE: not-installed, no-manifest, slow-load, slow-first, cold-first-gen (the first generation after a load pays initialization unless prepare ran its silent warm-up), no-warmup (the pre-fix behavior: load never generates), fail, fail-mid, missing-voice:<id>.
  */
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -85,21 +85,34 @@ export function readPocketManifest(path, home = homedir()) {
 
 /* ── the fixture twin (Linux CI) ─────────────────────────────────────────────────────────────────────────────────── */
 function createFixtureBackend({ behave, now }) {
-  let loaded = false, loadedVoices = new Set(), busy = null;
+  let loaded = false, loadedVoices = new Set(), warmedVoices = new Set(), warmFail = new Map(), warmAttempts = 0, busy = null, firstGenPaid = false;
   const missing = new Set([...behave].filter(b => b.startsWith('missing-voice:')).map(b => b.slice('missing-voice:'.length)));
   return {
     fixture: true,
     async start() { if (behave.has('not-installed')) throw Object.assign(new Error('The Pocket interpreter is not installed (fixture).'), { code: 'not-installed' }); },
-    async health() { return { state: behave.has('not-installed') ? 'failed' : loaded ? 'ready' : 'idle', modelLoaded: loaded, voices: [...loadedVoices], busy: !!busy, rssMb: loaded ? 380 : 40, fixture: true }; },
+    async health() { return { state: behave.has('not-installed') ? 'failed' : loaded ? 'ready' : 'idle', modelLoaded: loaded, voices: [...loadedVoices], warmed: [...warmedVoices], warmupFailures: Object.fromEntries(warmFail), busy: !!busy, rssMb: loaded ? 380 : 40, threads: loaded ? 4 : null, fixture: true }; },
     async load(voice) {
       if (behave.has('not-installed')) throw Object.assign(new Error('The Pocket interpreter is not installed (fixture).'), { code: 'not-installed' });
       if (missing.has(voice)) throw Object.assign(new Error(`The ${voice} voice is not in the Hugging Face cache.`), { code: 'voice-missing' });
       const t0 = now();
       if (!loaded) { await new Promise(r => setTimeout(r, behave.has('slow-load') ? 1200 : 20)); loaded = true; }
+      const wasLoaded = loadedVoices.has(voice);
       loadedVoices.add(voice);
-      return { loadMs: now() - t0 };
+      const loadMs = now() - t0;
+      // v6.8.6.6 corrective: like the real worker, prepare runs one short silent generation (discarded, never played), so the
+      // one-time first-generation initialization is not paid by the first real reply. `cold-first-gen` models that cost.
+      // v6.8.6.6 final corrective: "loaded" and "warmed" are separate facts. A silent generation that FAILS (`warmup-fail`,
+      // `warmup-fail-once`) leaves the voice loaded, NOT warmed, with a bounded reason, and pays nothing of the initialization;
+      // a later prepare retries the generation without reloading.
+      let warmupMs = 0;
+      if (!warmedVoices.has(voice) && !behave.has('no-warmup')) {
+        const w0 = now(); warmAttempts++;
+        if (behave.has('warmup-fail') || (behave.has('warmup-fail-once') && warmAttempts === 1)) { warmFail.set(voice, 'RuntimeError: silent generation failed (fixture)'); warmupMs = null; }
+        else { if (behave.has('cold-first-gen') && !firstGenPaid) await new Promise(r => setTimeout(r, 300)); firstGenPaid = true; warmedVoices.add(voice); warmFail.delete(voice); warmupMs = now() - w0; }
+      }
+      return { loadMs: wasLoaded ? 0 : loadMs, warmupMs, modelLoaded: true, voiceLoaded: true, warmed: warmedVoices.has(voice), warmupFailure: warmFail.get(voice) ?? null, ...(wasLoaded ? { retried: true } : {}) };
     },
-    async unload() { loaded = false; loadedVoices = new Set(); },
+    async unload() { loaded = false; loadedVoices = new Set(); warmedVoices = new Set(); warmFail = new Map(); firstGenPaid = false; },
     /** Tones of the right length, 0.3 s per word in 0.2 s chunks; stops at the next chunk on cancel. */
     async synthesize(req, onChunk, signal) {
       if (busy) throw Object.assign(new Error('One generation at a time.'), { code: 'busy' });
@@ -107,7 +120,9 @@ function createFixtureBackend({ behave, now }) {
       try {
         const t0 = now();
         const loadMs = loaded && loadedVoices.has(req.voice) ? 0 : (await this.load(req.voice)).loadMs;
-        await new Promise(r => setTimeout(r, 25));
+        // v6.8.6.6: `slow-first` makes the first chunk late (a contended CPU), for the first-audio fallback fixtures.
+        if (!firstGenPaid) { if (behave.has('cold-first-gen')) await new Promise(r => setTimeout(r, 2200)); firstGenPaid = true; warmedVoices.add(req.voice); warmFail.delete(req.voice); }   // no warm-up ran: this sentence pays the initialization
+        await new Promise(r => setTimeout(r, behave.has('slow-first') ? 2200 : 25));
         if (behave.has('fail')) throw Object.assign(new Error('Pocket synthesis failed (fixture).'), { code: 'synthesis' });
         const words = req.text.split(/\s+/).filter(Boolean).length, total = Math.max(1, Math.round(words * 0.3 * POCKET_SAMPLE_RATE)), chunk = Math.round(0.2 * POCKET_SAMPLE_RATE);
         let sent = 0, seq = 0, first = null, cancelAt = null;
@@ -164,7 +179,9 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
       token = randomBytes(24).toString('hex'); port = null; lastError = null;
       child = spawnImpl(m.python, [join(selfRoot, 'scripts/locai-pocket-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'],
         env: { PATH: process.env.PATH, HOME: process.env.HOME, ...Object.fromEntries(['HF_HOME', 'HF_HUB_CACHE', 'HUGGINGFACE_HUB_CACHE', 'XDG_CACHE_HOME'].filter(k => process.env[k]).map(k => [k, process.env[k]])),
-          LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0', LOCAI_POCKET_LANGUAGE: m.language, HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' } });
+          LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: '0', LOCAI_POCKET_LANGUAGE: m.language, HF_HUB_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1',
+          // v6.8.6.6 Gate 1c: an optional thread pin for the contention measurement (unset: torch's default).
+          ...(/^\d{1,2}$/.test(String(process.env.LOCAI_POCKET_THREADS ?? '')) ? { LOCAI_POCKET_THREADS: String(process.env.LOCAI_POCKET_THREADS) } : {}) } });
       const mine = child;
       mine.stderr?.resume();
       mine.on('error', () => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: 'The Pocket voice worker could not start.' }; } });
@@ -234,8 +251,10 @@ function createWorkerBackend({ selfRoot, manifest, spawnImpl = spawn, fetchImpl 
   };
 }
 
-export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir(), workerOpts = {} }) {
+export function createPocketService({ selfRoot, envValue, now = () => Date.now(), spawnImpl, fetchImpl, home = homedir(), workerOpts = {}, concurrency = () => ({}) }) {
   const fixture = envValue('LOCAI_POCKET_FIXTURE') === '1';
+  let lastHealth = null;   // v6.8.6.6: the worker's last /health (threads) for receipts, without a request per sentence
+  const health = () => backend.health().then(h => { lastHealth = h; return h; });
   const behave = new Set(String(envValue('LOCAI_POCKET_FIXTURE_BEHAVE') ?? '').split(',').map(s => s.trim()).filter(Boolean));
   const manifestPath = envValue('LOCAI_POCKET_MANIFEST') || join(home, 'locai-pocket', 'pocket-voices.json');
   let cached = null;
@@ -247,21 +266,25 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     return (cached = readPocketManifest(manifestPath, home));
   };
   // A dead worker has nothing loaded: forget what was warm so nothing is reported ready or "warm at enqueue" that is not.
-  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now, ...workerOpts, onCrash: () => { warmed.clear(); warming.clear(); } });
+  const backend = fixture ? createFixtureBackend({ behave, now }) : createWorkerBackend({ selfRoot, manifest, spawnImpl, fetchImpl, now, ...workerOpts, onCrash: () => { warmed.clear(); unwarmed.clear(); warming.clear(); } });
   const settings = { preload: 'first-session', idleUnloadMin: 10, keepWarm: false };
   const receipts = [];
   const warmed = new Map();      // voice id → { at, loadMs }
+  const unwarmed = new Map();    // voice id → { at, failure }: loaded, but its first silent generation has NOT succeeded
   const warmErrors = new Map();  // voice id → { code, message, at }
   const warming = new Map();
   let lastWarm = null;           // the newest warm attempt: voice, outcome, code, when (status and the probe read it)
   const appTrace = [];           // v6.8.6.5 Checkpoint B: what the browser's keep-ready says it did (ids, states and codes only)
   let queue = Promise.resolve(), active = 0, seqNo = 0, idleTimer = null;
+  /** The bounded reason a silent generation failed (already sanitized by the worker; clipped again here). Never text the owner wrote. */
+  const boundedReason = (v) => typeof v === 'string' && v ? v.replace(/[\r\n]+/g, ' ').slice(0, 160) : null;
+  const serialized = (fn) => { const p = queue.then(fn); queue = p.catch(() => undefined); return p; };
   const voiceOf = (voiceId) => String(voiceId).slice('pocket:'.length);
   const findVoice = (id) => { const m = manifest(); return m.ok ? m.voices.find(v => v.id === id) ?? null : null; };
   function armIdle() {
     clearTimeout(idleTimer);
     if (active || settings.keepWarm) return;   // v6.8.6.5 close: "Keep TAI ready" pauses the idle unload
-    idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); }, settings.idleUnloadMin * 60_000);
+    idleTimer = setTimeout(() => { void backend.unload().catch(() => undefined); warmed.clear(); unwarmed.clear(); }, settings.idleUnloadMin * 60_000);
     idleTimer.unref?.();
   }
   /** Load the model and this voice's state, kept warm until the idle unload. */
@@ -271,8 +294,20 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (!v) { const reason = `The ${id} voice is not in your Pocket manifest.`; warmErrors.set(id, { code: 'voice-unknown', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-unknown', at: now() }; return { ok: false, code: 'voice-unknown', reason }; }
     if (!v.installed) { const reason = `The ${v.name} voice is listed but not installed. Run the voice setup script again.`; warmErrors.set(id, { code: 'voice-missing', message: reason, at: now() }); lastWarm = { voice: id, ok: false, code: 'voice-missing', at: now() }; return { ok: false, code: 'voice-missing', reason }; }
     if (warming.has(id)) return warming.get(id);
+    // A voice that is loaded but not warmed retries only its silent generation (the worker never reloads it). That retry joins the
+    // same queue as sentences, so it never overlaps one; while a sentence is being spoken it is simply put off.
+    if (unwarmed.has(id) && active > 0) return { ok: true, loaded: true, warmed: false, deferred: 'speaking', warmupFailure: unwarmed.get(id).failure };
     const p = (async () => {
-      try { const r = await backend.load(id, v.prompt); warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null }); warmErrors.delete(id); armIdle(); lastWarm = { voice: id, ok: true, at: now(), loadMs: r?.loadMs ?? null }; return { ok: true, loadMs: r?.loadMs ?? null }; }
+      try {
+        const r = await (unwarmed.has(id) ? serialized(() => backend.load(id, v.prompt)) : backend.load(id, v.prompt));
+        // `warmed` is the worker's report of a SUCCESSFUL silent generation, strictly: a load that never generated, or whose generation failed, is loaded only.
+        const isWarmed = r?.warmed === true, failure = isWarmed ? null : boundedReason(r?.warmupFailure);
+        if (isWarmed) { warmed.set(id, { at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null }); unwarmed.delete(id); }
+        else { warmed.delete(id); unwarmed.set(id, { at: now(), failure }); }
+        warmErrors.delete(id); armIdle(); void health().catch(() => undefined); /* threads for the receipts */
+        lastWarm = { voice: id, ok: true, loaded: true, warmed: isWarmed, ...(failure ? { warmupFailure: failure } : {}), at: now(), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null };
+        return { ok: true, loaded: true, warmed: isWarmed, ...(failure ? { warmupFailure: failure } : {}), loadMs: r?.loadMs ?? null, warmupMs: r?.warmupMs ?? null };
+      }
       catch (e) { warmErrors.set(id, { code: e.code ?? 'load', message: safe(e), at: now() }); lastWarm = { voice: id, ok: false, code: String(e.code ?? 'load').slice(0, 40), at: now() }; return { ok: false, code: e.code ?? 'load', reason: safe(e) }; }
     })().finally(() => warming.delete(id));
     warming.set(id, p);
@@ -298,10 +333,14 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     if (!v) return { voiceId, engine: 'pocket', state: 'unavailable', code: 'voice-unknown', reason: `The ${id} voice is not in your Pocket manifest.` };
     if (!v.installed) return { voiceId, engine: 'pocket', state: 'unavailable', code: 'voice-missing', reason: `The ${v.name} voice is listed but not installed.` };
     if (warming.has(id)) return { voiceId, engine: 'pocket', state: 'warming', reason: 'Loading Kyutai Pocket TTS and this voice now.' };
-    const h = await backend.health().catch(() => null);
+    const h = await health().catch(() => null);
     if (h?.state === 'failed') return { voiceId, engine: 'pocket', state: 'unavailable', code: h.error?.code ?? 'worker', reason: h.error?.message ?? 'The Pocket worker failed.' };
     const err = warmErrors.get(id);
-    if (h?.modelLoaded && Array.isArray(h.voices) && h.voices.includes(id)) return { voiceId, engine: 'pocket', state: 'ready', loadedAt: warmed.get(id)?.at ?? null, rssMb: h.rssMb ?? null };
+    if (h?.modelLoaded && Array.isArray(h.voices) && h.voices.includes(id)) {
+      // `ready` = model AND voice state loaded (a sentence can be spoken). `warmed` = its first silent generation succeeded: a separate fact the caller can act on (prepare again).
+      const isWarmed = Array.isArray(h.warmed) ? h.warmed.includes(id) : warmed.has(id);
+      return { voiceId, engine: 'pocket', state: 'ready', warmed: isWarmed, ...(isWarmed ? {} : { warmupFailure: boundedReason(h.warmupFailures?.[id]) ?? unwarmed.get(id)?.failure ?? null }), loadedAt: warmed.get(id)?.at ?? unwarmed.get(id)?.at ?? null, rssMb: h.rssMb ?? null };
+    }
     if (err) return { voiceId, engine: 'pocket', state: 'unavailable', code: err.code, reason: err.message };
     return { voiceId, engine: 'pocket', state: 'cold', reason: 'Not loaded. LocAI loads it at start or with your first voice session (your setting).' };
   }
@@ -319,20 +358,26 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       throw Object.assign(new Error(v ? `The ${v.name} voice is not installed.` : `The ${id} voice is not in your Pocket manifest.`), { code });
     }
     if (typeof text !== 'string' || !text.trim() || text.length > POCKET_MAX_TEXT) throw Object.assign(new Error('One sentence of at most 400 characters.'), { code: 'invalid' });
-    const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), outcome: 'queued',
+    const rec = { id: `pocket-${++seqNo}`, engine: 'pocket', voice: id, enqueuedAt: now(), purpose: info.purpose ?? 'other', chars: text.length, jobsAhead: active, warmAtEnqueue: isWarm(voiceId), warmState: isWarm(voiceId) ? 'warmed' : unwarmed.has(id) ? 'loaded-not-warmed' : 'not-loaded', ...(unwarmed.get(id)?.failure ? { warmupFailure: unwarmed.get(id).failure } : {}), outcome: 'queued',
       ...(info.utteranceId ? { utteranceId: String(info.utteranceId).slice(0, 80) } : {}), ...(info.replyId ? { replyId: String(info.replyId).slice(0, 80) } : {}) };
     info.receipt = rec; ring(receipts, rec);
     active++; clearTimeout(idleTimer);
     const turn = queue.then(async () => {
       if (signal?.aborted) { Object.assign(rec, { outcome: 'abandoned', cancelReason: String(signal.reason ?? 'cancelled').slice(0, 80) }); throw Object.assign(new Error('Cancelled before it started.'), { code: 'cancelled' }); }
       rec.dispatchedAt = now(); rec.queueWaitMs = rec.dispatchedAt - rec.enqueuedAt; rec.outcome = 'running';
+      // v6.8.6.6 Gate 1c: was Qwen generating when Pocket started this sentence (the leading contention suspect), and how
+      // many CPU threads Pocket's torch uses. Facts for the receipt; nothing is decided from them here.
+      const c2 = (() => { try { return concurrency() ?? {}; } catch { return {}; } })();
+      if (typeof c2.qwenChatActive === 'boolean') rec.qwenChatActiveAtStart = c2.qwenChatActive;
+      const h0 = lastHealth; if (typeof h0?.threads === 'number') rec.pocketThreads = h0.threads;
       let chunks = 0;
       const onAbort = () => { rec.cancelledAtMs = now() - rec.enqueuedAt; rec.cancelReason = String(signal.reason?.message ?? signal.reason ?? 'cancelled').slice(0, 80); };
       signal?.addEventListener('abort', onAbort, { once: true });
       try {
-        const m = await backend.synthesize({ jobId: rec.id, voice: id, prompt: v.prompt, text }, c => { if (!chunks) rec.firstChunkMs = now() - rec.dispatchedAt; chunks++; rec.chunks = chunks; onChunk(c); }, signal);
+        const m = await backend.synthesize({ jobId: rec.id, voice: id, prompt: v.prompt, text }, c => { if (!chunks) { rec.firstChunkAt = now(); rec.firstChunkMs = rec.firstChunkAt - rec.dispatchedAt; } chunks++; rec.chunks = chunks; onChunk(c); }, signal);
         Object.assign(rec, facts(m), { outcome: m.cancelled || signal?.aborted ? 'cancelled' : 'completed', doneMs: now() - rec.enqueuedAt });
-        if (!m.cancelled) warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null });
+        if (!m.cancelled) { warmed.set(id, { at: now(), loadMs: warmed.get(id)?.loadMs ?? m.loadMs ?? null, warmupMs: warmed.get(id)?.warmupMs ?? null }); unwarmed.delete(id); }
+        if (!lastHealth?.threads) void health().catch(() => undefined);
         return { ...m, engine: 'pocket', voice: id };
       } catch (e) {
         Object.assign(rec, e?.metrics ? facts(e.metrics) : {}, { outcome: signal?.aborted || e?.code === 'cancelled' ? 'cancelled' : 'failed', code: String(e?.code ?? 'synthesis').slice(0, 40), ...(e?.crashCode ? { crashCode: String(e.crashCode).slice(0, 20) } : {}), error: safe(e).slice(0, 160), doneMs: now() - rec.enqueuedAt });
@@ -355,9 +400,9 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
       voices: m.voices.map(v => ({ id: `pocket:${v.id}`, name: v.name, gender: v.gender, source: v.source, license: v.license, nonCommercial: v.nonCommercial, licenseVerified: m.voiceLicensesVerified, installed: v.installed, warm: isWarm(`pocket:${v.id}`), ...(v.id === defaultId ? { default: true } : {}) }))   /* Owner Stop B: Paul is TAI's default voice */ };
   }
   async function status() {
-    const m = manifest(), h = await backend.health().catch(() => null);
+    const m = manifest(), h = await health().catch(() => null);
     return { engine: 'pocket', fixture, manifest: m.ok ? { path: m.path === 'fixture' ? 'fixture' : m.path.replace(home, '~'), version: m.version, language: m.language, runtime: m.runtime, voices: m.voices.length, voiceLicensesVerified: m.voiceLicensesVerified } : { missing: true, code: m.code, reason: m.reason },
-      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
+      versionMatches: m.ok ? m.version == null ? null : m.version === POCKET_VERSION : null, worker: h, crash: backend.crashInfo?.() ?? null, lastWarm, appTrace: appTrace.slice(0, 10).map(t => ({ ...t })), warmed: [...warmed.keys()], loadedNotWarmed: [...unwarmed.entries()].map(([voice, u]) => ({ voice, failure: u.failure })), settings: { ...settings }, receipts: receipts.slice(0, 10).map(r => ({ ...r })) };
   }
   /** The probe kit's measurement (claim v6864.pocket_first_audio): a fixed sentence, nothing played, numbers only.
    *  cold load (unload, then load model + voice), warm first audio ×3 (median), RTF, worker memory, and a cancelled run's
@@ -367,7 +412,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     const id = voiceOf(voiceId), v = findVoice(id);
     if (!v || !v.installed) return { ok: false, code: v ? 'voice-missing' : 'voice-unknown' };
     if (active) return { ok: false, code: 'busy' };
-    await backend.unload().catch(() => undefined); warmed.delete(id);
+    await backend.unload().catch(() => undefined); warmed.delete(id); unwarmed.delete(id);
     const t0 = now(), w = await warm(voiceId);
     if (!w.ok) return { ok: false, code: w.code };
     const coldLoadMs = now() - t0, firsts = [], rtfs = [];
@@ -379,7 +424,7 @@ export function createPocketService({ selfRoot, envValue, now = () => Date.now()
     const ac = new AbortController(); let cancelToStopMs = null;
     try { await synthesize({ voiceId, text: MEASURE_TEXT }, () => { if (!ac.signal.aborted) ac.abort('measure-cancel'); }, ac.signal, { purpose: 'measure' }); }
     catch (e) { cancelToStopMs = e?.metrics?.cancelToStopMs ?? null; }
-    const h = await backend.health().catch(() => null), med = (a) => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null;
+    const h = await health().catch(() => null), med = (a) => a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : null;
     return { ok: true, engine: 'pocket', voice: id, coldLoadMs, warmFirstAudioMs: med(firsts), warmFirstAudioRuns: firsts.length, rtf: med(rtfs), rssMb: h?.rssMb ?? null, cancelToStopMs, streaming };
   }
   function setIdleMinutes(n) { if (Number.isInteger(n) && n >= 1 && n <= 120) { settings.idleUnloadMin = n; armIdle(); } }

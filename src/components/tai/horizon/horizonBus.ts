@@ -12,7 +12,8 @@
 export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing';
 /** v6.8.5.1 (#59) — TAI's own vision response at his photon ring: the camera lens (v6.8.5.3: TAI is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
-export type HorizonVisionKind = 'camera' | 'screen' | null;
+/** v6.8.6.6 — `desk`: a camera still of the owner's desk, drawn as an amber tabletop scan (related to, but distinct from, the screen look). */
+export type HorizonVisionKind = 'camera' | 'screen' | 'desk' | null;
 export type HorizonVisionStage = 'none' | 'requested' | 'selecting' | 'capturing' | 'holding' | 'armed' | 'sending' | 'examining' | 'responding' | 'done' | 'refused' | 'cancelled' | 'failed';
 export type HorizonMode = 'full' | 'expanded' | 'minimized' | 'closed';
 export interface HorizonAnchor { x: number; y: number; radius: number }
@@ -424,7 +425,7 @@ export function horizonFrame(now: number): HorizonFrame {
   // slow, infrequent corrections while Qwen examines the still. Never a large or continuous open/close cycle.
   const focusHunt = rm || vk !== 'camera' ? 0 : vs === 'capturing' ? 0.12 * Math.exp(-visionAge * 1.4) * Math.sin(visionAge * 5)
     : vs === 'examining' ? 0.05 * Math.max(0, Math.sin(visionAge * 0.9)) ** 3 : 0;
-  const apT = vk === 'camera' ? vp.aperture : 0, frT = vk === 'screen' ? vp.frame : 0;
+  const apT = vk === 'camera' ? vp.aperture : 0, frT = vk === 'screen' || vk === 'desk' ? vp.frame : 0;
   const vease = (c: number, t: number, r: number) => { const n = rm ? t : ease(c, t, r, dt); return Math.abs(n - t) < 0.003 ? t : n; };
   sim.aperture = vease(sim.aperture, apT, vs === 'capturing' ? 9 : 4);
   // Rack focus: soften while hunting, SNAP sharp on the real shutter (holding), ease otherwise. Reduced motion: always sharp.
@@ -432,7 +433,7 @@ export function horizonFrame(now: number): HorizonFrame {
   sim.defocus = vease(sim.defocus, dfT, vs === 'holding' ? 22 : dfT > sim.defocus ? 5 : 8);
   sim.frame = vease(sim.frame, frT, 4);
   sim.focus = vease(sim.focus, vk ? vp.focus : 0, 3);
-  sim.sweepRate = rm || vk !== 'screen' ? 0 : vp.sweep;
+  sim.sweepRate = rm || (vk !== 'screen' && vk !== 'desk') ? 0 : vp.sweep;
   sim.sweep = sim.sweepRate > 0 ? (sim.sweep + dt * sim.sweepRate * 0.6) % 1 : sim.sweep;
   sim.shutter = Math.max(0, sim.shutter - dt * 9);   // a short flash (~110 ms)
   // The real shutter: one brief contraction of the photon ring (SHUTTER_CONTRACT over ~90 ms), then release.
@@ -498,7 +499,7 @@ export function horizonFrame(now: number): HorizonFrame {
     hot: sim.hot * sim.on * miniKeep,
     mic: sim.mic * sim.on * miniKeep,
     scan: [sim.frame * sim.on, sim.sweep, sim.sweepRate > 0 ? sim.frame * sim.on : 0],
-    sight: [sim.defocus * sim.aperture, shutterPulse, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : 0],
+    sight: [sim.defocus * sim.aperture, shutterPulse, vk === 'camera' && vs === 'capturing' ? 1 : 0, sim.lastVisionKind === 'camera' ? 1 : sim.lastVisionKind === 'screen' ? 2 : sim.lastVisionKind === 'desk' ? 3 : 0],
     tunnel: [sim.tunnelA * sim.on, sim.tunnelFlow % (Math.sqrt(3) * 200), tunnelTwist, tunnelGlow],
     tunnelB: [sim.tunnelMouth, sim.tunnelExit, 0.12 + 0.78 * Math.max(0, S.tunnelDepth), Math.max(rh * 1.2, 0.42 * Math.min(innerWidth, innerHeight), 0.4 * reach)],
     win0: [wx0, wy0],

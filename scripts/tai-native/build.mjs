@@ -78,8 +78,12 @@ export function freshness(selfRoot, app, platform = currentPlatformStamp()) {
   return why === 'unstamped' ? 'unstamped' : why ? 'stale' : 'fresh';
 }
 /** v6.8.6 Gate G — symbols that exist only in the macOS 27 SDK compile only with this flag (a runtime #available
- *  check does not hide a type missing from the 26 SDK). */
-export function sdkCompileFlags(sdkVersion) {
+ *  check does not hide a type missing from the 26 SDK).
+ *  v6.8.6.6: OFF by default, even on a 27 SDK. The 27-only block has never been compiled against a real 27 SDK, so this build
+ *  turns no 27-only feature on: after the owner's upgrade the native apps rebuild with the 27 toolchain and must compile exactly
+ *  the code that built on 26. Turning it on is a later, deliberate step: LOCAI_ENABLE_SDK_27=1 AND an SDK 27 or later. */
+export function sdkCompileFlags(sdkVersion, env = process.env) {
+  if (env?.LOCAI_ENABLE_SDK_27 !== '1') return [];
   const major = Number(String(sdkVersion ?? '').split('.')[0]);
   return Number.isFinite(major) && major >= 27 ? ['-D', 'LOCAI_SDK_27'] : [];
 }

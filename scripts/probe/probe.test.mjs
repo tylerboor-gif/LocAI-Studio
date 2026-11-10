@@ -391,7 +391,7 @@ test('Gate 7 probes: Reminders and Mail readers report permission, switch, laten
       if (body.module === 'mail' && mailCode) return new Response(JSON.stringify({ t: 'error', code: mailCode }));
       if (body.module === 'reminders') return new Response(JSON.stringify({ t: 'result', result: { items: [{ title: 'Secret plan' }], counts: { open: 4, overdue: 1, today: 2 }, lists: 3 } }));
       if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', name: 'ty@icloud.com', supported: true }, { kind: 'other', name: 'Work', supported: false }] } }));
-      return new Response(JSON.stringify({ t: 'result', result: { unread: 3, messages: [{ subject: 'Private', from: 'Sam' }], failures: [] } }));
+      return new Response(JSON.stringify({ t: 'result', result: { unread: 3, messages: [{ subject: 'Private', from: 'Sam' }], failures: [], coverage: body.args?.coverage ?? 'complete' } }));
     }
     return new Response('{}');
   };
@@ -519,4 +519,231 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
   // A transient warm failure (a worker crash) is NOT terminal: the app retries it, so the probe keeps waiting for it.
   clock = 1_000_000; const retrying = await run({ fetchImpl: world('pocket', { lastWarm: { voice: 'paul', ok: false, code: 'worker-crash' } }) }, { sleep, exec, now: () => clock, pollMs: 500, maxWaitMs: 60_000 }); assert.equal(retrying.code, 'OK');
   assert.deepEqual(await run({ fetchImpl: refused }, {}), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
+// ── v6.8.6.6 ready-a: the voice acceptance pass rules (plan Gate 1a) ─────────────────────────────────────────────────
+import { judge, overlapMs, stepMetrics } from './probes/ready-voice-lib.mjs';
+test('ready-a: the selected voice must speak in normal steps; the failure step needs a reasoned fallback; not exercised is not a pass', () => {
+  const pocket = { spokenBy: 'pocket', outcome: 'completed', voice: 'jean', timings: { waitForWorkerMs: 3, synthesisMs: 410, playbackStartMs: 22 } };
+  const apple = { spokenBy: 'apple', fallbackReason: 'slow-first-audio', slowPhase: 'waiting-for-worker', outcome: 'cancelled', voice: 'jean' };
+  assert.equal(judge('warm', { rec: pocket }).status, 'pass');
+  assert.deepEqual(judge('warm', { rec: apple }), { status: 'fail', code: 'FELL_BACK_SLOW_FIRST_AUDIO' });
+  assert.equal(judge('failure', { rec: apple }).status, 'pass', 'the worker failure step requires the fallback with its reason, not Jean');
+  assert.equal(judge('failure', { rec: { spokenBy: 'apple' } }).code, 'FALLBACK_WITHOUT_REASON');
+  assert.equal(judge('overlap', { rec: pocket, exercised: false }).status, 'not-run', 'no overlap is reported as not exercised');
+  assert.equal(judge('next', { rec: pocket, lateAudio: true }).code, 'STOPPED_REPLY_PLAYED');
+  assert.equal(overlapMs(0, 100, 50, 200), 50); assert.equal(overlapMs(0, 10, 20, 30), 0);
+  const m = stepMetrics('s2', 'pocket:jean', pocket);
+  assert.deepEqual([m.s2SelectedSpoke, m.s2WaitForWorkerMs, m.s2SynthesisMs, m.s2PlaybackStartMs], [true, 3, 410, 22]);
+  const f = stepMetrics('s1', 'pocket:jean', apple);
+  assert.equal(f.s1Fallback_slow_first_audio, true); assert.equal(f.s1SlowWhile_waiting, true); assert.equal(f.s1SelectedSpoke, false);
+  for (const k of Object.keys({ ...m, ...f })) assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, `metric name ${k} survives the receipt sanitizer`);
+});
+
+// v6.8.6.6 ready-a: each step module against a scripted launcher (no Mac, no audio). Proves the wiring and the codes.
+import { run as readyColdWarm } from './probes/ready-voice-cold-warm.mjs';
+import { run as readyOverlap } from './probes/ready-voice-overlap.mjs';
+import { run as readyBackground } from './probes/ready-voice-background.mjs';
+import { run as readyFailure } from './probes/ready-voice-failure.mjs';
+import { run as readyStop } from './probes/ready-voice-stop.mjs';
+import { run as readyExtra } from './probes/ready-voice-extra.mjs';
+function scriptedLauncher({ spoken = 'pocket', folders = [], qwen = 'stopped' } = {}) {
+  const receipts = []; let n = 0;
+  const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, '').split('?')[0];
+    const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/tai/pocket/status') return json({ appTrace: [{ kind: 'pass', voiceId: 'pocket:jean', voiceSource: 'saved' }], receipts, worker: { pid: 4242, rssMb: 400 } });
+    if (path === '/tai/pocket/voices') return json({ ok: true, voices: [{ id: 'pocket:jean', installed: true }, { id: 'pocket:paul', installed: true }] });
+    if (path === '/tai/pocket/readiness') return json({ state: 'ready' });
+    if (path === '/tai/pocket/warm') return json({ ok: true, loadMs: 900 });
+    if (path === '/tai/local/status') return json({ state: qwen });
+    if (path === '/tai/shelf/status') return json({ folders });
+    if (path === '/tai/shelf/scan') return json({ ok: true });
+    if (path === '/tai/speech/command' && body.cmd === 'speakGenerated') {
+      receipts.unshift({ id: `r${++n}`, utteranceId: body.utteranceId, replyId: body.replyId, voice: 'jean', warmAtEnqueue: true, outcome: spoken === 'pocket' ? 'completed' : 'cancelled', spokenBy: spoken, playAckMs: 40, ...(spoken === 'apple' ? { fallbackReason: 'worker-crash' } : {}), timings: { waitForWorkerMs: 2, synthesisMs: 380, playbackStartMs: 20 } });
+      return json({ ok: true });
+    }
+    return json({ ok: true });
+  };
+  return { fetchImpl, sleep: async () => {} };
+}
+test('ready-a step modules: codes and metrics from a scripted launcher', async () => {
+  const cw = await readyColdWarm(scriptedLauncher());
+  assert.equal(cw.status, 'pass'); assert.equal(cw.metrics.s1SelectedSpoke, true); assert.equal(cw.metrics.s2SynthesisMs, 380);
+  assert.equal((await readyColdWarm(scriptedLauncher({ spoken: 'apple' }))).code, 'S1_FELL_BACK_WORKER_CRASH');
+  assert.deepEqual(await readyOverlap(scriptedLauncher()), { status: 'not-run', code: 'QWEN_NOT_READY' });
+  assert.deepEqual(await readyBackground(scriptedLauncher()), { status: 'not-run', code: 'NO_SHELF_FOLDER' });
+  const bg = await readyBackground(scriptedLauncher({ folders: [{ id: 'f1', state: 'active' }] }));
+  assert.equal(bg.status, 'pass');
+  const killed = [];
+  const fail = await readyFailure(scriptedLauncher({ spoken: 'apple' }), { kill: pid => killed.push(pid) });
+  assert.equal(fail.status, 'pass', 'the failure step passes on a reasoned fallback'); assert.deepEqual(killed, [4242]);
+  const stop = await readyStop(scriptedLauncher());
+  assert.equal(stop.status, 'fail'); assert.equal(stop.code, 'S6_STOPPED_REPLY_PLAYED', 'a scripted launcher that plays the late sentence fails the stop step');
+  const extra = await readyExtra(scriptedLauncher());
+  assert.equal(extra.metrics.otherVoices, 1); assert.equal(extra.metrics.otherVoiceLoadP50Ms, 900);
+});
+
+// v6.8.6.6 corrective: the repaired probes (their verdict rules are unchanged; the measurement and the codes are fixed).
+test('knowing-responsiveness: the first Qwen text is found in the worker\'s real NDJSON (a space after the colon)', async () => {
+  const { qwenFirstText } = await import('./probes/knowing-responsiveness.mjs');
+  const stream = lines => new Response(new ReadableStream({ start(c) { for (const l of lines) c.enqueue(new TextEncoder().encode(l + '\n')); c.close(); } }), { status: 200 });
+  const fake = lines => async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, '');
+    if (path === '/tai/local/status') return new Response(JSON.stringify({ state: 'ready' }));
+    if (path === '/tai/local/generate') return stream(lines);
+    return new Response('{}');
+  };
+  const spaced = await qwenFirstText({ fetchImpl: fake(['{"type": "text", "text": "The", "requestId": "x"}', '{"type": "metrics"}']) });
+  assert.equal(typeof spaced.first, 'number', 'Python json.dumps output counts as a Qwen sample');
+  const compact = await qwenFirstText({ fetchImpl: fake(['{"type":"text","text":"The"}']) });
+  assert.equal(typeof compact.first, 'number');
+  const none = await qwenFirstText({ fetchImpl: fake(['{"type": "metrics"}']) });
+  assert.equal(none.first, undefined); assert.equal(none.refused, 0, 'a stream with no text is still reported, never counted as a sample');
+});
+
+test('desk-lab-tracking: per-camera codes, a longer first-frame wait, and the owner can skip a camera', async () => {
+  const m = await import('./probes/desk-lab-tracking.mjs');
+  assert.ok(m.FIRST_FRAME_WAIT_MS > 4000, 'the first frame gets longer than the 4 s measuring window');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'permission' }), 'PERMISSION');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'busy' }), 'DEVICE_BUSY');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'camera' }), 'DEVICE_BUSY');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: 'camera-gone' }), 'CAMERA_GONE');
+  assert.equal(m.cameraCode({ frames: 0, sensesError: null }), 'NO_FRAMES');
+  assert.equal(m.cameraCode({ frames: 30, detectPct: 0 }), 'NO_HANDS_IN_VIEW');
+  assert.equal(m.cameraCode({ frames: 30, detectPct: 80 }), null);
+  const chunk = { captureToSendMs: 10, sentAt: Date.now(), analyzeMs: 5, cpuPercent: 3, hands: [{}] };
+  const fetchImpl = (behave) => async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, ''); const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/tai/native/consent/grant') return new Response(JSON.stringify({ consentRef: 'c1' }));
+    if (path === '/tai/native/invoke' && body.op === 'cameras') return new Response(JSON.stringify({ result: { cameras: [{ id: 'a', name: 'Webcam', kind: 'built-in' }, { id: 'b', name: 'Desk View', kind: 'desk-view' }] } }));
+    if (path === '/tai/native/invoke' && body.op === 'track') {
+      const lines = behave[body.args.deviceId]; return new Response(new ReadableStream({ start(c) { for (const l of lines) c.enqueue(new TextEncoder().encode(JSON.stringify(l) + '\n')); c.close(); } }));
+    }
+    return new Response('{}');
+  };
+  const frames = Array.from({ length: 8 }, () => ({ t: 'stream', chunk }));
+  // Camera 1 measures; camera 2 is not in position: the owner skips it, and a skipped camera is not a failure.
+  const answers = ['y', 'y', 's']; const ask = async () => answers.shift();
+  const ok = await m.run({ fetchImpl: fetchImpl({ a: frames, b: [] }), ask });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.cam2Skipped, true); assert.equal(ok.metrics.measured, 1);
+  // A permission error on camera 2 is named for that camera.
+  const a2 = ['y', 'y', 'y']; const bad = await m.run({ fetchImpl: fetchImpl({ a: frames, b: [{ t: 'error', code: 'permission' }] }), ask: async () => a2.shift() });
+  assert.deepEqual([bad.status, bad.code], ['fail', 'CAM2_PERMISSION']);
+  const a3 = ['y', 's', 's']; assert.equal((await m.run({ fetchImpl: fetchImpl({}), ask: async () => a3.shift() })).code, 'OWNER_SKIPPED_ALL');
+});
+
+test('ready-voice-stop: Pocket must be warm and audible again after the worker kill before Stop is tested', async () => {
+  const { ensurePocketRecovered } = await import('./probes/ready-voice-lib.mjs');
+  const json = b => new Response(JSON.stringify(b));
+  let states = ['cold', 'warming', 'ready'], warms = 0;
+  const receipts = [];
+  const fetchImpl = async (url, init = {}) => {
+    const path = String(url).replace(/^http:\/\/127\.0\.0\.1:8890/, '').split('?')[0]; const body = init.body ? JSON.parse(init.body) : {};
+    if (path === '/tai/pocket/readiness') return json({ state: states.length > 1 ? states.shift() : states[0] });
+    if (path === '/tai/pocket/warm') { warms++; return json({ ok: true }); }
+    if (path === '/tai/pocket/status') return json({ receipts });
+    if (path === '/tai/speech/command') { receipts.unshift({ id: `r${receipts.length}`, utteranceId: body.utteranceId, replyId: body.replyId, voice: 'jean', outcome: 'completed', spokenBy: 'pocket', playAckMs: 40 }); return json({ ok: true }); }
+    return json({});
+  };
+  const r = await ensurePocketRecovered({ fetchImpl, sleep: async () => {} }, 'pocket:jean');
+  assert.equal(r.ok, true); assert.equal(warms, 1, 'a cold Pocket is warmed once, then waited for'); assert.equal(r.metrics.recoveredAudible, true);
+  const never = await ensurePocketRecovered({ fetchImpl: async (u, i) => String(u).includes('readiness') ? json({ state: 'cold' }) : fetchImpl(u, i), sleep: async () => {}, now: (() => { let t = 0; return () => (t += 20_000); })() }, 'pocket:jean', { timeoutMs: 60_000 });
+  assert.equal(r.ok && never.ok, false); assert.equal(never.code, 'POCKET_NOT_RECOVERED');
+  const silent = await ensurePocketRecovered({ fetchImpl: async (u, i) => { const x = await fetchImpl(u, i); if (String(u).includes('/tai/pocket/status')) { const b = await x.json(); return json({ receipts: b.receipts.map(({ playAckMs, ...rest }) => rest) }); } return x; }, sleep: async () => {} }, 'pocket:jean', { now: (() => { let t = 0; return () => (t += 1000); })() });
+  assert.equal(silent.ok, false);
+});
+
+test('mail-reader: cold and warm reads have their own deadlines and report where the time goes', async () => {
+  const { MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS } = await import('./probes/readers.mjs');
+  assert.ok(MAIL_COLD_DEADLINE_MS > MAIL_WARM_DEADLINE_MS);
+  const deadlines = [];
+  let partial = false;
+  const mk = (listFail) => async (u, init) => {
+    const url = new URL(u), body = init?.body ? JSON.parse(init.body) : null;
+    if (url.pathname === '/tai/native/capabilities') return new Response(JSON.stringify({ apps: { senses: { state: 'ready', modules: [{ id: 'mail' }] } } }));
+    if (url.pathname === '/tai/native/consent') return new Response(JSON.stringify({ capabilities: [{ id: 'mail-read', armed: true, accounts: ['icloud'] }] }));
+    if (body.op === 'accounts') return new Response(JSON.stringify({ t: 'result', result: { accounts: [{ kind: 'icloud', supported: true }] } }));
+    deadlines.push(body.deadlineMs);
+    if (listFail && deadlines.length === listFail.at) return new Response(JSON.stringify({ t: 'error', code: 'deadline' }));
+    return new Response(JSON.stringify({ t: 'result', result: { unread: 2, messages: [], failures: body.args?.kind === undefined && partial ? ['mailbox-unresolved'] : [], coverage: body.args?.kind === undefined && partial ? 'partial' : 'complete', accountResults: partial ? [{ status: 'mailbox-unresolved' }] : [], windowed: true, timings: { accountsMs: 300, fetchMs: 900, totalMs: 1200 } } }));
+  };
+  const ok = await runMail({ fetchImpl: mk(null) });
+  assert.equal(ok.status, 'pass'); assert.deepEqual(deadlines, [MAIL_COLD_DEADLINE_MS, MAIL_WARM_DEADLINE_MS, MAIL_WARM_DEADLINE_MS, MAIL_WARM_DEADLINE_MS, MAIL_WARM_DEADLINE_MS], 'cold, warm, then the iCloud, Gmail and today scopes, each on the warm deadline');
+  assert.equal(ok.metrics.coldFetchMs, 900); assert.equal(ok.metrics.warmAccountsMs, 300); assert.equal(ok.metrics.windowed, true);
+  assert.equal(ok.metrics.coverageComplete, true); assert.equal(ok.metrics.accountFailures, 0);
+  // The conversational deadline is the real contract; the probe never raises it, and the cold allowance cannot excuse a read over it.
+  const { MAIL_CONVERSATIONAL_DEADLINE_MS } = await import('./probes/readers.mjs');
+  assert.equal(MAIL_CONVERSATIONAL_DEADLINE_MS, 30_000);
+  // Partial coverage / account failures are never an unqualified PASS.
+  partial = true; deadlines.length = 0;
+  const part = await runMail({ fetchImpl: mk(null) });
+  assert.equal(part.status, 'fail'); assert.equal(part.code, 'PARTIAL_COVERAGE'); assert.equal(part.metrics.accountFailures, 1); assert.equal(part.metrics.coverageComplete, false);
+  partial = false;
+  deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 1 }) })).code, 'COLD_DEADLINE');
+  deadlines.length = 0; assert.equal((await runMail({ fetchImpl: mk({ at: 2 }) })).code, 'WARM_DEADLINE', 'a slow warm read is its own failure, not hidden by the cold allowance');
+});
+
+// v6.8.6.6: the os-check stage (run on macOS 26 before an upgrade and again after; see docs/OS_UPGRADE.md).
+test('os-check: stage is seeded, probes read without asking, and nothing hard-fails on a newer macOS', async () => {
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.deepEqual(probeListProblems(list), []);
+  const ids = list.stages['os-check']; for (const id of ['os-build', 'native-apps-build', 'os-permissions', 'os-apple-model', 'os-engines', 'os-remote', 'os-diff']) assert.ok(ids.includes(id), id);
+  assert.equal(ids.at(-1), 'os-diff', 'the diff runs last, over the rows before it');
+  const json = b => new Response(JSON.stringify(b));
+  // os-build: 26 and later (27.2 included) are supported; below 26 and a missing toolchain are named.
+  const { run: osBuild } = await import('./probes/os-build.mjs');
+  const mac = (ver, { sdk = '27.2', swift = 'Apple Swift version 6.4 (swiftlang)' } = {}) => (cmd, args) => cmd === 'sw_vers' ? { status: 0, stdout: args[0] === '-productVersion' ? ver : '26A123' } : cmd === 'xcrun' ? (sdk ? { status: 0, stdout: sdk } : { status: 1, stdout: '' }) : cmd === 'swiftc' ? (swift ? { status: 0, stdout: swift } : { status: 1, stdout: '' }) : { status: 0, stdout: '/Library/Developer/CommandLineTools' };
+  const ok = await osBuild({ exec: mac('27.2') });
+  assert.deepEqual([ok.status, ok.code, ok.metrics.osMajor, ok.metrics.osMinor, ok.metrics.supported, ok.metrics.swiftMajor], ['pass', 'OK', 27, 2, true, 6]);
+  assert.equal((await osBuild({ exec: mac('26.5.2', { sdk: '26.5' }) })).metrics.osPatch, 2);
+  assert.equal((await osBuild({ exec: mac('15.6') })).code, 'OS_BELOW_26');
+  assert.equal((await osBuild({ exec: mac('27.2', { sdk: null }) })).code, 'TOOLCHAIN_NEEDS_REINSTALL');
+  assert.equal((await osBuild({ exec: () => ({ status: 1, stdout: '' }) })).code, 'NOT_MACOS');
+  // os-permissions: numbers only, never asks.
+  const { run: osPerms, permissionStates, PERMISSION_STATE } = await import('./probes/os-permissions.mjs');
+  const caps = { apps: { voice: { state: 'ready', modules: [{ id: 'voice', permission: { microphone: 'granted' } }] }, senses: { state: 'ready', modules: [{ id: 'imageSource', permission: { screen: 'denied', camera: 'not-requested' } }, { id: 'calendar', permission: { calendar: 'write-only' } }, { id: 'reminders', permission: { reminders: 'granted' } }, { id: 'contacts', permission: { contacts: 'granted' } }, { id: 'mail', permission: { automation: 'asked-on-first-use' } }] } } };
+  assert.equal(permissionStates(caps).screen, 'denied'); assert.equal(PERMISSION_STATE.granted, 2);
+  const p = await osPerms({ fetchImpl: async () => json(caps) });
+  assert.deepEqual([p.status, p.metrics.micState, p.metrics.screenState, p.metrics.cameraState, p.metrics.calendarState, p.metrics.automationState, p.metrics.permissionsNeedAttention], ['pass', 2, 3, 1, 5, 7, 2]);
+  assert.deepEqual(await osPerms({ fetchImpl: async () => { const e = new Error('r'); e.cause = { code: 'ECONNREFUSED' }; throw e; } }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  // os-apple-model: unavailable is a fact (pass with its reason), not a probe failure.
+  const { run: osModel } = await import('./probes/os-apple-model.mjs');
+  const model = state => async () => json({ t: 'result', result: { state, guardrailModes: ['default'] } });
+  assert.deepEqual([(await osModel({ fetchImpl: model('available') })).code, (await osModel({ fetchImpl: model('model-not-ready') })).code, (await osModel({ fetchImpl: model('model-not-ready') })).status], ['AVAILABLE', 'UNAVAILABLE_MODEL_NOT_READY', 'pass']);
+  // os-remote: Remote access on while Tailscale is down is named.
+  const { run: osRemote } = await import('./probes/os-remote.mjs');
+  const remote = (enabled, ts) => ({ fetchImpl: async () => json({ enabled, listening: enabled, devices: [{}, {}], relayOnline: false, loadError: null }), exec: () => ({ status: 0, stdout: JSON.stringify({ BackendState: ts }) }) });
+  assert.deepEqual([(await osRemote(remote(false, 'Stopped'))).code, (await osRemote(remote(true, 'Running'))).code, (await osRemote(remote(true, 'Stopped'))).code, (await osRemote(remote(true, 'Running'))).metrics.remoteDevices], ['OFF', 'ON', 'REMOTE_ON_TAILSCALE_NOT_RUNNING', 2]);
+  // os-engines: imports and MLX device, through a scripted interpreter.
+  const { run: osEngines } = await import('./probes/os-engines.mjs');
+  const engines = ({ pocketOut = '{"torch":"2.8.0","mps":true}', mlxOut = '{"device":"Device(gpu, 0)","vlm":true,"ms":120,"mlx":"0.30.1"}', warm = true } = {}) => ({
+    exists: () => true,
+    exec: (cmd, args) => ({ status: 0, stdout: String(args[2]).includes('pocket_tts') ? pocketOut : mlxOut }),
+    fetchImpl: async (u, init = {}) => { const path = new URL(u).pathname; return json(path === '/tai/pocket/status' ? { manifest: { path: '/nonexistent/manifest.json' } } : path === '/tai/pocket/voices' ? { defaultVoice: 'pocket:paul', voices: [{ id: 'pocket:paul', installed: true }] } : path === '/tai/pocket/warm' ? { ok: warm, warmupMs: 80 } : path === '/tai/local/status' ? { state: 'stopped', configured: { python: '/q/python', pythonExists: true } } : {}); } });
+  // The Pocket interpreter is read from the manifest on disk; with no manifest it is NOT SET UP: say so.
+  assert.equal((await osEngines(engines())).code, 'POCKET_NOT_SET_UP');
+  const mdir = mkdtempSync(join(tmpdir(), 'locai-os-engines-')); writeFileSync(join(mdir, 'manifest.json'), JSON.stringify({ python: '/p/python' }));
+  const withManifest = o => { const e = engines(o); const f = e.fetchImpl; return { ...e, fetchImpl: async (u, i) => new URL(u).pathname === '/tai/pocket/status' ? json({ manifest: { path: join(mdir, 'manifest.json') } }) : f(u, i) }; };
+  const good = await osEngines(withManifest());
+  assert.deepEqual([good.status, good.code, good.metrics.pocketImports, good.metrics.pocketWarmOk, good.metrics.mlxGpu, good.metrics.mlxRan, good.metrics.torchMajor, good.metrics.mlxMinor, good.metrics.pocketWarmupMs], ['pass', 'OK', true, true, true, true, 2, 30, 80]);
+  assert.equal((await osEngines(withManifest({ mlxOut: '{"device":"Device(cpu, 0)","vlm":true,"ms":9,"mlx":"0.30.1"}' }))).code, 'MLX_NOT_ON_GPU');
+  assert.equal((await osEngines(withManifest({ pocketOut: 'ImportError' }))).code, 'POCKET_IMPORT_FAILED');
+  assert.equal((await osEngines(withManifest({ warm: false }))).code, 'POCKET_WARM_FAILED');
+  // os-diff: baseline, then a changed permission after the "upgrade" is reported, and a regression fails.
+  const { run: osDiff, diffRows } = await import('./probes/os-diff.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'locai-os-check-')); let n = 0; const stamp = () => `2026-11-0${++n}T00-00-00-000Z`;
+  const rowsA = [{ id: 'os-build', status: 'pass', code: 'OK', metrics: { osMajor: 26, osMinor: 5, osPatch: 2, darwinMajor: 25, sdkMajor: 26 } }, { id: 'os-permissions', status: 'pass', code: 'OK', metrics: { micState: 2, screenState: 2, pocketWarmMs: 900 } }];
+  const logs = []; const log = l => logs.push(l);
+  assert.deepEqual(await osDiff({ root, results: rowsA }, { log, stamp }), { status: 'not-run', code: 'NO_BASELINE', metrics: { previousFound: false, rows: 2 } });
+  const rowsB = [{ id: 'os-build', status: 'pass', code: 'OK', metrics: { osMajor: 27, osMinor: 2, osPatch: 0, darwinMajor: 26, sdkMajor: 27 } }, { id: 'os-permissions', status: 'pass', code: 'OK', metrics: { micState: 2, screenState: 1, pocketWarmMs: 4000 } }];
+  const d = await osDiff({ root, results: rowsB }, { log, stamp });
+  assert.equal(d.status, 'pass'); assert.equal(d.code, 'CHANGED_NO_REGRESSION'); assert.equal(d.metrics.osChanged, true); assert.equal(d.metrics.differences, 6, 'timings are not differences; the five OS fields and the screen state are');
+  assert.ok(logs.some(l => /os-permissions · metric screenState 2 → 1/.test(l)), 'the screen permission reset is shown on the screen');
+  const reg = await osDiff({ root, results: [{ id: 'os-build', status: 'fail', code: 'TOOLCHAIN_NEEDS_REINSTALL', metrics: rowsB[0].metrics }, rowsB[1]] }, { log, stamp });
+  assert.deepEqual([reg.status, reg.code, reg.metrics.regressions], ['fail', 'REGRESSED_SINCE_LAST_RUN', 1]);
+  assert.deepEqual(diffRows(rowsB, rowsB), []);
+  // Receipts carry only numbers and booleans.
+  for (const v of Object.values({ ...ok.metrics, ...p.metrics, ...d.metrics })) assert.ok(typeof v === 'number' || typeof v === 'boolean');
 });

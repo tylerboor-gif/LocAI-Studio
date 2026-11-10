@@ -164,10 +164,12 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     },
     async summarize(text: string, signal?: AbortSignal) {
       // v6.8.6.5 Gate 5: a summary is background work: it waits while an owner-facing Apple reply runs (bounded by fairness).
-      const { result } = await withPriority(RESOURCES.appleModel, 'background', () => invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
+      // v6.8.6.6 Gate 1e: the signal it is given carries a preemption when the owner speaks or types; aborting the call
+      // cancels it in LocAI Senses (the end-to-end abort path), so Apple's model is released, then the summary resumes.
+      const { result } = await withPriority(RESOURCES.appleModel, 'background', (s) => invoke<{ values: { summary?: unknown }; ms: number }>('senses', 'appleModel', 'decide', {
         prompt: `Summarize this earlier part of a conversation in under 120 words. Keep facts the owner stated, open questions and decisions.\n\n${text.slice(0, APPLE_SUMMARY_MAX_CHARS)}`,
         instructions: APPLE_COMPACTION_INSTRUCTIONS, schema: { name: 'Compaction', fields: [{ name: 'summary', kind: 'string', description: 'The summary.' }] }, temperature: 0 },
-        { signal, deadlineMs: 15000, trace: false }), { signal });
+        { signal: s, deadlineMs: 15000, trace: false }), { signal });
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {

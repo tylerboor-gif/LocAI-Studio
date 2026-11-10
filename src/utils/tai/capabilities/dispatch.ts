@@ -32,9 +32,11 @@ import { setConsentChangeListener } from '../nativeClient';
 import { LOOK_SENSE_IDS } from '../remote/remoteContext';
 import { setActionState, type TaiActionState } from './actionState';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
+import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
 
 export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'system';
-export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled';
+/** v6.8.6.6 Gate 2a: `uncertain` — the action was attempted and its effect cannot be confirmed (a timeout, a cancel mid-run). */
+export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled' | 'uncertain';
 
 export interface ExecContext { capability: TaiCapability; request: DispatchRequest; signal?: AbortSignal }
 /** What a binding returns. `evidence` is what verification and the Activity Ledger may read (bounded, no secrets). */
@@ -61,6 +63,9 @@ export interface DispatchRequest {
   beforeExecute?: () => Promise<void>;
   /** The binding's implementation, injected by the module that owns it (tests use this). Never accepted from a model. */
   exec?: Executor;
+  /** v6.8.6.6 Gate 2a — the stable id of this approved action. A retry, a second tab or a restart that presents the same id
+   *  never executes it twice: it reads the existing record. Defaults to the single-use confirmation's id when there is one. */
+  actionId?: string;
   /** Skip the duplicate guard: the owner just answered "do it again" for this exact run. */
   duplicateConfirmed?: boolean;
   /** The binding performs its own authoritative readiness check and records its failure receipt (the cloud lanes, as
@@ -90,6 +95,11 @@ export interface DispatchOutcome<T = unknown> {
   activityId: string;
   /** The duplicate guard's match, when it stopped the run. */
   duplicate?: DuplicateHit;
+  /** v6.8.6.6 Gate 2a — the stable action id, and the existing record when this id had already been attempted. */
+  actionId?: string;
+  existingAction?: ActionRecord;
+  /** False when the outcome could not be written (the attempt then reads as uncertain; TAI says so). */
+  outcomeRecorded?: boolean;
 }
 
 /* ── bindings ── */
@@ -201,6 +211,7 @@ function enterQueue(id: string): QueueSlot {
 export const capabilityQueueBusy = (id: string) => tails.has(id);
 
 let seq = 0;
+const briefArgs = (args: Record<string, unknown>) => Object.entries(args).filter(([k]) => !['body', 'text', 'notes'].includes(k)).map(([k, v]) => `${k}: ${String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/\s+/g, ' ').slice(0, 80)}`).join(' · ').slice(0, 300);
 const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
 function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
@@ -246,8 +257,8 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     // F0.3: the action's state on its turn comes from what the dispatcher did, never from the model's words.
     if (c && req.turnId && recordsActivity(c.effect)) {
       const by = status === 'declined' ? (approval?.by?.startsWith('no answer') ? 'no answer' as const : approval?.by?.startsWith('unattended') || trigger ? 'unattended' as const : 'owner' as const) : status === 'refused' || status === 'duplicate' || status === 'cancelled' ? 'policy' as const : undefined;
-      const st: TaiActionState = status === 'ran' ? 'unknown' : status === 'failed' ? 'failed' : 'refused';
-      const detail = status === 'ran' ? (c.verification ? 'checking' : 'not checked automatically') : status === 'duplicate' ? 'already done recently' : status === 'cancelled' ? 'cancelled' : status === 'declined' && trigger ? 'waiting for your approval in TAI Activity' : reason;
+      const st: TaiActionState = status === 'ran' || status === 'uncertain' ? 'unknown' : status === 'failed' ? 'failed' : 'refused';
+      const detail = status === 'uncertain' ? 'outcome uncertain: check it' : status === 'ran' ? (c.verification ? 'checking' : 'not checked automatically') : status === 'duplicate' ? 'already done recently' : status === 'cancelled' ? 'cancelled' : status === 'declined' && trigger ? 'waiting for your approval in TAI Activity' : reason;
       setActionState({ turnId: req.turnId, capabilityId: c.id, title: c.title, state: st, activityId, detail, ...(by ? { by } : {}) });
     }
     let pending: Promise<unknown> | null = null;
@@ -282,6 +293,14 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   // 2–3 readiness, switches, requester rules, refused policies
   const refused = refusalFor(c, req, snap.letTaiDecide);
   if (refused) return done('refused', refused, c);
+  // v6.8.6.6 Gate 2a: a consequential action has one stable id. One that was already attempted (completed, failed, or
+  // uncertain) is never executed again under that id, and is not even asked about again: TAI reads its record.
+  const consequential = recordsActivity(c.effect);
+  const actionId = consequential ? (req.actionId ?? (req.confirmation ? `confirm:${req.confirmation}` : activityId)) : undefined;
+  if (actionId && actionId !== activityId) {
+    const prior = findAction(actionId);
+    if (prior) return done('duplicate', existingActionSentence(prior), c, { existingAction: prior, actionId });
+  }
   // F0.2 fail closed: while a remote or trigger turn is in flight, a request that names no turn cannot be attributed. If
   // it would need an approval or look at the Mac, it is refused rather than guessed (an owner click on the Mac carries
   // its own single-use confirmation and is not ambiguous).
@@ -371,6 +390,17 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
     // 6. execute through the binding. A recordable action is journaled first (A03): if LocAI stops mid-action, the
     //    journal still knows it started, and recovery records it as interrupted (never re-runs it).
+    // v6.8.6.6 Gate 2a: the intent first, durably — what was approved, the exact parameters, by whom, and when the attempt
+    // started. No durable intent, no action. Another tab or an earlier page holding the same id stops this run here.
+    if (actionId && recordsActivity(c.effect)) {
+      try {
+        beginAction({ actionId, activityId, capabilityId: c.id, title: c.title, paramsDigest: paramsDigest(args), params: briefArgs(args), approval: approval ? { by: approval.by, at: approval.at, policy: approval.policy } : null, attemptedAt: Date.now(), turnId: req.turnId ?? null });
+      } catch (e) {
+        if (e instanceof DuplicateActionError) return done('duplicate', existingActionSentence(e.existing), c, { existingAction: e.existing, actionId }, approval);
+        const why = e instanceof ActionIntentError ? e.message : String((e as Error)?.message ?? e);
+        return done('refused', `I couldn't save a record of ${c.title} before doing it, so I didn't do it. Nothing was changed. ${why}`.slice(0, 400), c, { actionId }, approval);
+      }
+    }
     if (recordsActivity(c.effect) && phase2.size > 0 && journal) {
       const cap = c;
       journalSafely(() => journal?.begin({ capability: cap, request: { ...req, signal: undefined, exec: undefined, approve: undefined, beforeExecute: undefined, args }, status: 'ran', reason: 'started', at, ms: 0, approval, activityId }));
@@ -378,14 +408,29 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     }
     track('executing');
     const e0 = performance.now();
+    // After the run, the outcome: completed / failed / uncertain. A failed outcome write is said, never hidden.
+    const outcome = (o: 'completed' | 'failed' | 'uncertain', detail: string | null) => {
+      if (!actionId || !recordsActivity(c!.effect)) return {};
+      const ok = finishAction(actionId, o, detail);
+      return ok ? { actionId, outcomeRecorded: true } : { actionId, outcomeRecorded: false };
+    };
+    const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TAI Activity.` : text;
     try {
       const result = await exec(args, { capability: c, request: req, signal: req.signal }) as ExecResult<T>;
       execMs = performance.now() - e0;
-      return done('ran', `${c.title} ran.`, c, { result }, approval);
+      const o = outcome('completed', null);
+      return done('ran', unrecorded(o, `${c.title} ran.`), c, { result, ...o }, approval);
     } catch (e) {
       execMs = performance.now() - e0;
-      if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, { error: e }, approval);
-      return done('failed', String((e as Error)?.message ?? e).slice(0, 400), c, { error: e }, approval);
+      const msg = String((e as Error)?.message ?? e).slice(0, 400);
+      // A timeout, or a cancel after the action started, cannot be confirmed either way: uncertain, never retried blindly.
+      if (isUncertainError(e) || req.signal?.aborted) {
+        const why = req.signal?.aborted && !isUncertainError(e) ? 'cancelled while it was running' : 'it timed out';
+        const o = outcome('uncertain', why);
+        return done('uncertain', unrecorded(o, `I can't confirm whether ${c.title} happened (${why}). I won't retry it; check it first.`), c, { error: e, ...o }, approval);
+      }
+      const o = outcome('failed', msg);
+      return done('failed', unrecorded(o, msg), c, { error: e, ...o }, approval);
     }
   } finally { slot.release(); }
 }
