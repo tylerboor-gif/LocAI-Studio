@@ -85,3 +85,11 @@ Loose sensitivity: Stop's folded-finger boundary does not loosen. Static and
 temporal negative cases cover this distinction. This is a new product tip after `0dc86745`; applicable gesture/lifecycle
 checks and final-tip CI must be read on the new source. Prior screenshots remain
 applicable to the unchanged layout, not evidence of new recognition accuracy.
+
+The source-bound Linux probe on `e0da4e21` exposed an intermittent native-fixture
+stall after camera-gone/comparison assertions failed; it is not passing evidence.
+The new Desk Lab fixture probe now imposes a hard 45-second child-process limit
+per file, captures raw output locally and returns `FIXTURE_TIMEOUT` as FAIL.
+It does not rely solely on the kit's outer timer while a synchronous child is
+running. Fixture tests prove timeout/failure cannot pass. Prior valid receipts
+remain bound to their own sources, not silently promoted to this new source.

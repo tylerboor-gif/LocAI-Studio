@@ -544,6 +544,8 @@ test('Desk Lab owner gesture probe separates observed success, failure, partial 
   const seen = []; const good = await fixtures({}, { runTest: async file => { seen.push(file); return 0; } });
   assert.deepEqual(seen, [...DESK_GESTURE_FIXTURES]); assert.equal(good.metrics.passed, 2);
   assert.equal((await fixtures({}, { runTest: async () => 1 })).status, 'fail');
+  const timeout = await fixtures({}, { runTest: async () => ({ exitCode: null, timedOut: true }) });
+  assert.equal(timeout.status, 'fail'); assert.equal(timeout.code, 'FIXTURE_TIMEOUT'); assert.equal(timeout.metrics.timedOut, 2);
 });
 test('ready-a: the selected voice must speak in normal steps; the failure step needs a reasoned fallback; not exercised is not a pass', () => {
   const pocket = { spokenBy: 'pocket', outcome: 'completed', voice: 'jean', timings: { waitForWorkerMs: 3, synthesisMs: 410, playbackStartMs: 22 } };
