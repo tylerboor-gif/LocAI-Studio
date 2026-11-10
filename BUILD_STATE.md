@@ -1,5 +1,11 @@
 # v6.8.7 — Owner continuation
 
+Engineering continuation: c03ee7a8 owner receipt VERIFIED / VALID, 13 PASS /
+0 FAIL / 2 NOT RUN. Current-request Apple input accounting corrected; native
+SDK signatures requested before image/profile adapters. ENGINEERING PARTIAL /
+BLOCKED; Gates 1–7 remain unfinished. See [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md).
+
+
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
 The main development baseline remains `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gate 8 explicitly owner DEFERRED / NOT RUN.
 Native Gates 1–5 and applicable Gate 7 remain open. Exact 70497bf6 owner

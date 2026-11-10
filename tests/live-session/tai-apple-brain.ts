@@ -1,3 +1,4 @@
+import { estimateAppleRequest } from '../../src/utils/tai/appleContext';
 // v6.8.5 M3 — Apple Intelligence as a brain, against the fixture broker through the real launcher routes.
 // Streaming, cancel, overflow compaction, guardrail classification and exact unavailability; a full Apple
 // Intelligence voice session with the compact persona; the hybrid's routing hook and recorded escalations; the
@@ -179,3 +180,10 @@ provesAsync({ claim: ['v685.selector'], id: 'v685.m3.qwen_control_unchanged', ev
 });
 
 finishEvidenceSuite('v6.8.5 M3 Apple Intelligence brain, hybrid and selector (fixture broker)');
+
+const budget = estimateAppleRequest({ prompt: 'x'.repeat(300), instructions: 'y'.repeat(30), tools: [] });
+assert.equal(budget.chars, 332);
+assert.equal(budget.inputTokens, 111);
+assert.equal(budget.retainedTranscriptTokens, null);
+assert.equal(budget.imageTokens, null);
+assert.equal(estimateAppleRequest({prompt:'x'.repeat(20000),instructions:'',tools:[]}).currentRequestOverBudget, true);
