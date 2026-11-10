@@ -13,6 +13,8 @@ const root = process.cwd(), beforeRoot = resolve(process.env.DESK_BEFORE_ROOT ??
 const out = resolve(process.env.DESK_VISUAL_OUT ?? '.locai/desk-visual');
 await mkdir(out, { recursive: true });
 const sha = dir => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: dir, encoding: 'utf8' }).trim();
+const sourceIdentity = () => ({ source: sha(root), tree: execFileSync('git', ['rev-parse', 'HEAD^{tree}'], {cwd:root,encoding:'utf8'}).trim(), dirty: execFileSync('git', ['status', '--porcelain'], {cwd:root,encoding:'utf8'}).trim().length > 0 });
+const sourceAtStart = sourceIdentity();
 function syntheticHand(shape, x, chirality = 'right') {
   const joints = { wrist: [x, 0.8, 0.58] };
   for (const [i, f] of ['index', 'middle', 'ring', 'little'].entries()) {
@@ -163,5 +165,8 @@ try {
   }
 } finally {
   await Promise.all([before.close(), after.close()]);
-  await writeFile(join(out, 'receipt.json'), JSON.stringify({ source: sha(root), baseline: sha(beforeRoot), dirty: execFileSync('git', ['status', '--porcelain'], {cwd:root,encoding:'utf8'}).trim().length > 0, scope: 'Synthetic streamed landmarks with real browser clocks and local fake parking; no camera hardware or real transaction; not owner-Mac acceptance', results }, null, 2));
+  const sourceAtEnd = sourceIdentity(), changedDuringRun = JSON.stringify(sourceAtStart) !== JSON.stringify(sourceAtEnd);
+  await writeFile(join(out, 'receipt.json'), JSON.stringify({ ...sourceAtStart, baseline: sha(beforeRoot), changedDuringRun, scope: 'Synthetic streamed landmarks with real browser clocks and local fake parking; no camera hardware or real transaction; not owner-Mac acceptance', results }, null, 2));
+  assert.equal(changedDuringRun, false, 'source identity stayed fixed throughout browser qualification');
+  if (process.env.CI) assert.equal(sourceAtStart.dirty, false, 'CI browser evidence requires a clean checkout');
 }

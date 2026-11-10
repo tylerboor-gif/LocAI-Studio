@@ -144,3 +144,30 @@ HANDS_REHEARSAL.md. Native AFM image/profile APIs, AX/native execution, model
 comparisons and owner Mac contention are pending. Generic dummy parking flow is
 not verified site parity; parkrdu.com is blocked by cloud network policy. These
 are explicit gaps, not deferred evidence being counted as a completed gate.
+
+### CI reconciliation and selector follow-up
+
+On `2996fb0202c51a8ebb42a279ad026d5355648439` (tree
+`bb9788310a78d27c2964bcb0684eabd601d78958`), [browser CI
+42761998741](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42761998741)
+passed all streamed gestures, fake-site workflows, themes/layouts and Mini control
+clearance. [Source-bound screenshots/receipt](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42761998741/artifacts/13737729056)
+are retained 14 days. Probe-kit CI 42762003888 and receipt-verifier CI
+42761998619 passed. Linux `hands-a` was VALID and verified offline: 3 PASS /
+0 FAIL / 9 NOT RUN; no post and no owner-Mac claim.
+
+Quick CI 42762003896 passed typecheck/build/preflight/authority/artifact guards,
+then failed its selector fixture **before the selected product files ran**:
+`HELD_TESTS[0].file` assumed a nonempty hold list. The current hold list is empty
+because both vision fixtures were repaired. The follow-up uses an explicit
+synthetic hold, still proves touched held tests are deferred, and proves a
+recovered test returns to selection with an empty hold list. Local selector
+fixtures pass 15/15. No test is re-held to satisfy the harness.
+
+The same follow-up freezes browser receipt identity at run start, records tree
+and any mid-run identity change, and rejects changed-source or dirty-CI evidence.
+No application/native source changes after `2996fb02`. This is a new candidate:
+recheck selector/quick/probe-kit CI and rerun browser qualification on its exact
+tip. Cumulative quick plan selects 62 files, defers two milestone-tier files,
+and retains E1 manifest / UNCOVERED browser-script escalation. The changed dock
+behavior was also tested directly; no full grid was dispatched.
