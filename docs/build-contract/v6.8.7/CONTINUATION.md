@@ -92,3 +92,8 @@ while working. A browser assertion now measures the actual iframe target against
 the Mini footprint. Focused companion, placement and Activity tests pass; the
 narrow browser check passes with the target visibly clear. This correction needs
 new exact-tip CI and a new candidate; 0ce301b0 is not the final handoff.
+
+Final source review also guards replacing/reopening the browsing document, even
+when its new DOM looks identical: the host pauses, drops the old observation and
+requires explicit resume. The focused visible-DOM safeguard exercises this without
+any new fake effect. Native obligations and Gate 8 disposition are unchanged.

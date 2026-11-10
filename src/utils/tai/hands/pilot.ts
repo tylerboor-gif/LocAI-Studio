@@ -59,7 +59,7 @@ export class HandsPilot {
   private cancel = new AbortController();
   private writes: Promise<void> = Promise.resolve();
   constructor(private deps: PilotDeps, private requireSurface = false) {}
-  bindSurface(surface: ParkingSurface) { this.surface = surface; const t = this.task; if (t) { surface.reset(t.page ?? 'search', t.terms ?? DUMMY_PARKING, t.scenario ?? 'standard'); if (t.phase === 'confirmed' && t.confirmation) surface.confirm(t.confirmation); } }
+  bindSurface(surface: ParkingSurface) { if (this.surface && this.surface !== surface && this.task?.started) this.pause('Browsing source reopened. Resume to capture fresh targets.'); this.surface = surface; const t = this.task; if (t) { surface.reset(t.page ?? 'search', t.terms ?? DUMMY_PARKING, t.scenario ?? 'standard'); if (t.phase === 'confirmed' && t.confirmation) surface.confirm(t.confirmation); } }
   private presence(activity: HandsPresence) { this.publish({ ...this.need(), activity }); }
   private clearTarget() { this.surface?.clear(); }
   invalidateTarget(reason = 'Visible layout changed. Resume to observe again.') { if (this.task?.started && this.task.phase !== 'confirmed') this.pause(reason); else this.clearTarget(); }

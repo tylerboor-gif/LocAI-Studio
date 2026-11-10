@@ -151,6 +151,11 @@ await provesAsync({ ...E, id: 'v687.hands.visible_dom_targets_stop_and_automatic
     assert.throws(() => p.validateTag(observed.id, 1, 'press'), /changed/);
     await assert.rejects(p.approveSimulation(p.snapshot()!.proposal!.terms), /changed|differs/);
     assert.equal(w.attempts(), 0);
+    const replacement = createDOMParkingSurface(parseHTML(PARKING_DOCUMENT).document);
+    p.bindSurface(replacement);
+    assert.equal(p.snapshot()!.phase, 'paused', 'same-site reload still invalidates the old observation');
+    assert.equal(p.snapshot()!.observation, null);
+    await assert.rejects(p.submit()); assert.equal(w.attempts(), 0);
   } finally { p.dispose(); }
 });
 
