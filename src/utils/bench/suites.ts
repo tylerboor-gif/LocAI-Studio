@@ -364,6 +364,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
+      'tests/live-session/v687-window-observation.ts',
       'tests/mounted-ui/v687-hands-activity.tsx',
       'tests/mounted-ui/tai-vision-evidence.tsx',
       'tests/mounted-ui/tai-vision-turn-evidence.tsx',

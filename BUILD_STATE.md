@@ -134,3 +134,9 @@ Plan: [v6.8.6.6 build plan](docs/build-contract/v6.8.6.6/LocAI_v6_8_6_6_READY_TO
 **Rollback:** reverting to `main` keeps stored data readable by the older build: new keys are ignored, `acct:` Mail grants are dropped by the older ledger's kind filter (Ty switches Mail on again), Shelf vectors are ignored. Qwen3-TTS does not come back by rollback alone if Ty has run the voice cleanup script (house rule 5: his models, his choice).
 
 **Not verified here (Mac checks in `ready-b`):** Swift compile of the new Senses modules (volume, handPose, contacts, Mail off the main thread, shortcut identifiers), the real Apple embedder's relevance numbers, hand-tracking frame rate and delay per camera, the voice budget, Qwen first text and cancel under load.
+
+
+v6.8.7 continuation: b5603736 native context receipt VERIFIED (5/0/0); retained
+history/image accounting unknown. Selected-window AX/OCR read adapter and shared
+owner inspection surface under focused qualification; native execution not yet
+enabled. Gates 1–7 incomplete. QUALIFICATION IN PROGRESS / NOT RELEASED.

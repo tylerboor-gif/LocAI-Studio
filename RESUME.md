@@ -1,19 +1,20 @@
 # v6.8.7 — Owner continuation in progress
 
-Native continuation: SDK API receipt 3b38d7b1 VERIFIED / VALID (2 PASS /
-0 FAIL / 1 NOT RUN); model receiver bindings compile. Native prompt/instruction/
-tool counts and capacity are integrated for SDK27, with cancellation, SDK26
-fallback and feature-aware helper cache invalidation. Owner runtime NOT RUN;
-use registered afm-native-context stage after pulling the next pushed tip.
-Native images/profiles/retained-context/AX/executor/evaluation remain unfinished.
-ENGINEERING PARTIAL; latest detail is in ENGINEERING_DECISIONS.md.
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
+Development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`.
 
+Latest receipt: b5603736 afm-native-context VERIFIED / VALID, 5 PASS /
+0 FAIL / 0 NOT RUN (issue #101 comment 6781268091). Native component
+accounting works in that scope; retained-history and image accounting are unknown.
+SDK bindings on 3b38d7b1 remain VERIFIED (2 PASS / 0 FAIL / 1 NOT RUN).
 
-Engineering continuation: c03ee7a8 owner receipt VERIFIED / VALID, 13 PASS /
-0 FAIL / 2 NOT RUN. Current-request Apple input accounting corrected; native
-SDK excerpts received; native API binding compile proof pending before adapters. ENGINEERING PARTIAL /
-BLOCKED; Gates 1–7 remain unfinished. See [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md).
-
+Continuing Gates 1–7. Selected-window AX/OCR inspection is implemented in the
+native read adapter, with exact scope consent, sensitive-field omission,
+bounded trees, temporary references, cancellation and owner-input invalidation.
+The existing Native capabilities surface offers explicit read-only inspection;
+Native receipts keep scalar provenance only. Native compile/runtime acceptance pending.
+AFM image/profile integration, supervised native executor, broader continuity,
+model evaluation/contention and consolidated owner probe remain unfinished.
 
 Development branch `claude/v6.8.7-sol-hands`, draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
@@ -31,18 +32,13 @@ stage is registered and fixture-tested (40 kit checks). Exact-tip CI, browser
 artifacts and candidate SHA are reconciled in PR #107; the branch tip is the
 owner candidate. No pushes after naming it without replacing the candidate.
 
-Next owner check: pull this dev branch in GitHub Desktop and restart LocAI;
-run `npm run probe -- --stage hands-workspace --sha <FULL_PUSHED_BRANCH_TIP>`.
-Two short prompts cover the demo (one Stop/resume, exact approval, history and
-reload) and camera gestures/indicator. Target 2–4 active minutes; machine tasks
-are separate. Preview/approval precedes any minimal issue #101 post.
-This reviews the owner-facing slices; it cannot accept all of Checkpoint A.
+Next: continue native integration and focused qualification; prepare one
+consolidated owner probe after substantial remaining engineering. No new owner
+probe is requested for the already verified context receipt.
 
-Native Slice 3 remains mandatory and incomplete: SDK 27.2 API verification,
-AFM image/profile/context integration, scoped AX/OCR/executor, model comparison
-and contention. The probe reads actual installed SDK declarations locally;
-SDK discovery and synthetic passes do not qualify those features.
+Gate 8 remains DEFERRED / NOT RUN. No full grid, paid provider calls, model/voice
+changes, merge or live transaction. Final grid and closeout await owner action.
 
-Details: [continuation](docs/build-contract/v6.8.7/CONTINUATION.md),
-[receipt reconciliation](docs/build-contract/v6.8.7/OWNER_REVIEW_2026-11-10.md),
-[active plan and acceptance matrix](docs/build-contract/v6.8.7/LocAI_v6_8_7_HANDS_PILOT_PLAN_DRAFT_2026-11-09R1.md).
+Details: [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md),
+[continuation](docs/build-contract/v6.8.7/CONTINUATION.md),
+[active plan](docs/build-contract/v6.8.7/LocAI_v6_8_7_HANDS_PILOT_PLAN_DRAFT_2026-11-09R1.md).

@@ -35,6 +35,7 @@ const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x 
 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
 export const CONSENT_CAPABILITIES = Object.freeze({
+  'hands-inspect': { kind: 'per-use', label: 'Inspect the one window you chose', how: 'One local AX/OCR observation, bound to the selected window and task' },
   'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TAI', how: 'Each image you drop or choose' },
   'screen-capture':  { kind: 'per-use',  label: 'Capture one window or display and read its text', how: 'Asked every time' },
   'camera-smoke':    { kind: 'per-use',  label: 'Camera smoke (owner only)', how: 'Only the Acceptance camera smoke; TAI cannot use the camera', purposes: ['owner-smoke'] },
@@ -61,6 +62,16 @@ export const CONSENT_CAPABILITIES = Object.freeze({
 const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 /** The exact fields a calendar-create grant is bound to. */
 export const calendarBinding = (a) => hash({ title: String(a?.title ?? ''), start: String(a?.start ?? ''), end: String(a?.end ?? ''), notes: String(a?.notes ?? '') });
+/** Bind a read approval to one operation, window and task revision; pixels are a separate explicit choice. */
+export function handsInspectionBinding(a) {
+  if (!['inspect', 'interpret', 'verify'].includes(a?.operation) || !/^window-[0-9]{1,10}$/.test(a?.target ?? '') ||
+      typeof a?.taskId !== 'string' || !a.taskId.length || a.taskId.length > 100 ||
+      !Number.isSafeInteger(a?.taskRevision) || a.taskRevision < 0 || typeof a?.includeOCR !== 'boolean' ||
+      (a.operation === 'verify' && (typeof a.observationId !== 'string' || !a.observationId.length || a.observationId.length > 100))) return null;
+  if (a.operation === 'interpret' && (a.includeOCR !== true || typeof a.question !== 'string' || !a.question.length || a.question.length > 500)) return null;
+  return hash({ operation: a.operation, target: a.target, taskId: a.taskId, taskRevision: a.taskRevision,
+    includeOCR: a.includeOCR, question: a.operation === 'interpret' ? a.question : null, observationId: a.operation === 'verify' ? a.observationId : null });
+}
 export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
 
 /**
@@ -69,6 +80,8 @@ export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59,
  */
 export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
   switch (module) {
+    case 'hands': return op === 'availability' || op === 'invalidate' ? null :
+      ['inspect', 'interpret', 'verify'].includes(op) && handsInspectionBinding({ ...args, operation: op }) ? 'hands-inspect' : { refuse: 'Hands permits only a bound selected-window inspection; no actions are enabled.' };
     case 'vision': {
       if (op !== 'recognizeText') return { refuse: `vision has no governed operation ${op}.` };
       const source = String(args?.source ?? '');
@@ -229,9 +242,10 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (purposes && !purposes.includes(purpose)) return { error: `${CONSENT_CAPABILITIES[cap].label}: purpose must be ${purposes.join(' or ')}.` };
       if (cap === 'calendar-create' && !bind) return { error: 'A calendar event is created only from a confirmed preview.' };
       if (cap === 'calendar-delete' && typeof bind?.eventId !== 'string') return { error: 'An event is deleted only when you confirm that one event.' };
+      if (cap === 'hands-inspect' && !handsInspectionBinding(bind)) return { error: 'Choose one window and task revision before approving its inspection.' };
       const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
       const expiresAt = now() + PER_USE_TTL_MS;
-      grants.set(ref, { capability: cap, purpose, binding: cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
+      grants.set(ref, { capability: cap, purpose, binding: cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
       log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
       return { ok: true, consentRef: ref, expiresAt };
     },
@@ -268,6 +282,7 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
       if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TAI cannot use the camera on his own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
+      if (need === 'hands-inspect' && g.binding !== handsInspectionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The selected window, task or pixel scope changed. Approve a new inspection.' }; }
       if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.

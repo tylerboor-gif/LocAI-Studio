@@ -112,3 +112,35 @@ Gate 1 remains PARTIAL: native images, dynamic profiles, full retained-context
 budgeting and AFM/Qwen performance comparisons still require implementation.
 Gates 2–7 remain unfinished; Gate 8 remains DEFERRED / NOT RUN. This is another
 coherent native implementation slice, not engineering-complete closeout.
+
+
+### Native window observation continuation
+
+The b5603736 afm-native-context receipt in issue #101 comment 6781268091 is
+VERIFIED / VALID: 5 PASS, 0 FAIL, 0 NOT RUN. This accepts component accounting
+in the tested scope, not retained-history/image accounting. Earlier Checkpoint A
+failures remain historical; neither this receipt nor the accepted DOM simulation
+qualifies native Gates 3–4.
+
+A domain-neutral selected-window AX/OCR read adapter now preserves application,
+window/document, task/revision, timestamp, source and privacy scope. Temporary
+control paths are scoped by observation ID; snapshot validation rereads the tree.
+Geometry/title ambiguity, mutation during capture, input takeover, expiry and
+cancellation refuse the read. Sensitive subtrees are omitted; pixels are refused
+when sensitive controls or a truncated tree prevent reliable exclusion. Owner
+inspection uses existing shared UI and native receipt inspector, retaining
+only scalar provenance in receipts. Standalone reads do not become durable action
+entries; executor steps must use existing Activity/pending/action contracts. No native execution authority is granted by read
+consent. Native runtime acceptance and remaining Gates 1–7 are still open.
+
+
+Native AFM inspection uses a short-lived SDK27 dynamic profile, no tools or
+retained transcript, and a single bounded image from the same ScreenCaptureKit
+path as OCR. Owner approval binds the selected window, task revision, pixel
+scope and question. AX/OCR remain exact evidence; model output cannot authorize
+an action. The model has a 512-token output reserve plus conservative 1024-token
+image headroom; that reserve is not a measured image cost. Image usage remains
+unknown. SDK26 exposes AX/OCR but refuses AFM image interpretation explicitly.
+Background AX/OCR workers keep broker Stop responsive; cancellation discards
+late results. Historical read interpretations cannot mint fresh action authority.
+Native SDK27 compilation/runtime is still owner-probe work, not a Linux claim.

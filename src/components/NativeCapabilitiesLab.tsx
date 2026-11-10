@@ -1,3 +1,4 @@
+import { HandsWindowInspection } from './HandsWindowInspection';
 import { TaiBoard } from './TaiWorkspaceFrame';
 import { Surface, SurfaceHead, Button, ButtonRow, Disclosure, Field, TextArea, Select, SettingRow } from './ui';
 // ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
@@ -120,6 +121,7 @@ export function NativeCapabilitiesLab() {
         <ButtonRow><Button size="sm" variant="quiet" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</Button></ButtonRow>
         {benchView('apple-model')}
       </Surface>
+      <HandsWindowInspection />
       <Surface level={2} as="article" data-compose-test>
         <SurfaceHead level={4} title="Compose test" help="Vision reads an image, then Apple's model answers one typed question about its text. Both stages are timed and saved." />
         <SettingRow label="Question" htmlFor="ncl-compose-q" control={<Field id="ncl-compose-q" width="md" value={composeQ} onChange={e => setComposeQ(e.target.value)} />} />

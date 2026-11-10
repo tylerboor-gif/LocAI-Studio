@@ -1,0 +1,45 @@
+import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
+
+export interface ObservedControl {
+  id: string; evidence: 'ax'; role: string; subrole: string; identifier: string;
+  label: string; description: string; enabled: boolean; value?: string | number;
+  bounds?: { x: number; y: number; width: number; height: number }; document?: string;
+}
+/** Source identity travels with temporary control IDs; an ID alone is never actionable. */
+export interface WindowObservation {
+  id: string; revision: number; source: 'macos-accessibility'; transport: 'macos-accessibility';
+  target: string; application: { pid: number; bundleId: string; name: string };
+  window: { id: number; title: string; bounds: { x: number; y: number; width: number; height: number } };
+  documents: string[]; taskId: string; taskRevision: number; capturedAt: number; expiresAt: number;
+  privacyScope: 'owner-selected-window-local-only'; controls: ObservedControl[];
+  ocr: Array<{ evidence: 'ocr'; text: string; confidence: number; bounds: { x: number; y: number; width: number; height: number } }>;
+  geometry: Record<string, unknown>; truncated: boolean; sensitiveOmitted: boolean; fingerprint: string;
+  interpretation?: { text: string; route: 'apple-on-device'; profile: 'inspection'; tools: 0; inferenceMs: number;
+    imageTokens: null; actionAuthority: false; contextAccounting: Record<string, unknown> };
+  actionable: false; pixelsRetained: false; sourceDataTrusted: false;
+}
+export interface WindowInspectionRequest { target: string; taskId: string; taskRevision: number; includeOCR: boolean; interpret?: boolean; question?: string }
+export function assertObservationScope(o: WindowObservation, request: WindowInspectionRequest, now = Date.now()): void {
+  if (o.target !== request.target || o.taskId !== request.taskId || o.taskRevision !== request.taskRevision ||
+      o.source !== 'macos-accessibility' || o.privacyScope !== 'owner-selected-window-local-only' ||
+      !Number.isFinite(o.capturedAt) || !Number.isFinite(o.expiresAt) || o.capturedAt > now + 100 ||
+      (!request.interpret && o.expiresAt <= now) || o.expiresAt <= o.capturedAt || o.expiresAt - o.capturedAt > 8000 || o.pixelsRetained !== false || o.sourceDataTrusted !== false ||
+      !Array.isArray(o.controls) || o.controls.length > 400 || !Array.isArray(o.ocr) || o.ocr.length > 200 ||
+      (!request.includeOCR && o.ocr.length > 0) || o.actionable !== false ||
+      (request.interpret && (!o.interpretation || o.interpretation.profile !== 'inspection' || o.interpretation.actionAuthority !== false || o.interpretation.tools !== 0))) throw new Error('The window observation is stale or outside the approved scope. Inspect again.');
+}
+export async function inspectWindow(request: WindowInspectionRequest, signal: AbortSignal): Promise<WindowObservation> {
+  signal.throwIfAborted();
+  await invalidateWindowObservations();
+  signal.throwIfAborted();
+  const bind = { ...request, operation: request.interpret ? 'interpret' : 'inspect' };
+  const grant = await nativeConsentGrant('hands-inspect', { bind });
+  signal.throwIfAborted();
+  const { result } = await nativeInvoke<WindowObservation>('senses', 'hands', request.interpret ? 'interpret' : 'inspect', { ...request }, { consentRef: grant.consentRef, signal, deadlineMs: request.interpret ? 60000 : 10000 });
+  signal.throwIfAborted(); assertObservationScope(result, request);
+  return result;
+}
+/** Stop, takeover and source changes discard native references as well as the host view. */
+export async function invalidateWindowObservations(): Promise<void> {
+  await nativeInvoke('senses', 'hands', 'invalidate', {}, { deadlineMs: 2000 });
+}
