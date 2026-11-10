@@ -45,6 +45,7 @@ async function serve(dir) {
         if (pathname.endsWith('/consent/grant')) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify({ consentRef: 'synthetic-per-use' })); return; }
         if (body.op === 'cameras') { res.end(JSON.stringify({ t: 'result', result: { cameras: [{ id: 'synthetic-camera', label: 'Synthetic camera · no hardware', kind: 'external' }] } }) + '\n'); return; }
         if (body.module === 'handPose' && body.op === 'track') {
+          await new Promise(r => setTimeout(r, 500)); // exercise native/consent startup before the first landmark frame
           res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store' }); res.flushHeaders(); active++;
           let seq = 0;
           const timer = setInterval(() => res.write(JSON.stringify({ t: 'stream', chunk: { seq: ++seq, hands, frame: jpeg, w: 320, h: 240, sourceWidth: 640, sourceHeight: 480, analyzeMs: 20, captureToSendMs: 125, cpuPercent: 20, sentAt: Date.now() - 20 } }) + '\n'), 170);
@@ -63,8 +64,12 @@ async function serve(dir) {
   return { url: `http://127.0.0.1:${server.address().port}`, hands: value => { hands = value; }, active: () => active, close: async () => { await new Promise(r => server.close(r)); activity.close(); await rm(activityDir, {recursive:true,force:true}); } };
 }
 async function exercise(page, app, outName) {
+  app.hands([syntheticHand('fist', 0.5)]);
   await page.locator('[data-desk-start]').click();
   await page.waitForFunction(() => document.querySelector('[data-desk-action-state]')?.getAttribute('data-desk-action-state') === 'armed');
+  // Arming is immediate; connection startup is not. Begin the stroke only after
+  // a real streamed hand has reached the production pose cards.
+  await page.waitForFunction(() => document.querySelector('[data-gesture="open-palm"] .ui-readout-value')?.textContent === 'Not detected');
   const rest = async () => { app.hands([syntheticHand('fist', 0.5)]); await page.waitForTimeout(1200); };
   const stroke = async direction => {
     for (let i = 0; i < 7; i++) { app.hands([syntheticHand('open', direction > 0 ? 0.65 - i * 0.045 : 0.35 + i * 0.045)]); await page.waitForTimeout(220); }

@@ -67,6 +67,14 @@ final browser CI passes all four scenarios. Gesture, host and Activity recording
 logic are unchanged after `9a7d9fd3`. Narrow booking details stack labels/values;
 the browser waits for pane/Mini scroll reflow before a second simulation.
 
+A later repeat on `2be22eb6` timed out on the first swipe in the dark scenario,
+with the camera on and zero accepted actions. The fixture also lacked a startup
+barrier: Start arms immediately, before the async consent/native stream delivers
+its first landmarks. It now starts with a neutral fist, waits for that actual
+frame to reach the production pose cards, then begins the stroke. The fake server
+adds a 500 ms connection delay to exercise this boundary. Product thresholds and
+freshness remain unchanged; the failed run remains preserved.
+
 The owner handoff uses `hands-corrective`: checkout/launcher, toolchain discovery,
 SDK/compiler-affected native build/check, design, the 10 deterministic files,
 native/model readiness and the two owner-observation probes. It omits unchanged
