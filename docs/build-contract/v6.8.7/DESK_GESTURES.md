@@ -17,6 +17,8 @@ precede another action. Mirror changes direction in displayed coordinates.
 Changing mirror/sensitivity/arming resets motion history. Run end disarms actions.
 The thumb may rest on the folded pointer during middle-finger Stop; that contact
 does not count as a pinch. Pinch requires the joined fingertips away from the palm.
+Stop also requires the other fingertips within the palm's folded-finger boundary;
+Loose sensitivity cannot turn a forward curled pointer/pinch into Stop.
 Hidden tab, unmount, camera loss and screen lock retain their existing Stop paths.
 Aborted runs suppress late chunks; stale frames clear the camera display. An
 expanded view uses a native modal dialog, Escape, focus return and a Stop button.

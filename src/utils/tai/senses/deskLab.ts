@@ -93,7 +93,8 @@ export function gestures(h: TrackedHand, sensitivity = 0.5): Record<Gesture, boo
   const folded = (f: 'index' | 'middle' | 'ring' | 'little') => !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
   // The thumb commonly rests on the folded index during a middle-finger pose.
   // That contact is not a pinch and must not suppress the owner's Stop gesture.
-  const middle = extended('middle') && folded('index') && folded('ring') && folded('little');
+  const closedForStop = (f: 'index' | 'ring' | 'little') => !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * 1.15;
+  const middle = extended('middle') && closedForStop('index') && closedForStop('ring') && closedForStop('little');
   const pinch = !middle && dist(j.wrist, j.indexTip) > size * 1.1 && dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
   const point = extended('index') && folded('middle') && folded('ring') && folded('little') && !pinch;
   const openPalm = extended('index') && extended('middle') && extended('ring') && extended('little') && dist(j.thumbTip, j.indexMCP) > size * (0.55 - 0.2 * s) && !pinch;

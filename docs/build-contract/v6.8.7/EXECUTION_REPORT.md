@@ -80,6 +80,8 @@ A final anatomical negative case identified natural thumb contact with the folde
 pointer during middle-finger Stop. The recognizer now prioritizes the isolated
 middle-finger pose and requires pinch fingertips away from the palm. Both thumb
 positions are covered, and the temporal/mounted Stop tests use the natural folded
-thumb pose. This is a new product tip after `0dc86745`; applicable gesture/lifecycle
+thumb pose. A forward curled pointer engaged in a pinch remains refused even at
+Loose sensitivity: Stop's folded-finger boundary does not loosen. Static and
+temporal negative cases cover this distinction. This is a new product tip after `0dc86745`; applicable gesture/lifecycle
 checks and final-tip CI must be read on the new source. Prior screenshots remain
 applicable to the unchanged layout, not evidence of new recognition accuracy.

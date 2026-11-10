@@ -46,6 +46,10 @@ proves({ id: 'v687.gestures.finger_identity_and_confidence', claim: undefined as
   }
   const thumbOpen = hand('middle'); thumbOpen.joints.thumbTip = [0.35, 0.62, 0.95];
   assert.equal(gestures(thumbOpen)['middle-finger'], true, 'middle finger also works with thumb away from pointer');
+  const pinchWithMiddle = hand('middle');
+  pinchWithMiddle.joints.indexTip = [0.455, 0.58, 0.95]; pinchWithMiddle.joints.thumbTip = [0.455, 0.58, 0.95];
+  assert.equal(gestures(pinchWithMiddle, 1)['middle-finger'], false, 'a forward curled pointer/pinch is not a fully folded pointer, even at Loose');
+  assert.equal(gestures(pinchWithMiddle, 1).pinch, true);
   for (const name of JOINT_NAMES) {
     const missing = hand('middle'); delete missing.joints[name];
     assert.ok(!Object.values(gestures(missing)).some(Boolean), `missing ${name}`);
@@ -91,6 +95,10 @@ proves({ id: 'v687.gestures.stop_dwell_release_replay_and_loss', claim: undefine
   assert.deepEqual(run(held('middle')), ['stop-camera'], 'one event for a held middle finger');
   assert.deepEqual(run(held('middle', 1000, 6)), [], 'short flash');
   assert.deepEqual(run(held('pointer')), []); assert.deepEqual(run(held('two-fingers')), []);
+  const curled = held('middle').map(([at, hands]): [number, TrackedHand[]] => {
+    hands[0].joints.indexTip = [0.455, 0.58, 0.95]; hands[0].joints.thumbTip = [0.455, 0.58, 0.95]; return [at, hands];
+  });
+  assert.deepEqual(run(curled, { sensitivity: 1 }), [], 'pinch plus raised middle cannot stop a camera');
   assert.deepEqual(run([...held('middle'), ...held('fist', 2600, 5), ...held('middle', 3100)]), ['stop-camera', 'stop-camera']);
   const interrupted = held('middle', 1000, 12); interrupted[5][1][0].joints.indexTip![2] = 0.1;
   assert.deepEqual(run(interrupted), [], 'confidence loss resets dwell');
