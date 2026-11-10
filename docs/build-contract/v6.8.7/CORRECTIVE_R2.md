@@ -67,6 +67,13 @@ final browser CI passes all four scenarios. Gesture, host and Activity recording
 logic are unchanged after `9a7d9fd3`. Narrow booking details stack labels/values;
 the browser waits for pane/Mini scroll reflow before a second simulation.
 
+The owner handoff uses `hands-corrective`: checkout/launcher, toolchain discovery,
+SDK/compiler-affected native build/check, design, the 10 deterministic files,
+native/model readiness and the two owner-observation probes. It omits unchanged
+permission and Apple-model-availability checks. The original `hands-a` stage is
+unchanged, and all previous source-bound receipts remain verifiable. No broader
+native qualification or full grid is requested for the toolchain update.
+
 ## Updated toolchain scope
 
 Owner-observed discovery: standalone CLT 27.2 selected, Swift 6.4.2, SDK 27.2,

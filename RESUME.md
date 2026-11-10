@@ -23,9 +23,10 @@ runtime remain separately gated; SDK/compiler cache invalidation already exists.
 Revisit affected native checks only. No full grid, real booking, merge or release.
 
 Next: reconcile exact-tip CI, then pull this branch with GitHub Desktop, restart
-LocAI and use `npm run probe -- --stage hands-a --sha <FULL_PUSHED_TIP>`.
-The app guides simulations; the probe records observations and previews any
-minimal-facts post for owner approval. Verify its receipt before an acceptance
+LocAI and use `npm run probe -- --stage hands-corrective --sha <FULL_PUSHED_TIP>`.
+This focused stage omits unchanged permission/model-availability checks; hands-a
+and all original receipts remain intact. The app guides simulations; the probe
+records observations and previews any minimal-facts post for owner approval. Verify its receipt before an acceptance
 question. Checkpoint A is not accepted; AFM image/profile, native AX/executor and
 model/contention work remain pending.
 

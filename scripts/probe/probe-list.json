@@ -435,6 +435,18 @@
       "hands-native-readiness",
       "desk-gesture-owner",
       "hands-owner-rehearsal"
+    ],
+    "hands-corrective": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "hands-fixtures",
+      "hands-native-readiness",
+      "desk-gesture-owner",
+      "hands-owner-rehearsal"
     ]
   }
 }
