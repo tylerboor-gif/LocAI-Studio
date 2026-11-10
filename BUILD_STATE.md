@@ -1,3 +1,22 @@
+# v6.8.7 — R2 owner corrective implemented; live recheck pending
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The development baseline is main at
+`d6603f984cf3991a61c6c18b35b6b515eb170ab7`. The c7ce3fd0 owner receipt remains
+9 PASS / 2 FAIL / 1 NOT RUN, verified against its exact source. R2 implements
+eight gesture cards, stronger swipe trajectory checks, curl-aware and prioritized
+middle Stop, and inward Collapse. The guided simulation now belongs to TAI
+Activity's Actions panel with actual durable Activity receipts, legacy backfill,
+explicit handoffs and restart-safe uncertain recovery. Its existing board layout
+is preserved. See [R2 report](docs/build-contract/v6.8.7/CORRECTIVE_R2.md).
+
+Owner-observed toolchain discovery PASS: macOS 27.2.1, selected standalone
+CLT/SDK 27.2 and Swift 6.4.2. No full-Xcode assumption, native helper compile or
+AFM/Vision runtime acceptance follows from that observation. No Swift source
+changed; focused SDK/compiler fixtures only were revisited. Checkpoint A remains
+unaccepted; native AFM/AX/executor and live model/contention gates remain open.
+No full-grid run, real booking, merge, release or owner model/voice changes.
+Earlier entries below are historical where superseded.
+
 # v6.8.7 — Owner review corrective in progress
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED.** The posted c7ce3fd0 hands-a

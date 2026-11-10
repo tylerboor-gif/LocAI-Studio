@@ -1,10 +1,12 @@
 // Actual app UI with synthetic launcher responses. Screenshots are CI artifacts only.
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { readFile, mkdir, writeFile, mkdtemp, rm } from 'node:fs/promises';
 import { extname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
+import { tmpdir } from 'node:os';
+import { createActivityStore } from '../tai-store/activity.mjs';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
 if (!modulePath) throw new Error('PLAYWRIGHT_MODULE_PATH must identify the installed Playwright module');
@@ -27,11 +29,16 @@ function syntheticHand(shape, x, chirality = 'right') {
 }
 async function serve(dir) {
   const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
+  const activityDir = await mkdtemp(join(tmpdir(), 'locai-hands-browser-'));
+  const activity = createActivityStore({ dir: activityDir });
   const base = resolve(dir, 'dist'); let hands = [], active = 0;
   const jpeg = (await readFile(join(root, 'scripts/tai-native/fixture-look/camera.jpg'))).toString('base64');
   const server = createServer(async (req, res) => {
     try {
       const pathname = new URL(req.url, 'http://local').pathname;
+      if (pathname.startsWith('/launcher/tai/activity/')) {
+        await activity.handle(new URL(req.url.replace('/launcher', ''), 'http://127.0.0.1'), req, (code, body) => { res.writeHead(code, {'Content-Type':'application/json'}); res.end(JSON.stringify(body)); }); return;
+      }
       if (pathname.startsWith('/launcher/tai/native/')) {
         const chunks = []; for await (const c of req) chunks.push(c);
         const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : {};
@@ -53,7 +60,7 @@ async function serve(dir) {
     } catch { res.writeHead(404); res.end(); }
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  return { url: `http://127.0.0.1:${server.address().port}`, hands: value => { hands = value; }, active: () => active, close: () => new Promise(r => server.close(r)) };
+  return { url: `http://127.0.0.1:${server.address().port}`, hands: value => { hands = value; }, active: () => active, close: async () => { await new Promise(r => server.close(r)); activity.close(); await rm(activityDir, {recursive:true,force:true}); } };
 }
 async function exercise(page, app, outName) {
   await page.locator('[data-desk-start]').click();
@@ -84,31 +91,55 @@ async function exercise(page, app, outName) {
   assert.equal(await page.locator('[data-desk-accepted]').innerText(), '5', 'five action gestures actually dispatched once each');
   await page.waitForTimeout(200); assert.equal(app.active(), 0, 'Stop closes the streaming camera transport');
 }
-async function rehearsal(page) {
+async function rehearsal(page, name) {
+  await page.locator('[data-tl-experiment="tai-activity"]').click();
+  await page.locator('[data-tai-actions-workspace]').waitFor();
+  await page.getByRole('tab', {name:'Parking simulation',exact:true}).click();
+  assert.equal(await page.getByRole('button', {name:'Inspect fake page',exact:true}).count(),0);
   const state = async phase => page.waitForFunction(p => document.querySelector('[data-hands-state]')?.getAttribute('data-hands-state') === p, phase);
-  const selectPage = async name => { await page.getByRole('button', { name: /^Fake parking page:/ }).click(); await page.getByRole('option', { name: new RegExp('^' + name + '\\b') }).click(); await page.locator('[data-hands-inspect]').click(); };
-  for (const name of ['search', 'results', 'options', 'login', 'captcha']) {
-    await selectPage(name); await page.locator('[data-hands-resume]').click(); await page.locator('[data-hands-propose]').click();
-    await page.locator('[data-hands-error]').waitFor();
-    assert.match(await page.locator('[data-hands-error]').innerText(), /payment proposal/);
-  }
-  await selectPage('payment'); await page.locator('[data-hands-resume]').click();
-  const approve = async () => { await page.locator('[data-hands-propose]').click(); await page.locator('[data-hands-proposal]').waitFor(); await page.locator('[data-hands-approve]').click(); await state('ready'); };
-  await approve(); await page.locator('[data-hands-pause]').click(); await state('paused');
-  assert.equal(await page.locator('[data-hands-submit]').isEnabled(), false, 'Stop revokes approval');
-  await page.locator('[data-hands-inspect]').click(); await page.locator('[data-hands-resume]').click(); await approve();
-  await page.locator('[data-hands-submit]').click(); await state('confirmed');
-  assert.match(await page.locator('[data-hands-attempts]').innerText(), /1/);
-  await page.getByRole('button', { name: 'Email unavailable', exact: true }).click(); await state('confirmed');
-  await page.getByRole('button', { name: 'Match fake email', exact: true }).click();
-  await page.waitForFunction(() => document.querySelector('[data-hands-pilot]')?.textContent?.includes('Email: matched'));
-  await page.getByRole('button', { name: 'New dummy trip', exact: true }).click(); await state('planning');
-  await page.getByRole('switch', { name: 'Simulate lost confirmation', exact: true }).click();
-  await page.locator('[data-hands-inspect]').click(); await approve();
-  await page.locator('[data-hands-submit]').click(); await state('uncertain');
-  assert.equal(await page.locator('[data-hands-submit]').isEnabled(), false, 'timeout cannot retry');
+  const chooseScenario = async label => { await page.getByRole('button',{name:/^Parking simulation scenario:/}).click(); await page.getByRole('option',{name:new RegExp('^'+label)}).click(); };
+  await chooseScenario('Sign-in and CAPTCHA'); await page.locator('[data-hands-start]').click();
+  const continueTo = async target => { await page.locator('[data-hands-continue]').click(); await page.waitForFunction(target => document.querySelector('[data-hands-stage]')?.getAttribute('data-hands-stage') === target && !document.querySelector('[data-hands-continue], [data-hands-approve]')?.disabled, target); };
+  for (const target of ['results','options','login']) await continueTo(target);
+  assert.match(await page.locator('[data-hands-stage]').innerText(),/simulated sign-in/);
+  assert.equal(await page.locator('[data-hands-approve]').count(),0,'sign-in cannot be approved as a booking');
+  assert.equal(await page.locator('[data-hands-pilot] input[type="password"]').count(),0);
+  await continueTo('captcha'); assert.match(await page.locator('[data-hands-stage]').innerText(),/simulated CAPTCHA/);
+  await continueTo('payment'); await page.locator('[data-hands-proposal]').waitFor();
+  await page.locator('[data-hands-pause]').click(); await state('paused');
+  await page.locator('[data-hands-resume]').click(); await state('planning');
+  await page.getByRole('button',{name:'Practice changes',exact:true}).click();
+  await page.locator('[data-hands-price-change]').click(); await state('paused');
+  await page.locator('[data-hands-resume]').click();
+  assert.match(await page.locator('[data-hands-proposal]').innerText(),/79.00/);
+  await page.locator('[data-hands-approve]').click(); await state('confirmed');
+  assert.match(await page.locator('[data-hands-attempts]').innerText(),/1/);
+  await page.getByRole('button',{name:'Simulate unavailable email',exact:true}).click(); await state('confirmed');
+  await page.locator('[data-hands-mail]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-hands-confirmation]')?.textContent?.includes('matched'));
+  await page.locator('#hands-pilot-title').scrollIntoViewIfNeeded();
+  await page.screenshot({path:join(out,name+'-simulation.png'),animations:'disabled'});
+  await page.locator('[data-hands-history]').click();
+  await page.locator('[data-tai-activity-detail]').waitFor();
+  assert.match(await page.locator('[data-tai-activity]').innerText(),/Simulation|simulation/,'actual Activity history contains the fake receipts');
+  await page.getByRole('tab',{name:'Parking simulation',exact:true}).click();
+  await page.getByRole('button',{name:'Start another simulation',exact:true}).click();
+  await chooseScenario('A lost confirmation'); await page.locator('[data-hands-start]').click();
+  assert.equal(await page.locator('[data-hands-stage]').getAttribute('data-hands-stage'),'search','a new simulation resets its flow');
+  for(const target of ['results','options','payment']) await continueTo(target);
+  await page.locator('[data-hands-approve]').click(); await state('uncertain');
+  assert.equal(await page.locator('[data-hands-approve]').count(),0,'uncertain cannot retry');
+  await page.reload(); await page.getByRole('tab',{name:'Parking simulation',exact:true}).click(); await state('uncertain');
+  assert.match(await page.locator('[data-hands-attempts]').innerText(),/2/,'attempt count survives restart');
   await page.locator('[data-hands-reconcile]').click(); await state('confirmed');
-  assert.match(await page.locator('[data-hands-attempts]').innerText(), /2/, 'reconciliation reads the fake site without submitting again');
+  assert.match(await page.locator('[data-hands-attempts]').innerText(),/2/,'reconciliation does not submit again');
+  await page.locator('[data-hands-history]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only'));
+  assert.match(await page.locator('[data-tai-activity]').innerText(),/Confirmed later/,'later evidence is shown while original uncertainty is preserved');
+  const geometry = await page.locator('[data-tai-actions-workspace]').evaluate(el => ({width:el.clientWidth,scroll:el.scrollWidth,available:el.closest('[data-tl-scroll]').clientWidth,ancestors:[...el.closest('[data-tl-scroll]').querySelectorAll('[data-tai-activity-actions], .tai-board-panel, [data-tai-activity], .tai-activity-browser')].map(e=>({class:e.className,width:e.clientWidth,scroll:e.scrollWidth}))}));
+  assert.ok(geometry.scroll <= geometry.width + 2 && geometry.width <= geometry.available + 2, 'Activity fits the available panel: '+JSON.stringify(geometry));
+  await page.locator('[data-tai-activity-detail]').scrollIntoViewIfNeeded();
+  await page.screenshot({path:join(out,name+'-activity-history.png'),animations:'disabled'});
 }
 const before = await serve(beforeRoot), after = await serve(root), results = [];
 try {
@@ -124,13 +155,14 @@ try {
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => {
         const url = route.request().url();
-        if (url.startsWith(app.url + '/launcher/tai/native/')) return route.continue();
+        if (url.startsWith(app.url + '/launcher/tai/native/') || url.startsWith(app.url + '/launcher/tai/activity/')) return route.continue();
+        if (url.startsWith(app.url + '/launcher/tai/triggers')) return route.fulfill({json:{triggers:[],runs:[],pending:[],loadError:null,now:Date.now()}});
         if (url.startsWith(app.url + '/launcher/')) return route.fulfill({ json: { state: 'stopped', configured: {}, apps: {}, capabilities: [], standing: [], receipts: [] } });
         return url.startsWith(app.url + '/') ? route.continue() : route.abort();
       });
       await page.addInitScript(() => {
         sessionStorage.setItem('locai-navigation-v1', JSON.stringify({ page: 'hub-test-lab', space: 'hub', welcome: false }));
-        localStorage.setItem('test-lab:view:v1', 'tai-desk-lab');
+        if (!localStorage.getItem('test-lab:view:v1')) localStorage.setItem('test-lab:view:v1', 'tai-desk-lab');
         localStorage.setItem('locai.deskLab.camera', JSON.stringify({ id: 'synthetic-camera', label: 'Synthetic camera · no hardware' }));
       });
       await page.goto(app.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
@@ -144,7 +176,6 @@ try {
         assert.equal(await page.locator('[data-gesture]').count(), 8, 'every pose and motion gesture has a card');
         assert.equal(await page.getByRole('switch', { name: 'Gesture actions', exact: true }).getAttribute('aria-checked'), 'false');
         await exercise(page, app, name);
-        await rehearsal(page);
       }
       await page.locator('[data-desk-gestures]').scrollIntoViewIfNeeded();
       if (name !== 'before') {
@@ -163,6 +194,7 @@ try {
       if (width < 1100) assert.equal(layout.columns.split(' ').length, 1, 'narrow page has one column');
       assert.deepEqual(errors, [], 'no browser page errors');
       await page.screenshot({ path: join(out, `${name}.png`), timeout: 30000, animations: 'disabled' });
+      if (name !== 'before') { await rehearsal(page, name); assert.deepEqual(errors, [], 'no errors through the guided Activity workflow'); }
       results.push({ name, theme, width, ...layout, status: 'PASS' });
       console.log(`${name}: PASS`);
     } finally { await browser.close(); }

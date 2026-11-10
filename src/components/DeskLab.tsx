@@ -10,7 +10,6 @@ import { Surface, SurfaceHead, Select, SettingRow, Toggle, Button, ButtonRow, Re
 import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraList } from '../utils/tai/senses/cameraList';
 import { compareSources, deskLabCamera, DeskMeter, gestures, middleFingerAssessment, HAND_BONES, JOINT_NAMES, setDeskLabCamera, startDeskRun, type CompareRow, type DeskFrame, type DeskRun, type DeskStats, type Gesture } from '../utils/tai/senses/deskLab';
 import { DeskGestureTracker, type DeskGestureReading, type DeskGestureAction } from '../utils/tai/senses/deskGestures';
-import { HandsPilotLab } from './HandsPilotLab';
 import { pauseHandsForOwnerAction } from '../utils/tai/hands/pilot';
 
 const GESTURE_WORDS: Record<Gesture, string> = { pinch: 'Pinch', point: 'Pointer', 'open-palm': 'Open palm', 'middle-finger': 'Middle finger' };
@@ -21,6 +20,7 @@ const GUIDE = [
   { action: 'collapse', title: 'Collapse', help: 'With the preview expanded, slowly bring both framed hands inward, like a slow clap. Returns to the lab with the camera still on.' },
   { action: 'stop-camera', title: 'Stop camera', help: 'Fold the pointer, ring and little fingers. Hold only the middle finger up for 0.7 seconds. The pointer alone never stops the camera.' },
 ];
+const MOTION_HINTS: Record<string, string> = { 'swipe-right': 'Open palm · deliberate right stroke', 'swipe-left': 'Open palm · deliberate left stroke', expand: 'Frame a shape · widen both hands', collapse: 'Expanded view · bring both hands inward slowly' };
 const IDLE_READING: DeskGestureReading = { action: null, hint: 'Gesture actions off', progress: 0 };
 const SENSITIVITY = [{ value: '0.25', label: 'Strict' }, { value: '0.5', label: 'Normal' }, { value: '0.75', label: 'Loose' }];
 const ENDED_WORDS: Record<string, string> = {
@@ -165,7 +165,7 @@ export function DeskLab() {
         {(Object.keys(GESTURE_WORDS) as Gesture[]).map(k => <Readout key={k} data-gesture={k} data-gesture-state={g?.[k] ? 'detected' : 'not-detected'} label={GESTURE_WORDS[k]} value={k === 'middle-finger' && completed.includes('stop-camera') ? 'Accepted · camera stopped' : g ? (g[k] ? 'Detected' : 'Not detected') : '—'} hint={k === 'middle-finger' ? hand ? middleFingerAssessment(hand).hint : 'Only the middle finger raised · hold 0.7 seconds to stop' : 'Pose recognition'} tone={g?.[k] ? 'ok' : undefined} />)}
         {GUIDE.filter(item => item.action !== 'stop-camera').map(item => {
           const action = item.action as DeskGestureAction, active = reading.candidate === action;
-          return <Readout key={action} data-gesture={action} data-gesture-state={completed.includes(action) ? 'accepted' : active ? 'tracking' : 'waiting'} label={item.title} value={completed.includes(action) ? 'Accepted' : active ? `${Math.round(reading.progress * 100)}%` : 'Waiting'} hint={active ? reading.hint : item.help} tone={completed.includes(action) ? 'ok' : undefined} />;
+          return <Readout key={action} data-gesture={action} data-gesture-state={completed.includes(action) ? 'accepted' : active ? 'tracking' : 'waiting'} label={item.title} value={completed.includes(action) ? 'Accepted' : active ? `${Math.round(reading.progress * 100)}%` : 'Waiting'} hint={active ? reading.hint : MOTION_HINTS[action]} tone={completed.includes(action) ? 'ok' : undefined} />;
         })}
       </ReadoutGrid>
       <p className="ui-note" role="status" data-desk-gesture-feedback>{running && armed ? reading.hint : 'Gesture actions off. Turn them on for this camera run.'}</p>
@@ -178,7 +178,6 @@ export function DeskLab() {
         <ButtonRow><Button variant="quiet" onClick={() => setGuide(n => (n + GUIDE.length - 1) % GUIDE.length)}>Previous guide</Button><Button variant="quiet" onClick={() => setGuide(n => (n + 1) % GUIDE.length)}>Next guide</Button></ButtonRow>
       </Surface>
     </Surface>
-    <HandsPilotLab />
   </>;
 
   const side = <>

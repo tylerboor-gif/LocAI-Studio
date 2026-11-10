@@ -55,3 +55,7 @@ trigger-notice fixture contract; both return to blocking status. All seven
 inherited files have focused recoveries, with the historical receipt unchanged.
 HANDS_REHEARSAL.md records new deterministic fake-site work and runnable hands-a,
 plus the explicit native/model and owner-Mac gaps. This is not Checkpoint A.
+
+## Updated owner toolchain discovery (November 10)
+
+Owner-observed PASS: standalone CLT 27.2 is selected at the standard CommandLineTools directory; Swift 6.4.2, SDK 27.2 and macOS 27.2.1. Full Xcode is not assumed. This supplements rather than replaces the earlier SDK-26.5 hands-a receipt. Build stamps already invalidate on SDK/compiler changes; the focused macOS-27 readiness fixture passes. No Swift source changed; updated-toolchain helper compilation and AFM/Vision runtime checks remain separate. See OWNER_REVIEW_2026-11-10.md. No full-grid rerun.

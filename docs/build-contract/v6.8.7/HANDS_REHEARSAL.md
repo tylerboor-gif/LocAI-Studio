@@ -1,3 +1,5 @@
+> Superseded by [CORRECTIVE_R2.md](CORRECTIVE_R2.md): simulation now lives in TAI Activity → Actions → Parking simulation, with Start Simulation, an in-app guide, actual Activity receipts and ten fixture files. Earlier Desk Lab location, raw inspection workflow and nine-file counts below describe the prior candidate. Current toolchain evidence is in OWNER_REVIEW_2026-11-10.md.
+
 # Hands rehearsal and checkpoint preparation
 
 This is a bounded local fake site, exposed in Test Lab → Desk Lab. It has search,

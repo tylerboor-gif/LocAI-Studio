@@ -3,6 +3,7 @@ import { runFixtures, DESK_GESTURE_FIXTURES } from './desk-gesture-fixtures.mjs'
 export const HANDS_FIXTURES = Object.freeze([
   ...DESK_GESTURE_FIXTURES,
   'tests/live-session/v687-hands-pilot.ts',
+  'tests/mounted-ui/v687-hands-activity.tsx',
   'tests/live-session/v6866-action-records.ts',
   'tests/live-session/v6862-dispatch.ts',
   'tests/live-session/v6853-direct-look.ts',

@@ -228,3 +228,16 @@ h4.ui-surface-title { font-size: 13.5px; }
 }
 /* v6.8.6.5 Gate 6 — the Shelf screen: a column of shared blocks. */
 .tai-shelf{display:grid;gap:14px}
+
+/* Activity keeps its existing history/inspector geometry with shared filters. */
+[data-tai-actions-workspace] { min-width: 0; }
+.tai-workspace [data-tai-activity-actions] { padding: 0; }
+.tai-activity { grid-template-columns: minmax(0, 1fr); }
+.tai-activity-controls .ui-setting-row { min-width: 0; }
+.tai-activity > .ui-surface-head { flex-wrap: wrap; }
+.tai-activity-controls .ui-setting-row { flex: 1 1 10rem; border: 0; padding: 8px 0; }
+.tai-activity-controls .ui-setting-control { justify-content: flex-start; }
+
+@container (max-width: 420px) {
+  [data-tai-actions-workspace] .ui-button { white-space: normal; height: auto; min-height: var(--ui-control-h); max-width: 100%; padding-block: 8px; }
+}

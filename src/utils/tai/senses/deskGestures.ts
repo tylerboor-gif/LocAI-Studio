@@ -37,10 +37,11 @@ export class DeskGestureTracker {
   private cooldownUntil = 0;
   private neutralPose: Sample | null = null;
   private lastPair: { action: 'expand' | 'collapse'; at: number; poses: Pose[] } | null = null;
+  private lastFired: DeskGestureAction | null = null;
   private uncertainAt: number | null = null;
   reset() {
     this.samples = []; this.mode = null; this.lastAt = -Infinity; this.lastSeq = -1;
-    this.lastSent = -Infinity; this.config = ''; this.locked = false; this.releaseAt = null; this.cooldownUntil = 0; this.neutralPose = null; this.uncertainAt = null; this.lastPair = null;
+    this.lastSent = -Infinity; this.config = ''; this.locked = false; this.releaseAt = null; this.cooldownUntil = 0; this.neutralPose = null; this.uncertainAt = null; this.lastPair = null; this.lastFired = null;
   }
   private clear() { this.samples = []; this.mode = null; }
   /** `now` is the local receive clock. Reject stale, replayed, future or discontinuous frames. */
@@ -65,6 +66,7 @@ export class DeskGestureTracker {
     const g = poses.length === 1 ? gestures(poses[0].hand, options.sensitivity) : null;
     const nextMode = g?.['middle-finger'] ? 'stop' : g?.['open-palm'] ? 'swipe' :
       poses.length === 2 && poses.every(p => framing(p, options.sensitivity)) ? 'pair' : null;
+    if (this.locked && nextMode === 'stop' && this.lastFired !== 'stop-camera') { this.locked = false; this.clear(); }
     if (this.locked && nextMode === 'pair' && this.lastPair && now - this.lastPair.at >= 250) {
       const direction = this.lastPair.action === 'expand' ? 1 : -1;
       const oldGap = this.lastPair.poses[1].x - this.lastPair.poses[0].x, newGap = poses[1].x - poses[0].x;
@@ -93,6 +95,7 @@ export class DeskGestureTracker {
     this.samples.push({ at: now, poses });
     const first = this.samples[0], elapsed = now - first.at;
     const fire = (action: DeskGestureAction): DeskGestureReading => {
+      this.lastFired = action;
       this.lastPair = action === 'expand' || action === 'collapse' ? { action, at: now, poses } : null;
       this.locked = true; this.releaseAt = null; this.cooldownUntil = now + 800; this.neutralPose = null; this.clear();
       return { action, hint: action === 'stop-camera' ? 'Middle finger held · stopping camera' : action === 'expand' ? 'Two hands widened · camera view doubled' : action === 'collapse' ? 'Two hands brought together · returned to lab' : `${action === 'swipe-right' ? 'Right' : 'Left'} swipe detected`, progress: 1, candidate: action };
@@ -114,7 +117,8 @@ export class DeskGestureTracker {
       const scaleChange = Math.abs(poses[0].size / anchor.poses[0].size - 1);
       if (elapsed > 1800 || dy > anchor.poses[0].size * 0.55 || reversals || scaleChange > 0.18) { this.clear(); return idle('Move your open hand sideways across the view'); }
       if (Math.abs(dx) >= threshold && Math.abs(dx) >= dy * 3 && Math.abs(dx) / Math.max(1, elapsed) >= 0.00012 && Math.abs(dx) >= path * 0.9 && elapsed >= 140 && this.samples.length >= 3) return fire(dx > 0 ? 'swipe-right' : 'swipe-left');
-      return idle('Open hand detected · move sideways', Math.min(1, Math.abs(dx) / threshold), dx > 0 ? 'swipe-right' : dx < 0 ? 'swipe-left' : undefined);
+      const hint = Math.abs(dx) >= threshold && Math.abs(dx) / Math.max(1, elapsed) < 0.00012 ? 'Move a little faster for a deliberate swipe' : Math.abs(dx) < dy * 3 ? 'Keep the stroke straight and sideways' : Math.abs(dx) < path * 0.9 ? 'Use one steady direction for the swipe' : 'Open hand detected · move sideways';
+      return idle(hint, Math.min(0.95, Math.abs(dx) / threshold), dx > 0 ? 'swipe-right' : dx < 0 ? 'swipe-left' : undefined);
     }
     const startGap = first.poses[1].x - first.poses[0].x, gap = poses[1].x - poses[0].x;
     const left = first.poses[0].x - poses[0].x, right = poses[1].x - first.poses[1].x;
@@ -127,7 +131,7 @@ export class DeskGestureTracker {
       const moving = this.samples.filter((sample, i) => i > 0 && this.samples[i - 1].poses[1].x - this.samples[i - 1].poses[0].x - (sample.poses[1].x - sample.poses[0].x) > 0.003);
       const slowMotion = moving.length >= 3 && moving.at(-1)!.at - moving[0].at >= 350;
       if (slowMotion && -change >= Math.max(0.10, startGap * 0.25) && -left >= 0.035 && -right >= 0.035) return fire('collapse');
-      return idle('Bring both framed hands inward slowly to return to the lab', Math.min(1, -change / Math.max(0.10, startGap * 0.25)), 'collapse');
+      return idle(slowMotion ? 'Bring both framed hands inward slowly to return to the lab' : 'Use a slow inward motion, rather than a fast clap', Math.min(0.95, -change / Math.max(0.10, startGap * 0.25)), 'collapse');
     }
     if (options.expanded) return idle('View expanded · slowly bring both hands inward to return', 0, 'collapse');
     if (elapsed >= 220 && this.samples.length >= 3 && change >= Math.max(0.10, startGap * 0.25) && left >= 0.035 && right >= 0.035) return fire('expand');

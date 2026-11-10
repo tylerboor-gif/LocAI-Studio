@@ -1,15 +1,19 @@
 // Host-controlled rehearsal for Hands. This module has no native executor or network transport.
 // Consequential attempts use the existing durable action records; task context uses existing strict IDB.
 import { idbGetStrict, idbPutStrict } from '../../idb';
+import { handsActivityId, recordHandsActivity } from './activity';
 import { beginAction, finishAction, findAction, paramsDigest } from '../capabilities/actionRecords';
 
 export interface ParkingTerms {
   site: string; airport: string; lot: string; arrival: string; departure: string; timezone: string;
   vehicle: string; options: string[]; amountMinor: number; feesMinor: number; currency: string; materialTerms: string;
 }
+export type PilotScenario = 'standard' | 'owner-handoff' | 'lost-confirmation';
+export type PilotRecordKind = 'started' | 'intent' | 'result' | 'reconciled' | 'mail' | 'paused' | 'step';
 export type PilotPage = 'search' | 'results' | 'options' | 'login' | 'captcha' | 'payment' | 'confirmation';
 export interface PilotObservation { id: string; at: number; revision: number; window: string; page: PilotPage; terms: ParkingTerms; tags: Array<{ id: number; action: 'press' | 'type' | 'select' | 'scroll'; secure?: boolean }> }
 export interface HandsTask {
+  started?: boolean; page?: PilotPage; scenario?: PilotScenario; terms?: ParkingTerms; activityBackfilled?: boolean; receiptId?: string | null;
   schema: 1; id: string; goal: string; revision: number; phase: 'planning' | 'paused' | 'ready' | 'executing' | 'confirmed' | 'uncertain';
   profile: 'conversation' | 'inspection' | 'planning' | 'execution' | 'verification';
   constraints: string[]; observation: PilotObservation | null;
@@ -28,10 +32,11 @@ const copy = <T,>(v: T): T => structuredClone(v);
 const exact = (v: ParkingTerms) => JSON.stringify(v);
 const hosts = new Set<HandsPilot>();
 let leasedTask: string | null = null;
-export function pauseHandsForOwnerAction() { for (const h of hosts) h.pause('Owner gesture changed the workspace. Inspect again before resuming.'); }
+export function pauseHandsForOwnerAction() { for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TAI Activity.'); }
 export interface PilotDeps {
   read: () => Promise<string | undefined>; write: (value: string) => Promise<void>; now: () => number;
   execute: (actionId: string, terms: ParkingTerms, signal: AbortSignal) => Promise<{ id: string; terms: ParkingTerms }>;
+  record?: (kind: PilotRecordKind, task: HandsTask) => Promise<string | void>;
   observeOutcome?: (actionId: string) => Promise<{ id: string; terms: ParkingTerms } | null>;
 }
 const KEY = 'tai:hands:rehearsal-task:v1';
@@ -61,16 +66,18 @@ export class HandsPilot {
       const t = JSON.parse(raw) as HandsTask;
       if (t.schema !== 1 || typeof t.id !== 'string' || !Number.isSafeInteger(t.revision)) throw new Error('Stored Hands task is invalid. No action enabled.');
       const pending = t.phase === 'executing' || t.phase === 'uncertain';
-      this.publish({ ...t, phase: pending ? 'uncertain' : t.phase === 'confirmed' ? 'confirmed' : 'paused', profile: 'conversation', observation: null, approval: null,
-        detail: pending ? 'An attempt may have happened before restart. Check it; automatic retry is blocked.' : 'Task restored. Inspect the fake page and explicitly resume.' });
-    } else this.publish({ schema: 1, id: crypto.randomUUID(), goal: 'Rehearse covered RDU parking with dummy data', revision: 1, phase: 'planning', profile: 'planning', constraints: ['covered'], observation: null, proposal: null, approval: null, actionId: null, confirmation: null, detail: 'Fake site only. Nothing can reach parkrdu.com or make a charge.', mail: 'pending' });
+      this.publish({ ...t, started: t.started ?? !!(t.actionId || t.proposal), page: t.page ?? (t.confirmation ? 'confirmation' : t.proposal ? 'payment' : 'search'), terms: t.terms ?? t.proposal?.terms ?? t.observation?.terms ?? copy(DUMMY_PARKING), phase: pending ? 'uncertain' : t.phase === 'confirmed' ? 'confirmed' : 'paused', profile: 'conversation', observation: null, approval: null,
+        detail: pending ? 'An attempt may have happened before restart. Check its outcome; automatic retry is blocked.' : t.phase === 'confirmed' ? 'Simulation confirmation restored. Nothing was submitted again.' : 'Simulation restored and paused. Resume when you are ready.' });
+    } else this.publish({ schema: 1, started: false, page: 'search', scenario: 'standard', terms: copy(DUMMY_PARKING), id: crypto.randomUUID(), goal: 'Rehearse covered RDU parking with dummy data', revision: 1, phase: 'planning', profile: 'planning', constraints: ['covered'], observation: null, proposal: null, approval: null, actionId: null, confirmation: null, detail: 'Fake site only. Nothing can reach parkrdu.com or make a charge.', mail: 'pending' });
     await this.save();
   }
   pause(reason = 'Paused. No queued action will resume automatically.') {
     this.epoch++; this.cancel.abort(); this.cancel = new AbortController();
     if (leasedTask === this.leaseToken) leasedTask = null;
     if (!this.task) return;
-    this.publish({ ...this.task, phase: this.task.phase === 'executing' ? 'uncertain' : this.task.phase === 'confirmed' ? 'confirmed' : this.task.phase === 'uncertain' ? 'uncertain' : 'paused', profile: 'conversation', observation: null, approval: null, detail: reason });
+    if (this.task.phase === 'confirmed') return;
+    this.publish({ ...this.task, phase: this.task.phase === 'executing' || this.task.phase === 'uncertain' ? 'uncertain' : 'paused', profile: 'conversation', observation: null, approval: null, detail: reason });
+    if (this.task.phase === 'paused') void this.record('paused').catch(() => undefined);
     void this.save().catch(() => { if (this.task) this.publish({ ...this.task, detail: 'Paused, but recovery state could not be saved. No action enabled.' }); });
   }
   async revise(goal: string, covered: boolean) {
@@ -80,16 +87,79 @@ export class HandsPilot {
     this.publish({ ...t, goal: goal.slice(0, 500), constraints: covered ? ['covered'] : [], revision: t.revision + 1, phase: 'planning', profile: 'planning', proposal: null, approval: null, observation: null, actionId: null, confirmation: null, mail: 'pending' });
     await this.save();
   }
+  private async record(kind: PilotRecordKind) {
+    const t = this.need(), epoch = this.epoch;
+    const id = await this.deps.record?.(kind, copy(t));
+    if (kind !== 'intent' && typeof id === 'string' && epoch === this.epoch && this.task?.revision === t.revision) {
+      this.publish({ ...this.task, receiptId: id }); await this.save();
+    }
+  }
   private need() { if (!this.task) throw new Error('Open the rehearsal first.'); return this.task; }
+  async noteActivityBackfilled() { this.publish({ ...this.need(), activityBackfilled: true }); await this.save(); }
+  async startSimulation(scenario: PilotScenario, covered: boolean) {
+    const epoch = this.epoch + 1;
+    await this.revise('Practice RDU parking with dummy trip details', covered);
+    this.unchanged(epoch);
+    const terms = { ...copy(DUMMY_PARKING), lot: covered ? 'Dummy covered lot' : 'Dummy uncovered lot', options: covered ? ['covered'] : [] };
+    this.publish({ ...this.need(), started: true, page: 'search', scenario, terms, detail: 'Simulation started. Check the dummy trip, then find parking.' });
+    await this.save(); this.unchanged(epoch); await this.record('started');
+  }
+  private unchanged(epoch: number) { if (epoch !== this.epoch) throw new Error('Paused or stopped. Resume explicitly before continuing.'); }
+  async continueSimulation(ownerHandoff = false) {
+    const t = this.need(), epoch = this.epoch, page = t.page ?? 'search';
+    if (!t.started || t.phase !== 'planning') throw new Error('Start or explicitly resume the simulation first.');
+    if ((page === 'login' || page === 'captcha') && !ownerHandoff) throw new Error('This step needs your handoff.');
+    const next: Partial<Record<PilotPage, PilotPage>> = { search: 'results', results: 'options', options: t.scenario === 'owner-handoff' ? 'login' : 'payment', login: 'captcha', captcha: 'payment' };
+    if (!next[page]) throw new Error('Review the proposal before making a simulated booking.');
+    await this.inspect(next[page]!, t.terms ?? DUMMY_PARKING); this.unchanged(epoch);
+    if (next[page] === 'payment') { await this.propose(); this.unchanged(epoch); }
+    const detail = next[page] === 'login' ? 'Your turn: complete the simulated sign-in. TAI never types a password.' : next[page] === 'captcha' ? 'Your turn: complete the simulated CAPTCHA. TAI will not solve it.' : next[page] === 'payment' ? 'Review the exact dummy booking details. Only your approval can submit.' : next[page] === 'results' ? 'Dummy parking found. Choose the lot to continue.' : 'Check the parking option, then review the booking.';
+    this.publish({ ...this.need(), detail }); await this.save(); await this.record('step');
+  }
+  async resumeSimulation() {
+    const t = this.need(), epoch = this.epoch;
+    if (t.phase !== 'paused') throw new Error('This simulation is not paused.');
+    await this.inspect(t.page ?? 'search', t.terms ?? t.proposal?.terms ?? DUMMY_PARKING); this.unchanged(epoch);
+    await this.resume(); this.unchanged(epoch);
+    if (this.need().page === 'payment') { await this.propose(); this.unchanged(epoch); }
+    await this.record('step');
+  }
+  async approveSimulation(shown: ParkingTerms) {
+    const t = this.need(), epoch = this.epoch;
+    if (!t.started || t.phase !== 'planning' || !t.proposal || t.page !== 'payment') throw new Error('Review the current simulation proposal first.');
+    // Refresh on the explicit approval click, then compare with the exact terms
+    // the owner saw. Keep the existing 30-second dispatch freshness bound.
+    await this.inspect('payment', t.terms ?? DUMMY_PARKING); this.unchanged(epoch);
+    await this.propose(); this.unchanged(epoch);
+    await this.approve(shown); this.unchanged(epoch);
+    await this.submit();
+  }
+  async changeCovered(covered: boolean) {
+    const epoch = this.epoch + 1;
+    await this.revise(covered ? 'Practice covered RDU parking' : 'Practice RDU parking', covered); this.unchanged(epoch);
+    const t = this.need(), terms = { ...(t.terms ?? copy(DUMMY_PARKING)), lot: covered ? 'Dummy covered lot' : 'Dummy uncovered lot', options: covered ? ['covered'] : [] };
+    await this.inspect('options', terms); this.unchanged(epoch); await this.record('step');
+  }
+  async changePrice() {
+    if (this.need().phase === 'uncertain' || this.need().phase === 'confirmed') throw new Error('Start a new simulation after checking the current outcome.');
+    this.pause('The dummy price changed. Resume to review and approve the updated total.');
+    const t = this.need();
+    this.publish({ ...t, terms: { ...(t.terms ?? copy(DUMMY_PARKING)), amountMinor: 7900 } }); await this.save();
+  }
   async inspect(page: PilotPage, terms: ParkingTerms, window = FIXTURE_WINDOW) {
     const t = this.need();
     if (t.phase === 'executing') { this.pause('Page changed during execution. Reconcile the attempted action.'); throw new Error('Owner takeover during execution.'); }
+    const epoch = this.epoch;
+    this.publish({ ...t, observation: null, approval: null, proposal: t.phase === 'uncertain' ? t.proposal : null });
+    await this.save(); this.unchanged(epoch);
     if (window !== FIXTURE_WINDOW) throw new Error('Only the local fake window is allowlisted.');
+    if (JSON.stringify(terms).length > 1200 || !['site', 'airport', 'lot', 'arrival', 'departure', 'timezone', 'vehicle', 'currency', 'materialTerms'].every(key => typeof terms[key as keyof ParkingTerms] === 'string' && String(terms[key as keyof ParkingTerms]).trim()) || !Array.isArray(terms.options) || terms.options.length > 10 || !terms.options.every(o => typeof o === 'string') || !/^[A-Z]{3}$/.test(terms.currency)) throw new Error('Incomplete or oversized parking terms.');
+    try { new Intl.DateTimeFormat('en', { timeZone: terms.timezone }); } catch { throw new Error('Invalid parking timezone.'); }
     if (!Number.isSafeInteger(terms.amountMinor) || terms.amountMinor < 0 || !Number.isSafeInteger(terms.feesMinor) || terms.feesMinor < 0 || terms.feesMinor > terms.amountMinor || !terms.timezone || !terms.materialTerms) throw new Error('Incomplete price, fees, timezone or material terms.');
-    if (Date.parse(terms.departure) <= Date.parse(terms.arrival) || !Number.isFinite(Date.parse(terms.arrival))) throw new Error('Invalid parking dates.');
+    if (Date.parse(terms.departure) <= Date.parse(terms.arrival) || !Number.isFinite(Date.parse(terms.arrival)) || !Number.isFinite(Date.parse(terms.departure))) throw new Error('Invalid parking dates.');
     const changed = t.proposal && exact(t.proposal.terms) !== exact(terms);
     const observation: PilotObservation = { id: crypto.randomUUID(), at: this.deps.now(), revision: t.revision, window, page, terms: copy(terms), tags: [{ id: 1, action: 'press', secure: page === 'login' || page === 'captcha' }] };
-    this.publish({ ...t, profile: 'inspection', observation, approval: null, proposal: t.phase === 'uncertain' ? t.proposal : null,
+    this.publish({ ...t, profile: 'inspection', page, terms: copy(terms), observation, approval: null, proposal: t.phase === 'uncertain' ? t.proposal : null,
       detail: page === 'login' || page === 'captcha' ? 'Owner handoff required. No password, card or CAPTCHA automation.' : changed ? 'Terms changed. A new proposal and exact approval are required.' : 'Fresh read-only observation of the local fake page.' });
     await this.save(); return copy(observation);
   }
@@ -106,6 +176,7 @@ export class HandsPilot {
   }
   async propose() {
     const t = this.need(), o = this.observation();
+    if (o.page === 'login' || o.page === 'captcha') throw new Error('Owner handoff is required for sign-in or CAPTCHA.');
     if (t.phase === 'paused') throw new Error('Explicit resume is required before preparing a proposal.');
     if (t.phase === 'uncertain' || t.phase === 'confirmed' || t.phase === 'executing') throw new Error('Existing attempt must be reconciled; no new submission.');
     if (o.page !== 'payment') throw new Error('A complete fake payment proposal is not visible.');
@@ -145,24 +216,27 @@ export class HandsPilot {
       this.publish({ ...this.need(), phase: 'executing', profile: 'execution', actionId: id, detail: 'Attempting one local simulated submission.' });
       await this.save();
       if (signal.aborted || epoch !== this.epoch) throw new Error('Stopped before dispatch.');
-      beginAction({ actionId: id, activityId: id, capabilityId: 'hands.fixture.commit', title: 'Local parking simulation', paramsDigest: p!.digest, params: `${p!.terms.airport} · ${p!.terms.lot} · ${p!.terms.amountMinor} ${p!.terms.currency} minor units · fake only`, approval: { by: 'owner', at: t.approval!.at, policy: 'exact fixture proposal only' }, attemptedAt: this.deps.now(), turnId: null });
+      await this.record('intent');
+      if (signal.aborted || epoch !== this.epoch) throw new Error('Stopped before dispatch.');
+      beginAction({ actionId: id, activityId: handsActivityId(id), capabilityId: 'hands.fixture.commit', title: 'Local parking simulation', paramsDigest: p!.digest, params: `${p!.terms.airport} · ${p!.terms.lot} · ${p!.terms.amountMinor} ${p!.terms.currency} minor units · fake only`, approval: { by: 'owner', at: t.approval!.at, policy: 'exact fixture proposal only' }, attemptedAt: this.deps.now(), turnId: null });
       const result = await this.deps.execute(id, copy(p!.terms), signal);
       if (signal.aborted || epoch !== this.epoch || !result.id || exact(result.terms) !== exact(p!.terms)) throw new Error('Attempt outcome cannot be confirmed against approved details.');
       if (!finishAction(id, 'completed', 'Simulated confirmation observed; no real booking.')) throw new Error('Outcome record write failed.');
-      this.publish({ ...this.need(), phase: 'confirmed', profile: 'verification', confirmation: result.id, approval: null, observation: null, detail: 'Fake confirmation and approved booking details match. Email pending; do not submit again.' });
-      await this.save();
+      this.publish({ ...this.need(), phase: 'confirmed', page: 'confirmation', profile: 'verification', confirmation: result.id, approval: null, observation: null, detail: 'Fake confirmation and approved booking details match. Email pending; do not submit again.' });
+      await this.save(); await this.record('result');
     } catch (e) {
       const attempted = id && findAction(id);
       if (attempted && !attempted.outcome) finishAction(id!, 'uncertain', 'The simulated effect may have happened. Inspect before any retry.');
-      if (attempted) { this.publish({ ...this.need(), phase: 'uncertain', profile: 'verification', approval: null, observation: null, detail: 'Outcome uncertain. A repeated submission is blocked until reconciled.' }); await this.save(); }
+      if (attempted) { this.publish({ ...this.need(), phase: 'uncertain', profile: 'verification', approval: null, observation: null, detail: 'Outcome uncertain. A repeated submission is blocked until reconciled.' }); await this.save(); await this.record('result'); }
       else if (this.task?.phase === 'executing') { this.publish({ ...this.task, phase: 'paused', approval: null, detail: 'No durable action intent; nothing dispatched.' }); await this.save(); }
       throw e;
     } finally { if (leasedTask === this.leaseToken) leasedTask = null; }
   }
   async verifyMail(account: 'correct' | 'wrong' | 'unavailable', reference: string | null) {
     const t = this.need();
+    if (t.phase !== 'confirmed' || !t.confirmation) throw new Error('Check the booking outcome before matching email.');
     const mail = account === 'wrong' ? 'wrong-account' : account === 'unavailable' ? 'unavailable' : reference && reference === t.confirmation ? 'matched' : 'pending';
-    this.publish({ ...t, profile: 'verification', mail, detail: mail === 'matched' ? 'Fake page and correct-account email reference match.' : 'Confirmation page stands; email is pending or unavailable. No repeat booking.' }); await this.save();
+    this.publish({ ...t, profile: 'verification', mail, detail: mail === 'matched' ? 'Fake page and correct-account email reference match.' : 'Confirmation page stands; email is pending or unavailable. No repeat booking.' }); await this.save(); await this.record('mail');
   }
   async reconcile() {
     const t = this.need(), epoch = this.epoch;
@@ -172,10 +246,10 @@ export class HandsPilot {
     if (!observed?.id || exact(observed.terms) !== exact(t.proposal.terms)) throw new Error('No matching confirmation observed. Remain uncertain; do not retry.');
     // The original uncertain action receipt remains immutable. This is a later read,
     // never a second attempt or an invented successful execution receipt.
-    this.publish({ ...this.need(), phase: 'confirmed', profile: 'verification', confirmation: observed.id, approval: null, observation: null, mail: 'pending', detail: 'Later fake-site inspection matched the approved terms. Original attempt remains recorded as uncertain; no second submission.' });
-    await this.save();
+    this.publish({ ...this.need(), phase: 'confirmed', page: 'confirmation', profile: 'verification', confirmation: observed.id, approval: null, observation: null, mail: 'pending', detail: 'Later fake-site inspection matched the approved terms. Original attempt remains recorded as uncertain; no second submission.' });
+    await this.save(); await this.record('reconciled');
   }
-  dispose() { this.pause('Rehearsal page left. Explicit resume and fresh inspection required.'); hosts.delete(this); }
+  dispose() { this.pause('Simulation paused when you left TAI Activity. Resume when you return.'); hosts.delete(this); }
 }
 
 export function createParkingRehearsal() {
@@ -189,7 +263,7 @@ export function createParkingRehearsal() {
     if (!Array.isArray(rows)) throw new Error('Fake site unavailable. No submission enabled.');
     return rows;
   };
-  const pilot = new HandsPilot({ now: Date.now,
+  const pilot: HandsPilot = new HandsPilot({ now: Date.now, record: recordHandsActivity,
     read: async () => { const value = await idbGetStrict(KEY); return typeof value === 'string' ? value : undefined; },
     write: value => idbPutStrict(KEY, value),
     execute: async (actionId, terms, signal) => {
@@ -200,7 +274,7 @@ export function createParkingRehearsal() {
       attemptCount++;
       const booking = { actionId, id: `FAKE-RDU-${crypto.randomUUID().slice(0, 8)}`, terms };
       await idbPutStrict(siteKey, JSON.stringify([...rows.slice(-29), booking]));
-      if (failure === 'timeout-after-submit') throw new Error('Simulated timeout after the fake site accepted it.');
+      if (failure === 'timeout-after-submit' || pilot.snapshot()?.scenario === 'lost-confirmation') throw new Error('Simulated timeout after the fake site accepted it.');
       return booking;
     },
     observeOutcome: async actionId => (await readSite()).find(row => row.actionId === actionId) ?? null,

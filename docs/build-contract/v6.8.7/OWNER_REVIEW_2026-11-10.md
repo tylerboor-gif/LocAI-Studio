@@ -40,3 +40,25 @@ call Checkpoint A accepted or proceed to a real booking. SDK 27 API availability
 scoped native AX execution, real-model comparisons and Mac contention still need
 proof. Main remains `d6603f984cf3991a61c6c18b35b6b515eb170ab7`; the historical
 411 executed / 404 PASS / 7 FAIL record and owner exceptions remain unchanged.
+
+## Later owner-observed toolchain discovery — PASS
+
+The owner subsequently verified the Mac mini's selected standalone **Command
+Line Tools for Xcode 27.2**: macOS 27.2.1, developer directory
+`/Library/Developer/CommandLineTools`, Apple Swift **6.4.2**, target
+`arm64-apple-macosx27.2.0`, macOS SDK **27.2**. This is owner-observed Gate 0
+Toolchain Discovery PASS, not a replacement of the earlier SDK-26.5 receipt and
+not proof that full Xcode is installed or selected.
+
+Source inspection confirms `scripts/tai-native/build.mjs` fingerprints OS build,
+SDK version and Swift version. SDK/compiler changes already invalidate the native
+bundle stamp and rebuild the helpers. Recheck only its focused SDK/compiler
+fixtures and the next source-bound native build/check on the updated owner
+machine. Hosted macos-15/Xcode-26 is not proof of Swift-6.4.2/SDK-27.2 compilation.
+No Swift source is changed by this UI/gesture corrective; helper compilation on
+the updated toolchain remains separately gated until its receipt arrives.
+
+Do not infer AFM image input, dynamic profiles, context APIs or new Vision runtime
+capabilities from SDK installation. The SDK-27 compile feature flag remains off
+by default; targeted native/runtime checks remain required. Preserve all existing
+passing evidence, owner failures and the historical grid. No full-grid rerun.

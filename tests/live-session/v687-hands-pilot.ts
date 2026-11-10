@@ -23,7 +23,9 @@ await provesAsync({ ...E, id: 'v687.hands.exact_terms_and_page_integrity' }, asy
     await p.inspect('payment', { ...DUMMY_PARKING, amountMinor: 7900 });
     assert.equal(p.snapshot()!.approval, null); await assert.rejects(p.submit(), /approval|ready|Paused/);
     await assert.rejects(p.inspect('payment', DUMMY_PARKING, 'unrelated-window'), /allowlisted/);
-    for (const page of ['login', 'captcha'] as const) { const o = await p.inspect(page, DUMMY_PARKING); assert.throws(() => p.validateTag(o.id, 1, 'press'), /owner-handled/); await assert.rejects(p.propose(), /payment/); }
+    for (const page of ['login', 'captcha'] as const) { const o = await p.inspect(page, DUMMY_PARKING); assert.throws(() => p.validateTag(o.id, 1, 'press'), /owner-handled/); await assert.rejects(p.propose(), /handoff/); }
+    await assert.rejects(p.inspect('payment', {...DUMMY_PARKING, departure:'not-a-date'}), /dates/);
+    await assert.rejects(p.inspect('payment', {...DUMMY_PARKING, materialTerms:'x'.repeat(1300)}), /oversized/);
     const old = await p.inspect('payment', DUMMY_PARKING); await p.inspect('payment', DUMMY_PARKING);
     assert.throws(() => p.validateTag(old.id, 1, 'press'), /obsolete/);
     w.advance(30001); await assert.rejects(p.propose(), /stale/); assert.equal(w.attempts(), 0);
@@ -99,5 +101,36 @@ await provesAsync({ ...E, id: 'v687.hands.page_instructions_and_late_completion_
     assert.equal(actionRecords().at(-1)!.outcome, 'uncertain');
     await assert.rejects(p.reconcile(), /No matching/); assert.equal(p.snapshot()!.phase, 'uncertain');
   } finally { p.dispose(); }
+});
+await provesAsync({ ...E, id: 'v687.hands.guided_handoffs_and_fresh_approval' }, async () => {
+  const w = world(), p = w.create();
+  try {
+    await p.open(); await p.startSimulation('owner-handoff', true);
+    assert.equal(p.snapshot()!.page, 'search');
+    for (let i=0;i<3;i++) await p.continueSimulation();
+    assert.equal(p.snapshot()!.page, 'login');
+    await assert.rejects(p.continueSimulation(), /handoff/); await assert.rejects(p.propose(), /handoff/);
+    await p.continueSimulation(true); assert.equal(p.snapshot()!.page, 'captcha');
+    await assert.rejects(p.continueSimulation(), /handoff/);
+    await p.continueSimulation(true); const shown = structuredClone(p.snapshot()!.proposal!.terms);
+    w.advance(60000); await assert.rejects(p.approve(shown), /stale/);
+    await p.approveSimulation(shown); assert.equal(p.snapshot()!.phase,'confirmed'); assert.equal(w.attempts(),1);
+    await p.startSimulation('standard',false); assert.equal(p.snapshot()!.page,'search'); assert.equal(p.snapshot()!.proposal,null);
+  } finally {p.dispose();}
+});
+await provesAsync({ ...E, id: 'v687.hands.guided_pause_price_change_and_exact_reapproval' }, async () => {
+  const w=world(),p=w.create();
+  try {
+    await p.open();await p.startSimulation('standard',true);for(let i=0;i<3;i++)await p.continueSimulation();
+    const old = structuredClone(p.snapshot()!.proposal!.terms);p.pause();
+    await assert.rejects(p.approveSimulation(old),/Review/);assert.equal(w.attempts(),0);
+    await p.resumeSimulation();await p.changePrice();assert.equal(p.snapshot()!.phase,'paused');
+    await p.resumeSimulation();await assert.rejects(p.approveSimulation(old),/exact/);assert.equal(w.attempts(),0);
+    await p.approveSimulation(p.snapshot()!.proposal!.terms);assert.equal(p.snapshot()!.phase,'confirmed');assert.equal(w.attempts(),1);
+  } finally {p.dispose();}
+});
+await provesAsync({ ...E, id: 'v687.hands.receipt_intent_failure_prevents_effect' }, async () => {
+  const w=world(),p=new HandsPilot({...w.deps,record:async kind=>{if(kind==='intent')throw new Error('receipt storage refused');}});
+  try {await ready(p);await assert.rejects(p.submit(),/receipt storage/);assert.equal(w.attempts(),0);assert.equal(p.snapshot()!.phase,'paused');}finally{p.dispose();}
 });
 finishEvidenceSuite('Hands host safeguards against a local fake parking site; no native or live model acceptance');

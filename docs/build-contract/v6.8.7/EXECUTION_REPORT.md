@@ -171,3 +171,27 @@ recheck selector/quick/probe-kit CI and rerun browser qualification on its exact
 tip. Cumulative quick plan selects 62 files, defers two milestone-tier files,
 and retains E1 manifest / UNCOVERED browser-script escalation. The changed dock
 behavior was also tested directly; no full grid was dispatched.
+
+## Owner corrective R2 (November 10, 2026)
+
+This section supersedes earlier current-status notes. The owner probe on c7ce3fd0
+is VERIFIED / VALID (9 PASS / 2 FAIL / 1 NOT RUN); the original receipt and prior
+passing evidence remain intact. See [R2](CORRECTIVE_R2.md) for all seven owner
+requests, changes and remaining native/model gates, and
+[owner findings](OWNER_REVIEW_2026-11-10.md) for the later CLT 27.2 / Swift 6.4.2 /
+SDK 27.2 discovery. Standalone CLT selection is not full Xcode or runtime proof.
+
+The bounded deterministic Hands list passed all 10 files. After additional
+receipt-link and duplicate-click corrections, all 21 cases across the gesture,
+host and actual Activity-store integration files passed again. The focused
+macOS-27 build/cache fixture passed; native compilation on the updated owner
+toolchain remains pending. No Swift source changed. Probe-kit fixtures passed
+38/38; preflight registered 414 executable files. Design lint, artifact guard and
+current authority checks passed. Browser diagnostic runs covered baseline, light,
+dark and narrow layouts; review added an Activity overflow check after finding
+that a nested grid item's minimum width could clip history in a narrow pane.
+Final source-bound CI and artifact links belong in PR #107 after push.
+
+No full grid was dispatched, no historical failure was erased, no owner-Mac
+acceptance was inferred and no real site was controlled or booked. Checkpoint A
+remains unaccepted; this is a corrective checkpoint for owner observation.

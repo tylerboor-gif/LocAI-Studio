@@ -34,7 +34,7 @@ const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
   { id: 'voice', title: 'TAI Voice', lede: '' },
   // v6.8.6.2 — the capability switches and TAI's Activity Ledger.
   { id: 'capabilities', title: 'What TAI can do', lede: 'Everything TAI can do for you, how each one runs, what leaves this Mac and how it is approved. Switch any of them off, or let TAI decide when to look things up himself.' },
-  { id: 'activity', title: 'TAI Activity', lede: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it. Model costs stay in the Global Ledger.' },
+  { id: 'activity', title: 'TAI Activity', lede: 'Your conversations, actions and their receipts. Practice a parking booking from the Actions panel; simulated activity is clearly marked. Model costs stay in the Global Ledger.' },
   { id: 'diagnostics', title: 'TAI Diagnostics', lede: 'Speed, intelligence, activity, memory, native apps, telemetry, speed pass and Mac acceptance. Each fold reads only when you open it.' },
   { id: 'native', title: 'Native capabilities', lede: "What TAI can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TAI from your phone is here too." },
   { id: 'desk-lab', title: 'Desk Lab', lede: 'Your workbench for hand tracking on the desk. Pick a camera, press Start, and watch exactly the frames Apple Vision analyzes with the joints it finds. Nothing is saved, nothing leaves this Mac, and TAI has no access.' },

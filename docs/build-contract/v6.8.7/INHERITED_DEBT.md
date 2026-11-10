@@ -1,3 +1,5 @@
+> November 10 update: owner hands-a now verifies macOS 27.2.1 and the existing native helpers/model availability. A later owner observation verifies selected standalone CLT/SDK 27.2 and Swift 6.4.2. Those supersede prior OS/toolchain NOT RUN rows only; image/profile/AX/runtime acceptance remains gated. See OWNER_REVIEW_2026-11-10.md and CORRECTIVE_R2.md.
+
 # Gate 0 focused recovery
 
 Historical milestone receipt is unchanged: source

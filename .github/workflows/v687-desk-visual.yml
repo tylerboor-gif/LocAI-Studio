@@ -5,6 +5,9 @@ on:
     paths:
       - 'src/components/DeskLab.tsx'
       - 'src/components/HandsPilotLab.tsx'
+      - 'src/components/TaiActionsWorkspace.tsx'
+      - 'src/components/TaiActivityLedger.tsx'
+      - 'src/utils/tai/activity/**'
       - 'src/utils/tai/hands/**'
       - 'src/components/tai/useTaiDock.ts'
       - 'src/utils/tai/senses/desk*.ts'

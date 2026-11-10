@@ -88,8 +88,7 @@ import { configureScribe, useScribeState, sayHostLine } from '../utils/tai/scrib
 import { installCapabilityPhase2 } from '../utils/tai/capabilities/phase2';
 import { onVerificationFollowUp } from '../utils/tai/capabilities/verify';
 import { TaiVerificationChip } from './TaiVerificationChip';
-import { TaiActivityLedger } from './TaiActivityLedger';
-import { TaiTriggerApprovals } from './TaiTriggersPanel';
+import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
@@ -628,7 +627,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />
           </section>) },
           { id: 'actions', title: 'Actions & inspector', span: 8, content: (<section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
-            <TaiTriggerApprovals /><TaiActivityLedger focusId={activityFocus} onOpenMemory={openDiagnostics} />
+            <TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openDiagnostics} />
           </section>) },
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}

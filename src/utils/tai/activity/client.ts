@@ -4,6 +4,10 @@
 // facts (verification, undo) are appended events.
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
+let revision = 0;
+const listeners = new Set<() => void>();
+export const subscribeActivity = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+export const activityRevision = () => revision;
 export function setActivityTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 
@@ -11,6 +15,7 @@ async function call<T>(path: string, body?: unknown, signal?: AbortSignal): Prom
   const r = await fetchImpl(`/launcher/tai/activity/${path}`, body === undefined ? { headers: HEADERS, ...(signal ? { signal } : {}) } : { method: 'POST', headers: HEADERS, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
   const out = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(String(out?.error ?? `TAI activity HTTP ${r.status}`)), { code: out?.code ?? `http-${r.status}` });
+  if (body !== undefined && ['append', 'event', 'delete', 'retention'].includes(path)) { revision++; for (const fn of listeners) { try { fn(); } catch { /* UI cannot change a durable write's result. */ } } }
   return out as T;
 }
 
@@ -35,7 +40,7 @@ export interface ActivityEvent { seq: number; at: number; kind: 'verification' |
 export interface ActivityEntry extends ActivityEntryInput { createdAt: number; outcome: VerificationOutcome | null; outcomeReason: string | null; evidenceRefs: string[]; events: ActivityEvent[] }
 export type ActivityRetention = '90-days' | '1-year' | 'forever';
 
-export const activityAppend = (entry: ActivityEntryInput) => call<{ entry: ActivityEntry }>('append', { entry }).then(r => r.entry);
+export const activityAppend = (entry: ActivityEntryInput, signal?: AbortSignal) => call<{ entry: ActivityEntry }>('append', { entry }, signal).then(r => r.entry);
 export const activityEvent = (entryId: string, kind: ActivityEvent['kind'], data: Record<string, unknown>) => call<{ entry: ActivityEntry }>('event', { entryId, kind, data }).then(r => r.entry);
 export const activityList = (opts: { limit?: number; effect?: ActivityEffect; outcome?: string } = {}) =>
   call<{ entries: ActivityEntry[] }>(`list?limit=${opts.limit ?? 200}${opts.effect ? `&effect=${opts.effect}` : ''}${opts.outcome ? `&outcome=${encodeURIComponent(opts.outcome)}` : ''}`).then(r => r.entries);

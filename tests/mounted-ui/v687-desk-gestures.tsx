@@ -98,6 +98,7 @@ proves({ id: 'v687.gestures.stop_dwell_release_replay_and_loss', claim: undefine
   const held = (shape: Shape, start = 1000, n = 16): Array<[number, TrackedHand[]]> => Array.from({ length: n }, (_, i) => [start + i * 100, [hand(shape)]]);
   assert.deepEqual(run(held('middle')), ['stop-camera'], 'one event for a held middle finger');
   assert.deepEqual(run(held('middle', 1000, 6)), [], 'short flash');
+  assert.deepEqual(run([...swipe(1), ...held('middle', 1900, 9)]), ['swipe-right', 'stop-camera'], 'deliberate Stop has priority over a prior swipe cooldown');
   assert.deepEqual(run(held('pointer')), []); assert.deepEqual(run(held('two-fingers')), []);
   const curled = held('middle').map(([at, hands]): [number, TrackedHand[]] => {
     hands[0].joints.indexTip = [0.455, 0.58, 0.95]; hands[0].joints.thumbTip = [0.455, 0.58, 0.95]; return [at, hands];

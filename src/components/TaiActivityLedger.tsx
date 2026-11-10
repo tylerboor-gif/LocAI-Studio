@@ -5,10 +5,12 @@
  * Model costs are in the Global Ledger; an entry links to its receipts and never copies amounts. Entries are never edited;
  * deleting them is an explicit owner action with a confirmation. Retention: forever by default (90 days · 1 year · forever).
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { activityAppend, activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { activityAppend, activityRevision, subscribeActivity, activityDelete, activityExport, activityList, activitySetRetention, activityStatus, type ActivityEffect, type ActivityEntry, type ActivityRetention } from '../utils/tai/activity/client';
 import { pendingSummary, recoverPendingActivity, subscribePendingActivity, pendingActivityRevision } from '../utils/tai/capabilities/pendingActivity';
 import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, subscribeActionRecords } from '../utils/tai/capabilities/actionRecords';
+import type { ParkingTerms } from '../utils/tai/hands/pilot';
+import { Surface, SurfaceHead, Button, ButtonRow, Select, SettingRow } from './ui';
 import { clearRecordingIssue } from '../utils/tai/capabilities/verify';
 import { deleteCreatedEvent } from '../utils/tai/senses/calendar';
 import { confirmCapabilityRun } from '../utils/tai/capabilities/dispatch';
@@ -21,6 +23,7 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
   interrupted: { label: 'Uncertain · check it', state: 'ask' }, uncertain: { label: 'Uncertain · check it', state: 'ask' },
 };
 export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
+const simulated = (e: ActivityEntry) => e.method === 'simulation' && e.evidence?.simulation === true;
 const outcomeKey = (e: ActivityEntry) => e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
 const outcomeLabel = (e: ActivityEntry) => { const k = outcomeKey(e); return k === 'unverified' && !e.verification.spec ? 'Unverified · no verifier' : OUTCOME_CHIP[k]?.label ?? k; };
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -33,12 +36,15 @@ function download(name: string, text: string, type: string) {
 
 export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string | null; onOpenMemory?: () => void }) {
   const [entries, setEntries] = useState<ActivityEntry[] | null>(null), [error, setError] = useState('');
+  const [kind, setKind] = useState('all');
   const [effect, setEffect] = useState<ActivityEffect | ''>(''), [outcome, setOutcome] = useState('');
   const [open, setOpen] = useState<string | null>(focusId ?? null), [retention, setRetention] = useState<ActivityRetention>('forever');
   const [confirmDelete, setConfirmDelete] = useState<string[] | null>(null), [undoing, setUndoing] = useState<string | null>(null), [note, setNote] = useState('');
+  const loadSequence = useRef(0);
   const load = useCallback(async () => {
-    try { const [list, st] = await Promise.all([activityList({ limit: 500 }), activityStatus()]); setEntries(list); setRetention(st.retention); setError(''); }
-    catch (e) { setError(`TAI Activity is not reachable: ${String((e as Error).message ?? e).slice(0, 160)}`); setEntries([]); }
+    const sequence = ++loadSequence.current;
+    try { const [list, st] = await Promise.all([activityList({ limit: 500 }), activityStatus()]); if (sequence !== loadSequence.current) return; setEntries(list); setRetention(st.retention); setError(''); }
+    catch (e) { if (sequence !== loadSequence.current) return; setError(`TAI Activity is not reachable: ${String((e as Error).message ?? e).slice(0, 160)}`); setEntries([]); }
   }, []);
   // v6.8.6.3 Gate A (A03): actions that ran but are not in this list yet. Opening TAI Activity retries them (records only).
   useSyncExternalStore(subscribePendingActivity, pendingActivityRevision, pendingActivityRevision);
@@ -46,16 +52,29 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   // v6.8.6.6 Gate 2a: outcomes that could not be written this session, and attempts whose outcome is uncertain.
   useSyncExternalStore(subscribeActionRecords, actionRecordsRevision, actionRecordsRevision);
   const outcomeIssues = actionRecordIssues();
-  const uncertain = actionRecords().filter(r => actionState(r) === 'uncertain');
+  const laterChecks = new Map((entries ?? []).filter(e => simulated(e) && e.status === 'ran' && e.evidence?.originalActionId && e.evidence?.confirmation).map(e => [String(e.evidence!.originalActionId), e]));
+  const keyFor = (e: ActivityEntry) => simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? 'verified' : outcomeKey(e);
+  const labelFor = (e: ActivityEntry) => simulated(e) ? laterChecks.has(String(e.evidence?.actionId)) ? 'Confirmed later' : e.status === 'ran' ? 'Recorded simulation' : outcomeLabel(e) : outcomeLabel(e);
+  const uncertain = actionRecords().filter(r => actionState(r) === 'uncertain' && !laterChecks.has(r.actionId));
   const [recovering, setRecovering] = useState(false);
   const recover = useCallback(async () => {
     setRecovering(true);
     try { const ids = await recoverPendingActivity(activityAppend, r => clearRecordingIssue(r.activityId)); if (ids.length) void load(); }
     finally { setRecovering(false); }
   }, [load]);
+  const ledgerRevision = useSyncExternalStore(subscribeActivity, activityRevision, activityRevision);
+  useEffect(() => { void load(); }, [load, ledgerRevision]);
   useEffect(() => { void load(); if (pendingSummary().unrecorded > 0) void recover(); }, [load, recover]);
+  const focusedReceipt = useRef<string | null>(null);
   useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
-  const shown = useMemo(() => (entries ?? []).filter(e => (!effect || e.effect === effect) && (!outcome || outcomeKey(e) === outcome)), [entries, effect, outcome]);
+  useEffect(() => {
+    if (!focusId) return;
+    if (focusedReceipt.current !== focusId && entries?.some(e => e.id === focusId)) {
+      [...document.querySelectorAll<HTMLElement>('[data-tai-activity-entry]')].find(el => el.getAttribute('data-tai-activity-entry') === focusId)?.querySelector('button')?.focus();
+      focusedReceipt.current = focusId;
+    }
+  }, [focusId, entries]);
+  const shown = useMemo(() => (entries ?? []).filter(e => (kind !== 'simulation' || simulated(e)) && (!effect || e.effect === effect) && (!outcome || keyFor(e) === outcome)), [entries, kind, effect, outcome]);
   const days = useMemo(() => { const m = new Map<string, ActivityEntry[]>(); for (const e of shown) { const k = dayKey(e.createdAt); m.set(k, [...(m.get(k) ?? []), e]); } return [...m.entries()]; }, [shown]);
   const undo = async (e: ActivityEntry) => {
     const eventId = String(e.undo?.args?.eventId ?? '');
@@ -64,38 +83,41 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     setUndoing(null); setNote(r.deleted ? 'Deleted. The deletion is in your Activity list too.' : `Nothing was deleted: ${r.reason ?? 'unknown reason'}`); void load();
   };
   const selectedEntry = shown.find(e => e.id === open);
-  const inspector = (e: ActivityEntry) => (<dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
+  const inspector = (e: ActivityEntry) => {
+    const approved = simulated(e) && e.evidence?.approvedTerms ? e.evidence.approvedTerms as ParkingTerms : null;
+    return (<dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
           <dt>Why</dt><dd>{e.why.paraphrase || '—'}{e.why.turnId ? ` · turn ${e.why.turnId.slice(0, 24)}` : ''} · asked by {e.why.requestedBy === 'owner-intent' ? 'you' : e.why.requestedBy} · {e.why.origin?.startsWith('remote:') ? `from ${e.why.origin.slice(7)}` : e.why.origin?.startsWith('trigger:') ? 'by a trigger' : 'at this Mac'}</dd>
           <dt>Where</dt><dd>{[e.where.app && `LocAI ${e.where.app === 'senses' ? 'Senses' : e.where.app}`, e.where.module, e.where.shortcut && `shortcut “${e.where.shortcut}”`].filter(Boolean).join(' · ') || 'LocAI'}</dd>
           <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
+          <dt>Inputs</dt><dd>{e.inputs || '—'}{e.evidence?.recovered === true && !approved ? ' · Recovered earlier receipt; complete trip terms were not retained in that record.' : ''}</dd>
+          {approved && <><dt>Approved booking</dt><dd>
+            <p>{approved.airport} · {approved.lot}</p><p>{approved.arrival} / {approved.departure} · {approved.timezone}</p>
+            <p>{approved.vehicle} · {approved.options.join(', ') || 'no options'}</p>
+            <p>{(approved.amountMinor / 100).toFixed(2)} {approved.currency} total · {(approved.feesMinor / 100).toFixed(2)} fees included</p><p>{approved.materialTerms}</p>
+          </dd></>}
           <dt>Result</dt><dd>{e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
-          <dt>Verification</dt><dd>{e.verification.spec ? `${outcomeLabel(e)}${e.outcomeReason ? ` · ${e.outcomeReason}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
+          <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${e.outcomeReason ? ` · ${e.outcomeReason}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
+          <dt>Receipt</dt><dd>{e.id}{simulated(e) ? ` · simulated action ${e.evidence?.actionId ?? 'task step'}` : ''}</dd>
           <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TAI memory)</button></> : null}</dd>
           <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId
             ? (undoing === e.id
               ? <span className="tai-activity-confirm" role="alertdialog" aria-label={`Delete ${e.title}`} data-tai-activity-undo-confirm>Delete “{e.title}” from your calendar? <button type="button" className="locai-pill tai-pill-danger" onClick={() => void undo(e)}>Delete</button><button type="button" className="locai-pill tai-pill-tertiary" onClick={() => setUndoing(null)}>Keep</button></span>
               : <button type="button" className="locai-pill" onClick={() => setUndoing(e.id)} data-tai-activity-undo={e.id}>Undo (asks first)</button>)
             : 'Undo needs the event id; delete it in Calendar.'}</dd>
-        </dl>);
-  return <section className="ttune-card tai-activity" aria-labelledby="tai-activity-h" data-tai-activity>
-    <header className="tai-activity-head">
-      <h3 id="tai-activity-h">TAI Activity</h3>
-      <span className="tai-chip is-passive" data-tai-activity-count>{entries ? `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}` : 'Loading…'}</span>
-      <button type="button" className="locai-pill tai-pill-tertiary" onClick={() => void load()}>Refresh</button>
-    </header>
+        </dl>); };
+  return <Surface className="tai-activity" aria-labelledby="tai-activity-h" data-tai-activity>
+    <SurfaceHead id="tai-activity-h" title="Activity history" help="Actions and their receipts. Simulations are clearly marked and never represent real bookings or charges." actions={<><span className="tai-chip is-passive" data-tai-activity-count>{entries ? `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}` : 'Loading…'}</span><Button variant="quiet" onClick={() => void load()}>Refresh</Button></>} />
     <div className="tai-activity-controls">
-      <label className="hub-field"><span>Effect</span><select value={effect} onChange={e => setEffect(e.target.value as ActivityEffect | '')} data-tai-activity-filter="effect">
-        <option value="">All</option>{(['create', 'send', 'delete', 'spend', 'unknown'] as const).map(x => <option key={x} value={x}>{EFFECT_LABEL[x]}</option>)}</select></label>
-      <label className="hub-field"><span>Outcome</span><select value={outcome} onChange={e => setOutcome(e.target.value)} data-tai-activity-filter="outcome">
-        <option value="">All</option>{['verified', 'unverified', 'failed', 'needs-owner-look', 'checking', 'refused', 'duplicate'].map(x => <option key={x} value={x}>{OUTCOME_CHIP[x].label}</option>)}</select></label>
-      <label className="hub-field"><span>Keep</span><select value={retention} onChange={async e => { const v = e.target.value as ActivityRetention; try { await activitySetRetention(v); setRetention(v); void load(); } catch (x) { setNote(String((x as Error).message)); } }} data-tai-activity-retention>
-        <option value="forever">Forever</option><option value="1-year">1 year</option><option value="90-days">90 days</option></select></label>
-      <div className="tai-activity-actions">
-        <button type="button" className="locai-pill tai-pill-tertiary" onClick={async () => download('tai-activity.json', await activityExport('json'), 'application/json')} data-tai-activity-export="json">Export JSON</button>
-        <button type="button" className="locai-pill tai-pill-tertiary" onClick={async () => download('tai-activity.csv', await activityExport('csv'), 'text/csv')} data-tai-activity-export="csv">Export CSV</button>
-        <button type="button" className="locai-pill tai-pill-tertiary" disabled={!shown.length} title={shown.length ? undefined : 'Nothing to delete'} onClick={() => setConfirmDelete(shown.map(e => e.id))}>Delete shown…</button>
-      </div>
+      <SettingRow label="Show" control={<Select label="Activity kind" value={kind} options={[{value:'all',label:'All activity'},{value:'simulation',label:'Simulations only'}]} onChange={setKind} data-tai-activity-kind />} />
+      <SettingRow label="Effect" control={<Select<ActivityEffect | ''> label="Activity effect" value={effect} options={[{value:'',label:'All'},...(['create','send','delete','spend','unknown'] as const).map(value=>({value,label:EFFECT_LABEL[value]}))]} onChange={setEffect} data-tai-activity-filter="effect" />} />
+      <SettingRow label="Outcome" control={<Select label="Activity outcome" value={outcome} options={[{value:'',label:'All'},...['verified','unverified','failed','needs-owner-look','checking','refused','duplicate'].map(value=>({value,label:OUTCOME_CHIP[value].label}))]} onChange={setOutcome} data-tai-activity-filter="outcome" />} />
+      <SettingRow label="Keep" control={<Select<ActivityRetention> label="Activity retention" value={retention} options={[{value:'forever',label:'Forever'},{value:'1-year',label:'1 year'},{value:'90-days',label:'90 days'}]} onChange={async v=>{try {await activitySetRetention(v);setRetention(v);void load();}catch(x){setNote(String((x as Error).message));}}} data-tai-activity-retention />} />
     </div>
+    <ButtonRow>
+      <Button variant="quiet" onClick={async () => download('tai-activity.json', await activityExport('json'), 'application/json')} data-tai-activity-export="json">Export JSON</Button>
+      <Button variant="quiet" onClick={async () => download('tai-activity.csv', await activityExport('csv'), 'text/csv')} data-tai-activity-export="csv">Export CSV</Button>
+      <Button variant="quiet" disabled={!shown.length} onClick={() => setConfirmDelete(shown.map(e=>e.id))}>Delete shown…</Button>
+    </ButtonRow>
     {confirmDelete && <div className="tai-activity-confirm" role="alertdialog" aria-label="Delete activity entries" data-tai-activity-confirm>
       <span>Delete {confirmDelete.length} {confirmDelete.length === 1 ? 'entry' : 'entries'} from TAI Activity? This cannot be undone. Memories and Global Ledger receipts are not affected.</span>
       <button type="button" className="locai-pill tai-pill-danger" onClick={async () => { await activityDelete(confirmDelete); setConfirmDelete(null); void load(); }}>Delete</button>
@@ -111,20 +133,20 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     </div>}
     {error && <p className="tai-fine" role="status">{error}</p>}
     {note && <p className="tai-fine" role="status">{note}</p>}
-    {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches these filters.' : 'Nothing yet. When TAI creates, sends or deletes something for you, it appears here.'}</p>}
+    {entries && !shown.length && !error && <p className="tai-fine">{entries.length ? 'Nothing matches these filters.' : 'Nothing yet. Actions and parking simulations appear here as they happen.'}</p>}
     <div className="tai-activity-browser"><div className="tai-activity-browser-list">
     {days.map(([day, list]) => <div key={day} className="tai-activity-day" data-tai-activity-day={day}>
       <h4>{day}</h4>
-      <ul className="tai-activity-list">{list.map(e => { const k = outcomeKey(e), isOpen = open === e.id; return <li key={e.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-open={isOpen ? 'true' : 'false'}>
+      <ul className="tai-activity-list">{list.map(e => { const k = keyFor(e), isOpen = open === e.id; return <li key={e.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-open={isOpen ? 'true' : 'false'}>
         <button type="button" className="tai-activity-summary" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : e.id)}>
           <span className="tai-activity-title" title={e.title}>{e.title}</span>
-          <span className="tai-chip" data-effect={e.effect}>{EFFECT_LABEL[e.effect] ?? e.effect}</span>
-          <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{outcomeLabel(e)}</span>
+          <span className="tai-chip" data-effect={e.effect}>{simulated(e) ? 'Simulation' : EFFECT_LABEL[e.effect] ?? e.effect}</span>
+          <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{labelFor(e)}</span>
           <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>
         </button>
 
       </li>; })}</ul>
     </div>)}
-    </div><aside className="tai-activity-inspector" aria-label="Action inspector"><h4>{selectedEntry?.title ?? 'Action inspector'}</h4>{selectedEntry ? inspector(selectedEntry) : <p>Select an action to inspect its origin, exact approval, result, verification and undo.</p>}</aside></div>
-  </section>;
+    </div><Surface as="aside" level={2} className="tai-activity-inspector" data-tai-avoid aria-label="Action inspector"><h4>{selectedEntry?.title ?? 'Action inspector'}</h4>{selectedEntry ? inspector(selectedEntry) : <p>Select an action or simulation to inspect its origin, exact approval, result, verification and undo.</p>}</Surface></div>
+  </Surface>;
 }
