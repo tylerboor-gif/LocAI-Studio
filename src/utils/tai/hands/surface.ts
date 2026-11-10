@@ -7,6 +7,7 @@ export interface ParkingSurface {
   validate(proof: SurfaceProof): void;
   advance(proof: SurfaceProof): void;
   clear(): void;
+  confirm(id: string): void;
 }
 const LABELS: Record<PilotPage, string> = { search: 'Find parking', results: 'Choose this lot', options: 'Review booking', login: 'Owner sign-in handoff', captcha: 'Owner CAPTCHA handoff', payment: 'Submit dummy booking', confirmation: 'Dummy confirmation' };
 export const PARKING_DOCUMENT = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
@@ -16,7 +17,7 @@ html{font:16px system-ui;color-scheme:light dark}body{margin:20px;line-height:1.
 const detailRows = (terms: ParkingTerms) => [['Lot', terms.lot], ['Arrival', terms.arrival], ['Departure', terms.departure], ['Timezone', terms.timezone], ['Vehicle', terms.vehicle], ['Options', terms.options.join(', ') || 'None'], ['Total', `${(terms.amountMinor / 100).toFixed(2)} ${terms.currency} (includes ${(terms.feesMinor / 100).toFixed(2)} fees)`], ['Terms', terms.materialTerms]];
 
 /** Script-free local webpage. Automation reads and clicks its real DOM. No network or native transport. */
-export function createDOMParkingSurface(doc: Document): ParkingSurface {
+export function createDOMParkingSurface(doc: Document, onInvalidate?: () => void): ParkingSurface {
   const main = doc.querySelector('main')!;
   let current: SurfaceProof | null = null;
   let scenario: PilotScenario = 'standard';
@@ -44,17 +45,21 @@ export function createDOMParkingSurface(doc: Document): ParkingSurface {
   const stamp = () => fingerprint() + '\n' + geometry();
   const Observer = doc.defaultView?.MutationObserver;
   if (Observer) new Observer(() => { if (current && stamp() !== current.fingerprint) clear(); }).observe(main, { subtree: true, childList: true, attributes: true, characterData: true });
+  doc.addEventListener('scroll', () => { if (current && stamp() !== current.fingerprint) { clear(); onInvalidate?.(); } }, true);
   const validate = (proof: SurfaceProof) => {
     const button = main.querySelector<HTMLButtonElement>('#parking-next');
     if (proof.source !== 'about:srcdoc#locai-parking-simulation' || stamp() !== proof.fingerprint || button?.textContent !== proof.label || button.disabled || !button.isConnected) { clear(); throw new Error('Visible target changed. Observe again before dispatch.'); }
   };
   return {
+    confirm(id) { if (page() !== 'confirmation') throw new Error('No visible confirmation page.'); const p = doc.createElement('p'); p.id = 'parking-confirmation'; p.textContent = `Simulated confirmation: ${id}`; main.querySelector('#parking-confirmation')?.remove(); main.append(p); },
     reset(next, terms, selected) { scenario = selected; render(next, terms); }, clear, validate,
     observe(expected, terms) {
       clear();
       if (page() !== expected || main.dataset.terms !== JSON.stringify(terms) || JSON.stringify([...main.querySelectorAll('dd')].map(e => e.textContent)) !== JSON.stringify(detailRows(terms).map(row => row[1]))) throw new Error('Visible local page differs from the task. Resume from a fresh view.');
       const button = main.querySelector<HTMLButtonElement>('#parking-next');
-      if (button) button.dataset.target = 'current';
+      const frame = doc.defaultView?.frameElement;
+      if (frame && !frame.getClientRects().length) throw new Error('Visible simulation surface is hidden. Resume explicitly.');
+      if (button) { button.scrollIntoView?.({ block: 'nearest' }); button.dataset.target = 'current'; }
       current = { source: 'about:srcdoc#locai-parking-simulation', fingerprint: stamp(), target: button?.id ?? '', label: button?.textContent ?? LABELS.confirmation };
       return current;
     },

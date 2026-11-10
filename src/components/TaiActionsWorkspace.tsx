@@ -17,7 +17,7 @@ export function TaiActionsWorkspace({ focusId, onOpenMemory }: { focusId?: strin
       <TaiTriggerApprovals /><TaiActivityLedger focusId={receipt ?? focusId} onOpenMemory={onOpenMemory} />
     </div>
     <div role="tabpanel" id="parking-simulation-panel" aria-labelledby="parking-simulation-tab" hidden={view !== 'simulation'}>
-      <HandsPilotLab onShowHistory={id => { setReceipt(id); setView('history'); }} />
+      <HandsPilotLab active={view === 'simulation'} onShowHistory={id => { setReceipt(id); setView('history'); }} />
     </div>
   </div>;
 }

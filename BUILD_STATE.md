@@ -1,12 +1,15 @@
 # v6.8.7 — Owner continuation
 
-**NOT QUALIFIED / NOT RELEASED.** Gate 8 explicitly owner DEFERRED / NOT RUN.
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
+The main development baseline remains `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gate 8 explicitly owner DEFERRED / NOT RUN.
 Native Gates 1–5 and applicable Gate 7 remain open. Exact 70497bf6 owner
 corrective receipt reverified 9 PASS / 0 FAIL / 1 NOT RUN; original c7ce3fd0
 9/2/1 remains immutable. Slice 1 visible local webpage, automatic host steps,
 shared TAI/Mini task presence, grouped Activity and Desk cleanup implemented.
-Focused local verification passes; pushed-slice CI pending. Slice 2 must provide
-instrumented short probes before a candidate handoff. See
+Focused local verification passes. Slice 2 provides local source-stamped events
+and the fixture-tested hands-workspace stage (two short owner prompts).
+Exact-tip CI/candidate evidence is reconciled in draft PR #107. Native Slice 3
+remains mandatory and incomplete; this is an incremental owner checkpoint. See
 [continuation](docs/build-contract/v6.8.7/CONTINUATION.md). Earlier entries are historical.
 
 # v6.8.7 — R2 owner corrective implemented; live recheck pending

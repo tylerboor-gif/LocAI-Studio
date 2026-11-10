@@ -797,3 +797,42 @@ test('hands-a: bounded fixtures, truthful native gaps and partial owner observat
   assert.deepEqual(probeListProblems(list), []);
   for (const id of ['hands-fixtures', 'hands-native-readiness', 'hands-owner-rehearsal', 'desk-gesture-owner']) assert.ok(list.stages['hands-a'].includes(id));
 });
+
+test('hands-workspace: exact built source, missing evidence and separate task chains fail closed', async () => {
+  const { sourceRows, classifyDemo, demo, camera } = await import('./probes/hands-workspace-evidence.mjs');
+  const identity = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) }, at = Date.now();
+  const source = { ...identity, dirty: false };
+  const row = (event, metrics = {}, runId = 'run-one') => ({ id: event, suiteId: 'hands-workspace', source, at, event, runId, metrics });
+  const events = [row('started'), row('paused'), row('observed'), row('proposed'), row('approved'), row('dispatch', {commitment:true}), row('result', {confirmed:true}), row('receipt', {result:true,persisted:true,confirmed:true}), row('restored', {confirmed:true})];
+  assert.equal(sourceRows(events, identity, at).length, events.length);
+  for (const source of [{ ...identity, dirty: true }, { ...identity, commit: 'c'.repeat(40), dirty:false }, { ...identity, tree:'c'.repeat(40), dirty:false }]) assert.equal(sourceRows([{...events[0],source}], identity, at).length, 0);
+  for (const claim of ['progression','stop','approval','persistence','recovery']) assert.equal(classifyDemo(events,claim).status,'pass');
+  assert.equal(classifyDemo([], 'progression').code,'UNKNOWN_APP_EVIDENCE');
+  assert.notEqual(classifyDemo(events.map(r=>r.event==='receipt'?{...r,metrics:{persisted:false}}:r),'persistence').status,'pass');
+  assert.equal(classifyDemo([...events,row('dispatch',{commitment:true})],'approval').status,'fail');
+  assert.notEqual(classifyDemo(events.filter(r=>r.event!=='restored'),'recovery').status,'pass');
+  assert.notEqual(classifyDemo(events.map(r=>({...r,runId:r.event})), 'progression').status,'pass');
+  assert.equal((await demo({ask:null})).code,'OWNER_CHECK_NEEDED');
+  assert.equal((await camera({ask:async()=> 'n notes that never leave the Mac'})).status,'fail');
+  const list=JSON.parse(LIST);
+  assert.equal(list.stages['hands-workspace'].includes('desk-gesture-owner'),false);
+  assert.equal(list.stages['hands-workspace'].includes('hands-owner-rehearsal'),false);
+});
+
+test('hands-workspace: SDK declaration discovery never claims feature/runtime implementation', async () => {
+  const { run } = await import('./probes/hands-sdk-surface.mjs');
+  const dir=mkdtempSync(join(tmpdir(),'locai-sdk-surface-'));
+  try {
+    assert.equal((await run({exec:()=>({status:1})})).status,'not-run');
+    const module=join(dir,'System/Library/Frameworks/FoundationModels.framework/Modules/FoundationModels.swiftmodule');
+    mkdirSync(module,{recursive:true});
+    writeFileSync(join(module,'arm64e-apple-macos.swiftinterface'),'public var contextSize: Int { get }\npublic struct ImageContent {}');
+    const result=await run({root:dir,exec:()=>({status:0,stdout:dir})});
+    assert.equal(result.status,'not-run');
+    assert.equal(result.code,'SDK_DISCOVERED_NATIVE_FEATURES_PENDING');
+    assert.equal(result.metrics.contextSizeDeclared,true);
+    assert.equal(result.metrics.imageDeclarationMentioned,true);
+    assert.equal(result.metrics.nativeImageRuntimeVerified,false);
+    assert.ok(readFileSync(join(dir,'.locai/probe/logs/hands-sdk-declarations.txt'),'utf8').includes('not runtime acceptance'));
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});

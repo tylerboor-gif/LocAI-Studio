@@ -1,3 +1,4 @@
+import { emitHandsEvent } from '../utils/tai/hands/events';
 // ── DeskLab.tsx (v6.8.6.6 Gate 6) — Test Lab › Desk Lab: Ty's workbench for Apple's hand tracking ──────────────────────
 // One layout top to bottom (PageColumns): the main column shows exactly what Vision analyzes (the analyzed frames with the
 // joints and hand outlines drawn on), the live numbers and the gesture tests; the side column holds the camera, Start/Stop,
@@ -71,6 +72,7 @@ function ExpandedCamera({ frame, mirror, width, reading, guide, armed, onClose, 
 }
 
 export function DeskLab() {
+  const eventRun = useRef(''), firstEvent = useRef(false), lastSample = useRef(0);
   const cams = useSyncExternalStore(subscribeCameraList, cameraListState, cameraListState);
   const [chosen, setChosen] = useState(deskLabCamera);
   const [mirror, setMirror] = useState(true), [sensitivity, setSensitivity] = useState('0.5');
@@ -102,16 +104,23 @@ export function DeskLab() {
   const connected = !!chosen && !!cams.cameras?.some(c => c.id === chosen.id);
   const start = () => {
     if (!chosen || !connected || run.current || compareAc.current) return;
+    eventRun.current = crypto.randomUUID(); firstEvent.current = false; lastSample.current = 0;
+    void emitHandsEvent('camera-request', eventRun.current);
     meter.current = new DeskMeter(); stopWhy.current = null; setEnded(null); setFrame(null); setStats(null); setRunning(true);
     tracker.current.reset(); setLastAction('None yet'); setArmed(true); config.current.armed = true;
     setReading({ action: null, hint: 'Ready · gesture actions are on', progress: 0 });
     completedRef.current.clear(); setCompleted([]); setAccepted(0); setGuide(0); const gen = ++generation.current;
     const r = startDeskRun({ deviceId: chosen.id, onFrame: f => {
       if (gen !== generation.current) return;
+      if (!firstEvent.current) { firstEvent.current = true; void emitHandsEvent('camera-on', eventRun.current); }
       meter.current.add(f); setFrame(f); setStats(meter.current.stats());
       if (frameTimer.current) clearTimeout(frameTimer.current);
       frameTimer.current = setTimeout(() => { tracker.current.reset(); setReading({ action: null, hint: 'Camera frames paused · no gesture actions', progress: 0 }); setFrame(null); }, 650);
       const next = tracker.current.update(f, config.current); setReading(next);
+      if (Date.now() - lastSample.current >= 1000 || next.action) {
+        lastSample.current = Date.now(); const sample = meter.current.stats();
+        void emitHandsEvent(next.action ? 'gesture-accepted' : 'gesture-sample', eventRun.current, { sentAt: f.sentAt, receivedAt: f.receivedAt, captureToSendMs: f.captureToSendMs, sequence: f.seq, fps: sample.fps, delayMs: sample.delayMs ?? -1, visionMs: sample.analyzeMs ?? -1, confidence: sample.meanConfidence ?? -1, hands: f.hands.length, accepted: !!next.action, rejected: !next.action, tracking: !!next.candidate, progress: next.progress, swipeRight: next.action === 'swipe-right', swipeLeft: next.action === 'swipe-left', expand: next.action === 'expand', collapse: next.action === 'collapse', middleStop: next.action === 'stop-camera', noAction: !next.action });
+      }
       if (next.action) {
         pauseHandsForOwnerAction();
         setLastAction(next.hint);
@@ -124,7 +133,7 @@ export function DeskLab() {
       }
     } });
     run.current = r;
-    void r.done.then(end => { run.current = null; clearTracking(); setRunning(false); setEnded(end.ended === 'stopped' && stopWhy.current ? stopWhy.current : end.ended); if (end.ended === 'camera-gone') void refreshCameraList(); });
+    void r.done.then(end => { void emitHandsEvent('camera-off', eventRun.current, { middleStop: stopWhy.current === 'middle-finger', error: end.ended !== 'stopped', framesObserved: firstEvent.current }); run.current = null; clearTracking(); setRunning(false); setEnded(end.ended === 'stopped' && stopWhy.current ? stopWhy.current : end.ended); if (end.ended === 'camera-gone') void refreshCameraList(); });
   };
   const runCompare = async () => {
     const list = [compareA, compareB].map(id => cams.cameras?.find(c => c.id === id)).filter((c): c is NonNullable<typeof c> => !!c);

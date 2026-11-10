@@ -6,6 +6,7 @@ import { extname, join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
+import { createTelemetryStore } from '../tai-store/telemetry.mjs';
 import { createActivityStore } from '../tai-store/activity.mjs';
 
 const modulePath = process.env.PLAYWRIGHT_MODULE_PATH;
@@ -31,6 +32,7 @@ async function serve(dir) {
   const mime = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
   const activityDir = await mkdtemp(join(tmpdir(), 'locai-hands-browser-'));
   const activity = createActivityStore({ dir: activityDir });
+  const telemetry = createTelemetryStore({ dir: join(activityDir, 'telemetry'), selfRoot: dir });
   const base = resolve(dir, 'dist'); let hands = [], active = 0;
   const jpeg = (await readFile(join(root, 'scripts/tai-native/fixture-look/camera.jpg'))).toString('base64');
   const server = createServer(async (req, res) => {
@@ -38,6 +40,9 @@ async function serve(dir) {
       const pathname = new URL(req.url, 'http://local').pathname;
       if (pathname.startsWith('/launcher/tai/activity/')) {
         await activity.handle(new URL(req.url.replace('/launcher', ''), 'http://127.0.0.1'), req, (code, body) => { res.writeHead(code, {'Content-Type':'application/json'}); res.end(JSON.stringify(body)); }); return;
+      }
+      if (pathname.startsWith('/launcher/tai/telemetry/')) {
+        await telemetry.handle(new URL(req.url.replace('/launcher', ''), 'http://127.0.0.1'), req, (code, body) => { res.writeHead(code, {'Content-Type':'application/json'}); res.end(JSON.stringify(body)); }); return;
       }
       if (pathname.startsWith('/launcher/tai/native/')) {
         const chunks = []; for await (const c of req) chunks.push(c);
@@ -61,7 +66,7 @@ async function serve(dir) {
     } catch { res.writeHead(404); res.end(); }
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
-  return { url: `http://127.0.0.1:${server.address().port}`, hands: value => { hands = value; }, active: () => active, close: async () => { await new Promise(r => server.close(r)); activity.close(); await rm(activityDir, {recursive:true,force:true}); } };
+  return { url: `http://127.0.0.1:${server.address().port}`, hands: value => { hands = value; }, active: () => active, close: async () => { await new Promise(r => server.close(r)); activity.close(); telemetry.close(); await rm(activityDir, {recursive:true,force:true}); } };
 }
 async function exercise(page, app, outName) {
   app.hands([syntheticHand('fist', 0.5)]);
@@ -99,6 +104,8 @@ async function exercise(page, app, outName) {
 async function rehearsal(page, name) {
   await page.locator('[data-tl-experiment="tai-activity"]').click();
   await page.locator('[data-tai-actions-workspace]').waitFor();
+  await page.waitForFunction(() => { const count = document.querySelector('[data-tai-activity-count]'); return count && !count.textContent.includes('Loading'); });
+  const initialRuns = await page.locator('[data-hands-run]').count();
   await page.getByRole('tab', {name:'Parking simulation',exact:true}).click();
   assert.equal(await page.getByRole('button', {name:'Inspect fake page',exact:true}).count(),0);
   const state = async phase => page.waitForFunction(p => document.querySelector('[data-hands-state]')?.getAttribute('data-hands-state') === p, phase);
@@ -149,7 +156,7 @@ async function rehearsal(page, name) {
   assert.match(await page.locator('[data-hands-attempts]').innerText(),/1/,'reconciliation does not submit again');
   await page.locator('[data-hands-history]').click();
   await page.waitForFunction(()=>document.querySelector('[data-tai-activity-detail]')?.textContent?.includes('later read-only'));
-  assert.equal(await page.locator('[data-hands-run]').count(), 2, 'one top-level card per run after restart');
+  assert.equal(await page.locator('[data-hands-run]').count(), initialRuns + 2, 'one top-level card per run after restart');
   assert.match(await page.locator('[data-tai-activity]').innerText(),/Confirmed later/,'later evidence is shown while original uncertainty is preserved');
   const geometry = await page.locator('[data-tai-actions-workspace]').evaluate(el => ({width:el.clientWidth,scroll:el.scrollWidth,available:el.closest('[data-tl-scroll]').clientWidth,ancestors:[...el.closest('[data-tl-scroll]').querySelectorAll('[data-tai-activity-actions], .tai-board-panel, [data-tai-activity], .tai-activity-browser')].map(e=>({class:e.className,width:e.clientWidth,scroll:e.scrollWidth}))}));
   assert.ok(geometry.scroll <= geometry.width + 2 && geometry.width <= geometry.available + 2, 'Activity fits the available panel: '+JSON.stringify(geometry));
@@ -171,7 +178,7 @@ try {
       const errors = []; page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => {
         const url = route.request().url();
-        if (url.startsWith(app.url + '/launcher/tai/native/') || url.startsWith(app.url + '/launcher/tai/activity/')) return route.continue();
+        if (url.startsWith(app.url + '/launcher/tai/native/') || url.startsWith(app.url + '/launcher/tai/activity/') || url.startsWith(app.url + '/launcher/tai/telemetry/')) return route.continue();
         if (url.startsWith(app.url + '/launcher/tai/triggers')) return route.fulfill({json:{triggers:[],runs:[],pending:[],loadError:null,now:Date.now()}});
         if (url.startsWith(app.url + '/launcher/')) return route.fulfill({ json: { state: 'stopped', configured: {}, apps: {}, capabilities: [], standing: [], receipts: [] } });
         return url.startsWith(app.url + '/') ? route.continue() : route.abort();
@@ -211,6 +218,14 @@ try {
       assert.deepEqual(errors, [], 'no browser page errors');
       await page.screenshot({ path: join(out, `${name}.png`), timeout: 30000, animations: 'disabled' });
       if (name !== 'before') { await rehearsal(page, name); assert.deepEqual(errors, [], 'no errors through the guided Activity workflow'); }
+      if (name !== 'before') {
+        const evidence = await page.evaluate(async () => (await (await fetch('/launcher/tai/telemetry/bench?suite=hands-workspace&limit=500', {headers:{'X-LocAI-Client':'locai-app'}})).json()).runs);
+        assert.ok(evidence.some(r => r.event === 'gesture-accepted'), 'actual app emitted gesture classifications');
+        assert.ok(evidence.some(r => r.event === 'receipt' && r.metrics.persisted), 'actual store acknowledged receipt');
+        assert.ok(evidence.some(r => r.event === 'restored'), 'actual app emitted restart recovery');
+        assert.ok(evidence.every(r => r.source.commit === sourceAtStart.source), 'events identify the built source');
+        assert.equal(new Set(evidence.map(r => r.id)).size, evidence.length, 'event IDs remain unique');
+      }
       results.push({ name, theme, width, ...layout, status: 'PASS' });
       console.log(`${name}: PASS`);
     } catch (e) {

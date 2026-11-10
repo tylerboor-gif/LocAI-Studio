@@ -25,8 +25,8 @@ The next owner checkpoint must have a pushed source-bound, tested probe first.
 | --- | --- |
 | Previous corrective gestures/rehearsal on 70497bf6 | VERIFIED owner receipt: 9 PASS / 0 FAIL / 1 NOT RUN; scoped evidence only |
 | Original Checkpoint A failure on c7ce3fd0 | Preserved: 9 PASS / 2 FAIL / 1 NOT RUN; never rewritten |
-| Visible automatic simulation, shared presence, grouped history | Slice 1 implementation and focused verification in progress |
-| Efficient source-bound instrumentation/probe | Slice 2 required before next owner checkpoint |
+| Visible automatic simulation, shared presence, grouped history | Implemented; focused host/mounted/browser proof; changed-source owner check NOT RUN |
+| Efficient source-bound instrumentation/probe | Implemented hands-workspace stage; 40 kit fixtures pass; exact-source CI/owner receipt reconciled in PR #107 |
 | Gates 1–5: AFM images/profiles/accounting, native AX/OCR/executor | OPEN; synthetic simulation cannot qualify them |
 | Gate 7 native/model comparison/contention | OPEN; actual runtime evidence required |
 | Gate 8 real airport-parking pilot | **DEFERRED / NOT RUN**; excluded from v6.8.7 acceptance scope |

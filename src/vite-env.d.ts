@@ -8,3 +8,5 @@
 // Compared against types.ts's APP_VERSION by the smoke test, so the C11 rule
 // ("version in types.ts AND package.json") is asserted rather than trusted.
 declare const __PKG_VERSION__: string;
+
+declare const __LOCAI_SOURCE__: { commit: string; tree: string; dirty: boolean };

@@ -251,3 +251,5 @@ h4.ui-surface-title { font-size: 13.5px; }
 [data-tai-hands-state] { display: block; overflow-wrap: anywhere; }
 [data-hands-timeline] { padding-inline-start: 1.2rem; }
 [data-hands-timeline] .ui-note { overflow-wrap: anywhere; }
+
+.hands-workspace-controls { position: sticky; top: 0; z-index: 2; padding-block: .5rem; backdrop-filter: blur(16px); }

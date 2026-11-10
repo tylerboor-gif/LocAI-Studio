@@ -1,3 +1,4 @@
+import { emitHandsEvent } from './events';
 // Host-controlled rehearsal for Hands. This module has no native executor or network transport.
 // Consequential attempts use the existing durable action records; task context uses existing strict IDB.
 import type { ParkingSurface, SurfaceProof } from './surface';
@@ -57,7 +58,7 @@ export class HandsPilot {
   private cancel = new AbortController();
   private writes: Promise<void> = Promise.resolve();
   constructor(private deps: PilotDeps, private requireSurface = false) {}
-  bindSurface(surface: ParkingSurface) { this.surface = surface; const t = this.task; if (t) surface.reset(t.page ?? 'search', t.terms ?? DUMMY_PARKING, t.scenario ?? 'standard'); }
+  bindSurface(surface: ParkingSurface) { this.surface = surface; const t = this.task; if (t) { surface.reset(t.page ?? 'search', t.terms ?? DUMMY_PARKING, t.scenario ?? 'standard'); if (t.phase === 'confirmed' && t.confirmation) surface.confirm(t.confirmation); } }
   private presence(activity: HandsPresence) { this.publish({ ...this.need(), activity }); }
   private clearTarget() { this.surface?.clear(); }
   invalidateTarget(reason = 'Visible layout changed. Resume to observe again.') { if (this.task?.started && this.task.phase !== 'confirmed') this.pause(reason); else this.clearTarget(); }
@@ -81,6 +82,7 @@ export class HandsPilot {
         detail: pending ? 'An attempt may have happened before restart. Check its outcome; automatic retry is blocked.' : t.phase === 'confirmed' ? 'Simulation confirmation restored. Nothing was submitted again.' : 'Simulation restored and paused. Resume when you are ready.' });
     } else this.publish({ schema: 1, started: false, page: 'search', scenario: 'standard', terms: copy(DUMMY_PARKING), id: crypto.randomUUID(), goal: 'Rehearse covered RDU parking with dummy data', revision: 1, phase: 'planning', profile: 'planning', constraints: ['covered'], observation: null, proposal: null, approval: null, actionId: null, confirmation: null, detail: 'Fake site only. Nothing can reach parkrdu.com or make a charge.', mail: 'pending' });
     await this.save();
+    if (this.task?.started) void emitHandsEvent('restored', this.task.id, { uncertain: this.task.phase === 'uncertain', confirmed: this.task.phase === 'confirmed' });
   }
   pause(reason = 'Paused. No queued action will resume automatically.') {
     this.clearTarget(); this.epoch++; this.cancel.abort(); this.cancel = new AbortController();
@@ -101,6 +103,7 @@ export class HandsPilot {
   private async record(kind: PilotRecordKind) {
     const t = this.need(), epoch = this.epoch;
     const id = await this.deps.record?.(kind, copy(t));
+    void emitHandsEvent(kind, t.id, { revision: t.revision, observed: !!t.observation?.surface, observationAt: t.observation?.at ?? 0, uncertain: t.phase === 'uncertain', confirmed: t.phase === 'confirmed', commitment: kind === 'dispatch' && t.phase === 'executing' });
     if (kind !== 'intent' && typeof id === 'string' && epoch === this.epoch && this.task?.revision === t.revision) {
       this.publish({ ...this.task, receiptId: id }); await this.save();
     }
@@ -129,7 +132,7 @@ export class HandsPilot {
       await this.record('observed'); this.unchanged(epoch);
       this.presence('planning'); await this.record('proposed'); this.unchanged(epoch);
       await this.waitVisible(epoch); this.validateTag(observed.id, 1, 'press', ownerHandoff);
-      this.presence('acting'); this.surface.advance(observed.surface!);
+      this.presence('acting'); this.surface.advance(observed.surface!); await this.record('dispatch'); this.unchanged(epoch);
     }
     await this.inspect(next[page]!, t.terms ?? DUMMY_PARKING); this.unchanged(epoch);
     if (next[page] === 'payment') { await this.propose(); this.unchanged(epoch); }
@@ -267,6 +270,7 @@ export class HandsPilot {
       this.presence('verifying');
       const result = await this.deps.execute(id, copy(p!.terms), signal);
       if (signal.aborted || epoch !== this.epoch || !result.id || exact(result.terms) !== exact(p!.terms)) throw new Error('Attempt outcome cannot be confirmed against approved details.');
+      this.surface?.confirm(result.id);
       if (!finishAction(id, 'completed', 'Simulated confirmation observed; no real booking.')) throw new Error('Outcome record write failed.');
       this.publish({ ...this.need(), activity: 'completed', phase: 'confirmed', page: 'confirmation', profile: 'verification', confirmation: result.id, approval: null, observation: null, detail: 'Fake confirmation and approved booking details match. Email pending; do not submit again.' });
       await this.save(); await this.record('result');
@@ -287,9 +291,11 @@ export class HandsPilot {
   async reconcile() {
     const t = this.need(), epoch = this.epoch;
     if (t.phase !== 'uncertain' || !t.actionId || !t.proposal || !this.deps.observeOutcome) throw new Error('No uncertain attempt can be inspected.');
+    this.presence('verifying');
     const observed = await this.deps.observeOutcome(t.actionId);
     if (epoch !== this.epoch) throw new Error('Inspection interrupted. No action resumed.');
     if (!observed?.id || exact(observed.terms) !== exact(t.proposal.terms)) throw new Error('No matching confirmation observed. Remain uncertain; do not retry.');
+    this.surface?.reset('confirmation', observed.terms, t.scenario ?? 'standard'); this.surface?.confirm(observed.id);
     // The original uncertain action receipt remains immutable. This is a later read,
     // never a second attempt or an invented successful execution receipt.
     this.publish({ ...this.need(), activity: 'completed', phase: 'confirmed', page: 'confirmation', profile: 'verification', confirmation: observed.id, approval: null, observation: null, mail: 'pending', detail: 'Later fake-site inspection matched the approved terms. Original attempt remains recorded as uncertain; no second submission.' });

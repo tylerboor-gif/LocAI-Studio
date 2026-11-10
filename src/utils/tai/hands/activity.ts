@@ -1,3 +1,4 @@
+import { emitHandsEvent } from './events';
 // Simulations use the real Activity store and its existing durable pending journal.
 // No fake success is a real purchase, a cost receipt, or a verified memory.
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
@@ -14,7 +15,7 @@ function entryFor(t: HandsTask, kind: PilotRecordKind): ActivityEntryInput {
   return {
     id: handsActivityId(key), createdAt: Date.now(), capabilityId: 'hands.fixture.commit', method: 'simulation', effect: 'create',
     title: ['observed', 'proposed', 'approved', 'dispatch', 'denied'].includes(kind) ? `Simulation · ${kind}` : kind === 'started' ? 'Parking simulation started' : kind === 'reconciled' ? 'Simulation outcome checked' : kind === 'paused' ? 'Parking simulation paused' : kind === 'step' ? `Simulation · ${t.page ?? 'search'}` : kind === 'mail' ? 'Simulation email checked' : 'Parking simulation attempt',
-    status: kind === 'intent' || (kind === 'result' && t.phase === 'uncertain') ? 'uncertain' : 'ran',
+    status: kind === 'denied' ? 'refused' : kind === 'paused' ? 'cancelled' : kind === 'intent' || (kind === 'result' && t.phase === 'uncertain') ? 'uncertain' : 'ran',
     reason: kind === 'intent' ? 'Simulated attempt prepared; result not yet known.' : `${t.detail} No real reservation or charge.`,
     why: { turnId: null, sessionId: null, paraphrase: t.goal.slice(0, 200), requestedBy: 'owner-intent', origin: 'local' },
     where: { app: null, shortcut: null, module: 'parking-simulation' },
@@ -40,7 +41,8 @@ export async function recordHandsActivity(kind: PilotRecordKind, task: HandsTask
     if (pendingSummary().storageError) throw new Error('The simulation receipt could not be saved. Nothing was submitted.');
     return;
   }
-  await appendDurably(entry);
+  const persisted = await appendDurably(entry);
+  void emitHandsEvent('receipt', task.id, { persisted, result: kind === 'result', confirmed: task.phase === 'confirmed', uncertain: task.phase === 'uncertain' });
   return entry.id;
 }
 /** Recover pre-Activity simulations without replaying a single fake effect. */

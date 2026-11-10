@@ -296,6 +296,55 @@
       "module": "scripts/probe/probes/hands-owner-rehearsal.mjs",
       "platform": "darwin",
       "timeoutSec": 1200
+    },
+    "hands-workspace-demo": {
+      "title": "Visible automatic local demonstration (one short owner check)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-demo.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "hands-workspace-stop": {
+      "title": "App-emitted Stop evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-stop.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-approval": {
+      "title": "App-emitted exact owner approval evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-approval.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-persistence": {
+      "title": "Activity receipt persistence evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-persistence.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-recovery": {
+      "title": "App-emitted restored task evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-recovery.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-camera": {
+      "title": "Measured camera gestures and short owner judgment",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-camera.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "hands-sdk-surface": {
+      "title": "Installed AFM SDK declarations (discovery only; native features remain pending)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-sdk-surface.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
     }
   },
   "stages": {
@@ -447,6 +496,23 @@
       "hands-native-readiness",
       "desk-gesture-owner",
       "hands-owner-rehearsal"
+    ],
+    "hands-workspace": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "hands-sdk-surface",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "hands-fixtures",
+      "hands-workspace-demo",
+      "hands-workspace-stop",
+      "hands-workspace-approval",
+      "hands-workspace-persistence",
+      "hands-workspace-recovery",
+      "hands-workspace-camera",
+      "hands-native-readiness"
     ]
   }
 }
