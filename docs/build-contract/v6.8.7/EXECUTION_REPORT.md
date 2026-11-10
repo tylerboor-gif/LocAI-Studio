@@ -51,6 +51,14 @@ Current-tip CI is available in PR #107; final status must be read there, not
 inferred from an older source. Native sources did not change; no new macOS
 compile or owner runtime success is claimed.
 
+The first visual CI attempt stopped before browser tests: `ubuntu-latest`
+resolved to Ubuntu 26.04, unsupported by pinned Playwright 1.58.2. The workflow
+now pins Ubuntu 24.04; this changes no application source. Local browser checks
+passed all four scenarios. Linux `desk-gestures` on
+`e12e5fdeac77ffab06df4582e5ce227f75fb1f08` produced a VALID source-bound receipt:
+3 PASS / 0 FAIL / 1 NOT RUN (`PLATFORM` for the owner-camera check), saved locally
+without posting. This is not owner-camera acceptance.
+
 ## Work still gated
 
 Gate 0 needs source-bound `os-check` receipts on the owner's macOS 27.2 machine,
