@@ -56,15 +56,16 @@ inspection, email, lost confirmation, restart and reconciliation in light/dark
 and narrow layouts. Images/receipts belong in CI artifacts, never git. Local dirty
 runs are diagnostic; exact pushed-tip CI remains the source-bound evidence.
 
-The first R2 browser CI on `9a7d9fd3` failed its first synthetic swipe: its
-0.20-wide stroke ended exactly at the recognizer's capped threshold and depended
-on whether the opening idle frame was sampled. Local runs had sampled that frame.
-The browser fixture now deliberately crosses the threshold (0.27 stroke), with
-no product threshold change, and captures failure screenshots/readouts. The
-failed run is retained, not promoted to passing evidence. Gesture, host and Activity recording logic are
-unchanged after `9a7d9fd3`. Narrow booking details now stack labels and values;
-the browser waits for pane/Mini scroll reflow before starting a second simulation.
-Final-tip browser CI must qualify the corrected script and small-screen layout.
+The first R2 browser CI on `9a7d9fd3` timed out awaiting the first synthetic
+swipe. That failed run did not capture the gesture readout, so its precise timing
+cause is unproven. Inspection found insufficient sampling margin: the six-position
+0.20-wide stroke yields only 0.16 travel if the first position is missed, below
+this fixture hand's approximately 0.166 palm-scaled threshold. The script now
+crosses 0.27, preserving product thresholds, and captures failure diagnostics.
+The failed run is retained, not promoted to passing evidence. On `47b75412`,
+final browser CI passes all four scenarios. Gesture, host and Activity recording
+logic are unchanged after `9a7d9fd3`. Narrow booking details stack labels/values;
+the browser waits for pane/Mini scroll reflow before a second simulation.
 
 ## Updated toolchain scope
 
