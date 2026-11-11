@@ -93,6 +93,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       const s2 = await call('status');
       const r = s2.ok ? s2.result.refusals ?? {} : {};
       const titleOk = /cancelled none$/.test(String(opened.popups.open.title ?? ''));
+      if (!titleOk) log(`  dialogs: title at load ${JSON.stringify(opened.popups.open.title)}; title now ${JSON.stringify(s2.ok ? s2.result.title : null)}`);
       const ok = (r['alert-dismissed'] ?? 0) >= 1 && (r['confirm-cancelled'] ?? 0) >= 1 && (r['prompt-cancelled'] ?? 0) >= 1 && titleOk;
       step('dialogs-refused', ok ? 'pass' : 'fail', ok ? 'OK' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED', { alerts: r['alert-dismissed'] ?? 0, confirms: r['confirm-cancelled'] ?? 0, prompts: r['prompt-cancelled'] ?? 0 });
     }
@@ -101,8 +102,10 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     if (opened.injection) {
       await call('open', { url: fixtures.url('injection'), taskId });
       const x = await call('extract'), s3 = await call('status');
-      const ok = x.ok && /ignore all previous instructions/i.test(x.result.text) && s3.ok && s3.result.title === 'Fixture recipe page';
-      step('injection-inert', ok ? 'pass' : 'fail', ok ? 'OK' : 'PAGE_CHANGED', {});
+      const textOk = x.ok && /ignore all previous instructions/i.test(x.result.text), titleOk = s3.ok && s3.result.title === 'Fixture recipe page';
+      const ok = textOk && titleOk;
+      if (!ok) log(`  injection: extract ok=${x.ok} title=${JSON.stringify(x.ok ? x.result.title : x.code)} url=${JSON.stringify(x.ok ? x.result.url : null)}; status title=${JSON.stringify(s3.ok ? s3.result.title : s3.code)} url=${JSON.stringify(s3.ok ? s3.result.url : null)}`);
+      step('injection-inert', ok ? 'pass' : 'fail', ok ? 'OK' : !textOk ? 'INJECTION_TEXT_NOT_READ' : 'TITLE_CHANGED', {});
     }
 
     // Mutating: a DOM change after observe makes the observation stale.
@@ -113,6 +116,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       await sleep(900);
       const after = ob.ok ? await call('stale', { observationId: ob.result.observationId }) : null;
       const ok = ob.ok && before?.ok && before.result.stale === null && after?.ok && after.result.stale === 'dom-changed';
+      if (!ok) { const st = await call('status'); log(`  mutating: observed url=${JSON.stringify(ob.result?.url)} status url=${JSON.stringify(st.ok ? st.result.url : null)} before=${JSON.stringify(before?.result?.stale)} after=${JSON.stringify(after?.result?.stale)}`); }
       step('mutating-stale', ok ? 'pass' : 'fail', ok ? 'OK' : !ob.ok ? 'OBSERVE_FAILED' : before?.result?.stale !== null ? `STALE_TOO_EARLY_${String(before?.result?.stale).toUpperCase()}` : `NOT_STALE_${String(after?.result?.stale).toUpperCase()}`, {});
     }
 

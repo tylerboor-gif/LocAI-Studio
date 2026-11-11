@@ -455,6 +455,18 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         return .allow
     }
 
+    /// A server redirect does not ask the navigation-action policy for the main frame, so the address rules are applied
+    /// here too: an https page that redirects to http is stopped and refused, never loaded.
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        let url = webView.url
+        let check = browserCheckURL(url?.absoluteString ?? "", allowLoopback: browserAllowLoopback)
+        if !check.ok {
+            record(check.code, url)
+            webView.stopLoading()
+            resolveAll(BrowserLoadOutcome(loaded: false, code: check.code, message: check.reason))
+        }
+    }
+
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         navigationRevision += 1
         observations.removeAll()
