@@ -209,6 +209,7 @@ const V6866_REGRESSIONS: readonly string[] = [
 const V6871_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6871-gallery-privacy.tsx',
   'tests/live-session/v6871-browser-open.ts',
+  'tests/mounted-ui/v6871-show-me.tsx',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

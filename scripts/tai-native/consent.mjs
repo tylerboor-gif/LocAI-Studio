@@ -123,7 +123,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     }
     // v6.8.7.1 D1/D2: LocAI Browser. Read tier needs the standing `browser-read`; status and close need nothing.
     // `act` (Interact tier) is not enabled by the Read tier.
-    case 'browser': return op === 'status' || op === 'close' || op === 'stale' ? null
+    case 'browser': return op === 'status' || op === 'close' || op === 'stale' || op === 'show' ? null
       : ['open', 'navigate', 'back', 'observe', 'extract', 'highlight', 'snapshot'].includes(op) ? 'browser-read'
       : { refuse: `LocAI Browser has no ${String(op).slice(0, 20)} step in the Read tier.` };
     case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };

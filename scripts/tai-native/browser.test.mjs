@@ -30,7 +30,7 @@ test('consent: Read tier needs browser-read (standing, off until armed); act is 
   assert.notEqual(CONSENT_CAPABILITIES['browser-read'].defaultArmed, true, 'off until Ty arms it');
   assert.ok(STANDING_READS.includes('browser-read'));
   for (const op of ['open', 'navigate', 'back', 'observe', 'extract', 'snapshot', 'highlight']) assert.equal(capabilityFor('browser', op), 'browser-read', op);
-  for (const op of ['status', 'close', 'stale']) assert.equal(capabilityFor('browser', op), null, op);
+  for (const op of ['status', 'close', 'stale', 'show']) assert.equal(capabilityFor('browser', op), null, op);
   assert.ok(capabilityFor('browser', 'act').refuse, 'no act in the Read tier');
   assert.ok(capabilityFor('browser', 'fixture-owner-input').refuse, 'the twin test seam is never reachable through the launcher');
 });
@@ -44,13 +44,14 @@ test('bundle: LocAI Browser holds no macOS privacy permissions and is a normal w
   const sources = APPS.browser.sources(join(root, 'scripts/tai-native'));
   assert.equal(sources[0], 'Shared/BrokerCore.swift');
   assert.ok(sources.every(f => f === 'Shared/BrokerCore.swift' || f.startsWith('Browser/')), 'Browser sources only (no Senses modules)');
-  assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/extract.js', 'Browser/page/observe.js', 'Browser/page/setup.js']);
+  assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/extract.js', 'Browser/page/highlight.js', 'Browser/page/observe.js', 'Browser/page/setup.js']);
   assert.match(sourceHash(root, 'browser'), /^[0-9a-f]{64}$/);
   const swift = readFileSync(join(root, 'scripts/tai-native/Browser/BrowserModule.swift'), 'utf8');
   assert.match(swift, /WKWebsiteDataStore\.nonPersistent\(\)/);
   assert.match(swift, /WKContentWorld\.world\(name: "locai"\)/);
   assert.match(swift, /orderFront\(nil\)/);
-  assert.doesNotMatch(swift, /makeKeyAndOrderFront|activate\(/, 'never takes focus');
+  const outsideShow = swift.replace(/func showWindow\(\) \{[\s\S]*?\n    \}/, '');
+  assert.doesNotMatch(outsideShow, /makeKeyAndOrderFront|activate\(/, 'never takes focus, except when the owner clicks the thumbnail (showWindow)');
   assert.doesNotMatch(swift, /CGEvent|postEvent|mouseDown\(with|NSEvent\.mouseEvent/, 'no synthesized mouse or key events');
 });
 

@@ -40,7 +40,7 @@ final class BrowserModule: BrokerModule {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version,
-         "operations": ["status", "open", "navigate", "back", "observe", "stale", "extract", "snapshot", "close"],
+         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "snapshot", "show", "close"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
          "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read"],
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
@@ -90,7 +90,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         case "extract": extract(call)
         case "snapshot": snapshot(call)
         case "close": closeWindow(reason: "close"); call.finish(["closed": true])
-        case "highlight", "act": call.fail("not-enabled", "That step is not enabled in LocAI Browser yet.", .refused)
+        case "highlight": highlight(call)
+        case "show": showWindow(); call.finish(["shown": window != nil])
+        case "act": call.fail("not-enabled", "That step is not enabled in LocAI Browser yet.", .refused)
         default: call.fail("unknown-op", "LocAI Browser has no operation \(call.op).", .invalid)
         }
     }
@@ -336,6 +338,30 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
             if call.finished { return }
             call.finish(["observationId": oid, "stale": reason ?? NSNull()])
         }
+    }
+
+    /// D4: draw the ring on one element of a current observation (after scrolling it into view). A stale observation is
+    /// refused and nothing is drawn. `clear` removes the ring.
+    private func highlight(_ call: BrokerCall) {
+        let oid = (call.args["observationId"] as? String) ?? "", ref = (call.args["ref"] as? String) ?? "", clear = (call.args["clear"] as? Bool) ?? false
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if !clear, let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TAI looked (\(why)). Nothing was highlighted.", .refused, details: ["stale": why]); return }
+            do {
+                let r = try await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": clear])
+                if call.finished { return }
+                if let e = r["error"] as? String { call.fail(e, "That element is not on the page any more.", .refused); return }
+                call.finish(r)
+            } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
+            catch { call.fail("script-failed", "The highlight could not be drawn: \(error.localizedDescription)", .error) }
+        }
+    }
+
+    /// The owner clicked TAI's live thumbnail: bring the real window forward. The only place LocAI Browser activates.
+    func showWindow() {
+        guard let w = window else { return }
+        w.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
     }
 
     private func extract(_ call: BrokerCall) {

@@ -14,7 +14,6 @@ import { addressedToTai, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interrup
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
-import { createBrowserTwin } from './fixture-browser.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
 const argv = process.argv.slice(2);
@@ -531,8 +530,9 @@ const appleModel = {
 /** Module registry per app. Later milestones add fixture twins beside each Swift module. */
 const senses = createSensesTwins({ behave, socketPath, now });
 // v6.8.7.1: LocAI Browser's twin (loopback fixture pages only when started with --allow-loopback, as the app is).
-const browser = createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), emit: (event) => send({ t: 'event', module: 'browser', event }), now });
-export const FIXTURE_MODULES = { browser: [system, browser], voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.contacts] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6)
+// Loaded only for the browser app: voice and senses twins never import linkedom (a copied scripts folder may not have it).
+const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
+export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.contacts] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6)
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

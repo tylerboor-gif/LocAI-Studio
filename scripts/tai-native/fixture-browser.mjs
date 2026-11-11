@@ -13,7 +13,7 @@ import { parseHTML } from 'linkedom';
 import { checkBrowserUrl, originOf, BROWSER_LIMITS } from './browser-policy.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PAGE = Object.fromEntries(['setup', 'observe', 'extract'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
+const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 // A 1×1 JPEG and a 1×1 PNG: the twin has no renderer, so frames are fixed and say so.
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
@@ -24,7 +24,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
   let page = null;               // { url, title, status, window, document }
   let history = [];
   let taskId = '';
-  let navigationRevision = 0, ownerRevision = 0, ownerInputs = 0;
+  let navigationRevision = 0, ownerRevision = 0, ownerInputs = 0, shown = 0;
   const refusalCounts = {}, refusals = [];
   const observations = new Map();
 
@@ -95,7 +95,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
   };
 
   const module = {
-    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'extract', 'snapshot', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'snapshot', 'show', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
       const a = call.args ?? {};
       const opened = async (url) => {
@@ -147,7 +147,14 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
         // Test seam only (the twin has no window): what a real mouse or key event in the window does.
         case 'fixture-owner-input': ownerInputs++; ownerRevision++; emit({ type: 'owner-input', kind: 'pointer', at: now(), count: ownerInputs }); return call.finish({ ownerInputs });
         case 'stale': return call.finish({ observationId: String(a.observationId ?? ''), stale: staleReason(String(a.observationId ?? '')) });
-        case 'highlight': case 'act': return call.fail('not-enabled', 'That step is not enabled in LocAI Browser yet.', 'refused');
+        case 'highlight': {
+          const clear = a.clear === true, oid = String(a.observationId ?? '');
+          if (!clear) { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TAI looked (${why}). Nothing was highlighted.`, 'refused'); }
+          try { const r = await run('highlight', { observationId: oid, ref: String(a.ref ?? ''), clear }); return r.error ? call.fail(r.error, 'That element is not on the page any more.', 'refused') : call.finish(r); }
+          catch (e) { return call.fail('script-failed', String(e.message ?? e), 'error'); }
+        }
+        case 'show': shown++; return call.finish({ shown: !!page });
+        case 'act': return call.fail('not-enabled', 'That step is not enabled in LocAI Browser yet.', 'refused');
         default: return call.fail('unknown-op', `LocAI Browser has no operation ${call.op}.`, 'invalid');
       }
     },

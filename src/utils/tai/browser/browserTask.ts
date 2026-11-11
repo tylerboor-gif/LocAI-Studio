@@ -1,5 +1,5 @@
 // ── browser/browserTask.ts (v6.8.7.1) — one LocAI Browser task: its id and the steps the execution view shows ──
-import { publishExecution, type ExecutionState } from '../hands/events';
+import { currentExecution, publishExecution, type ExecutionState } from '../hands/events';
 import { putBenchRun } from '../telemetry/client';
 
 export const newBrowserTaskId = () => `browse-${crypto.randomUUID().slice(0, 12)}`;
@@ -14,4 +14,13 @@ export function emitBrowserEvent(event: BrowserTelemetryEvent, taskId: string, m
 export function recordBrowserStep(s: { taskId: string; step: number; caption: string; origin: string; title: string; state: ExecutionState; goal?: string }) {
   publishExecution({ taskId: s.taskId, step: s.step, caption: s.caption, origin: s.origin, title: s.title, state: s.state, environment: 'browser', ...(s.goal ? { goal: s.goal } : {}) });
   void emitBrowserEvent('browser.step', s.taskId, { step: s.step, done: s.state === 'done', stopped: s.state === 'stopped' });
+}
+
+/** Voice supervision ("hold on", "stop") through the existing owner-utterance path: a browser task pauses or stops. */
+export function pauseBrowserTaskForOwner(state: 'paused' | 'stopped') {
+  const v = currentExecution();
+  if (!v || v.environment !== 'browser' || v.state === 'stopped' || v.state === 'done') return false;
+  publishExecution({ taskId: v.taskId, state, caption: state === 'stopped' ? 'You stopped TAI.' : 'You paused TAI.' });
+  void emitBrowserEvent('browser.takeover', v.taskId, { stopped: state === 'stopped' });
+  return true;
 }

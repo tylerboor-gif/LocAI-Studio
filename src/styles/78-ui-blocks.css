@@ -269,3 +269,14 @@ h4.ui-surface-title { font-size: 13.5px; }
 .srail-group-head--action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .srail-history-locked { display: flex; align-items: center; gap: 8px; color: var(--text-dim); font-size: 12px; }
 .srail-history-locked .gallery-locked-thumb { width: 2rem; }
+
+/* ── Show me (v6.8.7.1 D4): MiniTAI's live view and the captured proof in TAI Activity ── */
+.tai-live-view { display: grid; gap: 6px; padding: 8px; max-width: 18rem; }
+.tai-live-thumb { display: block; width: 100%; padding: 0; border: 0; border-radius: 8px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, transparent); cursor: pointer; min-height: 4rem; }
+.tai-live-thumb img { display: block; width: 100%; height: auto; }
+.tai-live-thumb:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.tai-live-caption { margin: 0; font-size: 12px; line-height: 1.35; }
+.tai-summary-label { color: var(--text-dim); font-weight: 600; }
+.browser-evidence { margin: 0; display: grid; gap: 4px; }
+.browser-evidence img { max-width: 100%; border-radius: 6px; border: 1px solid var(--ui-glass-border); }
+.browser-evidence figcaption { font-size: 12px; color: var(--text-dim); }

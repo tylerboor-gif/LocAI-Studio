@@ -70,11 +70,14 @@ await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.build_scr
   const r1 = await buildNative({ selfRoot: root, run: signed.run as never, platform: 'darwin' });
   assert.equal(r1.ok, true); assert.equal(r1.toolchain.signing.identity, SIGNING_IDENTITY);
   const compile = signed.calls.filter(c => c.cmd === 'swiftc' && c.args[0] === '-O');
-  assert.equal(compile.length, 2);
+  // v6.8.7.1 D2: three bundles (Voice, Senses and LocAI Browser); every one compiles, targets macOS 26 and signs.
+  assert.equal(compile.length, Object.keys(APPS).length); assert.equal(compile.length, 3);
   for (const c of compile) { assert.ok(c.args.includes('-target')); assert.match(c.args[c.args.indexOf('-target') + 1], /-apple-macosx26\.0$/); assert.ok(c.args.some(a => a.endsWith('Shared/BrokerCore.swift'))); }
   assert.ok(compile[0].args.some(a => a.endsWith('Voice/VoiceModule.swift')) && compile[0].args.some(a => a.endsWith('Voice/main.swift')));
   const sign = signed.calls.filter(c => c.cmd === 'codesign' && c.args[0] === '--force');
-  assert.deepEqual(sign.map(c => c.args[2]), [SIGNING_IDENTITY, SIGNING_IDENTITY]); assert.deepEqual(sign.map(c => c.args[4]), ['local.locai.voice', 'local.locai.senses']);
+  assert.deepEqual(sign.map(c => c.args[2]), [SIGNING_IDENTITY, SIGNING_IDENTITY, SIGNING_IDENTITY]); assert.deepEqual(sign.map(c => c.args[4]), ['local.locai.voice', 'local.locai.senses', 'local.locai.browser']);
+  assert.ok(compile[2].args.some(a => a.endsWith('Browser/BrowserModule.swift')) && !compile[2].args.some(a => a.includes('/Senses/')), 'LocAI Browser compiles its own sources only');
+  assert.ok(existsSync(join(root, '.locai', 'native', APPS.browser.bundle, 'Contents', 'Resources', 'observe.js')), 'the page scripts ship inside the bundle');
   for (const app of Object.keys(APPS)) { assert.equal(freshness(root, app), 'fresh'); assert.ok(existsSync(join(root, '.locai', 'native', APPS[app as 'voice'].bundle, 'Contents', 'Info.plist'))); }
   const raw = readFileSync(join(root, '.locai', 'native', 'report.json'), 'utf8');
   assert.ok(!raw.includes(homedir() + '/'), 'the home folder is shortened to ~'); assert.ok(raw.includes('~/x.swift'));
@@ -84,7 +87,7 @@ await provesAsync({ claim: ['v685.native_build_signing'], id: 'v685.m1.build_scr
   assert.equal(freshness(root, 'senses'), 'stale'); assert.equal(freshness(root, 'voice'), 'fresh', 'a Senses change does not rebuild Voice');
   const forced = fakeToolchain({ identity: false }); const r3 = await buildNative({ selfRoot: root, run: forced.run as never, platform: 'darwin', force: true });
   assert.equal(r3.toolchain.signing.identity, 'ad-hoc'); assert.match(r3.toolchain.signing.note, /permissions may not persist/);
-  assert.deepEqual(forced.calls.filter(c => c.cmd === 'codesign' && c.args[0] === '--force').map(c => c.args[2]), ['-', '-']);
+  assert.deepEqual(forced.calls.filter(c => c.cmd === 'codesign' && c.args[0] === '--force').map(c => c.args[2]), ['-', '-', '-']);
   const linux = await buildNative({ selfRoot: fakeRoot(), platform: 'linux' }); assert.equal(linux.ok, false); assert.match(linux.reason, /only on macOS/);
   assert.notEqual(sourceHash(root, 'voice'), sourceHash(root, 'senses'));
 });

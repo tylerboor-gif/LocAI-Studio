@@ -164,6 +164,8 @@ export interface TaiCompanionProps {
    *  and its loop is paused. */
   active: boolean;
   hands?: { id: string; state: HandsPresence; detail: string; onStop: () => void };
+  /** v6.8.7.1 D4: the live view of TAI's work in LocAI Browser, built by the host (no native imports here). */
+  liveView?: ReactNode;
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
   stageVisible?: boolean;
   /** v6.8.5.3 Gate A — where the full stage renders. Undefined: inline (standalone); null: nowhere yet. */
@@ -207,7 +209,7 @@ export interface TaiCompanionProps {
   routeKey?: string;
 }
 
-export function TaiCompanion({ hands, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+export function TaiCompanion({ hands, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -688,7 +690,7 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
   const renderer = <>{controlsNode}<div className="tai-columns">{reactionsNode}{rehearseNode}</div></>;
 
   const liveness = (
-          <>{handsStatus}{handsStop}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+          <>{handsStatus}{handsStop}{liveView}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
           </p></>
   );
@@ -787,6 +789,7 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
             </span>
           )}
           {handsStop}
+          {liveView}
           <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>

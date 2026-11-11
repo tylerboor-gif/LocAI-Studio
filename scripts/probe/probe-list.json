@@ -27,7 +27,7 @@
       "timeoutSec": 600
     },
     "native-apps-build": {
-      "title": "LocAI Voice and LocAI Senses build",
+      "title": "LocAI Voice, LocAI Senses and LocAI Browser build",
       "kind": "npm",
       "script": "tai:native-build",
       "requires": [
@@ -422,6 +422,23 @@
       "module": "scripts/probe/probes/hands-native-contention.mjs",
       "platform": "darwin",
       "timeoutSec": 900
+    },
+    "browser-sim-mac": {
+      "title": "LocAI Browser on this Mac: fixture pages, refusals, staleness, live and evidence frames (loopback only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browser-sim-mac.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 600
+    },
+    "capture-shield-gallery": {
+      "title": "Gallery locked (or capture refused) before a TAI screen capture, with the Gallery open",
+      "kind": "module",
+      "module": "scripts/probe/probes/capture-shield-gallery.mjs",
+      "platform": "any",
+      "timeoutSec": 60
     }
   },
   "stages": {
@@ -634,6 +651,14 @@
       "hands-local-model-eval",
       "hands-native-contention",
       "native-exit-record"
+    ],
+    "browse-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "browser-sim-mac",
+      "capture-shield-gallery",
+      "design-lint"
     ]
   }
 }

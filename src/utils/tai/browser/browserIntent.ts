@@ -7,9 +7,11 @@
 // quoted text are not requests. The page's text is never read into the conversation by this step.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
-import { nativeInvoke, NativeCallError } from '../nativeClient';
+import { nativeInvoke, type NativeCallError } from '../nativeClient';
 import { unquoted } from '../senses/look';
 import { recordBrowserStep, newBrowserTaskId } from './browserTask';
+import { recordBrowserActivity } from './browserActivity';
+import { captureBrowserEvidence, type BrowserEvidence } from '../nativeClient';
 
 export const HTTP_REFUSAL = 'LocAI Browser opens only secure (https) pages. That address is http, so I didn’t open it.';
 export const BROWSER_CONSENT_OFF = 'Web pages are off. To let me open them, turn on “Let TAI open, search and read public web pages” in Test Lab → Native capabilities. Pages load from the internet when it’s on.';
@@ -56,8 +58,12 @@ export async function hostBrowse(text: string, turn: { turnId?: string; sessionI
   if (run.status === 'refused') return { text: /consent|is off/i.test(run.reason ?? '') ? BROWSER_CONSENT_OFF : run.reason ?? 'I can’t open web pages right now.', reason: `browser.open refused by the capability policy: ${run.reason}` };
   if (run.status === 'ran' && run.result) {
     const r = run.result.value;
-    recordBrowserStep({ taskId, step: 1, caption: `Opened ${titleOf(r)}`, origin: r.origin, title: r.title, state: 'done', goal: `Open ${req.said}` });
-    return { text: `Here's ${titleOf(r)}. It's open in LocAI Browser.`, reason: `browser.open loaded ${r.origin} in ${r.loadMs ?? '?'} ms; said after the page loaded.` };
+    // D4: the claimed outcome ("Here's …") is backed by a frame LocAI captures from the page now, never by TAI's words.
+    let frame: BrowserEvidence | null = null, frameError: string | null = null;
+    try { frame = await captureBrowserEvidence(taskId, 'outcome', 1); } catch (e) { frameError = String((e as Error)?.message ?? e).slice(0, 200); }
+    const summary = `Opened ${titleOf(r)}`;
+    await recordBrowserActivity({ taskId, step: 1, capabilityId: 'browser.open', title: `Opened ${titleOf(r)}`, taiSummary: summary, status: 'ran', reason: `Loaded in ${r.loadMs ?? '?'} ms.`, goal: `Open ${req.said}`, ...(turn.turnId ? { turnId: turn.turnId } : {}), ...(turn.sessionId ? { sessionId: turn.sessionId } : {}), frame, frameError, origin: r.origin, url: r.url, pageTitle: r.title }, 'done');
+    return { text: `Here's ${titleOf(r)}. It's open in LocAI Browser.`, reason: `browser.open loaded ${r.origin} in ${r.loadMs ?? '?'} ms; said after the page loaded; ${frame ? `evidence frame ${frame.frameId} captured by LocAI` : `no evidence frame (${frameError})`}.` };
   }
   const e = run.error as NativeCallError | undefined, code = e?.code ?? '';
   recordBrowserStep({ taskId, step: 1, caption: `Could not open ${req.said}`, origin: '', title: '', state: 'stopped', goal: `Open ${req.said}` });

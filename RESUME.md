@@ -15,7 +15,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | --- | --- |
 | 0 — v6.8.7 debt, grid fixes, D6 | Done (see below) |
 | 1 — LocAI Browser, Read tier | Done; Mac compile + `browser-sim` on GitHub's Mac pending this push |
-| 2 — Show me | Not started |
+| 2 — Show me | Done; Mac checks pending (see below) |
 | Owner checkpoint A (`browse-a`) | — |
 | 3 — Search and fetch | Not started |
 | 4 — Context budget (+ PCC offer) | Not started |
@@ -36,10 +36,17 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 - `browser-read` consent (standing, off until Ty arms it). "open apple.com" → host-only `browser.open` through the dispatcher.
 - Mac preflight on Gate 0 found `shortcuts_runner_sim` A20 failing only on macOS: the harness used `/bin/true` (macOS has `/usr/bin/true`). Harness path fixed; assertion unchanged.
 
+## Gate 2
+
+- Live view: launcher asks LocAI Browser for a 640-wide JPEG at most twice a second, keeps only the newest and only when it changed (memory only). MiniTAI shows it with "TAI's summary", Pause / Stop / Take over; the thumbnail brings the real window forward (the app's only activate).
+- Evidence: LocAI captures a full-size PNG at the claimed outcome, hashes it and keeps it in `.locai/tai/evidence/<task>/` (30 days, 500 MB). TAI Activity shows it with "Captured by LocAI from the page at HH:MM:SS" and whether the file still matches its hash. Activity takes `read` only for LocAI Browser steps; every other read is still refused. Pilot step text relabelled "TAI's summary".
+- Voice "hold on" / "stop" pause or stop a browser task (existing path). Highlight ring (`highlight`) ready for Gate 5.
+- `tai-native-build-stall.ts` now requires all three bundles to compile and sign (was "2"; stricter).
+
 ## Escalations for the one milestone run
 
 - E1: `package.json` (new `gallery:reset-pin` script), `src/utils/bench/suites.ts`, `scripts/run-suites.mjs`.
-- E3: `scripts/tai-native/services.mjs` (capture shield), later `policy.ts`, `consent.mjs`, `dispatch.ts`.
+- E3: `scripts/tai-native/services.mjs`, `consent.mjs`, `scripts/tai-store/activity.mjs`; later `policy.ts`, `dispatch.ts`.
 
 ## Questions for Ty
 

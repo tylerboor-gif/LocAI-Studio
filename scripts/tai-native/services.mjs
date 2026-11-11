@@ -28,7 +28,8 @@
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { execFileSync } from 'node:child_process';
 import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from './supervisor.mjs';
-import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
@@ -36,6 +37,7 @@ import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
+import { createBrowserShow } from './browser-show.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -60,6 +62,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   // v6.8.7.1 D6: the Gallery is locked before any screen or window capture for TAI (capture-shield.mjs).
   const shield = createCaptureShield({ ...(supervisorOptions.shieldWaitMs ? { waitMs: supervisorOptions.shieldWaitMs } : {}), onEvent: (name, data) => log(`[tai-native] ${name} ${JSON.stringify(data)}`) });
   const startedAt = Date.now();
+  // v6.8.7.1 D4: live frames (memory only) and LocAI-captured evidence frames for LocAI Browser.
+  const show = createBrowserShow({ supervisor, selfRoot, log, ...(supervisorOptions.evidenceDir ? { evidenceDir: supervisorOptions.evidenceDir } : fixture ? { evidenceDir: mkdtempSync(join(tmpdir(), 'locai-evidence-')) } : {}) });
   let building = null, lastBuild = null;
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
   const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
@@ -128,11 +132,17 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll';
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
     if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/native/browser/frame') { const f = show.frame(); json(200, { frame: f }); return true; }
+    if (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') {
+      const e = show.readEvidence(url.searchParams.get('task'), url.searchParams.get('frame'));
+      if (!e) { json(404, { error: 'No such evidence frame on this Mac.' }); return true; }
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-LocAI-Sha256': e.sha256 }); res.end(e.bytes); return true;
+    }
     if (url.pathname === '/tai/native/gallery-shield/poll') {
       const ac = new AbortController(); res?.on?.('close', () => ac.abort());
       json(200, await shield.poll(ac.signal)); return true;
@@ -180,6 +190,18 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     // v6.8.7 R3: the practice page opens in LocAI's separate practice Chrome (fixture mode only reports what it would do).
     if (url.pathname === '/tai/native/gallery-shield/state') { json(200, shield.report(body ?? {})); return true; }
+    // browse-a probe: run the shield exactly as before a capture, capture nothing.
+    if (url.pathname === '/tai/native/gallery-shield/check') { const before = shield.state(), t0 = Date.now(); const r = await shield.beforeCapture({ purpose: 'probe' }); json(r.ok ? 200 : 423, { ...r, before: { open: before.open, unlocked: before.unlocked }, ms: Date.now() - t0 }); return true; }
+    if (url.pathname === '/tai/native/browser/evidence') {
+      try { json(200, await show.capture({ taskId: body?.taskId, purpose: ['before', 'after', 'outcome'].includes(body?.purpose) ? body.purpose : 'outcome', step: Number.isInteger(body?.step) ? body.step : 0 })); }
+      catch (e) { json(e?.code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
+      return true;
+    }
+    if (url.pathname === '/tai/native/browser/show') {
+      try { const out = await supervisor.invoke('browser', 'browser', 'show', {}, { deadlineMs: 3000, launch: false }); json(200, out.result); }
+      catch (e) { fail(e); }
+      return true;
+    }
     if (url.pathname === '/tai/native/practice-page') {
       if (fixture) { json(isPracticeUrl(body?.url) ? 200 : 422, isPracticeUrl(body?.url) ? { ok: true, opened: false, fixture: true } : { error: 'Only the local practice page can be opened here.' }); return true; }
       const r = await openPracticeChrome({ selfRoot, url: body?.url, platform });
@@ -214,6 +236,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (app === 'browser' && (op === 'open' || op === 'navigate')) {
         const c = checkBrowserUrl(body?.args?.url, { allowLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1' });
         if (!c.ok) { json(422, { error: c.reason, code: c.code }); return true; }
+        show.start();   // the live view follows the page from its first load
       }
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
@@ -281,5 +304,5 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, shutdown: () => { consent.disarmAll(); return supervisor.shutdown(); } };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, shutdown: () => { consent.disarmAll(); show.stop(); return supervisor.shutdown(); } };
 }

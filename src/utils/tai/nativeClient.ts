@@ -193,3 +193,31 @@ export async function nativeInvoke<T = Record<string, unknown>>(app: NativeApp, 
   if (trace) traceReceipt(app, module, op, terminal.receipt ?? null, 'ok');
   return { result: terminal.result as T, receipt: terminal.receipt as NativeReceipt };
 }
+
+// ── v6.8.7.1 D4: LocAI Browser's live view and LocAI-captured evidence frames ───────────────────────────────────────
+export interface BrowserLiveFrame { frameId: string; at: number; data: string; width: number; height: number; url: string; title: string; format: 'jpeg' }
+export interface BrowserEvidence { frameId: string; sha256: string; at: number; purpose: 'before' | 'after' | 'outcome'; step: number; url: string; title: string; origin: string; width: number | null; height: number | null; bytes: number; capturedBy: 'locai' }
+/** The newest live frame (memory only on the launcher), or null when no page is open. */
+export async function browserLiveFrame(signal?: AbortSignal): Promise<BrowserLiveFrame | null> {
+  const r = await fetchImpl('/launcher/tai/native/browser/frame', { headers: HEADERS, signal });
+  if (!r.ok) return null;
+  return ((await r.json()) as { frame: BrowserLiveFrame | null }).frame ?? null;
+}
+/** Ask LocAI (never TAI) to capture, hash and keep a full-size frame of the page now. */
+export async function captureBrowserEvidence(taskId: string, purpose: BrowserEvidence['purpose'], step: number): Promise<BrowserEvidence> {
+  const r = await fetchImpl('/launcher/tai/native/browser/evidence', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId, purpose, step }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new NativeCallError(String(body?.code ?? `http-${r.status}`), String(body?.error ?? 'The evidence frame was not captured.'));
+  return body as BrowserEvidence;
+}
+/** One stored evidence frame's bytes (fetched with the LocAI credential) and the hash the launcher computed now. */
+export async function browserEvidenceImage(taskId: string, frameId: string): Promise<{ blob: Blob; sha256: string } | null> {
+  const r = await fetchImpl(`/launcher/tai/native/browser/evidence?task=${encodeURIComponent(taskId)}&frame=${encodeURIComponent(frameId)}`, { headers: HEADERS });
+  if (!r.ok) return null;
+  return { blob: await r.blob(), sha256: r.headers.get('X-LocAI-Sha256') ?? '' };
+}
+/** The owner clicked the live thumbnail: bring LocAI Browser's window forward. */
+export async function showBrowserWindow(): Promise<boolean> {
+  const r = await fetchImpl('/launcher/tai/native/browser/show', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
+  return !!r?.ok;
+}

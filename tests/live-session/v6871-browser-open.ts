@@ -5,7 +5,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { browserOpenRequest, withBrowser, BROWSER_CONSENT_OFF, HTTP_REFUSAL } from '../../src/utils/tai/browser/browserIntent';
-import { setNativeTransportForTests, nativeConsentArm } from '../../src/utils/tai/nativeClient';
+import { setNativeTransportForTests, nativeConsentArm, browserEvidenceImage } from '../../src/utils/tai/nativeClient';
+import { createHash } from 'node:crypto';
 import { currentExecution } from '../../src/utils/tai/hands/events';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnRoute } from '../../src/utils/tai/sessionProtocol';
@@ -44,6 +45,12 @@ await provesAsync({ ...C, id: 'v6871.g1.host_opens_after_consent_and_says_it_aft
     assert.equal(routes[0]?.answeredBy, 'none', 'the host answered; no model');
     const view = currentExecution();
     assert.equal(view?.environment, 'browser'); assert.equal(view?.state, 'done'); assert.equal(view?.title, 'The long fixture article');
+    // D4: the claimed outcome is backed by a frame LocAI captured and hashed, not by TAI's sentence.
+    assert.match(String(view?.frameId), /^frame-[0-9a-f]{16}$/);
+    const img = await browserEvidenceImage(view!.taskId, view!.frameId!);
+    assert.ok(img, 'the evidence frame is stored on this machine');
+    assert.equal(createHash('sha256').update(Buffer.from(await img!.blob.arrayBuffer())).digest('hex'), img!.sha256);
+    assert.match(routes[0]?.reason ?? '', /evidence frame frame-[0-9a-f]{16} captured by LocAI/);
     assert.equal(await turn('open http://fixture.example.invalid/'), HTTP_REFUSAL, 'http is refused with its reason');
     assert.equal(asked, 0, 'no model was asked for any browser turn');
     assert.equal(await turn('tell me a joke'), 'model', 'other turns pass through');

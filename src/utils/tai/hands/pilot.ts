@@ -1,3 +1,4 @@
+import { pauseBrowserTaskForOwner } from '../browser/browserTask';
 import { stopTripPreparationReads, type TripDraft } from './tripPreparation';
 import { stopNativeExecution, nativeExecutionBusy, nativeExecutionPresence, dismissNativeExecution } from './nativeExecution';
 import type { HandsPresence } from '../../../components/tai/taiModel';
@@ -46,7 +47,7 @@ export function pauseHandsForOwnerAction() { stopTripPreparationReads(); stopNat
 /** Owner utterances revise host facts only; they cannot approve or dispatch a step. */
 export async function applyHandsOwnerUtterance(text: string) {
   const words = text.trim().replace(/^(?:hey\s+)?tai[,\s]+/i, '').replace(/[.!?]+$/, '').trim();
-  if (/^(?:hold on|stop|pause|wait)(?: please)?$/i.test(words)) { pauseHandsForOwnerAction(); return; }
+  if (/^(?:hold on|stop|pause|wait)(?: please)?$/i.test(words)) { pauseHandsForOwnerAction(); pauseBrowserTaskForOwner(/^stop/i.test(words) ? 'stopped' : 'paused'); return; }
   const change = words.match(/^(?:actually[,\s]*)?(?:I (?:need|want)|make it|switch to|change to) (covered|uncovered|open)(?: parking)?(?: only| instead)?$/i);
   if (!change) return;
   if (nativeExecutionPresence() && nativeExecutionPresence()!.state !== 'confirmed') { stopNativeExecution(); return; }
