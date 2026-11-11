@@ -73,7 +73,9 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private var refusals: [[String: Any]] = []
     private var refusalCounts: [String: Int] = [:]
     private var observations: [String: (nav: Int, owner: Int, dom: Int, url: String, expires: Double)] = [:]
-    private var waiters: [(id: Int, cont: CheckedContinuation<BrowserLoadOutcome, Never>)] = []
+    // Each wait belongs to the navigation it started (load / goBack return it). Events for any other navigation, such as
+    // a late failure from an earlier, refused page, never finish it (first macOS 26 run: they did).
+    private var waiters: [(id: Int, nav: WKNavigation?, cont: CheckedContinuation<BrowserLoadOutcome, Never>)] = []
     private var waiterSeq = 0
     private var monitor: Any?
     private var scripts: [String: String] = [:]
@@ -196,11 +198,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     }
 
     // ── loading ────────────────────────────────────────────────────────────────────────────────
-    private func waitForLoad() async -> BrowserLoadOutcome {
+    private func waitForLoad(_ nav: WKNavigation?) async -> BrowserLoadOutcome {
         waiterSeq += 1
         let id = waiterSeq
         return await withCheckedContinuation { (cont: CheckedContinuation<BrowserLoadOutcome, Never>) in
-            waiters.append((id: id, cont: cont))
+            waiters.append((id: id, nav: nav, cont: cont))
             DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(BROWSER_LOAD_DEADLINE_MS)) { [weak self] in
                 MainActor.assumeIsolated { self?.resolve(id, BrowserLoadOutcome(loaded: false, code: "load-timeout", message: "The page did not finish loading within 12 seconds.")) }
             }
@@ -209,6 +211,18 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private func resolve(_ id: Int, _ outcome: BrowserLoadOutcome) {
         guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
         let w = waiters.remove(at: i)
+        w.cont.resume(returning: outcome)
+    }
+    /// Finish only the waits that belong to this navigation.
+    private func resolve(for navigation: WKNavigation?, _ outcome: BrowserLoadOutcome) {
+        guard let navigation else { return }
+        let mine = waiters.filter { $0.nav === navigation }
+        waiters.removeAll { $0.nav === navigation }
+        for w in mine { w.cont.resume(returning: outcome) }
+    }
+    /// A policy refusal arrives without its navigation; it belongs to the newest load (an older one was interrupted).
+    private func resolveLatest(_ outcome: BrowserLoadOutcome) {
+        guard let w = waiters.popLast() else { return }
         w.cont.resume(returning: outcome)
     }
     private func resolveAll(_ outcome: BrowserLoadOutcome) {
@@ -220,10 +234,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private func load(_ url: URL, into wv: WKWebView, call: BrokerCall) {
         let started = brokerNowMs()
         observations.removeAll()
-        wv.load(URLRequest(url: url))
+        resolveAll(BrowserLoadOutcome(loaded: false, code: "interrupted", message: "A newer page load replaced this one."))
+        let nav = wv.load(URLRequest(url: url))
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let outcome = await self.waitForLoad()
+            let outcome = await self.waitForLoad(nav)
             if call.finished { return }
             if outcome.loaded {
                 var f = self.pageFacts()
@@ -268,10 +283,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         guard wv.canGoBack else { call.fail("no-history", "There is no earlier page to go back to.", .refused); return }
         let started = brokerNowMs()
         observations.removeAll()
-        wv.goBack()
+        resolveAll(BrowserLoadOutcome(loaded: false, code: "interrupted", message: "A newer page load replaced this one."))
+        let nav = wv.goBack()
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let outcome = await self.waitForLoad()
+            let outcome = await self.waitForLoad(nav)
             if call.finished { return }
             var f = self.pageFacts()
             f["loadMs"] = Int(brokerNowMs() - started)
@@ -437,7 +453,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         let check = browserCheckURL(raw, allowLoopback: browserAllowLoopback)
         if !check.ok {
             record(check.code, url)
-            if isMain { resolveAll(BrowserLoadOutcome(loaded: false, code: check.code, message: check.reason)) }
+            if isMain { resolveLatest(BrowserLoadOutcome(loaded: false, code: check.code, message: check.reason)) }
             return .cancel
         }
         return .allow
@@ -449,7 +465,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         let disposition = (http?.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
         if !navigationResponse.canShowMIMEType || disposition.hasPrefix("attachment") {
             record("download-refused", navigationResponse.response.url)
-            if navigationResponse.isForMainFrame { resolveAll(BrowserLoadOutcome(loaded: false, code: "download-refused", message: "That address is a download. LocAI Browser does not download files.")) }
+            if navigationResponse.isForMainFrame { resolveLatest(BrowserLoadOutcome(loaded: false, code: "download-refused", message: "That address is a download. LocAI Browser does not download files.")) }
             return .cancel
         }
         return .allow
@@ -463,7 +479,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         if !check.ok {
             record(check.code, url)
             webView.stopLoading()
-            resolveAll(BrowserLoadOutcome(loaded: false, code: check.code, message: check.reason))
+            resolve(for: navigation, BrowserLoadOutcome(loaded: false, code: check.code, message: check.reason))
         }
     }
 
@@ -475,17 +491,17 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         let title = (webView.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         window?.title = "TAI · " + (title.isEmpty ? (webView.url?.host ?? "LocAI Browser") : String(title.prefix(120)))
-        resolveAll(BrowserLoadOutcome(loaded: true, code: "ok", message: ""))
+        resolve(for: navigation, BrowserLoadOutcome(loaded: true, code: "ok", message: ""))
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-        resolveAll(BrowserLoadOutcome(loaded: false, code: "load-failed", message: "The page did not load: \(error.localizedDescription)"))
+        resolve(for: navigation, BrowserLoadOutcome(loaded: false, code: "load-failed", message: "The page did not load: \(error.localizedDescription)"))
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         let ns = error as NSError
         let code = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorAppTransportSecurityRequiresSecureConnection ? "http-refused" : "load-failed"
-        resolveAll(BrowserLoadOutcome(loaded: false, code: code, message: code == "http-refused" ? BROWSER_HTTP_REFUSAL : "The page did not load: \(error.localizedDescription)"))
+        resolve(for: navigation, BrowserLoadOutcome(loaded: false, code: code, message: code == "http-refused" ? BROWSER_HTTP_REFUSAL : "The page did not load: \(error.localizedDescription)"))
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
