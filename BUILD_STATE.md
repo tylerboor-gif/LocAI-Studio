@@ -1,5 +1,7 @@
 # v6.8.7 — Owner continuation
 
+Closeout: version 6.8.7, release notes, state documents. No source behaviour changed.
+
 Native continuation: SDK API receipt 3b38d7b1 VERIFIED / VALID (2 PASS /
 0 FAIL / 1 NOT RUN); model receiver bindings compile. Native prompt/instruction/
 tool counts and capacity are integrated for SDK27, with cancellation, SDK26
@@ -15,7 +17,7 @@ SDK excerpts received; native API binding compile proof pending before adapters.
 BLOCKED; Gates 1–7 remain unfinished. See [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md).
 
 
-**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
+**CLOSED FOR OWNER GRID · NOT RELEASED · NOT QUALIFIED.**
 The main development baseline remains `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gate 8 explicitly owner DEFERRED / NOT RUN.
 Native Gates 1–5 and applicable Gate 7 remain open. Exact 70497bf6 owner
 corrective receipt reverified 9 PASS / 0 FAIL / 1 NOT RUN; original c7ce3fd0
