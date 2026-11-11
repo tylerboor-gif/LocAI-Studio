@@ -7,8 +7,8 @@
 // Forgotten PIN: `npm run gallery:reset-pin` at the Mac.
 //
 // Capture shield: the app keeps one long poll open to the launcher; when a screen or window capture for TAI is about to
-// run, the launcher asks, the app locks (or, with no PIN, hides the Gallery's images until the owner shows them again)
-// and confirms. The app reports only two booleans: is the Gallery open, is it unlocked.
+// run, the launcher asks, the app locks (or, with no PIN, hides the Gallery's images until that capture finishes, then
+// shows them again by itself) and confirms. The app reports only two booleans: is the Gallery open, is it unlocked.
 import { useSyncExternalStore } from 'react';
 
 export const PIN_ITERATIONS = 210_000;
@@ -88,6 +88,9 @@ export function lockGallery(reason: 'button' | 'idle' | 'capture' | 'start' = 'b
   else if (reason === 'capture') set({ locked: true, shielded: true });
 }
 
+/** The capture is over. With no PIN set, the Gallery hidden for it comes back by itself; a set PIN keeps it locked. */
+export function releaseCaptureShield() { if (state.shielded && !state.configured) set({ locked: false, shielded: false }); }
+
 /** Set or change the PIN. Changing or removing an existing PIN needs the current one. */
 export async function setGalleryPin(pin: string, currentPin?: string): Promise<{ ok: boolean; error?: string }> {
   if (!PIN_PATTERN.test(pin)) return { ok: false, error: 'Use 4 to 8 digits.' };
@@ -146,6 +149,7 @@ export function startCaptureShield(signal?: AbortSignal) {
         const r = await fetch('/launcher/tai/native/gallery-shield/poll', { signal });
         const body = r.ok ? await r.json() : null;
         if (typeof body?.lock === 'number') { lockGallery('capture'); await reportState(body.lock); }
+        if (typeof body?.release === 'number') releaseCaptureShield();
         backoff = 1000;
         if (!r.ok) await new Promise(res => setTimeout(res, backoff = Math.min(backoff * 2, 30_000)));
       } catch { if (signal?.aborted) break; await new Promise(res => setTimeout(res, backoff = Math.min(backoff * 2, 30_000))); }

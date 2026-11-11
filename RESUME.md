@@ -41,7 +41,8 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 - Live view: launcher asks LocAI Browser for a 640-wide JPEG at most twice a second, keeps only the newest and only when it changed (memory only). MiniTAI shows it with "TAI's summary", Pause / Stop / Take over; the thumbnail brings the real window forward (the app's only activate).
 - Evidence: LocAI captures a full-size PNG at the claimed outcome, hashes it and keeps it in `.locai/tai/evidence/<task>/` (30 days, 500 MB). TAI Activity shows it with "Captured by LocAI from the page at HH:MM:SS" and whether the file still matches its hash. Activity takes `read` only for LocAI Browser steps; every other read is still refused. Pilot step text relabelled "TAI's summary".
 - Voice "hold on" / "stop" pause or stop a browser task (existing path). Highlight ring (`highlight`) ready for Gate 5.
-- `tai-native-build-stall.ts` now requires all three bundles to compile and sign (was "2"; stricter).
+- `tai-native-build-stall.ts` now requires all three bundles to compile and sign (was "2"; stricter; approved by Ty).
+- `v6863-reads.ts`: STANDING_READS now includes `browser-read` (planned in D1; Ty's instruction).
 
 ## Escalations for the one milestone run
 
@@ -50,9 +51,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 
 ## Questions for Ty
 
-0. Nothing to run yet. When GitHub's "Native preflight" run on the tip is green, the next session names the candidate and you run `npm run probe -- --stage browse-a`.
-
-1. With **no PIN** set, the capture shield still hides the Gallery's images before TAI looks at the screen, until you click "Show the Gallery again". Keep that, or only shield when a PIN is set?
+None. Answered by Ty: (1) no PIN → Gallery images are hidden only while TAI captures the screen and come back by themselves (implemented: launcher sends a release when the capture ends; a set PIN stays locked); (2) `tai-native-build-stall.ts` requiring all three apps: approved.
 
 ## Owner-accepted exceptions
 

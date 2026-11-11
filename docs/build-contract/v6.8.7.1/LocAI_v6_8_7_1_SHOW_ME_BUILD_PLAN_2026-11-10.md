@@ -4,7 +4,7 @@
 **Base:** `main` after the v6.8.7 closeout merges. Pin the SHA in `RESUME.md` at Gate 0. Branch from that SHA, never from an older tip.
 **Starting point (amended 2026-11-11):** v6.8.7 merged after its milestone grid at `ab60a6804ec0` (421 executed, 419 passed). Its two failures, its owner-accepted exceptions and the test-grid fixes are this build's Gate 0.
 **Precedence:** `docs/HOUSE_RULES.md`, then this plan, then older documents. `docs/TESTING.md` and `docs/DESIGN_RULES.md` apply.
-**Next build (not this one):** v6.8.7.3 consolidates logging, telemetry and diagnostics into the Decision Lab and adapts the memory substrate. Do not build dashboards here; emit events through the existing `src/utils/tai/telemetry/` recorder and the Activity ledger with stable names so v6.8.7.3 can read them.
+**Next build (not this one):** v6.8.7.2 consolidates logging, telemetry and diagnostics into the Decision Lab and adapts the memory substrate. Do not build dashboards here; emit events through the existing `src/utils/tai/telemetry/` recorder and the Activity ledger with stable names so v6.8.7.2 can read them.
 
 ## Why this build exists
 
@@ -174,7 +174,7 @@ Ty runs `npm run probe -- --stage browse-b`, tries his own questions, triggers t
 
 ## Out of scope
 
-Commit-tier actions of any kind; signed-in browsing and saved cookies; Ty's own browser or profiles; CAPTCHAs; coordinate or synthesized-mouse clicking; changes to the v6.8.7 native Accessibility executor; cloud search APIs; new dashboards or a new task, memory or permission store; projector work; the Decision Lab consolidation (v6.8.7.3).
+Commit-tier actions of any kind; signed-in browsing and saved cookies; Ty's own browser or profiles; CAPTCHAs; coordinate or synthesized-mouse clicking; changes to the v6.8.7 native Accessibility executor; cloud search APIs; new dashboards or a new task, memory or permission store; projector work; the Decision Lab consolidation (v6.8.7.2).
 
 ## Contradiction check
 

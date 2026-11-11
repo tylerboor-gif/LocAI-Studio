@@ -191,7 +191,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     // v6.8.7 R3: the practice page opens in LocAI's separate practice Chrome (fixture mode only reports what it would do).
     if (url.pathname === '/tai/native/gallery-shield/state') { json(200, shield.report(body ?? {})); return true; }
     // browse-a probe: run the shield exactly as before a capture, capture nothing.
-    if (url.pathname === '/tai/native/gallery-shield/check') { const before = shield.state(), t0 = Date.now(); const r = await shield.beforeCapture({ purpose: 'probe' }); json(r.ok ? 200 : 423, { ...r, before: { open: before.open, unlocked: before.unlocked }, ms: Date.now() - t0 }); return true; }
+    if (url.pathname === '/tai/native/gallery-shield/check') { const before = shield.state(), t0 = Date.now(); const r = await shield.beforeCapture({ purpose: 'probe' }); shield.afterCapture(r.id); json(r.ok ? 200 : 423, { ...r, before: { open: before.open, unlocked: before.unlocked }, ms: Date.now() - t0 }); return true; }
     if (url.pathname === '/tai/native/browser/evidence') {
       try { json(200, await show.capture({ taskId: body?.taskId, purpose: ['before', 'after', 'outcome'].includes(body?.purpose) ? body.purpose : 'outcome', step: Number.isInteger(body?.step) ? body.step : 0 })); }
       catch (e) { json(e?.code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
@@ -242,7 +242,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
-      if (isScreenCapture(module, op, allowed.args)) { const sh = await shield.beforeCapture({ purpose: `${module}.${op}` }); if (!sh.ok) { json(423, { error: sh.error, code: sh.code }); return true; } }
+      let shieldId = null;
+      if (isScreenCapture(module, op, allowed.args)) { const sh = await shield.beforeCapture({ purpose: `${module}.${op}` }); if (!sh.ok) { shield.afterCapture(sh.id); json(423, { error: sh.error, code: sh.code }); return true; } shieldId = sh.id; }
       allowed.consume();
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
@@ -254,6 +255,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         if ((module === 'calendar' || module === 'reminders') && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
+      finally { shield.afterCapture(shieldId); }   // the capture is over: a Gallery hidden with no PIN comes back
       res.end();
       return true;
     }
@@ -276,7 +278,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (ac.signal.aborted) return true;
       const allowed = consent.authorize('imageSource', 'look', args, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
-      if (isScreenCapture('imageSource', 'look', args)) { const sh = await shield.beforeCapture({ purpose: 'imageSource.look' }); if (!sh.ok) { json(423, { error: sh.error, code: sh.code }); return true; } }
+      let shieldId = null;
+      if (isScreenCapture('imageSource', 'look', args)) { const sh = await shield.beforeCapture({ purpose: 'imageSource.look' }); if (!sh.ok) { shield.afterCapture(sh.id); json(423, { error: sh.error, code: sh.code }); return true; } shieldId = sh.id; }
       allowed.consume();
       let out, path = null;
       try {
@@ -298,7 +301,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         // App refusals and denials (permission off, policy) are 403; a bad capture 422; everything else is unavailable.
         const code = String(e?.code ?? 'error');
         json(code === 'refused' || code === 'permission' || code === 'denied' ? 403 : code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code, receipt: e?.receipt ?? null });
-      } finally { if (path) rmSync(path, { force: true }); }
+      } finally { if (path) rmSync(path, { force: true }); shield.afterCapture(shieldId); }
       return true;
     }
     json(404, { error: 'unknown native route' }); return true;

@@ -23,7 +23,7 @@ test('the app confirms the lock: the capture proceeds, confirmed', async () => {
   void shield.poll(ac.signal).then(({ lock }) => { if (lock) shield.report({ open: true, unlocked: false, ack: lock }); });
   const t0 = Date.now();
   const r = await shield.beforeCapture({ purpose: 'hands.inspect' });
-  assert.deepEqual(r, { ok: true, confirmed: true });
+  assert.deepEqual(r, { ok: true, confirmed: true, id: 1 });
   assert.ok(Date.now() - t0 < 400, 'a prompt confirmation does not wait out the deadline');
   assert.deepEqual(events, ['gallery.shield.locked']);
   ac.abort();
@@ -47,7 +47,7 @@ test('Gallery closed or already locked, no app answering: the capture proceeds, 
   for (const s of [{ open: false, unlocked: true }, { open: true, unlocked: false }, {}]) {
     const shield = createCaptureShield({ waitMs: 50 });
     shield.report(s);
-    assert.deepEqual(await shield.beforeCapture(), { ok: true, confirmed: false }, JSON.stringify(s));
+    assert.deepEqual(await shield.beforeCapture(), { ok: true, confirmed: false, id: 1 }, JSON.stringify(s));
   }
 });
 
@@ -58,7 +58,7 @@ test('a lock asked while no poll is open is delivered to the next poll', async (
   const { lock } = await shield.poll();
   assert.equal(typeof lock, 'number');
   shield.report({ open: true, unlocked: false, ack: lock });
-  assert.deepEqual(await pending, { ok: true, confirmed: true });
+  assert.deepEqual(await pending, { ok: true, confirmed: true, id: 1 });
 });
 
 // Through the real /tai/native routes (fixture mode): the state route, the poll route, and a hands inspect refused
@@ -89,4 +89,21 @@ test('native routes: an unconfirmed lock refuses a Hands inspect before LocAI Se
     assert.equal(invoked, 0, 'nothing was captured');
     assert.equal(services.shield.state().open, true);
   } finally { await services.shutdown(); }
+});
+
+test('after the capture, the app is told it is over (release), delivered to a waiting or the next poll', async () => {
+  const events = [];
+  const shield = createCaptureShield({ waitMs: 200, onEvent: (n) => events.push(n) });
+  shield.report({ open: true, unlocked: true });
+  const ac = new AbortController();
+  void shield.poll(ac.signal).then(({ lock }) => { if (lock) shield.report({ open: true, unlocked: false, ack: lock }); });
+  const r = await shield.beforeCapture();
+  assert.equal(r.confirmed, true); assert.equal(typeof r.id, 'number');
+  const waiting = shield.poll(ac.signal);
+  shield.afterCapture(r.id);
+  assert.deepEqual(await waiting, { lock: null, release: r.id });
+  shield.afterCapture(r.id + 1);
+  assert.deepEqual(await shield.poll(), { lock: null, release: r.id + 1 }, 'a release with no poll open waits for the next one');
+  assert.ok(events.includes('gallery.shield.released'));
+  ac.abort();
 });

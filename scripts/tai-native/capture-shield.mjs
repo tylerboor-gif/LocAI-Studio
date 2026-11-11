@@ -6,10 +6,12 @@
 // and no confirmation arrives, the capture is refused with that reason (GALLERY_OPEN_UNLOCKED). Nothing is captured
 // and nothing about the Gallery's contents ever reaches the launcher: the app reports two booleans.
 //
-//   GET  /tai/native/gallery-shield/poll   the app's long poll (25 s): { lock: <id> } when a capture wants the lock
+//   GET  /tai/native/gallery-shield/poll   the app's long poll (25 s): { lock: <id> } when a capture wants the lock,
+//                                          { release: <id> } when that capture has finished (no PIN: images come back)
 //   POST /tai/native/gallery-shield/state  { open, unlocked, ack? }: the app's state, and the lock confirmation
 //
-// Events (stable names for v6.8.7.2): gallery.shield.locked, gallery.shield.refused, gallery.shield.unconfirmed.
+// Events (stable names for v6.8.7.2): gallery.shield.locked, gallery.shield.refused, gallery.shield.unconfirmed,
+// gallery.shield.released.
 
 export const SHIELD_WAIT_MS = 500;
 export const SHIELD_POLL_MS = 25_000;
@@ -28,6 +30,7 @@ export function createCaptureShield({ waitMs = SHIELD_WAIT_MS, pollMs = SHIELD_P
   const pollers = new Set();          // app long polls waiting for a lock request
   const acks = new Map();             // lock id → resolve
   let pendingLock = null;             // a lock asked while no poll was open; delivered to the next poll
+  let pendingRelease = null;          // a capture that finished while no poll was open
 
   function report({ open, unlocked, ack } = {}) {
     state = { open: open === true, unlocked: unlocked === true, at: now() };
@@ -37,6 +40,7 @@ export function createCaptureShield({ waitMs = SHIELD_WAIT_MS, pollMs = SHIELD_P
 
   function poll(signal) {
     if (pendingLock !== null) { const id = pendingLock; pendingLock = null; return Promise.resolve({ lock: id }); }
+    if (pendingRelease !== null) { const id = pendingRelease; pendingRelease = null; return Promise.resolve({ lock: null, release: id }); }
     return new Promise((resolve) => {
       const entry = { resolve: (v) => { clearTimeout(timer); pollers.delete(entry); resolve(v); } };
       const timer = setTimeout(() => entry.resolve({ lock: null }), pollMs);
@@ -56,14 +60,22 @@ export function createCaptureShield({ waitMs = SHIELD_WAIT_MS, pollMs = SHIELD_P
     else pendingLock = id;
     const ok = await confirmed;
     if (pendingLock === id) pendingLock = null;
-    if (ok) { onEvent('gallery.shield.locked', { purpose }); return { ok: true, confirmed: true }; }
+    if (ok) { onEvent('gallery.shield.locked', { purpose }); return { ok: true, confirmed: true, id }; }
     if (state.open && state.unlocked) {
       onEvent('gallery.shield.refused', { purpose });
-      return { ok: false, confirmed: false, code: 'GALLERY_OPEN_UNLOCKED', error: SHIELD_REFUSAL };
+      return { ok: false, confirmed: false, id, code: 'GALLERY_OPEN_UNLOCKED', error: SHIELD_REFUSAL };
     }
     onEvent('gallery.shield.unconfirmed', { purpose, lastOpen: state.open, lastUnlocked: state.unlocked });
-    return { ok: true, confirmed: false };
+    return { ok: true, confirmed: false, id };
   }
 
-  return { report, poll, beforeCapture, state: () => ({ ...state }) };
+  /** The capture is over (done, failed or cancelled). With no PIN set the app shows the Gallery again; a PIN keeps it locked. */
+  function afterCapture(id) {
+    if (typeof id !== 'number') return;
+    if (pollers.size) for (const p of [...pollers]) p.resolve({ lock: null, release: id });
+    else pendingRelease = id;
+    onEvent('gallery.shield.released', {});
+  }
+
+  return { report, poll, beforeCapture, afterCapture, state: () => ({ ...state }) };
 }

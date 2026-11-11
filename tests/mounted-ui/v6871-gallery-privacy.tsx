@@ -11,7 +11,7 @@ import { StudioRail } from '../../src/components/StudioRail';
 import { derivePinHash, galleryLockState, loadGalleryLock, lockGallery, resetGalleryLockForTests, setGalleryPin, unlockGallery, startCaptureShield } from '../../src/utils/galleryLock';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-let stored: any = null; const posts: any[] = []; let shieldLock: number | null = null;
+let stored: any = null; const posts: any[] = []; let shieldLock: number | null = null, shieldRelease: number | null = null;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input), body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -23,7 +23,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     return Response.json({ ok: true });
   }
   if (path.endsWith('/gallery-shield/state')) { posts.push({ shield: body }); return Response.json({ ok: true }); }
-  if (path.endsWith('/gallery-shield/poll')) { await new Promise(r => setTimeout(r, 5)); const lock = shieldLock; shieldLock = null; return Response.json({ lock }); }
+  if (path.endsWith('/gallery-shield/poll')) { await new Promise(r => setTimeout(r, 5)); const lock = shieldLock; shieldLock = null; const release = lock === null ? shieldRelease : null; if (release !== null) shieldRelease = null; return Response.json({ lock, ...(release !== null ? { release } : {}) }); }
   return realFetch(input, init);
 }) as typeof fetch;
 
@@ -94,15 +94,20 @@ await provesAsync({ claim: ['v6871.gallery_privacy'], id: 'v6871.d6.capture_shie
   assert.ok(host.querySelector('[data-gallery-content]'));
   const ac = new AbortController(); shieldLock = 7; startCaptureShield(ac.signal);
   for (let i = 0; i < 50 && !posts.some(p => p.shield?.ack === 7); i++) await settle();
-  ac.abort();
   const ack = posts.find(p => p.shield?.ack === 7);
   assert.ok(ack, 'the app confirmed lock 7');
   assert.deepEqual(ack.shield, { open: true, unlocked: false, ack: 7 }, 'two booleans only, and the lock is in place before the confirmation');
-  assert.equal(host.querySelector('[data-gallery-content]'), null, 'with no PIN the images are hidden too');
-  const again = host.querySelector('[data-gallery-show-again]') as HTMLButtonElement;
-  assert.ok(again, 'no PIN: "Show the Gallery again" needs nothing more');
-  await act(async () => again.click()); await settle();
-  assert.ok(host.querySelector('[data-gallery-content]'));
+  assert.equal(host.querySelector('[data-gallery-content]'), null, 'with no PIN the images are hidden while TAI looks');
+  // The capture finishes: with no PIN set the images come back by themselves (Ty, v6.8.7.1: no click needed).
+  shieldRelease = 7;
+  for (let i = 0; i < 50 && !host.querySelector('[data-gallery-content]'); i++) await settle();
+  assert.ok(host.querySelector('[data-gallery-content]'), 'no PIN: the Gallery comes back when the capture is over');
+  // With a PIN set, the same release does not unlock it.
+  await act(async () => { await setGalleryPin('8642'); });
+  await act(async () => { lockGallery('capture'); }); shieldRelease = 8;
+  for (let i = 0; i < 20; i++) await settle();
+  assert.equal(host.querySelector('[data-gallery-content]'), null, 'a set PIN keeps the Gallery locked after the capture');
+  ac.abort();
   await act(async () => r3.unmount());
   assert.ok(<LockedThumb />);
 });
