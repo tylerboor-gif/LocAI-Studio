@@ -12,6 +12,9 @@ import {
 } from '../utils/tai/modelConfig';
 import type { TaiSessionMode } from '../utils/tai/sessionProtocol';
 import { AppleCloudSettings, MacGptSettings } from './TaiCloudLanes';
+import { SettingRow, Select } from './ui';
+import { LOCAL_BRAIN_OPTIONS, loadLocalBrainPreference, saveLocalBrainPreference, subscribeLocalBrain, localBrainRevision } from '../utils/tai/localBrain';
+import { appleContextBasis } from '../utils/tai/appleContext';
 
 /** The nearest allowed step (the store refuses anything off-step rather than rounding it silently). */
 const snap = (c: { min: number; step: number }, x: number) => Number((Math.round((x - c.min) / c.step) * c.step + c.min).toFixed(4));
@@ -35,6 +38,7 @@ export function TaiModelSettings({ mode, live, startedWith, ambient }: { mode: T
     {card.sections.map(section => <SectionControls key={section} section={section} values={values} live={live} startedWith={startedWith ?? null} onSet={(k, v) => set(section, k, v)} onRestore={() => { try { restoreSectionDefaults(section); setError(''); } catch (e) { setError(String(e)); } }} multiple={card.sections.length > 1} />)}
     {!card.sections.length && <p className="tai-fine" data-tai-model-no-controls>No generation settings are adjustable for this model here. The voice is chosen below.</p>}
     {card.facts.length > 0 && <dl className="taui-model-truth" aria-label="Other settings">{card.facts.map(f => <Fact key={f.label} f={f} />)}</dl>}
+    {card.id === 'qwen-apple' && <LocalBrainSetting />}
     <div className="taui-model-tools" data-tai-model-tools><p className="field-label">Tools</p>
       {card.tools.length ? <dl className="taui-model-truth">{card.tools.map(f => <Fact key={f.label} f={f} />)}</dl> : <p className="tai-fine">Same as Qwen and Apple: LocAI actions are app-directed and need your approval.</p>}
     </div>
@@ -77,5 +81,17 @@ function SectionControls({ section, values, live, startedWith, onSet, onRestore,
     })}
     <div className="taui-control-foot"><button type="button" className="btn btn-ghost" data-tai-restore-defaults={section} disabled={isDefault} onClick={onRestore}>Restore defaults</button>
       <small className="tai-fine">Settings <code>{receipt.configId}</code>{isDefault ? ' · defaults' : ''} · recorded with each {section.startsWith('gemini') ? 'session' : 'turn'}.</small></div>
+  </div>;
+}
+
+/** v6.8.7 decision 4 — who answers ordinary turns in Qwen + Apple. Read at each turn; grants no authority. */
+function LocalBrainSetting() {
+  useSyncExternalStore(subscribeLocalBrain, localBrainRevision, localBrainRevision);
+  const [error, setError] = useState('');
+  const reported = appleContextBasis() === 'runtime-reported';
+  return <div data-tai-local-brain>
+    <SettingRow label="TAI's local brain" help={`Automatic: ${reported ? "Apple Intelligence answers first on this Mac" : "Apple first needs macOS 27's reported context window; until then LocAI's existing route decides"}. Qwen answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says so. Applies from the next turn.`}
+      control={<Select label="TAI's local brain" width="sm" value={loadLocalBrainPreference()} options={LOCAL_BRAIN_OPTIONS} onChange={value => { try { saveLocalBrainPreference(value); setError(''); } catch { setError("TAI's local brain could not be saved."); } }} />} />
+    {error && <p className="ui-alert" role="alert">{error}</p>}
   </div>;
 }

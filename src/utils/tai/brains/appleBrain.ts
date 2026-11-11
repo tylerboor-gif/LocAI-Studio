@@ -30,6 +30,8 @@ export interface AppleReplyMetrics {
 export type AppleReadiness = 'available' | 'device-not-eligible' | 'apple-intelligence-off' | 'model-not-ready' | 'unknown' | 'broker-unavailable';
 
 export class AppleGuardrailRefusal extends Error { readonly code = 'guardrail-refusal'; constructor() { super("Apple's guardrails declined this request."); this.name = 'AppleGuardrailRefusal'; } }
+/** v6.8.7 decision 4: the packed request does not fit Apple's context window. Raised before any model call. */
+export class AppleOverWindow extends Error { readonly code = 'apple-over-window'; constructor(public inputTokens: number, public contextTokens: number) { super(`The request (about ${inputTokens} tokens with the reply reserve) exceeds Apple Intelligence's ${contextTokens}-token window.`); this.name = 'AppleOverWindow'; } }
 export class AppleUnavailable extends Error { readonly code = 'apple-unavailable'; constructor(public state: AppleReadiness, detail: string) { super(detail); this.name = 'AppleUnavailable'; } }
 
 export interface AppleBrain extends Brain {
@@ -120,7 +122,9 @@ export function markAppleSupplied(seen: AppleSeen, c: Pick<AppleCatchUp, 'suppli
   if (currentTurnId) { seen.ids.add(currentTurnId); seen.ownReplyAfter = currentTurnId; }
 }
 
-export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number } = {}): AppleBrain {
+export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
+  /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
+  refuseOverWindow?: () => boolean } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
@@ -224,6 +228,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
         const prompt = `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${workingGuidance(workingMode)}\n\nThe owner says: ${userText}`;
         const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
+        if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
         // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
         const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
           'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,

@@ -2,6 +2,8 @@ import { loadCloudPrefs } from './cloudPrefs';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
 import { createHybridBrain, type TurnRouter, type HybridEvent } from './brains/hybridBrain';
+import { loadLocalBrainPreference, appleFirstActive, type LocalBrainPolicy } from './localBrain';
+import { appleContextBasis } from './appleContext';
 import { brainForMode } from './brains/manifests';
 import { createSenseContext, type HybridSenses } from './senses/senseContext';
 import { withHostFirstReads } from './senses/hostFirst';
@@ -74,7 +76,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   };
   const hybridBrain = () => {
     const qwen = asQwenBrain(opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts }) : createQwenResponder({ getSampling: sampling, capabilityFacts }));
-    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true }), route: opts.route, senses: opts.senses ?? createSenseContext() });
+    // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
+    const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
+    const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route: opts.route, senses: opts.senses ?? createSenseContext(), localBrain });
     hybrid.onEvent = opts.onHybridEvent;
     return hybrid;
   };
