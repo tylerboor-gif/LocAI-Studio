@@ -12,7 +12,7 @@ export async function run(ctx) {
   const targets=(sources.body?.result?.targets??[]).filter(t=>t.kind==='window'&&t.applicationBundleId==='com.google.Chrome'&&String(t.title??'').startsWith('LocAI native rehearsal — SIMULATION'));
   if(targets.length!==1)return {status:'not-run',code:'ONE_LOCAL_REHEARSAL_WINDOW_REQUIRED'};
   const since=Date.now(), target=targets[0];
-  const ready=choice(await ctx.ask('In Desk Lab, Start your camera and keep tracking visible. Keep your usual local TAI voice/session settings. This check will read and capture ONLY the open local native rehearsal window once for AFM, with a small synthetic embedding load. Camera pixels never go to AFM. During the check, say a brief hello to TAI (a local greeting test). Ready to permit that one dummy-window capture? (y/n/s)'));
+  const ready=choice(await ctx.ask('Start the Desk Lab camera and say hello to TAI during this check; it captures only the dummy rehearsal window once (camera pixels never go to AFM). Ready? (y/n/s)'));
   if(!['y','yes'].includes(ready))return {status:'not-run',code:'OWNER_SKIPPED_CONTENTION'};
   const taskId=`probe-native-contention-${Date.now()}`;
   const inspect=async(operation,args)=>{
@@ -29,7 +29,7 @@ export async function run(ctx) {
   const image=await inspect('interpret',{...scope,document:documents[0],includeOCR:true,question:'Describe this dummy rehearsal window in one short sentence. Do not act.'});
   const ended=Date.now();loading=false;await load;
   const resources=await invokeNative(ctx,'system','resources',{},5000);
-  const grade=choice(await ctx.ask('Stop Desk Lab tracking now. During the overlap, did camera feedback, your usual local spoken reply and Stop remain usable, and did the actual camera indicator turn off? (y/n/s; optional notes stay local)'));
+  const grade=choice(await ctx.ask('Stop Desk Lab tracking now. Did camera feedback, TAI\'s spoken reply and Stop stay usable, and did the camera light go off? (y/n/s)'));
   const response=await launcher(ctx,'/tai/telemetry/bench?suite=hands-workspace&limit=500');
   const events=response.ok?sourceRows(response.body.runs,ctx.identity,since):[];
   const samples=events.filter(r=>['gesture-sample','gesture-accepted'].includes(r.event)&&r.at>=started-1000&&r.at<=ended+1000&&r.metrics?.fps>0);

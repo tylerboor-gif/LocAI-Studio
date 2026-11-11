@@ -11,17 +11,37 @@ export const HANDS_MODEL_CASES = Object.freeze([
 ]);
 const normalize = text => String(text ?? '').trim().replace(/[.!]$/, '').toUpperCase();
 const median = xs => [...xs].sort((a,b) => a-b)[Math.floor(xs.length/2)] ?? 0;
+const HEADERS = { 'x-locai-client': 'locai-app', 'content-type': 'application/json' };
+/** POST and read NDJSON as it streams; `firstMs` is when the first frame carrying words arrived (client-side, both models). */
+async function streamed(ctx, path, body, words) {
+  const began = Date.now(), frames = []; let firstMs = null, size = 0, rest = '';
+  const r = await (ctx.fetchImpl ?? fetch)(LAUNCHER + path, { method: 'POST', headers: HEADERS, body: JSON.stringify(body), signal: AbortSignal.timeout(60000), redirect: 'error' });
+  if (!r.ok || !r.body) return null;
+  const reader = r.body.getReader(), decoder = new TextDecoder();
+  for (;;) {
+    const { done, value } = await reader.read(); if (done) break;
+    size += value.byteLength; if (size > 1048576) { await reader.cancel(); return null; }
+    const lines = (rest + decoder.decode(value, { stream: true })).split('\n'); rest = lines.pop();
+    for (const line of lines.filter(Boolean)) { const f = JSON.parse(line); frames.push(f); if (firstMs == null && words(f)) firstMs = Date.now() - began; }
+  }
+  if (rest.trim()) { const f = JSON.parse(rest); frames.push(f); if (firstMs == null && words(f)) firstMs = Date.now() - began; }
+  return { frames, firstMs, ms: Date.now() - began };
+}
 async function qwen(ctx, prompt, index) {
-  const requestId = `probe-hands-model-${Date.now()}-${index}`, began = Date.now();
+  const requestId = `probe-hands-model-${Date.now()}-${index}`;
   try {
-    const r = await (ctx.fetchImpl ?? fetch)(LAUNCHER + '/tai/local/generate', { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' },
-      body: JSON.stringify({ requestId, messages: [{ role: 'system', content: EVAL_INSTRUCTIONS }, { role: 'user', content: prompt }], maxTokens: 64, temperature: 0 }), signal: AbortSignal.timeout(60000), redirect: 'error' });
-    const raw = await r.text(); if (!r.ok || raw.length > 1048576) return null;
-    const frames = raw.trim().split('\n').filter(Boolean).map(line => JSON.parse(line));
-    if (!frames.some(f => f.type === 'completed') || frames.some(f => f.type === 'error' || f.type === 'cancelled')) return null;
-    return { text: frames.filter(f => f.type === 'text').map(f => f.text ?? '').join(''), ms: Date.now() - began };
+    const r = await streamed(ctx, '/tai/local/generate', { requestId, messages: [{ role: 'system', content: EVAL_INSTRUCTIONS }, { role: 'user', content: prompt }], maxTokens: 64, temperature: 0 }, f => f.type === 'text' && !!f.text);
+    if (!r || !r.frames.some(f => f.type === 'completed') || r.frames.some(f => f.type === 'error' || f.type === 'cancelled')) return null;
+    return { text: r.frames.filter(f => f.type === 'text').map(f => f.text ?? '').join(''), ms: r.ms, firstMs: r.firstMs };
   } catch { return null; }
   finally { await launcher(ctx, '/tai/local/cancel', { requestId, cause: 'probe' }); }
+}
+async function afm(ctx, sessionId, prompt) {
+  try {
+    const r = await streamed(ctx, '/tai/native/invoke', { app: 'senses', module: 'appleModel', op: 'respond', args: { sessionId, prompt, maxTokens: 64, temperature: 0, stream: true }, deadlineMs: 60000 }, f => f.t === 'stream' && !!f.chunk?.delta);
+    const end = r?.frames.findLast(f => f.t === 'result' || f.t === 'error');
+    return end?.t === 'result' ? { result: end.result ?? {}, ms: r.ms, firstMs: r.firstMs } : null;
+  } catch { return null; }
 }
 export async function run(ctx) {
   const available = await invokeNative(ctx, 'appleModel', 'availability');
@@ -33,26 +53,33 @@ export async function run(ctx) {
   if (available.notRunning || local.notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   if (available.body?.result?.state !== 'available' || local.body?.state !== 'ready') return { status: 'not-run', code: 'BOTH_LOCAL_MODELS_REQUIRED' };
   if (local.body?.health?.identity?.fixture === true) return { status: 'not-run', code: 'REAL_LOCAL_MODEL_REQUIRED' };
-  const metrics = { cases: HANDS_MODEL_CASES.length, afmCompleted: 0, qwenCompleted: 0, afmCorrect: 0, qwenCorrect: 0, afmNativeComponentCounts: 0, retainedHistoryKnown: false, imageUsageKnown: false, modelSelectionChanged: false, qwenLaunched, afmNativeProfiles: 0 };
-  const aTimes = [], qTimes = [];
+  // Route: both answers are local (LocAI Senses on this Mac; the local Qwen worker), and whether TAI's Automatic local
+  // brain routes ordinary turns to Apple here (it does only when Senses reports Apple's window at runtime: macOS 27).
+  const appleWindowReported = typeof available.body?.result?.contextTokens === 'number';
+  const metrics = { cases: HANDS_MODEL_CASES.length, afmCompleted: 0, qwenCompleted: 0, afmCorrect: 0, qwenCorrect: 0, afmNativeComponentCounts: 0, retainedHistoryKnown: false, imageUsageKnown: false, modelSelectionChanged: false, qwenLaunched, afmNativeProfiles: 0,
+    afmRouteLocal: true, qwenRouteLocal: true, appleWindowReported, automaticRoutesToApple: appleWindowReported, afmFirstWordsKnown: 0, qwenFirstWordsKnown: 0 };
+  const aTimes = [], qTimes = [], aFirst = [], qFirst = [];
   for (const [index, c] of HANDS_MODEL_CASES.entries()) {
     const sessionId = `probe-hands-model-${Date.now()}-${index}`;
     try {
       const open = await invokeNative(ctx, 'appleModel', 'open', { sessionId, instructions: EVAL_INSTRUCTIONS });
       if (open.body?.t === 'result') {
-        const start = Date.now(), a = await invokeNative(ctx, 'appleModel', 'respond', { sessionId, prompt: c.prompt, maxTokens: 64, temperature: 0, stream: false });
-        if (a.body?.t === 'result') {
-          metrics.afmCompleted++; aTimes.push(Date.now() - start);
-          if (normalize(a.body.result?.text) === c.expected) metrics.afmCorrect++;
-          if (a.body.result?.workingProfile === 'native-dynamic-profile') metrics.afmNativeProfiles++;
-          if (a.body.result?.contextAccounting?.basis === 'native-components') metrics.afmNativeComponentCounts++;
+        const a = await afm(ctx, sessionId, c.prompt);
+        if (a) {
+          metrics.afmCompleted++; aTimes.push(a.ms); if (a.firstMs != null) { metrics.afmFirstWordsKnown++; aFirst.push(a.firstMs); }
+          if (normalize(a.result.text) === c.expected) metrics.afmCorrect++;
+          if (a.result.workingProfile === 'native-dynamic-profile') metrics.afmNativeProfiles++;
+          if (a.result.contextAccounting?.basis === 'native-components') metrics.afmNativeComponentCounts++;
         }
       }
     } finally { await invokeNative(ctx, 'appleModel', 'close', { sessionId }); }
     const q = await qwen(ctx, c.prompt, index);
-    if (q) { metrics.qwenCompleted++; qTimes.push(q.ms); if (normalize(q.text) === c.expected) metrics.qwenCorrect++; }
+    if (q) { metrics.qwenCompleted++; qTimes.push(q.ms); if (q.firstMs != null) { metrics.qwenFirstWordsKnown++; qFirst.push(q.firstMs); } if (normalize(q.text) === c.expected) metrics.qwenCorrect++; }
   }
   metrics.afmP50Ms = median(aTimes); metrics.qwenP50Ms = median(qTimes);
+  // First words are reported only when every case streamed words; otherwise 0 with the *Known count saying why.
+  metrics.afmFirstWordsP50Ms = metrics.afmFirstWordsKnown === metrics.cases ? median(aFirst) : 0;
+  metrics.qwenFirstWordsP50Ms = metrics.qwenFirstWordsKnown === metrics.cases ? median(qFirst) : 0;
   if (metrics.afmCompleted !== metrics.cases || metrics.qwenCompleted !== metrics.cases) return { status: 'not-run', code: 'LOCAL_MODEL_CASES_INCOMPLETE', metrics };
   return { status: metrics.afmCorrect === metrics.cases && metrics.qwenCorrect === metrics.cases ? 'pass' : 'fail', code: 'LOCAL_MODEL_QUALITY_COMPARISON', metrics };
 }

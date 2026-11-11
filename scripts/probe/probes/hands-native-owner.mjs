@@ -35,7 +35,7 @@ async function collect(ctx, since) {
 export async function inspection(ctx) {
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
   const since = Date.now();
-  const a = answer(await ctx.ask('Native capabilities → Inspect one window: open the dummy page in Chrome, refresh and choose that window. Inspect its controls, then Capture & ask TAI. Check the exact text/selected option against the page. Start another Capture & ask TAI and press Stop & discard while it is working. Were AX/OCR and the image answer accurate, with Stop ending the pending answer? (y/n/s; notes stay local)'));
+  const a = answer(await ctx.ask('Native capabilities → Inspect one window: choose the Chrome dummy page, Capture & ask TAI and check the answer, then capture again and press Stop & discard. Accurate, and did Stop end it? (y/n/s)'));
   if (a === 'n' || a === 'no') return { status: 'fail', code: 'OWNER_NATIVE_INSPECTION_FAILED' };
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
   return classifyInspection(await collect(ctx, since));
@@ -43,7 +43,7 @@ export async function inspection(ctx) {
 export async function execution(ctx) {
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
   const since = Date.now();
-  const a = answer(await ctx.ask('Reset/open the local Chrome dummy page, refresh and select it. Expand Supervised native rehearsal; review and approve the five dummy steps. Press Stop native rehearsal once during the run, then Inspect & resume approved steps. Keep mouse/keyboard still after resuming. Check all five effects, TAI/Mini status and the grouped Activity receipts. Did Stop halt queued work, resume avoid repeats, and only the local dummy controls change? (y/n/s; notes stay local)'));
+  const a = answer(await ctx.ask('Supervised native rehearsal on the Chrome dummy page: approve the 5 steps, press Stop once mid-run, then Inspect & resume, hands off. All 5 effects right and nothing repeated? (y/n/s)'));
   if (a === 'n' || a === 'no') return { status: 'fail', code: 'OWNER_NATIVE_EXECUTION_FAILED' };
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
   return classifyExecution(await collect(ctx, since));

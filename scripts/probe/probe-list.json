@@ -395,6 +395,20 @@
       "platform": "darwin",
       "timeoutSec": 180
     },
+    "senses-sdk27-build": {
+      "title": "LocAI Senses built with SDK 27 on and running the SDK 27 path",
+      "kind": "module",
+      "module": "scripts/probe/probes/senses-sdk27-build.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "hands-event-monitor": {
+      "title": "Owner-input monitor delivery in the Senses agent (move the mouse once)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-event-monitor.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
     "hands-native-contention": {
       "title": "Owner native image plus Desk Lab and bounded synthetic load overlap",
       "kind": "module",
@@ -587,12 +601,14 @@
       "locai-launcher",
       "os-build",
       "native-apps-build",
+      "senses-sdk27-build",
       "native-check",
       "hands-native-fixtures",
-      "afm-working-profiles",
-      "hands-local-model-eval",
       "hands-native-inspection",
+      "afm-working-profiles",
+      "hands-event-monitor",
       "hands-native-execution",
+      "hands-local-model-eval",
       "hands-native-contention"
     ],
     "hands-b": [
@@ -600,12 +616,14 @@
       "locai-launcher",
       "os-build",
       "native-apps-build",
+      "senses-sdk27-build",
       "native-check",
       "hands-native-fixtures",
-      "afm-working-profiles",
-      "hands-local-model-eval",
       "hands-native-inspection",
+      "afm-working-profiles",
+      "hands-event-monitor",
       "hands-native-execution",
+      "hands-local-model-eval",
       "hands-native-contention"
     ]
   }

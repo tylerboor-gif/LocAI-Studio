@@ -101,7 +101,8 @@ export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59,
 export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
   switch (module) {
     case 'handsExecutor': return op === 'availability' || op === 'release' ? null : handsExecutionBinding({ ...args, operation: op }) ? 'hands-native-action' : { refuse: 'Only exact supervised local rehearsal actions are supported.' };
-    case 'hands': return op === 'availability' || op === 'invalidate' ? null :
+    // v6.8.7: 'supervision' reports input-monitor delivery counts only (no content, no capture, no action).
+    case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' ? null :
       ['inspect', 'interpret', 'verify'].includes(op) && handsInspectionBinding({ ...args, operation: op }) ? 'hands-inspect' : { refuse: 'Hands permits only a bound selected-window inspection; no actions are enabled.' };
     case 'vision': {
       if (op !== 'recognizeText') return { refuse: `vision has no governed operation ${op}.` };

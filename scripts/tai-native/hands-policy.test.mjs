@@ -14,6 +14,8 @@ test('read approval cannot authorize a different window, revision, pixels or ope
 test('no action, display, malformed or standing read authority is admitted', () => {
   const l = ledger();
   for (const operation of ['press', 'type', 'select', 'scroll', 'unknown']) assert.ok(capabilityFor('hands', operation, request).refuse);
+  // v6.8.7: the supervision diagnostic reports input-monitor counts only, like availability; it needs and grants nothing.
+  assert.equal(capabilityFor('hands', 'supervision', {}), null);
   for (const change of [{ target: 'display-42' }, { taskRevision: -1 }, { taskRevision: NaN }, { taskId: '' }, { includeOCR: undefined }]) assert.ok(l.grant('hands-inspect', { bind: { ...request, ...change } }).error);
   assert.ok(l.grant('hands-inspect').error); assert.ok(l.arm('hands-inspect').error);
 });

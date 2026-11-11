@@ -4,7 +4,7 @@ import { run as evaluate, HANDS_MODEL_CASES } from './probes/hands-local-model-e
 import { classifyInspection, classifyExecution } from './probes/hands-native-owner.mjs';
 import { sourceRows } from './probes/hands-workspace-evidence.mjs';
 import { sanitizeResult, privacyFindings } from './receipt.mjs';
-function modelFixture({ wrong = false, incomplete = false, unavailable = false } = {}) {
+function modelFixture({ wrong = false, incomplete = false, unavailable = false, window = null } = {}) {
   const prompts = [], routes = [], sessions = new Map(); let closed = 0;
   const fetchImpl = async (url, init) => {
     routes.push(url); assert.ok(url.startsWith('http://127.0.0.1:8890/'));
@@ -16,13 +16,14 @@ function modelFixture({ wrong = false, incomplete = false, unavailable = false }
       return new Response(JSON.stringify({ type: 'text', text: c.expected }) + '\n' + (incomplete ? '' : JSON.stringify({ type: 'completed', metrics: {} })) + '\n');
     }
     assert.equal(b.module, 'appleModel'); let result = {};
-    if (b.op === 'availability') result = { state: 'available' };
+    if (b.op === 'availability') result = { state: 'available', ...(window ? { contextTokens: window } : {}) };
     if (b.op === 'open') { sessions.set(b.args.sessionId, b.args.instructions); result = { opened: true }; }
     if (b.op === 'close') { closed++; sessions.delete(b.args.sessionId); }
     if (b.op === 'respond') {
       assert.ok(sessions.has(b.args.sessionId)); prompts.push(['afm', b.args.prompt]);
       const c = HANDS_MODEL_CASES.find(c => c.prompt === b.args.prompt);
       result = { text: wrong ? 'WRONG' : c.expected, contextAccounting: { basis: 'native-components' } };
+      if (b.args.stream) return new Response(JSON.stringify({ t: 'stream', chunk: { delta: result.text } }) + '\n' + JSON.stringify({ t: 'result', result }) + '\n');
     }
     return new Response(JSON.stringify({ t: 'result', result }) + '\n');
   };
@@ -36,6 +37,11 @@ test('local model comparison sends identical isolated cases and scores quality s
   assert.equal(r.metrics.modelSelectionChanged, false);
   assert.deepEqual(privacyFindings(sanitizeResult(r)), []);
   const bad = await evaluate(modelFixture({ wrong: true }).ctx); assert.equal(bad.status, 'fail'); assert.equal(bad.metrics.qwenCorrect, HANDS_MODEL_CASES.length);
+  // First words are measured as both streams arrive; the route facts say where each answer ran and how Automatic routes.
+  assert.equal(r.metrics.afmFirstWordsKnown, HANDS_MODEL_CASES.length); assert.equal(r.metrics.qwenFirstWordsKnown, HANDS_MODEL_CASES.length);
+  assert.ok(r.metrics.afmFirstWordsP50Ms >= 0 && r.metrics.qwenFirstWordsP50Ms >= 0);
+  assert.equal(r.metrics.afmRouteLocal, true); assert.equal(r.metrics.qwenRouteLocal, true); assert.equal(r.metrics.automaticRoutesToApple, false, 'no reported window: Automatic keeps the typed route');
+  const reported = await evaluate(modelFixture({ window: 8192 }).ctx); assert.equal(reported.metrics.appleWindowReported, true); assert.equal(reported.metrics.automaticRoutesToApple, true);
 });
 test('missing local model or truncated NDJSON is NOT RUN, never model-quality PASS', async () => {
   const f = modelFixture({ unavailable: true }); assert.equal((await evaluate(f.ctx)).status, 'not-run'); assert.equal(f.prompts.length, 0);
@@ -92,4 +98,33 @@ test('contention probe captures only a verified dummy document and posts scoped 
     assert.ok(requests.every(r=>!r.b.args?.source||r.b.args.source!=='camera'));
     if(!wrongDocument){assert.equal(r.metrics.gpuUsageKnown,false);assert.equal(r.metrics.voiceInstrumented,false);assert.deepEqual(privacyFindings(sanitizeResult(r)),[]);}
   }
+});
+test('event monitor step passes only on delivered pointer input; key-only or silent is EVENT_MONITOR_SILENT', async () => {
+  const { run } = await import('./probes/hands-event-monitor.mjs');
+  const fixture = ({ pointer = 0, key = 0, installed = true, old = false }) => { let reads = 0; return { ask: async () => 'y', delayImpl: async () => {}, fetchImpl: async (_url, init) => {
+    const b = JSON.parse(init.body); assert.equal(b.module, 'hands'); assert.equal(b.op, 'supervision'); assert.equal(b.consentRef, undefined, 'no consent is requested');
+    if (old) return new Response(JSON.stringify({ t: 'error', code: 'unknown-op' }) + '\n');
+    const after = reads++ > 0;
+    return new Response(JSON.stringify({ t: 'result', result: { monitorInstalled: installed, ownerInputObserved: after && (pointer + key) > 0, pointerInputEvents: 4 + (after ? pointer : 0), keyInputEvents: 2 + (after ? key : 0) } }) + '\n');
+  } }; };
+  const pass = await run(fixture({ pointer: 3, key: 1 })); assert.equal(pass.status, 'pass'); assert.equal(pass.code, 'EVENT_MONITOR_DELIVERED'); assert.equal(pass.metrics.pointerEventsDelivered, 3);
+  assert.equal((await run(fixture({ key: 2 }))).code, 'EVENT_MONITOR_SILENT', 'the Enter key alone does not prove mouse delivery');
+  assert.equal((await run(fixture({}))).code, 'EVENT_MONITOR_SILENT');
+  assert.equal((await run(fixture({ installed: false }))).code, 'EVENT_MONITOR_NOT_INSTALLED');
+  assert.equal((await run(fixture({ old: true }))).status, 'not-run');
+  assert.equal((await run({ ask: null })).code, 'OWNER_CHECK_NEEDED');
+  assert.deepEqual(privacyFindings(sanitizeResult('hands-event-monitor', pass)), []);
+});
+test('SDK27 build step needs a fresh flagged Senses build and the running agent reporting Apple\'s window', async () => {
+  const { run } = await import('./probes/senses-sdk27-build.mjs');
+  const ctx = (state = 'available', contextTokens = 8192) => ({ fetchImpl: async () => new Response(JSON.stringify({ t: 'result', result: { state, ...(contextTokens ? { contextTokens } : {}), workingProfiles: true } }) + '\n') });
+  const deps = (o = {}) => ({ root: '/x', platform: { sdkVersion: o.sdk ?? '27.2' }, flags: o.flags ?? (() => ['-D', 'LOCAI_SDK_27']), freshness: () => o.fresh ?? 'fresh', readStamp: () => JSON.stringify({ sdk27Enabled: o.flagOn ?? true }) });
+  const ok = await run(ctx(), deps()); assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'SENSES_SDK27_BUILT_AND_RUNNING'); assert.equal(ok.metrics.contextTokens, 8192);
+  assert.equal((await run(ctx(), deps({ sdk: '26.5' }))).code, 'SDK27_NOT_SELECTED');
+  assert.equal((await run(ctx(), deps({ flags: () => [] }))).code, 'SDK27_DISABLED_BY_ENV');
+  assert.equal((await run(ctx(), deps({ fresh: 'stale' }))).code, 'SENSES_BUILD_NOT_FRESH');
+  assert.equal((await run(ctx(), deps({ flagOn: false }))).code, 'SDK27_FLAG_OFF');
+  assert.equal((await run(ctx('available', null), deps())).code, 'SDK27_RUNTIME_NOT_REPORTED', 'an older running agent cannot pass on the stamp alone');
+  assert.equal((await run(ctx('model-not-ready'), deps())).status, 'not-run');
+  assert.deepEqual(privacyFindings(sanitizeResult('senses-sdk27-build', ok)), []);
 });

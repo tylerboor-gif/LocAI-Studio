@@ -91,11 +91,13 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     private var epoch = 0
     private var inputMonitor: Any?
     private var observedOwnerInput = false
+    // v6.8.7: delivery counts for the owner probe (counts only; no event content is kept).
+    private var pointerInputEvents = 0, keyInputEvents = 0
     private var workspaceMonitors: [NSObjectProtocol] = []
     private var snapshots: [String: [String: Any]] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate"],
+        ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate", "supervision"],
          "readiness": AXIsProcessTrusted() ? "ready" : "permission-required", "permission": AXIsProcessTrusted() ? "granted" : "not-granted",
          "readinessReason": "One owner-selected window. No native actions enabled.", "transport": "macos-accessibility",
          "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
@@ -109,8 +111,9 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                 workspaceMonitors.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.invalidate() })
             }
         }
-        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] _ in
+        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] event in
             // Executor uses AX calls, never injected NSEvents. Any physical input invalidates its observations.
+            if event.type == .keyDown || event.type == .flagsChanged { self?.keyInputEvents += 1 } else { self?.pointerInputEvents += 1 }
             self?.observedOwnerInput = true; self?.invalidate()
         }
     }
@@ -167,6 +170,17 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     func invoke(_ call: BrokerCall) {
         if call.op == "availability" { call.finish(manifest()); return }
         if call.op == "invalidate" { invalidate(); call.finish(["invalidated": true]); return }
+        if call.op == "supervision" {
+            // v6.8.7 delivery diagnostic: arms the same owner-input monitor supervision uses and reports counts only.
+            // It grants nothing and does not relax the guard; execution still refuses until owner input is observed.
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.monitorInput()
+                call.finish(["monitorInstalled": self.inputMonitor != nil, "ownerInputObserved": self.observedOwnerInput,
+                             "pointerInputEvents": self.pointerInputEvents, "keyInputEvents": self.keyInputEvents])
+            }
+            return
+        }
         guard call.op == "inspect" || call.op == "interpret" || call.op == "verify" else { call.fail("unknown-op", "No native action is enabled by this read-only module.", .refused); return }
         guard let target = call.args["target"] as? String, let taskId = call.args["taskId"] as? String, !taskId.isEmpty, taskId.count <= 100,
               let revision = call.args["taskRevision"] as? Int, revision >= 0 else { call.fail("invalid", "A selected window and task identity/revision are required.", .invalid); return }
