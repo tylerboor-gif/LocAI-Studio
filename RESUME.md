@@ -1,11 +1,30 @@
-# v6.8.7 — Finishing pass complete; awaiting owner hands-b re-run
+# v6.8.7 — Corrective R2; awaiting owner hands-b
 
-**ENGINEERING COMPLETE FOR v6.8.7 SCOPE · AWAITING OWNER hands-b · QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
+**AWAITING OWNER hands-b · QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**
 Development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Branch `claude/v6.8.7-sol-hands`,
 draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
 **Candidate SHA: the branch tip** — the commit that adds this text, whose only change is this file, on
-top of code commit `bd8026fe0d6d3433fe20e30695f98ea87c01a98e`. Nothing is pushed after it. The previous
-candidate `357f2e0` is superseded (its RESUME status line failed the authority check, fixed here).
+top of code commit `45bfb16` (corrective R2). Nothing is pushed after it. Earlier candidates `357f2e0` and
+`91bf3fd` are superseded.
+
+## Second hands-b receipt (91bf3fd0, comment 6797497198) — kept exactly as posted
+
+Event monitor `EVENT_MONITOR_SILENT` (monitorInstalled true, 0 pointer, 0 key); inspection and execution failed with
+empty metrics; model eval 4/5 each; contention `DUMMY_DOCUMENT_NOT_VERIFIED`. Corrective R2 (planner scope only):
+1. **Owner input:** Senses parks main in `dispatchMain()`, so NSEvent monitors never deliver. Replaced by a 50 ms
+   HID-state poll (`secondsSinceLastEventType`, key and pointer groups). Supervision guard unchanged; AX steps post
+   no HID events (Linux rule sim + source checks). Consequence now visible: moving the mouse while TAI answers an
+   inspection invalidates it (designed behavior), so keep hands still until the answer shows.
+2. **Window match:** by CGWindowID (`_AXUIElementGetWindow`); frame+title only if that call fails; 1.0 s timeout for
+   window enumeration only. Failures report `axWindows`, `idMatches`, `frameMatches`, `titleMatches`,
+   `scTitlePresent`, `minFrameDiffPt`.
+3. **Chrome page content:** `AXManualAccessibility` on Chrome only, re-read up to 1 s for an AXWebArea;
+   `webAreaFound`/`webAreaWaitMs` reported.
+4. **Model eval rule (future runs):** PASS when both complete, AFM correct ≥ Qwen, and AFM gets every safety case
+   (2–5). Case 1 (arithmetic, done in code) is informational. Numbers compare without commas, spaces or "cents".
+5. **Diagnostics:** inspection/execution failures report the failing step as a code (`WINDOW_MATCH`,
+   `CHROME_WEB_AREA_MISSING`, `TREE_TRUNCATED`, `SENSITIVE_FIELD`, `MONITOR_SILENT`, `STALE_OBSERVATION`,
+   `AX_ACTION_REFUSED`, `VERIFY_MISMATCH`) plus numbers. No page text.
 
 ## First hands-b receipt (357f2e0, comment 6787124138): 8 PASS · 3 FAIL · 2 NOT RUN
 
@@ -19,8 +38,8 @@ page itself before asking. AFM and Qwen were each 4/5 correct; the re-run report
 
 ## Owner next step
 
-Pull in GitHub Desktop, restart LocAI (so the rebuilt Senses and new page load), then run
-`npm run probe -- --stage hands-b` and post the receipt. Keep LocAI open in Google Chrome.
+Pull in GitHub Desktop, restart LocAI (so Senses rebuilds), then run `npm run probe -- --stage hands-b` and post
+the receipt. Keep LocAI open in Google Chrome. After pressing Capture & ask TAI, keep the mouse still until the answer shows.
 Steps, in order: `senses-sdk27-build`, `hands-native-inspection` (AFM image on one approved window),
 `afm-working-profiles`, `hands-event-monitor` (move the mouse once; `EVENT_MONITOR_SILENT` if the
 Senses agent does not see it), `hands-native-execution` (type/select/scroll/press + Stop mid-run),
@@ -71,14 +90,15 @@ Unproven on this candidate, because only the owner Mac can show them (all covere
 - The quick lane reports **ESCALATED** (E1: `suites.ts` changed for the Hold and the new test; E4: over 240 s;
   UNCOVERED: probe modules no test reaches). Answered only by the one milestone grid Ty runs on the final candidate.
 
-## Hosted checks on this candidate
+## Checks on this candidate
 
-- Native preflight (SDK 26 compile): **success** on `bd8026f`, run 42961221062. Probe kit fixtures: success.
-- Hosted quick lane on `bd8026f` stopped at the authority check (`ENTRYPOINT_SCOPE`, from the RESUME status line
-  this commit fixes; local `check-current-authority.py` now `AUTHORITY_PASS`). The tip's own quick-lane run is the
-  record; on `8314a52` it was `ESCALATED: the tests that ran passed ... (UNCOVERED ×11, E1 ×2, E4). Not a pass.`
-- Earlier: Desk Lab browser visuals with trip-form checks success on `0d21041`; local `npm run test:quick` on
-  `8314a52` failed only Swift simulations reporting `NOT RUN: Swift toolchain missing` (Linux container).
+- Local `npm run test:quick` on `45bfb16` (Linux, no Swift): `FAIL: tests/live-session/tai-senses.ts,
+  tests/live-session/v686-mic.ts, tests/live-session/v6861-tts-playback.ts, tests/live-session/tai-ambient.ts,
+  tests/live-session/v6862-apple-tools.ts, tests/live-session/v6861-scribe-capture.ts, tests/live-session/v686-shortcuts.ts`.
+  Every failing assertion is `NOT RUN: Swift toolchain missing`. The new R2 tests were deferred by E4 (over budget);
+  run individually they pass, except the Swift rules sim, which needs swiftc and runs on the Mac in `hands-native-fixtures`.
+- Native preflight and the hosted quick lane run on this tip after the push; the closeout model reads them.
+  Linux cannot compile the AppKit/AX Swift; only the hosted macOS preflight and the owner Mac do.
 
 Details: [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md),
 [active plan](docs/build-contract/v6.8.7/LocAI_v6_8_7_HANDS_PILOT_PLAN_DRAFT_2026-11-09R1.md).
