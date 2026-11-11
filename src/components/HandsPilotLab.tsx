@@ -1,3 +1,4 @@
+import { TripPreparation } from './TripPreparation';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow, Readout, ReadoutGrid, SettingRow, Toggle, Select, Disclosure } from './ui';
 import { createDOMParkingSurface, PARKING_DOCUMENT, type ParkingSurface } from '../utils/tai/hands/surface';
@@ -131,6 +132,7 @@ export function HandsPilotLab({ onShowHistory, active = true }: { onShowHistory?
         </ButtonRow>
       </Disclosure>
     </>}
-    <Disclosure title="Simulation limits"><p className="ui-note">This exercises local task, approval and recovery safeguards with dummy data. Native screen control, model planning and real parking bookings are not enabled.</p></Disclosure>
+    <TripPreparation saved={task?.tripPreparation} active={active} onSave={draft => world.pilot.saveTripPreparation(draft)} />
+    <Disclosure title="Simulation limits"><p className="ui-note">This exercises local task, approval and recovery safeguards with dummy data. This webpage uses DOM controls. The separate native rehearsal is in Native capabilities; real parking bookings remain unavailable.</p></Disclosure>
   </Surface>;
 }

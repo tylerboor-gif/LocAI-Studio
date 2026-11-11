@@ -2,8 +2,8 @@ import { launcher } from './launcher-client.mjs';
 const boundaries = new Map();
 const unknown = code => ({ status: 'not-run', code: `UNKNOWN_${code}` });
 const answer = value => String(value ?? '').trim().toLowerCase().split(/\s+/)[0]; // optional notes never leave the Mac
-export function sourceRows(rows, identity, since) {
-  return (Array.isArray(rows) ? rows : []).filter(r => r.suiteId === 'hands-workspace' && r.source?.commit === identity.commit && r.source?.tree === identity.tree && r.source?.dirty === false && r.at >= since && r.at <= Date.now() + 1000);
+export function sourceRows(rows, identity, since, suite = 'hands-workspace') {
+  return (Array.isArray(rows) ? rows : []).filter(r => r.suiteId === suite && r.source?.commit === identity.commit && r.source?.tree === identity.tree && r.source?.dirty === false && r.at >= since && r.at <= Date.now() + 1000);
 }
 async function rows(ctx) {
   const response = await launcher(ctx, '/tai/telemetry/bench?suite=hands-workspace&limit=500');

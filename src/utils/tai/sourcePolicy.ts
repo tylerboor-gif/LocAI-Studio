@@ -16,8 +16,8 @@
 //     so no recalled memory carries a private source's content.
 import type { TaiRestrictedSource, TaiTurnV1 } from './sessionProtocol';
 
-export const RESTRICTED_SOURCES: readonly TaiRestrictedSource[] = Object.freeze(['mail', 'reminders', 'contacts', 'shelf']);
-const LABEL: Record<TaiRestrictedSource, string> = { mail: 'Mail', reminders: 'Reminders', contacts: 'Contacts', shelf: 'Shelf documents' };
+export const RESTRICTED_SOURCES: readonly TaiRestrictedSource[] = Object.freeze(['mail', 'reminders', 'contacts', 'shelf', 'hands']);
+const LABEL: Record<TaiRestrictedSource, string> = { mail: 'Mail', reminders: 'Reminders', contacts: 'Contacts', shelf: 'Shelf documents', hands: 'Hands task facts' };
 
 /** The restrictions a turn carries by itself (what the host read for it). */
 export function ownRestrictions(t: TaiTurnV1): TaiRestrictedSource[] {

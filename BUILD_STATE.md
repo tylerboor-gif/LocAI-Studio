@@ -145,3 +145,40 @@ Native continuation: scoped AX/OCR and SDK27 AFM inspection adapters implemented
 a6db668e hosted native compile/probe/Desk browser checks PASS; quick lane exit 3
 ESCALATED / UNCOVERED. Supervised native fixture executor and shared owner controls
 implemented under focused checks, native compile/runtime pending. No full grid.
+
+## v6.8.7 — November 11 owner-requested budget checkpoint
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED. ENGINEERING PARTIAL; paused at the
+owner's request, not a claim that Gates 0–7 or final qualification are complete.**
+Resume the remote tip of `claude/v6.8.7-sol-hands`, draft PR #107, on the existing
+d6603f98 development baseline. All in-progress source is being preserved there.
+
+The b5603736 afm-native-context receipt is VERIFIED / VALID (5 PASS / 0 FAIL /
+0 NOT RUN). Its scope is native component accounting; retained-history and image
+accounting remain unknown. Earlier Checkpoint A failures remain unchanged.
+
+Pushed a6db668e and 123384b0 added selected-window AX/OCR/AFM inspection and a
+separate supervised local native fixture executor. Hosted SDK26 native compilation,
+probe fixtures and Desk browser checks passed on both tranches; quick CI on
+123384b0 ran its selected tests successfully but exited 3 ESCALATED / UNCOVERED.
+These are not owner-Mac AX, SDK27 image/profile or full-grid acceptance.
+
+Newest checkpoint work adds compact independent working modes, native dynamic
+profile adapters, local task continuity/source restrictions, bounded trip evidence
+and reviewed drafts, stronger source/supervision checks, and consolidated hands-b
+probe fixtures. This work remains subject to exact-tip CI, expanded UI review and
+the owner-only SDK27/native/contention probe. The input monitor must demonstrate
+real owner input before a native lease is granted; this fail-closed guard is
+intentional and its agent/run-loop behavior is still unverified on the owner Mac.
+
+Outstanding: finish newest UI/probe review; verify SDK27 compilation/profile
+transitions and AFM images; prove actual AX actions, Stop/takeover/recovery,
+conversation quality, Calendar/Mail source behavior and contention. No new full
+grid, paid calls, model/voice replacement, release/version closeout, merge or live
+financial action. Gate 8 stays DEFERRED / NOT RUN. See RESUME.md and the v6.8.7
+ENGINEERING_DECISIONS.md for the continuation map.
+
+Budget-checkpoint local checks: typecheck, production build, metadata preflight,
+design lint, all 48 probe fixtures, and five focused native/task/privacy test files
+PASS. Native macOS compilation was NOT RUN locally. Read the pushed checkpoint's
+CI before resuming; these checks do not close the outstanding owner gates.

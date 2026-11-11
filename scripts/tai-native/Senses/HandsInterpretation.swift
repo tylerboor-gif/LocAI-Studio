@@ -4,6 +4,27 @@ import CoreGraphics
 import Foundation
 import FoundationModels
 
+/// Supply bounded structured evidence alongside pixels; omitted controls are never silently treated as seen.
+func handsModelEvidence(controls: [[String: Any]], ocr: [[String: Any]]) throws -> (text: String, counts: [String: Any]) {
+    var ax: [[String: Any]] = [], lines: [[String: Any]] = []
+    var axBytes = 0, ocrBytes = 0
+    for control in controls {
+        let label = control["label"] as? String ?? "", description = control["description"] as? String ?? ""
+        if label.isEmpty && description.isEmpty && control["value"] == nil { continue }
+        let keys = ["id", "role", "label", "description", "value", "enabled", "identifier"]
+        let item = control.filter { keys.contains($0.key) }
+        let size = try JSONSerialization.data(withJSONObject: item).count
+        if axBytes + size <= 5500 { ax.append(item); axBytes += size }
+    }
+    for line in ocr {
+        let size = try JSONSerialization.data(withJSONObject: line).count
+        if ocrBytes + size <= 5500 { lines.append(line); ocrBytes += size }
+    }
+    let counts: [String: Any] = ["axControlsSupplied": ax.count, "axControlsOmitted": controls.count - ax.count,
+        "ocrLinesSupplied": lines.count, "ocrLinesOmitted": ocr.count - lines.count, "evidenceBoundBytes": 11000]
+    let data = try JSONSerialization.data(withJSONObject: ["ax": ax, "ocr": lines, "coverage": counts], options: [.sortedKeys])
+    return (String(data: data, encoding: .utf8) ?? "", counts)
+}
 func handsImageProfileAvailable() -> Bool {
 #if LOCAI_SDK_27
     if #available(macOS 27.0, *) { return true }
@@ -29,9 +50,17 @@ func handsImageProfileAvailable() -> Bool {
         let session = LanguageModelSession(profile: profile)
         let prompt = Prompt { text; Attachment<ImageAttachmentContent>(image) }
         let started = brokerNowMs()
-        let response = try await session.respond(to: prompt, options: appleOptions(temperature: 0, maxTokens: 512))
+        let answer: String
+        do { answer = try await session.respond(to: prompt, options: appleOptions(temperature: 0, maxTokens: 512)).content }
+        catch is CancellationError { throw CancellationError() }
+        catch {
+            let kind = appleErrorClass(error)
+            if kind == "context-overflow" { throw HandsError.model("context-overflow", "The approved image exceeded the model context budget. No answer was supplied; choose a smaller window.") }
+            if kind == "guardrail" { throw HandsError.model("guardrail-refusal", "Apple declined this image request. No answer or action was supplied.") }
+            throw HandsError.model("apple-image-error", "On-device image inference failed. No answer or action was supplied.")
+        }
         try Task.checkCancellation()
-        return ["text": response.content, "route": "apple-on-device", "profile": "inspection", "tools": 0,
+        return ["text": answer, "route": "apple-on-device", "profile": "inspection", "tools": 0,
                 "contextAccounting": accounting, "imageTokens": NSNull(), "imageBudgetBasis": "unknown-1024-token-headroom-not-an-exact-count",
                 "outputReserveTokens": 512, "inferenceMs": Int(brokerNowMs() - started), "imageWidth": image.width, "imageHeight": image.height,
                 "historyIncluded": false, "actionAuthority": false]

@@ -6,7 +6,7 @@ import { inspectWindow, invalidateWindowObservations, type WindowObservation } f
 
 /** One explicit owner read. Raw window text lives only in this mounted view. */
 export function HandsWindowInspection() {
-  const [windows, setWindows] = useState<Array<{ id: string; label: string }>>([]);
+  const [windows, setWindows] = useState<Array<{ id: string; label: string; title?: string; applicationBundleId?: string }>>([]);
   const [target, setTarget] = useState(''), [ocr, setOCR] = useState(false);
   const [question, setQuestion] = useState('What is in this window?'), [imagesAvailable, setImagesAvailable] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -26,11 +26,11 @@ export function HandsWindowInspection() {
     clear(); setError('');
     const gen = generation.current;
     try {
-      const { result } = await nativeInvoke<{ targets: Array<{ kind: string; id: string; label: string }> }>('senses', 'imageSource', 'targets', {}, { deadlineMs: 8000 });
+      const { result } = await nativeInvoke<{ targets: Array<{ kind: string; id: string; label: string; title?: string; applicationBundleId?: string }> }>('senses', 'imageSource', 'targets', {}, { deadlineMs: 8000 });
       if (gen !== generation.current) return;
-      const status = await nativeInvoke<{ imageProfile: boolean }>('senses', 'hands', 'availability');
+      const status = await nativeInvoke<{ imageProfile: boolean; appleModelAvailable: boolean }>('senses', 'hands', 'availability');
       if (gen !== generation.current) return;
-      setImagesAvailable(status.result.imageProfile);
+      setImagesAvailable(status.result.imageProfile && status.result.appleModelAvailable);
       setWindows(result.targets.filter(w => w.kind === 'window')); setTarget('');
     } catch (e) { if (gen === generation.current) setError((e as Error).message); }
   }
@@ -40,7 +40,8 @@ export function HandsWindowInspection() {
     const taskId = `inspect-${crypto.randomUUID()}`;
     try {
       await discarded; controller.signal.throwIfAborted();
-      const result = await inspectWindow({ target, taskId, taskRevision: 0, includeOCR: interpret || ocr, ...(interpret ? { interpret: true, question } : {}) }, controller.signal);
+      const selected=windows.find(w=>w.id===target);
+      const result = await inspectWindow({ ...(selected?.title?{expectedWindowTitle:selected.title}:{}),...(selected?.applicationBundleId?{applicationBundleId:selected.applicationBundleId}:{}),target, taskId, taskRevision: 0, includeOCR: interpret || ocr, ...(interpret ? { interpret: true, question } : {}) }, controller.signal);
       if (gen !== generation.current) return;
       setObservation(result);
 
@@ -52,7 +53,7 @@ export function HandsWindowInspection() {
     <SettingRow label="Window" help="Refresh to see windows currently on screen." control={<Select label="Window to inspect" width="md" value={target} onChange={v => { clear(); setTarget(v); }} options={[{ value: '', label: 'Choose a window' }, ...windows.map(w => ({ value: w.id, label: w.label }))]} />} />
     <SettingRow label="Read text from pixels" help="Includes one screen capture. Sensitive fields or an incomplete control tree prevent capture." control={<Toggle checked={ocr} onChange={v => { clear(); setOCR(v); }} label="Read text from pixels" />} />
     <SettingRow label="Question for TAI" help="Capture this window once and ask the on-device Apple model. Window contents cannot authorize actions." htmlFor="hands-inspect-question" control={<Field id="hands-inspect-question" width="md" maxLength={500} value={question} disabled={busy} onChange={e => setQuestion(e.target.value)} />} />
-    <ButtonRow><Button size="sm" variant="quiet" onClick={() => void refresh()} disabled={busy}>Refresh windows</Button><Button size="sm" variant="primary" onClick={() => void inspect()} disabled={!target || busy}>{busy ? 'Inspecting…' : 'Inspect window'}</Button><Button size="sm" onClick={() => void inspect(true)} disabled={!target || busy || !imagesAvailable || !question.trim()}>Capture & ask TAI</Button><Button size="sm" variant="danger" onClick={clear} disabled={!busy && !observation}>Stop & discard</Button></ButtonRow>
+    <ButtonRow><Button size="sm" variant="quiet" onClick={() => void refresh()} disabled={busy}>Refresh windows</Button><Button size="sm" variant="primary" onClick={() => void inspect()} disabled={!target || busy}>{busy ? 'Inspecting…' : 'Inspect window'}</Button><Button size="sm" title={imagesAvailable ? "Capture this selected window for the local Apple model" : "Requires the native Apple image adapter and a ready on-device model"} onClick={() => void inspect(true)} disabled={!target || busy || !imagesAvailable || !question.trim()}>Capture & ask TAI</Button><Button size="sm" variant="danger" onClick={clear} disabled={!busy && !observation}>Stop & discard</Button></ButtonRow>
     <NativeHandsRehearsal target={target} />
     {error && <p className="ui-alert" role="alert">{error}</p>}
     {observation && <div aria-live="polite">

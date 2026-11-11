@@ -392,7 +392,7 @@ proves({ claim: ['v6851.look_routing'], id: 'v6851.b.looks_are_offered_only_wher
     const why = lookUnsupportedReason(m);
     if (LOOK_MODES.includes(m)) assert.equal(why, null, m); else assert.ok(why && why.length > 10, m);
   }
-  assert.match(lookUnsupportedReason('apple-intelligence')!, /can't see images/);
+  assert.match(lookUnsupportedReason('apple-intelligence')!, /conversation route does not receive images/);
   assert.match(lookUnsupportedReason('xai-realtime')!, /never receive images/);
   assert.deepEqual([...LOOK_MODES].sort(), ['macgpt', 'qwen-apple', 'qwen-local', 'qwen-text']);   // v6.8.6: MacGPT hands a look to its local Qwen fallback
 });

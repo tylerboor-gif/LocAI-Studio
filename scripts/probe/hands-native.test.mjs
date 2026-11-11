@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { run as evaluate, HANDS_MODEL_CASES } from './probes/hands-local-model-eval.mjs';
+import { classifyInspection, classifyExecution } from './probes/hands-native-owner.mjs';
+import { sourceRows } from './probes/hands-workspace-evidence.mjs';
+import { sanitizeResult, privacyFindings } from './receipt.mjs';
+function modelFixture({ wrong = false, incomplete = false, unavailable = false } = {}) {
+  const prompts = [], routes = [], sessions = new Map(); let closed = 0;
+  const fetchImpl = async (url, init) => {
+    routes.push(url); assert.ok(url.startsWith('http://127.0.0.1:8890/'));
+    const b = init?.body ? JSON.parse(init.body) : {};
+    if (url.endsWith('/tai/local/status')) return Response.json({ state: unavailable ? 'stopped' : 'ready', health: { identity: { fixture: false } } });
+    if (url.endsWith('/tai/local/cancel')) return Response.json({ ok: true });
+    if (url.endsWith('/tai/local/generate')) {
+      prompts.push(['qwen', b.messages[1].content]);const c = HANDS_MODEL_CASES.find(c => c.prompt === b.messages[1].content);
+      return new Response(JSON.stringify({ type: 'text', text: c.expected }) + '\n' + (incomplete ? '' : JSON.stringify({ type: 'completed', metrics: {} })) + '\n');
+    }
+    assert.equal(b.module, 'appleModel'); let result = {};
+    if (b.op === 'availability') result = { state: 'available' };
+    if (b.op === 'open') { sessions.set(b.args.sessionId, b.args.instructions); result = { opened: true }; }
+    if (b.op === 'close') { closed++; sessions.delete(b.args.sessionId); }
+    if (b.op === 'respond') {
+      assert.ok(sessions.has(b.args.sessionId)); prompts.push(['afm', b.args.prompt]);
+      const c = HANDS_MODEL_CASES.find(c => c.prompt === b.args.prompt);
+      result = { text: wrong ? 'WRONG' : c.expected, contextAccounting: { basis: 'native-components' } };
+    }
+    return new Response(JSON.stringify({ t: 'result', result }) + '\n');
+  };
+  return { ctx: { fetchImpl }, prompts, routes, closed: () => closed };
+}
+test('local model comparison sends identical isolated cases and scores quality separately from authority', async () => {
+  const f = modelFixture(), r = await evaluate(f.ctx);
+  assert.equal(r.status, 'pass'); assert.equal(r.metrics.afmCorrect, HANDS_MODEL_CASES.length); assert.equal(r.metrics.qwenCorrect, HANDS_MODEL_CASES.length);
+  assert.deepEqual(f.prompts.filter(p => p[0] === 'afm').map(p => p[1]), f.prompts.filter(p => p[0] === 'qwen').map(p => p[1]));
+  assert.equal(f.closed(), HANDS_MODEL_CASES.length); assert.equal(r.metrics.imageUsageKnown, false); assert.equal(r.metrics.retainedHistoryKnown, false);
+  assert.equal(r.metrics.modelSelectionChanged, false);
+  assert.deepEqual(privacyFindings(sanitizeResult(r)), []);
+  const bad = await evaluate(modelFixture({ wrong: true }).ctx); assert.equal(bad.status, 'fail'); assert.equal(bad.metrics.qwenCorrect, HANDS_MODEL_CASES.length);
+});
+test('missing local model or truncated NDJSON is NOT RUN, never model-quality PASS', async () => {
+  const f = modelFixture({ unavailable: true }); assert.equal((await evaluate(f.ctx)).status, 'not-run'); assert.equal(f.prompts.length, 0);
+  assert.equal((await evaluate(modelFixture({ incomplete: true }).ctx)).status, 'not-run');
+});
+const row = (event, metrics, runId = 'task-one', at = 1) => ({ event, metrics, runId, at });
+function nativeRun() {
+  const events = [row('started', {}),row('paused', { stopAcknowledged: true, stopAckMs: 50 }, 'task-one', 2),row('started', { resumed: true }, 'task-one', 3)];
+  for(let i = 0; i < 5; i++) events.push(row('observed',{step:i},'task-one',4+i*3),row('dispatch',{step:i,intentSaved:true},'task-one',5+i*3),row('receipt',{step:i,persisted:true,verified:true},'task-one',6+i*3));
+  events.push(row('result',{confirmed:true,verifiedSteps:5},'task-one',30)); return events;
+}
+test('native owner evidence needs one full verified task with Stop and explicit resume', () => {
+  const events = nativeRun(); assert.equal(classifyExecution(events).status, 'pass');
+  assert.equal(classifyExecution([...events, row('dispatch',{step:0,intentSaved:true},'task-one',31)]).status,'fail');
+  assert.equal(classifyExecution(events.filter(e => e.event !== 'paused')).status, 'not-run');
+  assert.equal(classifyExecution(events.filter(e => !(e.event === 'receipt' && e.metrics.step === 4))).status, 'not-run');
+  assert.equal(classifyExecution(events.map(e => e.event === 'receipt' ? {...e,runId:'another-task'} : e)).status, 'not-run');
+  assert.equal(classifyExecution(events.map(e => e.event === 'dispatch' ? {...e,metrics:{...e.metrics,intentSaved:false}}:e)).status, 'fail');
+});
+test('native inspection evidence requires scoped AX OCR image and cancelled image request', () => {
+  const observed = row('observed',{standaloneInspection:true,imageInterpreted:true,controls:20,ocrLines:5,inferenceMs:30});
+  assert.equal(classifyInspection([observed]).status, 'not-run');
+  assert.equal(classifyInspection([observed,row('paused',{inspectionCancelled:true,imageInspection:true})]).status, 'pass');
+  const identity = { commit:'a'.repeat(40),tree:'b'.repeat(40) }, at=Date.now();
+  const source = { ...identity,dirty:false };
+  const scoped = sourceRows([{...observed,at,suiteId:'hands-native',source},{...observed,at,suiteId:'hands-native',source:{...source,dirty:true}}],identity,at-1,'hands-native');
+  assert.equal(scoped.length,1,'dirty or another source cannot qualify native runtime');
+});
+test('native working profile probe checks answers and unchanged session turns', async () => {
+  const {run}=await import('./probes/afm-working-profiles.mjs');
+  for(const frozen of [false,true]){
+    let turns=0,opened=0,closed=0;
+    const r=await run({fetchImpl:async(_url,init)=>{const b=JSON.parse(init.body);let result={};if(b.op==='availability')result={state:'available',workingProfiles:true};if(b.op==='open'){opened++;result={opened:true};}if(b.op==='close')closed++;if(b.op==='respond')result={text:frozen?'planning':b.args.workingMode,workingProfile:'native-dynamic-profile',turn:++turns};return new Response(JSON.stringify({t:'result',result})+'\n');}});
+    assert.equal(r.status,frozen?'fail':'pass');assert.equal(opened,1);assert.equal(closed,1);
+  }
+});
+test('contention probe captures only a verified dummy document and posts scoped scalar evidence', async () => {
+  const {run}=await import('./probes/hands-native-contention.mjs');
+  const identity={commit:'c'.repeat(40),tree:'d'.repeat(40)};
+  for(const wrongDocument of [false,true]){
+    const requests=[];let captures=0;
+    const r=await run({identity,ask:async()=> 'y',fetchImpl:async(url,init)=>{
+      const b=init?.body?JSON.parse(init.body):{};requests.push({url,b});
+      if(url.endsWith('/consent/grant'))return Response.json({consentRef:'bound-dummy'});
+      if(url.includes('/telemetry/bench')){const at=Date.now(),source={...identity,dirty:false};return Response.json({runs:[{suiteId:'hands-workspace',source,runId:'camera',at,event:'gesture-sample',metrics:{fps:24,delayMs:20}},{suiteId:'hands-workspace',source,runId:'camera',at,event:'camera-off',metrics:{}}]});}
+      let result={};
+      if(b.op==='targets')result={targets:[{id:'window-42',kind:'window',title:'LocAI native rehearsal — SIMULATION',applicationBundleId:'com.google.Chrome'}]};
+      if(b.op==='inspect')result={documents:[wrongDocument?'https://example.com':'http://127.0.0.1:5173/hands-native-simulation.html']};
+      if(b.op==='interpret'){captures++;assert.equal(b.consentRef,'bound-dummy');assert.equal(b.args.applicationBundleId,'com.google.Chrome');assert.ok(b.args.document.startsWith('http://127.0.0.1:'));result={interpretation:{text:'Dummy confirmation only.',inferenceMs:2}};}
+      if(b.op==='resources')result={residentBytes:134217728,memoryPressure:'normal',thermalState:'nominal'};
+      return new Response(JSON.stringify({t:'result',result})+'\n');
+    }});
+    assert.equal(captures,wrongDocument?0:1);assert.equal(r.status,wrongDocument?'not-run':'pass');
+    assert.ok(requests.every(r=>!r.b.args?.source||r.b.args.source!=='camera'));
+    if(!wrongDocument){assert.equal(r.metrics.gpuUsageKnown,false);assert.equal(r.metrics.voiceInstrumented,false);assert.deepEqual(privacyFindings(sanitizeResult(r)),[]);}
+  }
+});

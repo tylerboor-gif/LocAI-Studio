@@ -69,9 +69,10 @@ export function handsInspectionBinding(a) {
       typeof a?.taskId !== 'string' || !a.taskId.length || a.taskId.length > 100 ||
       !Number.isSafeInteger(a?.taskRevision) || a.taskRevision < 0 || typeof a?.includeOCR !== 'boolean' ||
       (a.operation === 'verify' && (typeof a.observationId !== 'string' || !a.observationId.length || a.observationId.length > 100))) return null;
+  if (['document','applicationBundleId','expectedWindowTitle'].some(k=>a[k]!==undefined&&(typeof a[k]!=='string'||a[k].length>2000))) return null;
   if (a.operation === 'interpret' && (a.includeOCR !== true || typeof a.question !== 'string' || !a.question.length || a.question.length > 500)) return null;
   return hash({ operation: a.operation, target: a.target, taskId: a.taskId, taskRevision: a.taskRevision,
-    includeOCR: a.includeOCR, question: a.operation === 'interpret' ? a.question : null, observationId: a.operation === 'verify' ? a.observationId : null });
+    includeOCR: a.includeOCR, document:a.document??null,applicationBundleId:a.applicationBundleId??null,expectedWindowTitle:a.expectedWindowTitle??null,question: a.operation === 'interpret' ? a.question : null, observationId: a.operation === 'verify' ? a.observationId : null });
 }
 /** One native adapter, one local fixture. Acquisition and each effect have independent exact bindings. */
 export function handsExecutionBinding(a) {

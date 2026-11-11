@@ -119,7 +119,7 @@ export function DeskLab() {
       const next = tracker.current.update(f, config.current); setReading(next);
       if (Date.now() - lastSample.current >= 1000 || next.action) {
         lastSample.current = Date.now(); const sample = meter.current.stats();
-        void emitHandsEvent(next.action ? 'gesture-accepted' : 'gesture-sample', eventRun.current, { sentAt: f.sentAt, receivedAt: f.receivedAt, captureToSendMs: f.captureToSendMs, sequence: f.seq, fps: sample.fps, delayMs: sample.delayMs ?? -1, visionMs: sample.analyzeMs ?? -1, confidence: sample.meanConfidence ?? -1, hands: f.hands.length, accepted: !!next.action, rejected: !next.action, tracking: !!next.candidate, progress: next.progress, swipeRight: next.action === 'swipe-right', swipeLeft: next.action === 'swipe-left', expand: next.action === 'expand', collapse: next.action === 'collapse', middleStop: next.action === 'stop-camera', noAction: !next.action });
+        void emitHandsEvent(next.action ? 'gesture-accepted' : 'gesture-sample', eventRun.current, { sentAt: f.sentAt, receivedAt: f.receivedAt, captureToSendMs: f.captureToSendMs, sequence: f.seq, fps: sample.fps, cpuPercent: sample.cpuPercent ?? -1, delayMs: sample.delayMs ?? -1, visionMs: sample.analyzeMs ?? -1, confidence: sample.meanConfidence ?? -1, hands: f.hands.length, accepted: !!next.action, rejected: !next.action, tracking: !!next.candidate, progress: next.progress, swipeRight: next.action === 'swipe-right', swipeLeft: next.action === 'swipe-left', expand: next.action === 'expand', collapse: next.action === 'collapse', middleStop: next.action === 'stop-camera', noAction: !next.action });
       }
       if (next.action) {
         pauseHandsForOwnerAction();

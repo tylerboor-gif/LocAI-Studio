@@ -47,7 +47,7 @@ func handsDigest(_ value: [String: Any]) -> String {
     let bytes = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data()
     return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 }
-enum HandsError: Error { case refused(String), stale }
+enum HandsError: Error { case refused(String), stale, model(String, String) }
 struct HandsWindow: @unchecked Sendable {
     let window: SCWindow
     let ax: AXUIElement
@@ -90,20 +90,28 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     let id = "hands", version = "1"
     private var epoch = 0
     private var inputMonitor: Any?
+    private var observedOwnerInput = false
+    private var workspaceMonitors: [NSObjectProtocol] = []
     private var snapshots: [String: [String: Any]] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "operations": ["availability", "inspect", "interpret", "verify", "invalidate"],
          "readiness": AXIsProcessTrusted() ? "ready" : "permission-required", "permission": AXIsProcessTrusted() ? "granted" : "not-granted",
          "readinessReason": "One owner-selected window. No native actions enabled.", "transport": "macos-accessibility",
-         "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "osGating": ["minimum": "26.0"]]
+         "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
     }
-    private func invalidate() { epoch += 1; snapshots.removeAll() }
+    private func invalidate() { epoch += 1; snapshots.removeAll(); for task in tasks.values { task.cancel() } }
     private func monitorInput() {
         guard inputMonitor == nil else { return }
-        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] _ in
+        if workspaceMonitors.isEmpty {
+            let center = NSWorkspace.shared.notificationCenter
+            for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
+                workspaceMonitors.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.invalidate() })
+            }
+        }
+        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] _ in
             // Executor uses AX calls, never injected NSEvents. Any physical input invalidates its observations.
-            self?.invalidate()
+            self?.observedOwnerInput = true; self?.invalidate()
         }
     }
     @MainActor func selected(_ target: String) async throws -> HandsWindow {
@@ -138,7 +146,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     }
 
     var observationRevision: Int { epoch }
-    func beginSupervision() -> Bool { monitorInput(); return inputMonitor != nil }
+    func beginSupervision() -> Bool { monitorInput(); return inputMonitor != nil && observedOwnerInput }
     func consumeActionObservation() { snapshots.removeAll() }
     @MainActor func resolveControl(target: String, taskId: String, taskRevision: Int, observationId: String, controlId: String) async throws -> (window: HandsWindow, element: AXUIElement, control: [String: Any], tree: HandsTree) {
         guard let old = snapshots[observationId], old["target"] as? String == target,
@@ -163,6 +171,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
         guard let target = call.args["target"] as? String, let taskId = call.args["taskId"] as? String, !taskId.isEmpty, taskId.count <= 100,
               let revision = call.args["taskRevision"] as? Int, revision >= 0 else { call.fail("invalid", "A selected window and task identity/revision are required.", .invalid); return }
         if call.op == "interpret" {
+            guard appleModelReadiness().state == "available" else { call.fail("model-unavailable", "The on-device model is not ready. Nothing was captured.", .unavailable); return }
             guard handsImageProfileAvailable(), call.args["includeOCR"] as? Bool == true,
                   let question = call.args["question"] as? String, !question.isEmpty, question.count <= 500 else {
                 call.fail("unavailable", "Image interpretation needs the macOS 27 adapter, explicit pixel scope and a bounded question.", .refused); return
@@ -176,10 +185,16 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
             defer { self.tasks[call.id] = nil }
             do {
                 let selected = try await self.selected(target)
+                if let bundle = call.args["applicationBundleId"] as? String, selected.application["bundleId"] as? String != bundle { throw HandsError.stale }
+                if let title = call.args["expectedWindowTitle"] as? String, selected.window.title != title { throw HandsError.stale }
                 let tree = try await self.readTree(selected)
                 let identity: [String: Any] = ["target": target, "application": selected.application, "windowTitle": selected.window.title ?? "",
                     "windowBounds": handsBox(selected.window.frame), "taskId": taskId, "taskRevision": revision, "controls": tree.controls,
                     "truncated": tree.truncated, "sensitiveOmitted": tree.sensitive]
+                if let document = call.args["document"] as? String {
+                    let areas = tree.controls.filter { $0["role"] as? String == "AXWebArea" }
+                    guard areas.count == 1, areas[0]["document"] as? String == document else { throw HandsError.stale }
+                }
                 let fingerprint = handsDigest(identity)
                 if call.op == "verify" {
                     guard let ref = call.args["observationId"] as? String, let old = self.snapshots[ref],
@@ -214,10 +229,9 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                     guard handsDigest(afterIdentity) == fingerprint, self.epoch == capturedEpoch else { throw HandsError.stale }
                     if call.op == "interpret" {
                         // The bounded projection is data, not a tool list or a new permission surface.
-                        let data = try JSONSerialization.data(withJSONObject: ["ax": tree.controls, "ocr": ocr], options: [.sortedKeys])
-                        let evidence = String(data: data, encoding: .utf8) ?? ""
-                        guard evidence.count <= 12_000 else { throw HandsError.refused("The selected window exceeds the bounded inspection context. Choose a smaller window.") }
-                        interpretation = try await handsInterpretImage(boundedImage, evidence: evidence, question: call.args["question"] as? String ?? "")
+                        let evidence = try handsModelEvidence(controls: tree.controls, ocr: ocr)
+                        interpretation = try await handsInterpretImage(boundedImage, evidence: evidence.text, question: call.args["question"] as? String ?? "")
+                        interpretation?["evidenceCoverage"] = evidence.counts
                     }
                 }
                 try Task.checkCancellation()
@@ -236,6 +250,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                 call.finish(observation, receiptExtra: ["taskId": taskId, "taskRevision": revision, "actor": "owner", "capability": "hands.inspect", "currentStep": call.op, "outcome": "observed", "sourceEvidence": ref, "ownerControl": "discard", "controlCount": tree.controls.count, "ocrLineCount": ocr.count, "sensitiveOmitted": tree.sensitive])
             } catch is CancellationError { call.fail("cancelled", "Inspection cancelled.", .cancelled)
             } catch HandsError.stale { self.invalidate(); call.fail("stale-observation", "The selected window changed or the observation expired. Inspect again.", .refused)
+            } catch HandsError.model(let code, let reason) { call.fail(code, reason, code == "guardrail-refusal" ? .guardrail : .error)
             } catch HandsError.refused(let reason) { call.fail("refused", reason, .refused)
             } catch { call.fail("hands-inspect-error", "Selected-window inspection failed.", .error) }
         }
@@ -245,5 +260,6 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     func shutdown() {
         for task in tasks.values { task.cancel() }; tasks.removeAll(); invalidate()
         if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }; inputMonitor = nil
+        for monitor in workspaceMonitors { NSWorkspace.shared.notificationCenter.removeObserver(monitor) }; workspaceMonitors.removeAll(); observedOwnerInput = false
     }
 }

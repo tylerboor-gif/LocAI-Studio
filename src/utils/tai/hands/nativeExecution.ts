@@ -72,7 +72,7 @@ export async function runNativeRehearsal(target: string, document: string, taskI
     beforeDispatch?.();
     return (await nativeInvoke<T>('senses', 'handsExecutor', operation, args, { consentRef: grant.consentRef, signal, deadlineMs: 5000 })).result;
   };
-  const observe = () => inspectWindow({ target, taskId, taskRevision: revision, includeOCR: false }, signal);
+  const observe = () => inspectWindow({ target, taskId, taskRevision: revision, includeOCR: false, document, applicationBundleId:'com.google.Chrome' }, signal);
   try {
     // Release cannot queue behind a previous run and then silently invalidate a new lease.
     await nativeInvoke('senses', 'handsExecutor', 'release', {}, { signal, deadlineMs: 2000 }); signal.throwIfAborted();
@@ -99,10 +99,10 @@ export async function runNativeRehearsal(target: string, document: string, taskI
       void emitHandsEvent('observed', taskId, { native: true, step: index, controls: o.controls.length }, 'hands-native');
       const args = { target, taskId, taskRevision: revision, leaseId, observationId: o.id, controlId: control.id, actionId, intentRef: actionId, ...('value' in step ? { value: step.value } : {}) };
       const entry: ActivityEntryInput = { id: activityId, capabilityId: `hands.native.${step.operation}`, title: `Native rehearsal · ${step.operation}`, method: 'macos-accessibility', effect: 'unknown', status: 'uncertain', reason: 'Native attempt prepared; outcome not yet known. Simulation only.',
-        why: { turnId: null, sessionId: null, paraphrase: 'Run the approved five dummy native steps', requestedBy: 'owner-intent', origin: 'local' }, where: { app: o.application.bundleId, shortcut: null, module: 'handsExecutor' },
+        why: { turnId: null, sessionId: null, paraphrase: 'Run the approved five dummy native steps', requestedBy: 'owner-intent', origin: 'local' }, where: { app: 'senses', shortcut: null, module: 'handsExecutor' },
         approval: { policy: 'exact dummy plan', by: 'owner', at: approvedAt, what: `${index + 1}/5 · ${step.operation} · ${step.label}${'value' in step ? ` · ${step.value}` : ''}` },
         inputs: 'Local fixture and dummy values only.', verification: { spec: 'fresh AX effect check', channel: 'accessibility' }, duplicateKey: actionId, undo: null, money: null, globalLedgerRefs: [],
-        evidence: { simulation: true, taskId, actor: 'tai', capability: `hands.${step.operation}`, currentStep: index, outcome: 'uncertain', actionId, observationId: o.id, observationRevision: o.revision, observedAt: o.capturedAt, source: o.source, ownerControl: 'stop' } };
+        evidence: { simulation: true, taskId, actor: 'tai', capability: `hands.${step.operation}`, currentStep: index, outcome: 'uncertain', actionId, observationId: o.id, observationRevision: o.revision, observedAt: o.capturedAt, source: o.source, applicationBundleId:o.application.bundleId, applicationName:o.application.name, windowId:o.window.id, document, ownerControl: 'stop' } };
       pendingBegin(entry, null);
       if (pendingSummary().storageError) throw new Error('A durable pending receipt could not be saved. No native step was sent.');
       beginAction({ actionId, activityId, capabilityId: entry.capabilityId, title: entry.title, paramsDigest: paramsDigest(args), params: JSON.stringify({ taskId, index, target, document }),

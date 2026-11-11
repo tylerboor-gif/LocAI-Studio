@@ -177,3 +177,73 @@ PASS, Desk Lab browser visual regression PASS. Remote quick-lane executed tests
 PASS with exit 3 ESCALATED / UNCOVERED (E1/E4); not qualification PASS. A local
 quick run lacked Swift and included transient Activity failures subsequently fixed;
 focused Activity store and mounted checks pass. Linux did not accept native runtime.
+
+### November 11 — owner-requested budget stop and preserved work
+
+The owner explicitly requested a stable checkpoint, updated resume/build state,
+and a push of all work in progress. This supersedes continued autonomous feature
+work for this turn. This is **ENGINEERING PARTIAL / OWNER-PAUSED**, not final
+regression readiness, acceptance, release or administrative closeout.
+
+| Gate | Engineering preserved in this checkpoint | Still outstanding |
+| --- | --- | --- |
+| 0 | Development baseline and inherited-debt recoveries retained; old receipts reconciled | Final qualification remains open; historical failures are not rewritten |
+| 1 | Verified component counts; selected-window SDK27 image/profile adapter; bounded AX/OCR projection with supplied/omitted counts, output reserve and explicitly unknown image cost; shared local priority lane | SDK27 compile/runtime of newest adapters, image quality and overflow/cancellation on owner hardware |
+| 2 | Independent Auto/working-mode control; same-session native profile adapter for default/no-tool sessions; tool-bearing/permissive routes retain existing tools with prompt guidance; bounded host task projection, source restrictions and owner requirement revision | Actual SDK27 profile reevaluation; extended conversation, pauses/stutters, next-build planning and restart owner acceptance |
+| 3 | Source/app/window/document identity, exact read bindings, AX/OCR, sensitive-field exclusion, bounded workers and fresh observations | Actual AX availability, capture/OCR fidelity and source conflicts on owner windows |
+| 4 | Native local Chrome fixture only; exact step consent, one lease, native operations, intent-before-effect, verification, uncertainty/recovery and common TAI/Mini/Activity | Actual event-monitor delivery in the Senses agent, Stop/takeover and each AX operation on the owner Mac |
+| 5 | One-account bounded Mail search, Calendar interval, explicit unavailable/partial/wrong-account states, owner-confirmed proposal fields and source references in existing HandsTask; saves clear old observations/proposals/approvals | Expanded form QA and real permitted Calendar/Mail trip source acceptance; no real booking authorized |
+| 6 | Accepted gesture engine preserved; native/task-read Stop integration and scalar CPU telemetry | Camera/native/voice overlap and gesture interference on owner hardware |
+| 7 | Existing kit extended with hands-b/hands-native, profile answer checks, identical AFM/Qwen cases, native source/effect evidence, scoped camera/synthetic-load overlap; source-bound scalar receipts | Finish probe/UX review, exact-tip CI, owner run and engineering grid-readiness reconciliation |
+
+Important limits for the next builder:
+
+- `AppleWorkingProfiles.swift` uses public SDK27 DynamicProfile declarations. The
+  hosted compiler has SDK26 and excludes that API body. The owner-only build and
+  `afm-working-profiles` must prove actual mode answers in one retained session;
+  bridge metadata alone cannot pass that probe.
+- Native supervision requires a global input monitor **and observed owner input**.
+  This prevents treating an installed-but-inert monitor as a working takeover
+  boundary. Verify delivery with the agent's event loop; if it does not fire,
+  repair the adapter/run-loop integration rather than bypassing this guard.
+- Input, sleep/lock, cancellation and source changes invalidate observations and
+  cancel pending reads. The single final AX call can already have happened; an
+  unacknowledged effect remains uncertain and is not retried blindly.
+- Read approvals can bind app, window title and document as well as target/task.
+  Actions remain limited to one verified local Chrome web area and descendants;
+  browser toolbar controls and arbitrary sites are refused.
+- Native images use an explicitly bounded evidence projection. Omitted AX/OCR
+  items are counted. Image cost is unknown; 1024 tokens is conservative headroom,
+  not a measured image charge. Retained-history accounting is still unknown.
+- Trip source headers/bodies are not copied into the durable draft. Only reviewed
+  fields and source references are stored in the existing task record. Derived
+  local answers carry `hands` source restrictions, including before streamed text,
+  so later cloud requests cannot silently inherit these facts.
+- The local AFM/Qwen probe uses fixed synthetic cases and no speech or tools.
+  It may launch an already configured Qwen worker; it does not install/replace
+  models, edit defaults or select another voice. Model quality is separate from
+  deterministic safety. Contention measures a bounded diagnostic overlap, not a
+  full platform stress test; voice is owner-observed and GPU usage remains unknown.
+- Latest native panel browser proof covers light/dark at 1440 px and narrow 900 px,
+  dummy HTML progression and Mini control avoidance. New working-mode/trip form
+  expansion still needs its own visual review; shared-block lint is not visual proof.
+- No final full grid or administrative closeout is authorized in this checkpoint.
+  Gate 8 stays DEFERRED / NOT RUN; do not merge or perform a financial action.
+
+Earlier pushed evidence: a6db668e native inspection and 123384b0 native execution
+both passed hosted native compilation, probe fixtures and Desk browser CI.
+123384b0 quick CI run 42929246178 / job 130223502241 exited 3 with E1/E4/UNCOVERED;
+all selected tests passed. This remains an escalation, not qualification PASS.
+Latest in-progress focused checks cover native exact grants, duplicate/Stop/lost
+acknowledgement recovery, task privacy, trip identity/coverage and working-style
+independence. Check the final checkpoint CI before advancing; Linux cannot supply
+owner-Mac acceptance. The owner context receipt on b5603736 is already verified
+and must not be requested again.
+
+Checkpoint local verification: typecheck PASS; production build PASS (native macOS
+compilation explicitly NOT RUN on Linux); preflight metadata PASS; design lint PASS;
+probe fixtures 48 PASS / 0 FAIL; five focused files for native execution, observation,
+trip preparation, working modes and source privacy PASS. Separate conversational
+image-route/model-config/Qwen-vision focused checks passed. No full quick-lane or
+milestone rerun was added for the budget stop. Exact pushed-source CI remains to
+be read; newest expanded UI and owner-Mac checks remain outstanding as listed above.

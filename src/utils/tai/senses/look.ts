@@ -45,11 +45,11 @@ export interface QwenVisionStatus {
   lastDiscard: { reason: string; at: number; source: LookSource; bytes: number } | null;
 }
 
-/** Only Qwen options can see pixels; the others say so before anything is captured. */
+/** Conversational image attachments use Qwen. Native selected-window inspection has its own explicit owner surface. */
 export const LOOK_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'qwen-local', 'qwen-text', 'macgpt'];   // v6.8.6: MacGPT hands a look to its local fallback brain
 export function lookUnsupportedReason(mode: TaiSessionMode): string | null {
   if (LOOK_MODES.includes(mode)) return null;
-  if (mode === 'apple-intelligence') return "Apple Intelligence can't see images. Choose a Qwen option to let TAI look.";
+  if (mode === 'apple-intelligence') return "This Apple conversation route does not receive images. Use approved window inspection in Native capabilities, or choose a Qwen option.";
   if (mode === 'xai-realtime' || mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'Looks stay on this Mac: cloud voice options never receive images. Choose a Qwen option.';
   return 'This option has no model that can see images. Choose a Qwen option.';
 }

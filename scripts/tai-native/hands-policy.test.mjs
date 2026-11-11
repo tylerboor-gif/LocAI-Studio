@@ -56,3 +56,9 @@ test('native step binding rejects changed lease, observation, target, value, tas
   assert.ok(l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: { ...bind, intentRef: '' } }).error);
   assert.ok(capabilityFor('handsExecutor', 'navigate', bind).refuse);
 });
+
+test('inspection approval cannot drift to another application or document', () => {
+  const l=ledger(),bind={...request,applicationBundleId:'com.google.Chrome',expectedWindowTitle:'Dummy',document:'http://127.0.0.1:5173/hands-native-simulation.html'};
+  const g=l.grant('hands-inspect',{bind});assert.equal(g.ok,true);
+  for(const change of [{applicationBundleId:'com.apple.Safari'},{expectedWindowTitle:'Other'},{document:'https://example.com'}])assert.equal(l.authorize('hands','inspect',{...bind,...change},g.consentRef).ok,false);
+});

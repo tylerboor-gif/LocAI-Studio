@@ -6,7 +6,7 @@ import { pauseHandsForOwnerAction } from '../utils/tai/hands/pilot';
 export function NativeHandsRehearsal({ target }: { target: string }) {
   const task = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);
   const [error, setError] = useState('');
-  useEffect(() => { recoverNativeExecution(); return () => { if (nativeExecutionPresence()?.state === 'running') stopNativeExecution(); }; }, []);
+  useEffect(() => { recoverNativeExecution(); const hide=()=>{if(document.hidden)stopNativeExecution();};document.addEventListener('visibilitychange',hide);return () => { document.removeEventListener('visibilitychange',hide);if (nativeExecutionPresence()?.state === 'running') stopNativeExecution(); }; }, []);
   const running = task?.state === 'running';
   const resume = task && task.target === target && (task.state === 'paused' || task.state === 'uncertain');
   async function run() {

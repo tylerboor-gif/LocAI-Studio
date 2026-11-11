@@ -1,3 +1,4 @@
+import { TaiWorkingMode } from '../TaiWorkingMode';
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
@@ -833,7 +834,7 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
 }) {
   const parts = useTaiConversationParts(conversation);
   const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
-    <h3>TAI · intelligence &amp; session</h3>{parts.interrupt}{parts.sessionPanel}
+    <h3>TAI · intelligence &amp; session</h3><TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(mode)} />{parts.interrupt}{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (

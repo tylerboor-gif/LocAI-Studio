@@ -1,3 +1,4 @@
+import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
 import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
 import { TaiBoard } from './TaiWorkspaceFrame';
 import { TaiCapabilitiesWorkspace } from './TaiCapabilitiesWorkspace';
@@ -93,7 +94,7 @@ import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
-import { handsPresence, subscribeHandsPresence, pauseHandsForOwnerAction } from '../utils/tai/hands/pilot';
+import { handsPresence, subscribeHandsPresence, pauseHandsForOwnerAction, applyHandsOwnerUtterance } from '../utils/tai/hands/pilot';
 import { activityList } from '../utils/tai/activity/client';
 import '../utils/tai/capabilities/bindings';
 import { loadTtsPrefs, subscribeTtsPrefs, ttsPrefsRevision, isQwenVoice, isPocketVoice, isGeneratedVoice, DEFAULT_TAI_VOICE } from '../utils/tai/ttsPrefs';
@@ -178,7 +179,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const [recorder] = useState(() => createTaiTranscriptRecorder(setTranscriptStatus, { evidence: sessionEvidence }));
   const [lookRetention] = useState(() => createLookRetention());   // v6.8.5.2: the owner's per-frame Save image with conversation
   const [tuningSession] = useState(() => createTuningSession());   // TAI Tuning drafts, answers and evidence survive navigation
-  const [controller] = useState(() => createTaiController({ observe: (event, session) => { if (event.type === 'user.speech-started' || event.type === 'user.typed' || event.type === 'session.stopped') stopNativeExecution(); testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
+  const [controller] = useState(() => createTaiController({ observe: (event, session) => { if (event.type === 'user.speech-started' || event.type === 'user.typed' || event.type === 'session.stopped') { stopTripPreparationReads(); stopNativeExecution(); } if (event.type === 'user.final' || event.type === 'user.typed') void applyHandsOwnerUtterance(event.text); testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles, geminiLiveProfilesVersion);
   const nativeHandsTask = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);

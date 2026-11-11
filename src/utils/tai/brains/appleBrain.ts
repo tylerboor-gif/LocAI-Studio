@@ -1,3 +1,5 @@
+import { withHandsTaskContext } from '../hands/taskContext';
+import { workingProfileFor, workingGuidance } from '../workingMode';
 import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
@@ -179,12 +181,13 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
+      context = await withHandsTaskContext(userText, context);
       const signal = context.signal ?? new AbortController().signal;
       // v6.8.5.2: standing alone, Apple Intelligence cannot see pixels; a look request gets the truthful host sentence
       // (nothing captured) instead of a model guess. In Qwen + Apple the hybrid sends looks to Qwen before this.
       if (refusalAsReply && lookRequest(userText)) {
         const reply = lookUnsupportedReason('apple-intelligence')!;
-        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'Look requested in Apple Intelligence: no local model here can see images. Nothing captured.' });
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'This Apple conversation route has no image attachment. Native window inspection is a separate approved surface; nothing captured here.' });
         context.onText?.(reply); return reply;
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
@@ -217,11 +220,12 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       };
       try {
         const gen = opts.config?.();
-        const prompt = `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}The owner says: ${userText}`;
+        const workingMode = workingProfileFor(userText);
+        const prompt = `${workingGuidance(workingMode)}\n\n${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}The owner says: ${userText}`;
         const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
         // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
         const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt, stream: !!context.onText,
+          'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
         await Promise.allSettled(answering);

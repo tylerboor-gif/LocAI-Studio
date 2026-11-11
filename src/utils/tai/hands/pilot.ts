@@ -1,4 +1,5 @@
-import { stopNativeExecution, nativeExecutionBusy, dismissNativeExecution } from './nativeExecution';
+import { stopTripPreparationReads, type TripDraft } from './tripPreparation';
+import { stopNativeExecution, nativeExecutionBusy, nativeExecutionPresence, dismissNativeExecution } from './nativeExecution';
 import type { HandsPresence } from '../../../components/tai/taiModel';
 import { emitHandsEvent } from './events';
 // Host-controlled rehearsal for Hands. This module has no native executor or network transport.
@@ -18,6 +19,7 @@ export type PilotRecordKind = 'started' | 'intent' | 'result' | 'reconciled' | '
 export type PilotPage = 'search' | 'results' | 'options' | 'login' | 'captcha' | 'payment' | 'confirmation';
 export interface PilotObservation { id: string; at: number; revision: number; window: string; page: PilotPage; terms: ParkingTerms; surface?: SurfaceProof; tags: Array<{ id: number; action: 'press' | 'type' | 'select' | 'scroll'; secure?: boolean }> }
 export interface HandsTask {
+  tripPreparation?: TripDraft;
   activity?: HandsPresence; started?: boolean; page?: PilotPage; scenario?: PilotScenario; terms?: ParkingTerms; activityBackfilled?: boolean; receiptId?: string | null;
   schema: 1; id: string; goal: string; revision: number; phase: 'planning' | 'paused' | 'ready' | 'executing' | 'confirmed' | 'uncertain';
   profile: 'conversation' | 'inspection' | 'planning' | 'execution' | 'verification';
@@ -40,7 +42,24 @@ const presenceListeners = new Set<() => void>();
 export const subscribeHandsPresence = (fn: () => void) => { presenceListeners.add(fn); return () => { presenceListeners.delete(fn); }; };
 export const handsPresence = () => [...hosts].map(h => h.snapshot()).find(t => t?.started) ?? null;
 let leasedTask: string | null = null;
-export function pauseHandsForOwnerAction() { stopNativeExecution(); for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TAI Activity.'); }
+export function pauseHandsForOwnerAction() { stopTripPreparationReads(); stopNativeExecution(); for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TAI Activity.'); }
+/** Owner utterances revise host facts only; they cannot approve or dispatch a step. */
+export async function applyHandsOwnerUtterance(text: string) {
+  const words = text.trim().replace(/^(?:hey\s+)?tai[,\s]+/i, '').replace(/[.!?]+$/, '').trim();
+  if (/^(?:hold on|stop|pause|wait)(?: please)?$/i.test(words)) { pauseHandsForOwnerAction(); return; }
+  const change = words.match(/^(?:actually[,\s]*)?(?:I (?:need|want)|make it|switch to|change to) (covered|uncovered|open)(?: parking)?(?: only| instead)?$/i);
+  if (!change) return;
+  if (nativeExecutionPresence() && nativeExecutionPresence()!.state !== 'confirmed') { stopNativeExecution(); return; }
+  const covered = change[1].toLowerCase() === 'covered';
+  for (const host of hosts) {
+    const task = host.snapshot();
+    if (!task?.started || task.phase === 'confirmed') continue;
+    host.pause('Requirement changed. Resume explicitly after reviewing the new constraint.');
+    if (task.phase === 'executing' || task.phase === 'uncertain') continue;
+    try { await host.changeCovered(covered); host.pause('Requirement saved. Resume from a fresh view and approve the revised proposal.'); }
+    catch { host.pause('The requirement could not be saved. Review the task before resuming.'); }
+  }
+}
 export interface PilotDeps {
   read: () => Promise<string | undefined>; write: (value: string) => Promise<void>; now: () => number;
   execute: (actionId: string, terms: ParkingTerms, signal: AbortSignal) => Promise<{ id: string; terms: ParkingTerms }>;
@@ -111,6 +130,14 @@ export class HandsPilot {
     }
   }
   private need() { if (!this.task) throw new Error('Open the rehearsal first.'); return this.task; }
+  async saveTripPreparation(draft: TripDraft) {
+    const t = this.need();
+    if (t.phase === 'executing' || t.phase === 'uncertain') throw new Error('Reconcile the pending simulation before changing its task facts.');
+    this.pause('Trip facts changed. Resume from a fresh observation before any simulation action.');
+    this.publish({ ...this.need(), tripPreparation: copy(draft), revision: t.revision + 1,
+      observation: null, proposal: null, approval: null, profile: 'planning', detail: 'Trip draft saved on this Mac for review. The rehearsal continues to use dummy data.' });
+    await this.save();
+  }
   async noteActivityBackfilled() { this.publish({ ...this.need(), activityBackfilled: true }); await this.save(); }
   async startSimulation(scenario: PilotScenario, covered: boolean) {
     if (nativeExecutionBusy()) throw new Error('Stop the native rehearsal before starting another task.');
@@ -308,6 +335,15 @@ export class HandsPilot {
   dispose() { this.pause('Simulation paused when you left TAI Activity. Resume when you return.'); hosts.delete(this); for (const fn of presenceListeners) fn(); }
 }
 
+/** Read-only recovery projection; never starts a task or reuses an old observation/approval. */
+export async function readHandsTaskForContext(): Promise<HandsTask | null> {
+  const live = handsPresence(); if (live) return copy(live);
+  const raw = await idbGetStrict(KEY); if (typeof raw !== 'string') return null;
+  const task = JSON.parse(raw) as HandsTask;
+  if (task.schema !== 1 || typeof task.id !== 'string' || !Number.isSafeInteger(task.revision)) throw new Error('Stored task state is unavailable.');
+  return { ...task, observation: null, approval: null, phase: task.phase === 'confirmed' ? 'confirmed' : task.phase === 'executing' || task.phase === 'uncertain' ? 'uncertain' : 'paused',
+    detail: task.phase === 'confirmed' ? task.detail : 'Recovered task; fresh inspection and explicit owner resume are required.' };
+}
 export function createParkingRehearsal(requireSurface = false) {
   let attemptCount = 0;
   let failure: 'none' | 'timeout-after-submit' = 'none';

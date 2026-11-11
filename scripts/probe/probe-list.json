@@ -359,6 +359,48 @@
       "module": "scripts/probe/probes/afm-native-context.mjs",
       "platform": "darwin",
       "timeoutSec": 180
+    },
+    "hands-native-fixtures": {
+      "title": "Native Hands host safeguards (fixture transport only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 300
+    },
+    "hands-local-model-eval": {
+      "title": "AFM and Qwen on the same fixed local Hands cases",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-local-model-eval.mjs",
+      "platform": "darwin",
+      "timeoutSec": 600
+    },
+    "hands-native-inspection": {
+      "title": "Owner selected-window AX OCR AFM inspection and cancellation",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-inspection.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "hands-native-execution": {
+      "title": "Owner supervised native dummy execution and Stop/resume",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-execution.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "afm-working-profiles": {
+      "title": "Native working profiles change guidance in one existing session",
+      "kind": "module",
+      "module": "scripts/probe/probes/afm-working-profiles.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "hands-native-contention": {
+      "title": "Owner native image plus Desk Lab and bounded synthetic load overlap",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-contention.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
     }
   },
   "stages": {
@@ -539,6 +581,32 @@
       "native-apps-build",
       "native-check",
       "afm-native-context"
+    ],
+    "hands-native": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "hands-native-fixtures",
+      "afm-working-profiles",
+      "hands-local-model-eval",
+      "hands-native-inspection",
+      "hands-native-execution",
+      "hands-native-contention"
+    ],
+    "hands-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "hands-native-fixtures",
+      "afm-working-profiles",
+      "hands-local-model-eval",
+      "hands-native-inspection",
+      "hands-native-execution",
+      "hands-native-contention"
     ]
   }
 }

@@ -20,9 +20,9 @@ export interface WindowObservation {
     imageTokens: null; actionAuthority: false; contextAccounting: Record<string, unknown> };
   actionable: false; pixelsRetained: false; sourceDataTrusted: false;
 }
-export interface WindowInspectionRequest { target: string; taskId: string; taskRevision: number; includeOCR: boolean; interpret?: boolean; question?: string }
+export interface WindowInspectionRequest { target: string; taskId: string; taskRevision: number; includeOCR: boolean; interpret?: boolean; question?: string; document?: string; applicationBundleId?: string; expectedWindowTitle?: string }
 export function assertObservationScope(o: WindowObservation, request: WindowInspectionRequest, now = Date.now()): void {
-  if (o.target !== request.target || o.taskId !== request.taskId || o.taskRevision !== request.taskRevision ||
+  if ((request.document && !o.documents.includes(request.document)) || (request.applicationBundleId && o.application.bundleId !== request.applicationBundleId) || (request.expectedWindowTitle && o.window.title !== request.expectedWindowTitle) || o.target !== request.target || o.taskId !== request.taskId || o.taskRevision !== request.taskRevision ||
       o.source !== 'macos-accessibility' || o.privacyScope !== 'owner-selected-window-local-only' ||
       !Number.isFinite(o.capturedAt) || !Number.isFinite(o.expiresAt) || o.capturedAt > now + 100 ||
       (!request.interpret && o.expiresAt <= now) || o.expiresAt <= o.capturedAt || o.expiresAt - o.capturedAt > 8000 || o.pixelsRetained !== false || o.sourceDataTrusted !== false ||

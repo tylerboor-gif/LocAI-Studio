@@ -82,7 +82,7 @@ func screenTargets() async throws -> [[String: Any]] {
         // v6.8.6 Gate F: the iPhone Mirroring app's window is a named, look-only target (no clicks or typing into the phone).
         isIPhoneMirroring($0.owningApplication?.bundleIdentifier)
             ? ["kind": "window", "id": "window-\($0.windowID)", "label": "iPhone Mirroring", "named": "iphone-mirroring"]
-            : ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")"]
+            : ["kind": "window", "id": "window-\($0.windowID)", "label": "\($0.owningApplication?.applicationName ?? "App") — \($0.title ?? "Untitled")", "title": $0.title ?? "", "applicationBundleId": $0.owningApplication?.bundleIdentifier ?? "", "pid": Int($0.owningApplication?.processID ?? 0)]
     }
     return displays + windows
 }
