@@ -9,6 +9,7 @@
 //
 //   node scripts/tai-native/browser-sim.mjs [--twin] [--json]
 import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createNativeSupervisor } from './supervisor.mjs';
@@ -24,6 +25,9 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
   const step = (id, status, code, metrics = {}) => { steps.push({ id, status, code, metrics }); log(`${status.toUpperCase().padEnd(7)} ${id} ${code}${Object.keys(metrics).length ? ` ${JSON.stringify(metrics)}` : ''}`); };
   if (!twin && platform !== 'darwin') { step('platform', 'not-run', 'PLATFORM'); return { steps, ok: false, notRun: true }; }
   if (!twin) {
+    // The apps need macOS 26 (LSMinimumSystemVersion); an older macOS refuses to launch them (LaunchServices -10825).
+    const major = Number(String(execFileSync('sw_vers', ['-productVersion'], { encoding: 'utf8' })).trim().split('.')[0]);
+    if (!(major >= 26)) { step('macos-version', 'fail', 'MACOS_BELOW_26', { macosMajor: Number.isFinite(major) ? major : 0 }); return { steps, ok: false }; }
     const b = await buildNative({ selfRoot: root, apps: ['browser'] });
     const r = b.apps?.browser;
     if (!r?.built) { step('build', 'fail', 'BUILD_FAILED', {}); log(String(r?.compilerOutput ?? b.reason ?? '').split('\n').filter(l => /error:/.test(l)).slice(0, 15).join('\n')); return { steps, ok: false }; }

@@ -37,7 +37,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-preflight:
-    runs-on: macos-15
+    # v6.8.7.1: macOS 26, the apps' minimum (LSMinimumSystemVersion 26.0). On macos-15 LaunchServices refused to start
+    # LocAI Browser (-10825, needs a newer macOS), so browser-sim could not run; compiling worked on either.
+    runs-on: macos-26
     timeout-minutes: 25
     env:
       CANDIDATE_SHA: ${{ inputs.sha || github.sha }}
