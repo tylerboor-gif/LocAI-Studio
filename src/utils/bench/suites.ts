@@ -290,6 +290,7 @@ export const MILESTONE_ONLY_TESTS: readonly string[] = [
   'tests/mounted-ui/roundtable-notes.tsx',
   'tests/mounted-ui/tai-always-on-panel.tsx',
   'tests/mounted-ui/tai-appearance-save.tsx',
+  'tests/mounted-ui/tai-model-cards.tsx',   // v6.8.7: held (HELD_TESTS) pending Ty's ruling
   'tests/mounted-ui/tai-native-rail.tsx',
   'tests/mounted-ui/tai-rail-rehome.tsx',
   'tests/mounted-ui/tai-vision-evidence.tsx',
