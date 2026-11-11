@@ -25,7 +25,7 @@ func runOnce(_ runner: ShortcutsRunner, _ name: String, input: String? = nil, de
     return (result, beats)
 }
 
-let runner = ShortcutsRunner(executable: fake, openExecutable: "/bin/true", exchangeDir: exchange, queue: q, heartbeatMs: 250, killGraceMs: 600)
+let runner = ShortcutsRunner(executable: fake, openExecutable: FileManager.default.isExecutableFile(atPath: "/usr/bin/true") ? "/usr/bin/true" : "/bin/true", exchangeDir: exchange, queue: q, heartbeatMs: 250, killGraceMs: 600)
 func scenario(_ id: String, _ check: () -> [String: Any]) {
     var row = check()
     let left = leftovers()

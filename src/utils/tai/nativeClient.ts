@@ -9,7 +9,7 @@
 // do NOT go into the financial Ledger: they cost nothing, and $0 rows there would distort spend history.
 import { beginRequestTrace, finishRequestTrace } from '../requestTrace';
 
-export type NativeApp = 'voice' | 'senses';
+export type NativeApp = 'voice' | 'senses' | 'browser';
 export type NativeResultClass = 'ok' | 'cancelled' | 'deadline' | 'refused' | 'unavailable' | 'denied' | 'invalid' | 'error' | 'guardrail-refusal';
 
 export interface NativeReceipt {

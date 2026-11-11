@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 25
     env:
       CANDIDATE_SHA: ${{ inputs.sha || github.sha }}
-      CHECKS: ${{ inputs.checks || 'build,hands-rules-sim' }}
+      CHECKS: ${{ inputs.checks || 'build,hands-rules-sim,browser-sim' }}
       OUT: native-preflight-out
     steps:
       - name: Validate inputs (exact SHA, allowlisted checks)

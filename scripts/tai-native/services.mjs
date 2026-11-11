@@ -27,7 +27,7 @@
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { execFileSync } from 'node:child_process';
-import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
+import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from './supervisor.mjs';
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -35,6 +35,7 @@ import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
+import { checkBrowserUrl } from './browser-policy.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -54,7 +55,7 @@ export function lookGeometry(g) {
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
-  const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
+  const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, browserLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1', ...supervisorOptions });
   const consent = createConsentLedger({ selfRoot, write: !fixture });
   // v6.8.7.1 D6: the Gallery is locked before any screen or window capture for TAI (capture-shield.mjs).
   const shield = createCaptureShield({ ...(supervisorOptions.shieldWaitMs ? { waitMs: supervisorOptions.shieldWaitMs } : {}), onEvent: (name, data) => log(`[tai-native] ${name} ${JSON.stringify(data)}`) });
@@ -152,8 +153,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname === '/tai/native/receipts') { json(200, { receipts: supervisor.receipts() }); return true; }
     if (url.pathname === '/tai/native/capabilities') {
-      if (url.searchParams.get('ensure') === '1') { for (const a of APP_NAMES) { try { await ready(a); } catch { /* reported per app below */ } } }
-      if (url.searchParams.get('fresh') === '1') await Promise.all(APP_NAMES.map(a => supervisor.refreshCapabilities(a)));
+      if (url.searchParams.get('ensure') === '1') { for (const a of BACKGROUND_APPS) { try { await ready(a); } catch { /* reported per app below */ } } }
+      if (url.searchParams.get('fresh') === '1') await Promise.all(APP_NAMES.filter(a => BACKGROUND_APPS.includes(a) || supervisor.status().apps[a]?.state === 'ready').map(a => supervisor.refreshCapabilities(a)));
       const apps = supervisor.status().apps;
       json(200, { apps: Object.fromEntries(Object.entries(apps).map(([a, s]) => [a, { state: s.state, lastError: s.lastError, modules: s.manifest ?? [] }])) });
       return true;
@@ -186,7 +187,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     const app = String(body?.app ?? '');
     if (url.pathname === '/tai/native/build') { if (platform !== 'darwin' && !fixture) { json(424, { error: 'Native apps build only on macOS.' }); return true; } void build({ force: body?.force === true }); json(202, { ok: true, building: true }); return true; }
-    if (!APP_NAMES.includes(app)) { json(422, { error: 'app must be voice or senses.' }); return true; }
+    if (!APP_NAMES.includes(app)) { json(422, { error: 'app must be voice, senses or browser.' }); return true; }
     if (url.pathname === '/tai/native/ensure') { try { json(200, await ready(app)); } catch (e) { fail(e); } return true; }
     if (url.pathname === '/tai/native/stop') { json(200, await supervisor.stop(app)); return true; }
     if (url.pathname === '/tai/native/smoke-restart') {
@@ -209,6 +210,11 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
       // A look capture leaves LocAI Senses only through /tai/native/look, which hands it straight to Qwen.
       if (module === 'imageSource' && op === 'look') { json(403, { error: 'A look is taken only through Test Lab → Look.', code: 'policy' }); return true; }
+      // v6.8.7.1 D2: LocAI Browser's address rules, checked here first so a refused address never reaches the app.
+      if (app === 'browser' && (op === 'open' || op === 'navigate')) {
+        const c = checkBrowserUrl(body?.args?.url, { allowLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1' });
+        if (!c.ok) { json(422, { error: c.reason, code: c.code }); return true; }
+      }
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });

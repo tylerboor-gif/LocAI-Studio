@@ -208,6 +208,7 @@ const V6866_REGRESSIONS: readonly string[] = [
 /** v6.8.7.1 (Show Me / Look It Up / TAI's Browser): new regression files, carried by the development manifest. */
 const V6871_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6871-gallery-privacy.tsx',
+  'tests/live-session/v6871-browser-open.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

@@ -1,0 +1,158 @@
+// ── scripts/tai-native/fixture-browser.mjs (v6.8.7.1 D2) — the Linux twin of LocAI Browser.app's `browser` module ──
+//
+// Same operations, same answers, same refusals as Browser/BrowserModule.swift, so Linux tests run without a Mac. It loads
+// pages with fetch and builds the DOM with linkedom, then runs THE SAME page scripts the app runs in WebKit
+// (Browser/page/setup.js, observe.js, extract.js). Honest limits, reported as `twin: true`: no layout (every element
+// counts as visible, bounds are zero), no rendering (snapshots are fixed tiny images), and page scripts run only on
+// LocAI's own fixture pages (those that carry <meta name="locai-fixture" content="run-scripts">), never on other pages.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomBytes } from 'node:crypto';
+import { parseHTML } from 'linkedom';
+import { checkBrowserUrl, originOf, BROWSER_LIMITS } from './browser-policy.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const PAGE = Object.fromEntries(['setup', 'observe', 'extract'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
+const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+// A 1×1 JPEG and a 1×1 PNG: the twin has no renderer, so frames are fixed and say so.
+const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
+const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+
+export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit = () => {}, now = () => Date.now(), fetchImpl = globalThis.fetch } = {}) {
+  const exchangeDir = socketPath ? join(dirname(socketPath), 'x') : '';
+  let page = null;               // { url, title, status, window, document }
+  let history = [];
+  let taskId = '';
+  let navigationRevision = 0, ownerRevision = 0, ownerInputs = 0;
+  const refusalCounts = {}, refusals = [];
+  const observations = new Map();
+
+  const record = (kind, url) => {
+    refusalCounts[kind] = (refusalCounts[kind] ?? 0) + 1;
+    const entry = { kind, origin: originOf(url) ?? '', at: now() };
+    refusals.push(entry); if (refusals.length > 50) refusals.shift();
+    emit({ type: 'refusal', ...entry });
+  };
+  const facts = () => ({ url: page?.url ?? '', origin: page ? originOf(page.url) ?? '' : '', title: page?.title ?? '', canGoBack: history.length > 1, statusCode: page?.status ?? 0, taskId, navigationRevision, ownerInputs, twin: true });
+
+  async function load(url) {
+    const started = now();
+    // Redirects are followed one hop at a time, each hop checked by the same policy (an https page that redirects to http
+    // is refused, exactly as WebKit's navigation delegate refuses it).
+    let res, finalUrl = url;
+    const signal = AbortSignal.timeout(BROWSER_LIMITS.loadDeadlineMs);
+    for (let hop = 0; ; hop++) {
+      const check = checkBrowserUrl(finalUrl, { allowLoopback });
+      if (!check.ok) { record(check.code, finalUrl); return { ok: false, code: check.code, message: check.reason }; }
+      try { res = await fetchImpl(finalUrl, { redirect: 'manual', signal }); }
+      catch (e) { return { ok: false, code: e?.name === 'TimeoutError' ? 'load-timeout' : 'load-failed', message: e?.name === 'TimeoutError' ? 'The page did not finish loading within 12 seconds.' : `The page did not load: ${String(e?.message ?? e).slice(0, 200)}` }; }
+      const loc = res.headers.get('location');
+      if (res.status >= 300 && res.status < 400 && loc && hop < 10) { finalUrl = new URL(loc, finalUrl).href; continue; }
+      break;
+    }
+    const type = String(res.headers.get('content-type') ?? ''), disposition = String(res.headers.get('content-disposition') ?? '').toLowerCase();
+    if (disposition.startsWith('attachment') || !/text\/html|application\/xhtml|text\/plain/.test(type)) {
+      record('download-refused', finalUrl);
+      return { ok: false, code: 'download-refused', message: 'That address is a download. LocAI Browser does not download files.' };
+    }
+    const html = await res.text();
+    const { window, document } = parseHTML(html);
+    try { Object.defineProperty(window, 'location', { value: new URL(finalUrl), configurable: true }); } catch { /* read-only in some builds */ }
+    if (typeof window.setTimeout !== 'function') window.setTimeout = setTimeout;
+    try { delete window.__locai; } catch { window.__locai = undefined; }   // linkedom may reuse one window object across documents
+    new Function('window', 'document', 'MutationObserver', PAGE.setup)(window, document, window.MutationObserver);
+    navigationRevision++;
+    observations.clear();
+    page = { url: finalUrl, title: String(document.title ?? '').trim(), status: res.status, window, document };
+    // Page scripts run only on LocAI's own fixture pages (loopback, marked); never on any other page.
+    if (allowLoopback && document.querySelector('meta[name="locai-fixture"][content="run-scripts"]')) {
+      for (const s of document.querySelectorAll('script')) {
+        try { new Function('window', 'document', 'setTimeout', 'alert', 'confirm', 'prompt', s.textContent)(window, document, window.setTimeout, () => record('alert-dismissed', finalUrl), () => { record('confirm-cancelled', finalUrl); return false; }, () => { record('prompt-cancelled', finalUrl); return null; }); }
+        catch { /* a fixture's own error */ }
+      }
+      page.title = String(document.title ?? '').trim();
+    }
+    return { ok: true, loadMs: now() - started };
+  }
+
+  async function run(name, args) {
+    if (!page) throw Object.assign(new Error('LocAI Browser has no page open.'), { code: 'not-open' });
+    const { window, document } = page;
+    const location = window.location ?? new URL(page.url);
+    const fn = new AsyncFunction('window', 'document', 'location', ...Object.keys(args), PAGE[name]);
+    return fn(window, document, location, ...Object.values(args));
+  }
+
+  const staleReason = (oid) => {
+    const o = observations.get(oid);
+    if (!o) return 'unknown-observation';
+    if (now() > o.expires) return 'expired';
+    if (o.nav !== navigationRevision) return 'navigated';
+    if (o.owner !== ownerRevision) return 'owner-input';
+    if ((page?.window.__locai?.domRevision ?? 0) !== o.dom) return 'dom-changed';
+    return null;
+  };
+
+  const module = {
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'extract', 'snapshot', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    async invoke(call) {
+      const a = call.args ?? {};
+      const opened = async (url) => {
+        const r = await load(url);
+        if (!r.ok) return call.fail(r.code, r.message, r.code === 'load-timeout' ? 'deadline' : r.code.endsWith('-refused') ? 'refused' : 'error');
+        history.push(page.url);
+        call.finish({ ...facts(), loadMs: r.loadMs });
+      };
+      const checked = () => { const c = checkBrowserUrl(a.url, { allowLoopback }); if (!c.ok) { record(c.code, a.url); call.fail(c.code, c.reason, 'refused'); return null; } return c.url; };
+      switch (call.op) {
+        case 'status': return call.finish({ ...facts(), open: !!page, loading: false, refusals: { ...refusalCounts }, recentRefusals: refusals.slice(-10), windowFocused: false, windowTitle: page ? `TAI · ${page.title || originOf(page.url)}` : '', dataStore: 'non-persistent' });
+        case 'open': {
+          const url = checked(); if (!url) return;
+          const task = String(a.taskId ?? '').slice(0, 100);
+          if (task !== taskId) { page = null; history = []; observations.clear(); }   // a fresh, empty data store per task
+          taskId = task;
+          return opened(url);
+        }
+        case 'navigate': { if (!page) return call.fail('not-open', 'LocAI Browser has no page open.', 'refused'); const url = checked(); if (!url) return; return opened(url); }
+        case 'back': {
+          if (!page) return call.fail('not-open', 'LocAI Browser has no page open.', 'refused');
+          if (history.length < 2) return call.fail('no-history', 'There is no earlier page to go back to.', 'refused');
+          history.pop(); const prev = history.pop(); return opened(prev);
+        }
+        case 'observe': {
+          const oid = `obs-${randomBytes(8).toString('hex')}`, started = now();
+          try {
+            const r = await run('observe', { observationId: oid, maxElements: BROWSER_LIMITS.maxElements });
+            const captured = now();
+            observations.set(oid, { nav: navigationRevision, owner: ownerRevision, dom: r.domRevision ?? 0, expires: captured + BROWSER_LIMITS.observationTtlMs });
+            return call.finish({ ...r, observationId: oid, capturedAt: captured, expiresAt: captured + BROWSER_LIMITS.observationTtlMs, navigationRevision, ownerRevision, source: 'locai-browser-dom', observeMs: captured - started, origin: originOf(page.url), twin: true });
+          } catch (e) { return call.fail(e.code ?? 'script-failed', String(e.message ?? e), 'error'); }
+        }
+        case 'extract': {
+          const started = now();
+          try { const r = await run('extract', { maxChars: Math.min(BROWSER_LIMITS.extractMaxChars, Math.max(1000, Number.isInteger(a.maxChars) ? a.maxChars : BROWSER_LIMITS.extractMaxChars)) }); return call.finish({ ...r, extractMs: now() - started, origin: originOf(page.url), twin: true }); }
+          catch (e) { return call.fail(e.code ?? 'script-failed', String(e.message ?? e), 'error'); }
+        }
+        case 'snapshot': {
+          if (!page) return call.fail('not-open', 'LocAI Browser has no page open.', 'refused');
+          const purpose = a.purpose === 'evidence' ? 'evidence' : 'live';
+          const base = { ...facts(), purpose, width: 1, height: 1, capturedAt: now(), snapshotMs: 0 };
+          if (purpose === 'live') return call.finish({ ...base, format: 'jpeg', bytes: TINY_JPEG.length, data: TINY_JPEG.toString('base64') });
+          const handle = `browser-${randomBytes(9).toString('hex')}.png`;
+          writeFileSync(join(exchangeDir, handle), TINY_PNG, { mode: 0o600 });
+          return call.finish({ ...base, format: 'png', bytes: TINY_PNG.length, handle });
+        }
+        case 'close': page = null; history = []; observations.clear(); return call.finish({ closed: true });
+        // Test seam only (the twin has no window): what a real mouse or key event in the window does.
+        case 'fixture-owner-input': ownerInputs++; ownerRevision++; emit({ type: 'owner-input', kind: 'pointer', at: now(), count: ownerInputs }); return call.finish({ ownerInputs });
+        case 'stale': return call.finish({ observationId: String(a.observationId ?? ''), stale: staleReason(String(a.observationId ?? '')) });
+        case 'highlight': case 'act': return call.fail('not-enabled', 'That step is not enabled in LocAI Browser yet.', 'refused');
+        default: return call.fail('unknown-op', `LocAI Browser has no operation ${call.op}.`, 'invalid');
+      }
+    },
+    shutdown() { page = null; },
+    staleReason,
+  };
+  return module;
+}

@@ -9,7 +9,7 @@ import type { DuplicateKeySpec, TaiCapability, VerificationSpec } from '../contr
 
 export type ReadinessSource =
   | { kind: 'always' }
-  | { kind: 'native'; app: 'senses' | 'voice'; module: string; permissionKey?: string }
+  | { kind: 'native'; app: 'senses' | 'voice' | 'browser'; module: string; permissionKey?: string }
   | { kind: 'reserved-shortcut'; name: string }
   | { kind: 'lane'; lane: 'apple-cloud' | 'macgpt' }
   | { kind: 'host'; check: 'navigator' }
@@ -157,6 +157,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'retrieval.governor-advice' }, inputs: { type: 'unknown', note: 'A frozen evidence preview.' }, outputs: { type: 'text', maxChars: 4000 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability' },
+  // ── LocAI Browser (v6.8.7.1, Read tier): TAI's own WebKit browser. Pages load from the internet once the owner arms
+  // `browser-read`; nothing is clicked, typed, sent or bought by the Read tier. The host runs it, never a model tool.
+  { id: 'browser.open', title: 'Open a web page', description: 'Opens a public web page you name in LocAI Browser, TAI’s own browser window, so you can watch it load. Read only.', method: 'native-sense',
+    binding: { app: 'browser', module: 'browser', op: 'open', handler: 'browser.open' }, inputs: { type: 'object', fields: [{ name: 'url', kind: 'string', required: true, description: 'An https address.', maxChars: 2000 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 300 },
+    effect: 'read', residency: 'network-service', egress: 'The address you ask for is loaded from the internet in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
   // ── memory ──
   { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TAI knows about you for this turn, from TAI’s one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.recall' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Packed into the brain’s prompt.' },

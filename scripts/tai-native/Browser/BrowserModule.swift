@@ -1,0 +1,493 @@
+// LocAI v6.8.7.1 D2 — the `browser` broker module: one WKWebView in one window, Read tier.
+//
+// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, snapshot {purpose}, close.
+// (highlight arrives with Show me; act with the Interact tier: both refuse until then.)
+//
+// Rules held here, not by any model:
+//   • one non-persistent data store per task: no cookies kept between tasks;
+//   • HTTPS only (BrowserPolicy.swift); an http page is refused with that reason;
+//   • every LocAI page script runs in the isolated "locai" content world, so page scripts cannot see or alter it;
+//   • refused and recorded: downloads (cancelled), camera/microphone requests (denied), file uploads (none chosen),
+//     new-window requests (loaded in the same view), JavaScript confirm/prompt (answered cancel), alert (dismissed);
+//   • the window opens without taking focus (orderFront, never activate) and its title starts with "TAI · ";
+//   • TAI never sends real mouse or key events to this window, so every real one is the owner: it is counted and makes
+//     every earlier observation stale.
+import Foundation
+import AppKit
+import WebKit
+import Security
+
+var browserExchangeDir = ""
+var browserAllowLoopback = false
+var browserEventSink: (([String: Any]) -> Void)?
+
+let BROWSER_MAX_ELEMENTS = 150
+let BROWSER_OBSERVATION_TTL_MS: Double = 10_000
+let BROWSER_LOAD_DEADLINE_MS = 12_000
+let BROWSER_EXTRACT_MAX_CHARS = 60_000
+let BROWSER_LIVE_WIDTH: Double = 640
+
+struct BrowserLoadOutcome: Sendable {
+    let loaded: Bool
+    let code: String
+    let message: String
+}
+
+final class BrowserModule: BrokerModule {
+    let id = "browser"
+    let version = "1"
+    private var controller: BrowserController?
+
+    func manifest() -> [String: Any] {
+        ["id": id, "version": version,
+         "operations": ["status", "open", "navigate", "back", "observe", "stale", "extract", "snapshot", "close"],
+         "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
+         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read"],
+         "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
+    }
+
+    func invoke(_ call: BrokerCall) {
+        Task { @MainActor [weak self] in
+            guard let self else { call.fail("unavailable", "LocAI Browser is shutting down.", .unavailable); return }
+            if self.controller == nil { self.controller = BrowserController() }
+            self.controller?.handle(call)
+        }
+    }
+
+    func shutdown() {
+        Task { @MainActor [weak self] in self?.controller?.closeWindow(reason: "shutdown") }
+    }
+}
+
+@MainActor
+final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
+    private var window: NSWindow?
+    private var webView: WKWebView?
+    private let world = WKContentWorld.world(name: "locai")
+    private var taskId = ""
+    private var navigationRevision = 0
+    private var ownerRevision = 0
+    private var ownerInputs = 0
+    private var lastOwnerInputMs: Double = 0
+    private var lastStatus = 0
+    private var refusals: [[String: Any]] = []
+    private var refusalCounts: [String: Int] = [:]
+    private var observations: [String: (nav: Int, owner: Int, dom: Int, url: String, expires: Double)] = [:]
+    private var waiters: [(id: Int, cont: CheckedContinuation<BrowserLoadOutcome, Never>)] = []
+    private var waiterSeq = 0
+    private var monitor: Any?
+    private var scripts: [String: String] = [:]
+
+    // ── dispatch ───────────────────────────────────────────────────────────────────────────────
+    func handle(_ call: BrokerCall) {
+        switch call.op {
+        case "status": call.finish(statusFacts())
+        case "open": open(call)
+        case "navigate": navigate(call)
+        case "back": back(call)
+        case "observe": observe(call)
+        case "stale": stale(call)
+        case "extract": extract(call)
+        case "snapshot": snapshot(call)
+        case "close": closeWindow(reason: "close"); call.finish(["closed": true])
+        case "highlight", "act": call.fail("not-enabled", "That step is not enabled in LocAI Browser yet.", .refused)
+        default: call.fail("unknown-op", "LocAI Browser has no operation \(call.op).", .invalid)
+        }
+    }
+
+    private func script(_ name: String) -> String? {
+        if let s = scripts[name] { return s }
+        guard let url = Bundle.main.url(forResource: name, withExtension: "js"), let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        scripts[name] = s
+        return s
+    }
+
+    // ── window and view ────────────────────────────────────────────────────────────────────────
+    private func ensureWebView() -> WKWebView? {
+        if let wv = webView { return wv }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = WKWebsiteDataStore.nonPersistent()
+        if let setup = script("setup") {
+            config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+        }
+        let frame = NSRect(x: 0, y: 0, width: 1180, height: 820)
+        let wv = WKWebView(frame: frame, configuration: config)
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        let win = NSWindow(contentRect: NSRect(x: 140, y: 140, width: 1180, height: 820), styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false
+        win.contentView = wv
+        win.title = "TAI · LocAI Browser"
+        win.delegate = self
+        win.orderFront(nil)   // never activate and never make key: the window opens without taking focus
+        window = win
+        webView = wv
+        installOwnerMonitor()
+        return wv
+    }
+
+    func closeWindow(reason: String) {
+        resolveAll(BrowserLoadOutcome(loaded: false, code: "closed", message: "LocAI Browser's window was closed."))
+        let w = window
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView?.uiDelegate = nil
+        webView = nil
+        window = nil
+        observations.removeAll()
+        w?.delegate = nil
+        w?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        guard (notification.object as? NSWindow) === window else { return }
+        browserEventSink?(["type": "window-closed", "by": "owner", "at": Int(brokerNowMs())])
+        resolveAll(BrowserLoadOutcome(loaded: false, code: "closed-by-owner", message: "You closed LocAI Browser's window."))
+        webView = nil
+        window = nil
+        observations.removeAll()
+    }
+
+    /// Every real mouse or key event in this window is the owner's (TAI never sends one). It is counted, reported, and
+    /// makes every earlier observation stale.
+    private func installOwnerMonitor() {
+        if monitor != nil { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, let w = self.window, event.window === w else { return }
+                self.ownerInputs += 1
+                self.ownerRevision += 1
+                self.lastOwnerInputMs = brokerNowMs()
+                browserEventSink?(["type": "owner-input", "kind": event.type == .keyDown ? "key" : event.type == .scrollWheel ? "scroll" : "pointer", "at": Int(self.lastOwnerInputMs), "count": self.ownerInputs])
+            }
+            return event
+        }
+    }
+
+    // ── facts ──────────────────────────────────────────────────────────────────────────────────
+    private func pageFacts() -> [String: Any] {
+        let url = webView?.url
+        return ["url": url?.absoluteString ?? "", "origin": browserOrigin(url), "title": webView?.title ?? "",
+                "canGoBack": webView?.canGoBack ?? false, "statusCode": lastStatus, "taskId": taskId,
+                "navigationRevision": navigationRevision, "ownerInputs": ownerInputs]
+    }
+
+    private func statusFacts() -> [String: Any] {
+        var f = pageFacts()
+        f["open"] = webView != nil
+        f["loading"] = webView?.isLoading ?? false
+        f["refusals"] = refusalCounts
+        f["recentRefusals"] = Array(refusals.suffix(10))
+        f["windowFocused"] = window?.isKeyWindow ?? false
+        f["windowTitle"] = window?.title ?? ""
+        f["dataStore"] = "non-persistent"
+        f["lastOwnerInputAt"] = lastOwnerInputMs > 0 ? Int(lastOwnerInputMs) : NSNull()
+        return f
+    }
+
+    private func record(_ kind: String, _ url: URL?) {
+        refusalCounts[kind, default: 0] += 1
+        let entry: [String: Any] = ["kind": kind, "origin": browserOrigin(url), "at": Int(brokerNowMs())]
+        refusals.append(entry)
+        if refusals.count > 50 { refusals.removeFirst(refusals.count - 50) }
+        browserEventSink?(["type": "refusal", "kind": kind, "origin": browserOrigin(url), "at": entry["at"] ?? 0])
+    }
+
+    // ── loading ────────────────────────────────────────────────────────────────────────────────
+    private func waitForLoad() async -> BrowserLoadOutcome {
+        waiterSeq += 1
+        let id = waiterSeq
+        return await withCheckedContinuation { (cont: CheckedContinuation<BrowserLoadOutcome, Never>) in
+            waiters.append((id: id, cont: cont))
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(BROWSER_LOAD_DEADLINE_MS)) { [weak self] in
+                MainActor.assumeIsolated { self?.resolve(id, BrowserLoadOutcome(loaded: false, code: "load-timeout", message: "The page did not finish loading within 12 seconds.")) }
+            }
+        }
+    }
+    private func resolve(_ id: Int, _ outcome: BrowserLoadOutcome) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        let w = waiters.remove(at: i)
+        w.cont.resume(returning: outcome)
+    }
+    private func resolveAll(_ outcome: BrowserLoadOutcome) {
+        let all = waiters
+        waiters = []
+        for w in all { w.cont.resume(returning: outcome) }
+    }
+
+    private func load(_ url: URL, into wv: WKWebView, call: BrokerCall) {
+        let started = brokerNowMs()
+        observations.removeAll()
+        wv.load(URLRequest(url: url))
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await self.waitForLoad()
+            if call.finished { return }
+            if outcome.loaded {
+                var f = self.pageFacts()
+                f["loadMs"] = Int(brokerNowMs() - started)
+                call.finish(f)
+            } else {
+                let cls: BrokerResultClass = outcome.code == "load-timeout" ? .deadline : outcome.code.hasSuffix("-refused") ? .refused : .error
+                call.fail(outcome.code, outcome.message, cls, details: self.pageFacts())
+            }
+        }
+    }
+
+    private func checked(_ call: BrokerCall) -> URL? {
+        let raw = (call.args["url"] as? String) ?? ""
+        let check = browserCheckURL(raw, allowLoopback: browserAllowLoopback)
+        guard check.ok, let url = check.url else {
+            record(check.code, URL(string: raw))
+            call.fail(check.code, check.reason, .refused)
+            return nil
+        }
+        return url
+    }
+
+    private func open(_ call: BrokerCall) {
+        guard let url = checked(call) else { return }
+        let task = String(((call.args["taskId"] as? String) ?? "").prefix(100))
+        // A new task starts with a fresh, empty data store: nothing from the previous task's pages is kept.
+        if webView != nil && task != taskId { closeWindow(reason: "new-task") }
+        taskId = task
+        guard let wv = ensureWebView() else { call.fail("unavailable", "LocAI Browser could not open its window.", .unavailable); return }
+        load(url, into: wv, call: call)
+    }
+
+    private func navigate(_ call: BrokerCall) {
+        guard let wv = webView else { call.fail("not-open", "LocAI Browser has no page open.", .refused); return }
+        guard let url = checked(call) else { return }
+        load(url, into: wv, call: call)
+    }
+
+    private func back(_ call: BrokerCall) {
+        guard let wv = webView else { call.fail("not-open", "LocAI Browser has no page open.", .refused); return }
+        guard wv.canGoBack else { call.fail("no-history", "There is no earlier page to go back to.", .refused); return }
+        let started = brokerNowMs()
+        observations.removeAll()
+        wv.goBack()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let outcome = await self.waitForLoad()
+            if call.finished { return }
+            var f = self.pageFacts()
+            f["loadMs"] = Int(brokerNowMs() - started)
+            outcome.loaded ? call.finish(f) : call.fail(outcome.code, outcome.message, .error, details: f)
+        }
+    }
+
+    // ── reading ────────────────────────────────────────────────────────────────────────────────
+    private func runScript(_ name: String, _ args: [String: Any]) async throws -> [String: Any] {
+        guard let wv = webView else { throw BrowserFailure(code: "not-open", message: "LocAI Browser has no page open.") }
+        guard let body = script(name) else { throw BrowserFailure(code: "script-missing", message: "LocAI Browser's \(name) script is missing from the app bundle.") }
+        let value = try await wv.callAsyncJavaScript(body, arguments: args, in: nil, contentWorld: world)
+        guard let dict = value as? [String: Any] else { throw BrowserFailure(code: "script-result", message: "The \(name) script returned no result.") }
+        return dict
+    }
+
+    private func observe(_ call: BrokerCall) {
+        let oid = "obs-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(16).lowercased()
+        let nav = navigationRevision, owner = ownerRevision, started = brokerNowMs()
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                var r = try await self.runScript("observe", ["observationId": oid, "maxElements": BROWSER_MAX_ELEMENTS])
+                if call.finished { return }
+                let captured = brokerNowMs()
+                let dom = (r["domRevision"] as? Int) ?? 0
+                self.observations[oid] = (nav: nav, owner: owner, dom: dom, url: (r["url"] as? String) ?? "", expires: captured + BROWSER_OBSERVATION_TTL_MS)
+                if self.observations.count > 3, let oldest = self.observations.min(by: { $0.value.expires < $1.value.expires })?.key { self.observations[oldest] = nil }
+                r["observationId"] = oid
+                r["capturedAt"] = Int(captured)
+                r["expiresAt"] = Int(captured + BROWSER_OBSERVATION_TTL_MS)
+                r["navigationRevision"] = nav
+                r["ownerRevision"] = owner
+                r["source"] = "locai-browser-dom"
+                r["observeMs"] = Int(captured - started)
+                r["origin"] = browserOrigin(self.webView?.url)
+                call.finish(r)
+            } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
+            catch { call.fail("script-failed", "The page could not be observed: \(error.localizedDescription)", .error) }
+        }
+    }
+
+    /// Is an observation still current? Navigation, a URL change, a DOM change (the locai-world revision counter), owner
+    /// input or expiry make it stale. Used by highlight and act (later gates) and reported by `stale` for the probe.
+    func staleReason(_ oid: String) async -> String? {
+        guard let o = observations[oid] else { return "unknown-observation" }
+        if brokerNowMs() > o.expires { return "expired" }
+        if o.nav != navigationRevision { return "navigated" }
+        if o.owner != ownerRevision { return "owner-input" }
+        if (webView?.url?.absoluteString ?? "") != o.url { return "url-changed" }
+        guard let wv = webView else { return "not-open" }
+        let dom = (try? await wv.callAsyncJavaScript("return (window.__locai && window.__locai.domRevision) || 0", arguments: [:], in: nil, contentWorld: world)) as? Int
+        if dom == nil { return "unknown-dom" }
+        if dom != o.dom { return "dom-changed" }
+        if o.nav != navigationRevision || o.owner != ownerRevision { return o.nav != navigationRevision ? "navigated" : "owner-input" }
+        return nil
+    }
+
+    private func stale(_ call: BrokerCall) {
+        let oid = (call.args["observationId"] as? String) ?? ""
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            let reason = await self.staleReason(oid)
+            if call.finished { return }
+            call.finish(["observationId": oid, "stale": reason ?? NSNull()])
+        }
+    }
+
+    private func extract(_ call: BrokerCall) {
+        let started = brokerNowMs()
+        let maxChars = min(BROWSER_EXTRACT_MAX_CHARS, max(1000, (call.args["maxChars"] as? Int) ?? BROWSER_EXTRACT_MAX_CHARS))
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                var r = try await self.runScript("extract", ["maxChars": maxChars])
+                if call.finished { return }
+                r["extractMs"] = Int(brokerNowMs() - started)
+                r["origin"] = browserOrigin(self.webView?.url)
+                call.finish(r)
+            } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
+            catch { call.fail("script-failed", "The page text could not be read: \(error.localizedDescription)", .error) }
+        }
+    }
+
+    // ── snapshot: a live frame (JPEG, 640 wide, in the result) or an evidence frame (full-size PNG, exchange file) ──
+    private func snapshot(_ call: BrokerCall) {
+        guard let wv = webView else { call.fail("not-open", "LocAI Browser has no page open.", .refused); return }
+        let purpose = (call.args["purpose"] as? String) == "evidence" ? "evidence" : "live"
+        let cfg = WKSnapshotConfiguration()
+        if purpose == "live" { cfg.snapshotWidth = NSNumber(value: BROWSER_LIVE_WIDTH) }
+        let started = brokerNowMs()
+        wv.takeSnapshot(with: cfg) { [weak self] image, error in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if call.finished { return }
+                guard let image, let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
+                    call.fail("snapshot-failed", "LocAI Browser could not capture the page: \(error?.localizedDescription ?? "no image")", .error); return
+                }
+                let rep = NSBitmapImageRep(cgImage: cg)
+                var f = self.pageFacts()
+                f["purpose"] = purpose
+                f["width"] = cg.width
+                f["height"] = cg.height
+                f["capturedAt"] = Int(brokerNowMs())
+                f["snapshotMs"] = Int(brokerNowMs() - started)
+                if purpose == "live" {
+                    guard let data = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.7]) else { call.fail("encode-failed", "The frame could not be encoded.", .error); return }
+                    f["format"] = "jpeg"; f["bytes"] = data.count; f["data"] = data.base64EncodedString()
+                    call.finish(f)
+                } else {
+                    guard let data = rep.representation(using: .png, properties: [:]) else { call.fail("encode-failed", "The frame could not be encoded.", .error); return }
+                    var raw = [UInt8](repeating: 0, count: 9)
+                    _ = SecRandomCopyBytes(kSecRandomDefault, raw.count, &raw)
+                    let handle = "browser-" + raw.map { String(format: "%02x", $0) }.joined() + ".png"
+                    let path = (browserExchangeDir as NSString).appendingPathComponent(handle)
+                    guard FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: 0o600]) else {
+                        call.fail("exchange-failed", "The evidence frame could not be handed to LocAI.", .error); return
+                    }
+                    f["format"] = "png"; f["bytes"] = data.count; f["handle"] = handle
+                    call.finish(f)
+                }
+            }
+        }
+    }
+
+    // ── WKNavigationDelegate ───────────────────────────────────────────────────────────────────
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        let url = navigationAction.request.url
+        if navigationAction.shouldPerformDownload { record("download-refused", url); return .cancel }
+        let isMain = navigationAction.targetFrame?.isMainFrame ?? true
+        if navigationAction.targetFrame == nil {
+            // A new-window request (target=_blank, window.open): loaded in this same view, never a second window.
+            record("new-window-same-view", url)
+            if let u = url, browserCheckURL(u.absoluteString, allowLoopback: browserAllowLoopback).ok { webView.load(URLRequest(url: u)) }
+            return .cancel
+        }
+        let raw = url?.absoluteString ?? ""
+        if raw == "about:blank" || raw.hasPrefix("about:srcdoc") || url?.scheme == "data" && !isMain || url?.scheme == "blob" && !isMain { return .allow }
+        let check = browserCheckURL(raw, allowLoopback: browserAllowLoopback)
+        if !check.ok {
+            record(check.code, url)
+            if isMain { resolveAll(BrowserLoadOutcome(loaded: false, code: check.code, message: check.reason)) }
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        let http = navigationResponse.response as? HTTPURLResponse
+        if navigationResponse.isForMainFrame, let http { lastStatus = http.statusCode }
+        let disposition = (http?.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
+        if !navigationResponse.canShowMIMEType || disposition.hasPrefix("attachment") {
+            record("download-refused", navigationResponse.response.url)
+            if navigationResponse.isForMainFrame { resolveAll(BrowserLoadOutcome(loaded: false, code: "download-refused", message: "That address is a download. LocAI Browser does not download files.")) }
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        navigationRevision += 1
+        observations.removeAll()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let title = (webView.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        window?.title = "TAI · " + (title.isEmpty ? (webView.url?.host ?? "LocAI Browser") : String(title.prefix(120)))
+        resolveAll(BrowserLoadOutcome(loaded: true, code: "ok", message: ""))
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        resolveAll(BrowserLoadOutcome(loaded: false, code: "load-failed", message: "The page did not load: \(error.localizedDescription)"))
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let ns = error as NSError
+        let code = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorAppTransportSecurityRequiresSecureConnection ? "http-refused" : "load-failed"
+        resolveAll(BrowserLoadOutcome(loaded: false, code: code, message: code == "http-refused" ? BROWSER_HTTP_REFUSAL : "The page did not load: \(error.localizedDescription)"))
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        browserEventSink?(["type": "content-process-ended", "at": Int(brokerNowMs())])
+        resolveAll(BrowserLoadOutcome(loaded: false, code: "content-ended", message: "The page's process ended."))
+    }
+
+    // ── WKUIDelegate: every request a page makes of the app is refused and recorded ─────────────
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        record("new-window-same-view", navigationAction.request.url)
+        if let u = navigationAction.request.url, browserCheckURL(u.absoluteString, allowLoopback: browserAllowLoopback).ok { webView.load(URLRequest(url: u)) }
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        record("alert-dismissed", webView.url)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        record("confirm-cancelled", webView.url)
+        return false
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        record("prompt-cancelled", webView.url)
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        record("media-denied", webView.url)
+        return .deny
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        record("upload-refused", webView.url)
+        return nil
+    }
+}
+
+struct BrowserFailure: Error {
+    let code: String
+    let message: String
+}

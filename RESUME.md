@@ -14,7 +14,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | Gate | State |
 | --- | --- |
 | 0 — v6.8.7 debt, grid fixes, D6 | Done (see below) |
-| 1 — LocAI Browser, Read tier | Next |
+| 1 — LocAI Browser, Read tier | Done; Mac compile + `browser-sim` on GitHub's Mac pending this push |
 | 2 — Show me | Not started |
 | Owner checkpoint A (`browse-a`) | — |
 | 3 — Search and fetch | Not started |
@@ -28,6 +28,13 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 - Releases 6.8.7 label: "Qualification failed (419/421)".
 - Grid: `requiresSwift` (`REQUIRES_SWIFT_TESTS`, 7 files / 8 tests) → `NOT RUN (needs macOS)` without Swift; rerun-once (FLAKY by name); plain verdict at the top of the run page (`scripts/test-verdict.mjs`); Swift-only tests now also run on GitHub's Mac. Five finished one-off workflows deleted. [Retirement candidates](docs/build-contract/v6.8.7.1/GRID_RETIREMENT_CANDIDATES.md) listed, none retired.
 - D6: Gallery PIN (PBKDF2 via WebCrypto, launcher keeps the hash; `npm run gallery:reset-pin`), capture shield (`GALLERY_OPEN_UNLOCKED`), Shelf refuses `.locai`, Recent Show/Hide per tab, Mini icon buttons. House rule 15 added.
+
+## Gate 1
+
+- `scripts/tai-native/Browser/` (Swift, WebKit): `LocAI Browser.app`, no privacy permissions, window never takes focus, title "TAI · …", one non-persistent data store per task, page scripts in the `locai` world (shared `.js` files), refusals recorded (http, downloads, redirects to http, dialogs, new windows, media, uploads). Ops: status, open, navigate, back, observe, stale, extract, snapshot, close.
+- Linux twin `fixture-browser.mjs` runs the same page scripts (linkedom); `browser-sim.mjs` runs one check list against the real app (GitHub's Mac) or the twin (24/24 on the twin).
+- `browser-read` consent (standing, off until Ty arms it). "open apple.com" → host-only `browser.open` through the dispatcher.
+- Mac preflight on Gate 0 found `shortcuts_runner_sim` A20 failing only on macOS: the harness used `/bin/true` (macOS has `/usr/bin/true`). Harness path fixed; assertion unchanged.
 
 ## Escalations for the one milestone run
 

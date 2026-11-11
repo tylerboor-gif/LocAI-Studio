@@ -23,7 +23,7 @@ import { createHash, randomBytes } from 'node:crypto';
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
 /** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
-export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read']);
+export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read']);
 /** v6.8.6.4 Gate 7: the Mail account kinds the reader can be switched on for. iCloud first; Gmail can be switched on once
  *  Ty has added it to the Mail app (no LocAI update needed). Any other account is never read in this build. */
 export const MAIL_KINDS = Object.freeze(['icloud', 'gmail']);
@@ -57,6 +57,9 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.6.6 Gate 4a: contacts, read only, by stable identifier.
   'contacts-read':   { kind: 'standing', label: 'Read your contacts when you ask about someone', how: 'Names, numbers, emails and birthdays; read only, never changed' },
   'mail-read':       { kind: 'standing', label: 'Read your Mail', how: 'Only the accounts you switch on (iCloud first); read only, through the Mail app on this Mac', needsAccounts: true },
+  // v6.8.7.1 D1: LocAI Browser, Read tier. Off until the owner arms it. Pages load from the internet and search words
+  // leave this Mac; nothing is clicked, typed or sent. Interact (per task and site) and Commit (refused) are separate.
+  'browser-read':    { kind: 'standing', label: 'Let TAI open, search and read public web pages in LocAI Browser', how: 'Pages load from the internet and your search words leave this Mac. TAI only reads: nothing is clicked, typed, sent or bought' },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
 
@@ -118,6 +121,11 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       const source = String(args?.source ?? '');
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
+    // v6.8.7.1 D1/D2: LocAI Browser. Read tier needs the standing `browser-read`; status and close need nothing.
+    // `act` (Interact tier) is not enabled by the Read tier.
+    case 'browser': return op === 'status' || op === 'close' || op === 'stale' ? null
+      : ['open', 'navigate', 'back', 'observe', 'extract', 'highlight', 'snapshot'].includes(op) ? 'browser-read'
+      : { refuse: `LocAI Browser has no ${String(op).slice(0, 20)} step in the Read tier.` };
     case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the

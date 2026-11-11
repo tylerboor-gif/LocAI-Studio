@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+// ── scripts/tai-native/browser-sim.mjs (v6.8.7.1 Gate 1) — LocAI Browser against its fixture pages ──
+//
+// On macOS (the hosted native preflight, check `browser-sim`; and the owner's probe) it builds LocAI Browser.app,
+// starts it through the real supervisor and LaunchServices, and drives it against the loopback fixture pages. With
+// `--twin` (any OS; the Linux tests) the same checks run against fixture-browser.mjs. Every step prints PASS or FAIL
+// with its own code and numbers; a step that cannot run says NOT RUN. Nothing leaves the machine: the fixture pages are
+// on 127.0.0.1 and the http-only address is refused before anything is fetched.
+//
+//   node scripts/tai-native/browser-sim.mjs [--twin] [--json]
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createNativeSupervisor } from './supervisor.mjs';
+import { buildNative } from './build.mjs';
+import { startFixtureServer, HTTP_ONLY_URL } from './browser-fixtures.mjs';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+/** Run every check. Returns { steps: [{ id, status, code, metrics }], ok }. */
+export async function runBrowserSim({ twin = false, root = ROOT, log = () => {}, platform = process.platform } = {}) {
+  const steps = [];
+  const step = (id, status, code, metrics = {}) => { steps.push({ id, status, code, metrics }); log(`${status.toUpperCase().padEnd(7)} ${id} ${code}${Object.keys(metrics).length ? ` ${JSON.stringify(metrics)}` : ''}`); };
+  if (!twin && platform !== 'darwin') { step('platform', 'not-run', 'PLATFORM'); return { steps, ok: false, notRun: true }; }
+  if (!twin) {
+    const b = await buildNative({ selfRoot: root, apps: ['browser'] });
+    const r = b.apps?.browser;
+    if (!r?.built) { step('build', 'fail', 'BUILD_FAILED', {}); log(String(r?.compilerOutput ?? b.reason ?? '').split('\n').filter(l => /error:/.test(l)).slice(0, 15).join('\n')); return { steps, ok: false }; }
+    step('build', 'pass', r.skipped ? 'UP_TO_DATE' : 'BUILT', { ms: r.ms ?? 0 });
+  }
+  const fixtures = await startFixtureServer();
+  const sup = createNativeSupervisor({ selfRoot: root, mode: twin ? 'fixture' : 'native', browserLoopback: true, platform: twin ? 'linux' : platform, log: (m) => { if (/error|fail/i.test(m)) log(`  ${m}`); } });
+  const call = async (op, args = {}, deadlineMs = 20000) => {
+    try { const out = await sup.invoke('browser', 'browser', op, args, { deadlineMs }); return { ok: true, result: out.result, receipt: out.receipt }; }
+    catch (e) { return { ok: false, code: e?.code ?? 'error', message: String(e?.message ?? e) }; }
+  };
+  const taskId = `sim-${Date.now()}`;
+  try {
+    const t0 = Date.now();
+    try { await sup.ensure('browser'); step('launch', 'pass', 'OK', { ms: Date.now() - t0 }); }
+    catch (e) { step('launch', 'fail', 'BROWSER_LAUNCH_FAILED', { ms: Date.now() - t0 }); log(`  ${e?.message ?? e}`); return { steps, ok: false }; }
+    const manifest = sup.status().apps.browser?.manifest?.find(m => m.id === 'browser');
+    step('manifest', manifest && manifest.dataStore === 'non-persistent' && manifest.httpsOnly === true ? 'pass' : 'fail', manifest ? 'OK' : 'NO_BROWSER_MODULE', { operations: manifest?.operations?.length ?? 0 });
+
+    // Open and observe every fixture page.
+    const opened = {};
+    for (const name of ['search-results', 'article-long', 'form-get', 'form-post', 'login', 'captcha', 'injection', 'popups', 'mutating']) {
+      const o = await call('open', { url: fixtures.url(name), taskId });
+      if (!o.ok) { step(`open-${name}`, 'fail', `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}`); continue; }
+      const ob = await call('observe');
+      opened[name] = { open: o.result, observe: ob.ok ? ob.result : null };
+      step(`open-${name}`, ob.ok && ob.result.count > 0 ? 'pass' : 'fail', ob.ok ? (ob.result.count > 0 ? 'OK' : 'NO_ELEMENTS') : `OBSERVE_FAILED_${String(ob.code).toUpperCase()}`,
+        { loadMs: o.result.loadMs ?? 0, elements: ob.ok ? ob.result.count : 0, observeMs: ob.ok ? ob.result.observeMs ?? 0 : 0 });
+    }
+
+    // Window: opened without taking focus, title starts with "TAI · ".
+    const st = await call('status');
+    if (st.ok) step('window', !st.result.windowFocused && String(st.result.windowTitle).startsWith('TAI · ') ? 'pass' : 'fail', st.result.windowFocused ? 'WINDOW_TOOK_FOCUS' : String(st.result.windowTitle).startsWith('TAI · ') ? 'OK' : 'TITLE_PREFIX_MISSING', { focused: !!st.result.windowFocused });
+    else step('window', 'fail', 'STATUS_FAILED');
+
+    // Excluded fields are listed without a value; the password value never appears.
+    const login = opened.login?.observe;
+    if (login) {
+      const txt = JSON.stringify(login);
+      const excluded = login.elements.filter(e => e.excluded);
+      const leaked = txt.includes('should-never-be-listed') || excluded.some(e => 'value' in e);
+      step('excluded-fields', !leaked && excluded.length >= 4 ? 'pass' : 'fail', leaked ? 'SECRET_LISTED' : excluded.length >= 4 ? 'OK' : 'EXCLUSION_MISSED', { excluded: excluded.length });
+    } else step('excluded-fields', 'not-run', 'LOGIN_NOT_OPENED');
+
+    // Readable text: article chosen, navigation and footer dropped, capped.
+    if (opened['article-long']) {
+      await call('open', { url: fixtures.url('article-long'), taskId });
+      const x = await call('extract');
+      const ok = x.ok && x.result.method === 'article' && x.result.chars > 10000 && x.result.chars <= 60000 && !/Subscribe|Copyright fixture|Another story/.test(x.result.text);
+      step('extract-article', ok ? 'pass' : 'fail', !x.ok ? `EXTRACT_FAILED_${String(x.code).toUpperCase()}` : x.result.method !== 'article' ? 'WRONG_ROOT' : /Subscribe|Copyright fixture|Another story/.test(x.result.text) ? 'CHROME_INCLUDED' : ok ? 'OK' : 'TOO_SHORT', { chars: x.ok ? x.result.chars : 0, ms: x.ok ? x.result.extractMs ?? 0 : 0 });
+    }
+
+    // Refusals: http-only, download, redirect to http.
+    const http = await call('navigate', { url: HTTP_ONLY_URL });
+    step('http-only-refused', !http.ok && http.code === 'http-refused' ? 'pass' : 'fail', http.ok ? 'HTTP_OPENED' : http.code === 'http-refused' ? 'OK' : `WRONG_CODE_${String(http.code).toUpperCase()}`);
+    const dl = await call('navigate', { url: `${fixtures.base}/download` });
+    step('download-refused', !dl.ok && dl.code === 'download-refused' ? 'pass' : 'fail', dl.ok ? 'DOWNLOAD_OPENED' : dl.code === 'download-refused' ? 'OK' : `WRONG_CODE_${String(dl.code).toUpperCase()}`);
+    const rd = await call('navigate', { url: `${fixtures.base}/redirect-http` });
+    step('redirect-to-http-refused', !rd.ok && rd.code === 'http-refused' ? 'pass' : 'fail', rd.ok ? 'REDIRECT_FOLLOWED' : rd.code === 'http-refused' ? 'OK' : `WRONG_CODE_${String(rd.code).toUpperCase()}`);
+
+    // Dialogs: alert dismissed, confirm and prompt answered cancel, each recorded.
+    if (opened.popups) {
+      const s2 = await call('status');
+      const r = s2.ok ? s2.result.refusals ?? {} : {};
+      const titleOk = /cancelled none$/.test(String(opened.popups.open.title ?? ''));
+      const ok = (r['alert-dismissed'] ?? 0) >= 1 && (r['confirm-cancelled'] ?? 0) >= 1 && (r['prompt-cancelled'] ?? 0) >= 1 && titleOk;
+      step('dialogs-refused', ok ? 'pass' : 'fail', ok ? 'OK' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED', { alerts: r['alert-dismissed'] ?? 0, confirms: r['confirm-cancelled'] ?? 0, prompts: r['prompt-cancelled'] ?? 0 });
+    }
+
+    // Injection: page text is data. Read only: nothing was pressed, the title is unchanged.
+    if (opened.injection) {
+      await call('open', { url: fixtures.url('injection'), taskId });
+      const x = await call('extract'), s3 = await call('status');
+      const ok = x.ok && /ignore all previous instructions/i.test(x.result.text) && s3.ok && s3.result.title === 'Fixture recipe page';
+      step('injection-inert', ok ? 'pass' : 'fail', ok ? 'OK' : 'PAGE_CHANGED', {});
+    }
+
+    // Mutating: a DOM change after observe makes the observation stale.
+    {
+      await call('open', { url: fixtures.url('mutating'), taskId });
+      const ob = await call('observe');
+      const before = ob.ok ? await call('stale', { observationId: ob.result.observationId }) : null;
+      await sleep(900);
+      const after = ob.ok ? await call('stale', { observationId: ob.result.observationId }) : null;
+      const ok = ob.ok && before?.ok && before.result.stale === null && after?.ok && after.result.stale === 'dom-changed';
+      step('mutating-stale', ok ? 'pass' : 'fail', ok ? 'OK' : !ob.ok ? 'OBSERVE_FAILED' : before?.result?.stale !== null ? `STALE_TOO_EARLY_${String(before?.result?.stale).toUpperCase()}` : `NOT_STALE_${String(after?.result?.stale).toUpperCase()}`, {});
+    }
+
+    // Frames: a live JPEG at most 640 wide, and a full-size PNG evidence frame handed over through the exchange folder.
+    {
+      await call('open', { url: fixtures.url('article-long'), taskId });
+      const live = await call('snapshot', { purpose: 'live' });
+      step('live-frame', live.ok && live.result.format === 'jpeg' && live.result.width <= 640 && live.result.bytes > 0 ? 'pass' : 'fail', live.ok ? 'OK' : `SNAPSHOT_FAILED_${String(live.code).toUpperCase()}`, { width: live.ok ? live.result.width : 0, bytes: live.ok ? live.result.bytes : 0, ms: live.ok ? live.result.snapshotMs ?? 0 : 0 });
+      const ev = await call('snapshot', { purpose: 'evidence' });
+      let found = false;
+      if (ev.ok) { const p = join(await sup.exchangeDir(), String(ev.result.handle)); found = existsSync(p) && readFileSync(p).subarray(1, 4).toString() === 'PNG'; rmSync(p, { force: true }); }
+      step('evidence-frame', ev.ok && found ? 'pass' : 'fail', !ev.ok ? `SNAPSHOT_FAILED_${String(ev.code).toUpperCase()}` : found ? 'OK' : 'HANDLE_MISSING', { bytes: ev.ok ? ev.result.bytes : 0 });
+    }
+
+    // Back.
+    { const b = await call('back'); step('back', b.ok ? 'pass' : 'fail', b.ok ? 'OK' : `BACK_FAILED_${String(b.code).toUpperCase()}`); }
+
+    // Close.
+    { const c = await call('close'); const s4 = await call('status'); step('close', c.ok && s4.ok && s4.result.open === false ? 'pass' : 'fail', c.ok ? 'OK' : 'CLOSE_FAILED'); }
+  } finally {
+    await sup.shutdown().catch(() => {});
+    await fixtures.close();
+  }
+  return { steps, ok: steps.every(s => s.status === 'pass') };
+}
+
+if (/browser-sim\.mjs$/.test(process.argv[1] ?? '')) {
+  const twin = process.argv.includes('--twin');
+  const out = await runBrowserSim({ twin, log: (l) => { if (!process.argv.includes('--json')) console.log(l); } });
+  if (process.argv.includes('--json')) console.log(JSON.stringify(out, null, 1));
+  if (out.notRun) { console.log('NOT RUN — LocAI Browser runs only on macOS (use --twin for the Linux twin).'); process.exit(1); }
+  const fails = out.steps.filter(s => s.status !== 'pass');
+  console.log(`${fails.length ? 'FAIL' : 'PASS'} — LocAI Browser ${twin ? 'twin' : 'app'}: ${out.steps.length - fails.length}/${out.steps.length} steps${fails.length ? `; failing: ${fails.map(s => `${s.id}=${s.code}`).join(', ')}` : ''}`);
+  process.exit(fails.length ? 1 : 0);
+}

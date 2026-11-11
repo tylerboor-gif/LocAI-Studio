@@ -96,7 +96,7 @@ export interface TaiCapability {
   title: string;
   description: string;
   method: CapabilityMethod;
-  binding: { app?: 'senses' | 'voice'; module?: string; op?: string; shortcutName?: string; lane?: string; handler?: string };
+  binding: { app?: 'senses' | 'voice' | 'browser'; module?: string; op?: string; shortcutName?: string; lane?: string; handler?: string };
   inputs: JsonSchemaLite;
   outputs: JsonSchemaLite;
   /** 'unknown' only for a legacy shortcut without a tool card; policy treats it as 'send' (asks every time). */
