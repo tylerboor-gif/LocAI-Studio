@@ -183,7 +183,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         f["windowFocused"] = window?.isKeyWindow ?? false
         f["windowTitle"] = window?.title ?? ""
         f["dataStore"] = "non-persistent"
-        f["lastOwnerInputAt"] = lastOwnerInputMs > 0 ? Int(lastOwnerInputMs) : NSNull()
+        f["lastOwnerInputAt"] = lastOwnerInputMs > 0 ? (Int(lastOwnerInputMs) as Any) : (NSNull() as Any)
         return f
     }
 
@@ -336,7 +336,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
             guard let self else { return }
             let reason = await self.staleReason(oid)
             if call.finished { return }
-            call.finish(["observationId": oid, "stale": reason ?? NSNull()])
+            call.finish(["observationId": oid, "stale": reason.map { $0 as Any } ?? (NSNull() as Any)])
         }
     }
 

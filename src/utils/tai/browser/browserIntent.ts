@@ -14,7 +14,7 @@ import { recordBrowserActivity } from './browserActivity';
 import { captureBrowserEvidence, type BrowserEvidence } from '../nativeClient';
 
 export const HTTP_REFUSAL = 'LocAI Browser opens only secure (https) pages. That address is http, so I didn’t open it.';
-export const BROWSER_CONSENT_OFF = 'Web pages are off. To let me open them, turn on “Let TAI open, search and read public web pages” in Test Lab → Native capabilities. Pages load from the internet when it’s on.';
+export const BROWSER_CONSENT_OFF = 'Web pages are off. To let me open them, turn on “Let TAI open, search and read web pages” in TAI’s Capabilities, beside the other readers. Pages load from the internet when it’s on.';
 
 const VERB = /^(?:please\s+)?(?:can you\s+|could you\s+|would you\s+)?(?:open(?: up)?|go to|visit|pull up|load|show me|bring up|navigate to|take me to)\s+/i;
 
