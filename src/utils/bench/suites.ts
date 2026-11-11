@@ -371,6 +371,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
       'tests/live-session/v687-working-mode.ts',
       'tests/live-session/v687-local-brain.ts',
       'tests/mounted-ui/v687-dummy-page-flow.tsx',
+      'tests/live-session/v687-hands-rules.ts',
       'tests/live-session/v687-trip-preparation.ts',
       'tests/mounted-ui/v687-hands-activity.tsx',
       'tests/mounted-ui/tai-vision-evidence.tsx',

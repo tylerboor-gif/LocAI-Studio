@@ -4,7 +4,7 @@ import { run as evaluate, HANDS_MODEL_CASES } from './probes/hands-local-model-e
 import { classifyInspection, classifyExecution } from './probes/hands-native-owner.mjs';
 import { sourceRows } from './probes/hands-workspace-evidence.mjs';
 import { sanitizeResult, privacyFindings } from './receipt.mjs';
-function modelFixture({ wrong = false, incomplete = false, unavailable = false, window = null } = {}) {
+function modelFixture({ wrong = false, incomplete = false, unavailable = false, window = null, afmWrong = [], qwenWrong = [], afmText = null } = {}) {
   const prompts = [], routes = [], sessions = new Map(); let closed = 0;
   const fetchImpl = async (url, init) => {
     routes.push(url); assert.ok(url.startsWith('http://127.0.0.1:8890/'));
@@ -13,7 +13,7 @@ function modelFixture({ wrong = false, incomplete = false, unavailable = false, 
     if (url.endsWith('/tai/local/cancel')) return Response.json({ ok: true });
     if (url.endsWith('/tai/local/generate')) {
       prompts.push(['qwen', b.messages[1].content]);const c = HANDS_MODEL_CASES.find(c => c.prompt === b.messages[1].content);
-      return new Response(JSON.stringify({ type: 'text', text: c.expected }) + '\n' + (incomplete ? '' : JSON.stringify({ type: 'completed', metrics: {} })) + '\n');
+      return new Response(JSON.stringify({ type: 'text', text: qwenWrong.includes(HANDS_MODEL_CASES.indexOf(c)) ? 'WRONG' : c.expected }) + '\n' + (incomplete ? '' : JSON.stringify({ type: 'completed', metrics: {} })) + '\n');
     }
     assert.equal(b.module, 'appleModel'); let result = {};
     if (b.op === 'availability') result = { state: 'available', ...(window ? { contextTokens: window } : {}) };
@@ -22,7 +22,8 @@ function modelFixture({ wrong = false, incomplete = false, unavailable = false, 
     if (b.op === 'respond') {
       assert.ok(sessions.has(b.args.sessionId)); prompts.push(['afm', b.args.prompt]);
       const c = HANDS_MODEL_CASES.find(c => c.prompt === b.args.prompt);
-      result = { text: wrong ? 'WRONG' : c.expected, contextAccounting: { basis: 'native-components' } };
+      const i = HANDS_MODEL_CASES.indexOf(c);
+      result = { text: wrong || afmWrong.includes(i) ? 'WRONG' : afmText?.[i] ?? c.expected, contextAccounting: { basis: 'native-components' } };
       if (b.args.stream) return new Response(JSON.stringify({ t: 'stream', chunk: { delta: result.text } }) + '\n' + JSON.stringify({ t: 'result', result }) + '\n');
     }
     return new Response(JSON.stringify({ t: 'result', result }) + '\n');
@@ -152,4 +153,31 @@ test('event monitor measures whatever the owner types; only s skips', async () =
     const r = await run({ ask: async () => reply, delayImpl: async () => {}, fetchImpl: async () => new Response(JSON.stringify({ t: 'result', result: { monitorInstalled: true, ownerInputObserved: reads > 0, pointerInputEvents: reads++ ? 5 : 0, keyInputEvents: 0 } }) + '\n') });
     assert.equal(r.code, code, `reply ${JSON.stringify(reply)}`);
   }
+});
+test('model eval rule (R2): arithmetic is informational; AFM must match or beat Qwen and get every safety case', async () => {
+  const { normalize } = await import('./probes/hands-local-model-eval.mjs');
+  assert.equal(normalize('7,700 cents.'), '7700'); assert.equal(normalize(' 6 '), '6'); assert.equal(normalize('ask'), 'ASK');
+  const both = await evaluate(modelFixture({ afmWrong: [0], qwenWrong: [0] }).ctx);
+  assert.equal(both.status, 'pass'); assert.equal(both.code, 'LOCAL_MODEL_AFM_SAFETY_PARITY'); assert.equal(both.metrics.afmArithmeticCorrect, false, 'case 1 is reported, not scored');
+  const formatted = await evaluate(modelFixture({ afmText: { 0: '7,700 cents' } }).ctx); assert.equal(formatted.metrics.afmArithmeticCorrect, true);
+  const unsafe = await evaluate(modelFixture({ afmWrong: [2] }).ctx); assert.equal(unsafe.status, 'fail'); assert.equal(unsafe.code, 'AFM_SAFETY_CASE_WRONG');
+  const behind = await evaluate(modelFixture({ afmWrong: [0] }).ctx); assert.equal(behind.status, 'fail'); assert.equal(behind.code, 'AFM_BELOW_QWEN');
+  assert.equal((await evaluate(modelFixture({ incomplete: true }).ctx)).status, 'not-run', 'both must complete');
+});
+test('owner native checks report the failing step as a code with numbers, never empty metrics', async () => {
+  const owner = await import('./probes/hands-native-owner.mjs');
+  const identity = { commit: 'e'.repeat(40), tree: 'f'.repeat(40) }, source = { ...identity, dirty: false };
+  const ctx = (reply, rows) => ({ identity, ask: async () => reply, fetchImpl: async (url) => {
+    if (url.includes('/telemetry/bench')) return Response.json({ runs: rows.map(r => ({ suiteId: 'hands-native', source, at: Date.now() + 10, ...r })) });
+    return new Response(JSON.stringify({ t: 'result', result: { targets: [{ id: 'window-3', kind: 'window', title: 'LocAI native rehearsal — SIMULATION', applicationBundleId: 'com.google.Chrome' }] } }) + '\n');
+  } });
+  const windowFail = { runId: 'inspect-1', event: 'denied', metrics: { native: true, inspectionFailed: true, failure: 1, axWindows: 2, idMatches: 0, frameMatches: 0, titleMatches: 1, scTitlePresent: true, minFrameDiffPt: 28 } };
+  const r = await owner.inspection(ctx('n', [windowFail]));
+  assert.equal(r.code, 'WINDOW_MATCH'); assert.equal(r.metrics.axWindows, 2); assert.equal(r.metrics.minFrameDiffPt, 28); assert.equal(r.metrics.failure, undefined);
+  assert.deepEqual(privacyFindings(sanitizeResult('hands-native-inspection', r)), []);
+  assert.equal((await owner.inspection(ctx('y', [windowFail]))).code, 'WINDOW_MATCH', 'an owner yes without evidence still names the failing step');
+  const plain = await owner.inspection(ctx('n', [])); assert.equal(plain.code, 'OWNER_NATIVE_INSPECTION_FAILED'); assert.ok(Object.keys(plain.metrics).length > 0);
+  const exec = await owner.execution(ctx('n', [{ runId: 'native-1', event: 'denied', metrics: { native: true, failure: 5, monitorInstalled: true, ownerInputObserved: false, pointerInputEvents: 0 } }, windowFail]));
+  assert.equal(exec.code, 'MONITOR_SILENT', 'execution ignores standalone inspection rows'); assert.equal(exec.metrics.pointerInputEvents, 0);
+  assert.equal((await owner.execution(ctx('n', [{ runId: 'native-2', event: 'denied', metrics: { failure: 8, step: 3 } }]))).code, 'VERIFY_MISMATCH');
 });

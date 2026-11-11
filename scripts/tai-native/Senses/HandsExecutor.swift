@@ -54,12 +54,18 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
             do {
                 if call.op == "acquire" {
                     guard self.lease == nil, let document = call.args["document"] as? String, handsFixtureURL(document) else { throw HandsError.refused("Release the previous lease and choose the local rehearsal document.") }
-                    guard self.observations.beginSupervision() else { throw HandsError.refused("TAI watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then approve again. No action was sent.") }
+                    guard self.observations.beginSupervision() else { throw HandsError.diagnosed(.monitorSilent, "TAI watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then approve again. No action was sent.", self.observations.supervisionCounts()) }
                     let window = try await self.observations.selected(target)
                     let tree = try await self.observations.readTree(window)
                     try Task.checkCancellation()
                     guard capturedEpoch == self.observations.observationRevision, !call.cancelled,
-                          handsFixtureWindow(window, tree: tree, document: document) else { throw HandsError.refused("The chosen window is not the supported local Chrome rehearsal.") }
+                          handsFixtureWindow(window, tree: tree, document: document) else {
+                        // Name the failing check with numbers only; the refusal itself is unchanged.
+                        if tree.webAreaFound == false { throw HandsError.diagnosed(.chromeWebAreaMissing, "The dummy page content is not exposed to Accessibility yet. Reload it and approve again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs]) }
+                        if tree.sensitive { throw HandsError.diagnosed(.sensitiveField, "A sensitive field is present, so the rehearsal will not run.", ["controls": tree.controls.count]) }
+                        if tree.truncated { throw HandsError.diagnosed(.treeTruncated, "The Accessibility tree was incomplete, so the rehearsal will not run.", ["controls": tree.controls.count, "visited": tree.visited]) }
+                        throw HandsError.refused("The chosen window is not the supported local Chrome rehearsal.")
+                    }
                     let lease = HandsLease(id: UUID().uuidString, target: target, taskId: taskId, document: document, taskRevision: revision,
                         observationRevision: capturedEpoch, expiresAt: brokerNowMs() + 60000)
                     self.lease = lease
@@ -120,8 +126,11 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     "actionId": actionId, "observationId": observationId, "taskId": taskId, "taskRevision": revision,
                     "transport": "macos-accessibility", "leaseReleased": result != .success], receiptExtra: ["actor": "tai", "taskId": taskId, "capability": "hands.\(call.op)", "currentStep": call.op, "outcome": result == .success ? "attempted" : "uncertain", "ownerControl": "stop"])
             } catch is CancellationError { self.stop(); call.fail("cancelled", "Native action cancelled. An already attempted effect must be inspected.", .cancelled)
-            } catch HandsError.stale { self.stop(); call.fail("stale-observation", "Owner input, target mutation or expiry invalidated this action. Inspect again.", .refused)
-            } catch HandsError.refused(let reason) { self.stop(); call.fail("refused", reason, .refused)
+            } catch HandsError.stale { self.stop(); call.fail("stale-observation", "Owner input, target mutation or expiry invalidated this action. Inspect again.", .refused, details: ["failure": HandsFailure.staleObservation.rawValue])
+            } catch HandsError.diagnosed(let failure, let reason, let numbers) { self.stop(); call.fail("refused", reason, .refused, details: numbers.merging(["failure": failure.rawValue]) { _, new in new })
+            } catch HandsError.refused(let reason) {
+                // A refusal on a step (role, exposed action, visibility) is an AX refusal; acquire refusals stay uncoded.
+                self.stop(); call.fail("refused", reason, .refused, details: call.op == "acquire" ? [:] : ["failure": HandsFailure.axActionRefused.rawValue])
             } catch { self.stop(); call.fail("native-action-error", "The native action outcome is unknown. Inspect before trying anything again.", .error) }
         }
         tasks[call.id] = task

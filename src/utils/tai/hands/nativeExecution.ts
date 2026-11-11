@@ -6,6 +6,7 @@ import { inspectWindow, stopWindowInspections, invalidateWindowObservations, typ
 import { actionRecords, beginAction, finishAction, paramsDigest } from '../capabilities/actionRecords';
 import { pendingBegin, pendingEnd, pendingClear, pendingSummary, pendingUnrecorded } from '../capabilities/pendingActivity';
 import { activityEvent, activityAppend, type ActivityEntryInput } from '../activity/client';
+import { HandsStepError, failureMetrics } from './diagnostics';
 
 export const NATIVE_DUMMY_PLAN = [
   { operation: 'type', role: 'AXTextField', label: 'Vehicle note (dummy)', value: 'DUMMY-VEHICLE' },
@@ -89,7 +90,7 @@ export async function runNativeRehearsal(target: string, document: string, taskI
         const source = JSON.parse(prior.params);
         if (source.target !== target || source.document !== document) throw new Error('This task belongs to a different source window. It cannot be resumed here.');
         if (prior.outcome === 'completed') continue;
-        if (!verified(o, index)) throw new Error('A previous native attempt remains uncertain. Inspect it with the owner; no repeat was sent.');
+        if (!verified(o, index)) throw new HandsStepError('VERIFY_MISMATCH', 'A previous native attempt remains uncertain. Inspect it with the owner; no repeat was sent.', { step: index });
         if (!finishAction(prior.actionId, 'completed', 'Reconciled from a fresh dummy fixture observation.')) throw new Error('The reconciled action outcome could not be saved.');
         await activityEvent(prior.activityId, 'verification', { outcome: 'verified', reason: 'Fresh AX evidence reconciled this dummy effect.', evidenceRefs: [o.id], basis: 'macos-accessibility' });
         void emitHandsEvent('reconciled', taskId, { native: true, step: index, persisted: true, verified: true }, 'hands-native');
@@ -113,9 +114,9 @@ export async function runNativeRehearsal(target: string, document: string, taskI
         signal.throwIfAborted();
         const result = await invoke<{ attempted: boolean; outcome: string }>(step.operation, args, () => { dispatched = true; void emitHandsEvent('dispatch', taskId, { native: true, step: index, intentSaved: true }, 'hands-native'); });
         signal.throwIfAborted();
-        if (!result.attempted || result.outcome !== 'attempted') throw new Error('The native adapter could not confirm dispatch.');
+        if (!result.attempted || result.outcome !== 'attempted') throw new HandsStepError('AX_ACTION_REFUSED', 'The native adapter could not confirm dispatch.', { step: index });
         const after = await observe(); signal.throwIfAborted();
-        if (!verified(after, index)) throw new Error('The expected native effect was not observed. No retry will be sent.');
+        if (!verified(after, index)) throw new HandsStepError('VERIFY_MISMATCH', 'The expected native effect was not observed. No retry will be sent.', { step: index });
         if (!finishAction(actionId, 'completed', 'Expected effect observed in a fresh AX snapshot of the dummy fixture.')) throw new Error('The native outcome could not be saved.');
         await append({ ...entry, status: 'ran', reason: 'Expected dummy effect observed through fresh AX. No real reservation or charge.', evidence: { ...entry.evidence, outcome: 'verified', verificationObservationId: after.id } });
         void emitHandsEvent('receipt', taskId, { native: true, step: index, persisted: true, verified: true }, 'hands-native');
@@ -128,7 +129,7 @@ export async function runNativeRehearsal(target: string, document: string, taskI
     await emitHandsEvent('result', taskId, { native: true, confirmed: true, verifiedSteps: 5 }, 'hands-native');
     publish({ ...task, currentStep: 5, state: 'confirmed', detail: 'All five native dummy effects verified. No real reservation or charge.', observationId: view?.observationId ?? null });
   } catch (e) {
-    void emitHandsEvent('denied', taskId, { native: true, cancelled: signal.aborted }, 'hands-native');
+    void emitHandsEvent('denied', taskId, { native: true, cancelled: signal.aborted, ...failureMetrics(e) }, 'hands-native');
     publish({ ...view!, state: signal.aborted ? 'paused' : 'uncertain', detail: String((e as Error).message) });
     throw e;
   } finally {

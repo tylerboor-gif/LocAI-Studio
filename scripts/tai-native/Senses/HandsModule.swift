@@ -47,11 +47,20 @@ func handsDigest(_ value: [String: Any]) -> String {
     let bytes = (try? JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])) ?? Data()
     return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
 }
-enum HandsError: Error { case refused(String), stale, model(String, String) }
+enum HandsError: Error { case refused(String), stale, model(String, String), diagnosed(HandsFailure, String, [String: Any]) }
+/// Private AX call: the CGWindowID behind an AX window element. Used only to match the owner-selected window.
+@_silgen_name("_AXUIElementGetWindow") func _AXUIElementGetWindow(_ element: AXUIElement, _ id: UnsafeMutablePointer<CGWindowID>) -> AXError
+let handsChromeBundle = "com.google.Chrome"
+private let handsKeyEvents: [CGEventType] = [.keyDown, .flagsChanged]
+private let handsPointerEvents: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
+private func handsSecondsSince(_ types: [CGEventType]) -> Double { types.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity }
+/// Poller state lives on its own serial queue only.
+private final class HandsPollBox: @unchecked Sendable { var poll = HandsInputPoll() }
 struct HandsWindow: @unchecked Sendable {
     let window: SCWindow
     let ax: AXUIElement
     let application: [String: Any]
+    var matchMethod = "window-id"
 }
 struct HandsTree: @unchecked Sendable {
     var controls: [[String: Any]] = []
@@ -59,6 +68,7 @@ struct HandsTree: @unchecked Sendable {
     var sensitive = false
     var truncated = false
     var visited = 0
+    var webAreaFound: Bool? = nil, webAreaWaitMs = 0
     let readStarted = brokerNowMs()
     mutating func walk(_ element: AXUIElement, path: String = "0", depth: Int = 0) {
         guard depth < 18, visited < 400, !Task.isCancelled, brokerNowMs() - readStarted < 1_000 else { truncated = true; return }
@@ -89,9 +99,10 @@ struct HandsTree: @unchecked Sendable {
 final class HandsModule: BrokerModule, @unchecked Sendable {
     let id = "hands", version = "1"
     private var epoch = 0
-    private var inputMonitor: Any?
+    private var inputPoller: DispatchSourceTimer?
+    private let pollQueue = DispatchQueue(label: "local.locai.senses.hands.input-poll")
     private var observedOwnerInput = false
-    // v6.8.7: delivery counts for the owner probe (counts only; no event content is kept).
+    // v6.8.7: delivery counts for the owner probe (counts only; no event content is read).
     private var pointerInputEvents = 0, keyInputEvents = 0
     private var workspaceMonitors: [NSObjectProtocol] = []
     private var snapshots: [String: [String: Any]] = [:]
@@ -104,18 +115,28 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     }
     private func invalidate() { epoch += 1; snapshots.removeAll(); for task in tasks.values { task.cancel() } }
     private func monitorInput() {
-        guard inputMonitor == nil else { return }
+        guard inputPoller == nil else { return }
         if workspaceMonitors.isEmpty {
             let center = NSWorkspace.shared.notificationCenter
             for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
                 workspaceMonitors.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.invalidate() })
             }
         }
-        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] event in
-            // Executor uses AX calls, never injected NSEvents. Any physical input invalidates its observations.
-            if event.type == .keyDown || event.type == .flagsChanged { self?.keyInputEvents += 1 } else { self?.pointerInputEvents += 1 }
-            self?.observedOwnerInput = true; self?.invalidate()
+        // v6.8.7 R2: poll the HID idle readings every 50 ms (dispatchMain never delivers NSEvent monitors).
+        // Executor steps use AX calls, never injected events, so only physical owner input lowers a reading.
+        let timer = DispatchSource.makeTimerSource(queue: pollQueue), box = HandsPollBox()
+        timer.schedule(deadline: .now(), repeating: .milliseconds(50), leeway: .milliseconds(10))
+        timer.setEventHandler { [weak self] in
+            let seen = box.poll.sample(key: handsSecondsSince(handsKeyEvents), pointer: handsSecondsSince(handsPointerEvents))
+            guard seen.key || seen.pointer else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if seen.key { self.keyInputEvents += 1 }
+                if seen.pointer { self.pointerInputEvents += 1 }
+                self.observedOwnerInput = true; self.invalidate()
+            }
         }
+        timer.resume(); inputPoller = timer
     }
     @MainActor func selected(_ target: String) async throws -> HandsWindow {
         guard AXIsProcessTrusted() else { throw HandsError.refused("Allow LocAI Senses in macOS Accessibility settings before inspecting a window.") }
@@ -125,32 +146,61 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
         guard let window = content.windows.first(where: { $0.windowID == wid && $0.isOnScreen }), let app = window.owningApplication else { throw HandsError.stale }
         let worker = Task.detached { () throws -> HandsWindow in
             let axApp = AXUIElementCreateApplication(app.processID)
-            AXUIElementSetMessagingTimeout(axApp, 0.1)
+            // v6.8.7 R2: enumeration of a busy app's windows gets 1.0 s; every other AX read keeps 0.1 s.
+            AXUIElementSetMessagingTimeout(axApp, 1.0)
             let windows = handsAX(axApp, kAXWindowsAttribute) as? [AXUIElement] ?? []
-            // No public AX window-id attribute: require a unique geometry/title match.
+            AXUIElementSetMessagingTimeout(axApp, 0.1)
             guard windows.count <= 32 else { throw HandsError.refused("Too many windows to identify one safely.") }
-            let matches = windows.filter { ax in
-                guard !Task.isCancelled, let rect = handsRect(ax) else { return false }
-                return abs(rect.minX - window.frame.minX) < 2 && abs(rect.minY - window.frame.minY) < 2 &&
-                    abs(rect.width - window.frame.width) < 2 && abs(rect.height - window.frame.height) < 2 &&
-                    handsText(ax, kAXTitleAttribute) == String((window.title ?? "").prefix(300))
+            // Primary: the AX window's own CGWindowID. Fallback (only when that call fails for every window): frame and title.
+            let selectedFrame = HandsFrame(x: window.frame.minX, y: window.frame.minY, w: window.frame.width, h: window.frame.height)
+            let selectedTitle = String((window.title ?? "").prefix(300))
+            var counts = HandsWindowMatch(); counts.scTitlePresent = !(window.title ?? "").isEmpty
+            var byId: [AXUIElement] = [], byFrameTitle: [AXUIElement] = []
+            for ax in windows {
+                guard !Task.isCancelled else { break }
+                var id: CGWindowID = 0
+                let idKnown = _AXUIElementGetWindow(ax, &id) == .success
+                let rect = handsRect(ax).map { HandsFrame(x: $0.minX, y: $0.minY, w: $0.width, h: $0.height) }
+                let title = handsText(ax, kAXTitleAttribute)
+                let before = counts.bothMatches
+                counts.consider(windowId: idKnown ? id : nil, selectedId: wid, frame: rect, selectedFrame: selectedFrame, title: title, selectedTitle: selectedTitle)
+                if idKnown && id == wid { byId.append(ax) }
+                if counts.bothMatches > before { byFrameTitle.append(ax) }
             }
             try Task.checkCancellation()
-            guard matches.count == 1 else { throw HandsError.refused("The selected window has no unique Accessibility match. Choose it again.") }
-            return HandsWindow(window: window, ax: matches[0], application: ["pid": Int(app.processID), "bundleId": app.bundleIdentifier, "name": app.applicationName])
+            guard let method = counts.method, let match = method == "window-id" ? byId.first : byFrameTitle.first else {
+                throw HandsError.diagnosed(.windowMatch, "The selected window has no unique Accessibility match. Choose it again.", counts.diagnostics)
+            }
+            return HandsWindow(window: window, ax: match, application: ["pid": Int(app.processID), "bundleId": app.bundleIdentifier, "name": app.applicationName], matchMethod: method)
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
     func readTree(_ window: HandsWindow) async throws -> HandsTree {
-        let worker = Task.detached { () throws -> HandsTree in
-            var tree = HandsTree(); tree.walk(window.ax); try Task.checkCancellation(); return tree
+        let worker = Task.detached { () async throws -> HandsTree in
+            // v6.8.7 R2: Chrome builds a page's AX tree only after a client asks. Ask (allowlisted Chrome only; an
+            // unsupported attribute is ignored), then re-read for up to 1 s until an AXWebArea appears.
+            let chrome = window.application["bundleId"] as? String == handsChromeBundle
+            if chrome, let pid = window.application["pid"] as? Int {
+                _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid_t(pid)), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+            }
+            let started = brokerNowMs()
+            var tree = HandsTree(); tree.walk(window.ax)
+            while chrome, !tree.controls.contains(where: { $0["role"] as? String == "AXWebArea" }), brokerNowMs() - started < 1_000 {
+                try await Task.sleep(nanoseconds: 100_000_000)
+                tree = HandsTree(); tree.walk(window.ax)
+            }
+            try Task.checkCancellation()
+            if chrome { tree.webAreaFound = tree.controls.contains { $0["role"] as? String == "AXWebArea" }; tree.webAreaWaitMs = Int(brokerNowMs() - started) }
+            return tree
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
 
     var observationRevision: Int { epoch }
-    func beginSupervision() -> Bool { monitorInput(); return inputMonitor != nil && observedOwnerInput }
+    func beginSupervision() -> Bool { monitorInput(); return inputPoller != nil && observedOwnerInput }
     func consumeActionObservation() { snapshots.removeAll() }
+    /// Numbers only, for a supervision refusal.
+    func supervisionCounts() -> [String: Any] { ["monitorInstalled": inputPoller != nil, "ownerInputObserved": observedOwnerInput, "pointerInputEvents": pointerInputEvents, "keyInputEvents": keyInputEvents] }
     @MainActor func resolveControl(target: String, taskId: String, taskRevision: Int, observationId: String, controlId: String) async throws -> (window: HandsWindow, element: AXUIElement, control: [String: Any], tree: HandsTree) {
         guard let old = snapshots[observationId], old["target"] as? String == target,
               old["taskId"] as? String == taskId, old["taskRevision"] as? Int == taskRevision,
@@ -176,7 +226,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 self.monitorInput()
-                call.finish(["monitorInstalled": self.inputMonitor != nil, "ownerInputObserved": self.observedOwnerInput,
+                call.finish(["monitorInstalled": self.inputPoller != nil, "ownerInputObserved": self.observedOwnerInput,
                              "pointerInputEvents": self.pointerInputEvents, "keyInputEvents": self.keyInputEvents])
             }
             return
@@ -207,6 +257,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                     "truncated": tree.truncated, "sensitiveOmitted": tree.sensitive]
                 if let document = call.args["document"] as? String {
                     let areas = tree.controls.filter { $0["role"] as? String == "AXWebArea" }
+                    if areas.isEmpty { throw HandsError.diagnosed(.chromeWebAreaMissing, "The page content is not exposed to Accessibility yet. Reload the page and inspect again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs]) }
                     guard areas.count == 1, areas[0]["document"] as? String == document else { throw HandsError.stale }
                 }
                 let fingerprint = handsDigest(identity)
@@ -220,7 +271,8 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                 var ocr: [[String: Any]] = [], geometry: [String: Any] = [:]
                 var interpretation: [String: Any]? = nil
                 if wantsOCR {
-                    guard !tree.sensitive, !tree.truncated else { throw HandsError.refused("A sensitive field or incomplete Accessibility tree prevents a safe capture. Inspect without pixels or take over.") }
+                    if tree.sensitive { throw HandsError.diagnosed(.sensitiveField, "A sensitive field prevents a safe capture. Inspect without pixels or take over.", ["controls": tree.controls.count]) }
+                    if tree.truncated { throw HandsError.diagnosed(.treeTruncated, "The Accessibility tree was incomplete, which prevents a safe capture. Inspect without pixels or take over.", ["controls": tree.controls.count, "visited": tree.visited]) }
                     guard screenPermission() == "granted" else { throw HandsError.refused("Screen Recording permission is required for this selected-window capture.") }
                     let shot = try await screenCapture(target: target)
                     try Task.checkCancellation()
@@ -256,14 +308,16 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                     "documents": tree.controls.compactMap { $0["document"] as? String }, "taskId": taskId, "taskRevision": revision,
                     "capturedAt": started, "expiresAt": started + handsObservationTTL, "privacyScope": "owner-selected-window-local-only",
                     "controls": tree.controls, "ocr": ocr, "ocrCoordinateSpace": "bounded-image-pixels-top-left", "geometry": geometry, "truncated": tree.truncated, "sensitiveOmitted": tree.sensitive,
-                    "fingerprint": fingerprint, "pixelsRetained": false, "sourceDataTrusted": false]
+                    "fingerprint": fingerprint, "pixelsRetained": false, "sourceDataTrusted": false, "windowMatch": selected.matchMethod]
+                if let found = tree.webAreaFound { observation["webAreaFound"] = found; observation["webAreaWaitMs"] = tree.webAreaWaitMs }
                 if let interpretation { observation["interpretation"] = interpretation }
                 // A slow answer can explain a historical view but can never mint a fresh action reference.
                 observation["actionable"] = false
                 self.snapshots = brokerNowMs() - started < handsObservationTTL ? [ref: observation] : [:]
                 call.finish(observation, receiptExtra: ["taskId": taskId, "taskRevision": revision, "actor": "owner", "capability": "hands.inspect", "currentStep": call.op, "outcome": "observed", "sourceEvidence": ref, "ownerControl": "discard", "controlCount": tree.controls.count, "ocrLineCount": ocr.count, "sensitiveOmitted": tree.sensitive])
             } catch is CancellationError { call.fail("cancelled", "Inspection cancelled.", .cancelled)
-            } catch HandsError.stale { self.invalidate(); call.fail("stale-observation", "The selected window changed or the observation expired. Inspect again.", .refused)
+            } catch HandsError.stale { self.invalidate(); call.fail("stale-observation", "The selected window changed or the observation expired. Inspect again.", .refused, details: ["failure": HandsFailure.staleObservation.rawValue])
+            } catch HandsError.diagnosed(let failure, let reason, let numbers) { call.fail("refused", reason, .refused, details: numbers.merging(["failure": failure.rawValue]) { _, new in new })
             } catch HandsError.model(let code, let reason) { call.fail(code, reason, code == "guardrail-refusal" ? .guardrail : .error)
             } catch HandsError.refused(let reason) { call.fail("refused", reason, .refused)
             } catch { call.fail("hands-inspect-error", "Selected-window inspection failed.", .error) }
@@ -273,7 +327,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     }
     func shutdown() {
         for task in tasks.values { task.cancel() }; tasks.removeAll(); invalidate()
-        if let inputMonitor { NSEvent.removeMonitor(inputMonitor) }; inputMonitor = nil
+        inputPoller?.cancel(); inputPoller = nil
         for monitor in workspaceMonitors { NSWorkspace.shared.notificationCenter.removeObserver(monitor) }; workspaceMonitors.removeAll(); observedOwnerInput = false
     }
 }
