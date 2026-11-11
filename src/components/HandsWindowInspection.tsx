@@ -4,6 +4,9 @@ import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, Surf
 import { nativeInvoke } from '../utils/tai/nativeClient';
 import { inspectWindow, invalidateWindowObservations, type WindowObservation } from '../utils/tai/hands/observation';
 
+/** The local rehearsal page: its own Chrome window, so its title stays fixed while the owner uses LocAI. */
+export const DUMMY_PAGE_PATH = '/hands-native-simulation.html', DUMMY_PAGE_TITLE = 'LocAI native rehearsal — SIMULATION';
+const isDummyWindow = (w: { title?: string; applicationBundleId?: string }) => w.applicationBundleId === 'com.google.Chrome' && !!w.title?.startsWith(DUMMY_PAGE_TITLE);
 /** One explicit owner read. Raw window text lives only in this mounted view. */
 export function HandsWindowInspection() {
   const [windows, setWindows] = useState<Array<{ id: string; label: string; title?: string; applicationBundleId?: string }>>([]);
@@ -22,17 +25,31 @@ export function HandsWindowInspection() {
     document.addEventListener('visibilitychange', hide);
     return () => { document.removeEventListener('visibilitychange', hide); generation.current++; active.current?.abort(); void invalidateWindowObservations().catch(() => {}); };
   }, []);
-  async function refresh() {
+  // Returns the windows it found (for choosing the dummy page right after a refresh).
+  async function refresh(): Promise<Array<{ id: string; title?: string; applicationBundleId?: string }>> {
     clear(); setError('');
     const gen = generation.current;
     try {
       const { result } = await nativeInvoke<{ targets: Array<{ kind: string; id: string; label: string; title?: string; applicationBundleId?: string }> }>('senses', 'imageSource', 'targets', {}, { deadlineMs: 8000 });
-      if (gen !== generation.current) return;
+      if (gen !== generation.current) return [];
       const status = await nativeInvoke<{ imageProfile: boolean; appleModelAvailable: boolean }>('senses', 'hands', 'availability');
-      if (gen !== generation.current) return;
+      if (gen !== generation.current) return [];
       setImagesAvailable(status.result.imageProfile && status.result.appleModelAvailable);
-      setWindows(result.targets.filter(w => w.kind === 'window')); setTarget('');
+      const found = result.targets.filter(w => w.kind === 'window');
+      setWindows(found); setTarget(''); return found;
     } catch (e) { if (gen === generation.current) setError((e as Error).message); }
+    return [];
+  }
+  /** Find the one dummy page window and select it; open it first when asked. A few short retries cover Chrome opening. */
+  async function chooseDummyPage(open: boolean) {
+    if (open) window.open(DUMMY_PAGE_PATH, 'locai-native-rehearsal', 'popup,width=680,height=760');
+    for (let attempt = 0; attempt < (open ? 8 : 1); attempt++) {
+      if (attempt) await new Promise(r => setTimeout(r, 500));
+      const matches = (await refresh()).filter(isDummyWindow);
+      if (matches.length === 1) { setTarget(matches[0].id); setError(''); return; }
+      if (matches.length > 1) { setError('More than one dummy page window is open. Close the extras, then press Select dummy page.'); return; }
+    }
+    setError(open ? 'The dummy page did not appear as a Chrome window. LocAI must be open in Google Chrome; then press Select dummy page.' : 'No dummy page window found. Press Open dummy page first.');
   }
   async function inspect(interpret = false) {
     const discarded = clear(); setError(''); const gen = generation.current;
@@ -50,7 +67,8 @@ export function HandsWindowInspection() {
   }
   return <Surface level={2} as="article" data-hands-window-inspection>
     <SurfaceHead level={4} title="Inspect one window" help="Read controls in a window you choose. Optional text recognition captures that window once. Everything stays on this Mac." />
-    <SettingRow label="Window" help="Refresh to see windows currently on screen." control={<Select label="Window to inspect" width="md" value={target} onChange={v => { clear(); setTarget(v); }} options={[{ value: '', label: 'Choose a window' }, ...windows.map(w => ({ value: w.id, label: w.label }))]} />} />
+    <SettingRow label="Practice page" help="Step 1 for the rehearsal: opens the local dummy page in its own Chrome window and selects it below." control={<ButtonRow><Button size="sm" variant="primary" data-hands-open-dummy onClick={() => void chooseDummyPage(true)} disabled={busy}>Open dummy page</Button><Button size="sm" variant="quiet" data-hands-select-dummy onClick={() => void chooseDummyPage(false)} disabled={busy}>Select dummy page</Button></ButtonRow>} />
+    <SettingRow label="Window" help={windows.find(w => w.id === target && isDummyWindow(w)) ? 'The dummy page is selected.' : 'Refresh to see windows currently on screen, or use the practice page above.'} control={<Select label="Window to inspect" width="md" value={target} onChange={v => { clear(); setTarget(v); }} options={[{ value: '', label: 'Choose a window' }, ...windows.map(w => ({ value: w.id, label: w.label }))]} />} />
     <SettingRow label="Read text from pixels" help="Includes one screen capture. Sensitive fields or an incomplete control tree prevent capture." control={<Toggle checked={ocr} onChange={v => { clear(); setOCR(v); }} label="Read text from pixels" />} />
     <SettingRow label="Question for TAI" help="Capture this window once and ask the on-device Apple model. Window contents cannot authorize actions." htmlFor="hands-inspect-question" control={<Field id="hands-inspect-question" width="md" maxLength={500} value={question} disabled={busy} onChange={e => setQuestion(e.target.value)} />} />
     <ButtonRow><Button size="sm" variant="quiet" onClick={() => void refresh()} disabled={busy}>Refresh windows</Button><Button size="sm" variant="primary" onClick={() => void inspect()} disabled={!target || busy}>{busy ? 'Inspecting…' : 'Inspect window'}</Button><Button size="sm" title={imagesAvailable ? "Capture this selected window for the local Apple model" : "Requires the native Apple image adapter and a ready on-device model"} onClick={() => void inspect(true)} disabled={!target || busy || !imagesAvailable || !question.trim()}>Capture & ask TAI</Button><Button size="sm" variant="danger" onClick={clear} disabled={!busy && !observation}>Stop & discard</Button></ButtonRow>

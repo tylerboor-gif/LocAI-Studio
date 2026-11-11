@@ -1,6 +1,7 @@
 import { invokeNative } from './native-client.mjs';
 import { launcher } from './launcher-client.mjs';
 import { sourceRows } from './hands-workspace-evidence.mjs';
+import { ensureDummyWindow } from './rehearsal-window.mjs';
 const choice = value => String(value??'').trim().toLowerCase().split(/\s+/)[0];
 const fixtureURL = value => {try{const u=new URL(value);return u.protocol==='http:'&&['127.0.0.1','localhost'].includes(u.hostname)&&u.pathname==='/hands-native-simulation.html'&&!u.search&&!u.hash&&!u.username&&!u.password;}catch{return false;}};
 const median = values => [...values].sort((a,b)=>a-b)[Math.floor(values.length/2)]??0;
@@ -8,11 +9,10 @@ const median = values => [...values].sort((a,b)=>a-b)[Math.floor(values.length/2
 // No camera pixels go to a model. No voice/model preferences or source permissions are changed.
 export async function run(ctx) {
   if(!ctx.ask)return {status:'not-run',code:'OWNER_CHECK_NEEDED'};
-  const sources=await invokeNative(ctx,'imageSource','targets');
-  const targets=(sources.body?.result?.targets??[]).filter(t=>t.kind==='window'&&t.applicationBundleId==='com.google.Chrome'&&String(t.title??'').startsWith('LocAI native rehearsal — SIMULATION'));
-  if(targets.length!==1)return {status:'not-run',code:'ONE_LOCAL_REHEARSAL_WINDOW_REQUIRED'};
-  const since=Date.now(), target=targets[0];
-  const ready=choice(await ctx.ask('Start the Desk Lab camera and say hello to TAI during this check; it captures only the dummy rehearsal window once (camera pixels never go to AFM). Ready? (y/n/s)'));
+  const page=await ensureDummyWindow(ctx);
+  if(page.code)return {status:'not-run',code:page.code};
+  const since=Date.now(), target=page.target;
+  const ready=choice(await ctx.ask('In LocAI: Test Lab → Desk Lab → Start (camera on). Say hello to TAI while this runs; it captures only the dummy page window once, and camera pixels never go to AFM. Ready? (y/n/s)'));
   if(!['y','yes'].includes(ready))return {status:'not-run',code:'OWNER_SKIPPED_CONTENTION'};
   const taskId=`probe-native-contention-${Date.now()}`;
   const inspect=async(operation,args)=>{
@@ -29,7 +29,7 @@ export async function run(ctx) {
   const image=await inspect('interpret',{...scope,document:documents[0],includeOCR:true,question:'Describe this dummy rehearsal window in one short sentence. Do not act.'});
   const ended=Date.now();loading=false;await load;
   const resources=await invokeNative(ctx,'system','resources',{},5000);
-  const grade=choice(await ctx.ask('Stop Desk Lab tracking now. Did camera feedback, TAI\'s spoken reply and Stop stay usable, and did the camera light go off? (y/n/s)'));
+  const grade=choice(await ctx.ask('Press Stop camera in Desk Lab now. Did camera feedback, TAI\'s spoken reply and Stop stay usable, and did the camera light go off? (y/n/s)'));
   const response=await launcher(ctx,'/tai/telemetry/bench?suite=hands-workspace&limit=500');
   const events=response.ok?sourceRows(response.body.runs,ctx.identity,since):[];
   const samples=events.filter(r=>['gesture-sample','gesture-accepted'].includes(r.event)&&r.at>=started-1000&&r.at<=ended+1000&&r.metrics?.fps>0);

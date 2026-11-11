@@ -1,5 +1,6 @@
 import { launcher } from './launcher-client.mjs';
 import { sourceRows } from './hands-workspace-evidence.mjs';
+import { ensureDummyWindow } from './rehearsal-window.mjs';
 const answer = value => String(value ?? '').trim().toLowerCase().split(/\s+/)[0];
 const unknown = code => ({ status: 'not-run', code: `UNKNOWN_${code}` });
 export function classifyInspection(events) {
@@ -34,16 +35,20 @@ async function collect(ctx, since) {
 }
 export async function inspection(ctx) {
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
+  const page = await ensureDummyWindow(ctx);
+  if (page.code) return { status: 'not-run', code: page.code };
   const since = Date.now();
-  const a = answer(await ctx.ask('Native capabilities → Inspect one window: choose the Chrome dummy page, Capture & ask TAI and check the answer, then capture again and press Stop & discard. Accurate, and did Stop end it? (y/n/s)'));
+  const a = answer(await ctx.ask('The dummy page is open in its own Chrome window. In LocAI: Test Lab → Native capabilities → Select dummy page → Capture & ask TAI and check the answer; then Capture & ask TAI again and press Stop & discard while it works. Answer right, and did Stop end it? (y/n/s)'));
   if (a === 'n' || a === 'no') return { status: 'fail', code: 'OWNER_NATIVE_INSPECTION_FAILED' };
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
   return classifyInspection(await collect(ctx, since));
 }
 export async function execution(ctx) {
   if (!ctx.ask) return { status: 'not-run', code: 'OWNER_CHECK_NEEDED' };
+  const page = await ensureDummyWindow(ctx);
+  if (page.code) return { status: 'not-run', code: page.code };
   const since = Date.now();
-  const a = answer(await ctx.ask('Supervised native rehearsal on the Chrome dummy page: approve the 5 steps, press Stop once mid-run, then Inspect & resume, hands off. All 5 effects right and nothing repeated? (y/n/s)'));
+  const a = answer(await ctx.ask('Same page: Select dummy page, then under Supervised native rehearsal press Approve five dummy steps & run (if asked, move the mouse and approve again); press Stop once mid-run, then Inspect & resume. All 5 changes on the dummy page and nothing repeated? (y/n/s)'));
   if (a === 'n' || a === 'no') return { status: 'fail', code: 'OWNER_NATIVE_EXECUTION_FAILED' };
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
   return classifyExecution(await collect(ctx, since));

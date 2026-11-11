@@ -41,6 +41,7 @@ test('local model comparison sends identical isolated cases and scores quality s
   assert.equal(r.metrics.afmFirstWordsKnown, HANDS_MODEL_CASES.length); assert.equal(r.metrics.qwenFirstWordsKnown, HANDS_MODEL_CASES.length);
   assert.ok(r.metrics.afmFirstWordsP50Ms >= 0 && r.metrics.qwenFirstWordsP50Ms >= 0);
   assert.equal(r.metrics.afmRouteLocal, true); assert.equal(r.metrics.qwenRouteLocal, true); assert.equal(r.metrics.automaticRoutesToApple, false, 'no reported window: Automatic keeps the typed route');
+  assert.equal(r.metrics.afmCorrectMask, 0b11111); assert.equal(bad.metrics.afmCorrectMask, 0, 'the mask names which cases were right');
   const reported = await evaluate(modelFixture({ window: 8192 }).ctx); assert.equal(reported.metrics.appleWindowReported, true); assert.equal(reported.metrics.automaticRoutesToApple, true);
 });
 test('missing local model or truncated NDJSON is NOT RUN, never model-quality PASS', async () => {
@@ -127,4 +128,28 @@ test('SDK27 build step needs a fresh flagged Senses build and the running agent 
   assert.equal((await run(ctx('available', null), deps())).code, 'SDK27_RUNTIME_NOT_REPORTED', 'an older running agent cannot pass on the stamp alone');
   assert.equal((await run(ctx('model-not-ready'), deps())).status, 'not-run');
   assert.deepEqual(privacyFindings(sanitizeResult('senses-sdk27-build', ok)), []);
+});
+test('rehearsal window: found as-is, opened once in its own Chrome window when missing, never ambiguous', async () => {
+  const { ensureDummyWindow, DUMMY_URL, DUMMY_TITLE } = await import('./probes/rehearsal-window.mjs');
+  const win = (id, title = DUMMY_TITLE, app = 'com.google.Chrome') => ({ id, kind: 'window', title, applicationBundleId: app });
+  const fixture = (sequence) => { let reads = 0; const opened = []; return { opened, ctx: { delayImpl: async () => {}, openImpl: async url => { opened.push(url); return true; },
+    fetchImpl: async () => new Response(JSON.stringify({ t: 'result', result: { targets: sequence[Math.min(reads++, sequence.length - 1)] } }) + '\n') } }; };
+  let f = fixture([[win('window-1'), win('window-2', 'LocAI Studio')]]);
+  assert.deepEqual(await ensureDummyWindow(f.ctx), { target: win('window-1'), opened: false }); assert.equal(f.opened.length, 0, 'an open dummy window is reused');
+  f = fixture([[], [], [win('window-7')]]);
+  const opened = await ensureDummyWindow(f.ctx); assert.equal(opened.target.id, 'window-7'); assert.equal(opened.opened, true); assert.deepEqual(f.opened, [DUMMY_URL]);
+  assert.equal((await ensureDummyWindow(fixture([[win('a'), win('b')]]).ctx)).code, 'CLOSE_EXTRA_DUMMY_WINDOWS');
+  assert.equal((await ensureDummyWindow(fixture([[win('s', DUMMY_TITLE, 'com.apple.Safari')]]).ctx)).code, 'DUMMY_WINDOW_NOT_FOUND', 'Safari is not the Chrome fixture');
+  const owner = await import('./probes/hands-native-owner.mjs');
+  let asked = 0; const none = { ...fixture([[]]).ctx, openImpl: async () => false, ask: async () => { asked++; return 'y'; } };
+  assert.equal((await owner.inspection(none)).code, 'CHROME_NOT_OPENED'); assert.equal((await owner.execution(none)).code, 'CHROME_NOT_OPENED');
+  assert.equal(asked, 0, 'the owner is not asked to click through a page that is not there');
+});
+test('event monitor measures whatever the owner types; only s skips', async () => {
+  const { run } = await import('./probes/hands-event-monitor.mjs');
+  for (const [reply, code] of [['', 'EVENT_MONITOR_DELIVERED'], ['n', 'EVENT_MONITOR_DELIVERED'], ['s', 'OWNER_SKIPPED']]) {
+    let reads = 0;
+    const r = await run({ ask: async () => reply, delayImpl: async () => {}, fetchImpl: async () => new Response(JSON.stringify({ t: 'result', result: { monitorInstalled: true, ownerInputObserved: reads > 0, pointerInputEvents: reads++ ? 5 : 0, keyInputEvents: 0 } }) + '\n') });
+    assert.equal(r.code, code, `reply ${JSON.stringify(reply)}`);
+  }
 });

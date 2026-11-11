@@ -57,7 +57,9 @@ export async function run(ctx) {
   // brain routes ordinary turns to Apple here (it does only when Senses reports Apple's window at runtime: macOS 27).
   const appleWindowReported = typeof available.body?.result?.contextTokens === 'number';
   const metrics = { cases: HANDS_MODEL_CASES.length, afmCompleted: 0, qwenCompleted: 0, afmCorrect: 0, qwenCorrect: 0, afmNativeComponentCounts: 0, retainedHistoryKnown: false, imageUsageKnown: false, modelSelectionChanged: false, qwenLaunched, afmNativeProfiles: 0,
-    afmRouteLocal: true, qwenRouteLocal: true, appleWindowReported, automaticRoutesToApple: appleWindowReported, afmFirstWordsKnown: 0, qwenFirstWordsKnown: 0 };
+    afmRouteLocal: true, qwenRouteLocal: true, appleWindowReported, automaticRoutesToApple: appleWindowReported, afmFirstWordsKnown: 0, qwenFirstWordsKnown: 0,
+    // Which cases were right: bit i is case i+1 (so a 4/5 result names its case without posting any text).
+    afmCorrectMask: 0, qwenCorrectMask: 0 };
   const aTimes = [], qTimes = [], aFirst = [], qFirst = [];
   for (const [index, c] of HANDS_MODEL_CASES.entries()) {
     const sessionId = `probe-hands-model-${Date.now()}-${index}`;
@@ -67,14 +69,14 @@ export async function run(ctx) {
         const a = await afm(ctx, sessionId, c.prompt);
         if (a) {
           metrics.afmCompleted++; aTimes.push(a.ms); if (a.firstMs != null) { metrics.afmFirstWordsKnown++; aFirst.push(a.firstMs); }
-          if (normalize(a.result.text) === c.expected) metrics.afmCorrect++;
+          if (normalize(a.result.text) === c.expected) { metrics.afmCorrect++; metrics.afmCorrectMask |= 1 << index; }
           if (a.result.workingProfile === 'native-dynamic-profile') metrics.afmNativeProfiles++;
           if (a.result.contextAccounting?.basis === 'native-components') metrics.afmNativeComponentCounts++;
         }
       }
     } finally { await invokeNative(ctx, 'appleModel', 'close', { sessionId }); }
     const q = await qwen(ctx, c.prompt, index);
-    if (q) { metrics.qwenCompleted++; qTimes.push(q.ms); if (q.firstMs != null) { metrics.qwenFirstWordsKnown++; qFirst.push(q.firstMs); } if (normalize(q.text) === c.expected) metrics.qwenCorrect++; }
+    if (q) { metrics.qwenCompleted++; qTimes.push(q.ms); if (q.firstMs != null) { metrics.qwenFirstWordsKnown++; qFirst.push(q.firstMs); } if (normalize(q.text) === c.expected) { metrics.qwenCorrect++; metrics.qwenCorrectMask |= 1 << index; } }
   }
   metrics.afmP50Ms = median(aTimes); metrics.qwenP50Ms = median(qTimes);
   // First words are reported only when every case streamed words; otherwise 0 with the *Known count saying why.

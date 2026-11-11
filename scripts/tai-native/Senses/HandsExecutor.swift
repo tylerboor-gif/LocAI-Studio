@@ -54,7 +54,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
             do {
                 if call.op == "acquire" {
                     guard self.lease == nil, let document = call.args["document"] as? String, handsFixtureURL(document) else { throw HandsError.refused("Release the previous lease and choose the local rehearsal document.") }
-                    guard self.observations.beginSupervision() else { throw HandsError.refused("Native supervision has not observed owner input yet. Inspect this window once, then approve again. No action was sent.") }
+                    guard self.observations.beginSupervision() else { throw HandsError.refused("TAI watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then approve again. No action was sent.") }
                     let window = try await self.observations.selected(target)
                     let tree = try await self.observations.readTree(window)
                     try Task.checkCancellation()
