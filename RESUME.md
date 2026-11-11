@@ -2,7 +2,7 @@
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Inherited v6.8.7 development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`.
 Base: `main` at `cbb2507a8f050e9bb60b7e4449b355c3a09bd418` (the v6.8.7 merge; grid ran on `ab60a680`: 421 executed, 419 passed).
-Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Candidate SHA: not named yet** (named at the stop after Gate 5).
+Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–2 pushed; waiting for GitHub's Mac check before Owner Checkpoint A.** No candidate named: GitHub Actions stalled (all runs queued, logs 502) before the Mac compile of LocAI Browser could be read.
 
 Plan: [build plan](docs/build-contract/v6.8.7.1/LocAI_v6_8_7_1_SHOW_ME_BUILD_PLAN_2026-11-10.md) with two kickoff corrections:
 (1) cloud escalation is Apple Private Cloud Compute through Ty's "TAI Cloud" shortcut (each run confirmed with its exact
@@ -16,7 +16,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | 0 — v6.8.7 debt, grid fixes, D6 | Done (see below) |
 | 1 — LocAI Browser, Read tier | Done; Mac compile + `browser-sim` on GitHub's Mac pending this push |
 | 2 — Show me | Done; Mac checks pending (see below) |
-| Owner checkpoint A (`browse-a`) | — |
+| Owner checkpoint A (`browse-a`) | Blocked: Mac preflight on the tip not yet run (GitHub queue) |
 | 3 — Search and fetch | Not started |
 | 4 — Context budget (+ PCC offer) | Not started |
 | 5 — Interact tier | Not started |
@@ -49,6 +49,8 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 - E3: `scripts/tai-native/services.mjs`, `consent.mjs`, `scripts/tai-store/activity.mjs`; later `policy.ts`, `dispatch.ts`.
 
 ## Questions for Ty
+
+0. Nothing to run yet. When GitHub's "Native preflight" run on the tip is green, the next session names the candidate and you run `npm run probe -- --stage browse-a`.
 
 1. With **no PIN** set, the capture shield still hides the Gallery's images before TAI looks at the screen, until you click "Show the Gallery again". Keep that, or only shield when a PIN is set?
 
