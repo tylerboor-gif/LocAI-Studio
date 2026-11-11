@@ -104,6 +104,7 @@ import { loadMinutesPrefs } from '../utils/tai/scribe/scribePrefs';
 import { startTaiLibraryRetention } from '../utils/tai/library/taiLibrary';
 import { loadCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import type { MeetingMinutes } from '../utils/tai/scribe/minutes';
+import { TaiWorkingMode } from './TaiWorkingMode';
 import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSettings } from './TaiMinutes';
 
 /** v6.8.5.2 (#69) — the curated model cards as plain data for TAI's conversation view. Provider accents stay in the rail. */
@@ -584,6 +585,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         stageHost={embedded ? undefined : facts.stageEl}
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
+        workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
         imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
         selected={selected}
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}

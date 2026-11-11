@@ -221,7 +221,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       try {
         const gen = opts.config?.();
         const workingMode = workingProfileFor(userText);
-        const prompt = `${workingGuidance(workingMode)}\n\n${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}The owner says: ${userText}`;
+        // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
+        const prompt = `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${workingGuidance(workingMode)}\n\nThe owner says: ${userText}`;
         const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
         // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
         const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(

@@ -346,6 +346,7 @@ export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file ==
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
   // v6.8.7: both #102 vision fixtures now return the actual empty trigger-notice response.
   // Capture, hash binding, cancellation and image-retention assertions pass unchanged.
+  { file: 'tests/mounted-ui/tai-model-cards.tsx', issue: null, reason: "v6.8.7 corrected the Apple card's tool fact from 'Unsupported / None' to 'Eligible read tools only' because appleBrain has offered validated read tools since v6.8.6.2 Gate D; the assertion still expects the stale 'Unsupported' wording. Held for Ty's ruling, not deleted." },
 ];
 export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
 
