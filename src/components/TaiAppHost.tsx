@@ -1,3 +1,4 @@
+import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
 import { TaiBoard } from './TaiWorkspaceFrame';
 import { TaiCapabilitiesWorkspace } from './TaiCapabilitiesWorkspace';
 import {taiSessionPresentation, replyInProgress} from './tai/sessionPresentation';
@@ -177,9 +178,10 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const [recorder] = useState(() => createTaiTranscriptRecorder(setTranscriptStatus, { evidence: sessionEvidence }));
   const [lookRetention] = useState(() => createLookRetention());   // v6.8.5.2: the owner's per-frame Save image with conversation
   const [tuningSession] = useState(() => createTuningSession());   // TAI Tuning drafts, answers and evidence survive navigation
-  const [controller] = useState(() => createTaiController({ observe: (event, session) => { testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
+  const [controller] = useState(() => createTaiController({ observe: (event, session) => { if (event.type === 'user.speech-started' || event.type === 'user.typed' || event.type === 'session.stopped') stopNativeExecution(); testLabObserverRef(event, session); recorder.observe(event, session); lookRetention.observe(event, session); telemetry.observe(event, session); memoryObserver.observe(event, session); tuningSession.observe(event, session); }, getXaiApiKey: () => xaiApiKeyRef.key, getEvidenceContext: () => evidenceContextRef.current, onHybridEvent: e => telemetry.onHybridEvent(e), route: createTypedRouter() }));
   xaiApiKeyRef.key = xaiApiKey || undefined;
   const profileVersion = useSyncExternalStore(subscribeGeminiLiveProfiles, geminiLiveProfilesVersion);
+  const nativeHandsTask = useSyncExternalStore(subscribeNativeExecution, nativeExecutionPresence, nativeExecutionPresence);
   const handsTask = useSyncExternalStore(subscribeHandsPresence, handsPresence, handsPresence);
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
   const [transportState, setTransportState] = useState<Partial<Record<TaiSessionMode, { available: boolean | null; reason?: string; readiness?: TaiReadiness }>>>({});
@@ -451,7 +453,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
   const [ambientError, setAmbientError] = useState('');
   const live = !ENDED.includes(session.state);
-  const ownerStop = useCallback(() => { discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
+  const ownerStop = useCallback(() => { pauseHandsForOwnerAction(); discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
   useEffect(() => {
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
@@ -586,7 +588,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
         vision={vision}
         appearance={appearance}
-        hands={handsTask?.started ? { id: handsTask.id, state: handsTask.activity ?? 'paused/stopped', detail: handsTask.detail, onStop: pauseHandsForOwnerAction } : undefined}
+        hands={nativeHandsTask ? { id: nativeHandsTask.id, state: nativeHandsTask.state === 'running' ? 'acting' : nativeHandsTask.state === 'confirmed' ? 'completed' : nativeHandsTask.state === 'paused' ? 'paused/stopped' : 'uncertain', detail: nativeHandsTask.detail, onStop: stopNativeExecution } : handsTask?.started ? { id: handsTask.id, state: handsTask.activity ?? 'paused/stopped', detail: handsTask.detail, onStop: pauseHandsForOwnerAction } : undefined}
         scribing={scribe.phase === 'starting' || scribe.phase === 'scribing' || scribe.phase === 'stopping'}
         scribeBeat={scribe.heard}
         diagnosticsHost={rehearsalEl}

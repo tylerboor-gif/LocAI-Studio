@@ -2,6 +2,7 @@ import type { ActivityEntry } from '../activity/client';
 
 /** A view over immutable receipts, including pre-run-card simulation records. */
 export function handsRunKey(entry: ActivityEntry): string | null {
+  if (entry.method === 'macos-accessibility' && entry.evidence?.simulation === true && entry.capabilityId.startsWith('hands.native.') && typeof entry.evidence.taskId === 'string') return entry.evidence.taskId;
   if (entry.method !== 'simulation' || entry.evidence?.simulation !== true || entry.capabilityId !== 'hands.fixture.commit') return null;
   if (typeof entry.evidence.taskId === 'string' && entry.evidence.taskId) return entry.evidence.taskId;
   const action = entry.evidence.actionId;

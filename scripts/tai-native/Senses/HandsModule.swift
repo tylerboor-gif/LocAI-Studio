@@ -15,6 +15,24 @@ func handsAX(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 func handsText(_ element: AXUIElement, _ name: String) -> String {
     String((handsAX(element, name) as? String ?? "").prefix(300))
 }
+func handsDocument(_ element: AXUIElement) -> String {
+    for name in [kAXDocumentAttribute, "AXURL"] {
+        let value = handsAX(element, name)
+        if let url = value as? URL { return String(url.absoluteString.prefix(2000)) }
+        if let text = value as? String, !text.isEmpty { return String(text.prefix(2000)) }
+    }
+    return ""
+}
+func handsLabel(_ element: AXUIElement) -> String {
+    let title = handsText(element, kAXTitleAttribute)
+    if !title.isEmpty { return title }
+    if let titleElement = handsAX(element, kAXTitleUIElementAttribute), CFGetTypeID(titleElement) == AXUIElementGetTypeID() {
+        let ax = unsafeBitCast(titleElement, to: AXUIElement.self)
+        let value = handsText(ax, kAXValueAttribute)
+        return value.isEmpty ? handsText(ax, kAXTitleAttribute) : value
+    }
+    return ""
+}
 func handsRect(_ element: AXUIElement) -> CGRect? {
     guard let p = handsAX(element, kAXPositionAttribute), let s = handsAX(element, kAXSizeAttribute),
           CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
@@ -46,7 +64,7 @@ struct HandsTree: @unchecked Sendable {
         guard depth < 18, visited < 400, !Task.isCancelled, brokerNowMs() - readStarted < 1_000 else { truncated = true; return }
         visited += 1
         let role = handsText(element, kAXRoleAttribute), subrole = handsText(element, kAXSubroleAttribute)
-        let label = handsText(element, kAXTitleAttribute), description = handsText(element, kAXDescriptionAttribute)
+        let label = handsLabel(element), description = handsText(element, kAXDescriptionAttribute)
         // Conservative: omit the entire sensitive subtree; refuse pixels when one is present.
         let identity = (label + " " + description + " " + subrole).lowercased()
         if subrole == "AXSecureTextField" || ["password", "credit card", "card number", "security code", "captcha", "verification code"].contains(where: identity.contains) {
@@ -59,7 +77,7 @@ struct HandsTree: @unchecked Sendable {
         if let text = value as? String { control["value"] = String(text.prefix(300)) }
         else if let number = value as? NSNumber { control["value"] = number }
         if let rect = handsRect(element) { control["bounds"] = handsBox(rect) }
-        let document = handsText(element, kAXDocumentAttribute)
+        let document = handsDocument(element)
         if !document.isEmpty { control["document"] = document }
         controls.append(control); elements[path] = element
         let children = handsAX(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
@@ -83,12 +101,12 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     private func invalidate() { epoch += 1; snapshots.removeAll() }
     private func monitorInput() {
         guard inputMonitor == nil else { return }
-        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .leftMouseDragged]) { [weak self] _ in
+        inputMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown, .otherMouseDown, .mouseMoved, .scrollWheel, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]) { [weak self] _ in
             // Executor uses AX calls, never injected NSEvents. Any physical input invalidates its observations.
             self?.invalidate()
         }
     }
-    @MainActor private func selected(_ target: String) async throws -> HandsWindow {
+    @MainActor func selected(_ target: String) async throws -> HandsWindow {
         guard AXIsProcessTrusted() else { throw HandsError.refused("Allow LocAI Senses in macOS Accessibility settings before inspecting a window.") }
         guard target.hasPrefix("window-"), let wid = UInt32(target.dropFirst(7)) else { throw HandsError.refused("Choose one window; full displays are outside Hands scope.") }
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
@@ -112,13 +130,32 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
-    private func readTree(_ window: HandsWindow) async throws -> HandsTree {
+    func readTree(_ window: HandsWindow) async throws -> HandsTree {
         let worker = Task.detached { () throws -> HandsTree in
             var tree = HandsTree(); tree.walk(window.ax); try Task.checkCancellation(); return tree
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
     }
 
+    var observationRevision: Int { epoch }
+    func beginSupervision() -> Bool { monitorInput(); return inputMonitor != nil }
+    func consumeActionObservation() { snapshots.removeAll() }
+    @MainActor func resolveControl(target: String, taskId: String, taskRevision: Int, observationId: String, controlId: String) async throws -> (window: HandsWindow, element: AXUIElement, control: [String: Any], tree: HandsTree) {
+        guard let old = snapshots[observationId], old["target"] as? String == target,
+              old["taskId"] as? String == taskId, old["taskRevision"] as? Int == taskRevision,
+              old["revision"] as? Int == epoch, let at = old["capturedAt"] as? Double,
+              brokerNowMs() - at < handsObservationTTL else { throw HandsError.stale }
+        let before = epoch, window = try await selected(target), tree = try await readTree(window)
+        let identity: [String: Any] = ["target": target, "application": window.application, "windowTitle": window.window.title ?? "",
+            "windowBounds": handsBox(window.window.frame), "taskId": taskId, "taskRevision": taskRevision, "controls": tree.controls,
+            "truncated": tree.truncated, "sensitiveOmitted": tree.sensitive]
+        try Task.checkCancellation()
+        guard epoch == before, snapshots[observationId] != nil, brokerNowMs() - at < handsObservationTTL,
+              !tree.truncated, !tree.sensitive, handsDigest(identity) == old["fingerprint"] as? String,
+              let element = tree.elements[controlId], let control = tree.controls.first(where: { $0["id"] as? String == controlId }) else { throw HandsError.stale }
+        return (window, element, control, tree)
+    }
+    func discardObservations() { invalidate() }
     func invoke(_ call: BrokerCall) {
         if call.op == "availability" { call.finish(manifest()); return }
         if call.op == "invalidate" { invalidate(); call.finish(["invalidated": true]); return }

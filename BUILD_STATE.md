@@ -140,3 +140,8 @@ v6.8.7 continuation: b5603736 native context receipt VERIFIED (5/0/0); retained
 history/image accounting unknown. Selected-window AX/OCR read adapter and shared
 owner inspection surface under focused qualification; native execution not yet
 enabled. Gates 1–7 incomplete. QUALIFICATION IN PROGRESS / NOT RELEASED.
+
+Native continuation: scoped AX/OCR and SDK27 AFM inspection adapters implemented;
+a6db668e hosted native compile/probe/Desk browser checks PASS; quick lane exit 3
+ESCALATED / UNCOVERED. Supervised native fixture executor and shared owner controls
+implemented under focused checks, native compile/runtime pending. No full grid.

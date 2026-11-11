@@ -24,7 +24,7 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
   interrupted: { label: 'Uncertain · check it', state: 'ask' }, uncertain: { label: 'Uncertain · check it', state: 'ask' },
 };
 export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
-const simulated = (e: ActivityEntry) => e.method === 'simulation' && e.evidence?.simulation === true;
+const simulated = (e: ActivityEntry) => (e.method === 'simulation' || (e.method === 'macos-accessibility' && e.capabilityId.startsWith('hands.native.'))) && e.evidence?.simulation === true;
 const outcomeKey = (e: ActivityEntry) => e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
 const outcomeLabel = (e: ActivityEntry) => { const k = outcomeKey(e); return k === 'unverified' && !e.verification.spec ? 'Unverified · no verifier' : OUTCOME_CHIP[k]?.label ?? k; };
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
@@ -91,6 +91,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
     return (<dl className="tai-activity-detail" data-tai-activity-detail={e.id}>
           <dt>Why</dt><dd>{e.why.paraphrase || '—'}{e.why.turnId ? ` · turn ${e.why.turnId.slice(0, 24)}` : ''} · asked by {e.why.requestedBy === 'owner-intent' ? 'you' : e.why.requestedBy} · {e.why.origin?.startsWith('remote:') ? `from ${e.why.origin.slice(7)}` : e.why.origin?.startsWith('trigger:') ? 'by a trigger' : 'at this Mac'}</dd>
           <dt>Where</dt><dd>{[e.where.app && `LocAI ${e.where.app === 'senses' ? 'Senses' : e.where.app}`, e.where.module, e.where.shortcut && `shortcut “${e.where.shortcut}”`].filter(Boolean).join(' · ') || 'LocAI'}</dd>
+          {typeof e.evidence?.actor === 'string' && <><dt>Execution</dt><dd>Task {String(e.evidence.taskId ?? '—')} · {String(e.evidence.actor)} · {e.capabilityId} · step {String(e.evidence.currentStep ?? '—')} · {String(e.evidence.outcome ?? e.status)} · owner control: {String(e.evidence.ownerControl ?? '—')}</dd><dt>Source evidence</dt><dd>{String(e.evidence.source ?? '—')} · observation {String(e.evidence.observationId ?? '—')} · revision {String(e.evidence.observationRevision ?? '—')}</dd></>}
           <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
           <dt>Inputs</dt><dd>{e.inputs || '—'}{e.evidence?.recovered === true && !approved ? ' · Recovered earlier receipt; complete trip terms were not retained in that record.' : ''}</dd>
           {approved && <><dt>Approved booking</dt><dd>
@@ -144,7 +145,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
         const e = group.entries.at(-1)!, k = keyFor(e), isOpen = group.id === open || group.entries.some(step => step.id === open);
         return <li key={group.id} className="tai-activity-row" data-tai-activity-entry={e.id} data-hands-run={group.run ?? undefined} data-open={isOpen ? 'true' : 'false'}>
           <button type="button" className="tai-activity-summary" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : group.id)}>
-            <span className="tai-activity-title">{group.run ? 'Parking simulation run' : e.title}</span>
+            <span className="tai-activity-title">{group.run ? e.method === 'macos-accessibility' ? 'Native simulation run' : 'Parking simulation run' : e.title}</span>
             <span className="tai-chip" data-effect={e.effect}>{simulated(e) ? 'Simulation' : EFFECT_LABEL[e.effect] ?? e.effect}</span>
             <span className="tai-chip" data-state={OUTCOME_CHIP[k]?.state ?? 'unknown'} data-tai-activity-outcome={k}>{labelFor(e)}</span>
             <time className="tai-activity-time" dateTime={new Date(e.createdAt).toISOString()}>{time(e.createdAt)}</time>

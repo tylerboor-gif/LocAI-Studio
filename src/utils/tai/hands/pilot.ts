@@ -1,3 +1,4 @@
+import { stopNativeExecution, nativeExecutionBusy, dismissNativeExecution } from './nativeExecution';
 import type { HandsPresence } from '../../../components/tai/taiModel';
 import { emitHandsEvent } from './events';
 // Host-controlled rehearsal for Hands. This module has no native executor or network transport.
@@ -39,7 +40,7 @@ const presenceListeners = new Set<() => void>();
 export const subscribeHandsPresence = (fn: () => void) => { presenceListeners.add(fn); return () => { presenceListeners.delete(fn); }; };
 export const handsPresence = () => [...hosts].map(h => h.snapshot()).find(t => t?.started) ?? null;
 let leasedTask: string | null = null;
-export function pauseHandsForOwnerAction() { for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TAI Activity.'); }
+export function pauseHandsForOwnerAction() { stopNativeExecution(); for (const h of hosts) h.pause('Paused by your gesture. Resume the simulation in TAI Activity.'); }
 export interface PilotDeps {
   read: () => Promise<string | undefined>; write: (value: string) => Promise<void>; now: () => number;
   execute: (actionId: string, terms: ParkingTerms, signal: AbortSignal) => Promise<{ id: string; terms: ParkingTerms }>;
@@ -112,6 +113,8 @@ export class HandsPilot {
   private need() { if (!this.task) throw new Error('Open the rehearsal first.'); return this.task; }
   async noteActivityBackfilled() { this.publish({ ...this.need(), activityBackfilled: true }); await this.save(); }
   async startSimulation(scenario: PilotScenario, covered: boolean) {
+    if (nativeExecutionBusy()) throw new Error('Stop the native rehearsal before starting another task.');
+    dismissNativeExecution();
     const epoch = this.epoch + 1;
     await this.revise('Practice RDU parking with dummy trip details', covered);
     this.unchanged(epoch);

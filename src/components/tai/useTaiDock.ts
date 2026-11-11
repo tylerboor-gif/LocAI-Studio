@@ -32,7 +32,7 @@ export function taiDockRegion(width: number, height: number, size: { width: numb
 const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspector, .hub-stage, .taui-rail-context, [role="dialog"], [role="alertdialog"], [aria-modal="true"], .locai-popover';
 /* v6.8.6.4 Gate 5: on workspace pages the Mini orb never covers a control (owner, 11-06 screenshots: Restore/Move/Close
  * sat on top of Native capabilities' switches). The shared blocks' control areas are hard obstacles; prose stays soft. */
-const PAGE_CONTROLS = ':is(.tai-workspace-content, [data-desk-lab]) :is(.ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
+const PAGE_CONTROLS = ':is(.tai-workspace-content, [data-desk-lab], [data-hands-window-inspection]) :is(.ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
 export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
@@ -206,7 +206,10 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       if (ownerSpot && !own) ownerSpot = null;
       // Hands must keep its observed target visible. Reuse the existing measured
       // sidebar clearance (only empty space below actual controls) when needed.
-      const placementHard = dock.querySelector('[data-tai-hands-state]') ? ownerHard : hard;
+      const inspection = document.querySelector('[data-hands-window-inspection]');
+      const inspectionRect = inspection ? visible(inspection) : null;
+      const handsSurfaceVisible = !!inspectionRect && inspectionRect.top < window.innerHeight && inspectionRect.bottom > 0;
+      const placementHard = dock.querySelector('[data-tai-hands-state]') || handsSurfaceVisible ? ownerHard : hard;
       const plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : taiDockPlan({ width: window.innerWidth, height: window.innerHeight, hard: placementHard, soft, footprint, last });
       dock.dataset.taiDockCostMs = (performance.now() - t0).toFixed(2);
       dock.dataset.taiDockPlacement = !plan ? 'no-safe-region' : own ? 'owner' : plan.clean ? 'clear' : 'least-crowded';

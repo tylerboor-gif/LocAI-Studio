@@ -114,14 +114,13 @@ export function NativeCapabilitiesLab() {
         })}
         {/* v6.8.6.6: the desk look's camera and the other look sources, beside the camera and screen senses. */}
         {group === 'Vision & capture' && <LookSourcesSettings />}
-      </div></section>})), {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
+      </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}, {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
       <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
       <Surface level={2} as="article" data-capability="apple-model">
         <SurfaceHead level={4} title="Apple model" help={`${MICRO_BENCHES['apple-model'].label}.`} />
         <ButtonRow><Button size="sm" variant="quiet" disabled={!!bench['apple-model'] && 'running' in bench['apple-model']} onClick={() => void runBench('apple-model')}>Run micro-bench</Button></ButtonRow>
         {benchView('apple-model')}
       </Surface>
-      <HandsWindowInspection />
       <Surface level={2} as="article" data-compose-test>
         <SurfaceHead level={4} title="Compose test" help="Vision reads an image, then Apple's model answers one typed question about its text. Both stages are timed and saved." />
         <SettingRow label="Question" htmlFor="ncl-compose-q" control={<Field id="ncl-compose-q" width="md" value={composeQ} onChange={e => setComposeQ(e.target.value)} />} />

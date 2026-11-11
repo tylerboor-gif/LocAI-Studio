@@ -12,9 +12,10 @@ Continuing Gates 1–7. Selected-window AX/OCR inspection is implemented in the
 native read adapter, with exact scope consent, sensitive-field omission,
 bounded trees, temporary references, cancellation and owner-input invalidation.
 The existing Native capabilities surface offers explicit read-only inspection;
-Native receipts keep scalar provenance only. Native compile/runtime acceptance pending.
-AFM image/profile integration, supervised native executor, broader continuity,
-model evaluation/contention and consolidated owner probe remain unfinished.
+Native receipts keep scalar provenance only. Hosted SDK26 compilation passed on a6db668e. Native runtime acceptance remains pending.
+AFM image/profile adapters and supervised native fixture execution are now implemented;
+focused host/native consent checks pass. Model evaluation/contention and the consolidated
+owner probe remain in progress; broader Gate 2/5 acceptance is still open.
 
 Development branch `claude/v6.8.7-sol-hands`, draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.**

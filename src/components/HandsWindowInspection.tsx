@@ -1,3 +1,4 @@
+import { NativeHandsRehearsal } from './NativeHandsRehearsal';
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
 import { nativeInvoke } from '../utils/tai/nativeClient';
@@ -14,7 +15,7 @@ export function HandsWindowInspection() {
   function clear() {
     generation.current++; active.current?.abort(); active.current = null;
     setBusy(false); setObservation(null);
-    void invalidateWindowObservations().catch(() => {});
+    return invalidateWindowObservations().catch(() => {});
   }
   useEffect(() => {
     const hide = () => { if (document.hidden) clear(); };
@@ -34,10 +35,11 @@ export function HandsWindowInspection() {
     } catch (e) { if (gen === generation.current) setError((e as Error).message); }
   }
   async function inspect(interpret = false) {
-    clear(); setError(''); const gen = generation.current;
+    const discarded = clear(); setError(''); const gen = generation.current;
     const controller = new AbortController(); active.current = controller; setBusy(true);
     const taskId = `inspect-${crypto.randomUUID()}`;
     try {
+      await discarded; controller.signal.throwIfAborted();
       const result = await inspectWindow({ target, taskId, taskRevision: 0, includeOCR: interpret || ocr, ...(interpret ? { interpret: true, question } : {}) }, controller.signal);
       if (gen !== generation.current) return;
       setObservation(result);
@@ -51,6 +53,7 @@ export function HandsWindowInspection() {
     <SettingRow label="Read text from pixels" help="Includes one screen capture. Sensitive fields or an incomplete control tree prevent capture." control={<Toggle checked={ocr} onChange={v => { clear(); setOCR(v); }} label="Read text from pixels" />} />
     <SettingRow label="Question for TAI" help="Capture this window once and ask the on-device Apple model. Window contents cannot authorize actions." htmlFor="hands-inspect-question" control={<Field id="hands-inspect-question" width="md" maxLength={500} value={question} disabled={busy} onChange={e => setQuestion(e.target.value)} />} />
     <ButtonRow><Button size="sm" variant="quiet" onClick={() => void refresh()} disabled={busy}>Refresh windows</Button><Button size="sm" variant="primary" onClick={() => void inspect()} disabled={!target || busy}>{busy ? 'Inspecting…' : 'Inspect window'}</Button><Button size="sm" onClick={() => void inspect(true)} disabled={!target || busy || !imagesAvailable || !question.trim()}>Capture & ask TAI</Button><Button size="sm" variant="danger" onClick={clear} disabled={!busy && !observation}>Stop & discard</Button></ButtonRow>
+    <NativeHandsRehearsal target={target} />
     {error && <p className="ui-alert" role="alert">{error}</p>}
     {observation && <div aria-live="polite">
       <p className="ui-note">{observation.application.name} · {observation.window.title} · {observation.controls.length} controls · {observation.ocr.length} text lines. Captured {new Date(observation.capturedAt).toLocaleTimeString()}. This is a read-only snapshot; inspect again before any action.</p>

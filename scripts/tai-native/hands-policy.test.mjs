@@ -33,3 +33,26 @@ test('image interpretation approval binds the exact question and cannot enable t
   assert.equal(l.authorize('hands', 'press', bind, g.consentRef).ok, false);
   assert.equal(l.authorize('hands', 'interpret', bind, g.consentRef).ok, true);
 });
+test('native acquisition is local-fixture-only and cannot reuse read consent', () => {
+  const l = ledger(), bind = { ...request, operation: 'acquire', document: 'http://127.0.0.1:5173/hands-native-simulation.html' };
+  for (const document of ['https://example.com/hands-native-simulation.html', 'http://127.0.0.1:5173/other', 'http://127.0.0.1:5173/hands-native-simulation.html?next=outside', 'http://localhost:80/hands-native-simulation.html', 'http://user@localhost:5173/hands-native-simulation.html']) {
+    assert.ok(l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: { ...bind, document } }).error);
+  }
+  assert.ok(l.grant('hands-native-action', { bind }).error, 'purpose cannot be inferred');
+  const read = l.grant('hands-inspect', { bind: request }); assert.equal(l.authorize('handsExecutor', 'acquire', bind, read.consentRef).ok, false);
+  const g = l.grant('hands-native-action', { purpose: 'native-rehearsal', bind });
+  const allowed = l.authorize('handsExecutor', 'acquire', { ...bind, purpose: 'anything-else' }, g.consentRef);
+  assert.equal(allowed.ok, true); assert.equal(allowed.args.purpose, 'native-rehearsal', 'purpose comes from grant, never caller');
+});
+test('native step binding rejects changed lease, observation, target, value, task, action and replay', () => {
+  const l = ledger(), bind = { ...request, operation: 'type', leaseId: 'lease-one', observationId: 'observation-one', controlId: '0.1.3', actionId: 'action-one', intentRef: 'action-one', value: 'DUMMY' };
+  const g = l.grant('hands-native-action', { purpose: 'native-rehearsal', bind });
+  assert.equal(g.ok, true);
+  for (const change of [{ leaseId: 'other' }, { observationId: 'other' }, { controlId: '0.2' }, { operation: 'press' }, { taskId: 'other' }, { taskRevision: 4 }, { value: 'DIFFERENT' }, { target: 'window-100' }, { actionId: 'action-two', intentRef: 'action-two' }]) {
+    const a = { ...bind, ...change }; assert.equal(l.authorize('handsExecutor', a.operation, a, g.consentRef).ok, false);
+  }
+  const a = l.authorize('handsExecutor', 'type', bind, g.consentRef); assert.equal(a.ok, true); a.consume();
+  assert.equal(l.authorize('handsExecutor', 'type', bind, g.consentRef).ok, false);
+  assert.ok(l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: { ...bind, intentRef: '' } }).error);
+  assert.ok(capabilityFor('handsExecutor', 'navigate', bind).refuse);
+});

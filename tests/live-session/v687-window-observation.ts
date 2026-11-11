@@ -31,7 +31,7 @@ await provesAsync({ id: 'v687.hands.inspection_cancel_before_dispatch', claim: u
   try {
     const controller = new AbortController(); const result = inspectWindow(request, controller.signal);
     await waiting; controller.abort(); finishGrant(); await assert.rejects(result, /abort/i);
-    assert.deepEqual(ops, ['invalidate'], 'Stop during approval cannot dispatch inspection');
+    assert.deepEqual(ops, [], 'Stop during approval cannot dispatch inspection');
   } finally { setNativeTransportForTests(null); }
 });
 finishEvidenceSuite('Selected-window observation scope and cancellation');

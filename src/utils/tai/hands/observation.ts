@@ -1,3 +1,5 @@
+import { withPriority, RESOURCES } from '../../knowing/workPriority';
+import { emitHandsEvent } from './events';
 import { nativeConsentGrant, nativeInvoke } from '../nativeClient';
 
 export interface ObservedControl {
@@ -28,16 +30,25 @@ export function assertObservationScope(o: WindowObservation, request: WindowInsp
       (!request.includeOCR && o.ocr.length > 0) || o.actionable !== false ||
       (request.interpret && (!o.interpretation || o.interpretation.profile !== 'inspection' || o.interpretation.actionAuthority !== false || o.interpretation.tools !== 0))) throw new Error('The window observation is stale or outside the approved scope. Inspect again.');
 }
-export async function inspectWindow(request: WindowInspectionRequest, signal: AbortSignal): Promise<WindowObservation> {
-  signal.throwIfAborted();
-  await invalidateWindowObservations();
-  signal.throwIfAborted();
-  const bind = { ...request, operation: request.interpret ? 'interpret' : 'inspect' };
-  const grant = await nativeConsentGrant('hands-inspect', { bind });
-  signal.throwIfAborted();
-  const { result } = await nativeInvoke<WindowObservation>('senses', 'hands', request.interpret ? 'interpret' : 'inspect', { ...request }, { consentRef: grant.consentRef, signal, deadlineMs: request.interpret ? 60000 : 10000 });
-  signal.throwIfAborted(); assertObservationScope(result, request);
-  return result;
+const inspections = new Set<AbortController>();
+export function stopWindowInspections() { for (const c of inspections) c.abort(); }
+export async function inspectWindow(request: WindowInspectionRequest, ownerSignal: AbortSignal): Promise<WindowObservation> {
+  const controller = new AbortController(), signal = AbortSignal.any([ownerSignal, controller.signal]);
+  inspections.add(controller);
+  try {
+    signal.throwIfAborted();
+    const bind = { ...request, operation: request.interpret ? 'interpret' : 'inspect' };
+    const grant = await nativeConsentGrant('hands-inspect', { bind });
+    signal.throwIfAborted();
+    const invoke = (s?: AbortSignal) => nativeInvoke<WindowObservation>('senses', 'hands', request.interpret ? 'interpret' : 'inspect', { ...request }, { consentRef: grant.consentRef, signal: s, deadlineMs: request.interpret ? 60000 : 10000 });
+    const { result } = request.interpret ? await withPriority(RESOURCES.appleModel, 'interactive', invoke, { signal }) : await invoke(signal);
+    signal.throwIfAborted(); assertObservationScope(result, request);
+    void emitHandsEvent('observed', request.taskId, { native: true, standaloneInspection: request.taskId.startsWith('inspect-'), controls: result.controls.length, ocrLines: result.ocr.length, imageInterpreted: !!result.interpretation, imageTokensKnown: false, ...(result.interpretation ? { inferenceMs: result.interpretation.inferenceMs } : {}) }, 'hands-native');
+    return result;
+  } catch (error) {
+    if (signal.aborted) void emitHandsEvent('paused', request.taskId, { native: true, inspectionCancelled: true, imageInspection: !!request.interpret }, 'hands-native');
+    throw error;
+  } finally { inspections.delete(controller); }
 }
 /** Stop, takeover and source changes discard native references as well as the host view. */
 export async function invalidateWindowObservations(): Promise<void> {

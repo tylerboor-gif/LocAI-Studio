@@ -144,3 +144,36 @@ unknown. SDK26 exposes AX/OCR but refuses AFM image interpretation explicitly.
 Background AX/OCR workers keep broker Stop responsive; cancellation discards
 late results. Historical read interpretations cannot mint fresh action authority.
 Native SDK27 compilation/runtime is still owner-probe work, not a Linux claim.
+
+
+### Native supervised execution transport
+
+The separate `handsExecutor` broker module supports bounded AX press, type,
+radio-option select and scroll-to-visible. Its current policy permits only the
+local Chrome `hands-native-simulation.html` document, one unambiguous AX web area,
+and controls descended from that area. Toolbar controls, other documents,
+sensitive/incomplete trees and coordinate/event injection are refused. Read
+consent never supplies action consent. Each effect binds task/revision, lease,
+observation/control identity, exact value and durable intent ID in the existing
+per-use ledger. One native task holds a 60-second/eight-step lease, with no retries.
+Physical input, Stop, gestures, speech/typed interruption and task/source changes
+invalidate authority. AX/OCR workers stay off the broker's main actor; one final
+AX call is bounded by its messaging timeout. An already dispatched effect cannot
+be reversed by Stop and remains uncertain until fresh evidence verifies it.
+
+The explicit five-step dummy plan uses existing actionRecords, pendingActivity,
+Activity grouping and the common full/Mini TAI presence. There is no second durable
+task ledger. Restart recovery projects existing records; completed IDs never replay,
+uncertain effects must reconcile from fresh AX, and a known not-dispatched step
+requires explicit resume and a new attempt identity. Existing accepted DOM parking
+behavior is retained, with mutual exclusion against native execution and shared Stop.
+Focused host fixtures cover effects/verification, replay suppression, Stop during
+approval and lost acknowledgement/reconciliation. Six native consent tests pass.
+These fixtures do not prove owner-Mac AX compatibility or model quality. Native
+compile and owner runtime on this tranche are pending; no final grid was started.
+
+Inspection source tranche a6db668e: hosted macOS native build PASS, probe fixtures
+PASS, Desk Lab browser visual regression PASS. Remote quick-lane executed tests
+PASS with exit 3 ESCALATED / UNCOVERED (E1/E4); not qualification PASS. A local
+quick run lacked Swift and included transient Activity failures subsequently fixed;
+focused Activity store and mounted checks pass. Linux did not accept native runtime.
