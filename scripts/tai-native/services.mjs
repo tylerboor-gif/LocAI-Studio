@@ -34,6 +34,7 @@ import { randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
+import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -55,6 +56,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   const mode = fixture ? 'fixture' : 'native';
   const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
   const consent = createConsentLedger({ selfRoot, write: !fixture });
+  // v6.8.7.1 D6: the Gallery is locked before any screen or window capture for TAI (capture-shield.mjs).
+  const shield = createCaptureShield({ ...(supervisorOptions.shieldWaitMs ? { waitMs: supervisorOptions.shieldWaitMs } : {}), onEvent: (name, data) => log(`[tai-native] ${name} ${JSON.stringify(data)}`) });
   const startedAt = Date.now();
   let building = null, lastBuild = null;
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
@@ -124,11 +127,15 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET');
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
     if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/native/gallery-shield/poll') {
+      const ac = new AbortController(); res?.on?.('close', () => ac.abort());
+      json(200, await shield.poll(ac.signal)); return true;
+    }
     if (url.pathname === '/tai/native/consent' && req.method === 'GET') { json(200, { capabilities: consent.state(), log: consent.log(), ...(consent.standingError() ? { standingError: consent.standingError() } : {}) }); return true; }
     if (url.pathname === '/tai/native/exchange') {
       const { body: up, error: upErr } = await readBoundedJson(req, 46 * 1024 * 1024);
@@ -171,6 +178,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       json(r.error ? 422 : 200, r); return true;
     }
     // v6.8.7 R3: the practice page opens in LocAI's separate practice Chrome (fixture mode only reports what it would do).
+    if (url.pathname === '/tai/native/gallery-shield/state') { json(200, shield.report(body ?? {})); return true; }
     if (url.pathname === '/tai/native/practice-page') {
       if (fixture) { json(isPracticeUrl(body?.url) ? 200 : 422, isPracticeUrl(body?.url) ? { ok: true, opened: false, fixture: true } : { error: 'Only the local practice page can be opened here.' }); return true; }
       const r = await openPracticeChrome({ selfRoot, url: body?.url, platform });
@@ -205,6 +213,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      if (isScreenCapture(module, op, allowed.args)) { const sh = await shield.beforeCapture({ purpose: `${module}.${op}` }); if (!sh.ok) { json(423, { error: sh.error, code: sh.code }); return true; } }
       allowed.consume();
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
@@ -238,6 +247,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (ac.signal.aborted) return true;
       const allowed = consent.authorize('imageSource', 'look', args, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      if (isScreenCapture('imageSource', 'look', args)) { const sh = await shield.beforeCapture({ purpose: 'imageSource.look' }); if (!sh.ok) { json(423, { error: sh.error, code: sh.code }); return true; } }
       allowed.consume();
       let out, path = null;
       try {
@@ -265,5 +275,5 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, consent, mode, shutdown: () => { consent.disarmAll(); return supervisor.shutdown(); } };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, shutdown: () => { consent.disarmAll(); return supervisor.shutdown(); } };
 }

@@ -6,7 +6,7 @@
 // expanded/collapsed button.
 import {
   useEffect, useId, useRef, useState,
-  type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
+  type ButtonHTMLAttributes, type HTMLAttributes, type Ref, type InputHTMLAttributes, type KeyboardEvent, type ReactNode, type TextareaHTMLAttributes,
 } from 'react';
 
 const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(' ');
@@ -29,6 +29,27 @@ export function Button({ variant = 'secondary', size = 'md', className, type = '
 }
 export function ButtonRow({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   return <div role="group" className={cx('ui-button-row', className)} {...rest}>{children}</div>;
+}
+
+/* ── Icon button (v6.8.7.1) ──────────────────────────────────────────────────────────────────────────────────────── */
+/** A small square action with an icon. `label` is both the accessible name and the tooltip, so meaning is never icon-only. */
+export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'stop' | 'hand';
+const ICON_PATHS: Record<IconName, string> = {
+  move: 'M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2',
+  restore: 'M2.5 6V2.5H6M13.5 10v3.5H10M2.5 2.5 7 7M13.5 13.5 9 9',
+  close: 'M3.5 3.5l9 9M12.5 3.5l-9 9',
+  lock: 'M4 7.5h8v6H4zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5',
+  eye: 'M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8zM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  'eye-off': 'M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8zM2.5 13.5l11-11',
+  pause: 'M5 3v10M11 3v10',
+  stop: 'M4 4h8v8H4z',
+  hand: 'M5 8V3.5a1 1 0 0 1 2 0V7M7 7V2.5a1 1 0 0 1 2 0V7M9 7V3.5a1 1 0 0 1 2 0V9c0 3-1.5 5-4 5S3.5 12.5 3 11L2 8.5a1 1 0 0 1 1.8-.8L5 9.5',
+};
+export function Icon({ name }: { name: IconName }) {
+  return <svg className="ui-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d={ICON_PATHS[name]} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+export function IconButton({ icon, label, className, type = 'button', title, ref, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & { icon: IconName; label: string; ref?: Ref<HTMLButtonElement> }) {
+  return <button ref={ref} type={type} className={cx('ui-icon-button', className)} aria-label={rest['aria-label'] ?? label} title={title ?? label} {...rest}><Icon name={icon} /></button>;
 }
 
 /* ── Toggle ──────────────────────────────────────────────────────────────────────────────────────────────────────── */

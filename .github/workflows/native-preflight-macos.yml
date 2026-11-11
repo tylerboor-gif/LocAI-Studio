@@ -12,7 +12,7 @@
 # v6.8.6.6 third corrective: also runs automatically (build check only) on a push that changes scripts/tai-native/**,
 # so no Swift reaches the owner uncompiled. Read its result before naming a candidate.
 # COST BOUNDARIES: workflow_dispatch plus that one path-filtered push (no schedule, no pull_request); one job; 25-minute ceiling; no
-# dependency install (the native scripts use Node built-ins only); no provider or model calls; no secrets; read-only
+# dependency install for the native checks (Node built-ins only; the Swift-only tests step runs npm ci --ignore-scripts); no provider or model calls; no secrets; read-only
 # token; concurrency cancels a duplicate run for the same commit.
 name: Native preflight (Apple Silicon macOS)
 on:
@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       checks:
-        description: "Comma list from: build, playback-sim, apple-tools-sim, bargein-sim, ambient-sim, voice-input-sim, scribe-sim, screen-geometry-sim, shortcuts-sim, hands-rules-sim"
+        description: "Comma list from: build, playback-sim, apple-tools-sim, bargein-sim, ambient-sim, voice-input-sim, scribe-sim, screen-geometry-sim, shortcuts-sim, hands-rules-sim, browser-sim"
         required: false
         default: "build,playback-sim,apple-tools-sim"
         type: string
@@ -48,9 +48,9 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character lowercase commit SHA"; exit 2; }
-          allowed=" build playback-sim apple-tools-sim bargein-sim ambient-sim voice-input-sim scribe-sim screen-geometry-sim shortcuts-sim hands-rules-sim "
+          allowed=" build playback-sim apple-tools-sim bargein-sim ambient-sim voice-input-sim scribe-sim screen-geometry-sim shortcuts-sim hands-rules-sim browser-sim "
           IFS=',' read -ra list <<< "$CHECKS"
-          [[ ${#list[@]} -ge 1 && ${#list[@]} -le 9 ]] || { echo "::error::1-9 checks"; exit 2; }
+          [[ ${#list[@]} -ge 1 && ${#list[@]} -le 11 ]] || { echo "::error::1-11 checks"; exit 2; }
           for c in "${list[@]}"; do c="${c// /}"; [[ "$allowed" == *" $c "* ]] || { echo "::error::check not allowed: $c"; exit 2; }; done
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -94,6 +94,7 @@ jobs:
           } > "$OUT/identity.json"
           cat "$OUT/identity.json"
       - name: Run the requested native checks (each recorded; one failure does not hide the others)
+        id: checks
         run: |
           set -uo pipefail
           set +e   # v6.8.6.4: the default shell is bash -e, which aborted at the first failing check before recording it
@@ -110,6 +111,21 @@ jobs:
           done
           # Every requested check must PASS; NOT_RUN or FAIL fails the step (never a silent pass).
           node -e 'const r=JSON.parse(require("fs").readFileSync(process.argv[1]));const bad=r.filter(x=>x.status!=="PASS");if(bad.length){console.log("Not passed: "+bad.map(x=>x.check+"="+x.status).join(", "));process.exit(1)}' "$OUT/results.json"
+      - name: Swift-only tests (v6.8.7.1 Gate 0; the REQUIRES_SWIFT_TESTS files, NOT RUN (needs macOS) on Linux)
+        if: always()
+        run: |
+          set -uo pipefail
+          set +e
+          start=$(date +%s)
+          npm ci --ignore-scripts --no-audit --no-fund > "$OUT/swift-tests-install.log" 2>&1
+          files=$(node -e 'const s=require("fs").readFileSync("src/utils/bench/suites.ts","utf8");const m=s.match(/REQUIRES_SWIFT_TESTS[^=]*=\s*\[([\s\S]*?)\]/);console.log((m?m[1].match(/tests\/[^\x27]+/g):[]).join(" "))')
+          [[ -n "$files" ]] || { echo "::error::no REQUIRES_SWIFT_TESTS list found"; files=""; }
+          node scripts/run-suites.mjs $files > "$OUT/swift-tests.log" 2>&1; code=$?
+          [[ -n "$files" ]] || code=2
+          secs=$(( $(date +%s) - start ))
+          if [[ $code -eq 0 ]]; then status=PASS; else status=FAIL; fi
+          echo "swift-tests: $status (exit $code, ${secs}s)"; grep -E '^(PASS|FAIL|━━|Bench suites)' "$OUT/swift-tests.log" | tail -n 60
+          node -e 'const f=process.argv[1],r=JSON.parse(require("fs").readFileSync(f));r.push({check:"swift-tests",status:process.argv[2],exit:+process.argv[3],seconds:+process.argv[4]});require("fs").writeFileSync(f,JSON.stringify(r,null,2))' "$OUT/results.json" "$status" "$code" "$secs"
       - name: Summary (what PASS does and does not mean)
         if: always()
         run: |

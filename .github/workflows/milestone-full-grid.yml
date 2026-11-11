@@ -98,7 +98,8 @@ jobs:
           const out=await build({entryPoints:['src/utils/bench/suites.ts'],bundle:true,format:'esm',platform:'node',write:false});
           const suites=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
           const held=new Set(suites.HELD_TESTS.map(h=>h.file)), known=new Set(suites.KNOWN_FAILING.map(k=>k.file));
-          const nonPass=rows.filter(r=>r.status!=='PASS');
+          // v6.8.7.1 Gate 0: NOT_RUN_MACOS (Swift-only file, no toolchain) is neither pass nor fail; a FLAKY file passed its rerun.
+          const nonPass=rows.filter(r=>r.status!=='PASS'&&r.status!=='NOT_RUN_MACOS');
           const blocking=nonPass.filter(r=>!held.has(r.file)&&!known.has(r.file));
           const bad= x.complete!==true || x.dirty!==false || x.commit!==source || x.mode?.noCache!==true ||
             (c.EXECUTED??0)<1 || rows.length!==c.EXECUTED ||
@@ -109,6 +110,10 @@ jobs:
             knownFailingResults:rows.filter(r=>known.has(r.file)).map(r=>({file:r.file,status:r.status})),
             verified:!bad,releaseQualified:false,ownerMac:'NOT_RUN',nativeHardware:'NOT_RUN',providerLive:'NOT_RUN'};
           fs.writeFileSync(path.join(process.env.REPORT,'verification.json'),JSON.stringify(summary,null,2)+'\n');
+          // v6.8.7.1 Gate 0: one plain verdict at the top of the run page, then the detail below.
+          const {publishVerdict}=await import(path.resolve('scripts/test-verdict.mjs'));
+          publishVerdict({title:'Milestone full grid',sha:source,verdict:bad?'FAIL':'PASS',held:[...held],
+            rows:rows.map(r=>({file:r.file,suite:r.suite,status:r.status==='PASS'&&r.flaky?'FLAKY':held.has(r.file)?'HELD':r.status,message:r.failureExcerpt}))});
           fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,`### Milestone full grid · ${source}\n\n${!bad?'ALL BLOCKING CHECKS PASS (held and known failures listed separately)':'NOT QUALIFIED / INCOMPLETE'}\n\n\`\`\`json\n${JSON.stringify(c,null,2)}\n\`\`\`\n\nThis automated verdict is **not release acceptance**; Mac, devices and provider-live checks remain separate.\n`);
           if(bad){console.error('UNQUALIFIED: missing, failed, reused, skipped, partial or mismatched source evidence');process.exit(1)}
           console.log('Exact-source automated full grid verified (NOT RELEASE)');

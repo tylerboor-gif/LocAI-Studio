@@ -1,6 +1,7 @@
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
+import { IconButton } from '../ui';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
  *
@@ -790,9 +791,10 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
               : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}
-            <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
-            <button ref={moveButton} type="button" className="btn btn-ghost" data-tai-action="move" onClick={startMove} aria-label="Move TAI: choose where he rests" aria-haspopup="dialog" aria-expanded={!!moving}>Move</button>
-            <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
+            {/* v6.8.7.1 D6: icon buttons from the shared block; aria-labels unchanged, tooltips added. */}
+            <IconButton icon="restore" data-tai-action="restore" onClick={restore} label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'} title="Restore" />
+            <IconButton ref={moveButton} icon="move" data-tai-action="move" onClick={startMove} label="Move TAI: choose where he rests" title="Move" aria-haspopup="dialog" aria-expanded={!!moving} />
+            <IconButton icon="close" data-tai-action="close" onClick={() => setMode('closed')} label="Close TAI" title="Close" />
           </div>
         </div>
       )}

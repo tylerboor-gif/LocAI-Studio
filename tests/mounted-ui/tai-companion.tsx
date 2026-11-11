@@ -365,8 +365,11 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     /* v6.8.5.3 D2: the resting Mini claims its own void (the honeycomb falls into his photon ring). Pure geometry. */
     '../../surface/voidField',
     /* v6.8.6.4: the remote-origin indicator reads the relay's presence state (a plain read-only module, no transport). */
-    '../../utils/tai/remote/remotePresence']);
+    '../../utils/tai/remote/remotePresence',
+    /* v6.8.7.1 D6: the shared UI blocks (IconButton for Move / Restore / Close). A pure view module, checked below. */
+    '../ui']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");
+  assert.doesNotMatch(readFileSync('src/components/ui/index.tsx','utf8'), /fetch\(|inferenceFetch|recordLedger|onNavigate|from\s+['"](?!react['"])/, 'shared UI blocks are a pure view: React only, no transport or navigation');
   assert.doesNotMatch(readFileSync('src/components/CapabilitySwitch.tsx','utf8'), /\bimport\b|fetch\(|inferenceFetch|recordLedger|onNavigate/, 'shared Interact switch remains a pure supplied-callback view');
   const pureDependencies = ['src/components/tai/sessionPresentation.ts','src/components/tai/taiModel.ts','src/utils/tai/sessionProtocol.ts'];
   for (const path of pureDependencies) {

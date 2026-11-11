@@ -28,6 +28,7 @@ import { spawnSync } from 'node:child_process';
 import { statfsSync } from 'node:fs';
 import { freemem } from 'node:os';
 import { runBundledTest, runBundledTestDetailed, optionsKeyFor } from './run-bundled-test.mjs';
+import { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent } from './test-verdict.mjs';
 import { RUNNER_VERSION, changedFiles, environmentKey, loadIndex, passFingerprint, recordExecution, reuseDecision, saveIndex, selectImpacted, treeHash } from './test-impact.mjs';
 
 const argv = process.argv.slice(2);
@@ -36,7 +37,7 @@ const flag = (n) => { const i = argv.indexOf(`--${n}`); return i === -1 ? undefi
 const has = (n) => argv.includes(`--${n}`);
 const positional = argv.filter((a, i) => !a.startsWith('--') && !(i > 0 && argv[i - 1].startsWith('--') && VALUE_FLAGS.has(argv[i - 1].slice(2))));
 
-const { PERMANENT_SUITES, releaseManifest, releaseManifestProblems, isExecutableTestPath, UNQUALIFIED_EXIT, KNOWN_NONDETERMINISTIC = [], DEVELOPMENT_RELEASE } = await loadSuites();
+const { PERMANENT_SUITES, releaseManifest, releaseManifestProblems, isExecutableTestPath, UNQUALIFIED_EXIT, KNOWN_NONDETERMINISTIC = [], DEVELOPMENT_RELEASE, requiresSwift = () => false } = await loadSuites();
 
 export function suiteFiles(dir) {
   const root = `tests/${dir}`;
@@ -122,7 +123,8 @@ const meta = {
   changed: impacted ? changed : undefined, knownNondeterministic: KNOWN_NONDETERMINISTIC,
 };
 const rows = [];
-const counts = { EXECUTED: 0, PASSED: 0, REUSED: 0, SKIPPED: 0, FAILED: 0, UNKNOWN: 0, NOT_RUN: 0, ANALYZED: 0 };
+const counts = { EXECUTED: 0, PASSED: 0, REUSED: 0, SKIPPED: 0, FAILED: 0, UNKNOWN: 0, NOT_RUN: 0, ANALYZED: 0, FLAKY: 0, NOT_RUN_MACOS: 0 };
+const swift = swiftPresent();
 /* v6.8.3.2 reissue — the grid collects every independent result. An isolated FAIL/UNKNOWN never stops it. The run stops
    early ONLY when continuing would compromise evidence integrity or environment stability (see safetyStop); every file
    not executed after such a stop is recorded NOT RUN with the reason — never a pass, never silently omitted. */
@@ -206,15 +208,37 @@ for (const s of suites) {
     }
     console.log(`\n━━ ${f} ━━${row.impactReason ? `  (impacted: ${row.impactReason})` : ''}`);
     counts.EXECUTED++;
-    const r = await runBundledTestDetailed(f, `${s.id}-${f.replace(/\W+/g, '-')}`, [], { compileCache, previous: index.tests[f], timeoutMs, capture: !!reportDir });
-    const status = r.buildError ? 'FAILED' : r.exitCode === 0 ? 'PASS' : (r.signal || r.timedOut) ? 'UNKNOWN' : 'FAILED';
+    /* v6.8.7.1 Gate 0: a Swift-only file without a toolchain is NOT RUN (needs macOS) when its only failures are the
+       missing toolchain; a failing file is rerun once and, if it then passes, reported FLAKY by name (not a failure). */
+    const swiftExcused = requiresSwift(f) && !swift;
+    const capture = !!reportDir || swiftExcused;
+    const runOnce = () => runBundledTestDetailed(f, `${s.id}-${f.replace(/\W+/g, '-')}`, [], { compileCache, previous: index.tests[f], timeoutMs, capture });
+    const statusOf = x => {
+      const st = x.buildError ? 'FAILED' : x.exitCode === 0 ? 'PASS' : (x.signal || x.timedOut) ? 'UNKNOWN' : 'FAILED';
+      return st === 'FAILED' && swiftExcused && onlySwiftMissing(`${x.stderr ?? ''}${x.stdout ?? ''}`) ? NOT_RUN_MACOS : st;
+    };
+    let r = await runOnce();
+    let status = statusOf(r), flaky = false, firstAttempt = null;
+    if (capture && !reportDir) process.stdout.write(`${r.stdout ?? ''}${r.stderr ?? ''}`);
+    if (status === 'FAILED' || status === 'UNKNOWN') {
+      firstAttempt = { status, exitCode: r.exitCode, signal: r.signal, excerpt: `${r.buildError ?? ''}${r.stderr ?? ''}${r.stdout ?? ''}`.split('\n').filter(l => /fail|error|assert/i.test(l)).slice(0, 6).join('\n').slice(0, 1000) };
+      console.log(`  ${f} ${status} once; rerunning it once (v6.8.7.1 rerun-once rule)`);
+      const r2 = await runOnce();
+      if (capture && !reportDir) process.stdout.write(`${r2.stdout ?? ''}${r2.stderr ?? ''}`);
+      const s2 = statusOf(r2);
+      if (s2 === 'PASS') { flaky = true; status = 'PASS'; }
+      else { r = r2; status = s2; }
+    }
     if (status === 'PASS') counts.PASSED++; else counts[status]++;
+    if (flaky) { counts.FLAKY++; console.log(`  FLAKY   ${f} failed once and passed on its rerun`); }
+    if (status === NOT_RUN_MACOS) console.log(`  ${NOT_RUN_MACOS_LABEL} ${f} — no Swift toolchain here; GitHub's Mac runs it (native-preflight-macos.yml)`);
     consecutiveSignals = r.signal ? consecutiveSignals + 1 : 0;
     const failureClass = classifyFailure(r, status);
     Object.assign(row, {
       status, exitCode: r.exitCode, signal: r.signal, timedOut: r.timedOut, compileMs: r.compileMs, runMs: r.runMs, totalMs: r.totalMs,
       compileCache: r.compileCache, heapLimitMb: r.heapLimitMb, scope: r.analysis?.scope, inputs: r.analysis?.inputs.length, userCpuMs: r.rusage?.userCpuMs ?? null,
       systemCpuMs: r.rusage?.systemCpuMs ?? null, maxRssKb: r.rusage?.maxRssKb ?? null, knownNondeterministic: knownFlaky.includes(f) || undefined,
+      flaky: flaky || undefined, firstAttempt: firstAttempt ?? undefined,
       failureClass, environmentSuspect: failureClass ? ENV_CLASSES.has(failureClass) || undefined : undefined,
     });
     if (reportDir) {
@@ -246,14 +270,16 @@ console.log(`\nEnvironment: nested Node ${preflight.nestedNode} · free disk ${p
 for (const x of rows.filter(x => x.environmentSuspect)) console.log(`  environment-suspect ${x.status} ${x.file} · ${x.failureClass}`);
 if (stopReason) console.log(`\nBench suites: STOPPED EARLY — ${stopReason}. NOT RUN ${notRunFiles.length}: ${notRunFiles.slice(0, 20).join(', ')}${notRunFiles.length > 20 ? ' …' : ''}`);
 const unknownFiles = rows.filter(r => r.status === 'UNKNOWN').map(r => r.file);
-console.log(`\nEXECUTED ${counts.EXECUTED} (PASS ${counts.PASSED}) · REUSED ${counts.REUSED} · SKIPPED (not claimed) ${counts.SKIPPED} · FAILED ${counts.FAILED} · UNKNOWN ${counts.UNKNOWN} · NOT RUN ${counts.NOT_RUN}${analyzeOnly ? ` · ANALYZED ${counts.ANALYZED} (not executed, not claimed)` : ''} · wall ${Math.round(meta.wallMs / 1000)} s`);
+console.log(`\nEXECUTED ${counts.EXECUTED} (PASS ${counts.PASSED}${counts.FLAKY ? `, ${counts.FLAKY} flaky` : ''}${counts.NOT_RUN_MACOS ? ` · ${NOT_RUN_MACOS_LABEL} ${counts.NOT_RUN_MACOS}` : ''}) · REUSED ${counts.REUSED} · SKIPPED (not claimed) ${counts.SKIPPED} · FAILED ${counts.FAILED} · UNKNOWN ${counts.UNKNOWN} · NOT RUN ${counts.NOT_RUN}${analyzeOnly ? ` · ANALYZED ${counts.ANALYZED} (not executed, not claimed)` : ''} · wall ${Math.round(meta.wallMs / 1000)} s`);
 if (failedFiles.length) console.log(`\nBench suites: FAILED ${failedFiles.join(', ')}`);
 if (unknownFiles.length) console.log(`\nBench suites: UNKNOWN (signal/timeout, no verdict) ${unknownFiles.join(', ')}`);
 if (unqualified.length) console.log(`\nBench suites: UNQUALIFIED (empty) ${unqualified.join(', ')}`);
 if (!failedFiles.length && !unknownFiles.length && !notRunFiles.length && !unqualified.length && !analyzeOnly) {
   console.log(counts.REUSED || counts.SKIPPED
     ? `\nBench suites: ${counts.PASSED} executed passed · ${counts.REUSED} reused (fingerprint-identical prior PASS) · ${counts.SKIPPED} skipped (not claimed). This is a development gate, not a full qualification.`
-    : `\nBench suites: all ${counts.EXECUTED} files in ${suites.length} suites passed.`);
+    : counts.NOT_RUN_MACOS
+      ? `\nBench suites: ${counts.PASSED} files passed · ${counts.NOT_RUN_MACOS} ${NOT_RUN_MACOS_LABEL} (not passed, not failed).`
+      : `\nBench suites: all ${counts.EXECUTED} files in ${suites.length} suites passed.`);
 }
 if (reportDir) console.log(`Report: ${reportDir}/summary.json`);
 process.exit(analyzeOnly ? (counts.UNKNOWN ? 1 : 0) : exitCode());

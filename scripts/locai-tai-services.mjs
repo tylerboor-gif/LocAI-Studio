@@ -41,6 +41,7 @@ import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
 import { createAppearanceStore, appearanceDirFor } from './tai-store/appearance.mjs';
+import { createGalleryPinStore, galleryPinFileFor } from './tai-store/gallery-pin.mjs';
 import { createSpeechFallbackLog } from './locai-speech-fallbacks.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, sameVoiceTuning, validateVoiceTuning, voiceTuningHash } from './tai-native/voice-tuning.mjs';
 
@@ -525,6 +526,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      "Save appearance", previous save kept). Presentation only; reading it starts nothing. */
   let appearance = null;
   const appearanceStore = () => (appearance ??= createAppearanceStore({ dir: envValue('LOCAI_TAI_PREFERENCES_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-preferences-')) : appearanceDirFor(selfRoot)) }));
+  // v6.8.7.1 D6 — the Gallery PIN record (salted PBKDF2 hash from the app; a privacy screen, not encryption).
+  let galleryPin = null;
+  const galleryPinStore = () => (galleryPin ??= createGalleryPinStore({ file: envValue('LOCAI_TAI_PREFERENCES_DIR') ? join(envValue('LOCAI_TAI_PREFERENCES_DIR'), 'gallery-pin.json') : native.mode === 'fixture' ? join(mkdtempSync(join(tmpdir(), 'locai-gallery-pin-')), 'gallery-pin.json') : galleryPinFileFor(selfRoot) }));
+  function changeGalleryPin(body) {
+    // Removing or changing the PIN needs the current one (its derived hash); `npm run gallery:reset-pin` is the way back.
+    const current = galleryPinStore().load();
+    if ((body?.action === 'clear' || body?.action === 'set') && current.configured && body?.currentHash !== current.hash) return { code: 403, body: { error: 'Enter the current PIN first.', code: 'pin-mismatch' } };
+    if (body?.action === 'clear') return { code: 200, body: galleryPinStore().clear() };
+    if (body?.action === 'set') { const r = galleryPinStore().save(body.record); return r.ok ? { code: 200, body: r } : { code: 422, body: { error: r.error } }; }
+    return { code: 400, body: { error: 'Unknown Gallery PIN action.' } };
+  }
   function changeAppearance(body) {
     const store = appearanceStore();
     if (body?.action === 'save') { const r = store.save(body.appearance, { appVersion: typeof body.appVersion === 'string' ? body.appVersion.slice(0, 40) : null }); return r.ok ? { code: 200, body: r } : { code: 422, body: { error: r.error } }; }
@@ -800,7 +812,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
-      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET');
+      || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     if (url.pathname === '/tai/speech/status') { json(200, status()); return true; }
@@ -809,6 +821,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/tuning' && req.method === 'GET') { json(200, voicePath === 'broker' ? await readTuning() : { path: 'legacy', voiceRunning: false, parameters: VOICE_TUNING_PARAMETERS, defaults: { ...VOICE_TUNING_DEFAULTS }, note: 'TAI Tuning needs LocAI Voice; the legacy helper keeps its fixed values.' }); return true; }
     if (url.pathname === '/tai/xai/broker-status') { json(200, brokerStatus(url.searchParams.get('browserKey') === '1')); return true; }
     if (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') { json(200, appearanceStore().load()); return true; }
+    if (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET') { json(200, galleryPinStore().load()); return true; }
     if (url.pathname === '/tai/speech/voices') { const r = await listVoices(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/launch') { const r = launch(); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/stop') { const r = await stop(); json(r.code, r.body); return true; }
@@ -835,6 +848,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname === '/tai/speech/command') { const r = await command(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/speech/tuning') { const r = await changeTuning(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/preferences/appearance') { const r = changeAppearance(body); json(r.code, r.body); return true; }
+    if (url.pathname === '/tai/preferences/gallery-pin') { const r = changeGalleryPin(body); json(r.code, r.body); return true; }
     if (url.pathname === '/tai/xai/client-secret') { const r = await mintSecret(body); json(r.code, r.body); return true; }
     json(404, { error: 'unknown TAI route' }); return true;
   }

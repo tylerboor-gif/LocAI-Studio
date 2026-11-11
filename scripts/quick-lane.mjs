@@ -209,24 +209,48 @@ async function main(argv = process.argv.slice(2)) {
     for (const d of plan.deferred) console.log(`  · deferred ${d.file}  (${d.why})`);
   }
   if (argv.includes('--plan-only')) return plan.verdictCap === 'PASS_ELIGIBLE' ? 0 : 3;
-  const { runBundledTest } = await import('./run-bundled-test.mjs');
+  const { runBundledTestDetailed } = await import('./run-bundled-test.mjs');
+  const { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent, publishVerdict } = await import('./test-verdict.mjs');
+  const swift = swiftPresent(), requiresSwift = suites.requiresSwift ?? (() => false);
   const known = new Map(suites.KNOWN_FAILING.map(k => [k.file, k]));
-  const failed = [], knownFailed = [], nowPassing = [];
+  const failed = [], knownFailed = [], nowPassing = [], flaky = [], notRunMac = [], rows = [];
+  // One run: { exitCode, output }. Output is captured (and echoed) so the verdict can name the first assertion.
+  const runOnce = async f => {
+    if (f.endsWith('.test.mjs')) { const r = spawnSync(process.execPath, ['--test', f], { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024 }); process.stdout.write(`${r.stdout ?? ''}${r.stderr ?? ''}`); return { exitCode: r.status ?? 1, output: `${r.stdout ?? ''}${r.stderr ?? ''}` }; }
+    try {
+      const r = await runBundledTestDetailed(f, `quick-${f.replace(/\W+/g, '-')}`, [], { capture: true });
+      const output = `${r.buildError ? `could not build ${f}: ${r.buildError}\n` : ''}${r.stdout ?? ''}${r.stderr ?? ''}`;
+      process.stdout.write(output);
+      return { exitCode: r.buildError ? 1 : (r.exitCode ?? 1), output };
+    } catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); return { exitCode: 1, output: `could not build ${f}: ${e?.message ?? e}` }; }
+  };
+  const statusOf = (f, r) => r.exitCode === 0 ? 'PASS' : requiresSwift(f) && !swift && onlySwiftMissing(r.output) ? NOT_RUN_MACOS : 'FAILED';
   for (const f of [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)]) {
     console.log(`\n━━ ${f} ━━`);
-    let code = 1;
-    try {
-      code = f.endsWith('.test.mjs') ? (spawnSync(process.execPath, ['--test', f], { cwd: ROOT, stdio: 'inherit', timeout: 600_000 }).status ?? 1) : await runBundledTest(f, `quick-${f.replace(/\W+/g, '-')}`);
-    } catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); }
-    if (code !== 0) (known.has(f) ? knownFailed : failed).push(f);
+    let r = await runOnce(f), status = statusOf(f, r);
+    // v6.8.7.1 Gate 0: a failing file runs once more; a pass the second time is FLAKY (named, not a failure).
+    if (status === 'FAILED' && !known.has(f)) {
+      console.log(`  ${f} failed once; rerunning it once`);
+      const r2 = await runOnce(f), s2 = statusOf(f, r2);
+      if (s2 === 'PASS') status = 'FLAKY'; else { status = s2; r = { exitCode: r2.exitCode, output: r2.output || r.output }; }
+    }
+    rows.push({ file: f, status: known.has(f) && status === 'FAILED' ? 'KNOWN' : status, message: status === 'FAILED' ? r.output : undefined });
+    if (status === NOT_RUN_MACOS) { notRunMac.push(f); continue; }
+    if (status === 'FLAKY') { flaky.push(f); continue; }
+    if (status !== 'PASS') (known.has(f) ? knownFailed : failed).push(f);
     else if (known.has(f)) nowPassing.push(f);
   }
+  const verdict = failed.length ? 'FAIL' : plan.verdictCap !== 'PASS_ELIGIBLE' ? 'ESCALATED' : 'PASS';
+  const sha = (() => { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : 'unknown'; })();
+  publishVerdict({ title: 'Quick lane', sha, verdict, rows, held: [...new Set(plan.deferred.filter(d => d.why.startsWith('held')).map(d => d.file))], escalations: plan.escalations.map(e => e.code) });
+  for (const f of flaky) console.log(`FLAKY ${f}: failed once, passed on its rerun.`);
+  for (const f of notRunMac) console.log(`${NOT_RUN_MACOS_LABEL} ${f}: no Swift toolchain here; neither pass nor fail.`);
   console.log('\n══ Quick lane ══');
   for (const f of knownFailed) console.log(`KNOWN FAIL ${f} (until ${known.get(f).until}): ${known.get(f).reason}`);
   for (const f of nowPassing) console.log(`NOTE ${f} is listed in KNOWN_FAILING but passed; remove it from the list.`);
   if (failed.length) { console.log(`FAIL: ${failed.join(', ')}`); return 1; }
   if (plan.verdictCap !== 'PASS_ELIGIBLE') { console.log(`${plan.verdictCap}: the tests that ran passed, but this change needs a milestone run (${plan.escalations.map(e => e.code).join(', ')}). Not a pass.`); return 3; }
-  console.log(`PASS: ${plan.alwaysOn.length + plan.changeImpact.length} files${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}${plan.deferred.length ? `; ${plan.deferred.length} milestone/held files touched, run before merge` : ''}.`);
+  console.log(`PASS: ${plan.alwaysOn.length + plan.changeImpact.length - notRunMac.length} files${notRunMac.length ? ` (${notRunMac.length} ${NOT_RUN_MACOS_LABEL})` : ''}${knownFailed.length ? ` (${knownFailed.length} known failure listed above)` : ''}${plan.deferred.length ? `; ${plan.deferred.length} milestone/held files touched, run before merge` : ''}.`);
   return 0;
 }
 

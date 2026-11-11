@@ -1,3 +1,10 @@
+# v6.8.7.1 — Show Me, Look It Up, TAI's Browser (in progress)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Built on main `cbb2507a8f050e9bb60b7e4449b355c3a09bd418`;
+inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gate 0 (v6.8.7 debt, test-grid
+fixes, Gallery privacy and capture shield) is implemented; Gates 1–5 follow. Status and next steps: [RESUME](RESUME.md).
+Earlier entries are historical.
+
 # v6.8.7 — Owner continuation
 
 Closeout: version 6.8.7, release notes, state documents. No source behaviour changed.

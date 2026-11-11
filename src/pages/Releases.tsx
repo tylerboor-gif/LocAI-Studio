@@ -25,7 +25,7 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.7',date:'Nov 11, 2026',label:'Hands Pilot · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification in progress · Candidate, not released',changes:[
+  {version:'v6.8.7',date:'Nov 11, 2026',label:'Hands Pilot · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification failed (419/421) · Candidate, not released',changes:[
     {type:'⚠️',text:'Hands in this version is a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase.'},
     {type:'⚠️',text:'The real parking booking (Gate 8) was deferred and not run.'},
     {type:'✨',text:'TAI’s local brain has a new setting on the Qwen + Apple card: Automatic, Apple first or Qwen first (default Automatic). Automatic makes Apple’s on-device model the default only when LocAI’s Senses helper reports Apple’s context window at runtime (macOS 27); on macOS 26 the route is unchanged. Qwen answers images, requests too large for Apple’s window, requests when you choose Qwen, and requests when Apple is unavailable or fails, and each reply says which route it took.'},

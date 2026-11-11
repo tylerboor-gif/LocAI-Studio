@@ -34,6 +34,7 @@
     "tai:playback-sim": "node scripts/tai-native/playback-sim.mjs",
     "tai:apple-tools-sim": "node scripts/tai-native/apple-tools-sim.mjs",
     "tai:guardrail-diff": "node scripts/tai-native/guardrail-diff.mjs",
+    "gallery:reset-pin": "node scripts/gallery-reset-pin.mjs",
     "probe": "node scripts/probe/probe.mjs",
     "probe:verify": "node scripts/probe/verify.mjs",
     "probe:test": "node --test scripts/probe/probe.test.mjs",
