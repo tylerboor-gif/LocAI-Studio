@@ -227,10 +227,11 @@ final class BrokerCall: @unchecked Sendable {
         runtime?.forget(id)
     }
 
-    func fail(_ code: String, _ message: String, _ resultClass: BrokerResultClass = .error) {
+    /// `details`: fixed codes and numbers only (never source text), carried in the receipt as `diagnostics`.
+    func fail(_ code: String, _ message: String, _ resultClass: BrokerResultClass = .error, details: [String: Any] = [:]) {
         guard !finished else { return }
         finished = true
-        runtime?.connection?.send(["t": "error", "id": id, "code": code, "message": message, "receipt": receipt(resultClass)])
+        runtime?.connection?.send(["t": "error", "id": id, "code": code, "message": message, "receipt": receipt(resultClass, extra: details.isEmpty ? [:] : ["diagnostics": details])])
         runtime?.forget(id)
     }
 

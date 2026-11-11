@@ -68,6 +68,7 @@ export function staleReason(selfRoot, app, platform = currentPlatformStamp()) {
     if (st.macOSBuild !== platform.macOSBuild) return 'os';
     if (st.sdkVersion !== platform.sdkVersion) return 'sdk';
     if (st.swiftVersion !== platform.swiftVersion) return 'compiler';
+    if (st.sdk27Enabled !== (sdkCompileFlags(platform.sdkVersion).length > 0)) return 'sdk-features';
   }
   return null;
 }
@@ -77,13 +78,11 @@ export function freshness(selfRoot, app, platform = currentPlatformStamp()) {
   const why = staleReason(selfRoot, app, platform);
   return why === 'unstamped' ? 'unstamped' : why ? 'stale' : 'fresh';
 }
-/** v6.8.6 Gate G — symbols that exist only in the macOS 27 SDK compile only with this flag (a runtime #available
- *  check does not hide a type missing from the 26 SDK).
- *  v6.8.6.6: OFF by default, even on a 27 SDK. The 27-only block has never been compiled against a real 27 SDK, so this build
- *  turns no 27-only feature on: after the owner's upgrade the native apps rebuild with the 27 toolchain and must compile exactly
- *  the code that built on 26. Turning it on is a later, deliberate step: LOCAI_ENABLE_SDK_27=1 AND an SDK 27 or later. */
+/** SDK 27 bindings compile-probed on the owner SDK 27.2 (receipt 6780650372).
+ * SDK26 remains excluded. Explicit 0 disables the integration for diagnosis.
+ * Full helper compilation/runtime acceptance remains separately reported. */
 export function sdkCompileFlags(sdkVersion, env = process.env) {
-  if (env?.LOCAI_ENABLE_SDK_27 !== '1') return [];
+  if (env?.LOCAI_ENABLE_SDK_27 === '0') return [];
   const major = Number(String(sdkVersion ?? '').split('.')[0]);
   return Number.isFinite(major) && major >= 27 ? ['-D', 'LOCAI_SDK_27'] : [];
 }
@@ -139,7 +138,7 @@ async function buildOne(selfRoot, app, facts, run) {
   renameSync(stage, final);
   const verify = await run('codesign', ['-dv', '--verbose=2', '-r-', final]);
   result.codesignDetails = scrub(verify.stdout + verify.stderr).split('\n').filter(l => /^(Identifier|Authority|TeamIdentifier|Signature|CDHash|designated)/.test(l) || l.startsWith('# designated')).slice(0, 12);
-  writeFileSync(stampPath(selfRoot, app), JSON.stringify({ sourceHash: result.sourceHash, ...platformStampOf(facts) }) + '\n');
+  writeFileSync(stampPath(selfRoot, app), JSON.stringify({ sourceHash: result.sourceHash, ...platformStampOf(facts), sdk27Enabled: flags.length > 0 }) + '\n');
   result.built = true; result.ms = Date.now() - started; result.bundlePath = scrub(final);
   return result;
 }

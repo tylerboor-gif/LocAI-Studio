@@ -6,7 +6,9 @@ import type { Brain } from '../contracts';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
-import { AppleGuardrailRefusal, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
+import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
+import { localBrainChoice, type LocalBrainPolicy } from '../localBrain';
+import { deterministicIntent } from '../router/router';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -71,7 +73,9 @@ export interface HybridBrain extends Brain {
   onEvent?: (e: HybridEvent) => void;
 }
 
-export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses }): HybridBrain {
+export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
+  /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
+  localBrain?: () => LocalBrainPolicy }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -101,7 +105,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // a calendar or file-finding turn then goes to Apple, which looks it up itself through LocAI's dispatcher.
       // Gate S R1 (CAL-02): the tools the current snapshot offers (not the set frozen when Apple's session opened), and a
       // deterministic rule for calendar questions (the typed router and the keyword fallback could miss them).
-      const appleTools = appleReady ? (apple.offeredToolNames?.() ?? apple.toolNames?.() ?? []) : [];
+      // v6.8.7 decision 4: with Qwen first selected, Apple answers nothing (its tools are not offered to the rules below).
+      const policy = opts.localBrain?.() ?? null, appleMayAnswer = appleReady && policy?.preference !== 'qwen-first';
+      const appleTools = appleMayAnswer ? (apple.offeredToolNames?.() ?? apple.toolNames?.() ?? []) : [];
       const calendarAsk = calendarReadRequest(text);
       // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
       // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
@@ -117,7 +123,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (calendarAsk && !calendarChangeRequest(text) && opts.senses) {
         const hr = await hostReadCalendar(text, { ...opts.senses, calendarBlocked: undefined }, context.signal);
         if (hr.kind === 'read') {
-          const useApple = appleReady, decisionId = `cal-${Date.now().toString(36)}`;
+          const useApple = appleMayAnswer, decisionId = `cal-${Date.now().toString(36)}`;
           const decision: RouteDecision = { decisionId, answer: useApple ? 'apple' : 'qwen', tier: 'rules', intent: 'calendar',
             reason: useApple ? 'A calendar question: LocAI read the calendar first (host-first); Apple Intelligence answers from that read.' : 'A calendar question: LocAI read the calendar first (host-first); Qwen answers from that read.' };
           brain.onEvent?.({ type: 'routed', decision });
@@ -157,7 +163,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             // tool by LocAI's rule (below), not by the router model's guess.
             : calendarToolRequest(text)
               ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question LocAI does not read itself (LocAI rule): the model reads it with its tool.' }
-              : await route(text, context, { appleReady });
+              : localRoute(text, policy) ?? await route(text, context, { appleReady });
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
       // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
       const change = decision0.intent === 'calendar' && calendarChangeRequest(text);
@@ -177,7 +183,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const cloud = await context.cloudAuto(decision);
         if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return cloud; }
       }
-      let escalationReason: string | undefined;
+      let escalationReason: string | undefined, overWindow: AppleOverWindow | null = null;
       if (decision.answer === 'apple' && appleReady && decision.intent === 'calendar' && appleTools.includes('calendar_read')) {
         // Gate S R1 (CAL-02): a calendar answer must come from a calendar read. Apple's reply is held (not streamed) until
         // its tool receipts show calendar_read answered ok; otherwise Qwen answers from LocAI's own governed read (or
@@ -213,18 +219,27 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return out;
         } catch (e) {
           if (context.signal?.aborted) throw e;
-          if (e instanceof AppleGuardrailRefusal) escalationReason = 'Apple guardrail declined; Qwen answered.';
+          if (e instanceof AppleOverWindow) overWindow = e;   // nothing was sent to Apple's model
+          else if (e instanceof AppleGuardrailRefusal) escalationReason = 'Apple guardrail declined; Qwen answered.';
           else if (e instanceof AppleUnavailable) { appleReady = false; escalationReason = `Apple became unavailable (${e.message}); Qwen answered.`; }
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
       const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
-      context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}) });
+      context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}), ...(overWindow ? { contextOverflow: true, reason: `${overWindow.message} Qwen answered.` } : {}) });
       brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
       return out;
     },
   };
+  /** v6.8.7 decision 4: LocAI's deterministic local-brain rule (no router model). `null` keeps the typed route. */
+  function localRoute(text: string, policy: LocalBrainPolicy | null): RouteDecision | null {
+    if (!policy) return null;
+    const choice = localBrainChoice(policy, { appleReady, ownerAskedQwen: /^\s*(ask|use)\s+qwen\b/i.test(text) });
+    if (!choice) return null;
+    const intent = deterministicIntent(text);   // keeps the no-tools rule for simple turns
+    return { decisionId: `local-${Date.now().toString(36)}`, answer: choice.answer, tier: 'rules', ...(intent ? { intent } : {}), reason: choice.reason };
+  }
   /** v6.8.5 M6: native senses for this turn (calendar facts and events, only when armed and granted). Never fails the turn. */
   async function senseTurn(intent: string | undefined, context: TaiResponderContext, text?: string): Promise<SenseTurn> {
     if (!opts.senses) return { facts: [] };

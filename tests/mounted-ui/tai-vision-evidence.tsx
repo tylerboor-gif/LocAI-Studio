@@ -58,6 +58,8 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       { type: 'metrics', requestId: id, outputTokens: 12, ...(image ? { imageDiscarded: true } : {}) },
       { type: 'completed', requestId: id, metrics: { completionMs: 1200 } }]);
   }
+  // Trigger notices are queried on every turn; an empty real-shaped response lets the look reach its responder.
+  if (path === '/tai/triggers/notices') return Response.json({ notices: [] });
   if (path.startsWith('/tai/memory/')) return Response.json({ error: 'not in this test' }, { status: 503 });
   if (path.startsWith('/tai/telemetry/')) return Response.json({ ok: true });
   if (path === '/tai/native/status') return Response.json({ mode: 'fixture', apps: { voice: { hello: null }, senses: { hello: null } } });
@@ -72,7 +74,7 @@ const settle = async (ms = 60) => { await act(async () => { await new Promise(r 
 const props = (el: Element) => (el as unknown as Record<string, Record<string, (e?: unknown) => void>>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
 const click = async (el: Element | null | undefined, what = 'element to click') => { assert.ok(el, what); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
 const byText = (root: ParentNode, text: RegExp, sel = 'button') => [...root.querySelectorAll(sel)].find(b => text.test(b.textContent ?? '')) as HTMLElement | undefined;
-const until = async (test: () => boolean, label: string) => { for (let i = 0; i < 100 && !test(); i++) await settle(20); assert.ok(test(), label); };
+const until = async (test: () => boolean, label: string) => { for (let i = 0; i < 100 && !test(); i++) await settle(20); assert.ok(test(), `${label}; phase=${lookState().phase}; detail=${lookState().detail}; calls=${calls.slice(-6).map(c => c.path).join(',')}; text=${document.querySelector('.taui-conversation')?.textContent?.slice(-1800)}`); };
 
 await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v6851.vision_states'], id: 'v6851.c.one_camera_look_inspected_confirmed_answered_and_graded', evidence: ['production-mount', 'production-callsite'], sourceRef: 'TestLab → TaiCompanion stage → TaiVisionEvidence (captureLook → showCapture → confirmLook) → controller.say → local text adapter → Qwen responder; horizon visionStage; Acceptance store' }, async () => {
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));

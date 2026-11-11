@@ -29,11 +29,11 @@ const hand = (shape: 'pinch' | 'point' | 'open' | 'fist'): TrackedHand => {
 };
 
 proves({ ...C, id: 'v6866.g6.gestures', evidence: 'production-behavior', sourceRef: 'deskLab.gestures' }, () => {
-  assert.deepEqual(gestures(hand('pinch')), { pinch: true, point: false, 'open-palm': false });
-  assert.deepEqual(gestures(hand('point')), { pinch: false, point: true, 'open-palm': false });
-  assert.deepEqual(gestures(hand('open')), { pinch: false, point: false, 'open-palm': true });
-  assert.deepEqual(gestures(hand('fist')), { pinch: false, point: false, 'open-palm': false });
-  assert.deepEqual(gestures({ chirality: 'left', confidence: 0.2, joints: {} }), { pinch: false, point: false, 'open-palm': false }, 'no hand shape: nothing');
+  assert.deepEqual(gestures(hand('pinch')), { pinch: true, point: false, 'open-palm': false, 'middle-finger': false });
+  assert.deepEqual(gestures(hand('point')), { pinch: false, point: true, 'open-palm': false, 'middle-finger': false });
+  assert.deepEqual(gestures(hand('open')), { pinch: false, point: false, 'open-palm': true, 'middle-finger': false });
+  assert.deepEqual(gestures(hand('fist')), { pinch: false, point: false, 'open-palm': false, 'middle-finger': false });
+  assert.deepEqual(gestures({ chirality: 'left', confidence: 0.2, joints: {} }), { pinch: false, point: false, 'open-palm': false, 'middle-finger': false }, 'no hand shape: nothing');
   assert.equal(JOINT_NAMES.length, 21);
 });
 

@@ -31,22 +31,25 @@ export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'cam
 export interface DeskRunOptions { deviceId: string; fps?: number; width?: number; onFrame: (f: DeskFrame) => void; signal?: AbortSignal }
 export function startDeskRun(o: DeskRunOptions): DeskRun {
   const ac = new AbortController();
-  o.signal?.addEventListener('abort', () => ac.abort(), { once: true });
+  const abort = () => ac.abort();
+  if (o.signal?.aborted) ac.abort();
+  else o.signal?.addEventListener('abort', abort, { once: true });
   let frames = 0;
   const done = (async () => {
     try {
+      if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
       const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
       const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', 'track', { deviceId: o.deviceId, fps: o.fps ?? 10, width: o.width ?? 480 }, {
         consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
-        onChunk: chunk => { frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() }); },
+        onChunk: chunk => { if (!ac.signal.aborted) { frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() }); } },
       });
       return { ended: out.result.stopped === 'screen-locked' ? 'screen-locked' as const : 'stopped' as const, frames };
     } catch (e) {
       if (ac.signal.aborted || (e instanceof NativeCallError && e.code === 'cancelled')) return { ended: 'stopped' as const, frames };
       if (e instanceof NativeCallError && e.code === 'camera-gone') return { ended: 'camera-gone' as const, frames, message: e.message };
       return { ended: 'error' as const, frames, message: (e as Error).message };
-    }
+    } finally { o.signal?.removeEventListener('abort', abort); }
   })();
   return { stop: () => ac.abort(), done };
 }
@@ -70,20 +73,58 @@ export class DeskMeter {
 }
 
 /* ── gestures ── */
-export type Gesture = 'pinch' | 'point' | 'open-palm';
+export type Gesture = 'pinch' | 'point' | 'open-palm' | 'middle-finger';
 const dist = (a?: Joint, b?: Joint) => a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : Infinity;
+/** Missing, uncertain or invalid joints must never stand in for a folded finger. */
+export function confidentHand(h: TrackedHand): boolean {
+  return Number.isFinite(h.confidence) && h.confidence >= 0.45 && h.confidence <= 1 &&
+    (['wrist', 'middleMCP'] as JointName[]).every(n => reliableJoint(h.joints[n]));
+}
+export function reliableJoint(p: Joint | undefined, minimum = 0.35): p is Joint {
+  return !!p && p.every(Number.isFinite) && p[0] >= 0 && p[0] <= 1 && p[1] >= 0 && p[1] <= 1 && p[2] >= minimum && p[2] <= 1;
+}
+type Finger = 'index' | 'middle' | 'ring' | 'little';
+function fingerShape(h: TrackedHand, f: Finger, minimum = 0.35, sensitivity = 0.5) {
+  const j = h.joints, known = confidentHand(h) && (['MCP', 'PIP', 'Tip'] as const).every(k => reliableJoint(j[`${f}${k}`], minimum));
+  if (!known) return { known: false, extended: false, folded: false };
+  const w = j.wrist!, palm = j.middleMCP!, m = j[`${f}MCP`]!, p = j[`${f}PIP`]!, t = j[`${f}Tip`]!;
+  const size = dist(w, palm), dot = (p[0] - m[0]) * (t[0] - p[0]) + (p[1] - m[1]) * (t[1] - p[1]);
+  const along = ((t[0] - m[0]) * (palm[0] - w[0]) + (t[1] - m[1]) * (palm[1] - w[1])) / size;
+  const extended = dot > 0 && dist(w, t) > dist(w, p) * (1.25 - 0.2 * sensitivity);
+  // A curled fingertip can lie above its knuckle in the image. Confirm the curl
+  // or a tip inside the palm instead of requiring every folded tip below MCP.
+  const folded = !extended && along <= size * 0.3 && dist(w, t) < dist(w, m) * 1.45 && (dot <= 0 || along <= size * 0.15);
+  return { known: true, extended, folded };
+}
+export function middleFingerAssessment(h: TrackedHand) {
+  const index = fingerShape(h, 'index', 0.5), middle = fingerShape(h, 'middle', 0.5);
+  const ring = fingerShape(h, 'ring'), little = fingerShape(h, 'little');
+  if (!index.known || !middle.known) return { detected: false, hint: 'Keep the pointer and middle-finger joints visible' };
+  if (!index.folded) return { detected: false, hint: 'Fold the pointer fully into your palm' };
+  if (!middle.extended) return { detected: false, hint: 'Raise only the middle finger' };
+  if (!ring.known || !little.known) return { detected: false, hint: 'Keep the folded ring and little fingers visible' };
+  if (!ring.folded || !little.folded) return { detected: false, hint: 'Fold the ring and little fingers into your palm' };
+  return { detected: true, hint: 'Middle finger distinct from pointer · hold to stop' };
+}
 /** Is each gesture showing in this hand? `sensitivity` 0–1 (0.5 default): higher accepts looser shapes. Thresholds are
  *  relative to the hand's own size (wrist → middle knuckle), so distance from the camera doesn't matter. */
 export function gestures(h: TrackedHand, sensitivity = 0.5): Record<Gesture, boolean> {
   const j = h.joints, size = dist(j.wrist, j.middleMCP);
-  if (!Number.isFinite(size) || size < 1e-3) return { pinch: false, point: false, 'open-palm': false };
+  const none = { pinch: false, point: false, 'open-palm': false, 'middle-finger': false };
+  if (!confidentHand(h) || !Number.isFinite(size) || size < 0.025) return none;
   const s = Math.max(0, Math.min(1, sensitivity));
-  const extended = (f: 'index' | 'middle' | 'ring' | 'little') => dist(j.wrist, j[`${f}Tip`]) > dist(j.wrist, j[`${f}PIP`]) * (1.25 - 0.2 * s);
-  const folded = (f: 'middle' | 'ring' | 'little') => dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
-  const pinch = dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
+  const known = (f: 'index' | 'middle' | 'ring' | 'little', minimum = 0.35) => (['MCP', 'PIP', 'Tip'] as const).every(k => reliableJoint(j[`${f}${k}`], minimum));
+  const extended = (f: 'index' | 'middle' | 'ring' | 'little') => fingerShape(h, f, 0.35, s).extended;
+  const folded = (f: 'index' | 'middle' | 'ring' | 'little') => known(f) && !extended(f) && dist(j.wrist, j[`${f}Tip`]) < dist(j.wrist, j[`${f}MCP`]) * (1.35 + 0.3 * s);
+  // The thumb commonly rests on the folded index during a middle-finger pose.
+  // That contact is not a pinch and must not suppress the owner's Stop gesture.
+  const middle = middleFingerAssessment(h).detected;
+  const pinch = !middle && reliableJoint(j.thumbTip, 0.45) && reliableJoint(j.indexTip, 0.45) && dist(j.wrist, j.indexTip) > size * 1.1 && dist(j.thumbTip, j.indexTip) < size * (0.18 + 0.22 * s);
   const point = extended('index') && folded('middle') && folded('ring') && folded('little') && !pinch;
-  const openPalm = extended('index') && extended('middle') && extended('ring') && extended('little') && dist(j.thumbTip, j.indexMCP) > size * (0.55 - 0.2 * s) && !pinch;
-  return { pinch, point, 'open-palm': openPalm };
+  const openPalm = extended('index') && extended('middle') && (extended('ring') || extended('little')) && !pinch;
+  // The middle finger is landmark 12 (middleTip), never indexTip. Require the
+  // index to be folded and the middle to be extended: ambiguous two-finger poses refuse Stop.
+  return { pinch, point, 'open-palm': openPalm, 'middle-finger': middle };
 }
 
 /* ── compare two sources ── */
@@ -95,8 +136,13 @@ export async function compareSources(sources: Array<{ id: string; label: string 
     if (o.signal?.aborted) break;
     o.onProgress?.(src.label);
     const meter = new DeskMeter(60_000);
-    const run = (o.run ?? startDeskRun)({ deviceId: src.id, onFrame: f => meter.add(f), signal: o.signal });
-    const timer = setTimeout(() => run.stop(), (o.seconds ?? 5) * 1000);
+    let measuring = false;
+    const run = (o.run ?? startDeskRun)({ deviceId: src.id, onFrame: f => {
+      meter.add(f);
+      // Measure the same frame window for both sources, excluding camera startup.
+      if (!measuring) { measuring = true; clearTimeout(timer); timer = setTimeout(() => run.stop(), (o.seconds ?? 5) * 1000); }
+    }, signal: o.signal });
+    let timer = setTimeout(() => run.stop(), 15_000); // bounded wait for the first frame
     const end = await run.done; clearTimeout(timer);
     const s = meter.stats();
     out.push({ deviceId: src.id, label: src.label, frames: end.frames, fps: s.fps, delayMs: s.delayMs, detectionRate: s.detectionRate, meanConfidence: s.meanConfidence, ended: end.ended });

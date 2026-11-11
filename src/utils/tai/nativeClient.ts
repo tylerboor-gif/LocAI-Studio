@@ -48,6 +48,11 @@ type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 /** Tests substitute the launcher transport. */
 export function setNativeTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
+/** v6.8.7 R3: open the local practice page in LocAI's separate practice Chrome (launcher route; fixture URL only). */
+export async function nativeOpenPracticePage(url: string): Promise<void> {
+  const r = await fetchImpl('/launcher/tai/native/practice-page', { method: 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, body: JSON.stringify({ url }) });
+  if (!r.ok) throw new Error(String((await r.json().catch(() => ({})))?.error ?? `The practice Chrome did not open (HTTP ${r.status}).`));
+}
 
 const HEADERS = { 'X-LocAI-Client': 'locai-app' };
 async function getJson<T>(path: string): Promise<T> {

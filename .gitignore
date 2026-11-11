@@ -76,3 +76,6 @@ yarn-error.log*
 coverage/
 *.tmp
 *.swp
+
+# v6.8.7 R3: LocAI practice Chrome profile (no owner data; never committed)
+.locai/hands/chrome-profile/

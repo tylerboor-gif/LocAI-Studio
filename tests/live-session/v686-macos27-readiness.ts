@@ -39,7 +39,7 @@ await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.os_change_reb
   let r = await buildNative({ selfRoot: root, run: t.run as never, platform: 'darwin' });
   assert.equal(r.ok, true); assert.equal(t.compiles().length, 2);
   const stamp = JSON.parse(readFileSync(join(root, '.locai', 'native', 'senses.source-sha256'), 'utf8'));
-  assert.deepEqual(Object.keys(stamp).sort(), ['macOSBuild', 'sdkVersion', 'sourceHash', 'swiftVersion']); assert.equal(stamp.macOSBuild, '25F84'); assert.equal(stamp.sdkVersion, '26.5');
+  assert.deepEqual(Object.keys(stamp).sort(), ['macOSBuild', 'sdk27Enabled', 'sdkVersion', 'sourceHash', 'swiftVersion']); assert.equal(stamp.macOSBuild, '25F84'); assert.equal(stamp.sdkVersion, '26.5');
   const same = platformStampOf({ macOS: { build: '25F84' }, sdkVersion: '26.5', swiftVersion: 'Apple Swift version 6.3.3' });
   for (const app of ['voice', 'senses']) assert.equal(freshness(root, app, same), 'fresh');
   t = toolchain({ os: '25F84', sdk: '26.5' }); r = await buildNative({ selfRoot: root, run: t.run as never, platform: 'darwin' });
@@ -55,17 +55,29 @@ await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.os_change_reb
   assert.equal(staleReason(root, 'voice', null), null, 'off the Mac only sources count');
 });
 
-await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.sdk27_flag_off_unless_opted_in', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs sdkCompileFlags → swiftc args' }, async () => {
-  // v6.8.6.6: no 27-only feature is enabled by an OS or SDK upgrade. The flag needs an explicit opt-in AND an SDK 27 or later.
+await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v687.g.sdk27_bindings_gated_by_sdk_and_explicit_disable', evidence: ['production-behavior', 'artifact'], sourceRef: 'build.mjs sdkCompileFlags → swiftc args' }, async () => {
+  // SDK27 uses the owner-compile-probed bindings; older SDKs and explicit disable stay inert.
   const off = {} as NodeJS.ProcessEnv, on = { LOCAI_ENABLE_SDK_27: '1' } as NodeJS.ProcessEnv;
-  for (const sdk of ['26.5', '26.6.1', 'Unknown', '27.0', '27.2', '28.1']) assert.deepEqual(sdkCompileFlags(sdk, off), [], `default build, SDK ${sdk}`);
+  for (const sdk of ['26.5', '26.6.1', 'Unknown']) assert.deepEqual(sdkCompileFlags(sdk, off), [], `default build, SDK ${sdk}`);
+  assert.deepEqual(sdkCompileFlags('27.2', { LOCAI_ENABLE_SDK_27: '0' }), []);
+  assert.deepEqual(sdkCompileFlags('27.2', off), ['-D', 'LOCAI_SDK_27']);
   assert.deepEqual(sdkCompileFlags('26.5', on), []); assert.deepEqual(sdkCompileFlags('Unknown', on), []);
   assert.deepEqual(sdkCompileFlags('27.0', on), ['-D', 'LOCAI_SDK_27']); assert.deepEqual(sdkCompileFlags('28.1', on), ['-D', 'LOCAI_SDK_27']);
   for (const sdk of ['26.5', '27.0', '27.2']) {
     const t = toolchain({ os: '27A1', sdk }); const r = await buildNative({ selfRoot: fakeRoot(), run: t.run as never, platform: 'darwin' });
-    for (const c of t.compiles()) assert.equal(c.args.includes('LOCAI_SDK_27'), false, `SDK ${sdk}: the default build compiles exactly what built on macOS 26`);
+    for (const c of t.compiles()) assert.equal(c.args.includes('LOCAI_SDK_27'), Number.parseInt(sdk, 10) >= 27, `SDK ${sdk}: the default build compiles exactly what built on macOS 26`);
     assert.equal(r.apps.senses.rebuildReason, undefined, 'a first build has no rebuild reason');
   }
+});
+
+await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v687.g.sdk_feature_toggle_invalidates_cache', evidence: 'production-behavior', sourceRef: 'build.mjs staleReason sdk27Enabled fingerprint' }, async () => {
+  const root = fakeRoot(), t = toolchain({ os: '27A1', sdk: '27.2' });
+  await buildNative({ selfRoot: root, run: t.run as never, platform: 'darwin' });
+  const previous = process.env.LOCAI_ENABLE_SDK_27;
+  try {
+    process.env.LOCAI_ENABLE_SDK_27 = '0';
+    assert.equal(staleReason(root, 'senses', platformStampOf({ macOS: {build:'27A1'}, sdkVersion:'27.2', swiftVersion: JSON.parse(readFileSync(join(root,'.locai/native/senses.source-sha256'),'utf8')).swiftVersion })), 'sdk-features');
+  } finally { if (previous === undefined) delete process.env.LOCAI_ENABLE_SDK_27; else process.env.LOCAI_ENABLE_SDK_27 = previous; }
 });
 
 proves({ claim: ['v686.macos27_readiness'], id: 'v686.g.flagged_swift_is_minimal', evidence: 'source-static', sourceRef: 'Senses/AppleModelModule.swift #if LOCAI_SDK_27' }, () => {

@@ -62,8 +62,10 @@ def load_model():
     if state["model"] is not None:
         return 0
     t0 = time.time()
-    apply_threads()
     from pocket_tts import TTSModel  # VERIFY: pocket-tts 4.0.1 import path
+    # v6.8.7 R3: after the import, which itself calls torch.set_num_threads(1); applied before, the owner's value was
+    # overwritten. Default unchanged: unset LOCAI_POCKET_THREADS still leaves torch as pocket_tts set it.
+    apply_threads()
     try:
         state["model"] = TTSModel.load_model(language=LANGUAGE)
     except TypeError:

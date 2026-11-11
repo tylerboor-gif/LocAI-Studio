@@ -72,9 +72,9 @@ export interface TaiModelCard {
 }
 export const MODEL_CARDS: readonly TaiModelCard[] = [
   { id: 'apple-intelligence', title: 'Apple Intelligence', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice', model: "Apple's on-device model (macOS build)",
-    sections: ['apple'], note: "Answers quickly on this Mac. It can't see images.",
+    sections: ['apple'], note: "Text conversation on this Mac. Selected-window image inspection is in Native capabilities.",
     facts: [{ label: 'Sampling mode', state: 'unwired', value: 'Not offered', basis: 'GenerationOptions(sampling:) exists in the SDK but is not tested on the owner Mac.' }],
-    tools: [{ label: 'Model tools', state: 'unsupported', value: 'None', basis: 'TAI does not give Apple model tools; LocAI actions are app-directed and need your approval.' }] },
+    tools: [{ label: 'Model tools', state: 'fixed', value: 'Eligible read tools only', basis: 'LocAI resolves the read tools for each session and validates every call. A tool or working mode never authorizes native execution or a purchase.' }] },
   { id: 'qwen', title: 'Qwen3.5-4B', family: 'local', residency: 'On this Mac', egress: 'Nothing leaves this Mac', voice: 'Apple voice, or text only', model: 'mlx-community/Qwen3.5-4B-MLX-4bit · mlx-vlm 0.7.8',
     sections: ['qwen'], note: 'Local model that can look at one image you approve.',
     facts: [{ label: 'Thinking', state: 'fixed', value: 'Off', basis: 'Disabled in the template and stream; no separate thinking budget is demonstrated within the 768-token ceiling.' },

@@ -147,7 +147,7 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
  const currentStatus=currentRow.findAll(n=>n.type==='span'&&n.children.length===1&&typeof n.children[0]==='string').map(n=>String(n.children[0])).find(s=>/owner[- ]smoke/i.test(s));
  assert.ok(currentStatus,'the current release heading exposes the owner-smoke disposition');
  // v6.8.6.4 corrective: the current heading states the owner's smoke outcome as "Owner smoke: working as intended" (earlier builds: "scoped owner-smoke acceptance"). Either states a reported smoke outcome; qualification and not-released lifecycle are still asserted below.
- assert.match(currentStatus!,/scoped owner-smoke acceptance|owner smoke: working as intended/i,'only a specifically reported smoke outcome is accepted');
+ assert.match(currentStatus!,/scoped owner-smoke acceptance|owner smoke: working as intended|owner smoke: exceptions recorded/i,'a reported smoke outcome or explicit development exception disposition is required');
  // v6.8.6: the current row states its own qualification lifecycle (6.8.5.4's was FAILED; 6.8.6 awaits independent qualification).
  assert.match(currentStatus!,/qualification (?:failed|in progress|blocked)/i,'the current row states its actual qualification lifecycle');
  assert.match(currentStatus!,/candidate, not released/i,'the current row remains a candidate and is not released');

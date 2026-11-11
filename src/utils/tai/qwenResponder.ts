@@ -1,3 +1,5 @@
+import { withHandsTaskContext } from './hands/taskContext';
+import { workingProfileFor, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
 import { personaFor } from './persona';
@@ -115,6 +117,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       prepared = false; if (opts.stopOnClose !== false) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
+      context = await withHandsTaskContext(userText, context, 'qwen');
       if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
@@ -160,7 +163,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, facts.length ? facts : context.capabilities).text;
       // Gate S R2: the owner's actual date and time, fresh each turn (after the persona, so its hash is unchanged).
       // v6.8.6.3 Gate B: what LocAI read for this turn before the model ran (host-first), after the date line.
-      const system = `${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}${context.hostRead ? `\n\n${context.hostRead}` : ''}`;
+      const system = `${workingGuidance(workingProfileFor(userText))}\n\n${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}${context.hostRead ? `\n\n${context.hostRead}` : ''}`;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
         ...prior.messages, { role: 'user', content: look ? lookText : context.hostData ? `${context.hostData.text}\n\nThe owner asks: ${userText}` : userText }];
@@ -309,6 +312,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           image = { ...image, outcome: 'answered' }; withImage(); context.onReceipt?.(receipt);
           finishLook('answered', image, null, { operationId: look?.operationId, answer: text, generation: { requestId, modelId: receipt.modelId, runtime: receipt.runtime, runtimeVersion: receipt.runtimeVersion, configSha256: receipt.configSha256 } });
         }
+        if (context.hostData?.items.some(item=>item.kind==='hands-task')) context.onRoute?.({answeredBy:'qwen',reason:'Answered from a bounded local Hands task projection.'});
         return text;
       } catch (e) {
         // v6.8.6.3 Gate A (§3.1): a reply lost because the worker went away (not because the owner cancelled) gets one

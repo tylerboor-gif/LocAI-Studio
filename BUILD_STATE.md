@@ -1,3 +1,104 @@
+# v6.8.7 — Owner continuation
+
+Closeout: version 6.8.7, release notes, state documents. No source behaviour changed.
+
+Native continuation: SDK API receipt 3b38d7b1 VERIFIED / VALID (2 PASS /
+0 FAIL / 1 NOT RUN); model receiver bindings compile. Native prompt/instruction/
+tool counts and capacity are integrated for SDK27, with cancellation, SDK26
+fallback and feature-aware helper cache invalidation. Owner runtime NOT RUN;
+use registered afm-native-context stage after pulling the next pushed tip.
+Native images/profiles/retained-context/AX/executor/evaluation remain unfinished.
+ENGINEERING PARTIAL; latest detail is in ENGINEERING_DECISIONS.md.
+
+
+Engineering continuation: c03ee7a8 owner receipt VERIFIED / VALID, 13 PASS /
+0 FAIL / 2 NOT RUN. Current-request Apple input accounting corrected; native
+SDK excerpts received; native API binding compile proof pending before adapters. ENGINEERING PARTIAL /
+BLOCKED; Gates 1–7 remain unfinished. See [engineering decisions](docs/build-contract/v6.8.7/ENGINEERING_DECISIONS.md).
+
+
+**CLOSED FOR OWNER GRID · NOT RELEASED · NOT QUALIFIED.**
+The main development baseline remains `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gate 8 explicitly owner DEFERRED / NOT RUN.
+Native Gates 1–5 and applicable Gate 7 remain open. Exact 70497bf6 owner
+corrective receipt reverified 9 PASS / 0 FAIL / 1 NOT RUN; original c7ce3fd0
+9/2/1 remains immutable. Slice 1 visible local webpage, automatic host steps,
+shared TAI/Mini task presence, grouped Activity and Desk cleanup implemented.
+Focused local verification passes. Slice 2 provides local source-stamped events
+and the fixture-tested hands-workspace stage (two short owner prompts).
+Exact-tip CI/candidate evidence is reconciled in draft PR #107. Native Slice 3
+remains mandatory and incomplete; this is an incremental owner checkpoint. See
+[continuation](docs/build-contract/v6.8.7/CONTINUATION.md). Earlier entries are historical.
+
+# v6.8.7 — R2 owner corrective implemented; live recheck pending
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The development baseline is main at
+`d6603f984cf3991a61c6c18b35b6b515eb170ab7`. The c7ce3fd0 owner receipt remains
+9 PASS / 2 FAIL / 1 NOT RUN, verified against its exact source. R2 implements
+eight gesture cards, stronger swipe trajectory checks, curl-aware and prioritized
+middle Stop, and inward Collapse. The guided simulation now belongs to TAI
+Activity's Actions panel with actual durable Activity receipts, legacy backfill,
+explicit handoffs and restart-safe uncertain recovery. Its existing board layout
+is preserved. See [R2 report](docs/build-contract/v6.8.7/CORRECTIVE_R2.md).
+
+Owner-observed toolchain discovery PASS: macOS 27.2.1, selected standalone
+CLT/SDK 27.2 and Swift 6.4.2. No full-Xcode assumption, native helper compile or
+AFM/Vision runtime acceptance follows from that observation. No Swift source
+changed; focused SDK/compiler fixtures only were revisited. Checkpoint A remains
+unaccepted; native AFM/AX/executor and live model/contention gates remain open.
+No full-grid run, real booking, merge, release or owner model/voice changes.
+Earlier entries below are historical where superseded.
+
+# v6.8.7 — Owner review corrective in progress
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED.** The posted c7ce3fd0 hands-a
+receipt verifies: 9 PASS / 2 FAIL / 1 NOT RUN. macOS 27.2.1 with SDK 26.5,
+native build/check and Apple model availability are measured. Ordinary-motion
+gesture rejection, middle-finger Stop, rehearsal handoffs and uncertain recovery
+failed. Owner requested complete gesture cards, Collapse, and a guided simulation
+inside TAI Activity with actual history receipts. Corrections are in progress;
+Checkpoint A is not accepted. See [owner review](docs/build-contract/v6.8.7/OWNER_REVIEW_2026-11-10.md).
+Earlier status entries are historical where superseded.
+
+# v6.8.7 — Gesture corrective / bounded Hands rehearsal
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** Development
+branch `claude/v6.8.7-sol-hands`, draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
+The owner reported the prior gesture candidate failed acceptance. Start arming,
+partial-landmark/cadence handling, guide completion and actual dispatch are now
+corrected. Pointer/middle identity and the 450 ms captured-frame freshness bound
+remain protected. Real-camera owner acceptance is NOT RUN on this corrective.
+
+The local fake-parking rehearsal implements durable task/revision state, exact
+approval, Stop/takeover, in-page lease, no duplicate retry, truthful uncertainty,
+later read-only reconciliation and page/email matching. It has no native or
+network action binding. `hands-a` is registered and fixture-tested; its native
+readiness row deliberately reports the unimplemented native/model gates NOT RUN.
+**Checkpoint A is not ready for acceptance.** AFM images/profiles, AX execution,
+conversational planning, model comparisons and Mac contention remain pending.
+
+All seven inherited failed files now have focused fixture recoveries; the two
+#102 vision tests failed because their trigger-notice fixture returned the wrong
+response shape. Their protected assertions remain intact and blocking. This does
+not rewrite the original 411 executed / 404 PASS / 7 FAIL, replace the historical
+v6.8.6 qualified baseline, or establish any whole-app/Mac qualification.
+
+Native source, models and voices remain untouched. Site `parkrdu.com` cannot be
+inspected under current cloud network policy. No real booking, full-grid run,
+merge or release. Current handoff: [RESUME](RESUME.md). Details:
+[execution report](docs/build-contract/v6.8.7/EXECUTION_REPORT.md),
+[rehearsal](docs/build-contract/v6.8.7/HANDS_REHEARSAL.md).
+Earlier status below is historical and superseded by this entry.
+
+# v6.8.7 — Gate 0 / independent Desk Lab implementation
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** The merged development baseline is `d6603f984cf3991a61c6c18b35b6b515eb170ab7` (tree `7368769ce67a764c39fb079c35871103b9cdb733`). Its original full-grid receipt remains 411 executed / 404 PASS / 7 FAIL; the historical qualified baseline remains v6.8.6. No grid or owner acceptance is inferred from this work.
+
+Branch `claude/v6.8.7-sol-hands`, draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107). Gate 0 recovered five demonstrated fixture/status/inventory failures; both held vision failures remain FAIL. The owner's independent Desk Lab addition implements swipes, square/sphere widening and an isolated middle-finger camera Stop with per-run arming, confidence/freshness and release/cooldown. Pointer does not stop the camera. The `desk-gestures` source-bound owner probe is runnable; live Mac accuracy/contention is NOT RUN.
+
+The owner selected `parkrdu.com`; network policy currently blocks inspection. Gate 0 still requires Mac OS/SDK/permissions/capability and performance receipts. Gates 1–5 and 7–9 are pending; Gate 6 is implementation-only, not live-qualified. Neither Hands checkpoint is being presented. No Swift changes, owner models/voices, actual booking, merge or release. Package version stays at the inherited 6.8.6.6 while the active development manifest is 6.8.7; version closeout belongs to Gate 9.
+
+Current handoff: [RESUME](RESUME.md). Scope/evidence: [v6.8.7 folder](docs/build-contract/v6.8.7/), especially [inherited debt](docs/build-contract/v6.8.7/INHERITED_DEBT.md) and [gesture contract](docs/build-contract/v6.8.7/DESK_GESTURES.md). Earlier sections below are historical and superseded by this status.
+
 # v6.8.6.6 — Owner-accepted development baseline for PR review (2026-11-09)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT FULLY QUALIFIED.** Owner has elected to promote the v6.8.6.6 back-out as a **development baseline with exceptions**, rather than request another .6.6 corrective. The historical qualified baseline remains v6.8.6 (344/344); it is NOT replaced. Exact-source milestone run [42722652635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42722652635) on `2f0dd9b9d0f189a9d09977586434d3311c2eb8c3`: **411 executed / 404 PASS / 7 FAIL / 0 skipped / 0 reused / 0 not run**. Of seven failures, five are blocking and two are previously held; all remain FAIL. The two named owner Mac exceptions are first-after-restart Apple voice fallback during Pocket/Qwen contention and potential Mail deadline on a ~30,000-message Gmail inbox. Owner reports macOS 27.2 is installed; runtime acceptance on that OS is NOT independently verified. Exact details: [development-baseline decision](docs/build-contract/v6.8.6.6/DEVELOPMENT_BASELINE_ACCEPTANCE_2026-11-09.md); unresolved items and native 27.2 checks are **Gate 0** of [the v6.8.7 plan](docs/build-contract/v6.8.7/LocAI_v6_8_7_HANDS_PILOT_PLAN_DRAFT_2026-11-09R1.md). No release designation, no rewritten receipt, no automatic merge. Earlier status sections below are historical and superseded by this decision.
@@ -35,3 +136,51 @@ Plan: [v6.8.6.6 build plan](docs/build-contract/v6.8.6.6/LocAI_v6_8_6_6_READY_TO
 **Rollback:** reverting to `main` keeps stored data readable by the older build: new keys are ignored, `acct:` Mail grants are dropped by the older ledger's kind filter (Ty switches Mail on again), Shelf vectors are ignored. Qwen3-TTS does not come back by rollback alone if Ty has run the voice cleanup script (house rule 5: his models, his choice).
 
 **Not verified here (Mac checks in `ready-b`):** Swift compile of the new Senses modules (volume, handPose, contacts, Mail off the main thread, shortcut identifiers), the real Apple embedder's relevance numbers, hand-tracking frame rate and delay per camera, the voice budget, Qwen first text and cancel under load.
+
+
+v6.8.7 continuation: b5603736 native context receipt VERIFIED (5/0/0); retained
+history/image accounting unknown. Selected-window AX/OCR read adapter and shared
+owner inspection surface under focused qualification; native execution not yet
+enabled. Gates 1–7 incomplete. QUALIFICATION IN PROGRESS / NOT RELEASED.
+
+Native continuation: scoped AX/OCR and SDK27 AFM inspection adapters implemented;
+a6db668e hosted native compile/probe/Desk browser checks PASS; quick lane exit 3
+ESCALATED / UNCOVERED. Supervised native fixture executor and shared owner controls
+implemented under focused checks, native compile/runtime pending. No full grid.
+
+## v6.8.7 — November 11 owner-requested budget checkpoint
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED. ENGINEERING PARTIAL; paused at the
+owner's request, not a claim that Gates 0–7 or final qualification are complete.**
+Resume the remote tip of `claude/v6.8.7-sol-hands`, draft PR #107, on the existing
+d6603f98 development baseline. All in-progress source is being preserved there.
+
+The b5603736 afm-native-context receipt is VERIFIED / VALID (5 PASS / 0 FAIL /
+0 NOT RUN). Its scope is native component accounting; retained-history and image
+accounting remain unknown. Earlier Checkpoint A failures remain unchanged.
+
+Pushed a6db668e and 123384b0 added selected-window AX/OCR/AFM inspection and a
+separate supervised local native fixture executor. Hosted SDK26 native compilation,
+probe fixtures and Desk browser checks passed on both tranches; quick CI on
+123384b0 ran its selected tests successfully but exited 3 ESCALATED / UNCOVERED.
+These are not owner-Mac AX, SDK27 image/profile or full-grid acceptance.
+
+Newest checkpoint work adds compact independent working modes, native dynamic
+profile adapters, local task continuity/source restrictions, bounded trip evidence
+and reviewed drafts, stronger source/supervision checks, and consolidated hands-b
+probe fixtures. This work remains subject to exact-tip CI, expanded UI review and
+the owner-only SDK27/native/contention probe. The input monitor must demonstrate
+real owner input before a native lease is granted; this fail-closed guard is
+intentional and its agent/run-loop behavior is still unverified on the owner Mac.
+
+Outstanding: finish newest UI/probe review; verify SDK27 compilation/profile
+transitions and AFM images; prove actual AX actions, Stop/takeover/recovery,
+conversation quality, Calendar/Mail source behavior and contention. No new full
+grid, paid calls, model/voice replacement, release/version closeout, merge or live
+financial action. Gate 8 stays DEFERRED / NOT RUN. See RESUME.md and the v6.8.7
+ENGINEERING_DECISIONS.md for the continuation map.
+
+Budget-checkpoint local checks: typecheck, production build, metadata preflight,
+design lint, all 48 probe fixtures, and five focused native/task/privacy test files
+PASS. Native macOS compilation was NOT RUN locally. Read the pushed checkpoint's
+CI before resuming; these checks do not close the outstanding owner gates.

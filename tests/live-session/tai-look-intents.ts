@@ -121,7 +121,7 @@ await provesAsync({ claim: ['v6852.look_clarification', 'v6852.look_intents'], i
   const apple = createAppleBrain({ invoke: (async () => { invoked++; return { result: {}, receipt: {} }; }) as never });
   const r: TaiTurnRoute[] = [];
   const said = await apple.respond('TAI, camera analysis', { turnIndex: 1, onRoute: x => r.push(x) });
-  assert.match(said, /Apple Intelligence can't see images/); assert.equal(invoked, 0); assert.equal(r[0].answeredBy, 'none');
+  assert.match(said, /Apple conversation route does not receive images/); assert.equal(invoked, 0); assert.equal(r[0].answeredBy, 'none');
   assert.equal(lookState().phase, 'idle', 'nothing was requested');
 });
 

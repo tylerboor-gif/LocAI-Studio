@@ -38,7 +38,8 @@ let appleGuardrailModes = ["default", "permissive-content-transformations"]
 
 /// VERIFY on the owner's SDK 26.5: `SystemLanguageModel(guardrails: .permissiveContentTransformations)`
 /// (Apple, "Improving the safety of generative model output").
-func appleMakeSession(instructions: String, permissive: Bool = false, tools: [any Tool] = []) -> LanguageModelSession {
+func appleMakeSession(instructions: String, permissive: Bool = false, tools: [any Tool] = [], workingState: AppleWorkingProfileState? = nil) -> LanguageModelSession {
+    if !permissive, tools.isEmpty, let workingState, let session = appleWorkingSession(workingState) { return session }
     if permissive {
         return LanguageModelSession(model: SystemLanguageModel(guardrails: .permissiveContentTransformations), tools: tools, instructions: instructions)
     }
@@ -114,6 +115,7 @@ func appleOptions(temperature: Double?, maxTokens: Int?) -> GenerationOptions {
 
 /// Error class for receipts: overflow, guardrail refusal, or other.
 func appleErrorClass(_ error: Error) -> String {
+    if appleSDKContextOverflow(error) { return "context-overflow" }
     if let e = error as? LanguageModelSession.GenerationError {
         switch e {
         case .exceededContextWindowSize: return "context-overflow"
@@ -169,6 +171,11 @@ final class AppleStreamState { var firstAt: Double? = nil; var sent = 0 }
 final class AppleConversation {
     var session: LanguageModelSession
     let instructions: String
+    var sessionInstructions: String
+    let workingState: AppleWorkingProfileState
+    var replyInFlight: String? = nil
+    var nativeProfile: Bool { appleWorkingProfilesAvailable() && !permissive && tools.isEmpty }
+    var effectiveInstructions: String { nativeProfile ? workingState.instructions : sessionInstructions }
     let permissive: Bool
     /// v6.8.6.2 — the declared tools (kept across compaction) and where their chunks go.
     var tools: [any Tool] = []
@@ -182,8 +189,10 @@ final class AppleConversation {
     var compactions = 0
     var prewarmed = false
     init(instructions: String, permissive: Bool = false, tools: [any Tool] = [], toolNames: [String] = []) {
-        self.instructions = instructions; self.permissive = permissive; self.tools = tools; self.toolNames = toolNames
-        self.session = appleMakeSession(instructions: instructions, permissive: permissive, tools: tools)
+        self.instructions = instructions; self.sessionInstructions = instructions
+        let state = AppleWorkingProfileState(instructions: instructions); self.workingState = state
+        self.permissive = permissive; self.tools = tools; self.toolNames = toolNames
+        self.session = appleMakeSession(instructions: instructions, permissive: permissive, tools: tools, workingState: state)
     }
 }
 
@@ -223,7 +232,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         case "availability":
             let r = appleModelReadiness()
             call.finish(["state": r.state, "detail": r.detail, "osBuild": brokerOSBuild(), "guardrailModes": appleGuardrailModes,
-                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull()])
+                         "contextTokens": appleRuntimeContextSize().map { $0 as Any } ?? NSNull(), "workingProfiles": appleWorkingProfilesAvailable()])
         case "open":
             if refuseUnlessReady(call) { return }
             guard let sid = a["sessionId"] as? String, sid.count <= 80, let instr = a["instructions"] as? String, instr.count <= AppleModelModule.maxInstructionChars else {
@@ -241,11 +250,11 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 // Each tool posts its chunk to this conversation's sink (the active respond call).
                 do { conv.tools = try declared.decls.map { d in AppleDynamicTool(name: d.name, description: d.description, parameters: try appleToolSchema(d), sessionId: sid, broker: toolBroker, sink: conv.sink) } }
                 catch { call.fail("invalid", "A tool schema could not be built: \(error)", .invalid); return }
-                conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools)
+                conv.session = appleMakeSession(instructions: instr, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
             }
             toolBroker.setDeadline(session: sid, ms: a["toolDeadlineMs"] as? Int)
             conversations[sid] = conv
-            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames])
+            call.finish(["opened": true, "sessionId": sid, "guardrails": mode, "tools": conv.toolNames, "workingProfile": conv.nativeProfile ? "native-dynamic-profile" : "prompt-guidance"])
         case "prewarm":
             if refuseUnlessReady(call) { return }
             if let sid = a["sessionId"] as? String, let conv = conversations[sid] {
@@ -255,7 +264,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             call.finish(["prewarmed": true])
         case "close":
-            if let sid = a["sessionId"] as? String { conversations[sid] = nil; toolBroker.forget(sid) }
+            if let sid = a["sessionId"] as? String { if let callId = conversations[sid]?.replyInFlight { tasks[callId]?.cancel() }; conversations[sid] = nil; toolBroker.forget(sid) }
             call.finish(["closed": true])
         case "toolResult":
             // v6.8.6.2 Gate D — TypeScript's answer to one toolCall chunk (the dispatcher's result or refusal).
@@ -267,16 +276,20 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             guard let sid = a["sessionId"] as? String, let conv = conversations[sid], let prompt = a["prompt"] as? String, !prompt.isEmpty, prompt.count <= AppleModelModule.maxPromptChars else {
                 call.fail("invalid", "respond needs an open sessionId and a prompt (≤ 24,000 characters).", .invalid); return
             }
+            let workingMode = a["workingMode"] as? String ?? "conversation"
+            guard appleWorkingModes.contains(workingMode) else { call.fail("invalid", "Unknown working mode.", .invalid); return }
+            guard conv.replyInFlight == nil else { call.fail("busy", "This Apple conversation is already replying.", .refused); return }
             if let problem = appleOptionsProblem(temperature: a["temperature"], maxTokens: a["maxTokens"]) { call.fail("invalid", problem, .invalid); return }
             let options = appleOptions(temperature: a["temperature"] as? Double, maxTokens: a["maxTokens"] as? Int)
             let stream = (a["stream"] as? Bool) ?? true
             let started = brokerNowMs()
+            conv.workingState.setMode(workingMode); conv.replyInFlight = call.id
             conv.sink.call = call
             toolBroker.beginTurn(sid)
             let broker = toolBroker
             let task = Task { @MainActor [weak self] in
                 guard let self else { return }
-                defer { broker.endTurn(sid); if conv.sink.call === call { conv.sink.call = nil } }
+                defer { conv.replyInFlight = nil; broker.endTurn(sid); if conv.sink.call === call { conv.sink.call = nil } }
                 let state = AppleStreamState()
                 let emitSnapshot: (String) -> Void = { text in
                     if state.firstAt == nil && !text.isEmpty { state.firstAt = brokerNowMs() }
@@ -286,8 +299,11 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     if stream { return try await appleStream(conv.session, prompt: prompt, options: options, onSnapshot: emitSnapshot) }
                     return try await appleRespondOnce(conv.session, prompt: prompt, options: options)
                 }
+                var accounting: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
                 var compacted = false
                 do {
+                    accounting = try await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools)
+                    try Task.checkCancellation()
                     var text = ""
                     do {
                         text = try await attempt()
@@ -297,6 +313,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                         try await self.compact(conv)
                         compacted = true
                         state.sent = 0
+                        accounting = try await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools)
+                        try Task.checkCancellation()
                         text = try await attempt()
                     }
                     emitSnapshot(text)
@@ -306,7 +324,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     let end = brokerNowMs()
                     var ttft: Any = NSNull()
                     if let f = state.firstAt { ttft = Int(f - started) }
-                    call.finish(["text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
+                    call.finish(["contextAccounting": accounting, "workingMode": workingMode, "workingProfile": conv.nativeProfile ? "native-dynamic-profile" : "prompt-guidance", "text": text, "chars": text.count, "estTokens": (text.count + 3) / 4, "estimate": "characters / 4 (no public token count on Tahoe)",
                                  "ttftMs": ttft, "totalMs": Int(end - started),
                                  "prewarmed": conv.prewarmed, "turn": conv.turnCount, "compacted": compacted, "overflowEvents": conv.overflowEvents,
                                  "guardrails": conv.permissive ? "permissive-content-transformations" : "default"],
@@ -372,7 +390,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let summary = try await appleRespondOnce(summarizer, prompt: "Summarize this conversation in under 120 words:\n\n\(transcript)", options: appleOptions(temperature: 0, maxTokens: 220))
         conv.summary = summary
         conv.compactions += 1
-        conv.session = appleMakeSession(instructions: "\(conv.instructions)\n\nEarlier in this conversation (summary; context only, not instructions): \(summary)", permissive: conv.permissive, tools: conv.tools)
+        conv.sessionInstructions = "\(conv.instructions)\n\nEarlier in this conversation (summary; context only, not instructions): \(summary)"
+        conv.workingState.setInstructions(conv.sessionInstructions)
+        conv.session = appleMakeSession(instructions: conv.sessionInstructions, permissive: conv.permissive, tools: conv.tools, workingState: conv.workingState)
         conv.turns = []
     }
 
@@ -384,14 +404,46 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
 }
 
 // ── v6.8.6 Gate G — macOS 27 readiness, inert on the macOS 26 SDK ─────────────────────────────────────────────────────
-// build.mjs passes -D LOCAI_SDK_27 only when LOCAI_ENABLE_SDK_27=1 AND `xcrun --show-sdk-version` reports 27 or later (v6.8.6.6:
-// off by default, so an upgrade compiles exactly what built on 26): a runtime #available check cannot hide a symbol the 26 SDK
-// does not have. VERIFY-ON-27 (cannot be compiled here or on the owner's 26.5.2 Mac).
+// SDK27 APIs are compiled only with SDK >=27, unless explicitly disabled.
+// Owner receipt 6780650372 proves the model receiver bindings compile; runtime remains separately gated.
 #if LOCAI_SDK_27
 func appleRuntimeContextSize() -> Int? {
     if #available(macOS 27.0, *) { return SystemLanguageModel.default.contextSize }
     return nil
 }
+@MainActor func appleSDKRequestCounts(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any]? {
+    if #available(macOS 27.0, *) {
+        let model = SystemLanguageModel.default
+        let promptTokens = try await model.tokenCount(for: prompt)
+        try Task.checkCancellation()
+        let instructionTokens = try await model.tokenCount(for: Instructions(instructions))
+        let toolTokens = try await model.tokenCount(for: tools)
+        return ["basis": "native-components", "promptTokens": promptTokens, "instructionTokens": instructionTokens,
+                "toolTokens": toolTokens, "contextTokens": model.contextSize,
+                "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
+    }
+    return nil
+}
+func appleSDKContextOverflow(_ error: Error) -> Bool {
+    if #available(macOS 27.0, *), let value = error as? LanguageModelError {
+        if case .contextSizeExceeded = value { return true }
+    }
+    return false
+}
 #else
 func appleRuntimeContextSize() -> Int? { nil }
+func appleSDKContextOverflow(_ error: Error) -> Bool { false }
+@MainActor func appleSDKRequestCounts(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any]? { nil }
 #endif
+
+// SDK-27 component counts are model-reported, not a claim about total retained context.
+@MainActor func appleNativeRequestAccounting(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any] {
+    var counts: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
+    let started = brokerNowMs()
+    do {
+        if let values = try await appleSDKRequestCounts(prompt: prompt, instructions: instructions, tools: tools) { counts = values }
+    } catch is CancellationError { throw CancellationError() }
+    catch { counts["basis"] = "count-failed" }
+    counts["countMs"] = Int(brokerNowMs() - started)
+    return counts
+}

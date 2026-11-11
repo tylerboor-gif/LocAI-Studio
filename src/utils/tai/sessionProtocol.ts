@@ -128,7 +128,7 @@ export interface TaiAudioFormat { channels: 1 | 2; sampleRateHz: number; encodin
 
 /** v6.8.6.5 Gate 4c: a private source whose content (or anything derived from it) may not leave this Mac without its own
  *  permission. Set by the host when it reads the source, inherited by every local answer made with it in context. */
-export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf';
+export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 'hands';
 export interface TaiUserTurnV1 {
   id: string;
   role: 'user';

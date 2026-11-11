@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig, type UserConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import https from 'node:https'
@@ -30,6 +31,13 @@ function alibabaMediationPlugin() {
     configurePreviewServer(server: { middlewares: { use: (fn: unknown) => void } }) { server.middlewares.use(middleware) },
   }
 }
+
+const BUILD_SOURCE = (() => {
+  try {
+    const git = (args: string[]) => execFileSync('git', args, { cwd: new URL('.', import.meta.url), encoding: 'utf8', timeout: 5000 }).trim();
+    return { commit: git(['rev-parse', 'HEAD']), tree: git(['rev-parse', 'HEAD^{tree}']), dirty: !!git(['status', '--porcelain', '--untracked-files=normal']) };
+  } catch { return { commit: 'unknown', tree: 'unknown', dirty: true }; }
+})();
 
 const PKG_VERSION = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version
 
@@ -214,6 +222,7 @@ export default defineConfig({
   // Mediation first: it must claim /alibaba-api before the SPA fallback does.
   plugins: [alibabaMediationPlugin(), appEnvPlugin(), grokPwaPlugin(), react()],
   define: {
+    __LOCAI_SOURCE__: JSON.stringify(BUILD_SOURCE),
     __PKG_VERSION__: JSON.stringify(PKG_VERSION),
   },
   optimizeDeps: {

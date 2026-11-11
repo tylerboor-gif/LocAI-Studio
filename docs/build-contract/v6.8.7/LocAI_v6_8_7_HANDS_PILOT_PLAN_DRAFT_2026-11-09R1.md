@@ -2,10 +2,48 @@
 
 **Status: Revised planning draft — owner-authorized v6.8.6.6 development-baseline exceptions incorporated into Gate 0; not yet an unconditional builder handoff.** The v6.8.6.6 milestone grid failed (404/411), and the owner elects to proceed with a documented development baseline rather than another .6.6 corrective. Gate 0 carries the outstanding work forward; no passing qualification or production release is implied. macOS 27.2 is owner-reported and still requires runtime/SDK verification.
 
-**Builder:** Authorized cloud GPT / engineering agent (do not assume Claude Code or owner-Mac access) · **Owner:** Ty  
-**Origin:** Claude planning draft, 2026-11-09 · **Revision:** Astra/Codex, incorporating Ty's agreed direction, 2026-11-09  
-**Base:** v6.8.6.6 as an **owner-accepted development baseline with documented exceptions**, proposed for merge into `main` from `claude/ecstatic-noether-xbuqcm` (tested source `2f0dd9b9d0f189a9d09977586434d3311c2eb8c3`). Pin the **actual merge SHA** after promotion. macOS 27.2 is owner-reported; do not claim native 27.2 runtime verification from an OS 26 compiler pass. Full automated qualification remains FAIL.  
+**Builder:** Sol / Codex Cloud engineering agent, with authorized GitHub write access; cloud Linux must not claim local Xcode or owner-Mac access · **Owner:** Ty
+**Origin:** Claude planning draft, 2026-11-09 · **Revision:** Astra/Codex, incorporating Ty's agreed direction, 2026-11-09
+**Base:** v6.8.6.6 is **merged into `main`** as an owner-accepted DEVELOPMENT baseline with documented exceptions (PR #106, merge SHA `d6603f984cf3991a61c6c18b35b6b515eb170ab7`; merged source tree `7368769ce67a764c39fb079c35871103b9cdb733`). Reverify current `main` and pin the actual branch baseline at kickoff; do not reinterpret the tested source `2f0dd9b9d0f189a9d09977586434d3311c2eb8c3` as a fresh PASS. macOS 27.2 is owner-reported; do not claim native 27.2 runtime verification from the hosted macOS 15/Xcode compiler pass. Full automated qualification remains FAIL.
 **Precedence:** `docs/HOUSE_RULES.md`, then this plan, then supporting references. Follow `docs/TESTING.md` and `docs/DESIGN_RULES.md`. Resolve contradictions against current code before handoff.
+
+## Owner continuation amendment — November 10, 2026
+
+This amendment supersedes the live-pilot requirements below for this build.
+**Gate 8 is DEFERRED / NOT RUN by explicit owner decision.** No real parking
+reservation, payment credentials or financial submission is authorized. The safe
+local parking demonstration remains the first target; it establishes no parkRDU
+compatibility. Gates 1–5 and applicable Gate 7 native, safety, continuity and model
+evaluation obligations remain required and open until implemented and proven.
+
+Delivery: Slice 1 visible local webpage, bounded automatic host steps, shared TAI
+presence, grouped Activity and Desk Lab cleanup; Slice 2 measured local evidence
+and a short owner probe; Slice 3 native Gates 1–5 and targeted Gate 7 continuation.
+The next owner checkpoint must have a pushed source-bound, tested probe first.
+
+| Acceptance area | Current disposition |
+| --- | --- |
+| Previous corrective gestures/rehearsal on 70497bf6 | VERIFIED owner receipt: 9 PASS / 0 FAIL / 1 NOT RUN; scoped evidence only |
+| Original Checkpoint A failure on c7ce3fd0 | Preserved: 9 PASS / 2 FAIL / 1 NOT RUN; never rewritten |
+| Visible automatic simulation, shared presence, grouped history | Implemented; focused host/mounted/browser proof; changed-source owner check NOT RUN |
+| Efficient source-bound instrumentation/probe | Implemented hands-workspace stage; 40 kit fixtures pass; exact-source CI/owner receipt reconciled in PR #107 |
+| Gates 1–5: AFM images/profiles/accounting, native AX/OCR/executor | OPEN; synthetic simulation cannot qualify them |
+| Gate 7 native/model comparison/contention | OPEN; actual runtime evidence required |
+| Gate 8 real airport-parking pilot | **DEFERRED / NOT RUN**; excluded from v6.8.7 acceptance scope |
+| Gate 9 closeout, merge, release | NOT RUN; owner decision after truthful revised-scope review |
+
+## Sol cloud execution and delivery contract — supplements the gates below
+
+**Kickoff authority:** Follow the separate `LocAI_v6_8_7_SOL_CLOUD_KICKOFF_2026-11-09.md` (provide it as the first task instruction). This section makes the delivery requirements part of the build plan; it does not change the product scope, feature priorities, Gate 0's seven inherited failures, or the two narrow owner exceptions.
+
+- **Source and access:** Verify the current `main` SHA/tree and repo rule files; branch safely, never write directly to `main`. Prove GitHub push access by committing and pushing a legitimate Gate 0 doc update before attempting long implementation. If push/write is blocked, STOP rather than deliver uncommitted cloud-only work. The current quick-lane push trigger applies to `claude/**` branches and PRs against `main`, not automatically to arbitrary `feat/**` names; choose a compatible branch or explicitly reconcile CI triggers first.
+- **Persistent instructions:** The merged baseline does not have a root `AGENTS.md`. Add a concise one that links to `docs/HOUSE_RULES.md`, this plan, `docs/TESTING.md`, `docs/DESIGN_RULES.md`, and `docs/PROBE_KIT.md`. Do not duplicate hundreds of pages or replace existing authority. Preserve `BUILD_STATE.md` and the short `RESUME.md` handoff with exact source/branch/evidence after each gate.
+- **Push cadence:** For each independently testable implementation slice: scoped change, targeted test, design/privacy check as applicable, evidence note, `git diff --check`, commit, push, verify remote SHA/CI. Push at gate boundaries and **before** every owner checkpoint, not only at the end. A new commit after a named candidate tip creates a NEW candidate and may require applicable requalification; never quietly reuse a previous receipt.
+- **Environment proof:** Set up a reusable GitHub-connected cloud environment (Node 24, locked `npm ci`, Python/fixture prerequisites only as needed, allowed registry/GitHub network access); verify actual shell/build/push rights. Use hosted GitHub macOS native-preflight on an exact SHA for touched Swift; it does not exercise the owner's macOS 27.2 permissions, AFM3, Mail, voice, camera or gestures. No new Apple/private provider credentials, voice/model downloads, or owner-Mac access are authorized by cloud access.
+- **Test economy:** Run typecheck, build, preflight, design lint, probe kit and the smallest impacted protected tests. A quick-lane `ESCALATED / UNCOVERED` exit is not an application FAIL and is not a PASS. Never rerun the inherited 411-file grid. Batch expensive full-grid needs for one owner-authorized exact-SHA milestone, in the position required by Gate 7; keep raw FAIL, held, NOT RUN and exception categories separate.
+- **Desk Lab visual north star:** For instrument panels, technical surfaces, status readouts and human-in-the-loop interaction, inspect the accepted **Desk Lab** implementation first and reuse `src/components/ui/` with `src/styles/78-ui-blocks.css`, the `PageColumns` grid, accessible controls and honest status language. `docs/DESIGN_RULES.md` is mechanically binding. Check light/dark, narrow width, keyboard, owner/TAI hands separation and no Mini orb overlap. Screenshots belong in PR/CI evidence, not the repo; a cloud-only UI check is not an owner-Mac visual acceptance.
+- **Probe BEFORE owner checkpoint:** The builder must push the exact candidate tip, register/test the appropriate `scripts/probe/probe-list.json` stage, and present a one-command Mac probe and expected evidence **before** requesting any major owner checkpoint. `os-check` already exists; **`hands-a` and `hands-b` do not** and must be implemented/verified before use. Owner receives the branch through GitHub Desktop (no detached HEAD), approves minimal-facts issue #101 posting, and the builder runs `npm run probe:verify` on the posted receipt. An absent/prohibited Mac test is NOT RUN, not PASS. Owner review follows the receipt, never precedes it.
+- **Stops:** No live purchase, real-account credential entry, broad system controls, full grid, auto-merge, public release, or next owner-gated phase without the precise authorization and evidence required below.
 
 ## Why this build exists
 
@@ -235,6 +273,8 @@ Keep the gesture actor separate from the autonomous executor. Changes affecting 
 
 ## Gate 7 — Safe qualification before any live commitment
 
+**Probe provisioning is a deliverable, not a future suggestion:** Register and fixture-validate `hands-a` and `hands-b` in `scripts/probe/probe-list.json` with correct stage fingerprinting, minimal-facts receipts and the owner-preview/post flow of `docs/PROBE_KIT.md`. Do not claim a stage works because its name appears here. Gate 7 cannot hand off to Owner Checkpoint A until its exact pushed SHA has a runnable `hands-a` and the applicable host/CI checks are recorded.
+
 Build a small local fake parking site modeled on the selected target's flow: search, results, options, login handoff, CAPTCHA handoff, payment, confirmation, and a Mail fixture. Use dummy data.
 
 Keep the existing probe names `hands-a` and `hands-b` if they fit the harness. Both qualify against fixtures before a live transaction.
@@ -263,23 +303,31 @@ Reuse the existing probe, receipt, and telemetry surfaces. Avoid another large i
 
 ### Owner Checkpoint A — Local behavior and fake booking
 
+**Entry condition:** the builder first commits/pushes the frozen checkpoint tip, verifies targeted CI (including hosted native build if Swift changed), prepares `hands-a`, and supplies the owner with the GitHub Desktop branch and one-command Mac probe. The owner runs/reviews the probe before judging the UI/behavior. A receipt is posted to issue #101 only after the owner approves its minimal facts; the builder verifies it and records NOT RUN cases honestly. No commit may land after naming this candidate tip without naming a NEW candidate and mapping rechecks.
+
 Ty reviews the baseline/capability record, tests natural conversation, observes a complete fake booking, interrupts and resumes, changes a requirement, approves/declines commitment, and tests configured gestures.
 
 Correct failures before advancing. Document not-run items and limitations honestly.
 
 ### Pre-live qualification checkpoint
 
+**Order matters:** push exact SHA → runnable `hands-b` → owner-reviewed/approved Mac probe receipt → verify receipt + applicable native and protected tests → owner-authorized one-time milestone grid → owner decision. Do not turn the grid into an automatic build-time loop; a corrected source requires only dependency-justified rechecks until the final qualification source is chosen.
+
 Complete `hands-b`, focused regression checks, and the single project-required milestone run **before** a live financial commitment. If project rules assign that run to Ty, Ty triggers it here. Do not defer this protection until release closeout.
 
 Record passing evidence and any remaining blocker. Fixes after this point require the relevant checks again; do not mechanically repeat unrelated expensive runs.
 
-## Gate 8 — Real pilot preparation and supervised booking
+## Gate 8 — DEFERRED / NOT RUN: real pilot preparation and supervised booking
+
+The following is retained historical planning, outside this build’s accepted scope.
 
 Default proposal: TAI's own browser profile/window on the Mini, with only the target site set up. Gate 0 confirms the actual browser/AX route; an extension or browser automation transport is not automatically in scope.
 
 Ty signs in and sets up payment himself. Run a read-only/pre-commit dry run on the real site first. Reconfirm the exact live commitment and the active lease before submitting.
 
 ### Owner Checkpoint B — Live pilot
+
+**Entry condition:** `hands-b` and the pre-live qualification checkpoint above already have verified, source-bound evidence. Confirm the exact candidate SHA and live lease/proposal. Owner visual/supervised acceptance is separate from cloud tests; do not make a payment or claim a live success without the owner's exact-action approval and actual independent confirmation.
 
 Only after pre-live qualification passes, Ty watches a real booking, grants exact-details approval, and reviews verification and the Activity record.
 

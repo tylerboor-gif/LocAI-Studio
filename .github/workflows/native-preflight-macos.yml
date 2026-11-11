@@ -26,7 +26,7 @@ on:
         required: true
         type: string
       checks:
-        description: "Comma list from: build, playback-sim, apple-tools-sim, bargein-sim, ambient-sim, voice-input-sim, scribe-sim, screen-geometry-sim, shortcuts-sim"
+        description: "Comma list from: build, playback-sim, apple-tools-sim, bargein-sim, ambient-sim, voice-input-sim, scribe-sim, screen-geometry-sim, shortcuts-sim, hands-rules-sim"
         required: false
         default: "build,playback-sim,apple-tools-sim"
         type: string
@@ -41,14 +41,14 @@ jobs:
     timeout-minutes: 25
     env:
       CANDIDATE_SHA: ${{ inputs.sha || github.sha }}
-      CHECKS: ${{ inputs.checks || 'build' }}
+      CHECKS: ${{ inputs.checks || 'build,hands-rules-sim' }}
       OUT: native-preflight-out
     steps:
       - name: Validate inputs (exact SHA, allowlisted checks)
         run: |
           set -euo pipefail
           [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::sha must be a full 40-character lowercase commit SHA"; exit 2; }
-          allowed=" build playback-sim apple-tools-sim bargein-sim ambient-sim voice-input-sim scribe-sim screen-geometry-sim shortcuts-sim "
+          allowed=" build playback-sim apple-tools-sim bargein-sim ambient-sim voice-input-sim scribe-sim screen-geometry-sim shortcuts-sim hands-rules-sim "
           IFS=',' read -ra list <<< "$CHECKS"
           [[ ${#list[@]} -ge 1 && ${#list[@]} -le 9 ]] || { echo "::error::1-9 checks"; exit 2; }
           for c in "${list[@]}"; do c="${c// /}"; [[ "$allowed" == *" $c "* ]] || { echo "::error::check not allowed: $c"; exit 2; }; done

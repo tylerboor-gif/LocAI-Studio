@@ -1,3 +1,4 @@
+import { HandsWindowInspection } from './HandsWindowInspection';
 import { TaiBoard } from './TaiWorkspaceFrame';
 import { Surface, SurfaceHead, Button, ButtonRow, Disclosure, Field, TextArea, Select, SettingRow } from './ui';
 // ── NativeCapabilitiesLab.tsx (v6.8.5 M6/M8; v6.8.6.3 Gate C: moved from Decision Lab to Test Lab → Native capabilities) ──
@@ -113,7 +114,7 @@ export function NativeCapabilitiesLab() {
         })}
         {/* v6.8.6.6: the desk look's camera and the other look sources, beside the camera and screen senses. */}
         {group === 'Vision & capture' && <LookSourcesSettings />}
-      </div></section>})), {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
+      </div></section>})), {id: 'window-inspection', title: 'Selected-window inspection', span: 12, content: <HandsWindowInspection />}, {id: 'benchmarks', title: 'Model & integration tests', span: 12, content: (
       <section className="tai-native-group" aria-label="Model and integration tests"><h3 className="ui-surface-title" style={{ margin: '6px 0 10px' }}>Model &amp; integration tests</h3><div className="ui-grid-2">
       <Surface level={2} as="article" data-capability="apple-model">
         <SurfaceHead level={4} title="Apple model" help={`${MICRO_BENCHES['apple-model'].label}.`} />

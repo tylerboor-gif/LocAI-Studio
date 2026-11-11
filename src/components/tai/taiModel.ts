@@ -35,6 +35,7 @@ export const TAI_CLUSTERS: readonly TaiCluster[] = [
 ];
 export const TAI_BASE_COLOR: readonly [number, number, number] = [0.42, 0.62, 1];
 
+export type HandsPresence = 'preparing' | 'observing' | 'planning' | 'acting' | 'verifying' | 'completed' | 'awaiting owner approval' | 'owner takeover' | 'paused/stopped' | 'uncertain' | 'failed' | 'unavailable';
 export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error'|'scribing';fixture:boolean;
  /** v6.8.6 — a cloud lane or owner shortcut is running for the active reply (real heartbeats), or just failed. */
  escalation?:{lane:'apple-cloud'|'macgpt'|'shortcut';shortcut:string;elapsedMs:number;failed?:string}}

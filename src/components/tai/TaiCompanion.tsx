@@ -1,3 +1,4 @@
+import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
 /**
@@ -161,6 +162,7 @@ export interface TaiCompanionProps {
   /** TAI is present (the app-shell host is mounted and TAI is not archived). When false the companion renders nothing
    *  and its loop is paused. */
   active: boolean;
+  hands?: { id: string; state: HandsPresence; detail: string; onStop: () => void };
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
   stageVisible?: boolean;
   /** v6.8.5.3 Gate A — where the full stage renders. Undefined: inline (standalone); null: nowhere yet. */
@@ -180,6 +182,8 @@ export interface TaiCompanionProps {
   /** v6.8.5 M9 — ambient listening is armed (TAI's distinct ambient expression; presentation only). */
   ambient?: { armed: boolean; engaged?: boolean; wakePhrase: string };
   renderSettings?: (content:ReactNode)=>ReactNode;
+  /** v6.8.7 — the working-mode control, built and persisted by the host; this view only places it. */
+  workingMode?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai'>;
@@ -202,7 +206,7 @@ export interface TaiCompanionProps {
   routeKey?: string;
 }
 
-export function TaiCompanion({ active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+export function TaiCompanion({ hands, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -448,7 +452,12 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   /* v6.8.6.1 Gate D — taking minutes is its own calm, low-power state (Full and Mini; never hidden). The host says
      when; this component imports no session authority. */
   const scribingNow = !!scribing;
-  const runtime=withScribing(taiRuntimeVisual(conversation?.session),scribingNow);
+  const sessionRuntime=withScribing(taiRuntimeVisual(conversation?.session),scribingNow);
+  const working = hands && ['preparing', 'observing', 'planning', 'acting', 'verifying'].includes(hands.state);
+  const attention = hands && ['awaiting owner approval', 'owner takeover', 'paused/stopped', 'uncertain', 'failed', 'unavailable'].includes(hands.state);
+  const runtime = hands && !sessionRuntime.speaking && !scribingNow ? { ...sessionRuntime, state: working ? 'processing' as const : attention ? 'interrupted' as const : sessionRuntime.state } : sessionRuntime;
+  const handsStatus = hands && <span className="ui-note" role="status" data-tai-hands-state={hands.state} data-tai-hands-task={hands.id}>Simulation · {hands.state}</span>;
+  const handsStop = hands && <button type="button" className="locai-pill" disabled={['completed', 'paused/stopped', 'owner takeover', 'uncertain'].includes(hands.state)} onClick={hands.onStop}>Stop simulation</button>;
   /* v6.8.5.3 Gate E reissue (E) — ambient listening whose microphone is really capturing is "hot": the photon ring shows
      it (restrained red + a 12 o'clock dot; horizon/dock ring), while his core stays calm — the strong red live-listening
      core is NOT reproduced. Armed with the microphone off is not hot. Text says the same thing (stage and Mini). */
@@ -458,7 +467,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow]);
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
@@ -678,9 +687,9 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
   const renderer = <>{controlsNode}<div className="tai-columns">{reactionsNode}{rehearseNode}</div></>;
 
   const liveness = (
-          <p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
+          <>{handsStatus}{handsStop}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
-          </p>
+          </p></>
   );
   const stageFrame = (
     <>
@@ -724,7 +733,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
         <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode}
-          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} />)}
+          hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} workingMode={workingMode} />)}
       {selected && stageVisible && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
           {stageFrame}
@@ -767,6 +776,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
               {conversation.renderComposer ? conversation.renderComposer('mini', { autoFocus: true }) : conversation.composer}
             </div>
           )}
+          {handsStatus}
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
@@ -775,6 +785,7 @@ export function TaiCompanion({ active, stageVisible = true, stageHost, selected,
               {metered ? <span data-tai-dock-spend> · {spend.estimateUsd != null ? `~$${spend.estimateUsd.toFixed(2)} est.` : 'spend unknown'}</span> : null}
             </span>
           )}
+          {handsStop}
           <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
@@ -818,13 +829,13 @@ function SavedAppearanceFold({ children }: { children: ReactNode }) {
   return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
 }
 
-function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, hud, honesty, lifecycle, context, renderSettings }: {
+function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode }: {
   hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode;
-  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode;
+  hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
   const settings=<section className="tai-contextual-settings" aria-label="TAI contextual settings" data-tai-contextual-settings>
-    <h3>TAI · intelligence &amp; session</h3>{parts.interrupt}{parts.sessionPanel}
+    <h3>TAI · intelligence &amp; session</h3>{workingMode}{parts.interrupt}{parts.sessionPanel}
     <p className="tai-fine">These controls reuse the Studio settings rail. Session diagnostics report source facts, not model quality or a settled invoice.</p>
   </section>;
   return (

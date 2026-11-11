@@ -25,7 +25,19 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.6.6',date:'Nov 9, 2026',label:'Ready to Act · Development build · Owner Checkpoint A passed · Checkpoint B pending · Candidate, not released',changes:[
+  {version:'v6.8.7',date:'Nov 11, 2026',label:'Hands Pilot · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification in progress · Candidate, not released',changes:[
+    {type:'⚠️',text:'Hands in this version is a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase.'},
+    {type:'⚠️',text:'The real parking booking (Gate 8) was deferred and not run.'},
+    {type:'✨',text:'TAI’s local brain has a new setting on the Qwen + Apple card: Automatic, Apple first or Qwen first (default Automatic). Automatic makes Apple’s on-device model the default only when LocAI’s Senses helper reports Apple’s context window at runtime (macOS 27); on macOS 26 the route is unchanged. Qwen answers images, requests too large for Apple’s window, requests when you choose Qwen, and requests when Apple is unavailable or fails, and each reply says which route it took.'},
+    {type:'✨',text:'The practice page opens in a separate practice Chrome that uses its own LocAI profile folder, never your everyday Chrome. LocAI refuses to act in any other Chrome.'},
+    {type:'🐛',text:'Your mouse or keyboard no longer cancels a read-only look at a window. Before any step runs, TAI waits until you have let go of the mouse and keyboard for 750 ms and says so; after 15 seconds of waiting the task pauses with a coded reason. Input during a step pauses it. Every pause, cancel or refusal now carries a code.'},
+    {type:'🐛',text:'A crash in LocAI’s Senses helper when it captured a single window is fixed: each window is now captured through its display and cropped to that window. LocAI now records how the helper last exited.'},
+    {type:'🐛',text:'Calendar prompt grounding, the no-tools prompt structure and the companion dependency boundary quick-lane failures are fixed. The Apple model card’s tools assertion is held, with a question for the owner in RESUME.md.'},
+    {type:'💡',text:'Shortcut creation is deferred. Running shortcuts you approved is unchanged.'},
+    {type:'⚠️',text:'The owner’s hands-b check on the Mac reported 11 pass, 0 fail and 3 not run. The 3 not run are native Hands inspection, execution and contention on real Chrome (DUMMY_WINDOW_NOT_FOUND); LocAI Browser in v6.8.7.1 replaces that route. Apple model retained-history and image-token accounting is unknown. The milestone grid has not been run on this version. This is a candidate, NOT RELEASED and NOT QUALIFIED.'},
+  ]},
+  {version:'v6.8.6.6',date:'Nov 9, 2026',label:'Ready to Act · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification failed (404/411) · Candidate, not released',changes:[
+    {type:'⚠️',text:'The owner accepted this as a development baseline. The exact-source grid failed: 404 of 411 files passed. The two operational exceptions concern first-reply Apple voice fallback and large Gmail inbox deadlines; they do not waive the seven failed files or qualify a release. macOS 27.2 acceptance remains unverified.'},
     {type:'✨',text:'One voice in charge: every sentence records how long it waited for the voice engine, how long it took to make audio and how long it took to start playing, and background work steps aside when you speak or type. After Stop, nothing of the stopped reply plays.'},
     {type:'✨',text:'TAI remembers what he did: every action that creates, sends or deletes is written down before it runs, then marked done, failed or uncertain. An unfinished attempt reads as “Uncertain · check it” and is never retried on its own. Mail accounts are told apart by their own identity, so two Gmail accounts are two switches.'},
     {type:'✨',text:'The Shelf finds by meaning as well as by words, with Apple’s on-device language model (nothing downloaded), and says when it searched by words only. It reads only folders macOS confirms are on a drive attached to this Mac. Searches stay fast at the 2,000-file limit.'},

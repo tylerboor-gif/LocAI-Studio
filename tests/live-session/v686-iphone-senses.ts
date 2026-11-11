@@ -109,9 +109,11 @@ provesRan({ claim: ['v686.iphone_mirroring'], id: 'v686.f.screen_geometry_sim', 
 proves({ claim: ['v686.iphone_mirroring'], id: 'v686.f.mirroring_avoids_window_filter', evidence: 'source-static', sourceRef: 'Senses/ImageSources.swift screenCapture / screenTargets' }, () => {
   const src = readFileSync('scripts/tai-native/Senses/ImageSources.swift', 'utf8');
   const cap = src.slice(src.indexOf('func screenCapture(target: String)'), src.indexOf('final class ScreenSource'));
-  assert.ok(cap.indexOf('displayIndexHolding(window: w.frame') < cap.indexOf('SCContentFilter(desktopIndependentWindow: w)'), 'the display is found (or the window refused) before any window filter');
-  const mirror = cap.slice(cap.indexOf('if isIPhoneMirroring('), cap.indexOf('} else {', cap.indexOf('if isIPhoneMirroring(')));
-  assert.match(mirror, /SCContentFilter\(display: d, including: \[w\]\); crop = c/); assert.doesNotMatch(mirror, /desktopIndependentWindow/);
+  /* v6.8.7 R3 rewrite (owner crash LocAISenses-2026-11-11-100536.ips): the same SkyLight abort hit an ordinary Chrome window,
+     so NO window uses SCContentFilter(desktopIndependentWindow:) now. Stronger than before: display first, display filter for every window. */
+  assert.doesNotMatch(cap, /SCContentFilter\(desktopIndependentWindow/, 'no window goes through the initializer that aborted LocAI Senses');
+  assert.ok(cap.indexOf('displayIndexHolding(window: w.frame') >= 0 && cap.indexOf('displayIndexHolding(window: w.frame') < cap.indexOf('SCContentFilter(display: d, including: [w])'), 'the display is found (or the window refused) before any window filter');
+  assert.match(cap, /SCContentFilter\(display: d, including: \[w\]\); crop = c/, 'the iPhone Mirroring window (and every window) uses its display, only that window, cropped');
   assert.match(cap, /if let crop \{ config\.sourceRect = crop \}/);
   assert.match(src, /preferredWindowIndex\(frames: mirrors\.map/, 'one Mirroring window is offered: the largest on a display');
 });

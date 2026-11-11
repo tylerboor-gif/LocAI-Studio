@@ -261,6 +261,167 @@
       "module": "scripts/probe/probes/os-diff.mjs",
       "platform": "any",
       "timeoutSec": 30
+    },
+    "desk-gesture-fixtures": {
+      "title": "Desk Lab deterministic gesture and lifecycle checks",
+      "kind": "module",
+      "module": "scripts/probe/probes/desk-gesture-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 120
+    },
+    "desk-gesture-owner": {
+      "title": "Owner observes gesture actions and camera Stop",
+      "kind": "module",
+      "module": "scripts/probe/probes/desk-gesture-owner.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "hands-fixtures": {
+      "title": "Hands fake-site safeguards, gestures and protected vision/action checks",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 600
+    },
+    "hands-native-readiness": {
+      "title": "Hands native/model gate gaps (fake-site success cannot qualify the live path)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-readiness.mjs",
+      "platform": "darwin",
+      "timeoutSec": 30
+    },
+    "hands-owner-rehearsal": {
+      "title": "Owner observes fake parking, interruption, changed requirements and recovery",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-owner-rehearsal.mjs",
+      "platform": "darwin",
+      "timeoutSec": 1200
+    },
+    "hands-workspace-demo": {
+      "title": "Visible automatic local demonstration (one short owner check)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-demo.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "hands-workspace-stop": {
+      "title": "App-emitted Stop evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-stop.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-approval": {
+      "title": "App-emitted exact owner approval evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-approval.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-persistence": {
+      "title": "Activity receipt persistence evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-persistence.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-recovery": {
+      "title": "App-emitted restored task evidence",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-recovery.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-workspace-camera": {
+      "title": "Measured camera gestures and short owner judgment",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-workspace-camera.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "hands-sdk-surface": {
+      "title": "Installed AFM SDK declarations (discovery only; native features remain pending)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-sdk-surface.mjs",
+      "platform": "darwin",
+      "timeoutSec": 20
+    },
+    "hands-sdk-api": {
+      "title": "SDK 27 native API compile bindings (no model/capture execution)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-sdk-api.mjs",
+      "platform": "darwin",
+      "timeoutSec": 420
+    },
+    "afm-native-context": {
+      "title": "Actual AFM native token components (fixed local prompt; no speech)",
+      "kind": "module",
+      "module": "scripts/probe/probes/afm-native-context.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "hands-native-fixtures": {
+      "title": "Native Hands host safeguards (fixture transport only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-fixtures.mjs",
+      "platform": "any",
+      "timeoutSec": 300
+    },
+    "hands-local-model-eval": {
+      "title": "AFM and Qwen on the same fixed local Hands cases",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-local-model-eval.mjs",
+      "platform": "darwin",
+      "timeoutSec": 600
+    },
+    "hands-native-inspection": {
+      "title": "Owner selected-window AX OCR AFM inspection and cancellation",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-inspection.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "hands-native-execution": {
+      "title": "Owner supervised native dummy execution and Stop/resume",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-execution.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
+    },
+    "afm-working-profiles": {
+      "title": "Native working profiles change guidance in one existing session",
+      "kind": "module",
+      "module": "scripts/probe/probes/afm-working-profiles.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "senses-sdk27-build": {
+      "title": "LocAI Senses built with SDK 27 on and running the SDK 27 path",
+      "kind": "module",
+      "module": "scripts/probe/probes/senses-sdk27-build.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60
+    },
+    "hands-event-monitor": {
+      "title": "Owner-input monitor delivery in the Senses agent (move the mouse once)",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-event-monitor.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180
+    },
+    "native-exit-record": {
+      "title": "Why LocAI Senses exited this session (launcher exit record; numbers only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/native-exit-record.mjs",
+      "platform": "darwin",
+      "timeoutSec": 30
+    },
+    "hands-native-contention": {
+      "title": "Owner native image plus Desk Lab and bounded synthetic load overlap",
+      "kind": "module",
+      "module": "scripts/probe/probes/hands-native-contention.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900
     }
   },
   "stages": {
@@ -380,6 +541,99 @@
       "os-engines",
       "os-remote",
       "os-diff"
+    ],
+    "desk-gestures": [
+      "kit-self-check",
+      "design-lint",
+      "desk-gesture-fixtures",
+      "desk-gesture-owner"
+    ],
+    "hands-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "os-permissions",
+      "os-apple-model",
+      "design-lint",
+      "hands-fixtures",
+      "hands-native-readiness",
+      "desk-gesture-owner",
+      "hands-owner-rehearsal"
+    ],
+    "hands-corrective": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "hands-fixtures",
+      "hands-native-readiness",
+      "desk-gesture-owner",
+      "hands-owner-rehearsal"
+    ],
+    "hands-workspace": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "hands-sdk-surface",
+      "native-apps-build",
+      "native-check",
+      "design-lint",
+      "hands-fixtures",
+      "hands-workspace-demo",
+      "hands-workspace-stop",
+      "hands-workspace-approval",
+      "hands-workspace-persistence",
+      "hands-workspace-recovery",
+      "hands-workspace-camera",
+      "hands-native-readiness"
+    ],
+    "hands-sdk-api": [
+      "kit-self-check",
+      "os-build",
+      "hands-sdk-api"
+    ],
+    "afm-native-context": [
+      "kit-self-check",
+      "os-build",
+      "native-apps-build",
+      "native-check",
+      "afm-native-context"
+    ],
+    "hands-native": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "senses-sdk27-build",
+      "native-check",
+      "hands-native-fixtures",
+      "hands-native-inspection",
+      "afm-working-profiles",
+      "hands-event-monitor",
+      "hands-native-execution",
+      "hands-local-model-eval",
+      "hands-native-contention",
+      "native-exit-record"
+    ],
+    "hands-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "os-build",
+      "native-apps-build",
+      "senses-sdk27-build",
+      "native-check",
+      "hands-native-fixtures",
+      "hands-native-inspection",
+      "afm-working-profiles",
+      "hands-event-monitor",
+      "hands-native-execution",
+      "hands-local-model-eval",
+      "hands-native-contention",
+      "native-exit-record"
     ]
   }
 }

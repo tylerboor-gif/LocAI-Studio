@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createConsentLedger, capabilityFor } from './consent.mjs';
+const request = { operation: 'inspect', target: 'window-42', taskId: 'task-one', taskRevision: 3, includeOCR: false };
+const ledger = () => createConsentLedger({ selfRoot: '/tmp/locai-hands-policy', write: false, persist: false });
+test('read approval cannot authorize a different window, revision, pixels or operation', () => {
+  const l = ledger(), grant = l.grant('hands-inspect', { bind: request }); assert.equal(grant.ok, true);
+  for (const change of [{ target: 'window-43' }, { taskId: 'another' }, { taskRevision: 4 }, { includeOCR: true }, { operation: 'verify', observationId: 'old' }]) {
+    const a = { ...request, ...change }; assert.equal(l.authorize('hands', a.operation, a, grant.consentRef).ok, false);
+  }
+  const allowed = l.authorize('hands', 'inspect', request, grant.consentRef); assert.equal(allowed.ok, true);
+  allowed.consume(); assert.equal(l.authorize('hands', 'inspect', request, grant.consentRef).ok, false);
+});
+test('no action, display, malformed or standing read authority is admitted', () => {
+  const l = ledger();
+  for (const operation of ['press', 'type', 'select', 'scroll', 'unknown']) assert.ok(capabilityFor('hands', operation, request).refuse);
+  // v6.8.7: the supervision diagnostic reports input-monitor counts only, like availability; it needs and grants nothing.
+  assert.equal(capabilityFor('hands', 'supervision', {}), null);
+  for (const change of [{ target: 'display-42' }, { taskRevision: -1 }, { taskRevision: NaN }, { taskId: '' }, { includeOCR: undefined }]) assert.ok(l.grant('hands-inspect', { bind: { ...request, ...change } }).error);
+  assert.ok(l.grant('hands-inspect').error); assert.ok(l.arm('hands-inspect').error);
+});
+test('revocation and expiry prevent delayed dispatch', () => {
+  let time = 0;
+  const l = createConsentLedger({ selfRoot: '/tmp/locai-hands-policy', now: () => time, write: false, persist: false });
+  const first = l.grant('hands-inspect', { bind: request }); time = first.expiresAt + 1;
+  assert.equal(l.authorize('hands', 'inspect', request, first.consentRef).ok, false);
+  const second = l.grant('hands-inspect', { bind: request }); l.disarmAll();
+  assert.equal(l.authorize('hands', 'inspect', request, second.consentRef).ok, false);
+});
+test('image interpretation approval binds the exact question and cannot enable tools or execution', () => {
+  const l = ledger(), bind = { ...request, operation: 'interpret', includeOCR: true, question: 'What is in this window?' };
+  assert.ok(l.grant('hands-inspect', { bind: { ...bind, includeOCR: false } }).error);
+  const g = l.grant('hands-inspect', { bind });
+  assert.equal(l.authorize('hands', 'interpret', { ...bind, question: 'Read a different thing' }, g.consentRef).ok, false);
+  assert.equal(l.authorize('hands', 'press', bind, g.consentRef).ok, false);
+  assert.equal(l.authorize('hands', 'interpret', bind, g.consentRef).ok, true);
+});
+test('native acquisition is local-fixture-only and cannot reuse read consent', () => {
+  const l = ledger(), bind = { ...request, operation: 'acquire', document: 'http://127.0.0.1:5173/hands-native-simulation.html' };
+  for (const document of ['https://example.com/hands-native-simulation.html', 'http://127.0.0.1:5173/other', 'http://127.0.0.1:5173/hands-native-simulation.html?next=outside', 'http://localhost:80/hands-native-simulation.html', 'http://user@localhost:5173/hands-native-simulation.html']) {
+    assert.ok(l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: { ...bind, document } }).error);
+  }
+  assert.ok(l.grant('hands-native-action', { bind }).error, 'purpose cannot be inferred');
+  const read = l.grant('hands-inspect', { bind: request }); assert.equal(l.authorize('handsExecutor', 'acquire', bind, read.consentRef).ok, false);
+  const g = l.grant('hands-native-action', { purpose: 'native-rehearsal', bind });
+  const allowed = l.authorize('handsExecutor', 'acquire', { ...bind, purpose: 'anything-else' }, g.consentRef);
+  assert.equal(allowed.ok, true); assert.equal(allowed.args.purpose, 'native-rehearsal', 'purpose comes from grant, never caller');
+});
+test('native step binding rejects changed lease, observation, target, value, task, action and replay', () => {
+  const l = ledger(), bind = { ...request, operation: 'type', leaseId: 'lease-one', observationId: 'observation-one', controlId: '0.1.3', actionId: 'action-one', intentRef: 'action-one', value: 'DUMMY' };
+  const g = l.grant('hands-native-action', { purpose: 'native-rehearsal', bind });
+  assert.equal(g.ok, true);
+  for (const change of [{ leaseId: 'other' }, { observationId: 'other' }, { controlId: '0.2' }, { operation: 'press' }, { taskId: 'other' }, { taskRevision: 4 }, { value: 'DIFFERENT' }, { target: 'window-100' }, { actionId: 'action-two', intentRef: 'action-two' }]) {
+    const a = { ...bind, ...change }; assert.equal(l.authorize('handsExecutor', a.operation, a, g.consentRef).ok, false);
+  }
+  const a = l.authorize('handsExecutor', 'type', bind, g.consentRef); assert.equal(a.ok, true); a.consume();
+  assert.equal(l.authorize('handsExecutor', 'type', bind, g.consentRef).ok, false);
+  assert.ok(l.grant('hands-native-action', { purpose: 'native-rehearsal', bind: { ...bind, intentRef: '' } }).error);
+  assert.ok(capabilityFor('handsExecutor', 'navigate', bind).refuse);
+});
+
+test('inspection approval cannot drift to another application or document', () => {
+  const l=ledger(),bind={...request,applicationBundleId:'com.google.Chrome',expectedWindowTitle:'Dummy',document:'http://127.0.0.1:5173/hands-native-simulation.html'};
+  const g=l.grant('hands-inspect',{bind});assert.equal(g.ok,true);
+  for(const change of [{applicationBundleId:'com.apple.Safari'},{expectedWindowTitle:'Other'},{document:'https://example.com'}])assert.equal(l.authorize('hands','inspect',{...bind,...change},g.consentRef).ok,false);
+});

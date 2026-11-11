@@ -33,6 +33,7 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
+import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -168,6 +169,12 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         : url.pathname.endsWith('/grant') ? consent.grant(cap, { purpose: typeof body?.purpose === 'string' ? body.purpose : null, bind: body?.bind && typeof body.bind === 'object' ? body.bind : null })
         : { error: 'unknown consent route' };
       json(r.error ? 422 : 200, r); return true;
+    }
+    // v6.8.7 R3: the practice page opens in LocAI's separate practice Chrome (fixture mode only reports what it would do).
+    if (url.pathname === '/tai/native/practice-page') {
+      if (fixture) { json(isPracticeUrl(body?.url) ? 200 : 422, isPracticeUrl(body?.url) ? { ok: true, opened: false, fixture: true } : { error: 'Only the local practice page can be opened here.' }); return true; }
+      const r = await openPracticeChrome({ selfRoot, url: body?.url, platform });
+      json(r.status, r.ok ? { ok: true, opened: true } : { error: r.error }); return true;
     }
     const app = String(body?.app ?? '');
     if (url.pathname === '/tai/native/build') { if (platform !== 'darwin' && !fixture) { json(424, { error: 'Native apps build only on macOS.' }); return true; } void build({ force: body?.force === true }); json(202, { ok: true, building: true }); return true; }

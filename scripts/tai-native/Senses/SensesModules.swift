@@ -4,5 +4,6 @@
 import Foundation
 
 func sensesModules() -> [BrokerModule] {
-    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule()]
+    let hands = HandsModule()
+    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule()]
 }

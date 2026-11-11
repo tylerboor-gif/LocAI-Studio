@@ -72,7 +72,7 @@ proves({ claim: undefined as never, id: 'v6853.p2.every_text_entry_is_hard', evi
   const box = (el: Element, r: R) => { (el as HTMLElement).getBoundingClientRect = () => ({ ...r, x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top, toJSON() {} }) as DOMRect; };
   const root = document.createElement('div'); root.className = 'main-content'; document.body.append(root);
   try {
-    root.innerHTML = '<div class="mystery-bar"><input type="text"></div><form class="f"><textarea></textarea></form><div data-tai-avoid></div><div contenteditable="true"></div><p>hello</p><div class="tai-dock"><textarea></textarea></div>';
+    root.innerHTML = '<div class="mystery-bar"><input type="text"></div><form class="f"><textarea></textarea></form><div data-tai-avoid></div><div contenteditable="true"></div><p>hello</p><div class="tai-dock"><textarea></textarea></div><section data-desk-lab><div class="ui-button-row"><button>Submit simulation</button></div></section>';
     const [bar, input] = [root.querySelector('.mystery-bar')!, root.querySelector('input')!];
     box(bar, { left: 10, top: 10, right: 400, bottom: 60 }); box(input, { left: 20, top: 20, right: 390, bottom: 50 });
     box(root.querySelector('form')!, { left: 10, top: 100, right: 500, bottom: 200 }); box(root.querySelector('form textarea')!, { left: 20, top: 110, right: 490, bottom: 190 });
@@ -80,10 +80,12 @@ proves({ claim: undefined as never, id: 'v6853.p2.every_text_entry_is_hard', evi
     box(root.querySelector('[contenteditable]')!, { left: 1000, top: 10, right: 1200, bottom: 50 });
     box(root.querySelector('p')!, { left: 10, top: 300, right: 300, bottom: 330 });
     const dock = root.querySelector('.tai-dock')!; box(dock, { left: 1500, top: 800, right: 1700, bottom: 1000 }); box(dock.querySelector('textarea')!, { left: 1510, top: 810, right: 1690, bottom: 990 });
+    box(root.querySelector('[data-desk-lab] button')!, { left: 600, top: 400, right: 750, bottom: 440 });
     const o = gatherDockObstacles(document, dock);
     const covered = (r: R) => o.hard.some(h => h.left <= r.left && h.top <= r.top && h.right >= r.right && h.bottom >= r.bottom);
     for (const r of [{ left: 20, top: 20, right: 390, bottom: 50 }, { left: 20, top: 110, right: 490, bottom: 190 }, { left: 1000, top: 10, right: 1200, bottom: 50 }]) assert.ok(covered(r), `visible text entry ${JSON.stringify(r)} is covered by a hard rect`);
     assert.ok(covered({ left: 600, top: 600, right: 900, bottom: 700 }), '[data-tai-avoid] composer is hard');
+    assert.ok(covered({ left: 600, top: 400, right: 750, bottom: 440 }), 'Desk Lab gesture/rehearsal controls are hard obstacles');
     assert.ok(!o.hard.some(h => h.left >= 1500), "TAI's own whisper composer is never an obstacle to himself");
     assert.ok(o.soft.some(s => s.left === 10 && s.top === 300), 'text blocks are soft');
   } finally { root.remove(); g.getComputedStyle = old; }

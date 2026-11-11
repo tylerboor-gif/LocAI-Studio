@@ -1,3 +1,4 @@
+import './hands-native.test.mjs';
 // v6.8.6.4 Gate 1b — probe kit and verifier, against fixtures (Linux CI; no Mac, no network, no GitHub).
 //   node --test scripts/probe/
 import { test } from 'node:test';
@@ -523,6 +524,30 @@ test('knowing-b: stage seeded; cold start per part, which engine spoke the first
 
 // ── v6.8.6.6 ready-a: the voice acceptance pass rules (plan Gate 1a) ─────────────────────────────────────────────────
 import { judge, overlapMs, stepMetrics } from './probes/ready-voice-lib.mjs';
+test('Desk Lab owner gesture probe separates observed success, failure, partial and no owner', async () => {
+  const { run, CASES } = await import('./probes/desk-gesture-owner.mjs');
+  const { run: fixtures, DESK_GESTURE_FIXTURES } = await import('./probes/desk-gesture-fixtures.mjs');
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.ok(list.stages['desk-gestures'].includes('desk-gesture-owner'));
+  assert.equal((await run({})).status, 'not-run');
+  assert.equal((await run({ ask: async () => 's' })).code, 'OWNER_SKIPPED');
+  for (const [answers, status] of [
+    [['y', ...CASES.map(() => 'y')], 'pass'],
+    [['y', 'n', ...CASES.slice(1).map(() => 'y')], 'fail'],
+    [['y', 's', ...CASES.slice(1).map(() => 'y')], 'not-run'],
+  ]) {
+    const queue = [...answers]; const result = await run({ ask: async () => queue.shift() });
+    assert.equal(result.status, status);
+    assert.equal(result.metrics.checks, CASES.length);
+    assert.equal(result.metrics.passed + result.metrics.failed + result.metrics.notRun, CASES.length);
+    for (const value of Object.values(result.metrics)) assert.ok(typeof value === 'number' || typeof value === 'boolean');
+  }
+  const seen = []; const good = await fixtures({}, { runTest: async file => { seen.push(file); return 0; } });
+  assert.deepEqual(seen, [...DESK_GESTURE_FIXTURES]); assert.equal(good.metrics.passed, 2);
+  assert.equal((await fixtures({}, { runTest: async () => 1 })).status, 'fail');
+  const timeout = await fixtures({}, { runTest: async () => ({ exitCode: null, timedOut: true }) });
+  assert.equal(timeout.status, 'fail'); assert.equal(timeout.code, 'FIXTURE_TIMEOUT'); assert.equal(timeout.metrics.timedOut, 2);
+});
 test('ready-a: the selected voice must speak in normal steps; the failure step needs a reasoned fallback; not exercised is not a pass', () => {
   const pocket = { spokenBy: 'pocket', outcome: 'completed', voice: 'jean', timings: { waitForWorkerMs: 3, synthesisMs: 410, playbackStartMs: 22 } };
   const apple = { spokenBy: 'apple', fallbackReason: 'slow-first-audio', slowPhase: 'waiting-for-worker', outcome: 'cancelled', voice: 'jean' };
@@ -746,4 +771,93 @@ test('os-check: stage is seeded, probes read without asking, and nothing hard-fa
   assert.deepEqual(diffRows(rowsB, rowsB), []);
   // Receipts carry only numbers and booleans.
   for (const v of Object.values({ ...ok.metrics, ...p.metrics, ...d.metrics })) assert.ok(typeof v === 'number' || typeof v === 'boolean');
+});
+
+test('hands-a: bounded fixtures, truthful native gaps and partial owner observations', async () => {
+  const { run: fixtures, HANDS_FIXTURES } = await import('./probes/hands-fixtures.mjs');
+  const seen = [];
+  const ok = await fixtures({}, { runTest: async file => { seen.push(file); return { exitCode: 0, timedOut: false }; } });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.passed, HANDS_FIXTURES.length); assert.deepEqual(seen, [...HANDS_FIXTURES]);
+  const bad = await fixtures({}, { runTest: async file => ({ exitCode: file.includes('hands-pilot') ? 1 : 0 }) });
+  assert.equal(bad.status, 'fail'); assert.equal(bad.metrics.failed, 1);
+  const timeout = await fixtures({}, { runTest: async () => ({ exitCode: null, timedOut: true }) });
+  assert.equal(timeout.code, 'FIXTURE_TIMEOUT'); assert.equal(timeout.metrics.timedOut, HANDS_FIXTURES.length);
+  const { run: readiness } = await import('./probes/hands-native-readiness.mjs');
+  const ready = await readiness({ fetchImpl: async () => Response.json({ apps: { senses: { state: 'ready', modules: [{ id: 'appleModel' }, { id: 'handPose' }] } } }) });
+  assert.equal(ready.status, 'not-run'); assert.equal(ready.code, 'NATIVE_MODEL_GATES_PENDING');
+  assert.equal(ready.metrics.appleModelListed, true); assert.equal(ready.metrics.nativeExecutorWired, false);
+  assert.equal((await readiness({ fetchImpl: async () => Response.json({ ok: true }) })).status, 'fail');
+  const { run: owner, CASES } = await import('./probes/hands-owner-rehearsal.mjs');
+  assert.equal((await owner({})).status, 'not-run');
+  for (const [answer, expected] of [['y', 'pass'], ['n', 'fail'], ['s', 'not-run']]) {
+    const replies = ['y', ...CASES.map(() => answer)]; const result = await owner({ ask: async () => replies.shift() });
+    assert.equal(result.status, expected); assert.equal(result.metrics.checks, CASES.length);
+    for (const value of Object.values(result.metrics)) assert.ok(typeof value === 'number' || typeof value === 'boolean');
+  }
+  const list = JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8'));
+  assert.deepEqual(probeListProblems(list), []);
+  for (const id of ['hands-fixtures', 'hands-native-readiness', 'hands-owner-rehearsal', 'desk-gesture-owner']) assert.ok(list.stages['hands-a'].includes(id));
+});
+
+test('hands-workspace: exact built source, missing evidence and separate task chains fail closed', async () => {
+  const { sourceRows, classifyDemo, demo, camera } = await import('./probes/hands-workspace-evidence.mjs');
+  const identity = { commit: 'a'.repeat(40), tree: 'b'.repeat(40) }, at = Date.now();
+  const source = { ...identity, dirty: false };
+  const row = (event, metrics = {}, runId = 'run-one') => ({ id: event, suiteId: 'hands-workspace', source, at, event, runId, metrics });
+  const events = [row('started'), row('paused'), row('observed'), row('proposed'), row('approved'), row('dispatch', {commitment:true}), row('result', {confirmed:true}), row('receipt', {result:true,persisted:true,confirmed:true}), row('restored', {confirmed:true})];
+  assert.equal(sourceRows(events, identity, at).length, events.length);
+  for (const source of [{ ...identity, dirty: true }, { ...identity, commit: 'c'.repeat(40), dirty:false }, { ...identity, tree:'c'.repeat(40), dirty:false }]) assert.equal(sourceRows([{...events[0],source}], identity, at).length, 0);
+  for (const claim of ['progression','stop','approval','persistence','recovery']) assert.equal(classifyDemo(events,claim).status,'pass');
+  assert.equal(classifyDemo([], 'progression').code,'UNKNOWN_APP_EVIDENCE');
+  assert.notEqual(classifyDemo(events.map(r=>r.event==='receipt'?{...r,metrics:{persisted:false}}:r),'persistence').status,'pass');
+  assert.equal(classifyDemo([...events,row('dispatch',{commitment:true})],'approval').status,'fail');
+  assert.notEqual(classifyDemo(events.filter(r=>r.event!=='restored'),'recovery').status,'pass');
+  assert.notEqual(classifyDemo(events.map(r=>({...r,runId:r.event})), 'progression').status,'pass');
+  assert.equal((await demo({ask:null})).code,'OWNER_CHECK_NEEDED');
+  assert.equal((await camera({ask:async()=> 'n notes that never leave the Mac'})).status,'fail');
+  const list=JSON.parse(LIST);
+  assert.equal(list.stages['hands-workspace'].includes('desk-gesture-owner'),false);
+  assert.equal(list.stages['hands-workspace'].includes('hands-owner-rehearsal'),false);
+});
+
+test('hands-workspace: SDK declaration discovery never claims feature/runtime implementation', async () => {
+  const { run } = await import('./probes/hands-sdk-surface.mjs');
+  const dir=mkdtempSync(join(tmpdir(),'locai-sdk-surface-'));
+  try {
+    assert.equal((await run({exec:()=>({status:1})})).status,'not-run');
+    const module=join(dir,'System/Library/Frameworks/FoundationModels.framework/Modules/FoundationModels.swiftmodule');
+    mkdirSync(module,{recursive:true});
+    writeFileSync(join(module,'arm64e-apple-macos.swiftinterface'),'public var contextSize: Int { get }\npublic struct ImageContent {}');
+    const result=await run({root:dir,exec:()=>({status:0,stdout:dir})});
+    assert.equal(result.status,'not-run');
+    assert.equal(result.code,'SDK_DISCOVERED_NATIVE_FEATURES_PENDING');
+    assert.equal(result.metrics.contextSizeDeclared,true);
+    assert.equal(result.metrics.imageDeclarationMentioned,true);
+    assert.equal(result.metrics.nativeImageRuntimeVerified,false);
+    assert.ok(readFileSync(join(dir,'.locai/probe/logs/hands-sdk-declarations.txt'),'utf8').includes('not runtime acceptance'));
+  } finally { rmSync(dir,{recursive:true,force:true}); }
+});
+
+test('SDK API probe separates compile binding from native runtime acceptance', async()=>{
+ const {run,API_CASES}=await import('./probes/hands-sdk-api.mjs');
+ const dir=mkdtempSync(join(tmpdir(),'locai-sdk-api-'));
+ try {
+  const result=await run({root:dir,exec:(cmd,args)=>({status:args.includes('--show-sdk-version')?0:args.at(-1).includes('modelContextSize')?1:0,stdout:args.includes('--show-sdk-version')?'27.2':'',stderr:''})});
+  assert.equal(result.status,'not-run');assert.equal(result.metrics.runtimeExercised,false);
+  assert.equal(result.metrics.modelContextSize,false);assert.equal(result.metrics.compiled,Object.keys(API_CASES).length-1);
+  assert.equal((await run({exec:()=>({status:0,stdout:'26.5'})})).code,'SDK_27_REQUIRED');
+ } finally {rmSync(dir,{recursive:true,force:true});}
+});
+
+test('AFM native context probe requires real component counts and keeps model quality separate',async()=>{
+ const {run}=await import('./probes/afm-native-context.mjs');
+ const calls=[];
+ const fetchImpl=async(_url,init)=>{
+  const b=JSON.parse(init.body);calls.push(b.op);
+  return Response.json({t:'result',result:b.op==='availability'?{state:'available'}:b.op==='respond'?{text:'Not four',contextAccounting:{basis:'native-components',promptTokens:8,instructionTokens:0,toolTokens:0,contextTokens:32768,countMs:3}}:{}});
+ };
+ const r=await run({fetchImpl});assert.equal(r.status,'pass');assert.equal(r.metrics.replyMatches,false);assert.equal(r.metrics.retainedHistoryKnown,false);assert.equal(calls.at(-1),'close');
+ const ndjson=await run({fetchImpl:async(url,init)=>{const result=await fetchImpl(url,init);return new Response(JSON.stringify({t:'stream',chunk:{delta:'4'}})+'\n'+await result.text()+'\n');}});assert.equal(ndjson.status,'pass');
+ const unavailable=await run({fetchImpl:async()=>Response.json({t:'result',result:{state:'unavailable'}})});
+ assert.equal(unavailable.status,'not-run');
 });

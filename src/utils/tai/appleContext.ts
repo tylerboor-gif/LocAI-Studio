@@ -13,3 +13,13 @@ export function noteAppleContextTokens(tokens: unknown) { reportedTokens = typeo
 export const appleContextTokens = () => reportedTokens ?? APPLE_CONTEXT.tokens;
 export const appleContextBasis = (): 'runtime-reported' | 'fallback' => (reportedTokens != null ? 'runtime-reported' : 'fallback');
 export const applePromptBudgetChars = () => Math.floor((appleContextTokens() - APPLE_CONTEXT.reservedOutputTokens) * APPLE_CONTEXT.charsPerToken * APPLE_CONTEXT.safety);
+
+/** Current request only. Retained native transcript and exact tokenizer usage remain unknown. */
+export function estimateAppleRequest(input: { prompt: string; instructions: string; tools: unknown; outputTokens?: number }) {
+  const chars = input.prompt.length + input.instructions.length + JSON.stringify(input.tools ?? []).length;
+  const inputTokens = Math.ceil(chars / APPLE_CONTEXT.charsPerToken);
+  const reservedOutputTokens = input.outputTokens ?? APPLE_CONTEXT.reservedOutputTokens;
+  return { chars, inputTokens, reservedOutputTokens, contextTokens: appleContextTokens(),
+    basis: 'estimated' as const, retainedTranscriptTokens: null, imageTokens: null,
+    currentRequestOverBudget: inputTokens + reservedOutputTokens > Math.floor(appleContextTokens() * APPLE_CONTEXT.safety) };
+}

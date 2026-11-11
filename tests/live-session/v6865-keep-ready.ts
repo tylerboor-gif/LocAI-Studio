@@ -184,7 +184,7 @@ function fakeWorld() {
   const enc = new TextEncoder(), line = (o: unknown) => enc.encode(JSON.stringify(o) + '\n');
   const fetchImpl = (async (u: string) => {
     const p = new URL(u).pathname;
-    if (p === '/load') return new Response(JSON.stringify({ ok: true, loadMs: 5 }));
+    if (p === '/load') return new Response(JSON.stringify({ ok: true, loadMs: 5, modelLoaded: true, voiceLoaded: true, warmed: true, warmupMs: 2 }));
     if (p === '/health') return new Response(JSON.stringify({ state: 'ready', modelLoaded: true, voices: ['paul'], rssMb: 400 }));
     if (p === '/synthesize') return new Response(new ReadableStream<Uint8Array>({ start(c) { streamCtl = c; c.enqueue(line({ type: 'audio', seq: 1, sampleRate: 24000, pcm16: Buffer.alloc(960).toString('base64') })); } }));
     return new Response('{}', { status: 404 });

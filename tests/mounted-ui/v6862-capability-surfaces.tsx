@@ -33,7 +33,7 @@ const button = (label: string, within: ParentNode = host) => (Array.from(within.
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 40)); });
 /** React's own handlers on a DOM node (linkedom has no editable select value or checkbox toggling). */
 const reactProps = (el: Element) => (el as unknown as Record<string, { onChange: (e: unknown) => unknown }>)[Object.keys(el).find(k => k.startsWith('__reactProps'))!];
-const choose = (sel: string, value: string) => act(async () => { await reactProps(q(sel)!).onChange({ target: { value } }); });
+const choose = async (sel: string, value: string) => { await act(async () => { (q(sel)!.querySelector('button') as HTMLButtonElement).click(); }); await act(async () => { (q(sel)!.querySelector(`[role="option"][data-value="${value}"]`) as HTMLElement).click(); }); };
 const toggle = (sel: string) => act(async () => { const el = q(sel) as HTMLInputElement; await reactProps(el).onChange({ target: { checked: !el.checked } }); });
 
 await provesAsync({ claim: ['v6862.verification'], id: 'v6862.e.chip_inside_turn_row', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'TaiConversation renderTurnChip → TaiVerificationChip' }, async () => {

@@ -85,10 +85,13 @@ test('over budget: protected tests first, the rest deferred, ESCALATED (E4)', ()
 });
 
 test('held tests never run in the quick lane, even when touched', () => {
-  const held = suites.HELD_TESTS[0].file;
-  const p = plan([held]);
+  // Exercise the held policy even when all real holds have been repaired.
+  const held = suites.MILESTONE_ONLY_TESTS[0];
+  const p = plan([held], { suites: { ...suites, HELD_TESTS: [{ file: held, issue: null, reason: 'synthetic selector fixture' }] } });
   assert.ok(!files(p).includes(held));
   assert.ok(p.deferred.some(d => d.file === held));
+  const recovered = plan([held], { suites: { ...suites, HELD_TESTS: [] } });
+  assert.ok(files(recovered).includes(held), 'a repaired test returns to selection when its hold is removed');
 });
 
 test('a changed milestone-tier test runs because it changed', () => {

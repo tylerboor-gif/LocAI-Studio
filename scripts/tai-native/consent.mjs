@@ -35,6 +35,8 @@ const cleanLists = (v) => Array.isArray(v) ? [...new Set(v.filter(x => typeof x 
 
 /** The capabilities the ledger governs. Labels are what the owner sees. */
 export const CONSENT_CAPABILITIES = Object.freeze({
+  'hands-native-action': { kind: 'per-use', label: 'Run one exact step in the local native rehearsal', how: 'Bound to the approved task, lease, observation, control and value', purposes: ['native-rehearsal'] },
+  'hands-inspect': { kind: 'per-use', label: 'Inspect the one window you chose', how: 'One local AX/OCR observation, bound to the selected window and task' },
   'vision-text':     { kind: 'per-use',  label: 'Read text in an image you give TAI', how: 'Each image you drop or choose' },
   'screen-capture':  { kind: 'per-use',  label: 'Capture one window or display and read its text', how: 'Asked every time' },
   'camera-smoke':    { kind: 'per-use',  label: 'Camera smoke (owner only)', how: 'Only the Acceptance camera smoke; TAI cannot use the camera', purposes: ['owner-smoke'] },
@@ -61,6 +63,35 @@ export const CONSENT_CAPABILITIES = Object.freeze({
 const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 /** The exact fields a calendar-create grant is bound to. */
 export const calendarBinding = (a) => hash({ title: String(a?.title ?? ''), start: String(a?.start ?? ''), end: String(a?.end ?? ''), notes: String(a?.notes ?? '') });
+/** Bind a read approval to one operation, window and task revision; pixels are a separate explicit choice. */
+export function handsInspectionBinding(a) {
+  if (!['inspect', 'interpret', 'verify'].includes(a?.operation) || !/^window-[0-9]{1,10}$/.test(a?.target ?? '') ||
+      typeof a?.taskId !== 'string' || !a.taskId.length || a.taskId.length > 100 ||
+      !Number.isSafeInteger(a?.taskRevision) || a.taskRevision < 0 || typeof a?.includeOCR !== 'boolean' ||
+      (a.operation === 'verify' && (typeof a.observationId !== 'string' || !a.observationId.length || a.observationId.length > 100))) return null;
+  if (['document','applicationBundleId','expectedWindowTitle'].some(k=>a[k]!==undefined&&(typeof a[k]!=='string'||a[k].length>2000))) return null;
+  if (a.operation === 'interpret' && (a.includeOCR !== true || typeof a.question !== 'string' || !a.question.length || a.question.length > 500)) return null;
+  return hash({ operation: a.operation, target: a.target, taskId: a.taskId, taskRevision: a.taskRevision,
+    includeOCR: a.includeOCR, document:a.document??null,applicationBundleId:a.applicationBundleId??null,expectedWindowTitle:a.expectedWindowTitle??null,question: a.operation === 'interpret' ? a.question : null, observationId: a.operation === 'verify' ? a.observationId : null });
+}
+/** One native adapter, one local fixture. Acquisition and each effect have independent exact bindings. */
+export function handsExecutionBinding(a) {
+  if (!/^window-[0-9]{1,10}$/.test(a?.target ?? '') || typeof a?.taskId !== 'string' || !a.taskId.length || a.taskId.length > 100 ||
+      !Number.isSafeInteger(a?.taskRevision) || a.taskRevision < 0) return null;
+  const common = { operation: a.operation, target: a.target, taskId: a.taskId, taskRevision: a.taskRevision };
+  if (a.operation === 'acquire') {
+    try { const u = new URL(a.document);
+      if (u.protocol !== 'http:' || !['localhost', '127.0.0.1'].includes(u.hostname) || !u.port || +u.port < 1024 || +u.port > 65535 ||
+          u.username || u.password || u.search || u.hash || u.pathname !== '/hands-native-simulation.html') return null;
+    } catch { return null; }
+    return hash({ ...common, document: a.document });
+  }
+  if (!['press', 'type', 'select', 'scroll'].includes(a.operation) ||
+      !['leaseId', 'observationId', 'controlId', 'actionId'].every(k => typeof a[k] === 'string' && a[k].length > 0 && a[k].length <= 160) ||
+      a.intentRef !== a.actionId || (a.operation === 'type' && (typeof a.value !== 'string' || a.value.length > 64))) return null;
+  return hash({ ...common, leaseId: a.leaseId, observationId: a.observationId, controlId: a.controlId, actionId: a.actionId, intentRef: a.intentRef,
+    value: a.operation === 'type' ? a.value : null });
+}
 export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59, 999); return d.getTime(); };
 
 /**
@@ -69,6 +100,10 @@ export const endOfToday = (t) => { const d = new Date(t); d.setHours(23, 59, 59,
  */
 export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
   switch (module) {
+    case 'handsExecutor': return op === 'availability' || op === 'release' ? null : handsExecutionBinding({ ...args, operation: op }) ? 'hands-native-action' : { refuse: 'Only exact supervised local rehearsal actions are supported.' };
+    // v6.8.7: 'supervision' reports input-monitor delivery counts only (no content, no capture, no action).
+    case 'hands': return op === 'availability' || op === 'invalidate' || op === 'supervision' ? null :
+      ['inspect', 'interpret', 'verify'].includes(op) && handsInspectionBinding({ ...args, operation: op }) ? 'hands-inspect' : { refuse: 'Hands permits only a bound selected-window inspection; no actions are enabled.' };
     case 'vision': {
       if (op !== 'recognizeText') return { refuse: `vision has no governed operation ${op}.` };
       const source = String(args?.source ?? '');
@@ -229,9 +264,11 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (purposes && !purposes.includes(purpose)) return { error: `${CONSENT_CAPABILITIES[cap].label}: purpose must be ${purposes.join(' or ')}.` };
       if (cap === 'calendar-create' && !bind) return { error: 'A calendar event is created only from a confirmed preview.' };
       if (cap === 'calendar-delete' && typeof bind?.eventId !== 'string') return { error: 'An event is deleted only when you confirm that one event.' };
+      if (cap === 'hands-native-action' && !handsExecutionBinding(bind)) return { error: 'A native action needs an exact task, lease, observation and control binding.' };
+      if (cap === 'hands-inspect' && !handsInspectionBinding(bind)) return { error: 'Choose one window and task revision before approving its inspection.' };
       const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
       const expiresAt = now() + PER_USE_TTL_MS;
-      grants.set(ref, { capability: cap, purpose, binding: cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
+      grants.set(ref, { capability: cap, purpose, binding: cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
       log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
       return { ok: true, consentRef: ref, expiresAt };
     },
@@ -268,10 +305,12 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       const g = typeof consentRef === 'string' ? grants.get(consentRef) : null;
       if (!g || g.capability !== need) { log({ action: 'refuse', capability: need, reason: 'no-grant' }); return { ok: false, code: 'consent', error: need === 'camera-smoke' ? 'TAI cannot use the camera in this version. Only the owner\'s camera smoke can take one still.' : need === 'camera-look' ? 'TAI cannot use the camera on his own. Only your Look click in Test Lab can take one still.' : `${def.label} needs your go-ahead each time.` }; }
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
+      if (need === 'hands-native-action' && g.binding !== handsExecutionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The native action differs from the exact approved step.' }; }
+      if (need === 'hands-inspect' && g.binding !== handsInspectionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The selected window, task or pixel scope changed. Approve a new inspection.' }; }
       if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
-      const out = need === 'camera-smoke' || need === 'camera-look' || need === 'desk-lab' ? { ...args, purpose: g.purpose } : args;
+      const out = need === 'camera-smoke' || need === 'camera-look' || need === 'desk-lab' || need === 'hands-native-action' ? { ...args, purpose: g.purpose } : args;
       return { ok: true, args: out, capability: need, consume: () => { grants.delete(consentRef); log({ action: 'use', capability: need, op, consentRef }); } };
     },
     state() {

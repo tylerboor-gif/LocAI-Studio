@@ -1,3 +1,5 @@
+import { withHandsTaskContext } from '../hands/taskContext';
+import { workingProfileFor, workingGuidance } from '../workingMode';
 import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // ── brains/appleBrain.ts (v6.8.5 M3) — Apple Intelligence as a TAI brain, through LocAI Senses.app ──
@@ -13,7 +15,7 @@ import type { TaiResponderContext } from '../responder';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
-import { noteAppleContextTokens } from '../appleContext';
+import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
 import { nowLine } from '../now';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
@@ -21,12 +23,15 @@ import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../capabilit
 import { compactCapabilityFacts } from '../capabilities/personaFacts';
 
 export interface AppleReplyMetrics {
+  contextAccounting?: { basis: string; promptTokens?: number; instructionTokens?: number; toolTokens?: number; contextTokens?: number; retainedTranscriptTokens: null; imageTokens: null; countMs?: number };
   ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number;
   compacted: boolean; overflowEvents: number; resultClass: string; osBuild: string; personaHash: string;
 }
 export type AppleReadiness = 'available' | 'device-not-eligible' | 'apple-intelligence-off' | 'model-not-ready' | 'unknown' | 'broker-unavailable';
 
 export class AppleGuardrailRefusal extends Error { readonly code = 'guardrail-refusal'; constructor() { super("Apple's guardrails declined this request."); this.name = 'AppleGuardrailRefusal'; } }
+/** v6.8.7 decision 4: the packed request does not fit Apple's context window. Raised before any model call. */
+export class AppleOverWindow extends Error { readonly code = 'apple-over-window'; constructor(public inputTokens: number, public contextTokens: number) { super(`The request (about ${inputTokens} tokens with the reply reserve) exceeds Apple Intelligence's ${contextTokens}-token window.`); this.name = 'AppleOverWindow'; } }
 export class AppleUnavailable extends Error { readonly code = 'apple-unavailable'; constructor(public state: AppleReadiness, detail: string) { super(detail); this.name = 'AppleUnavailable'; } }
 
 export interface AppleBrain extends Brain {
@@ -117,7 +122,9 @@ export function markAppleSupplied(seen: AppleSeen, c: Pick<AppleCatchUp, 'suppli
   if (currentTurnId) { seen.ids.add(currentTurnId); seen.ownReplyAfter = currentTurnId; }
 }
 
-export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number } = {}): AppleBrain {
+export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
+  /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
+  refuseOverWindow?: () => boolean } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
@@ -130,6 +137,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   let openedGuardrails: string | null = null;
   const NO_TOOLS: AppleToolSet = { decls: [], byName: new Map(), hash: 'none' };
   let toolSet: AppleToolSet = NO_TOOLS;
+  let openedInstructions = '';
   const currentTools = (): AppleToolSet => opts.tools ? appleToolList(currentCapabilitySnapshot()) : NO_TOOLS;
   const brain: AppleBrain = {
     manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
@@ -173,16 +181,17 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {
-      const id = sessionId; sessionId = null; openedHash = ''; openedPersonaHash = ''; toolSet = NO_TOOLS;
+      const id = sessionId; sessionId = null; openedHash = ''; openedPersonaHash = ''; openedInstructions = ''; toolSet = NO_TOOLS;
       if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
+      context = await withHandsTaskContext(userText, context);
       const signal = context.signal ?? new AbortController().signal;
       // v6.8.5.2: standing alone, Apple Intelligence cannot see pixels; a look request gets the truthful host sentence
       // (nothing captured) instead of a model guess. In Qwen + Apple the hybrid sends looks to Qwen before this.
       if (refusalAsReply && lookRequest(userText)) {
         const reply = lookUnsupportedReason('apple-intelligence')!;
-        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'Look requested in Apple Intelligence: no local model here can see images. Nothing captured.' });
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'This Apple conversation route has no image attachment. Native window inspection is a separate approved surface; nothing captured here.' });
         context.onText?.(reply); return reply;
       }
       await open(context.behaviorText ?? loadTaiBehavior().text, signal);
@@ -215,9 +224,14 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       };
       try {
         const gen = opts.config?.();
+        const workingMode = workingProfileFor(userText);
+        // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
+        const prompt = `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${workingGuidance(workingMode)}\n\nThe owner says: ${userText}`;
+        const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
+        if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
         // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
-        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt: `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}The owner says: ${userText}`, stream: !!context.onText,
+        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
+          'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
           { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
         await Promise.allSettled(answering);
@@ -230,10 +244,10 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
             ...(context.hostData ? context.hostData.items : []),
             { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: userText.length, extent: 'full' as const }],
           summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: 'catch-up bound (newest 8 turns, 1,800 characters)' })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
-          budget: { basis: result.estTokens ? 'estimated' : 'unknown', inputTokens: null, chars: null },
+          budget: { basis: requestBudget.basis, inputTokens: requestBudget.inputTokens, chars: requestBudget.chars },
           destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
         lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
-        lastMetrics = { ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
+        lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
         context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
           ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
@@ -264,6 +278,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     if (sessionId) await brain.close!();
     const id = `${opts.sessionPrefix ?? 'tai'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
+    openedInstructions = persona.text;
     const { result } = await invoke<{ guardrails?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}),
       ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
