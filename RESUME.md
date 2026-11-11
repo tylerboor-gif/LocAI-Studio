@@ -2,7 +2,7 @@
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Inherited v6.8.7 development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`.
 Base: `main` at `cbb2507a8f050e9bb60b7e4449b355c3a09bd418` (the v6.8.7 merge; grid ran on `ab60a680`: 421 executed, 419 passed).
-Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–2 pushed; waiting for GitHub's Mac check before Owner Checkpoint A.** No candidate named: GitHub Actions stalled (all runs queued, logs 502) before the Mac compile of LocAI Browser could be read.
+Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–2 pushed; Owner Checkpoint A blocked on GitHub.** No candidate named: GitHub stopped starting jobs (Mac and Linux fail in 2 s, no runner assigned) before the last Mac check could run.
 
 Plan: [build plan](docs/build-contract/v6.8.7.1/LocAI_v6_8_7_1_SHOW_ME_BUILD_PLAN_2026-11-10.md) with two kickoff corrections:
 (1) cloud escalation is Apple Private Cloud Compute through Ty's "TAI Cloud" shortcut (each run confirmed with its exact
@@ -16,7 +16,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | 0 — v6.8.7 debt, grid fixes, D6 | Done (see below) |
 | 1 — LocAI Browser, Read tier | Done; Mac compile + `browser-sim` on GitHub's Mac pending this push |
 | 2 — Show me | Done; Mac checks pending (see below) |
-| Owner checkpoint A (`browse-a`) | Blocked: Mac preflight on the tip not yet run (GitHub queue) |
+| Owner checkpoint A (`browse-a`) | Blocked: GitHub will not start jobs; last real Mac run 22/25 |
 | 3 — Search and fetch | Not started |
 | 4 — Context budget (+ PCC offer) | Not started |
 | 5 — Interact tier | Not started |
@@ -43,6 +43,13 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 - Voice "hold on" / "stop" pause or stop a browser task (existing path). Highlight ring (`highlight`) ready for Gate 5.
 - `tai-native-build-stall.ts` now requires all three bundles to compile and sign (was "2"; stricter; approved by Ty).
 - `v6863-reads.ts`: STANDING_READS now includes `browser-read` (planned in D1; Ty's instruction).
+
+## Mac findings (GitHub macOS 26, real LocAI Browser)
+
+- macos-15 compiled all three apps but could not launch them (-10825: needs macOS 26); preflight moved to macos-26.
+- Run on `f044ec62`: browser-sim 22/25. Causes named and fixed in `61ae53f3` (not yet run): waits finished on any navigation's event (late failure of a refused page closed the next wait) → each wait bound to its own navigation; redirect to http now refused at the redirect.
+- Open: the page received a non-null answer to `prompt`; the fixture now records what it got (probe-first, no fix yet).
+- Quick lane on `2ac6185d`: ESCALATED, every test that ran passed.
 
 ## Escalations for the one milestone run
 
