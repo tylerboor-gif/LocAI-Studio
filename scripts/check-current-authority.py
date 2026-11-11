@@ -4,6 +4,11 @@ BASE='9b9152cf9db157c0ece2f2b65c2d00f630976d09'
 class AuthorityError(ValueError): pass
 def need(condition, code):
     if not condition: raise AuthorityError(code)
+BASELINE_687='d6603f984cf3991a61c6c18b35b6b515eb170ab7'
+def entrypoint_687(top):
+    """v6.8.7 entrypoints: either lifecycle phrase is legitimate, but the work must stay NOT RELEASED and NOT QUALIFIED on the exact development baseline."""
+    need('CLOSED FOR OWNER GRID' in top or 'QUALIFICATION IN PROGRESS / NOT RELEASED' in top,'ENTRYPOINT_SCOPE')
+    need('NOT RELEASED' in top and 'NOT QUALIFIED' in top and BASELINE_687 in top,'ENTRYPOINT_SCOPE')
 def validate(data, read_bytes, blob):
     need(data.get('schema')==1, 'SCHEMA')
     current=data['current_work']; qualified=data['latest_qualified_baseline']
@@ -38,9 +43,16 @@ def selftest(data):
         try: validate(bad,lambda p:fake[p],lambda p:blobs[p])
         except AuthorityError as error: assert str(error)==expected,(expected,error)
         else: raise AssertionError('negative control did not refuse '+expected)
+def selftest_entrypoint():
+    good='**CLOSED FOR OWNER GRID · NOT RELEASED · NOT QUALIFIED.**\nDevelopment baseline: `'+BASELINE_687+'`.'
+    entrypoint_687(good); entrypoint_687(good.replace('CLOSED FOR OWNER GRID','QUALIFICATION IN PROGRESS / NOT RELEASED'))
+    for bad in [good.replace('NOT QUALIFIED','QUALIFIED'),good.replace('NOT RELEASED','RELEASED'),good.replace(BASELINE_687,'0'*40),good.replace('CLOSED FOR OWNER GRID','CLOSED')]:
+        try: entrypoint_687(bad)
+        except AuthorityError as error: assert str(error)=='ENTRYPOINT_SCOPE'
+        else: raise AssertionError('entrypoint negative control did not refuse')
 def main():
     data=json.loads(pathlib.Path('docs/qualification/current.json').read_text())
-    selftest(data)
+    selftest(data); selftest_entrypoint()
     def original(path):return subprocess.check_output(['git','show',BASE+':'+path])
     def blob(path):return subprocess.check_output(['git','rev-parse',BASE+':'+path]).decode().strip()
     validate(data,lambda p:pathlib.Path(p).read_bytes(),blob)
@@ -71,8 +83,11 @@ def main():
         elif data.get('version')=='6.8.6.3' and current['status']=='ENGINEERING_CLOSED_NOT_FULLY_QUALIFIED':
             need(('ENGINEERING CLOSED' in top or 'Engineering closed' in top)
                  and 'NOT FULLY QUALIFIED' in top and 'baseline' in top,'ENTRYPOINT_SCOPE')
+        elif data.get('version')=='6.8.7':
+            need(data['current_work']['development_baseline_commit']==BASELINE_687,'ENTRYPOINT_SCOPE')
+            entrypoint_687(top)
         else:
             need('QUALIFICATION IN PROGRESS / NOT RELEASED' in top
                  and 'baseline' in top,'ENTRYPOINT_SCOPE')
-    print(json.dumps(dict(status='AUTHORITY_PASS',source=subprocess.check_output(['git','rev-parse','HEAD']).decode().strip(),qualified_baseline=BASE,current_candidate='NOT_QUALIFIED',negative_controls=5,historical_records_unchanged=True)))
+    print(json.dumps(dict(status='AUTHORITY_PASS',source=subprocess.check_output(['git','rev-parse','HEAD']).decode().strip(),qualified_baseline=BASE,current_candidate='NOT_QUALIFIED',negative_controls=9,historical_records_unchanged=True)))
 if __name__=='__main__': main()

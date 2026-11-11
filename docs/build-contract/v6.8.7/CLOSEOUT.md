@@ -45,3 +45,7 @@ Still saying 6.8.6.6 in files closeout may not edit: `src/utils/bench/suites.ts`
 6. **Label change.** Ty approved replacing my first label with the one above after `release.current_ui_notes_render` failed; nothing else in the entry changed.
 7. **Open from the finishing pass:** `tests/mounted-ui/tai-model-cards.tsx` is held and its assertion untouched; approve rewriting it or keep the hold?
 8. **Version stragglers:** `suites.ts` still says 6.8.6.6 (see above). Not touched.
+
+## Corrective reissue (owner-requested, after closeout 6097614a)
+
+The grid's authority check refused the new status (`ENTRYPOINT_SCOPE`). Changed: `scripts/check-current-authority.py` (a v6.8.7 rule accepts `CLOSED FOR OWNER GRID` or `QUALIFICATION IN PROGRESS / NOT RELEASED`, and still requires `NOT RELEASED`, `NOT QUALIFIED` and development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`; four new negative controls), `docs/LocAI_START_HERE.md` (new v6.8.7 top section; older sections kept as history), and the candidate wording in `RESUME.md` and this file. No behaviour, test, workflow or `suites.ts` change. The candidate is the branch tip after this commit; closeout `6097614a` is superseded as candidate.

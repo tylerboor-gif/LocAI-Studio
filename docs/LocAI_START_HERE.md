@@ -1,4 +1,12 @@
-# LocAI start here — current v6.8.6.6 work
+# LocAI start here — current v6.8.7 work
+
+**CLOSED FOR OWNER GRID · NOT RELEASED · NOT QUALIFIED.** Development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7` (v6.8.6.6 owner-accepted development baseline with exceptions; its 411 executed / 404 PASS / 7 FAIL receipt is unchanged). The historical qualified baseline remains v6.8.6 (344/344 at the recorded source). App version 6.8.7 is a Hands pilot: a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase, and Gate 8 (real booking) is DEFERRED / NOT RUN. Raw failures stay failures; no milestone grid has been run on this version.
+
+Current branch: `claude/v6.8.7-sol-hands`, draft PR #107. The candidate is the branch tip; the owner tests by pulling it in GitHub Desktop. Machine-readable pointer: [current.json](qualification/current.json). Handoff and owner-accepted exceptions: [RESUME.md](../RESUME.md). Build status: [BUILD_STATE.md](../BUILD_STATE.md). Closeout record: [CLOSEOUT.md](build-contract/v6.8.7/CLOSEOUT.md). Every section below is retained strictly as historical context, not current instructions.
+
+---
+
+# LocAI start here — superseded v6.8.6.6 work (historical)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED.** The active v6.8.6.6 back-out is **NOT FULLY QUALIFIED**. The historical qualified baseline remains v6.8.6 (344/344 at the recorded source), not the current candidate. The exact-source macOS native build passed on 14676d9; the subsequent change is authority metadata only, with no new release claim. GitHub milestone attempt 42718586835 stopped at ENTRYPOINT_SCOPE before running product tests. The two named owner exceptions remain recorded in RESUME; raw failures stay failures. This paragraph supersedes older status language below.
 

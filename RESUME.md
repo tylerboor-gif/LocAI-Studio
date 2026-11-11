@@ -3,7 +3,7 @@
 **CLOSED FOR OWNER GRID · NOT RELEASED · NOT QUALIFIED.**
 Development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Branch `claude/v6.8.7-sol-hands`,
 draft [PR #107](https://github.com/tylerboor-gif/LocAI-Studio/pull/107).
-**Candidate SHA: the branch tip** — the closeout commit (version 6.8.7, release notes, state documents; no behaviour change) on top of `b7256d22`, the commit the hands-b receipt names. Nothing is pushed after it.
+**Candidate SHA: the branch tip** — the corrective reissue (authority validator accepts the CLOSED FOR OWNER GRID status; START_HERE aligned; no behaviour change) on top of closeout `6097614a`, which sits on `b7256d22`, the commit the hands-b receipt names. Nothing is pushed after it.
 
 ## Third hands-b receipt (5275b439, comment 6799457936) — kept exactly as posted
 
