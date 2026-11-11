@@ -31,7 +31,7 @@ export function TripPreparation({ saved, onSave, active }: { saved?: TripDraft; 
     setError('');try{const draft=createTripDraft(terms,evidence,confirmed);await onSave(draft);setSavedAt(draft.preparedAt);}
     catch(e){setError((e as Error).message);}
   }
-  return <Disclosure title="Prepare a trip for review">
+  return <Disclosure title="Prepare a trip for review" data-trip-preparation>
     <p className="ui-note">Read a narrow Calendar/Mail window, then confirm your own trip facts. The draft stays on this Mac. The parking rehearsal uses dummy data; this draft cannot book or pay.</p>
     <Disclosure title="Find permitted trip evidence">
       <SettingRow label="From" help="Include a UTC offset, for example 2027-01-10T00:00-05:00." htmlFor="trip-search-from" control={<Field id="trip-search-from" width="md" value={search.start} onChange={e=>query('start',e.target.value)} />} />

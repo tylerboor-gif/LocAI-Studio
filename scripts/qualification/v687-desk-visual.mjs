@@ -172,6 +172,50 @@ async function rehearsal(page, name) {
   await page.locator('[data-tai-activity-detail]').scrollIntoViewIfNeeded();
   await page.screenshot({path:join(out,name+'-activity-history.png'),animations:'disabled'});
 }
+// v6.8.7 Gate 5: the expanded trip-preparation form in each theme and width. Geometry, labels, readable contrast and
+// the protected rule that any edit clears the owner's confirmation. Synthetic launcher; no Calendar/Mail is read.
+async function tripForm(page, name) {
+  await page.getByRole('tab', {name:'Parking simulation',exact:true}).click();
+  const form = page.locator('[data-trip-preparation]');
+  const open = async title => { const b = form.getByRole('button', {name:title, exact:true}); if (await b.getAttribute('aria-expanded') !== 'true') await b.click(); };
+  await form.scrollIntoViewIfNeeded();
+  await open('Prepare a trip for review'); await open('Find permitted trip evidence'); await open('Review exact trip and parking terms');
+  const audit = await form.evaluate(root => {
+    const box = root.getBoundingClientRect();
+    // rgb()/rgba() on a 0–255 scale, color(srgb …) on 0–1; returns [r, g, b, alpha].
+    const parse = c => { const n = (c.match(/[\d.]+/g) ?? []).map(Number); if (c.startsWith('color(')) return [n[0] * 255, n[1] * 255, n[2] * 255, n[3] ?? 1]; return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1]; };
+    // The effective background: composite every translucent layer from the first opaque ancestor (or white) upward.
+    const solid = el => { const layers = []; for (let e = el; e; e = e.parentElement) { const c = parse(getComputedStyle(e).backgroundColor); if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } }
+      let base = [255, 255, 255]; for (const [r, g, b, a] of layers.reverse()) base = [r * a + base[0] * (1 - a), g * a + base[1] * (1 - a), b * a + base[2] * (1 - a)]; return base; };
+    const lum = rgb => { const [r, g, b] = rgb.map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = el => { const fg = parse(getComputedStyle(el).color).slice(0, 3), bg = solid(el); const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x); return (a + 0.05) / (b + 0.05); };
+    const controls = [...root.querySelectorAll('input, button, [role="switch"], [role="combobox"]')].filter(el => el.getClientRects().length);
+    return {
+      overflow: root.scrollWidth > root.clientWidth + 2,
+      outside: controls.filter(el => { const b = el.getBoundingClientRect(); return b.left < box.left - 1 || b.right > box.right + 1; }).map(el => el.id || el.textContent.trim().slice(0, 40)),
+      unlabelled: [...root.querySelectorAll('input')].filter(el => !el.labels?.length && !el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby')).map(el => el.id || el.type),
+      lowContrast: [...controls, ...root.querySelectorAll('.ui-note, label')].filter(el => el.getClientRects().length && ratio(el) < 4.5).map(el => `${el.id || el.textContent.trim().slice(0, 30)} ${ratio(el).toFixed(2)}`),
+      fields: root.querySelectorAll('input').length,
+    };
+  });
+  assert.equal(audit.overflow, false, 'trip form has no horizontal overflow');
+  assert.deepEqual(audit.outside, [], 'every trip control stays inside the form');
+  assert.deepEqual(audit.unlabelled, [], 'every trip field has a label');
+  assert.deepEqual(audit.lowContrast, [], 'trip form text meets 4.5:1 in this theme');
+  assert.ok(audit.fields >= 16, 'expanded form shows its search and review fields: ' + audit.fields);
+  const save = form.getByRole('button', {name:'Save reviewed trip draft', exact:true}), reviewed = form.getByRole('switch', {name:'Trip details reviewed', exact:true});
+  await form.locator('#trip-site').fill('Synthetic airport parking');
+  assert.equal(await save.isDisabled(), true, 'nothing saves before the owner confirms');
+  await reviewed.click(); assert.equal(await reviewed.getAttribute('aria-checked'), 'true'); assert.equal(await save.isDisabled(), false);
+  await form.locator('#trip-airport').fill('XYZ');
+  assert.equal(await reviewed.getAttribute('aria-checked'), 'false', 'any edit clears the confirmation'); assert.equal(await save.isDisabled(), true);
+  // The working-mode control is host-supplied and follows the selected transport: Notes only is not a local model.
+  const working = page.locator('[data-tai-working-mode]');
+  assert.equal(await working.count(), 1, 'one working-mode control in the TAI settings rail');
+  assert.match(await working.innerText(), /Saved for local TAI/, 'Notes only does not offer working guidance for this session');
+  await form.locator('#trip-site').scrollIntoViewIfNeeded();
+  await page.screenshot({path:join(out,name+'-trip-form.png'),animations:'disabled'});
+}
 const before = await serve(beforeRoot), after = await serve(root), results = [];
 try {
   for (const [name, app, theme, width] of [
@@ -227,6 +271,7 @@ try {
       assert.deepEqual(errors, [], 'no browser page errors');
       await page.screenshot({ path: join(out, `${name}.png`), timeout: 30000, animations: 'disabled' });
       if (name !== 'before') { await rehearsal(page, name); assert.deepEqual(errors, [], 'no errors through the guided Activity workflow'); }
+      if (name !== 'before') { await tripForm(page, name); assert.deepEqual(errors, [], 'no errors through the trip form'); }
       if (name !== 'before') {
         const evidence = await page.evaluate(async () => (await (await fetch('/launcher/tai/telemetry/bench?suite=hands-workspace&limit=500', {headers:{'X-LocAI-Client':'locai-app'}})).json()).runs);
         assert.ok(evidence.some(r => r.event === 'gesture-accepted'), 'actual app emitted gesture classifications');
