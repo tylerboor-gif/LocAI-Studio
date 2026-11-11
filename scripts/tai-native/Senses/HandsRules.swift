@@ -37,9 +37,11 @@ struct HandsWindowMatch {
         return bothMatches == 1 ? "frame-title" : nil
     }
     var diagnostics: [String: Any] {
-        ["failure": HandsFailure.windowMatch.rawValue, "axWindows": axWindows, "idMatches": idMatches, "idCallFailed": idQueried == 0,
+        // Typed first: inside an [String: Any] literal the ternary's -1 would become an Int (found on the Mac fixture run).
+        let diff: Double = minFrameDiff.isFinite ? (minFrameDiff * 10).rounded() / 10 : -1
+        return ["failure": HandsFailure.windowMatch.rawValue, "axWindows": axWindows, "idMatches": idMatches, "idCallFailed": idQueried == 0,
          "frameMatches": frameMatches, "titleMatches": titleMatches, "scTitlePresent": scTitlePresent,
-         "minFrameDiffPt": minFrameDiff.isFinite ? (minFrameDiff * 10).rounded() / 10 : -1]
+         "minFrameDiffPt": diff]
     }
 }
 
@@ -47,5 +49,21 @@ struct HandsWindowMatch {
 enum HandsFailure: String {
     case windowMatch = "WINDOW_MATCH", chromeWebAreaMissing = "CHROME_WEB_AREA_MISSING", treeTruncated = "TREE_TRUNCATED",
          sensitiveField = "SENSITIVE_FIELD", monitorSilent = "MONITOR_SILENT", staleObservation = "STALE_OBSERVATION",
-         axActionRefused = "AX_ACTION_REFUSED", verifyMismatch = "VERIFY_MISMATCH"
+         axActionRefused = "AX_ACTION_REFUSED", verifyMismatch = "VERIFY_MISMATCH",
+         // v6.8.7 R3
+         ownerInputPause = "OWNER_INPUT_PAUSE", ownerInputWaitTimeout = "OWNER_INPUT_WAIT_TIMEOUT",
+         practiceChromeRequired = "PRACTICE_CHROME_REQUIRED", stepFailed = "HANDS_STEP_FAILED"
 }
+
+/// v6.8.7 R3: the practice Chrome instance is the one started with LocAI's own profile folder. Pure: arguments in, facts out.
+let handsPracticeProfileSuffix = "/.locai/hands/chrome-profile"
+func handsPracticeChrome(arguments: [String]) -> (practiceProfile: Bool, launchedWithFlag: Bool) {
+    let profile = arguments.contains { arg in
+        guard arg.hasPrefix("--user-data-dir=") else { return false }
+        var path = String(arg.dropFirst("--user-data-dir=".count)); while path.hasSuffix("/") { path.removeLast() }
+        return path.hasSuffix(handsPracticeProfileSuffix)
+    }
+    return (profile, arguments.contains("--force-renderer-accessibility"))
+}
+/// v6.8.7 R3: execution starts only after the owner has let go: no input for `quietMs`, within `limitMs`.
+func handsQuietEnough(secondsSinceInput: Double, quietMs: Double = 750) -> Bool { secondsSinceInput * 1000 >= quietMs }

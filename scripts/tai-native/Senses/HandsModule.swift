@@ -54,6 +54,24 @@ let handsChromeBundle = "com.google.Chrome"
 private let handsKeyEvents: [CGEventType] = [.keyDown, .flagsChanged]
 private let handsPointerEvents: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged, .scrollWheel]
 private func handsSecondsSince(_ types: [CGEventType]) -> Double { types.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? .infinity }
+/// v6.8.7 R3: a process's launch arguments (same-user processes only), to recognize LocAI's practice Chrome by profile.
+func handsProcessArguments(_ pid: pid_t) -> [String] {
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid], size = 0
+    guard sysctl(&mib, 3, nil, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctl(&mib, 3, &buffer, &size, nil, 0) == 0, size > MemoryLayout<Int32>.size else { return [] }
+    let argc = Int(buffer.withUnsafeBytes { $0.load(as: Int32.self) })
+    var index = MemoryLayout<Int32>.size
+    while index < size, buffer[index] != 0 { index += 1 }   // executable path
+    while index < size, buffer[index] == 0 { index += 1 }   // padding
+    var args: [String] = []
+    while args.count < argc, index < size {
+        let start = index
+        while index < size, buffer[index] != 0 { index += 1 }
+        args.append(String(decoding: buffer[start..<index], as: UTF8.self)); index += 1
+    }
+    return args
+}
 /// Poller state lives on its own serial queue only.
 private final class HandsPollBox: @unchecked Sendable { var poll = HandsInputPoll() }
 struct HandsWindow: @unchecked Sendable {
@@ -69,6 +87,7 @@ struct HandsTree: @unchecked Sendable {
     var truncated = false
     var visited = 0
     var webAreaFound: Bool? = nil, webAreaWaitMs = 0
+    var practiceProfile = false, launchedWithFlag = false
     let readStarted = brokerNowMs()
     mutating func walk(_ element: AXUIElement, path: String = "0", depth: Int = 0) {
         guard depth < 18, visited < 400, !Task.isCancelled, brokerNowMs() - readStarted < 1_000 else { truncated = true; return }
@@ -99,6 +118,9 @@ struct HandsTree: @unchecked Sendable {
 final class HandsModule: BrokerModule, @unchecked Sendable {
     let id = "hands", version = "1"
     private var epoch = 0
+    /// v6.8.7 R3: bumped only by real invalidation (Stop & discard, sleep/lock, explicit invalidate), never by owner
+    /// input, so the owner's own click cannot cancel the read-only inspection it started.
+    private var readEpoch = 0
     private var inputPoller: DispatchSourceTimer?
     private let pollQueue = DispatchQueue(label: "local.locai.senses.hands.input-poll")
     private var observedOwnerInput = false
@@ -113,7 +135,13 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
          "readinessReason": "One owner-selected window. No native actions enabled.", "transport": "macos-accessibility",
          "observationTTLms": Int(handsObservationTTL), "executor": false, "imageProfile": handsImageProfileAvailable(), "appleModelAvailable": appleModelReadiness().state == "available", "osGating": ["minimum": "26.0"]]
     }
-    private func invalidate() { epoch += 1; snapshots.removeAll(); for task in tasks.values { task.cancel() } }
+    private func invalidate() { epoch += 1; readEpoch += 1; snapshots.removeAll(); for task in tasks.values { task.cancel() } }
+    /// v6.8.7 R3 input policy: owner input makes every existing observation stale for any later action (the action
+    /// path re-checks revision and fingerprint, unchanged), but never cancels or invalidates a read in flight.
+    private func ownerInputSeen() { observedOwnerInput = true; epoch += 1; snapshots.removeAll() }
+    var ownerInputCount: Int { pointerInputEvents + keyInputEvents }
+    /// Seconds since the last physical key or pointer event (HID state). Used to wait for the owner to let go.
+    func secondsSinceOwnerInput() -> Double { min(handsSecondsSince(handsKeyEvents), handsSecondsSince(handsPointerEvents)) }
     private func monitorInput() {
         guard inputPoller == nil else { return }
         if workspaceMonitors.isEmpty {
@@ -133,7 +161,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                 guard let self else { return }
                 if seen.key { self.keyInputEvents += 1 }
                 if seen.pointer { self.pointerInputEvents += 1 }
-                self.observedOwnerInput = true; self.invalidate()
+                self.ownerInputSeen()
             }
         }
         timer.resume(); inputPoller = timer
@@ -177,20 +205,28 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
     }
     func readTree(_ window: HandsWindow) async throws -> HandsTree {
         let worker = Task.detached { () async throws -> HandsTree in
-            // v6.8.7 R2: Chrome builds a page's AX tree only after a client asks. Ask (allowlisted Chrome only; an
-            // unsupported attribute is ignored), then re-read for up to 1 s until an AXWebArea appears.
+            // v6.8.7 R2/R3: Chrome builds a page's AX tree only after a client asks. Ask (allowlisted Chrome only; an
+            // unsupported attribute is ignored). LocAI's practice instance (its own profile) also gets
+            // AXEnhancedUserInterface and up to 3 s; any other Chrome keeps the 1 s re-read.
             let chrome = window.application["bundleId"] as? String == handsChromeBundle
+            var practice = (practiceProfile: false, launchedWithFlag: false)
             if chrome, let pid = window.application["pid"] as? Int {
-                _ = AXUIElementSetAttributeValue(AXUIElementCreateApplication(pid_t(pid)), "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                let app = AXUIElementCreateApplication(pid_t(pid))
+                _ = AXUIElementSetAttributeValue(app, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+                practice = handsPracticeChrome(arguments: handsProcessArguments(pid_t(pid)))
+                if practice.practiceProfile { _ = AXUIElementSetAttributeValue(app, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
             }
-            let started = brokerNowMs()
+            let started = brokerNowMs(), limit: Double = practice.practiceProfile ? 3_000 : 1_000
             var tree = HandsTree(); tree.walk(window.ax)
-            while chrome, !tree.controls.contains(where: { $0["role"] as? String == "AXWebArea" }), brokerNowMs() - started < 1_000 {
+            while chrome, !tree.controls.contains(where: { $0["role"] as? String == "AXWebArea" }), brokerNowMs() - started < limit {
                 try await Task.sleep(nanoseconds: 100_000_000)
                 tree = HandsTree(); tree.walk(window.ax)
             }
             try Task.checkCancellation()
-            if chrome { tree.webAreaFound = tree.controls.contains { $0["role"] as? String == "AXWebArea" }; tree.webAreaWaitMs = Int(brokerNowMs() - started) }
+            if chrome {
+                tree.webAreaFound = tree.controls.contains { $0["role"] as? String == "AXWebArea" }; tree.webAreaWaitMs = Int(brokerNowMs() - started)
+                tree.practiceProfile = practice.practiceProfile; tree.launchedWithFlag = practice.launchedWithFlag
+            }
             return tree
         }
         return try await withTaskCancellationHandler(operation: { try await worker.value }, onCancel: { worker.cancel() })
@@ -243,7 +279,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
         }
         guard tasks.isEmpty else { call.fail("busy", "A window inspection is already running.", .refused); return }
         monitorInput()
-        let capturedEpoch = epoch, started = brokerNowMs()
+        let capturedEpoch = epoch, capturedRead = readEpoch, started = brokerNowMs()
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             defer { self.tasks[call.id] = nil }
@@ -257,7 +293,9 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                     "truncated": tree.truncated, "sensitiveOmitted": tree.sensitive]
                 if let document = call.args["document"] as? String {
                     let areas = tree.controls.filter { $0["role"] as? String == "AXWebArea" }
-                    if areas.isEmpty { throw HandsError.diagnosed(.chromeWebAreaMissing, "The page content is not exposed to Accessibility yet. Reload the page and inspect again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs]) }
+                    // v6.8.7 R3: the practice page is accepted only in LocAI's separate practice Chrome, never the owner's own.
+                    if !tree.practiceProfile { throw HandsError.diagnosed(.practiceChromeRequired, "This dummy page is in your own Chrome. Use Open dummy page, which opens LocAI's separate practice Chrome.", ["practiceProfile": false, "launchedWithFlag": tree.launchedWithFlag]) }
+                    if areas.isEmpty { throw HandsError.diagnosed(.chromeWebAreaMissing, "The page content is not exposed to Accessibility yet. Reload the page and inspect again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs, "launchedWithFlag": tree.launchedWithFlag, "practiceProfile": true]) }
                     guard areas.count == 1, areas[0]["document"] as? String == document else { throw HandsError.stale }
                 }
                 let fingerprint = handsDigest(identity)
@@ -292,7 +330,7 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                     afterIdentity["application"] = after.application; afterIdentity["windowTitle"] = after.window.title ?? ""
                     afterIdentity["windowBounds"] = handsBox(after.window.frame)
                     afterIdentity["truncated"] = afterTree.truncated; afterIdentity["sensitiveOmitted"] = afterTree.sensitive
-                    guard handsDigest(afterIdentity) == fingerprint, self.epoch == capturedEpoch else { throw HandsError.stale }
+                    guard handsDigest(afterIdentity) == fingerprint, self.readEpoch == capturedRead else { throw HandsError.stale }
                     if call.op == "interpret" {
                         // The bounded projection is data, not a tool list or a new permission surface.
                         let evidence = try handsModelEvidence(controls: tree.controls, ocr: ocr)
@@ -301,15 +339,15 @@ final class HandsModule: BrokerModule, @unchecked Sendable {
                     }
                 }
                 try Task.checkCancellation()
-                guard !call.cancelled, capturedEpoch == self.epoch, (call.op == "interpret" || brokerNowMs() - started < handsObservationTTL) else { throw HandsError.stale }
+                guard !call.cancelled, capturedRead == self.readEpoch, (call.op == "interpret" || brokerNowMs() - started < handsObservationTTL) else { throw HandsError.stale }
                 let ref = UUID().uuidString
-                var observation: [String: Any] = ["id": ref, "revision": self.epoch, "source": "macos-accessibility", "transport": "macos-accessibility",
+                var observation: [String: Any] = ["id": ref, "revision": capturedEpoch, "source": "macos-accessibility", "transport": "macos-accessibility",
                     "target": target, "application": selected.application, "window": ["id": Int(selected.window.windowID), "title": selected.window.title ?? "", "bounds": handsBox(selected.window.frame)],
                     "documents": tree.controls.compactMap { $0["document"] as? String }, "taskId": taskId, "taskRevision": revision,
                     "capturedAt": started, "expiresAt": started + handsObservationTTL, "privacyScope": "owner-selected-window-local-only",
                     "controls": tree.controls, "ocr": ocr, "ocrCoordinateSpace": "bounded-image-pixels-top-left", "geometry": geometry, "truncated": tree.truncated, "sensitiveOmitted": tree.sensitive,
                     "fingerprint": fingerprint, "pixelsRetained": false, "sourceDataTrusted": false, "windowMatch": selected.matchMethod]
-                if let found = tree.webAreaFound { observation["webAreaFound"] = found; observation["webAreaWaitMs"] = tree.webAreaWaitMs }
+                if let found = tree.webAreaFound { observation["webAreaFound"] = found; observation["webAreaWaitMs"] = tree.webAreaWaitMs; observation["practiceProfile"] = tree.practiceProfile; observation["launchedWithFlag"] = tree.launchedWithFlag }
                 if let interpretation { observation["interpretation"] = interpretation }
                 // A slow answer can explain a historical view but can never mint a fresh action reference.
                 observation["actionable"] = false

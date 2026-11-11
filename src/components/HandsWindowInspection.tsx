@@ -1,7 +1,7 @@
 import { NativeHandsRehearsal } from './NativeHandsRehearsal';
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, Toggle } from './ui';
-import { nativeInvoke } from '../utils/tai/nativeClient';
+import { nativeInvoke, nativeOpenPracticePage } from '../utils/tai/nativeClient';
 import { inspectWindow, invalidateWindowObservations, type WindowObservation } from '../utils/tai/hands/observation';
 
 /** The local rehearsal page: its own Chrome window, so its title stays fixed while the owner uses LocAI. */
@@ -42,14 +42,15 @@ export function HandsWindowInspection() {
   }
   /** Find the one dummy page window and select it; open it first when asked. A few short retries cover Chrome opening. */
   async function chooseDummyPage(open: boolean) {
-    if (open) window.open(DUMMY_PAGE_PATH, 'locai-native-rehearsal', 'popup,width=680,height=760');
+    // v6.8.7 R3: LocAI's separate practice Chrome (its own empty profile, accessibility on), never the owner's own Chrome.
+    if (open) { try { await nativeOpenPracticePage(`${location.origin}${DUMMY_PAGE_PATH}`); } catch (e) { setError((e as Error).message); return; } }
     for (let attempt = 0; attempt < (open ? 8 : 1); attempt++) {
       if (attempt) await new Promise(r => setTimeout(r, 500));
       const matches = (await refresh()).filter(isDummyWindow);
       if (matches.length === 1) { setTarget(matches[0].id); setError(''); return; }
-      if (matches.length > 1) { setError('More than one dummy page window is open. Close the extras, then press Select dummy page.'); return; }
+      if (matches.length > 1) { setError('More than one dummy page window is open. Close the extras (including any in your own Chrome), then press Select dummy page.'); return; }
     }
-    setError(open ? 'The dummy page did not appear as a Chrome window. LocAI must be open in Google Chrome; then press Select dummy page.' : 'No dummy page window found. Press Open dummy page first.');
+    setError(open ? 'The practice Chrome window did not appear. Check that Google Chrome is installed, then press Select dummy page.' : 'No dummy page window found. Press Open dummy page first.');
   }
   async function inspect(interpret = false) {
     const discarded = clear(); setError(''); const gen = generation.current;
@@ -67,7 +68,7 @@ export function HandsWindowInspection() {
   }
   return <Surface level={2} as="article" data-hands-window-inspection>
     <SurfaceHead level={4} title="Inspect one window" help="Read controls in a window you choose. Optional text recognition captures that window once. Everything stays on this Mac." />
-    <SettingRow label="Practice page" help="Step 1 for the rehearsal: opens the local dummy page in its own Chrome window and selects it below." control={<ButtonRow><Button size="sm" variant="primary" data-hands-open-dummy onClick={() => void chooseDummyPage(true)} disabled={busy}>Open dummy page</Button><Button size="sm" variant="quiet" data-hands-select-dummy onClick={() => void chooseDummyPage(false)} disabled={busy}>Select dummy page</Button></ButtonRow>} />
+    <SettingRow label="Practice page" help="Step 1 for the rehearsal: opens the local dummy page in LocAI's separate practice Chrome (its own empty profile) and selects it below." control={<ButtonRow><Button size="sm" variant="primary" data-hands-open-dummy onClick={() => void chooseDummyPage(true)} disabled={busy}>Open dummy page</Button><Button size="sm" variant="quiet" data-hands-select-dummy onClick={() => void chooseDummyPage(false)} disabled={busy}>Select dummy page</Button></ButtonRow>} />
     <SettingRow label="Window" help={windows.find(w => w.id === target && isDummyWindow(w)) ? 'The dummy page is selected.' : 'Refresh to see windows currently on screen, or use the practice page above.'} control={<Select label="Window to inspect" width="md" value={target} onChange={v => { clear(); setTarget(v); }} options={[{ value: '', label: 'Choose a window' }, ...windows.map(w => ({ value: w.id, label: w.label }))]} />} />
     <SettingRow label="Read text from pixels" help="Includes one screen capture. Sensitive fields or an incomplete control tree prevent capture." control={<Toggle checked={ocr} onChange={v => { clear(); setOCR(v); }} label="Read text from pixels" />} />
     <SettingRow label="Question for TAI" help="Capture this window once and ask the on-device Apple model. Window contents cannot authorize actions." htmlFor="hands-inspect-question" control={<Field id="hands-inspect-question" width="md" maxLength={500} value={question} disabled={busy} onChange={e => setQuestion(e.target.value)} />} />

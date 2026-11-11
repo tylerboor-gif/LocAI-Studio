@@ -6,7 +6,9 @@ import { inspectWindow, stopWindowInspections, invalidateWindowObservations, typ
 import { actionRecords, beginAction, finishAction, paramsDigest } from '../capabilities/actionRecords';
 import { pendingBegin, pendingEnd, pendingClear, pendingSummary, pendingUnrecorded } from '../capabilities/pendingActivity';
 import { activityEvent, activityAppend, type ActivityEntryInput } from '../activity/client';
-import { HandsStepError, failureMetrics } from './diagnostics';
+import { HANDS_FAILURES, HandsStepError, failureMetrics } from './diagnostics';
+/** v6.8.7 R3: shown in Native capabilities and the Mini while the executor waits for the owner's hands to be still. */
+export const WAITING_TO_LET_GO = 'Waiting for you to let go of the mouse and keyboard';
 
 export const NATIVE_DUMMY_PLAN = [
   { operation: 'type', role: 'AXTextField', label: 'Vehicle note (dummy)', value: 'DUMMY-VEHICLE' },
@@ -29,10 +31,10 @@ export function stopNativeExecution() {
   stopWindowInspections();
   if (!active) return;
   active.abort();
-  if (view) void emitHandsEvent('paused', view.id, { native: true, currentStep: view.currentStep }, 'hands-native');
+  if (view) void emitHandsEvent('paused', view.id, { native: true, currentStep: view.currentStep, ...failureMetrics(null, true) }, 'hands-native');
   if (view?.state === 'running') publish({ ...view, state: 'paused', detail: 'Stopped. Check the last native attempt before resuming; no queued step will run.' });
   const stoppedAt = Date.now(), taskId = view?.id;
-  void nativeInvoke('senses', 'handsExecutor', 'release', {}, { deadlineMs: 2000 }).then(() => { if (taskId) void emitHandsEvent('paused', taskId, { native: true, stopAcknowledged: true, stopAckMs: Date.now() - stoppedAt }, 'hands-native'); }).catch(() => {});
+  void nativeInvoke('senses', 'handsExecutor', 'release', {}, { deadlineMs: 2000 }).then(() => { if (taskId) void emitHandsEvent('paused', taskId, { native: true, stopAcknowledged: true, stopAckMs: Date.now() - stoppedAt, ...failureMetrics(null, true) }, 'hands-native'); }).catch(() => {});
   void invalidateWindowObservations().catch(() => {});
 }
 function controlFor(o: WindowObservation, step: typeof NATIVE_DUMMY_PLAN[number]): ObservedControl {
@@ -71,12 +73,14 @@ export async function runNativeRehearsal(target: string, document: string, taskI
     const grant = await nativeConsentGrant('hands-native-action', { purpose: 'native-rehearsal', bind: { ...args, operation } });
     signal.throwIfAborted();
     beforeDispatch?.();
-    return (await nativeInvoke<T>('senses', 'handsExecutor', operation, args, { consentRef: grant.consentRef, signal, deadlineMs: 5000 })).result;
+    // v6.8.7 R3: acquire first waits up to 15 s for the owner to let go of the mouse and keyboard.
+    return (await nativeInvoke<T>('senses', 'handsExecutor', operation, args, { consentRef: grant.consentRef, signal, deadlineMs: operation === 'acquire' ? 22000 : 5000 })).result;
   };
   const observe = () => inspectWindow({ target, taskId, taskRevision: revision, includeOCR: false, document, applicationBundleId:'com.google.Chrome' }, signal);
   try {
     // Release cannot queue behind a previous run and then silently invalidate a new lease.
     await nativeInvoke('senses', 'handsExecutor', 'release', {}, { signal, deadlineMs: 2000 }); signal.throwIfAborted();
+    publish({ ...task, detail: WAITING_TO_LET_GO });
     const lease = await invoke<{ leaseId: string }>('acquire', { target, taskId, taskRevision: revision, document }); leaseId = lease.leaseId;
     for (let index = 0; index < NATIVE_DUMMY_PLAN.length; index++) {
       signal.throwIfAborted(); if (Date.now() > deadline) throw new Error('The native rehearsal time budget expired.');
@@ -129,8 +133,11 @@ export async function runNativeRehearsal(target: string, document: string, taskI
     await emitHandsEvent('result', taskId, { native: true, confirmed: true, verifiedSteps: 5 }, 'hands-native');
     publish({ ...task, currentStep: 5, state: 'confirmed', detail: 'All five native dummy effects verified. No real reservation or charge.', observationId: view?.observationId ?? null });
   } catch (e) {
-    void emitHandsEvent('denied', taskId, { native: true, cancelled: signal.aborted, ...failureMetrics(e) }, 'hands-native');
-    publish({ ...view!, state: signal.aborted ? 'paused' : 'uncertain', detail: String((e as Error).message) });
+    const metrics = failureMetrics(e, signal.aborted);
+    void emitHandsEvent('denied', taskId, { native: true, cancelled: signal.aborted, ...metrics }, 'hands-native');
+    // v6.8.7 R3: an owner-input pause or the 15 s wait for them to let go is a pause with its reason, not an uncertain effect.
+    const ownerPause = [HANDS_FAILURES.indexOf('OWNER_INPUT_PAUSE') + 1, HANDS_FAILURES.indexOf('OWNER_INPUT_WAIT_TIMEOUT') + 1].includes(Number(metrics.failure));
+    publish({ ...view!, state: signal.aborted || ownerPause ? 'paused' : 'uncertain', detail: String((e as Error).message) });
     throw e;
   } finally {
     if (leaseId) await nativeInvoke('senses', 'handsExecutor', 'release', {}, { deadlineMs: 2000 }).catch(() => {});

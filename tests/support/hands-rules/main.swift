@@ -43,4 +43,15 @@ for _ in 0..<2 { dupId.consider(windowId: 42, selectedId: 42, frame: nil, select
 check(dupId.method == nil, "two windows reporting the same id are ambiguous")
 check(HandsWindowMatch().diagnostics["minFrameDiffPt"] as? Double == -1, "no frames read reports -1, not infinity")
 
+// v6.8.7 R3: LocAI's practice Chrome is recognized by its own profile folder, not by title or bundle id.
+let practice = handsPracticeChrome(arguments: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--user-data-dir=/Users/owner/LocAI-Studio/.locai/hands/chrome-profile", "--force-renderer-accessibility", "--no-first-run"])
+check(practice.practiceProfile && practice.launchedWithFlag, "the practice instance is recognized with its accessibility flag")
+check(handsPracticeChrome(arguments: ["chrome", "--user-data-dir=/x/.locai/hands/chrome-profile/"]).practiceProfile, "a trailing slash is the same folder")
+let own = handsPracticeChrome(arguments: ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "--profile-directory=Default"])
+check(!own.practiceProfile && !own.launchedWithFlag, "the owner's own Chrome is not the practice instance")
+check(!handsPracticeChrome(arguments: ["chrome", "--user-data-dir=/x/.locai/hands/chrome-profile-other"]).practiceProfile, "a look-alike folder is refused")
+check(!handsPracticeChrome(arguments: ["chrome", "--force-renderer-accessibility"]).practiceProfile, "the flag alone is not the practice profile")
+// v6.8.7 R3: execution waits for 750 ms without owner input before it starts.
+check(!handsQuietEnough(secondsSinceInput: 0.74) && handsQuietEnough(secondsSinceInput: 0.75), "750 ms of no input lets execution start")
+
 print(failures.isEmpty ? "OK" : failures.joined(separator: "\n"))

@@ -4,7 +4,7 @@ import { ensureDummyWindow } from './rehearsal-window.mjs';
 const answer = value => String(value ?? '').trim().toLowerCase().split(/\s+/)[0];
 const unknown = code => ({ status: 'not-run', code: `UNKNOWN_${code}` });
 /** Same order as src/utils/tai/hands/diagnostics.ts (telemetry carries the 1-based index). */
-export const HANDS_FAILURES = ['WINDOW_MATCH', 'CHROME_WEB_AREA_MISSING', 'TREE_TRUNCATED', 'SENSITIVE_FIELD', 'MONITOR_SILENT', 'STALE_OBSERVATION', 'AX_ACTION_REFUSED', 'VERIFY_MISMATCH'];
+export const HANDS_FAILURES = ['WINDOW_MATCH', 'CHROME_WEB_AREA_MISSING', 'TREE_TRUNCATED', 'SENSITIVE_FIELD', 'MONITOR_SILENT', 'STALE_OBSERVATION', 'AX_ACTION_REFUSED', 'VERIFY_MISMATCH', 'OWNER_INPUT_PAUSE', 'OWNER_INPUT_WAIT_TIMEOUT', 'PRACTICE_CHROME_REQUIRED', 'HANDS_STEP_FAILED'];
 /** The most recent coded failure in these events: the failing step as a code, plus its numbers (no page text exists here). */
 export function failureFrom(events) {
   const row = events.findLast(r => r.event === 'denied' && Number.isInteger(r.metrics?.failure) && HANDS_FAILURES[r.metrics.failure - 1]);
@@ -56,7 +56,7 @@ export async function inspection(ctx) {
   const page = await ensureDummyWindow(ctx);
   if (page.code) return { status: 'not-run', code: page.code };
   const since = Date.now();
-  const a = answer(await ctx.ask('The dummy page is open in its own Chrome window. In LocAI: Test Lab → Native capabilities → Select dummy page → Capture & ask TAI, then keep the mouse still until the answer shows; check it. Capture again and press Stop & discard while it works. Answer right, and did Stop end it? (y/n/s)'));
+  const a = answer(await ctx.ask('The dummy page is open in LocAI\'s practice Chrome. In LocAI: Test Lab → Native capabilities → Select dummy page → Capture & ask TAI and check the answer. Capture again and press Stop & discard while it works. Answer right, and did Stop end it? (y/n/s)'));
   const events = (await collect(ctx, since)).filter(r => String(r.runId).startsWith('inspect-'));
   return judged(a, events, classifyInspection, 'OWNER_NATIVE_INSPECTION_FAILED');
 }
@@ -65,7 +65,7 @@ export async function execution(ctx) {
   const page = await ensureDummyWindow(ctx);
   if (page.code) return { status: 'not-run', code: page.code };
   const since = Date.now();
-  const a = answer(await ctx.ask('Same page: Select dummy page, then under Supervised native rehearsal press Approve five dummy steps & run (if asked, move the mouse and approve again); press Stop once mid-run, then Inspect & resume. All 5 changes on the dummy page and nothing repeated? (y/n/s)'));
+  const a = answer(await ctx.ask('Same page: Select dummy page, then Approve five dummy steps & run and let go of the mouse (TAI waits until you do); press Stop once mid-run, then Inspect & resume. All 5 changes on the dummy page and nothing repeated? (y/n/s)'));
   const events = (await collect(ctx, since)).filter(r => !String(r.runId).startsWith('inspect-'));
   return judged(a, events, classifyExecution, 'OWNER_NATIVE_EXECUTION_FAILED');
 }

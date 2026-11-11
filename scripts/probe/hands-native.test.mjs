@@ -85,7 +85,7 @@ test('contention probe captures only a verified dummy document and posts scoped 
   const identity={commit:'c'.repeat(40),tree:'d'.repeat(40)};
   for(const wrongDocument of [false,true]){
     const requests=[];let captures=0;
-    const r=await run({identity,ask:async()=> 'y',fetchImpl:async(url,init)=>{
+    const r=await run({identity,ask:async()=> 'y',processArgs:async()=>'chrome --user-data-dir=/u/.locai/hands/chrome-profile',fetchImpl:async(url,init)=>{
       const b=init?.body?JSON.parse(init.body):{};requests.push({url,b});
       if(url.endsWith('/consent/grant'))return Response.json({consentRef:'bound-dummy'});
       if(url.includes('/telemetry/bench')){const at=Date.now(),source={...identity,dirty:false};return Response.json({runs:[{suiteId:'hands-workspace',source,runId:'camera',at,event:'gesture-sample',metrics:{fps:24,delayMs:20}},{suiteId:'hands-workspace',source,runId:'camera',at,event:'camera-off',metrics:{}}]});}
@@ -130,21 +130,40 @@ test('SDK27 build step needs a fresh flagged Senses build and the running agent 
   assert.equal((await run(ctx('model-not-ready'), deps())).status, 'not-run');
   assert.deepEqual(privacyFindings(sanitizeResult('senses-sdk27-build', ok)), []);
 });
-test('rehearsal window: found as-is, opened once in its own Chrome window when missing, never ambiguous', async () => {
-  const { ensureDummyWindow, DUMMY_URL, DUMMY_TITLE } = await import('./probes/rehearsal-window.mjs');
-  const win = (id, title = DUMMY_TITLE, app = 'com.google.Chrome') => ({ id, kind: 'window', title, applicationBundleId: app });
-  const fixture = (sequence) => { let reads = 0; const opened = []; return { opened, ctx: { delayImpl: async () => {}, openImpl: async url => { opened.push(url); return true; },
+test('rehearsal window (R3): only LocAI\'s practice Chrome counts; opened through the shared helper when missing', async () => {
+  const { ensureDummyWindow, DUMMY_URL, DUMMY_TITLE, isPracticeArgs } = await import('./probes/rehearsal-window.mjs');
+  const PRACTICE = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome --user-data-dir=/Users/o/LocAI-Studio/.locai/hands/chrome-profile --force-renderer-accessibility';
+  const OWN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+  assert.equal(isPracticeArgs(PRACTICE), true); assert.equal(isPracticeArgs(OWN), false); assert.equal(isPracticeArgs(PRACTICE.replace('chrome-profile', 'chrome-profile-x')), false);
+  const win = (id, pid, title = DUMMY_TITLE, app = 'com.google.Chrome') => ({ id, kind: 'window', title, applicationBundleId: app, pid });
+  const args = { 10: PRACTICE, 20: OWN };
+  const fixture = (sequence) => { let reads = 0; const opened = []; return { opened, ctx: { delayImpl: async () => {}, processArgs: async pid => args[pid] ?? '', openPractice: async url => { opened.push(url); return { ok: true }; },
     fetchImpl: async () => new Response(JSON.stringify({ t: 'result', result: { targets: sequence[Math.min(reads++, sequence.length - 1)] } }) + '\n') } }; };
-  let f = fixture([[win('window-1'), win('window-2', 'LocAI Studio')]]);
-  assert.deepEqual(await ensureDummyWindow(f.ctx), { target: win('window-1'), opened: false }); assert.equal(f.opened.length, 0, 'an open dummy window is reused');
-  f = fixture([[], [], [win('window-7')]]);
-  const opened = await ensureDummyWindow(f.ctx); assert.equal(opened.target.id, 'window-7'); assert.equal(opened.opened, true); assert.deepEqual(f.opened, [DUMMY_URL]);
-  assert.equal((await ensureDummyWindow(fixture([[win('a'), win('b')]]).ctx)).code, 'CLOSE_EXTRA_DUMMY_WINDOWS');
-  assert.equal((await ensureDummyWindow(fixture([[win('s', DUMMY_TITLE, 'com.apple.Safari')]]).ctx)).code, 'DUMMY_WINDOW_NOT_FOUND', 'Safari is not the Chrome fixture');
+  let f = fixture([[win('window-1', 10), win('window-2', 20, 'LocAI Studio')]]);
+  assert.deepEqual(await ensureDummyWindow(f.ctx), { target: win('window-1', 10), opened: false, ownChrome: 0 }); assert.equal(f.opened.length, 0, 'an open practice window is reused');
+  f = fixture([[win('own', 20)], [win('own', 20)], [win('own', 20), win('window-7', 10)]]);
+  const opened = await ensureDummyWindow(f.ctx);
+  assert.equal(opened.target.id, 'window-7', 'a dummy page in the owner\'s own Chrome is never used'); assert.equal(opened.ownChrome, 1); assert.deepEqual(f.opened, [DUMMY_URL]);
+  assert.equal((await ensureDummyWindow(fixture([[win('a', 10), win('b', 10)]]).ctx)).code, 'CLOSE_EXTRA_DUMMY_WINDOWS');
+  assert.equal((await ensureDummyWindow(fixture([[win('s', 10, DUMMY_TITLE, 'com.apple.Safari')]]).ctx)).code, 'DUMMY_WINDOW_NOT_FOUND', 'Safari is not the Chrome fixture');
   const owner = await import('./probes/hands-native-owner.mjs');
-  let asked = 0; const none = { ...fixture([[]]).ctx, openImpl: async () => false, ask: async () => { asked++; return 'y'; } };
+  let asked = 0; const none = { ...fixture([[]]).ctx, openPractice: async () => ({ ok: false }), ask: async () => { asked++; return 'y'; } };
   assert.equal((await owner.inspection(none)).code, 'CHROME_NOT_OPENED'); assert.equal((await owner.execution(none)).code, 'CHROME_NOT_OPENED');
   assert.equal(asked, 0, 'the owner is not asked to click through a page that is not there');
+});
+test('fixture step names its first failing file as a code; native exit record reports why Senses exited', async () => {
+  const { runFixtures, fixtureCode } = await import('./probes/desk-gesture-fixtures.mjs');
+  const r = await runFixtures(['tests/a.ts', 'tests/live-session/v687-hands-rules.ts', 'tests/c.ts'], { runTest: async f => f.includes('hands-rules') || f === 'tests/c.ts' ? 1 : 0 });
+  assert.equal(r.code, 'FIXTURE_FAILED_V687_HANDS_RULES'); assert.equal(r.metrics.firstFailedIndex, 2); assert.equal(r.metrics.failed, 2);
+  assert.match(fixtureCode('tests/x/' + 'y'.repeat(90) + '.ts'), /^[A-Z][A-Z0-9_]{0,63}$/);
+  const { run } = await import('./probes/native-exit-record.mjs');
+  const status = senses => ({ fetchImpl: async () => Response.json({ apps: { senses } }) });
+  assert.equal((await run(status({ state: 'ready', exitCount: 0, lastExit: null }))).code, 'NO_SENSES_EXIT');
+  const crashed = await run(status({ state: 'ready', exitCount: 1, lastExit: { at: Date.now(), uptimeMs: 4200, byHeartbeat: false, byLocAI: false, exitCodeKnown: false, exitCode: -1, exitSignal: 0, crashReportNewer: true, crashSignal: 6 } }));
+  assert.equal(crashed.code, 'SENSES_CRASHED'); assert.equal(crashed.metrics.crashSignal, 6); assert.equal(crashed.metrics.lastExitCodeKnown, false);
+  assert.deepEqual(privacyFindings(sanitizeResult('native-exit-record', crashed)), []);
+  assert.equal((await run(status({ state: 'ready', exitCount: 1, lastExit: { at: Date.now(), uptimeMs: 1, byHeartbeat: true, byLocAI: false, crashReportNewer: false } }))).code, 'SENSES_HEARTBEAT_KILL');
+  assert.equal((await run(status({ state: 'ready', exitCount: 1, lastExit: { at: Date.now(), uptimeMs: 1, byHeartbeat: false, byLocAI: false, crashReportNewer: false } }))).code, 'SENSES_EXIT_NO_CRASH_REPORT');
 });
 test('event monitor measures whatever the owner types; only s skips', async () => {
   const { run } = await import('./probes/hands-event-monitor.mjs');
@@ -167,9 +186,9 @@ test('model eval rule (R2): arithmetic is informational; AFM must match or beat 
 test('owner native checks report the failing step as a code with numbers, never empty metrics', async () => {
   const owner = await import('./probes/hands-native-owner.mjs');
   const identity = { commit: 'e'.repeat(40), tree: 'f'.repeat(40) }, source = { ...identity, dirty: false };
-  const ctx = (reply, rows) => ({ identity, ask: async () => reply, fetchImpl: async (url) => {
+  const ctx = (reply, rows) => ({ identity, ask: async () => reply, processArgs: async () => 'chrome --user-data-dir=/u/.locai/hands/chrome-profile', fetchImpl: async (url) => {
     if (url.includes('/telemetry/bench')) return Response.json({ runs: rows.map(r => ({ suiteId: 'hands-native', source, at: Date.now() + 10, ...r })) });
-    return new Response(JSON.stringify({ t: 'result', result: { targets: [{ id: 'window-3', kind: 'window', title: 'LocAI native rehearsal — SIMULATION', applicationBundleId: 'com.google.Chrome' }] } }) + '\n');
+    return new Response(JSON.stringify({ t: 'result', result: { targets: [{ id: 'window-3', kind: 'window', title: 'LocAI native rehearsal — SIMULATION', applicationBundleId: 'com.google.Chrome', pid: 10 }] } }) + '\n');
   } });
   const windowFail = { runId: 'inspect-1', event: 'denied', metrics: { native: true, inspectionFailed: true, failure: 1, axWindows: 2, idMatches: 0, frameMatches: 0, titleMatches: 1, scTitlePresent: true, minFrameDiffPt: 28 } };
   const r = await owner.inspection(ctx('n', [windowFail]));

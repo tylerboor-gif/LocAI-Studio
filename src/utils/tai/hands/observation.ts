@@ -21,7 +21,7 @@ export interface WindowObservation {
     imageTokens: null; actionAuthority: false; contextAccounting: Record<string, unknown> };
   actionable: false; pixelsRetained: false; sourceDataTrusted: false;
   /** v6.8.7 R2: how the AX window was matched; Chrome only: whether the page's web area appeared and after how long. */
-  windowMatch?: 'window-id' | 'frame-title'; webAreaFound?: boolean; webAreaWaitMs?: number;
+  windowMatch?: 'window-id' | 'frame-title'; webAreaFound?: boolean; webAreaWaitMs?: number; practiceProfile?: boolean; launchedWithFlag?: boolean;
 }
 export interface WindowInspectionRequest { target: string; taskId: string; taskRevision: number; includeOCR: boolean; interpret?: boolean; question?: string; document?: string; applicationBundleId?: string; expectedWindowTitle?: string }
 export function assertObservationScope(o: WindowObservation, request: WindowInspectionRequest, now = Date.now()): void {
@@ -47,10 +47,10 @@ export async function inspectWindow(request: WindowInspectionRequest, ownerSigna
     const { result } = request.interpret ? await withPriority(RESOURCES.appleModel, 'interactive', invoke, { signal }) : await invoke(signal);
     signal.throwIfAborted(); assertObservationScope(result, request);
     void emitHandsEvent('observed', request.taskId, { native: true, standaloneInspection: request.taskId.startsWith('inspect-'), controls: result.controls.length, ocrLines: result.ocr.length, imageInterpreted: !!result.interpretation, imageTokensKnown: false, ...(result.interpretation ? { inferenceMs: result.interpretation.inferenceMs } : {}),
-      windowMatchedById: result.windowMatch === 'window-id', ...(typeof result.webAreaFound === 'boolean' ? { webAreaFound: result.webAreaFound, webAreaWaitMs: result.webAreaWaitMs ?? 0 } : {}) }, 'hands-native');
+      windowMatchedById: result.windowMatch === 'window-id', ...(typeof result.webAreaFound === 'boolean' ? { webAreaFound: result.webAreaFound, webAreaWaitMs: result.webAreaWaitMs ?? 0, practiceProfile: !!result.practiceProfile, launchedWithFlag: !!result.launchedWithFlag } : {}) }, 'hands-native');
     return result;
   } catch (error) {
-    if (signal.aborted) void emitHandsEvent('paused', request.taskId, { native: true, inspectionCancelled: true, imageInspection: !!request.interpret }, 'hands-native');
+    if (signal.aborted) void emitHandsEvent('paused', request.taskId, { native: true, inspectionCancelled: true, imageInspection: !!request.interpret, ...failureMetrics(error, true) }, 'hands-native');
     // v6.8.7 R2: the failing step as a code plus numbers, so a failed owner check is diagnosable without page text.
     else void emitHandsEvent('denied', request.taskId, { native: true, inspectionFailed: true, imageInspection: !!request.interpret, ...failureMetrics(error) }, 'hands-native');
     throw error;

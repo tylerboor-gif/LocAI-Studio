@@ -14,9 +14,10 @@ import { createServer } from 'node:net';
 import { spawn, execFile } from 'node:child_process';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, chmodSync, existsSync, mkdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { tmpdir, constants as osConstants } from 'node:os';
 import { join } from 'node:path';
-import { bundlePath, nativeDirFor } from './build.mjs';
+import { bundlePath, nativeDirFor, APPS } from './build.mjs';
+import { crashReportSince, exitRecord, CRASH_REPORT_DIR } from './exit-record.mjs';
 
 export const PROTOCOL = 'locai-broker/1';
 export const MAX_FRAME = 1 << 20;
@@ -75,7 +76,7 @@ export function makeSocketDir(root = tmpdir()) {
 export function createNativeSupervisor({
   selfRoot, mode = 'native', log = () => {}, now = () => Date.now(), tmpRoot = tmpdir(),
   launchImpl = null, fixtureArgs = [], heartbeatMs = HEARTBEAT_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
-  helloTimeoutMs = HELLO_TIMEOUT_MS, backoff = BACKOFF, platform = process.platform,
+  helloTimeoutMs = HELLO_TIMEOUT_MS, backoff = BACKOFF, platform = process.platform, crashReportDir = CRASH_REPORT_DIR,
 } = {}) {
   let dir = null, server = null, listening = null, seq = 0, launchSeq = 0;
   const apps = new Map();          // name → state
@@ -85,7 +86,7 @@ export function createNativeSupervisor({
 
   const appState = (name) => {
     if (!APP_NAMES.includes(name)) throw new NativeError('unknown-app', `No native app named ${name}.`);
-    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null });
+    if (!apps.has(name)) apps.set(name, { name, state: 'stopped', pid: null, conn: null, manifest: null, hello: null, restarts: [], backoffMs: backoff.initialMs, lastError: null, lastPongAt: null, lastPingAt: null, readySince: null, token: null, tokenFile: null, waiters: [], intentional: false, restartTimer: null, heartbeat: null, launchedAt: null, rttMs: null, exits: [], heartbeatKilled: false, childExit: null });
     return apps.get(name);
   };
   const notify = (s) => { for (const fn of [...stateListeners]) { try { fn(publicState(s)); } catch { /* listener */ } } };
@@ -199,6 +200,7 @@ export function createNativeSupervisor({
       if (now() - (s.lastPongAt ?? 0) > heartbeatTimeoutMs) {
         log(`[tai-native] ${s.name} missed heartbeats for ${now() - s.lastPongAt} ms; restarting it`);
         s.lastError = `No heartbeat for ${now() - s.lastPongAt} ms.`;
+        s.heartbeatKilled = true;   // v6.8.7 R3: recorded on the exit
         if (s.pid) { try { process.kill(s.pid, 'SIGKILL'); } catch { /* gone */ } }
         s.conn.destroy(); return;
       }
@@ -209,6 +211,10 @@ export function createNativeSupervisor({
   }
 
   function onClosed(s) {
+    // v6.8.7 R3: why it exited (numbers only). A fixture child reports its own code/signal; LaunchServices apps cannot.
+    s.exits.push(exitRecord({ at: now(), launchedAt: s.launchedAt, byHeartbeat: s.heartbeatKilled, byLocAI: s.intentional, exitCode: s.childExit?.code, signal: s.childExit?.signal }));
+    if (s.exits.length > 10) s.exits.shift();
+    s.heartbeatKilled = false; s.childExit = null;
     clearInterval(s.heartbeat); s.heartbeat = null; s.conn = null; s.pid = null;
     for (const c of [...calls.values()]) if (c.app === s.name) finish(c, new NativeError('broker-exited', `LocAI ${s.name} stopped before answering.`, launcherReceipt(c, 'error')));
     if (s.intentional || s.state === 'failed') { if (s.state !== 'failed') setState(s, 'stopped'); s.intentional = false; return; }
@@ -236,6 +242,7 @@ export function createNativeSupervisor({
       const child = spawn(process.execPath, [join(nativeDirFor(selfRoot), 'fixture-broker.mjs'), ...args, ...fixtureArgs], { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
       child.stderr.on('data', (d) => log(`[tai-native:fixture] ${String(d).trim().slice(0, 300)}`));
       child.on('error', (e) => log(`[tai-native:fixture] ${e.message}`));
+      child.on('exit', (code, signal) => { appState(app).childExit = { code, signal: signal ? osConstants.signals[signal] ?? null : null }; });
       return Promise.resolve({ kind: 'fixture', childPid: child.pid });
     }
     if (platform !== 'darwin') return Promise.reject(new NativeError('unsupported-platform', 'LocAI Voice and LocAI Senses run only on macOS.'));
@@ -354,6 +361,8 @@ export function createNativeSupervisor({
   function publicState(s) {
     return { app: s.name, state: s.state, pid: s.pid, lastError: s.lastError, restarts: s.restarts.length, nextBackoffMs: s.backoffMs,
       heartbeatAgeMs: s.lastPongAt ? now() - s.lastPongAt : null, rttMs: s.rttMs, hello: s.hello, manifest: s.manifest,
+      // v6.8.7 R3: exits since this launcher started, and the last one with any crash report newer than its launch.
+      exitCount: s.exits.length, lastExit: s.exits.length ? { ...s.exits.at(-1), ...(platform === 'darwin' && APPS[s.name] ? crashReportSince(APPS[s.name].exe, s.exits.at(-1).launchedAt, crashReportDir) : { crashReportNewer: false, crashSignal: 0 }) } : null,
       inFlight: [...calls.values()].filter(c => c.app === s.name).length };
   }
   function status() { return { mode, protocol: PROTOCOL, socketReady: !!server, apps: Object.fromEntries(APP_NAMES.map(n => [n, publicState(appState(n))])), receipts: receipts.length }; }

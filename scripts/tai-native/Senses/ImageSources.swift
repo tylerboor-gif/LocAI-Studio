@@ -117,13 +117,12 @@ func screenCapture(target: String) async throws -> (image: CGImage, geometry: [S
         guard let di = displayIndexHolding(window: w.frame, displays: content.displays.map { $0.frame }) else {
             throw ImageSourceError.unavailable("That window is not on a display LocAI can capture right now.")
         }
-        if isIPhoneMirroring(w.owningApplication?.bundleIdentifier) {
-            let d = content.displays[di]
-            guard let c = windowCropOnDisplay(window: w.frame, display: d.frame) else { throw ImageSourceError.unavailable("The iPhone Mirroring window is not on a display right now.") }
-            filter = SCContentFilter(display: d, including: [w]); crop = c
-        } else {
-            filter = SCContentFilter(desktopIndependentWindow: w)
-        }
+        // v6.8.7 R3 (owner crash LocAISenses-2026-11-11-100536.ips): the window-only filter initializer also asserted in
+        // SLSGetDisplaysWithRect for an ordinary Chrome window (SIGABRT). Every window now uses the path that round 3 proved
+        // for iPhone Mirroring: its display, including only that window, cropped to the window. No display, no capture.
+        let d = content.displays[di]
+        guard let c = windowCropOnDisplay(window: w.frame, display: d.frame) else { throw ImageSourceError.unavailable("That window is not on a display right now.") }
+        filter = SCContentFilter(display: d, including: [w]); crop = c
         kind = "window"
     } else if target.hasPrefix("display-"), let id = UInt32(target.dropFirst(8)), let d = content.displays.first(where: { $0.displayID == id }) {
         filter = SCContentFilter(display: d, excludingWindows: []); kind = "display"

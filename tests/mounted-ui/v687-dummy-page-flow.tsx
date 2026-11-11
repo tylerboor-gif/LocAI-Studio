@@ -12,13 +12,19 @@ const settle = (ms = 20) => act(async () => { await new Promise(r => setTimeout(
 const until = async (f: () => boolean, label: string) => { for (let i = 0; i < 200 && !f(); i++) await settle(); assert.ok(f(), label); };
 let windows: Array<Record<string, unknown>> = [];
 const ops: string[] = [];
-setNativeTransportForTests((async (_url: string, init?: RequestInit) => {
-  const b = JSON.parse(String(init?.body ?? '{}')); ops.push(`${b.module}.${b.op}`);
+const practiceOpens: string[] = [];
+setNativeTransportForTests((async (url: string, init?: RequestInit) => {
+  const b = JSON.parse(String(init?.body ?? '{}'));
+  // v6.8.7 R3: the practice page opens through the launcher's practice-Chrome helper (fixture: the window appears).
+  if (String(url).endsWith('/tai/native/practice-page')) { practiceOpens.push(b.url); windows = [...windows, { id: 'window-9', kind: 'window', label: 'Google Chrome — ' + DUMMY_PAGE_TITLE, title: DUMMY_PAGE_TITLE, applicationBundleId: 'com.google.Chrome' }]; return Response.json({ ok: true, opened: true }); }
+  ops.push(`${b.module}.${b.op}`);
   const result = b.module === 'imageSource' ? { targets: windows } : { imageProfile: true, appleModelAvailable: true };
   return new Response(JSON.stringify({ t: 'result', result, receipt: { resultClass: 'ok', ms: 1 } }) + '\n');
 }) as typeof fetch);
 const opened: unknown[][] = [];
-(globalThis as { open?: unknown }).open = (...args: unknown[]) => { opened.push(args); windows = [...windows, { id: 'window-9', kind: 'window', label: 'Google Chrome — ' + DUMMY_PAGE_TITLE, title: DUMMY_PAGE_TITLE, applicationBundleId: 'com.google.Chrome' }]; return null; };
+// The app's own origin, as in the browser (the practice URL is built from it).
+if (typeof (globalThis as { location?: unknown }).location === 'undefined') (globalThis as { location?: unknown }).location = { origin: 'http://localhost:5173' };
+(globalThis as { open?: unknown }).open = (...args: unknown[]) => { opened.push(args); return null; };
 
 await provesAsync({ claim: undefined as never, id: 'v687.usability.dummy_page_is_step_one_and_auto_selected', evidence: ['production-mount', 'production-behavior'], sourceRef: 'HandsWindowInspection.chooseDummyPage → imageSource.targets → Window select; NativeHandsRehearsal guidance' }, async () => {
   windows = [{ id: 'window-1', kind: 'window', label: 'Google Chrome — LocAI Studio', title: 'LocAI Studio', applicationBundleId: 'com.google.Chrome' }];
@@ -31,10 +37,10 @@ await provesAsync({ claim: undefined as never, id: 'v687.usability.dummy_page_is
   // Select with nothing open: a plain instruction, nothing guessed.
   await act(async () => { button('data-hands-select-dummy').props.onClick(); }); await settle();
   assert.match(text(r.root), /No dummy page window found\. Press Open dummy page first\./);
-  // Open: its own popup window at the local fixture path, then the unique Chrome window is selected.
+  // Open: LocAI's separate practice Chrome at the local fixture URL (never a popup in the owner's Chrome), then selected.
   await act(async () => { button('data-hands-open-dummy').props.onClick(); });
   await until(() => approve().props.disabled === false, 'the dummy page window is selected and Approve is offered');
-  assert.equal(opened.length, 1); assert.equal(opened[0][0], DUMMY_PAGE_PATH); assert.match(String(opened[0][2]), /popup/);
+  assert.equal(opened.length, 0, 'never a window.open popup in the owner\'s own Chrome'); assert.equal(practiceOpens.length, 1); assert.equal(new URL(practiceOpens[0]).pathname, DUMMY_PAGE_PATH);
   assert.match(text(r.root), /The dummy page is selected\./);
   // A second dummy window is ambiguous: nothing is selected.
   windows = [...windows, { ...windows.at(-1)!, id: 'window-10' }];

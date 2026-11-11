@@ -409,6 +409,13 @@
       "platform": "darwin",
       "timeoutSec": 180
     },
+    "native-exit-record": {
+      "title": "Why LocAI Senses exited this session (launcher exit record; numbers only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/native-exit-record.mjs",
+      "platform": "darwin",
+      "timeoutSec": 30
+    },
     "hands-native-contention": {
       "title": "Owner native image plus Desk Lab and bounded synthetic load overlap",
       "kind": "module",
@@ -609,7 +616,8 @@
       "hands-event-monitor",
       "hands-native-execution",
       "hands-local-model-eval",
-      "hands-native-contention"
+      "hands-native-contention",
+      "native-exit-record"
     ],
     "hands-b": [
       "kit-self-check",
@@ -624,7 +632,8 @@
       "hands-event-monitor",
       "hands-native-execution",
       "hands-local-model-eval",
-      "hands-native-contention"
+      "hands-native-contention",
+      "native-exit-record"
     ]
   }
 }

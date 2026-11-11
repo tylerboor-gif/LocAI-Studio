@@ -8,6 +8,8 @@ struct HandsLease {
     let id: String, target: String, taskId: String, document: String
     let taskRevision: Int, observationRevision: Int
     let expiresAt: Double
+    /// v6.8.7 R3: owner input count when the lease began; any later input pauses the lease (OWNER_INPUT_PAUSE).
+    var ownerInputs = 0
     var steps = 0
 }
 func handsFixtureURL(_ raw: String) -> Bool {
@@ -19,7 +21,7 @@ func handsFixtureURL(_ raw: String) -> Bool {
 func handsFixtureWindow(_ window: HandsWindow, tree: HandsTree, document: String) -> Bool {
     // A bounded acceptance adapter, not an independent unrestricted browser workspace.
     let areas = tree.controls.filter { $0["role"] as? String == "AXWebArea" }
-    return window.application["bundleId"] as? String == "com.google.Chrome" && handsFixtureURL(document) &&
+    return window.application["bundleId"] as? String == "com.google.Chrome" && tree.practiceProfile && handsFixtureURL(document) &&
       (window.window.title ?? "").hasPrefix("LocAI native rehearsal — SIMULATION") && !tree.truncated && !tree.sensitive &&
       areas.count == 1 && areas[0]["document"] as? String == document
 }
@@ -47,6 +49,7 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
         guard let target = call.args["target"] as? String, let taskId = call.args["taskId"] as? String,
               !taskId.isEmpty, taskId.count <= 100, let revision = call.args["taskRevision"] as? Int, revision >= 0 else { call.fail("invalid", "A window and task revision are required.", .invalid); return }
         let capturedEpoch = observations.observationRevision
+        let inputsAtCall = observations.ownerInputCount
         busy = true
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -55,21 +58,35 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                 if call.op == "acquire" {
                     guard self.lease == nil, let document = call.args["document"] as? String, handsFixtureURL(document) else { throw HandsError.refused("Release the previous lease and choose the local rehearsal document.") }
                     guard self.observations.beginSupervision() else { throw HandsError.diagnosed(.monitorSilent, "TAI watches your mouse and keyboard so you can take over, and has not seen them yet. Move the mouse, then approve again. No action was sent.", self.observations.supervisionCounts()) }
+                    // v6.8.7 R3: the owner's approval click is input. Wait until they let go (750 ms quiet, 15 s limit), then lease.
+                    let waitStarted = brokerNowMs()
+                    while !handsQuietEnough(secondsSinceInput: self.observations.secondsSinceOwnerInput()) {
+                        if brokerNowMs() - waitStarted > 15_000 { throw HandsError.diagnosed(.ownerInputWaitTimeout, "Waiting for you to let go of the mouse and keyboard took more than 15 s, so the rehearsal paused. Nothing was sent.", ["waitMs": Int(brokerNowMs() - waitStarted)]) }
+                        try await Task.sleep(nanoseconds: 50_000_000)
+                        try Task.checkCancellation()
+                    }
+                    let quietWaitMs = Int(brokerNowMs() - waitStarted), leaseEpoch = self.observations.observationRevision, leaseInputs = self.observations.ownerInputCount
                     let window = try await self.observations.selected(target)
                     let tree = try await self.observations.readTree(window)
                     try Task.checkCancellation()
-                    guard capturedEpoch == self.observations.observationRevision, !call.cancelled,
+                    guard leaseEpoch == self.observations.observationRevision, !call.cancelled,
                           handsFixtureWindow(window, tree: tree, document: document) else {
+                        if window.application["bundleId"] as? String == "com.google.Chrome" && !tree.practiceProfile { throw HandsError.diagnosed(.practiceChromeRequired, "This dummy page is in your own Chrome. Use Open dummy page, which opens LocAI's separate practice Chrome.", ["practiceProfile": false, "launchedWithFlag": tree.launchedWithFlag]) }
+                        if leaseEpoch != self.observations.observationRevision, self.observations.ownerInputCount != leaseInputs { throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed while TAI was starting, so it paused. Nothing was sent.", self.observations.supervisionCounts()) }
                         // Name the failing check with numbers only; the refusal itself is unchanged.
-                        if tree.webAreaFound == false { throw HandsError.diagnosed(.chromeWebAreaMissing, "The dummy page content is not exposed to Accessibility yet. Reload it and approve again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs]) }
+                        if tree.webAreaFound == false { throw HandsError.diagnosed(.chromeWebAreaMissing, "The dummy page content is not exposed to Accessibility yet. Reload it and approve again.", ["webAreaFound": false, "webAreaWaitMs": tree.webAreaWaitMs, "launchedWithFlag": tree.launchedWithFlag, "practiceProfile": tree.practiceProfile]) }
                         if tree.sensitive { throw HandsError.diagnosed(.sensitiveField, "A sensitive field is present, so the rehearsal will not run.", ["controls": tree.controls.count]) }
                         if tree.truncated { throw HandsError.diagnosed(.treeTruncated, "The Accessibility tree was incomplete, so the rehearsal will not run.", ["controls": tree.controls.count, "visited": tree.visited]) }
                         throw HandsError.refused("The chosen window is not the supported local Chrome rehearsal.")
                     }
                     let lease = HandsLease(id: UUID().uuidString, target: target, taskId: taskId, document: document, taskRevision: revision,
-                        observationRevision: capturedEpoch, expiresAt: brokerNowMs() + 60000)
+                        observationRevision: leaseEpoch, expiresAt: brokerNowMs() + 60000, ownerInputs: leaseInputs)
                     self.lease = lease
-                    call.finish(["leaseId": lease.id, "target": target, "expiresAt": lease.expiresAt, "maxSteps": 8, "scope": "local-rehearsal-only"]); return
+                    call.finish(["leaseId": lease.id, "target": target, "expiresAt": lease.expiresAt, "maxSteps": 8, "scope": "local-rehearsal-only", "quietWaitMs": quietWaitMs]); return
+                }
+                // v6.8.7 R3: input after the lease began pauses it, exactly as before; now the refusal says so with a code.
+                if let held = self.lease, held.ownerInputs != self.observations.ownerInputCount {
+                    throw HandsError.diagnosed(.ownerInputPause, "You moved the mouse or typed, so TAI paused. Inspect & resume when you are ready.", self.observations.supervisionCounts())
                 }
                 guard ["press", "type", "select", "scroll"].contains(call.op), var lease = self.lease,
                       lease.target == target, lease.taskId == taskId, lease.taskRevision == revision,
@@ -126,7 +143,9 @@ final class HandsExecutorModule: BrokerModule, @unchecked Sendable {
                     "actionId": actionId, "observationId": observationId, "taskId": taskId, "taskRevision": revision,
                     "transport": "macos-accessibility", "leaseReleased": result != .success], receiptExtra: ["actor": "tai", "taskId": taskId, "capability": "hands.\(call.op)", "currentStep": call.op, "outcome": result == .success ? "attempted" : "uncertain", "ownerControl": "stop"])
             } catch is CancellationError { self.stop(); call.fail("cancelled", "Native action cancelled. An already attempted effect must be inspected.", .cancelled)
-            } catch HandsError.stale { self.stop(); call.fail("stale-observation", "Owner input, target mutation or expiry invalidated this action. Inspect again.", .refused, details: ["failure": HandsFailure.staleObservation.rawValue])
+            } catch HandsError.stale {
+                let byInput = inputsAtCall != self.observations.ownerInputCount
+                self.stop(); call.fail("stale-observation", "Owner input, target mutation or expiry invalidated this action. Inspect again.", .refused, details: (byInput ? self.observations.supervisionCounts() : [:]).merging(["failure": (byInput ? HandsFailure.ownerInputPause : .staleObservation).rawValue]) { _, new in new })
             } catch HandsError.diagnosed(let failure, let reason, let numbers) { self.stop(); call.fail("refused", reason, .refused, details: numbers.merging(["failure": failure.rawValue]) { _, new in new })
             } catch HandsError.refused(let reason) {
                 // A refusal on a step (role, exposed action, visibility) is an AX refusal; acquire refusals stay uncoded.
