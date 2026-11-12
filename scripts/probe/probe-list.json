@@ -479,6 +479,63 @@
       "platform": "any",
       "timeoutSec": 3300,
       "detail": true
+    },
+    "browse-live-search": {
+      "title": "TAI's web search on the live web, per engine: results or engine-blocked, and time (fixed query: weather forecast)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-live-search.mjs",
+      "platform": "darwin",
+      "timeoutSec": 240,
+      "detail": true
+    },
+    "browse-live-fetch": {
+      "title": "TAI's page reading on three fixed public pages: load and extract time, characters",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-live-fetch.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180,
+      "detail": true
+    },
+    "browse-fresh-answer": {
+      "title": "A fresh-information question answered from the web: first words on Apple and on Qwen; context counts exact or estimated",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-fresh-answer.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300,
+      "detail": true
+    },
+    "browse-commit-rules": {
+      "title": "Each Commit rule refuses on its fixture, judged on what the real LocAI Browser observed (search stays Interact)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-commit-rules.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 300,
+      "detail": true
+    },
+    "browse-stop-telegraph": {
+      "title": "Stop during the telegraph delay cancels the step in the real LocAI Browser (nothing typed)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-stop-telegraph.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 120,
+      "detail": true
+    },
+    "browse-takeover": {
+      "title": "Ty takes over: one click in LocAI Browser's window stops TAI's step (measured)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-takeover.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 120,
+      "detail": true
     }
   },
   "stages": {
@@ -721,6 +778,20 @@
       "ci-swift-tests",
       "ci-quick-lane",
       "design-lint"
+    ],
+    "browse-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "browser-sim-mac",
+      "capture-shield-gallery",
+      "design-lint",
+      "browse-live-search",
+      "browse-live-fetch",
+      "browse-fresh-answer",
+      "browse-commit-rules",
+      "browse-stop-telegraph",
+      "browse-takeover"
     ]
   }
 }

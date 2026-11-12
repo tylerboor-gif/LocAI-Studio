@@ -1,11 +1,11 @@
-# v6.8.7.1 — Show Me, Look It Up, TAI's Browser (in progress)
+# v6.8.7.1 — Show Me, Look It Up, TAI's Browser (closed for Owner Checkpoint B)
 
-**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Built on main `cbb2507a8f050e9bb60b7e4449b355c3a09bd418`;
-inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gates 0–2 (v6.8.7 debt and
-test-grid fixes, Gallery privacy and capture shield, LocAI Browser Read tier, Show me) are implemented; their Mac proof
-is the owner's `ci` probe stage (GitHub's hosted runners stopped starting jobs; all workflows are manual-only and
-`sandbox-ci.yml` waits for a self-hosted sandbox runner). Gates 3–5 follow. Status and next steps: [RESUME](RESUME.md).
-Earlier entries are historical.
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1, built on main `cbb2507a8f050e9bb60b7e4449b355c3a09bd418`;
+inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gates 0–6 are implemented and
+Linux-verified (twin and fixtures): LocAI Browser (Read and Interact tiers; Commit refused), Show me, search and fetch,
+the one context packer, Gallery privacy. Their Mac proof is the owner's `ci` and `browse-b` probe stages (GitHub's
+hosted runners stopped starting jobs; all workflows are manual-only; `sandbox-ci.yml` waits for a self-hosted runner).
+No Mac receipt for this tip yet. Status and next steps: [RESUME](RESUME.md). Earlier entries are historical.
 
 # v6.8.7 — Owner continuation
 

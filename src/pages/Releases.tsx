@@ -25,6 +25,15 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.7.1',date:'Nov 12, 2026',label:'Show Me, Look It Up, TAI’s Browser · Owner smoke: exceptions recorded (v6.8.7’s carried; checkpoint B pending) · Qualification in progress · Candidate, not released',changes:[
+    {type:'✨',text:'LocAI Browser: TAI’s own WebKit window. It opens without taking focus, keeps no cookies between tasks, opens secure (https) pages only, and holds no macOS privacy permissions. Say “open apple.com” to watch a page load.'},
+    {type:'✨',text:'Show me: MiniTAI shows a live thumbnail of what TAI is doing, with Pause, Stop and Take over. Every claimed step is backed by a frame LocAI captured from the page (with its hash), shown in TAI Activity. What TAI writes is labelled “TAI’s summary”.'},
+    {type:'✨',text:'Look it up: ask TAI to search the web, or ask about something current. TAI searches in LocAI Browser (DuckDuckGo, then Brave, Bing and Google if one is blocked; a bot check is never attempted), reads the top pages, and answers from them with the sources listed. Pages are read only after you turn on web pages in TAI’s Capabilities.'},
+    {type:'✨',text:'Small context windows: one packer budgets every local request (Apple and Qwen). TAI keeps your last two turns word for word plus a running summary, follows up on pages it already read, and can summarize a long page part by part.'},
+    {type:'✨',text:'Interact tier: “search this site for …” — TAI reads the exact steps back and asks once for that task and site. Paying, sending, posting, deleting, signing in and uploads are refused: “That step needs you.” Any click of yours in LocAI Browser takes over; “hold on” pauses and “stop” ends the task.'},
+    {type:'✨',text:'Gallery privacy: a PIN locks the Gallery, and it hides itself while TAI captures the screen. “Recent on this tab” can be hidden.'},
+    {type:'💡',text:'Testing: one probe stage (ci) checks a build on your Mac and posts one receipt with the details of anything that failed. GitHub workflows run only by hand; a self-hosted sandbox Mac can run the same checks once it is set up.'},
+  ]},
   {version:'v6.8.7',date:'Nov 11, 2026',label:'Hands Pilot · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification failed (419/421) · Candidate, not released',changes:[
     {type:'⚠️',text:'Hands in this version is a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase.'},
     {type:'⚠️',text:'The real parking booking (Gate 8) was deferred and not run.'},
