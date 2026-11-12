@@ -25,7 +25,7 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
-  {version:'v6.8.7.1',date:'Nov 12, 2026',label:'Show Me, Look It Up, TAI’s Browser · Owner smoke: exceptions recorded (v6.8.7’s carried; checkpoint B pending) · Qualification in progress · Candidate, not released',changes:[
+  {version:'v6.8.7.1',date:'Nov 12, 2026',label:'Show Me, Look It Up, TAI’s Browser · Owner smoke: exceptions recorded (v6.8.7’s carried; apple-bridge accepted; final check pending) · Qualification in progress · Candidate, not released',changes:[
     {type:'✨',text:'LocAI Browser: TAI’s own WebKit window. It opens without taking focus, keeps no cookies between tasks, opens secure (https) pages only, and holds no macOS privacy permissions. Say “open apple.com” to watch a page load.'},
     {type:'✨',text:'Show me: MiniTAI shows a live thumbnail of what TAI is doing, with Pause, Stop and Take over. Every claimed step is backed by a frame LocAI captured from the page (with its hash), shown in TAI Activity. What TAI writes is labelled “TAI’s summary”.'},
     {type:'✨',text:'Look it up: ask TAI to search the web, or ask about something current. TAI searches in LocAI Browser (DuckDuckGo, then Brave, Bing and Google if one is blocked; a bot check is never attempted), reads the top pages, and answers from them with the sources listed. Pages are read only after you turn on web pages in TAI’s Capabilities.'},
@@ -33,8 +33,12 @@ const RELEASES: Release[] = [
     {type:'✨',text:'Interact tier: “search this site for …” — TAI reads the exact steps back and asks once for that task and site. Paying, sending, posting, deleting, signing in and uploads are refused: “That step needs you.” Any click of yours in LocAI Browser takes over; “hold on” pauses and “stop” ends the task.'},
     {type:'✨',text:'Gallery privacy: a PIN locks the Gallery, and it hides itself while TAI captures the screen. “Recent on this tab” can be hidden.'},
     {type:'💡',text:'Testing: one probe stage (ci) checks a build on your Mac and posts one receipt with the details of anything that failed. GitHub workflows run only by hand; a self-hosted sandbox Mac can run the same checks once it is set up.'},
-    {type:'🐛',text:'A page in LocAI Browser that asks a question (a JavaScript prompt) now gets “no answer”. Before, it received the word “null” as if someone had typed it.'},
-    {type:'⚠️',text:'Known and open: on some websites macOS may ask to let LocAI Browser use “LocAI Browser WebCrypto Master Key” in your keychain. Click Deny. WebKit keeps that key in your keychain unless an app supplies its own, and Apple publishes no way to do that; the fix waits on the owner’s choice. The apple-bridge speech test that fails only on the owner’s Mac is an owner-accepted exception, carried to v6.8.7.2.'},
+    {type:'✨',text:'Watching TAI work: Pause becomes Play, so you can resume with one press. On the full TAI stage the same picture and buttons float just above the conversation. Clicking the picture brings LocAI Browser to the front, or says that it has closed.'},
+    {type:'✨',text:'Talk instead: when you started by typing, the empty message box offers the microphone, and you carry on by voice in the same conversation.'},
+    {type:'✨',text:'News questions such as “what’s this I hear about … being released today?” are looked up on the web (when web pages are on). Questions about your own calendar, reminders or mail never are.'},
+    {type:'🐛',text:'LocAI Browser no longer asks for access to your keychain. Pages that save encryption keys use a key LocAI Browser makes at each launch and keeps in memory only. You can delete the old “LocAI Browser WebCrypto Master Key” item in Keychain Access.'},
+    {type:'🐛',text:'“Search within the page for …” and similar wordings now start a site search. A page that never finishes loading is read as it is after 12 seconds instead of being skipped.'},
+    {type:'⚠️',text:'Owner-accepted exception, carried to v6.8.7.2: the apple-bridge speech test fails only on the owner’s Mac, where real Apple speech exists. The milestone grid has not been run on this version yet. This is a candidate, NOT RELEASED and NOT QUALIFIED.'},
   ]},
   {version:'v6.8.7',date:'Nov 11, 2026',label:'Hands Pilot · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification failed (419/421) · Candidate, not released',changes:[
     {type:'⚠️',text:'Hands in this version is a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase.'},

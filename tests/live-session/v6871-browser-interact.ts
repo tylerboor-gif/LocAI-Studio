@@ -27,6 +27,22 @@ proves({ ...C, id: 'v6871.g5.interact_effect_asks_and_is_never_remembered', evid
   assert.equal(siteSearchRequest('search the web for x'), null, 'web search is Gate 3, not the Interact tier');
 });
 
+// v6.8.7.1.3 (Ty, Checkpoint B): "search within the page for a specific reference to a bridge" was not recognised, so no
+// Hands controls appeared. The wordings Ty and the RESUME steps use; the lead-in words are not typed into the site.
+proves({ ...C, id: 'v68713.site_search_wordings', evidence: 'production-behavior', sourceRef: 'browserInteract.siteSearchRequest' }, () => {
+  for (const [said, q] of [
+    ['search within the page for a specific reference to a bridge', 'bridge'],
+    ['Search within this page for a specific reference to a bridge.', 'bridge'],
+    ['TAI, could you search in this site for bridges?', 'bridges'],
+    ['search on this website for any mention of the Golden Gate', 'the Golden Gate'],
+    ['search for bridges on this site', 'bridges'],
+    ['look for references to bridges within this page', 'bridges'],
+    ['please search this site for lumen bridge', 'lumen bridge'],
+    ['search the page for “arch bridge”', 'arch bridge'],
+  ] as const) assert.equal(siteSearchRequest(said), q, said);
+  for (const said of ['search the web for bridges', 'look up bridges', 'search for bridges', 'what is on this page', 'search this site']) assert.equal(siteSearchRequest(said), null, said);
+});
+
 await provesAsync({ ...C, id: 'v6871.g5.commit_rules_on_observed_controls', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'twin observe.js → commitRules.classifyStep (login, form-get, form-post, parking fixtures)' }, async () => {
   const fixtures = await startFixtureServer();
   const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1' });

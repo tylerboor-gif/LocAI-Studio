@@ -108,3 +108,22 @@ on `8be699ae` is the last with detail.
 | 6 | Paperwork | apple-bridge `v683.b.apple_end_to_end`: owner-accepted exception (8), carried to v6.8.7.2. The five Linux script failures fail identically on main `cbb2507a` (brand-check 3, check-auth-invariant 1, grok-pwa-plugin 1, with-app-env 3, write-atomic 1): inherited; they need template/skill files absent from this checkout. |
 
 Changed Swift (`BrowserModule.swift`, `BrowserReader.swift`) is compiled only on a Mac: sandbox-ci is its first check.
+
+## v6.8.7.1.3 — final candidate (Ty's receipts and notes, 2026-11-12)
+
+Read first: Ty's browse-b for `b0ddf101` (#101: 11 pass / 2 fail, `dialogs-refused` and `keychainPrompted: true`), the
+sandbox-ci run 43265247548 on `b0ddf101` (picked up after Ty restarted the VM; failed in the new Python step), and
+Ty's hands-on notes 1–7. Q1: Ty chose option A.
+
+| # | Item | Result |
+|---|---|---|
+| R1 | prompt "answered" | CAUSE FOUND: the fixture, not LocAI Browser. Its script declared a global `var name`, which is `window.name`, so null became the string "null" whatever the app answered (the completion-handler change of v6.8.7.1.2 did not move it). The script now runs in a function with its own variable. v6.8.7.1.2's completion-handler delegates stay (they record and answer the same). |
+| R2 | Keychain (option A) | FIXED. `BrowserCryptoKey.swift`: 16 random bytes made at launch, in memory only, handed to WebKit through the private data-store delegate (`webCryptoMasterKey:`, attached to every store by `browserNewDataStore`) and the private navigation-delegate route. No keychain call anywhere in LocAI Browser (test). Status reports `cryptoKeyHook`, `cryptoKeyRequests`. browser-sim step `webcrypto-in-memory-key` (fixture `webcrypto.html`: wrapKey, then a CryptoKey saved in IndexedDB) passes only when the key was stored AND LocAI Browser's key was asked for; `WEBCRYPTO_HOOK_MISSING` / `WEBCRYPTO_KEY_NOT_ASKED` name a macOS change. NOT RUN on the Linux twin. |
+| R3 | Parallel fetch | FIXED from the receipt: page 3 "stalled after page arrived", main thread not blocked. A page that arrived but never finished loading is now read as it is at the deadline (`partial`); reading itself is capped at 4 s. |
+| R4 | sandbox-ci Python | FIXED. The VM's `python3` is a 3.15 pre-release with no ready-made Pillow (build needs libjpeg). The step takes the first installed Python, 3.13 down to macOS's own, that installs Pillow 11.3.0 from a wheel. The three Qwen-fixture tests pass on 3.9 and 3.13 (Linux). |
+| T1 | Thumbnail did not show the window | FIXED. `orderFrontRegardless` (macOS 14+ may refuse activation to an app that is not frontmost), restores a minimized window; when LocAI Browser already quit, MiniTAI says so. Mounted test. |
+| T2 | "search within the page for a specific reference to a bridge" not recognised | FIXED. More wordings ("within / in / on this page", "search for X on this site", "look for X …"); lead-in words are not typed. |
+| T3 | Pause should become Play | DONE. Paused Interact task → Play, which sends "go ahead" as Ty's turn (the voice path). A takeover pause also offers Play. Mounted test (Ty's wording, Pause → Play → search finished). |
+| T5 | Full stage summary display | DONE. A popover on the stage just above the running transcript, the same view and buttons as MiniTAI (no longer in the rail). Mounted test. |
+| T6 | Typed session → voice | DONE. In a live local session started by typing, with the message box empty, the composer's primary slot (empty until now) shows the microphone, "Talk instead"; it turns the microphone on in the same session (`TaiSessionController.startCapture`). No new button in either composer. Tests: composer slot (mini and full) and the controller (same session, one capture). |
+| T7 | News questions not searched | DONE (narrow). A news / release / announcement cue (`freshNewsQuery`) is looked up before routing when web pages are on; questions about the owner's own things never are. A broader "fresh?" judgement is earmarked for v6.8.7.2. |

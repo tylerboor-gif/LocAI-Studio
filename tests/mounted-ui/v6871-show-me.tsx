@@ -6,7 +6,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserLiveView, TAKEOVER_LINE, resetBrowserLiveViewForTests } from '../../src/components/BrowserLiveView';
+import { BrowserLiveView, TAKEOVER_LINE, WINDOW_GONE_NOTE, resetBrowserLiveViewForTests } from '../../src/components/BrowserLiveView';
 import { BrowserEvidenceFrame } from '../../src/components/BrowserEvidenceFrame';
 import { browserActivityEntry } from '../../src/utils/tai/browser/browserActivity';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -185,6 +185,61 @@ await provesAsync({ ...C, id: 'v68711.mini_stop_stops_the_browser_task', evidenc
     assert.equal(field?.value ?? '', '', 'nothing was typed');
     assert.equal(currentExecution()?.state, 'stopped');
   } finally { await act(async () => root.unmount()); setTelegraphMs(0); resetBrowserInteractForTests(); setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
+});
+
+// v6.8.7.1.3 (Ty, Checkpoint B smoke 3): after a pause, Pause becomes Play; Play resumes with the same words as voice
+// ("go ahead", sent by the host as the owner's turn) and the search finishes. Twin LocAI Browser, scripted launcher.
+await provesAsync({ ...C, id: 'v68713.pause_becomes_play_and_resumes', evidence: ['mounted-ui', 'production-callsite', 'production-behavior'], sourceRef: 'BrowserLiveView Pause → pauseBrowserTaskForOwner → browserInteract paused; Play (browserInteractResumable) → onResume → "go ahead" → runSearch' }, async () => {
+  const fixtures = await startFixtureServer();
+  const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1' });
+  setNativeTransportForTests(L.fetcher);
+  resetBrowserInteractForTests(); setTelegraphMs(0);
+  const brain = { source: 'qwen-local', respond: async () => 'model' } as unknown as TaiResponder;
+  const tai = withBrowserInteract(withBrowser(brain));
+  const turn = (text: string) => tai.respond(text, { turnIndex: 1, sessionId: 'mini-resume' } as TaiResponderContext);
+  let resumed: Promise<string> | null = null;
+  const root = createRoot(host);
+  try {
+    clearExecution();
+    await nativeConsentArm('browser-read', { standing: true });
+    await turn(`open ${fixtures.url('form-get')}`);
+    await act(async () => root.render(<BrowserLiveView pollMs={50} onResume={() => { resumed = turn('go ahead'); }} />));
+    assert.match(await turn('search within the page for a specific reference to a bridge'), /type “bridge” into .*May I, for this task\?/, "Ty's wording is a site search");
+    await settle(50);
+    assert.equal(host.querySelector('[data-tai-live-resume]'), null, 'no Play before a pause');
+    await act(async () => (host.querySelector('[data-tai-live-pause]') as HTMLButtonElement).click());
+    assert.equal(currentExecution()?.state, 'paused');
+    const play = host.querySelector('[data-tai-live-resume]') as HTMLButtonElement;
+    assert.ok(play && play.getAttribute('title'), 'Pause became Play, with a tooltip');
+    assert.equal(host.querySelector('[data-tai-live-pause]'), null);
+    await act(async () => play.click());
+    assert.ok(resumed, 'Play sends "go ahead" through the host');
+    assert.match(await resumed!, /^Done\. I searched .* for “bridge”/, 'the task resumed and finished');
+    assert.ok(fixtures.hits.some(h => h.startsWith('/search')), 'the search was pressed after Play');
+  } finally { await act(async () => root.unmount()); resetBrowserInteractForTests(); setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
+});
+
+// v6.8.7.1.3 (Ty, Checkpoint B smoke 1): clicking the picture did nothing visible when LocAI Browser had already quit.
+await provesAsync({ ...C, id: 'v68713.thumbnail_says_when_the_window_is_gone', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'BrowserLiveView thumbnail → nativeClient.showBrowserWindow (launcher /browser/show {shown:false}) → note' }, async () => {
+  let gone = true;
+  setNativeTransportForTests((async (input: RequestInfo | URL) => {
+    const path = String(input);
+    if (path.includes('/browser/frame')) return Response.json({ frame: { frameId: 'live-x', at: Date.now(), data: '/9j/AAAA', width: 640, height: 400, url: 'https://example.org/', title: 'Example', format: 'jpeg' } });
+    if (path.includes('/browser/show')) return Response.json(gone ? { shown: false, reason: 'no-window' } : { shown: true, reason: 'shown' });
+    return Response.json({});
+  }) as typeof fetch);
+  resetBrowserLiveViewForTests(); clearExecution();
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<BrowserLiveView pollMs={50} />));
+    await act(async () => { publishExecution({ taskId: 'browse-gone', environment: 'browser', state: 'done', step: 2, caption: 'Done.', origin: 'https://example.org', title: 'Example' }); });
+    await settle(60);
+    await act(async () => (host.querySelector('[data-tai-live-thumb]') as HTMLButtonElement).click()); await settle(20);
+    assert.equal(host.querySelector('[data-tai-live-note]')?.textContent, WINDOW_GONE_NOTE, 'says the window is closed and will open again');
+    gone = false;
+    await act(async () => (host.querySelector('[data-tai-live-thumb]') as HTMLButtonElement).click()); await settle(20);
+    assert.equal(host.querySelector('[data-tai-live-note]'), null, 'no note when the window came forward');
+  } finally { await act(async () => root.unmount()); resetBrowserLiveViewForTests(); clearExecution(); setNativeTransportForTests(null); }
 });
 
 // v6.8.7.1.1 (Ty, Checkpoint B: "Opened Apple" stayed "Checking…" in TAI Activity). A browser Read step with a frame

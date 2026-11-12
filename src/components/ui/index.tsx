@@ -33,7 +33,7 @@ export function ButtonRow({ children, className, ...rest }: HTMLAttributes<HTMLD
 
 /* ── Icon button (v6.8.7.1) ──────────────────────────────────────────────────────────────────────────────────────── */
 /** A small square action with an icon. `label` is both the accessible name and the tooltip, so meaning is never icon-only. */
-export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'stop' | 'hand';
+export type IconName = 'move' | 'restore' | 'close' | 'lock' | 'eye' | 'eye-off' | 'pause' | 'play' | 'stop' | 'hand';
 const ICON_PATHS: Record<IconName, string> = {
   move: 'M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2',
   restore: 'M2.5 6V2.5H6M13.5 10v3.5H10M2.5 2.5 7 7M13.5 13.5 9 9',
@@ -42,6 +42,7 @@ const ICON_PATHS: Record<IconName, string> = {
   eye: 'M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8zM8 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
   'eye-off': 'M1.5 8s2.4-4.5 6.5-4.5S14.5 8 14.5 8 12.1 12.5 8 12.5 1.5 8 1.5 8zM2.5 13.5l11-11',
   pause: 'M5 3v10M11 3v10',
+  play: 'M5 3.5v9l7.5-4.5z',
   stop: 'M4 4h8v8H4z',
   hand: 'M5 8V3.5a1 1 0 0 1 2 0V7M7 7V2.5a1 1 0 0 1 2 0V7M9 7V3.5a1 1 0 0 1 2 0V9c0 3-1.5 5-4 5S3.5 12.5 3 11L2 8.5a1 1 0 0 1 1.8-.8L5 9.5',
 };

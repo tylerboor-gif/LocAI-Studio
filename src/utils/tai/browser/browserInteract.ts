@@ -34,6 +34,8 @@ interface Pending { taskId: string; origin: string; query: string; question: str
 let pending: Pending | null = null;
 /** Approvals already given: task → origin → consent reference (ended with the task). */
 const approved = new Map<string, { origin: string; consentRef: string }>();
+/** v6.8.7.1.3: a paused Interact task that "go ahead" would resume (the live view's Play button sends exactly that). */
+export function browserInteractResumable(taskId: string): boolean { return !!pending && pending.taskId === taskId && !!pending.paused && Date.now() - pending.at < 5 * 60_000; }
 export function resetBrowserInteractForTests() { pending = null; approved.clear(); setTelegraphMs(DEFAULT_TELEGRAPH_MS); }
 
 registerCapabilityExecutor('browser.act', async (args, { signal }) => {
@@ -42,11 +44,28 @@ registerCapabilityExecutor('browser.act', async (args, { signal }) => {
 });
 
 // ── what the owner asked ─────────────────────────────────────────────────────────────────────────────────────────
-/** "search this site for X" / "search that site for X" / "search the page for X" → X, or null. */
+/**
+ * "search this site for X" / "search that site for X" / "search the page for X" → X, or null.
+ * v6.8.7.1.3 (Ty, Checkpoint B: "search within the page for a specific reference to a bridge" was not recognised):
+ * also "search within / in / on / through this page for X", "search (this site) for X on this site", and "look for X on
+ * this page"; the lead-in words ("a specific reference to", "any mention of"…) are left out of what is typed.
+ */
+const PLACE = String.raw`(?:this|that|the)\s+(?:site|page|website|web\s?page|web\s?site)`;
+const SITE_SEARCH = [
+  new RegExp(String.raw`^(?:search|look)\s+(?:within|in|on|through|across)?\s*${PLACE}\s+for\s+(.+)$`, 'i'),
+  new RegExp(String.raw`^(?:search|look)\s+for\s+(.+?)\s+(?:with)?(?:in|on)\s+${PLACE}$`, 'i'),
+];
+const FILLER = /^(?:(?:a|any|some)\s+)?(?:specific\s+)?(?:references?|mentions?|information|info|results?|anything)\s+(?:to|of|on|about|for)\s+/i;
 export function siteSearchRequest(text: string): string | null {
-  const t = String(text ?? '').replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim().replace(/[.!?\s]+$/, '');
-  const m = /^(?:please\s+)?(?:can you\s+|could you\s+)?search\s+(?:this|that|the)\s+(?:site|page|website)\s+for\s+(.+)$/i.exec(t);
-  return m ? m[1].replace(/^["“]|["”]$/g, '').trim().slice(0, 200) || null : null;
+  const t = String(text ?? '').replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '').trim().replace(/[.!?\s]+$/, '')
+    .replace(/^(?:please\s+)?(?:(?:can|could|would|will)\s+you\s+)?(?:please\s+)?/i, '');
+  for (const re of SITE_SEARCH) {
+    const m = re.exec(t);
+    if (!m) continue;
+    const q = m[1].replace(/^["“]|["”]$/g, '').trim().replace(FILLER, '').replace(/^(?:a|an)\s+/i, '').trim().slice(0, 200);
+    return q || null;
+  }
+  return null;
 }
 const YES = /^\s*(?:yes|yeah|yep|go ahead|ok(?:ay)?|sure|do it|please do|resume)\b[\s,.!]*(?:please)?[\s.!]*$/i;
 const NO = /^\s*(?:no|nope|don'?t|do not|cancel|stop|never ?mind)\b/i;
@@ -157,6 +176,7 @@ export function withBrowserInteract<T extends TaiResponder>(responder: T): T {
         p.paused = false; p.at = Date.now();
         const out = await runSearch(p, context);
         if (!p.paused) pending = null;
+        else publishExecution({ taskId: p.taskId, state: 'paused', caption: out.said });   // v6.8.7.1.3: the view offers Resume
         return say(out.said, out.reason);
       }
     }
@@ -181,6 +201,7 @@ export function withBrowserInteract<T extends TaiResponder>(responder: T): T {
       pending.consentRef = prior.consentRef;
       const out = await runSearch(pending, context);
       if (!pending?.paused) pending = null;
+      else publishExecution({ taskId: pending.taskId, state: 'paused', caption: out.said });   // v6.8.7.1.3: the view offers Resume
       return say(out.said, `${out.reason} (approved earlier in this task)`);
     }
     publishExecution({ taskId: task, step: 1, caption: 'Waiting for your go-ahead', state: 'waiting-approval', origin: o.origin, title: o.title });

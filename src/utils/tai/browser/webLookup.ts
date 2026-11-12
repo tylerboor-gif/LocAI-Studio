@@ -53,6 +53,21 @@ export function stripWake(text: string): string {
 }
 export function freshQuery(text: string): string { return stripWake(text).replace(/[?!.\s]+$/, '').slice(0, 300); }
 
+/**
+ * v6.8.7.1.3 (Ty, Checkpoint B: "what's this I hear about Gemini Hydrogen being released today?" went to the calendar,
+ * because LocAI's calendar rule saw "today" before the router could mark it fresh). A question about news, a release, a
+ * launch or an announcement is looked up on the web before any routing, when web pages are on. Questions about the
+ * owner's own things (my…, calendar, reminders, mail, notes, files…) are never this. The query is the owner's own words.
+ */
+const NEWS_CUE = /\b(?:what'?s\s+(?:this|that|all\s+this)\s+(?:i\s+(?:hear|heard|read|saw|see)\s+)?about|what'?s\s+the\s+(?:news|latest|story)\s+(?:on|about|with)|(?:any|the\s+latest|latest)\s+(?:news|updates?|word)\s+(?:on|about)|news\s+(?:on|about)|in\s+the\s+news|headlines|(?:just|being|been|was|is|got|get|getting)\s+(?:released|launched|announced|unveiled)|(?:released|launched|announced|unveiled)\s+(?:today|yesterday|this\s+(?:week|morning)))\b/i;
+const OWNER_THINGS = /\b(?:my|me|mine|our|us|calendar|reminders?|meetings?|appointments?|schedule|events?|due|overdue|inbox|e-?mails?|mail|messages?|notes?|contacts?|files?|folders?|gallery|project|session)\b/i;
+export function freshNewsQuery(text: string): string | null {
+  const t = stripWake(text);
+  if (!NEWS_CUE.test(t) || OWNER_THINGS.test(t)) return null;
+  const q = freshQuery(text);
+  return q.length >= 6 ? q : null;
+}
+
 // ── 2. Passages and ranking ──────────────────────────────────────────────────────────────────────────────────────
 export interface WebPassage { label: string; doc: Pick<WebDoc, 'docId' | 'url' | 'title' | 'fetchedAt' | 'textSha256' | 'truncated'>; text: string; start: number; end: number; score: number }
 /** Split readable text into passages of about `size` characters on paragraph (then sentence) boundaries. */
@@ -329,6 +344,14 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
       const r = await lookUp(responder, text, explicit, context);
       if (!r.answered) return say(r.text, r.reason);
       return r.text;
+    }
+    // v6.8.7.1.3: a news / release question is looked up before routing (see freshNewsQuery). Web pages off or nothing
+    // answered: the turn is answered as before, without a word about the web.
+    const news = freshNewsQuery(text);
+    if (news) {
+      if (turnIsRestricted(context)) { pendingQueries.set(key, { query: news, at: Date.now() }); return say(askFirst(news), 'A news question in a conversation that holds private-source facts: LocAI asked first with the exact query; nothing left the Mac.'); }
+      const r = await lookUp(responder, text, news, context);
+      if (r.answered) return r.text;
     }
     if (!explicit) { const f = await followUp(responder, text, context); if (f != null) return f; }
     return responder.respond(text, {

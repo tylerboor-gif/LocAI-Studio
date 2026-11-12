@@ -72,6 +72,9 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
             // lateMs: how long after its deadline this timer actually ran. More than a second means LocAI Browser's main
             // thread was blocked (for example by a system dialog), not that the site was slow.
             let late = Int(brokerNowMs() - self.started) - BROWSER_LOAD_DEADLINE_MS
+            // v6.8.7.1.3 (browse-b b0ddf101: page 3 "stalled after page arrived", main thread not blocked): the page is
+            // here but something on it never finished loading. Read what has arrived, marked partial, instead of nothing.
+            if self.phase == "committed", let wv = self.webView { self.readPage(wv, partial: true, lateMs: max(0, late)); return }
             self.report(["url": raw, "code": "load-timeout", "phase": self.phase, "lateMs": max(0, late)])
         }
     }
@@ -99,15 +102,21 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
         d(r)
     }
 
-    private func readPage(_ wv: WKWebView) {
+    private func readPage(_ wv: WKWebView, partial: Bool = false, lateMs: Int = 0) {
         phase = "finished"
         let loadMs = Int(brokerNowMs() - started)
+        // Reading never waits more than 4 s: a page whose script keeps the reader busy is reported, not waited on.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 4_000_000_000)
+            self?.report(["url": self?.requested ?? "", "code": "load-timeout", "phase": "finished", "lateMs": lateMs])
+        }
         Task { @MainActor [weak self] in
             guard let self, self.done != nil else { return }
             do {
                 let value = try await wv.callAsyncJavaScript(self.extract, arguments: ["maxChars": self.maxChars], in: nil, contentWorld: self.world)
                 guard var r = value as? [String: Any] else { self.report(["url": self.requested, "code": "script-result"]); return }
                 r["loadMs"] = loadMs
+                if partial { r["partial"] = true; r["lateMs"] = lateMs }
                 r["origin"] = browserOrigin(wv.url)
                 if r["url"] == nil { r["url"] = wv.url?.absoluteString ?? self.requested }
                 if r["title"] == nil { r["title"] = wv.title ?? "" }
@@ -187,6 +196,19 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         report(["url": requested, "code": "content-ended", "phase": phase])
+    }
+
+    // v6.8.7.1.3 (Ty, Q1 option A): WebKit's older private route for the WebCrypto master key. The data-store delegate
+    // (BrowserCryptoKey.swift) is the main one; both answer with this launch's in-memory key, never the keychain.
+    @objc(_webCryptoMasterKeyForWebView:completionHandler:)
+    func locaiWebCryptoMasterKey(_ webView: WKWebView, completionHandler: @escaping (NSData?) -> Void) {
+        BrowserCryptoKey.shared.answer(completionHandler)
+    }
+    @objc(_webCryptoMasterKeyForWebView:)
+    func locaiWebCryptoMasterKeyNow(_ webView: WKWebView) -> NSData? {
+        var key: NSData?
+        BrowserCryptoKey.shared.answer { key = $0 }
+        return key
     }
 
     // ── WKUIDelegate: every request a page makes is refused and recorded ───────────────────────

@@ -50,10 +50,20 @@ test('bundle: LocAI Browser holds no macOS privacy permissions and is a normal w
   assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/act.js', 'Browser/page/extract.js', 'Browser/page/highlight.js', 'Browser/page/observe.js', 'Browser/page/results.js', 'Browser/page/setup.js']);
   assert.match(sourceHash(root, 'browser'), /^[0-9a-f]{64}$/);
   const swift = readFileSync(join(root, 'scripts/tai-native/Browser/BrowserModule.swift'), 'utf8');
-  assert.match(swift, /WKWebsiteDataStore\.nonPersistent\(\)/);
+  // v6.8.7.1.3: every data store is made by browserNewDataStore (non-persistent, with the in-memory WebCrypto master key
+  // attached); nothing in LocAI Browser reads or writes the keychain.
+  const cryptoKey = readFileSync(join(root, 'scripts/tai-native/Browser/BrowserCryptoKey.swift'), 'utf8');
+  const reader = readFileSync(join(root, 'scripts/tai-native/Browser/BrowserReader.swift'), 'utf8');
+  assert.match(cryptoKey, /func browserNewDataStore\(\) -> WKWebsiteDataStore \{\n    let store = WKWebsiteDataStore\.nonPersistent\(\)\n    BrowserCryptoKey\.shared\.attach\(to: store\)/);
+  assert.match(cryptoKey, /@objc\(webCryptoMasterKey:\)/);
+  assert.doesNotMatch(swift, /WKWebsiteDataStore\.(nonPersistent|default)\(\)/, 'the module makes stores only through browserNewDataStore');
+  assert.equal((swift.match(/browserNewDataStore\(\)/g) ?? []).length, 2, 'the window\'s store and the readers\' fresh store');
+  for (const [name, text] of [['BrowserModule', swift], ['BrowserCryptoKey', cryptoKey], ['BrowserReader', reader]]) assert.doesNotMatch(text, /SecItem(Add|CopyMatching|Update)|SecKeychain/, `${name}: no keychain calls`);
+  for (const [name, text] of [['BrowserModule', swift], ['BrowserReader', reader]]) assert.match(text, /@objc\(_webCryptoMasterKeyForWebView:completionHandler:\)/, `${name}: the navigation-delegate route answers from memory too`);
   assert.match(swift, /WKContentWorld\.world\(name: "locai"\)/);
   assert.match(swift, /orderFront\(nil\)/);
-  const outsideShow = swift.replace(/func showWindow\(\) \{[\s\S]*?\n    \}/, '');
+  const outsideShow = swift.replace(/func showWindow\(\)[^{]*\{[\s\S]*?\n    \}/, '');
+  assert.notEqual(outsideShow, swift, 'showWindow found');
   assert.doesNotMatch(outsideShow, /makeKeyAndOrderFront|activate\(/, 'never takes focus, except when the owner clicks the thumbnail (showWindow)');
   assert.doesNotMatch(swift, /CGEvent|postEvent|mouseDown\(with|NSEvent\.mouseEvent/, 'no synthesized mouse or key events');
 });
@@ -61,8 +71,10 @@ test('bundle: LocAI Browser holds no macOS privacy permissions and is a normal w
 test('browser-sim against the twin: every step passes with its own code', async () => {
   const lines = [];
   const out = await runBrowserSim({ twin: true, root, log: (l) => lines.push(l) });
-  const failing = out.steps.filter(s => s.status !== 'pass');
+  // The twin has no WebKit: its one WebKit-only step (the WebCrypto master key) is NOT RUN, never a pass.
+  const failing = out.steps.filter(s => s.status !== 'pass' && !(s.id === 'webcrypto-in-memory-key' && s.status === 'not-run' && s.code === 'TWIN_NO_WEBKIT'));
   assert.deepEqual(failing, [], lines.join('\n'));
+  assert.equal(out.ok, true);
   const ids = out.steps.map(s => s.id);
-  for (const id of ['launch', 'window', 'excluded-fields', 'extract-article', 'http-only-refused', 'download-refused', 'redirect-to-http-refused', 'dialogs-refused', 'injection-inert', 'mutating-stale', 'live-frame', 'evidence-frame', 'back', 'close']) assert.ok(ids.includes(id), id);
+  for (const id of ['launch', 'window', 'excluded-fields', 'extract-article', 'http-only-refused', 'download-refused', 'redirect-to-http-refused', 'dialogs-refused', 'injection-inert', 'mutating-stale', 'live-frame', 'evidence-frame', 'webcrypto-in-memory-key', 'back', 'close']) assert.ok(ids.includes(id), id);
 });

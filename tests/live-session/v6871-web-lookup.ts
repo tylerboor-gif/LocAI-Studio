@@ -4,7 +4,7 @@
 // hybrid brain's typed route hands a fresh-information turn to the lookup. No model is real; $0; nothing leaves.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { withWebLookup, explicitWebQuery, freshQuery, splitPassages, rankWebPassages, setWebEmbedderForTests, webDataBlock, LOOKING, WEB_INSTRUCTION, askFirst } from '../../src/utils/tai/browser/webLookup';
+import { withWebLookup, explicitWebQuery, freshQuery, freshNewsQuery, splitPassages, rankWebPassages, setWebEmbedderForTests, webDataBlock, LOOKING, WEB_INSTRUCTION, askFirst } from '../../src/utils/tai/browser/webLookup';
 import { BROWSER_CONSENT_OFF } from '../../src/utils/tai/browser/browserIntent';
 import { setNativeTransportForTests, nativeConsentArm, type WebDoc } from '../../src/utils/tai/nativeClient';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -99,6 +99,36 @@ await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_
     assert.equal(await ask('search the web for lumen bridge', [mailTurn]), askFirst('lumen bridge'));
     assert.match(await ask('yes'), /^Looking that up\./, 'after yes, the exact query shown is the one searched');
     assert.ok(fixtures.hits.length > hits);
+  } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
+});
+
+// v6.8.7.1.3 (Ty, Checkpoint B): "what's this I hear about Gemini Hydrogen being released today?" went to the calendar
+// ("today") and nothing was searched. A news / release question is looked up before routing when web pages are on.
+proves({ ...C, id: 'v68713.news_questions_are_fresh', evidence: 'production-behavior', sourceRef: 'webLookup.freshNewsQuery' }, () => {
+  assert.equal(freshNewsQuery("what's this I hear about Gemini Hydrogen being released today?"), "what's this I hear about Gemini Hydrogen being released today");
+  for (const q of ['any news on the lumen bridge?', 'was the new Pixel announced yesterday?', "what's the latest on the lumen bridge", 'Hey TAI, is the lumen bridge in the news?', 'what got launched this week by Apple?'])
+    assert.ok(freshNewsQuery(q), q);
+  for (const q of ["what's due today?", 'anything on my calendar today?', 'what reminders are overdue', 'I just released my track', 'tell me a joke', "what's this about my mail?", 'what is a bridge'])
+    assert.equal(freshNewsQuery(q), null, q);
+});
+
+await provesAsync({ ...C, id: 'v68713.news_question_looked_up_before_routing', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'withWebLookup → freshNewsQuery → lookUp (before the hybrid routes; web pages off → answered as before)' }, async () => {
+  const fixtures = await startFixtureServer();
+  const L = await ttsLauncher('all-downloaded', { LOCAI_BROWSER_FIXTURES: '1', LOCAI_WEB_FIXTURE_ENGINES: fixtures.engineBase });
+  setNativeTransportForTests(L.fetcher);
+  // The brain behaves like the calendar rule did: never fresh, answers from the calendar.
+  const brain = { source: 'qwen-local', label: 'q', respond: async (_t: string, c: TaiResponderContext) => c.hostData ? 'Released this morning [W1].' : 'Nothing is due today.' } as unknown as TaiResponder;
+  const ask = (text: string) => withWebLookup(brain).respond(text, { turnIndex: 1, sessionId: 's-news', onText: () => {}, onRoute: () => {} } as TaiResponderContext);
+  const Q = "what's this I hear about the lumen bridge being released today?";
+  try {
+    assert.equal(await ask(Q), 'Nothing is due today.', 'web pages off: answered as before, nothing searched');
+    assert.equal(fixtures.hits.length, 0);
+    await nativeConsentArm('browser-read', { standing: true });
+    assert.match(await ask(Q), /^Looking that up\. Released this morning \[W1\]\.\n\nSources: \[W1\]/, 'looked up on the web first');
+    assert.ok(fixtures.hits.includes('/engine-duckduckgo.html'));
+    const hits = fixtures.hits.length;
+    assert.equal(await ask("what's due today?"), 'Nothing is due today.', 'an owner question is never a news question');
+    assert.equal(fixtures.hits.length, hits);
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
 });
 

@@ -24,10 +24,13 @@ export interface TaiStartActionState {
   liveMode: TaiSessionMode | null;
   busy: boolean;
   label: string;
+  /** v6.8.7.1.3 (Ty): a live local session started by typing, microphone off, that can listen: the empty composer's
+   *  primary slot offers the microphone ("Talk instead") in the same session. */
+  voiceOff?: boolean;
 }
-const IDLE: TaiStartActionState = { startable: false, voice: false, canStart: false, blocker: '', needsApproval: false, live: false, liveMode: null, busy: false, label: '' };
+const IDLE: TaiStartActionState = { startable: false, voice: false, canStart: false, blocker: '', needsApproval: false, live: false, liveMode: null, busy: false, label: '', voiceOff: false };
 let state: TaiStartActionState = IDLE;
-let actions: { start: () => void; stop: () => void } | null = null;
+let actions: { start: () => void; stop: () => void; voice?: () => void } | null = null;
 let composers = 0;
 const listeners = new Set<() => void>();
 const notify = () => { for (const f of listeners) f(); };
@@ -35,7 +38,7 @@ const notify = () => { for (const f of listeners) f(); };
 export const taiStartAction = () => state;
 export const subscribeTaiStartAction = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 /** The conversation parts publish their state (only when a field changed) and their own start/stop. */
-export function publishTaiStartAction(next: TaiStartActionState, own: { start: () => void; stop: () => void } | null) {
+export function publishTaiStartAction(next: TaiStartActionState, own: { start: () => void; stop: () => void; voice?: () => void } | null) {
   actions = own;
   if ((Object.keys(next) as Array<keyof TaiStartActionState>).some(k => next[k] !== state[k])) { state = next; notify(); }
 }
@@ -47,6 +50,8 @@ export function requestTaiStart(): { started: boolean; blocker: string } {
   actions.start(); return { started: true, blocker: '' };
 }
 export function requestTaiStop() { if (state.live) actions?.stop(); }
+/** v6.8.7.1.3: the composer's microphone during a typed session: the conversation's own switch to voice (same session). */
+export function requestTaiVoice(): boolean { if (!state.live || !state.voiceOff || !actions?.voice) return false; actions.voice(); return true; }
 /** Whether a Universal Composer is mounted (the rail keeps its own Start only when none is). */
 export const composerMountedCount = () => composers;
 export function noteComposerMounted(): () => void { composers++; notify(); return () => { composers--; notify(); }; }

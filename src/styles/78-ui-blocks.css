@@ -282,6 +282,12 @@ h4.ui-surface-title { font-size: 13.5px; }
 .tai-live-thumb img { display: block; width: 100%; height: auto; }
 .tai-live-thumb:focus-visible { outline: none; box-shadow: var(--ui-focus); }
 .tai-live-caption { margin: 0; font-size: 12px; line-height: 1.35; }
+/* v6.8.7.1.3 (Ty): on the full stage, TAI's summary display floats just above the running transcript, on its left edge.
+   The transcript (.tai-streamer) sits at bottom 32px with height min(clamp(120px, 22vh, 220px), 55%); the popover's
+   bottom is that plus an 8px gap, in the same containing block, so the two never overlap. */
+.tai-panel[data-taui] .taui-live-pop { position: absolute; left: 12px; bottom: calc(40px + min(clamp(120px, 22vh, 220px), 55%)); z-index: 2; width: min(70%, 18rem); max-height: 45%; overflow: auto; pointer-events: auto; }
+.tai-panel[data-taui] .taui-live-pop:empty { display: none; }
+.tai-panel[data-taui] .taui-live-pop .tai-live-view { max-width: none; }
 .tai-summary-label { color: var(--text-dim); font-weight: 600; }
 .browser-evidence { margin: 0; display: grid; gap: 4px; }
 .browser-evidence img { max-width: 100%; border-radius: 6px; border: 1px solid var(--ui-glass-border); }

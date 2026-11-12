@@ -1,4 +1,15 @@
-# v6.8.7.1 — closeout fixes (v6.8.7.1.2)
+# v6.8.7.1 — final candidate (v6.8.7.1.3)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Candidate: the branch tip of this push
+(SHA in the session report). Ty's browse-b on `b0ddf101` and his notes read; Q1 answered (option A). This push: LocAI
+Browser supplies WebKit's WebCrypto master key from memory (never the keychain); the dialog failure was the fixture's;
+partial reads for pages that never finish; thumbnail brings the window forward or says it closed; more site-search
+wordings; Pause → Play; the summary display on the full stage; typed sessions can switch to voice; news questions are
+looked up; sandbox-ci picks a Python with a ready-made Pillow. Linux-verified; Mac proof is Ty's ci and browse-b.
+Details: [CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md#v68713--final-candidate-tys-receipts-and-notes-2026-11-12),
+status: [RESUME](RESUME.md).
+
+# v6.8.7.1 — closeout fixes (v6.8.7.1.2; historical)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Ty's ci and browse-b receipts on
 `1da9d7eb` read. This push: JavaScript prompt now gets a real "no answer" (null) in LocAI Browser; per-page fetch

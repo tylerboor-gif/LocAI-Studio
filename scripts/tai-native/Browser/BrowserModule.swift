@@ -44,6 +44,7 @@ final class BrowserModule: BrokerModule {
          "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "act", "snapshot", "show", "close", "fetchPages"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
          "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read", "interact"],
+         "webCryptoKey": BrowserCryptoKey.hookAvailable ? "in-memory" : "hook-missing",
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
     }
 
@@ -100,7 +101,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         case "snapshot": snapshot(call)
         case "close": closeWindow(reason: "close"); call.finish(["closed": true])
         case "highlight": highlight(call)
-        case "show": showWindow(); call.finish(["shown": window != nil])
+        case "show": let shown = showWindow(); call.finish(["shown": shown, "reason": window == nil ? "no-window" : shown ? "shown" : "not-visible"])
         case "act": act(call)
         case "fetchPages": fetchPages(call)
         default: call.fail("unknown-op", "LocAI Browser has no operation \(call.op).", .invalid)
@@ -118,7 +119,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private func ensureWebView() -> WKWebView? {
         if let wv = webView { return wv }
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = WKWebsiteDataStore.nonPersistent()
+        config.websiteDataStore = browserNewDataStore()   // v6.8.7.1.3: in-memory WebCrypto master key attached
         if let setup = script("setup") {
             config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         }
@@ -208,6 +209,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         f["appActive"] = NSApplication.shared.isActive
         f["windowVisible"] = window?.isVisible ?? false
         f["readers"] = readers.count
+        for (k, v) in BrowserCryptoKey.shared.facts { f[k] = v }
         return f
     }
 
@@ -443,7 +445,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         guard !urls.isEmpty else { call.finish(["pages": [Any](), "fetchMs": 0, "parallel": 0]); return }
         guard let extractJs = script("extract") else { call.fail("script-missing", "LocAI Browser's extract script is missing from the app bundle.", .error); return }
         // This task's store when its page is open; otherwise a fresh, empty one shared by this batch only.
-        let store = (task == taskId ? webView?.configuration.websiteDataStore : nil) ?? WKWebsiteDataStore.nonPersistent()
+        let store = (task == taskId ? webView?.configuration.websiteDataStore : nil) ?? browserNewDataStore()
         let batch = BrowserFetchBatch(count: urls.count, started: brokerNowMs())
         let finish: @MainActor () -> Void = { [weak self] in
             guard !batch.finished else { return }
@@ -479,10 +481,18 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     }
 
     /// The owner clicked TAI's live thumbnail: bring the real window forward. The only place LocAI Browser activates.
-    func showWindow() {
-        guard let w = window else { return }
-        w.makeKeyAndOrderFront(nil)
+    /// v6.8.7.1.3 (Ty: clicking the thumbnail did not show the window): since macOS 14 an app that is not frontmost may be
+    /// refused activation, and ordering the window front as key then leaves it behind LocAI's. orderFrontRegardless puts it in
+    /// front whether or not activation is granted; a minimized window is restored. False when there is no window (LocAI
+    /// Browser quit after a minute unused, or the window was closed): the caller says so instead of doing nothing.
+    @discardableResult
+    func showWindow() -> Bool {
+        guard let w = window else { return false }
+        if w.isMiniaturized { w.deminiaturize(nil) }
+        w.orderFrontRegardless()
+        w.makeKey()
         NSApplication.shared.activate()
+        return w.isVisible
     }
 
     private func extract(_ call: BrokerCall) {
@@ -631,6 +641,19 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         browserEventSink?(["type": "content-process-ended", "at": Int(brokerNowMs())])
         resolveAll(BrowserLoadOutcome(loaded: false, code: "content-ended", message: "The page's process ended."))
+    }
+
+    // v6.8.7.1.3 (Ty, Q1 option A): WebKit's older private route for the WebCrypto master key. The data-store delegate
+    // (BrowserCryptoKey.swift) is the main one; both answer with this launch's in-memory key, never the keychain.
+    @objc(_webCryptoMasterKeyForWebView:completionHandler:)
+    func locaiWebCryptoMasterKey(_ webView: WKWebView, completionHandler: @escaping (NSData?) -> Void) {
+        BrowserCryptoKey.shared.answer(completionHandler)
+    }
+    @objc(_webCryptoMasterKeyForWebView:)
+    func locaiWebCryptoMasterKeyNow(_ webView: WKWebView) -> NSData? {
+        var key: NSData?
+        BrowserCryptoKey.shared.answer { key = $0 }
+        return key
     }
 
     // ── WKUIDelegate: every request a page makes of the app is refused and recorded ─────────────

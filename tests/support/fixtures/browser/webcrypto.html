@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="locai-fixture" content="run-scripts"><title>Fixture WebCrypto page</title></head>
+<body><h1>WebCrypto</h1><p>Wraps one key with another, then saves a CryptoKey in IndexedDB. Saving it makes WebKit wrap the key
+with its WebCrypto master key: LocAI Browser must supply that key from memory, never from the login keychain (v6.8.7.1.3).</p>
+<script>(async function () {
+  try {
+    var s = crypto.subtle;
+    var kek = await s.generateKey({ name: 'AES-KW', length: 128 }, false, ['wrapKey', 'unwrapKey']);
+    var key = await s.generateKey({ name: 'AES-GCM', length: 128 }, true, ['encrypt', 'decrypt']);
+    var wrapped = await s.wrapKey('raw', key, kek, 'AES-KW');
+    var db = await new Promise(function (res, rej) { var r = indexedDB.open('locai-fixture-webcrypto', 1); r.onupgradeneeded = function () { r.result.createObjectStore('keys'); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; });
+    await new Promise(function (res, rej) { var t = db.transaction('keys', 'readwrite'); t.objectStore('keys').put(key, 'k'); t.oncomplete = res; t.onerror = function () { rej(t.error); }; t.onabort = function () { rej(t.error); }; });
+    var back = await new Promise(function (res, rej) { var r = db.transaction('keys').objectStore('keys').get('k'); r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; });
+    document.title = 'Fixture WebCrypto page stored ' + (back instanceof CryptoKey ? 'key' : typeof back) + ' wrapped ' + wrapped.byteLength;
+  } catch (e) { document.title = 'Fixture WebCrypto page failed ' + ((e && e.name) || 'error'); }
+})();</script></body></html>

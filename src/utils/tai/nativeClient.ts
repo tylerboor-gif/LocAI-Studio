@@ -216,10 +216,13 @@ export async function browserEvidenceImage(taskId: string, frameId: string): Pro
   if (!r.ok) return null;
   return { blob: await r.blob(), sha256: r.headers.get('X-LocAI-Sha256') ?? '' };
 }
-/** The owner clicked the live thumbnail: bring LocAI Browser's window forward. */
+/** The owner clicked the live thumbnail: bring LocAI Browser's window forward. v6.8.7.1.3: says whether it is on screen
+ *  (false when LocAI Browser quit after a minute unused, or its window was closed) so the view can say so. */
 export async function showBrowserWindow(): Promise<boolean> {
   const r = await fetchImpl('/launcher/tai/native/browser/show', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
-  return !!r?.ok;
+  if (!r?.ok) return false;
+  const body = await r.json().catch(() => null) as { shown?: unknown } | null;
+  return body?.shown !== false;
 }
 
 // ── v6.8.7.1 D3: web search and fetch through LocAI Browser (launcher browser-web.mjs; Read tier, consent browser-read) ──

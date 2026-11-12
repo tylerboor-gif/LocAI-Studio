@@ -18,6 +18,8 @@ import { startFixtureServer, HTTP_ONLY_URL } from './browser-fixtures.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+/** A step passed, or (on the Linux twin only) it is the WebKit-only step the twin cannot run. */
+const passed = (s) => s.status === 'pass' || (s.status === 'not-run' && s.code === 'TWIN_NO_WEBKIT');
 
 /** Run every check. Returns { steps: [{ id, status, code, metrics }], ok }. */
 export async function runBrowserSim({ twin = false, root = ROOT, log = () => {}, platform = process.platform } = {}) {
@@ -213,6 +215,30 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       step('act-stale-refused', !st.ok && st.code === 'stale-observation' ? 'pass' : 'fail', st.ok ? 'STALE_ACTED' : st.code === 'stale-observation' ? 'OK' : `WRONG_CODE_${String(st.code).toUpperCase()}`, {}, { message: String(st.message ?? '') });
     }
 
+    // v6.8.7.1.3 (Ty, Q1 option A): a page that wraps a key and saves a CryptoKey makes WebKit ask for its WebCrypto
+    // master key. LocAI Browser answers from memory (cryptoKeyRequests moves) and never from the login keychain. The twin
+    // has no WebKit, so the step is NOT RUN there (it never counts as a pass).
+    if (twin) step('webcrypto-in-memory-key', 'not-run', 'TWIN_NO_WEBKIT');
+    else {
+      const before = await call('status');
+      const o = await call('open', { url: fixtures.url('webcrypto'), taskId });
+      let title = o.ok ? String(o.result.title ?? '') : '', polls = 0;
+      const until = Date.now() + 5000;
+      while (o.ok && !/^Fixture WebCrypto page (stored|failed) /.test(title) && Date.now() < until) {
+        await sleep(100); polls++;
+        const s = await call('status'); if (s.ok) title = String(s.result.title ?? '');
+      }
+      const after = await call('status');
+      const hook = after.ok && after.result.cryptoKeyHook === true;
+      const asked = Number(after.ok ? after.result.cryptoKeyRequests ?? 0 : 0) - Number(before.ok ? before.result.cryptoKeyRequests ?? 0 : 0);
+      const stored = /^Fixture WebCrypto page stored key wrapped \d+$/.test(title);
+      const ok = hook && stored && asked >= 1;
+      const code = ok ? 'OK' : !o.ok ? `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}` : !hook ? 'WEBCRYPTO_HOOK_MISSING'
+        : !title || title === 'Fixture WebCrypto page' ? 'WEBCRYPTO_TITLE_NOT_SET' : /^Fixture WebCrypto page failed/.test(title) ? 'WEBCRYPTO_FAILED' : !stored ? 'WEBCRYPTO_NOT_STORED' : 'WEBCRYPTO_KEY_NOT_ASKED';
+      step('webcrypto-in-memory-key', ok ? 'pass' : 'fail', code, { keyRequests: asked, titlePolls: polls, hook },
+        { title, storesAttached: String(after.ok ? after.result.cryptoKeyStoresAttached ?? '' : ''), storesMissingHook: String(after.ok ? after.result.cryptoKeyStoresMissingHook ?? '' : '') });
+    }
+
     // Back.
     { const b = await call('back'); step('back', b.ok ? 'pass' : 'fail', b.ok ? 'OK' : `BACK_FAILED_${String(b.code).toUpperCase()}`); }
 
@@ -222,7 +248,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     await sup.shutdown().catch(() => {});
     await fixtures.close();
   }
-  return { steps, ok: steps.every(s => s.status === 'pass') };
+  return { steps, ok: steps.every(passed) };
 }
 
 if (/browser-sim\.mjs$/.test(process.argv[1] ?? '')) {
@@ -230,7 +256,8 @@ if (/browser-sim\.mjs$/.test(process.argv[1] ?? '')) {
   const out = await runBrowserSim({ twin, log: (l) => { if (!process.argv.includes('--json')) console.log(l); } });
   if (process.argv.includes('--json')) console.log(JSON.stringify(out, null, 1));
   if (out.notRun) { console.log('NOT RUN — LocAI Browser runs only on macOS (use --twin for the Linux twin).'); process.exit(1); }
-  const fails = out.steps.filter(s => s.status !== 'pass');
-  console.log(`${fails.length ? 'FAIL' : 'PASS'} — LocAI Browser ${twin ? 'twin' : 'app'}: ${out.steps.length - fails.length}/${out.steps.length} steps${fails.length ? `; failing: ${fails.map(s => `${s.id}=${s.code}`).join(', ')}` : ''}`);
+  const fails = out.steps.filter(s => !passed(s));
+  const notRun = out.steps.filter(s => s.status === 'not-run');
+  console.log(`${fails.length ? 'FAIL' : 'PASS'} — LocAI Browser ${twin ? 'twin' : 'app'}: ${out.steps.filter(s => s.status === 'pass').length}/${out.steps.length} steps passed${notRun.length ? `, ${notRun.length} NOT RUN (${notRun.map(s => `${s.id}=${s.code}`).join(', ')})` : ''}${fails.length ? `; failing: ${fails.map(s => `${s.id}=${s.code}`).join(', ')}` : ''}`);
   process.exit(fails.length ? 1 : 0);
 }

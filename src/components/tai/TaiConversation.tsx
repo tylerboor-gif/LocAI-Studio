@@ -63,7 +63,9 @@ export interface TaiConversationProps {
   composerOwnsControls?: boolean;
   /** v6.8.5.3 Gate E reissue (C): the host relays this conversation's Start facts and its own start/stop to the Universal
    *  Composer's primary slot. `composerMounted` false → the rail keeps its own Start button. */
-  onStartAction?: (state: TaiStartFacts, own: { start: () => void; stop: () => void }) => void;
+  onStartAction?: (state: TaiStartFacts, own: { start: () => void; stop: () => void; voice?: () => void }) => void;
+  /** v6.8.7.1.3 (Ty): turn the microphone on in a session started by typing (same session, same brain). */
+  onVoiceOn?: () => void;
   composerMounted?: boolean;
   /** v6.8.5.3 Gate E reissue (E): ambient listening's microphone, as TaiCompanion derives it (hot = really capturing). */
   ambientMic?: 'hot' | 'armed' | null;
@@ -107,7 +109,9 @@ const CAPS = [1, 2, 5] as const;
 const fmtUsd = (n: number | null | undefined) => (n == null ? 'Unknown' : `$${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`);
 const fmtClock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 /** What the composer's microphone shows and whether this conversation's own Start would proceed now. */
-export interface TaiStartFacts { startable: boolean; voice: boolean; canStart: boolean; blocker: string; needsApproval: boolean; live: boolean; liveMode: TaiSessionMode | null; busy: boolean; label: string }
+export interface TaiStartFacts { startable: boolean; voice: boolean; canStart: boolean; blocker: string; needsApproval: boolean; live: boolean; liveMode: TaiSessionMode | null; busy: boolean; label: string; voiceOff?: boolean }
+/** v6.8.7.1.3: the local options a typed turn starts with the microphone off, which can listen in the same session. */
+export const TYPED_VOICE_MODES: readonly TaiSessionMode[] = ['qwen-apple', 'apple-intelligence', 'qwen-local', 'macgpt'];
 const isLive = (s: TaiSessionV1) => !['idle', 'stopped', 'error'].includes(s.state) && s.mode !== 'text';
 
 /** Bound a floating voice list to the actual visible viewport, independent of rail scroll clipping. */
@@ -264,12 +268,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   };
   /* v6.8.5.3 Gate E reissue (C) — Start lives in the Universal Composer's primary slot (a microphone). This publishes the
      facts and THIS start/stop; the composer only invokes them. The rail keeps its Start only while no composer is mounted. */
-  const ownStart = useRef({ start, stop: p.onStop });
-  useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop }; });
-  const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop() }));
+  const ownStart = useRef({ start, stop: p.onStop, voice: p.onVoiceOn });
+  useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop, voice: p.onVoiceOn }; });
+  const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop(), voice: () => ownStart.current.voice?.() }));
   const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
   const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
-    needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '' };
+    needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '',
+    voiceOff: live && !!p.onVoiceOn && TYPED_VOICE_MODES.includes(s.mode) && !s.captureActive && !['error', 'stopped', 'idle', 'connecting', 'requesting-permission', 'recovering'].includes(s.state) };
   useEffect(() => { p.onStartAction?.(startState, ownActions); });
   const railStart = !p.composerOwnsControls || !p.composerMounted;
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);

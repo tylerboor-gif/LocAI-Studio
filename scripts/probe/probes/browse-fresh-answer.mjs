@@ -32,6 +32,7 @@ export function pageOutcomes(docs) {
   docs.slice(0, 3).forEach((d, i) => {
     const n = i + 1;
     m[`page${n}Loaded`] = !!d.docId;
+    if (d.docId && d.partial) m[`page${n}Partial`] = true;   // v6.8.7.1.3: read what had arrived; the page never finished
     const ms = Number(d.fetchMs ?? d.loadMs); if (Number.isFinite(ms)) m[`page${n}Ms`] = ms;
     if (d.docId) return;
     const code = String(d.code ?? 'unknown'), phase = String(d.phase ?? 'unknown'), late = Number(d.lateMs ?? 0);

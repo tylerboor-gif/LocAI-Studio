@@ -24,8 +24,10 @@ export function onBrowserTaskStop(fn: (taskId: string, state: 'paused' | 'stoppe
 export function pauseBrowserTaskForOwner(state: 'paused' | 'stopped') {
   const v = currentExecution();
   if (!v || v.environment !== 'browser' || v.state === 'stopped' || v.state === 'done') return false;
-  publishExecution({ taskId: v.taskId, state, caption: state === 'stopped' ? 'You stopped TAI.' : 'You paused TAI.' });
+  // v6.8.7.1.3: the listeners first (the step in flight is aborted and the task marked paused), then the view repaints,
+  // so it can offer Resume for a paused task at once.
   for (const fn of stopListeners) { try { fn(v.taskId, state); } catch { /* a listener never blocks Stop */ } }
+  publishExecution({ taskId: v.taskId, state, caption: state === 'stopped' ? 'You stopped TAI.' : 'You paused TAI.' });
   void emitBrowserEvent('browser.takeover', v.taskId, { stopped: state === 'stopped' });
   return true;
 }
