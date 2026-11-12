@@ -14,6 +14,7 @@ import { explicitCloudLane } from '../brains/cloudIntents';
 import { DROP_COPY, WORDS_ONLY_COPY, rememberShelfAnswer, reconcileShelfOnce, shelfCatchUp, searchShelfDetailed, shelfStatus, verifyPassages, type ShelfCitation, type ShelfPassage } from '../../knowing/shelf';
 import { sourceLocalNotice } from '../sourcePolicy';
 import type { SuppliedItem } from '../../knowing/modelSaw';
+import { packContext } from '../context/budget';
 
 /** A question about the Shelf LocAI recognises (it names the Shelf). */
 export function shelfRequest(text: string): 'ask' | 'manage' | null {
@@ -55,15 +56,21 @@ export function withShelf<T extends TaiResponder>(responder: T): T {
     const catchUp = await shelfCatchUp(folders, { waitMs: SHELF_CATCH_UP_WAIT_MS, signal: context.signal });
     const { passages: found, search } = await searchShelfDetailed(text, { folders, signal: context.signal });
     if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    const { kept, dropped } = await verifyPassages(found);
+    const verified = await verifyPassages(found), dropped = verified.dropped;
+    let kept = verified.kept;
     const droppedLine = dropped.length ? ` I left out ${dropped.map(d => `${d.rel} (${DROP_COPY[d.reason]})`).join('; ')}.` : '';
     // v6.8.6.6 Gate 3c: words only is said, never hidden. Nothing close enough is "the Shelf doesn't say", not the nearest passage.
     const catchingUp = catchUp.done ? '' : ' My index is catching up on some of your folders, so this may be incomplete.';
     const wordsLine = (search.mode === 'words' && WORDS_ONLY_COPY[search.why] ? ` ${WORDS_ONLY_COPY[search.why]}` : '') + catchingUp;
     if (!kept.length) return say(context, found.length ? `The Shelf passages that matched couldn't be used right now.${droppedLine}${wordsLine}` : `I didn't find anything in your Shelf documents that answers that.${wordsLine}`, found.length ? 'Shelf passages failed their check before sending: LocAI said so; no model.' : `Shelf search found nothing close enough (${search.mode === 'hybrid' ? 'words and meaning' : `words only: ${search.why}`}): LocAI said so; no model.`);
+    // v6.8.7.1 Gate 4 (D5): the passages go through the one packer, best first, into the smallest window that might
+    // answer (Apple's); any it leaves out are named on the turn.
+    const packed = packContext({ route: 'apple', instructions: SHELF_INSTRUCTION, message: text, passages: kept.map((p, i) => ({ id: label(i), kind: 'shelf-passage', rank: i, text: shelfDataBlock([p]) })) });
+    const fits = new Set(packed.passages.map(p => p.id));
+    kept = kept.filter((_, i) => fits.has(label(i)));
     const items: SuppliedItem[] = kept.map((p, i) => ({ id: `${label(i)} ${p.rel}`, kind: 'shelf-passage', revision: p.digest, span: { unit: 'lines', start: p.range.start, end: p.range.end }, chars: p.text.length, extent: 'partial' }));
     const onRoute: TaiResponderContext['onRoute'] = r => context.onRoute?.({ ...r, intent: 'shelf', read: 'host-first', restrictedSources: [...new Set([...(r.restrictedSources ?? []), 'shelf' as const])] });
-    onRoute({ answeredBy: 'none', tier: 'rules', reason: `A Shelf question: LocAI searched the Shelf on this Mac and checked ${kept.length} passage(s) against the files; a local brain answers from them.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+    onRoute({ answeredBy: 'none', tier: 'rules', contextManifest: packed.manifest, reason: `A Shelf question: LocAI searched the Shelf on this Mac and checked ${kept.length} passage(s) against the files${packed.manifest.omitted.length ? ` (${packed.manifest.omitted.length} left out by the context budget)` : ''}; a local brain answers from them.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     const answer = await responder.respond(text, { ...context, onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: SHELF_INSTRUCTION, hostData: { text: shelfDataBlock(kept), items } });
     const citations: ShelfCitation[] = kept.map((p, i) => ({ label: label(i), sourceId: p.sourceId, rel: p.rel, digest: p.digest, range: p.range }));
     const sources = `\n\nSources: ${citations.map(c => `[${c.label}] ${where(c)}`).join('; ')}.${droppedLine}${wordsLine}`;

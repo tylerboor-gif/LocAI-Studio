@@ -15,6 +15,7 @@ import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { fileSearchRequest } from '../senses/spotlight';
 import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
+import { effectiveRestrictions } from '../sourcePolicy';
 
 export type AnsweredBy = 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
 export type RouteTier = 'rules' | 'apple-model' | 'keyword-fallback';
@@ -42,8 +43,11 @@ export type HybridEvent =
 
 /** v6.8.6.3 Gate S round 2 (CORR-04): intents that never need a tool when LocAI's own rule recognized them. */
 export const SIMPLE_INTENTS: ReadonlySet<string> = new Set(['small-talk', 'math', 'unit-conversion', 'definition']);
-/** Compaction assist: when the history Qwen would read is long, Apple summarizes the older turns. */
-export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 8, keepRecent: 6 });
+/** Compaction assist: when the history Qwen would read is long, Apple summarizes the older turns.
+ *  v6.8.7.1 Gate 4 (D5): the host's rolling summary. The last 2 turns stay verbatim; the summary is rewritten in the
+ *  background lane once 4 more turns are not yet in it (it yields to the owner: workPriority.ts), and it carries the
+ *  source restrictions of every turn it covers (sourcePolicy.ts lineage). */
+export const ASSIST_COMPACTION = Object.freeze({ minChars: 6000, minTurns: 6, keepRecent: 2, refreshEvery: 4 });
 /** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
 export const ASSIST_REUSE_MAX_UNCOVERED = 4;
 const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
@@ -275,7 +279,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const covered = summaryCache ? summaryCoverage(summaryCache.ids, ids) : -1;
     const cached = covered > 0 ? summaryCache : null;
     const uncovered = cached ? older.slice(covered) : older;
-    if (!cached || uncovered.length > 0) summarizeInBackground(older);
+    if (!cached || uncovered.length >= ASSIST_COMPACTION.refreshEvery) summarizeInBackground(older);
     if (!cached || uncovered.length > ASSIST_REUSE_MAX_UNCOVERED) {
       context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved: 0, estQwenTokensSaved: 0, estimate: true, reused: false, awaited: false, uncoveredTurns: uncovered.length }] });
       return context;   // full history this turn; the summary is ready for the next one
@@ -283,7 +287,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const coveredChars = older.slice(0, covered).reduce((n, t) => n + turnText(t).length, 0);
     const charsSaved = Math.max(0, coveredChars - cached.summary.length);
     const first = older[0];
-    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not the owner's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0 };
+    // D5: the summary inherits the restrictions of every turn it stands for (a Mail fact in a summary stays on this Mac).
+    const eff = effectiveRestrictions(history), inherited = [...new Set(cached.ids.flatMap(id => eff.get(id) ?? []))];
+    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not the owner's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...(inherited.length ? { restrictedSources: inherited } : {}) };
     brain.onEvent?.({ type: 'assisted', kind: 'compaction', ms: 0, charsSaved });
     context.onRoute?.({ answeredBy: 'qwen', assists: [{ kind: 'compaction', ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true, reused: true, awaited: false, uncoveredTurns: uncovered.length, summaryMs: cached.ms }] });
     return { ...context, summaryCovers: cached.ids.slice(), history: [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)] };

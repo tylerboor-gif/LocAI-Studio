@@ -9,6 +9,7 @@ import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource, type LookSubject } from './senses/look';
 import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
+import { packContext, sliceChars } from './context/budget';
 
 export const QWEN_LOCAL_MODEL = 'mlx-community/Qwen3.5-4B-MLX-4bit';
 /** v6.8.5.3 Gate E reissue — a new request waits (bounded) for this responder's previous request to end, then retries a
@@ -18,10 +19,11 @@ export const QWEN_SETTLE_WAIT_MS = 4000, QWEN_BUSY_RETRY_MS = 300, QWEN_BUSY_RET
 /** v6.8.6.3 Gate A (§3.1): how long a turn waits for a worker LocAI is restarting by itself, and the one line TAI says
  *  when a reply was lost to a worker loss (only then; a cancellation the owner caused says nothing). */
 export const QWEN_RESTART_WAIT_MS = 30_000;
-/** v6.8.6.3 Gate A (§3.5): earlier conversation is capped by size (≈ 3,000 tokens at about 4 characters per token), not
- *  by turn count: prompt processing time grows with every token, and older turns drop first (whole turns, never the
- *  current one). In the hybrid mode Apple's summary of older turns usually keeps the history well under it. */
-export const QWEN_HISTORY_BUDGET_CHARS = 12_000;
+/** v6.8.6.3 Gate A (§3.5): earlier conversation is capped by size, not by turn count: prompt processing time grows with
+ *  every token, and older turns drop first (whole turns, never the current one). In the hybrid mode Apple's summary of
+ *  older turns usually keeps the history well under it.
+ *  v6.8.7.1 Gate 4 (D5): the cap is the one packer's history slice for Qwen's 16K window (15%: 7,371 characters). */
+export const QWEN_HISTORY_BUDGET_CHARS = sliceChars('qwen', 'history');
 export const QWEN_LOST_REPLY_LINE = 'I lost that reply because my local model restarted. Ask me again?';
 export const QWEN_LOST_REST_LINE = ' I lost the rest of that reply because my local model restarted. Ask me again?';
 const workerLost = (message: string) => /stream interrupted|worker disconnected|ended without a complete safe answer|Qwen is restarting|Qwen is not ready/i.test(message);
@@ -193,8 +195,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
       const promptSections = { personaChars: persona.length, contextChars: system.length - persona.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: (look ? lookText : userText).length };
+      // v6.8.7.1 Gate 4 (D5): the packer's record of this request (what the trimming above kept and left out).
+      const contextManifest = packContext({ route: 'qwen', instructions: system, message: look ? lookText : userText,
+        ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
+        ...(context.memory?.full.text ? { memory: [{ id: 'tai-memory', text: context.memory.full.text }] } : {}),
+        history: sent.map((m, i) => ({ id: historyIds[i] ?? `m${i}`, kind: historyIds[i] === 'assist-summary' ? 'summary' : 'turn', text: m.content })) }).manifest;
+      contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
-        promptSections, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
+        promptSections, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),

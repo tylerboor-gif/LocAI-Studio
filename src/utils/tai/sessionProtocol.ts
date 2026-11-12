@@ -47,6 +47,8 @@ export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' |
 
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
 export interface TaiLocalGenerationReceipt {
+  /** v6.8.7.1 Gate 4 (D5): the context packer's record for this request (context/budget.ts). */
+  contextManifest?: import('./context/budget').ContextManifest;
   /** v6.8.6.3 Gate A (§3.5): what the prompt was made of (characters per section; tokens are the worker's promptTokens),
    *  how many prompt tokens came from the prefix cache, and history dropped by the token budget. */
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
@@ -238,6 +240,9 @@ export interface TaiTurnRoute {
   mailDerived?: boolean;
   /** v6.8.6.5 Gate 4c: private sources the host read for this reply. */
   restrictedSources?: TaiRestrictedSource[];
+  /** v6.8.7.1 Gate 4 (D5): the context packer's record for the model call (context/budget.ts): what was supplied,
+   *  omitted and cut, per slice, and whether the token counts were exact or estimated. */
+  contextManifest?: import('./context/budget').ContextManifest;
   decisionId?: string;
   tier?: 'rules' | 'apple-model' | 'keyword-fallback';
   intent?: string;

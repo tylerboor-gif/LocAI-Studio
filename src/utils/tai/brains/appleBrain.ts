@@ -16,6 +16,7 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
+import { packContext, sliceChars } from '../context/budget';
 import { nowLine } from '../now';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
@@ -72,7 +73,9 @@ export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boole
  *  from it, so Apple could answer as if they never happened. Before each Apple turn, the shared-conversation turns this
  *  session has not seen are given to it once, as a bounded, labelled block (newest kept, what was actually delivered). */
 export interface AppleSeen { ids: Set<string>; ownReplyAfter: string | null }
-export const APPLE_CATCH_UP = Object.freeze({ maxTurns: 8, maxChars: 1800 });
+/* v6.8.7.1 Gate 4 (D5): the catch-up is Apple's history slice (15% of its window; 1,842 characters at the 4K fallback,
+   3,686 on macOS 27's 8K), read each time from the one packer. */
+export const APPLE_CATCH_UP = Object.freeze({ maxTurns: 8, get maxChars() { return sliceChars('apple', 'history'); } });
 /** v6.8.6.5 Gate 4a (R64-01): the most the summarizer is given. Callers pack whole turns under it and claim only those. */
 export const APPLE_SUMMARY_MAX_CHARS = 20_000;
 export function deliveredText(t: TaiTurnV1): string {
@@ -243,13 +246,17 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
             ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
             ...(context.hostData ? context.hostData.items : []),
             { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: userText.length, extent: 'full' as const }],
-          summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: 'catch-up bound (newest 8 turns, 1,800 characters)' })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
+          summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: `catch-up bound (newest 8 turns, ${APPLE_CATCH_UP.maxChars} characters: the history slice)` })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
           budget: { basis: requestBudget.basis, inputTokens: requestBudget.inputTokens, chars: requestBudget.chars },
           destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
         lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
         lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
-        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
+        const contextManifest = packContext({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
+          ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
+          ...(context.memory?.compact.text ? { memory: [{ id: 'tai-memory', text: context.memory.compact.text }] } : {}),
+          ...(catchUp ? { history: [{ id: 'catch-up', kind: 'turn', text: catchUp }] } : {}) }).manifest;
+        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
           ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
         if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn
         return result.text;

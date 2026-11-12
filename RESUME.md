@@ -44,7 +44,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | 2 — Show me | Done; Mac proof = `ci` stage (live and evidence frames) |
 | Owner checkpoint A (`browse-a`) | `browse-a` on `0f0a4eb`: 5 pass, 1 fail (`browser-sim-mac` 24/25, `DIALOG_ANSWERED`); superseded by the `ci` stage |
 | 3 — Search and fetch | Done (Linux: twin + fixture engines); Mac proof = `browser-sim-mac` search steps in the `ci` stage, live engines in `browse-b` |
-| 4 — Context budget (+ PCC offer) | Not started |
+| 4 — Context budget | Done (Linux); exact Apple token counts wait for the native counter (`setTokenCounter`), estimates are labelled |
 | 5 — Interact tier | Not started |
 
 Gate 0–2 reports and the first Mac findings: [GATES_0_2](docs/build-contract/v6.8.7.1/GATES_0_2.md).
@@ -66,6 +66,22 @@ Gate 0–2 reports and the first Mac findings: [GATES_0_2](docs/build-contract/v
   `context.freshLookup` hook in `hybridBrain.ts` (web pages off → answered as before). "Looking that up" is said at once.
   A conversation holding Mail/Reminders/Contacts/Shelf/Hands facts asks `Search the web for "<query>"?` first.
 - MacGPT (cloud) is not wrapped: page text is answered by a local brain only.
+
+## Gate 4 (D5) — context budget
+
+- One packer, `src/utils/tai/context/budget.ts`: window (Apple runtime-reported or 4K fallback; Qwen 16K), shares (task 8%,
+  passages 45%, memory 8%, history 15%, output reserve 15% ≥ 512), overflow order passages → oldest history → memory, never
+  instructions/task/reserve; `counting: exact|estimate` (chars ÷ 3 until a native counter is wired). Manifest on the turn
+  (`route.contextManifest`; Qwen also on its receipt).
+- Moved onto it: memory budgets (`MEMORY_BUDGETS`), Apple's catch-up bound, Qwen's history cap (12,000 → 7,371 chars),
+  the Shelf reader's and web reader's passages (packed for Apple's window, the smallest that might answer).
+- History: the hybrid's Apple-written rolling summary now keeps the last 2 turns verbatim, is rewritten in the background
+  every 4 turns, and inherits the restrictions of the turns it covers. Older verbatim turns are kept only while they fit
+  the 15% slice (safer reading of "last 2 turns verbatim plus a summary").
+- Web follow-ups re-rank the pages already read (only right after a web answer); "summarize this page / <address>" notes
+  up to 12 parts in the background lane, combines them, and says when the page was cut at 60,000 characters.
+- `v686-macos27-readiness.ts`: "an OS change rebuilds both apps" counted 2; it is 3 since Gate 1 (stricter: Browser too).
+- Not changed, noted: `v686-iphone-senses.ts` needs Swift but is not on the requiresSwift list (fails on Linux at base too).
 
 ## Questions for Ty
 
