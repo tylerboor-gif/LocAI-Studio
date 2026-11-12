@@ -33,7 +33,9 @@ export const HEARTBEAT_TIMEOUT_MS = 3500;
 export const HELLO_TIMEOUT_MS = 15000;
 export const BACKOFF = Object.freeze({ initialMs: 500, maxMs: 30000, resetAfterMs: 60000, maxRestarts: 6, windowMs: 120000 });
 export const SOCKET_PATH_LIMIT = 104;
-export const APP_NAMES = Object.freeze(['voice', 'senses']);
+export const APP_NAMES = Object.freeze(['voice', 'senses', 'browser']);
+/** v6.8.7.1: the two background helpers. LocAI Browser is a windowed app started only when TAI opens a page. */
+export const BACKGROUND_APPS = Object.freeze(['voice', 'senses']);
 
 /** Splits a byte stream into JSON frames; an over-cap frame calls onOverflow and stops. Exported for tests. */
 export function createFrameReader(maxBytes, onFrame, onOverflow, onBadJson = () => {}) {
@@ -77,6 +79,7 @@ export function createNativeSupervisor({
   selfRoot, mode = 'native', log = () => {}, now = () => Date.now(), tmpRoot = tmpdir(),
   launchImpl = null, fixtureArgs = [], heartbeatMs = HEARTBEAT_MS, heartbeatTimeoutMs = HEARTBEAT_TIMEOUT_MS,
   helloTimeoutMs = HELLO_TIMEOUT_MS, backoff = BACKOFF, platform = process.platform, crashReportDir = CRASH_REPORT_DIR,
+  browserLoopback = false,
 } = {}) {
   let dir = null, server = null, listening = null, seq = 0, launchSeq = 0;
   const apps = new Map();          // name → state
@@ -237,7 +240,8 @@ export function createNativeSupervisor({
   }
 
   function defaultLaunch(app, { socket, tokenFile }) {
-    const args = ['--socket', socket, '--token-file', tokenFile, '--app', app];
+    // v6.8.7.1: LocAI Browser may load loopback http only when started for the fixture pages (browser-sim, tests).
+    const args = ['--socket', socket, '--token-file', tokenFile, '--app', app, ...(app === 'browser' && browserLoopback ? ['--allow-loopback', '1'] : [])];
     if (mode === 'fixture') {
       const child = spawn(process.execPath, [join(nativeDirFor(selfRoot), 'fixture-broker.mjs'), ...args, ...fixtureArgs], { stdio: ['ignore', 'ignore', 'pipe'], env: { PATH: process.env.PATH, HOME: process.env.HOME } });
       child.stderr.on('data', (d) => log(`[tai-native:fixture] ${String(d).trim().slice(0, 300)}`));
@@ -245,11 +249,13 @@ export function createNativeSupervisor({
       child.on('exit', (code, signal) => { appState(app).childExit = { code, signal: signal ? osConstants.signals[signal] ?? null : null }; });
       return Promise.resolve({ kind: 'fixture', childPid: child.pid });
     }
-    if (platform !== 'darwin') return Promise.reject(new NativeError('unsupported-platform', 'LocAI Voice and LocAI Senses run only on macOS.'));
+    if (platform !== 'darwin') return Promise.reject(new NativeError('unsupported-platform', 'LocAI Voice, LocAI Senses and LocAI Browser run only on macOS.'));
     const bundle = bundlePath(selfRoot, app);
     if (!existsSync(bundle)) return Promise.reject(new NativeError('not-built', `${bundle.split('/').pop()} has not been built yet.`));
     // LaunchServices, so macOS treats the bundle as its own app (its own permission identity), hidden and in the background.
-    return new Promise((resolve, reject) => execFile('open', ['-g', '-j', '-n', '-a', bundle, '--args', ...args], { timeout: 15000 }, (err, _o, stderr) => err ? reject(new NativeError('launch-failed', `open failed: ${String(stderr || err.message).slice(0, 300)}`)) : resolve({ kind: 'launchservices' })));
+    // LocAI Browser is a normal windowed app: in the background (-g, never brought forward) but not hidden (no -j).
+    const openFlags = app === 'browser' ? ['-g', '-n'] : ['-g', '-j', '-n'];
+    return new Promise((resolve, reject) => execFile('open', [...openFlags, '-a', bundle, '--args', ...args], { timeout: 15000 }, (err, _o, stderr) => err ? reject(new NativeError('launch-failed', `open failed: ${String(stderr || err.message).slice(0, 300)}`)) : resolve({ kind: 'launchservices' })));
   }
 
   async function launch(s) {

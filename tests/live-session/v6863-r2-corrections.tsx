@@ -157,7 +157,16 @@ try {
     // A slash command navigates and sends nothing.
     await type('/hub'); await key('Enter');
     assert.ok(navigations.length >= 1, 'the destination opened'); assert.equal(answered.length, 3, 'a command is never a turn');
+    // v6.8.7.1.3 (Ty): the session started by typing switches to voice in place: LocAI Voice is asked to capture once;
+    // the session, its mode and its turns are unchanged. A second request is refused (the microphone is already on).
+    const sid = c.getSnapshot().sessionId, turnsBefore = c.getSnapshot().turns.length;
+    assert.deepEqual(await c.startCapture(), { started: true });
+    assert.equal(commands.filter(x => x.cmd === 'start').length, 1, 'LocAI Voice now captures');
+    assert.equal(c.getSnapshot().sessionId, sid, 'the same session'); assert.equal(c.getSnapshot().mode, 'qwen-local'); assert.equal(c.getSnapshot().turns.length, turnsBefore);
+    assert.equal((await c.startCapture()).started, false);
+    assert.equal(commands.filter(x => x.cmd === 'start').length, 1, 'never a second capture');
     await act(async () => r.unmount()); await c.stop();
+    assert.equal((await c.startCapture()).started, false, 'nothing to switch once the session ended');
     // Blocked: a paid option cannot be started by typing. The draft survives and the reason is shown.
     const p = make();
     await act(async () => { r = TestRenderer.create(<Harness c={p} preferred="xai-realtime" />); }); await settle();

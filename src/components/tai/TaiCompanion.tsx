@@ -1,6 +1,7 @@
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
+import { IconButton } from '../ui';
 /**
  * v6.8.1 §25 — TEST LAB EXPERIMENT #3: TAI COMPANION.
  *
@@ -163,6 +164,8 @@ export interface TaiCompanionProps {
    *  and its loop is paused. */
   active: boolean;
   hands?: { id: string; state: HandsPresence; detail: string; onStop: () => void };
+  /** v6.8.7.1 D4: the live view of TAI's work in LocAI Browser, built by the host (no native imports here). */
+  liveView?: ReactNode;
   /** v6.8.5.3 Gate A — the page that presents the full stage (Test Lab) is visible. Default true. */
   stageVisible?: boolean;
   /** v6.8.5.3 Gate A — where the full stage renders. Undefined: inline (standalone); null: nowhere yet. */
@@ -206,7 +209,7 @@ export interface TaiCompanionProps {
   routeKey?: string;
 }
 
-export function TaiCompanion({ hands, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+export function TaiCompanion({ hands, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -686,11 +689,14 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
   );
   const renderer = <>{controlsNode}<div className="tai-columns">{reactionsNode}{rehearseNode}</div></>;
 
-  const liveness = (
+  // v6.8.7.1.3 (Ty): on the full stage the summary display is a popover above the running transcript (TaiStage), so the
+  // stage rail keeps only the status lines; the stage-less panel keeps it here as before.
+  const livenessLines = (
           <>{handsStatus}{handsStop}<p className="tai-liveness" role="status" data-tai-liveness={fallback ? 'fallback' : firstFrame ? 'ready' : mode === 'closed' ? 'closed' : 'starting'}>
             {fallback ? 'Still network · 3D unavailable' : mode === 'closed' ? 'Renderer closed' : firstFrame ? 'First frame rendered · local visualization' : 'Starting visualization…'}
           </p></>
   );
+  const liveness = <>{livenessLines}{liveView}</>;
   const stageFrame = (
     <>
           <div className="tai-stage-frame" ref={frameRef}>
@@ -732,7 +738,7 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
       {/* v6.8.5 (TAI Tuning): the stage stays mounted, hidden, while another Test Lab view is open, so the live session
           controls in the rail, an unsaved behavior prompt and the chosen transport survive the switch (#54, #60). */}
       {conversation && stageVisible && stageHost !== null && portalTo(stageHost,
-        <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={liveness} controls={controlsNode} reactions={reactionsNode}
+        <TaiStage hidden={!selected} conversation={stageConversation!} composerHeld={whisperOpen ? heldHeight : null} mode={mode} stageFrame={imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && selected && mode === 'full'}>{stageFrame}</TaiImageDrop> : stageFrame} liveness={livenessLines} liveView={liveView} controls={controlsNode} reactions={reactionsNode}
           hud={mode === 'full' && !fallback ? hud : null} honesty={honesty} lifecycle={lifecycle} context={context} renderSettings={renderSettings} workingMode={workingMode} />)}
       {selected && stageVisible && !conversation && (
         <section className="tai-panel" aria-label="TAI Companion experiment" data-tai-mode={mode}>
@@ -786,13 +792,15 @@ export function TaiCompanion({ hands, active, stageVisible = true, stageHost, se
             </span>
           )}
           {handsStop}
+          {liveView}
           <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
               : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}
-            <button type="button" className="btn btn-ghost" data-tai-action="restore" onClick={restore} aria-label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'}>Restore</button>
-            <button ref={moveButton} type="button" className="btn btn-ghost" data-tai-action="move" onClick={startMove} aria-label="Move TAI: choose where he rests" aria-haspopup="dialog" aria-expanded={!!moving}>Move</button>
-            <button type="button" className="btn btn-ghost" data-tai-action="close" onClick={() => setMode('closed')} aria-label="Close TAI">Close</button>
+            {/* v6.8.7.1 D6: icon buttons from the shared block; aria-labels unchanged, tooltips added. */}
+            <IconButton icon="restore" data-tai-action="restore" onClick={restore} label={selected ? 'Restore TAI to the experiment panel' : 'Expand TAI'} title="Restore" />
+            <IconButton ref={moveButton} icon="move" data-tai-action="move" onClick={startMove} label="Move TAI: choose where he rests" title="Move" aria-haspopup="dialog" aria-expanded={!!moving} />
+            <IconButton icon="close" data-tai-action="close" onClick={() => setMode('closed')} label="Close TAI" title="Close" />
           </div>
         </div>
       )}
@@ -829,8 +837,8 @@ function SavedAppearanceFold({ children }: { children: ReactNode }) {
   return <details className="taui-fold" data-tai-saved-appearance onToggle={e => setOpen(e.currentTarget.open)}><summary>Saved appearance</summary>{open && children}</details>;
 }
 
-function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode }: {
-  hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; controls: ReactNode; reactions: ReactNode;
+function TaiStage({ hidden = false, conversation, composerHeld = null, mode, stageFrame, liveness, liveView, controls, reactions, hud, honesty, lifecycle, context, renderSettings, workingMode }: {
+  hidden?: boolean; conversation: TaiConversationProps; composerHeld?: number | null; mode: string; stageFrame: ReactNode; liveness: ReactNode; liveView?: ReactNode; controls: ReactNode; reactions: ReactNode;
   hud?: ReactNode; honesty: ReactNode; lifecycle?: ReactNode; context?: ReactNode; renderSettings?: (content:ReactNode)=>ReactNode; workingMode?: ReactNode;
 }) {
   const parts = useTaiConversationParts(conversation);
@@ -853,7 +861,8 @@ function TaiStage({ hidden = false, conversation, composerHeld = null, mode, sta
       <div className="taui-center">
         {/* v6.8.3.2 reissue — the renderer readout sits in the stage's upper right, sized by its content. */}
         {hud && <div className="taui-hud-slot" data-taui-hud>{hud}</div>}
-        <div className="taui-stage">{stageFrame}{parts.streamer}</div>
+        {/* v6.8.7.1.3 (Ty): TAI's summary display, with the same controls as MiniTAI, floats just above the transcript. */}
+        <div className="taui-stage">{stageFrame}{liveView != null && <div className="taui-live-pop" data-taui-live-pop>{liveView}</div>}{parts.streamer}</div>
         <div className="taui-conversation" aria-label="TAI conversation">
           {/* v6.8.5.2: while the Mini composer holds the one composer, this space keeps its height (the stage never moves). */}
           <div className="taui-composer" data-taui-composer-held={composerHeld != null ? '' : undefined} style={composerHeld != null ? { minHeight: composerHeld } : undefined}>

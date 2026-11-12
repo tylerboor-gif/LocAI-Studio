@@ -67,6 +67,17 @@ for (const presentation of ['full', 'mini'] as const) {
       publishTaiStartAction({ ...BASE, live: true, liveMode: 'qwen-apple', voice: true }, own); await settle();
       assert.equal(action(el), null, 'Stop has its own stable slot; no empty send action'); assert.equal(el.querySelector('[data-composer-session="start"]'), null);
       await act(async () => (el.querySelector('[data-composer-session="stop"]') as HTMLButtonElement).click()); assert.equal(stops, 1);
+      // v6.8.7.1.3 (Ty): a session started by typing has its microphone off. The empty primary slot (unused while live)
+      // offers the same microphone, "Talk instead", which switches this session to voice. No new button: one slot, one row.
+      let voiceOns = 0;
+      publishTaiStartAction({ ...BASE, live: true, liveMode: 'qwen-apple', voice: true, voiceOff: true }, { ...own, voice: () => { voiceOns++; } }); await settle();
+      const talk = el.querySelector('[data-composer-primary]') as HTMLButtonElement;
+      assert.equal(action(el), 'voice'); assert.ok(talk.querySelector('svg'), 'the microphone glyph'); assert.match(talk.getAttribute('aria-label')!, /^Talk instead/);
+      assert.equal(el.querySelectorAll('[data-composer-primary]').length, 1); assert.equal(el.querySelectorAll('.taui-composer-bar').length, 1);
+      assert.ok(el.querySelector('[data-composer-session="stop"]'), 'End session stays where it was');
+      await act(async () => talk.click()); assert.equal(voiceOns, 1, 'invokes exactly the conversation\'s own switch to voice'); assert.equal(starts, 1, 'never a second Start');
+      publishTaiStartAction({ ...BASE, live: true, liveMode: 'qwen-apple', voice: true, voiceOff: false }, own); await settle();
+      assert.equal(action(el), null, 'microphone on: the slot is empty again');
       // Plain text → ↑ (send) even while live; resolved destination → ↗; unfinished "/" → nothing executable.
       await type(el, 'hello TAI');
       assert.equal(action(el), 'send'); assert.equal(el.querySelector('[data-composer-primary]')!.textContent, '↑');
@@ -138,7 +149,8 @@ await provesAsync({ claim: undefined as never, id: 'v6854.c.slash_discovery_repl
 
 provesStatic({ claim: undefined as never, id: 'v6853.ec.one_start_authority', sourceRef: 'TaiConversation start → onStartAction; TaiAppHost composerNavigate = navigateAsked; components/tai imports' }, () => {
   const conv = readFileSync('src/components/tai/TaiConversation.tsx', 'utf8'), host = readFileSync('src/components/TaiAppHost.tsx', 'utf8'), comp = readFileSync('src/components/LabComposer.tsx', 'utf8');
-  assert.match(conv, /ownStart\.current = \{ start, stop: p\.onStop \}/, 'the composer relays the conversation\'s own start (same consent/readiness checks)');
+  // v6.8.7.1.3: the conversation also relays its own switch to voice (p.onVoiceOn), held by the host like start and stop.
+  assert.match(conv, /ownStart\.current = \{ start, stop: p\.onStop(?:, voice: p\.onVoiceOn)? \}/, 'the composer relays the conversation\'s own start (same consent/readiness checks)');
   assert.match(host, /onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0/);
   assert.match(host, /const composerNavigate = useCallback\(\(plan: NavigationPlan\) => navigateAsked\(plan\), \[navigateAsked\]\)/, 'the route outcome reaches the composer');
   assert.doesNotMatch(comp, /controller|startSession|onStart\(/, 'the composer holds no session authority of its own');

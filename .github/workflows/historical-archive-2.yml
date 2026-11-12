@@ -1,10 +1,8 @@
 name: Second historical archive recovery rehearsal (preservation gate)
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  push:
-    branches: [chore/second-evidence-archive-v6864]
-    paths:
-      - '.github/workflows/historical-archive-2.yml'
-      - 'scripts/archive-baseline-2.py'
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

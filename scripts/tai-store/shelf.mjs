@@ -20,7 +20,8 @@
  * State: .locai/tai/shelf/shelf.json (mode 600). Routes: /tai/shelf/* (behind the launcher's ingress boundary).
  */
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, statSync, statfsSync, writeFileSync } from 'node:fs';
-import { basename, isAbsolute, join, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 
@@ -76,7 +77,11 @@ export function classifyName(name, { dir = false } = {}) {
 
 const realHome = () => { try { return realpathSync(homedir()); } catch { return homedir(); } };
 /** Locations that can never be a Shelf folder (pure path rules; the volume itself is checked by `classifyVolume`). */
-export function refusedLocation(real, home = realHome()) {
+/* v6.8.7.1 D6: LocAI's own data folder (.locai: the Gallery PIN record, TAI's evidence frames, probe output) and the
+   Gallery's storage (the browser's IndexedDB, inside ~/Library, refused below) are never a Shelf source. */
+const LOCAI_DATA = (() => { const d = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '.locai'); try { return realpathSync(d); } catch { return d; } })();
+export function refusedLocation(real, home = realHome(), locaiData = LOCAI_DATA) {
+  if (real === locaiData || real.startsWith(locaiData + sep)) return 'LocAI’s own data folder (Gallery and TAI’s records) can’t be on the Shelf.';
   if (real === sep || real === home) return 'The whole home folder or disk can’t be a Shelf folder. Choose a folder of documents inside it.';
   if (/^\/(System|Library|Applications|private|usr|bin|sbin|etc|var|opt|dev|cores)(\/|$)/.test(real)) return 'System folders can’t be on the Shelf.';
   if (real === join(home, 'Library') || real.startsWith(join(home, 'Library') + sep)) return 'App data in ~/Library can’t be on the Shelf.';

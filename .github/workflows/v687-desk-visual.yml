@@ -1,19 +1,7 @@
 name: Desk Lab browser visuals (NOT Mac acceptance)
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  push:
-    branches: ['claude/v6.8.7-sol-hands']
-    paths:
-      - 'src/components/DeskLab.tsx'
-      - 'src/components/HandsPilotLab.tsx'
-      - 'src/components/TaiActionsWorkspace.tsx'
-      - 'src/components/TaiActivityLedger.tsx'
-      - 'src/utils/tai/activity/**'
-      - 'src/utils/tai/hands/**'
-      - 'src/components/tai/useTaiDock.ts'
-      - 'src/utils/tai/senses/desk*.ts'
-      - 'src/styles/78-ui-blocks.css'
-      - 'scripts/qualification/v687-desk-visual.mjs'
-      - '.github/workflows/v687-desk-visual.yml'
   workflow_dispatch:
 permissions:
   contents: read

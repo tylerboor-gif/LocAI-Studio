@@ -94,6 +94,7 @@ import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
+import { BrowserLiveView } from './BrowserLiveView';
 import { handsPresence, subscribeHandsPresence, pauseHandsForOwnerAction, applyHandsOwnerUtterance } from '../utils/tai/hands/pilot';
 import { activityList } from '../utils/tai/activity/client';
 import '../utils/tai/capabilities/bindings';
@@ -591,6 +592,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
         vision={vision}
         appearance={appearance}
+        liveView={<BrowserLiveView onResume={() => { void submitTyped('go ahead'); }} />}
         hands={nativeHandsTask ? { id: nativeHandsTask.id, state: nativeHandsTask.state === 'running' ? 'acting' : nativeHandsTask.state === 'confirmed' ? 'completed' : nativeHandsTask.state === 'paused' ? 'paused/stopped' : 'uncertain', detail: nativeHandsTask.detail, onStop: stopNativeExecution } : handsTask?.started ? { id: handsTask.id, state: handsTask.activity ?? 'paused/stopped', detail: handsTask.detail, onStop: pauseHandsForOwnerAction } : undefined}
         scribing={scribe.phase === 'starting' || scribe.phase === 'scribing' || scribe.phase === 'stopping'}
         scribeBeat={scribe.heard}
@@ -607,6 +609,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           behaviorEditor: <TaiPersonalityPanel session={session} compact />,
           onVoice: chooseVoice, onLoadVoices: loadVoices, onProbe: (mode) => void probe(mode), composerOwnsControls: true,
           onStartAction: publishTaiStartAction, composerMounted: composersMounted > 0,
+          onVoiceOn: () => { void controller.startCapture().then(r => { if (!r.started && r.reason) setError(r.reason); }); },
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
           onInterrupt: () => void controller.interrupt('stop-control'),

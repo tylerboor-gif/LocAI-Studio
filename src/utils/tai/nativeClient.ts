@@ -9,7 +9,7 @@
 // do NOT go into the financial Ledger: they cost nothing, and $0 rows there would distort spend history.
 import { beginRequestTrace, finishRequestTrace } from '../requestTrace';
 
-export type NativeApp = 'voice' | 'senses';
+export type NativeApp = 'voice' | 'senses' | 'browser';
 export type NativeResultClass = 'ok' | 'cancelled' | 'deadline' | 'refused' | 'unavailable' | 'denied' | 'invalid' | 'error' | 'guardrail-refusal';
 
 export interface NativeReceipt {
@@ -192,4 +192,67 @@ export async function nativeInvoke<T = Record<string, unknown>>(app: NativeApp, 
   }
   if (trace) traceReceipt(app, module, op, terminal.receipt ?? null, 'ok');
   return { result: terminal.result as T, receipt: terminal.receipt as NativeReceipt };
+}
+
+// ── v6.8.7.1 D4: LocAI Browser's live view and LocAI-captured evidence frames ───────────────────────────────────────
+export interface BrowserLiveFrame { frameId: string; at: number; data: string; width: number; height: number; url: string; title: string; format: 'jpeg' }
+export interface BrowserEvidence { frameId: string; sha256: string; at: number; purpose: 'before' | 'after' | 'outcome'; step: number; url: string; title: string; origin: string; width: number | null; height: number | null; bytes: number; capturedBy: 'locai' }
+/** The newest live frame (memory only on the launcher), or null when no page is open. */
+export async function browserLiveFrame(signal?: AbortSignal): Promise<BrowserLiveFrame | null> {
+  const r = await fetchImpl('/launcher/tai/native/browser/frame', { headers: HEADERS, signal });
+  if (!r.ok) return null;
+  return ((await r.json()) as { frame: BrowserLiveFrame | null }).frame ?? null;
+}
+/** Ask LocAI (never TAI) to capture, hash and keep a full-size frame of the page now. */
+export async function captureBrowserEvidence(taskId: string, purpose: BrowserEvidence['purpose'], step: number): Promise<BrowserEvidence> {
+  const r = await fetchImpl('/launcher/tai/native/browser/evidence', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId, purpose, step }) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new NativeCallError(String(body?.code ?? `http-${r.status}`), String(body?.error ?? 'The evidence frame was not captured.'));
+  return body as BrowserEvidence;
+}
+/** One stored evidence frame's bytes (fetched with the LocAI credential) and the hash the launcher computed now. */
+export async function browserEvidenceImage(taskId: string, frameId: string): Promise<{ blob: Blob; sha256: string } | null> {
+  const r = await fetchImpl(`/launcher/tai/native/browser/evidence?task=${encodeURIComponent(taskId)}&frame=${encodeURIComponent(frameId)}`, { headers: HEADERS });
+  if (!r.ok) return null;
+  return { blob: await r.blob(), sha256: r.headers.get('X-LocAI-Sha256') ?? '' };
+}
+/** The owner clicked the live thumbnail: bring LocAI Browser's window forward. v6.8.7.1.3: says whether it is on screen
+ *  (false when LocAI Browser quit after a minute unused, or its window was closed) so the view can say so. */
+export async function showBrowserWindow(): Promise<boolean> {
+  const r = await fetchImpl('/launcher/tai/native/browser/show', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
+  if (!r?.ok) return false;
+  const body = await r.json().catch(() => null) as { shown?: unknown } | null;
+  return body?.shown !== false;
+}
+
+// ── v6.8.7.1 D3: web search and fetch through LocAI Browser (launcher browser-web.mjs; Read tier, consent browser-read) ──
+export interface WebResult { title: string; url: string; snippet: string }
+export interface WebAttempt { engine: string; code: string; ms: number; count: number; method?: string }
+export interface WebSearchOutcome { ok: boolean; code?: string; engine?: string; query?: string; results?: WebResult[]; attempts: WebAttempt[]; ms?: number }
+export interface WebDoc { docId: string; url: string; title: string; origin: string; text: string; chars: number; fullChars: number; truncated: boolean; method: string; textSha256: string; fetchedAt: number; loadMs: number; fetchMs: number }
+async function webPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetchImpl(`/launcher/tai/native/web/${path}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new NativeCallError(String(b?.code ?? `http-${r.status}`), String(b?.error ?? 'LocAI Browser could not do that.'));
+  return b as T;
+}
+/** Search the web in LocAI Browser, engine by engine (the launcher reads the results off the page). */
+export const webSearch = (query: string, taskId: string, signal?: AbortSignal, engines?: readonly string[]) => webPost<WebSearchOutcome>('search', { query, taskId, ...(engines ? { engines } : {}) }, signal);
+/** Fetch up to 3 pages in turn (one 20-second budget). Each entry is a document or `{ url, code }`. */
+export const webFetchMany = (urls: readonly string[], taskId: string, signal?: AbortSignal) => webPost<{ docs: Array<WebDoc | { url: string; code: string }>; ms: number }>('fetch', { urls, taskId }, signal);
+/** Fetch one page. */
+export const webFetch = (url: string, taskId: string, signal?: AbortSignal) => webPost<{ doc: WebDoc }>('fetch', { url, taskId }, signal).then(r => r.doc);
+/** A document fetched in the last 30 minutes (memory only on the launcher), or null. */
+export async function webDoc(docId: string): Promise<WebDoc | null> {
+  const r = await fetchImpl('/launcher/tai/native/web/doc', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ docId }) }).catch(() => null);
+  if (!r?.ok) return null;
+  return ((await r.json()) as { doc: WebDoc }).doc ?? null;
+}
+
+// ── v6.8.7.1 Gate 5: the Interact tier's task lifecycle ──────────────────────────────────────────────────────────────
+/** A browser task ended (done, stopped, abandoned): its `browser-interact` approval ends now. */
+export async function browserEndTask(taskId: string): Promise<number> {
+  const r = await fetchImpl('/launcher/tai/native/browser/end-task', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId }) }).catch(() => null);
+  if (!r?.ok) return 0;
+  return Number(((await r.json()) as { ended?: number }).ended ?? 0);
 }

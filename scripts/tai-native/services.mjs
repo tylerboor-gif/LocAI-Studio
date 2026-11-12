@@ -27,13 +27,19 @@
 // code any other way. `policy()` is the single gate later milestones extend (consent ledger, camera policy).
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { execFileSync } from 'node:child_process';
-import { createNativeSupervisor, NativeError, APP_NAMES } from './supervisor.mjs';
-import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync } from 'node:fs';
+import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from './supervisor.mjs';
+import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
+import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
+import { checkBrowserUrl } from './browser-policy.mjs';
+import { createBrowserShow } from './browser-show.mjs';
+import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
+import { createBrowserIdle } from './browser-idle.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -53,10 +59,25 @@ export function lookGeometry(g) {
 export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
-  const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, ...supervisorOptions });
+  const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, browserLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1', ...supervisorOptions });
   const consent = createConsentLedger({ selfRoot, write: !fixture });
+  // v6.8.7.1 D6: the Gallery is locked before any screen or window capture for TAI (capture-shield.mjs).
+  const shield = createCaptureShield({ ...(supervisorOptions.shieldWaitMs ? { waitMs: supervisorOptions.shieldWaitMs } : {}), onEvent: (name, data) => log(`[tai-native] ${name} ${JSON.stringify(data)}`) });
   const startedAt = Date.now();
-  let building = null, lastBuild = null;
+  // v6.8.7.1 D4: live frames (memory only) and LocAI-captured evidence frames for LocAI Browser.
+  const show = createBrowserShow({ supervisor, selfRoot, log, ...(supervisorOptions.evidenceDir ? { evidenceDir: supervisorOptions.evidenceDir } : fixture ? { evidenceDir: mkdtempSync(join(tmpdir(), 'locai-evidence-')) } : {}) });
+  // v6.8.7.1 D3: search and fetch through LocAI Browser; fetched documents in memory only (browser-web.mjs).
+  const browserFixtures = envValue('LOCAI_BROWSER_FIXTURES') === '1';
+  const fixtureEngines = browserFixtures ? String(envValue('LOCAI_WEB_FIXTURE_ENGINES') ?? '') : '';
+  const web = createBrowserWeb({
+    allowLoopback: browserFixtures,
+    invoke: async (op, args, opts = {}) => { await ready('browser'); return supervisor.invoke('browser', 'browser', op, args, opts); },
+    ...(fixtureEngines ? { engineUrl: (id, q) => `${fixtureEngines}/engine-${id}.html?q=${encodeURIComponent(q)}` } : {}),
+  });
+  let building = null, lastBuild = null, browserTask = '';
+  // v6.8.7.1.1: LocAI Browser quits after 60 s unused (no task call, no frame watched, no owner input) and starts again
+  // on demand. The live frames stop with it.
+  const browserIdle = createBrowserIdle({ supervisor, log, onQuit: () => show.stop(), ...(supervisorOptions.browserIdleMs ? { idleMs: supervisorOptions.browserIdleMs } : {}) });
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
   const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
 
@@ -124,11 +145,21 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET');
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
-    if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
+    if (url.pathname === '/tai/native/status') { json(200, { ...status(), browserIdle: browserIdle.status() }); return true; }
+    if (url.pathname === '/tai/native/browser/frame') { if (supervisor.status().apps.browser?.state === 'ready') browserIdle.touch(); const f = show.frame(); json(200, { frame: f }); return true; }
+    if (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') {
+      const e = show.readEvidence(url.searchParams.get('task'), url.searchParams.get('frame'));
+      if (!e) { json(404, { error: 'No such evidence frame on this Mac.' }); return true; }
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-LocAI-Sha256': e.sha256 }); res.end(e.bytes); return true;
+    }
+    if (url.pathname === '/tai/native/gallery-shield/poll') {
+      const ac = new AbortController(); res?.on?.('close', () => ac.abort());
+      json(200, await shield.poll(ac.signal)); return true;
+    }
     if (url.pathname === '/tai/native/consent' && req.method === 'GET') { json(200, { capabilities: consent.state(), log: consent.log(), ...(consent.standingError() ? { standingError: consent.standingError() } : {}) }); return true; }
     if (url.pathname === '/tai/native/exchange') {
       const { body: up, error: upErr } = await readBoundedJson(req, 46 * 1024 * 1024);
@@ -145,8 +176,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname === '/tai/native/receipts') { json(200, { receipts: supervisor.receipts() }); return true; }
     if (url.pathname === '/tai/native/capabilities') {
-      if (url.searchParams.get('ensure') === '1') { for (const a of APP_NAMES) { try { await ready(a); } catch { /* reported per app below */ } } }
-      if (url.searchParams.get('fresh') === '1') await Promise.all(APP_NAMES.map(a => supervisor.refreshCapabilities(a)));
+      if (url.searchParams.get('ensure') === '1') { for (const a of BACKGROUND_APPS) { try { await ready(a); } catch { /* reported per app below */ } } }
+      if (url.searchParams.get('fresh') === '1') await Promise.all(APP_NAMES.filter(a => BACKGROUND_APPS.includes(a) || supervisor.status().apps[a]?.state === 'ready').map(a => supervisor.refreshCapabilities(a)));
       const apps = supervisor.status().apps;
       json(200, { apps: Object.fromEntries(Object.entries(apps).map(([a, s]) => [a, { state: s.state, lastError: s.lastError, modules: s.manifest ?? [] }])) });
       return true;
@@ -171,6 +202,41 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       json(r.error ? 422 : 200, r); return true;
     }
     // v6.8.7 R3: the practice page opens in LocAI's separate practice Chrome (fixture mode only reports what it would do).
+    if (url.pathname === '/tai/native/gallery-shield/state') { json(200, shield.report(body ?? {})); return true; }
+    // browse-a probe: run the shield exactly as before a capture, capture nothing.
+    if (url.pathname === '/tai/native/gallery-shield/check') { const before = shield.state(), t0 = Date.now(); const r = await shield.beforeCapture({ purpose: 'probe' }); shield.afterCapture(r.id); json(r.ok ? 200 : 423, { ...r, before: { open: before.open, unlocked: before.unlocked }, ms: Date.now() - t0 }); return true; }
+    if (url.pathname === '/tai/native/browser/evidence') {
+      try { json(200, await show.capture({ taskId: body?.taskId, purpose: ['before', 'after', 'outcome'].includes(body?.purpose) ? body.purpose : 'outcome', step: Number.isInteger(body?.step) ? body.step : 0 })); }
+      catch (e) { json(e?.code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
+      return true;
+    }
+    // v6.8.7.1 D3: web search and fetch (Read tier, consent browser-read). The query and the addresses leave this Mac;
+    // the text stays in the launcher's memory (30 minutes, 50 documents) and is handed back only to LocAI.
+    if (url.pathname === '/tai/native/web/search' || url.pathname === '/tai/native/web/fetch' || url.pathname === '/tai/native/web/doc') {
+      browserIdle.touch();
+      if (url.pathname === '/tai/native/web/doc') { const d = web.getDoc(body?.docId); json(d ? 200 : 404, d ? { doc: d } : { error: 'That page is no longer in memory (30 minutes).', code: 'doc-expired' }); return true; }
+      const allowed = consent.authorize('browser', 'open', {}, null);
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      allowed.consume();
+      const taskId = String(body?.taskId ?? '').slice(0, 100) || `web-${Date.now()}`;
+      const ac = new AbortController(); res.on('close', () => { if (!res.writableFinished) ac.abort(); });
+      show.start();
+      try {
+        if (url.pathname === '/tai/native/web/search') {
+          const engines = Array.isArray(body?.engines) ? body.engines.filter(e => ENGINES[e]).slice(0, 4) : DEFAULT_ENGINE_ORDER;
+          json(200, await web.search({ query: body?.query, taskId, engines, signal: ac.signal }));
+        } else if (Array.isArray(body?.urls)) json(200, await web.fetchMany({ urls: body.urls.map(String), taskId, signal: ac.signal }));
+        else json(200, { doc: await web.fetchPage({ url: String(body?.url ?? ''), taskId, signal: ac.signal }) });
+      } catch (e) { json(e?.code && /refused|invalid|credentials/.test(e.code) ? 422 : 502, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
+      return true;
+    }
+    // v6.8.7.1 Gate 5: the host ended a browser task (done, stopped, taken over and abandoned): its approval ends now.
+    if (url.pathname === '/tai/native/browser/end-task') { const n = consent.endTask(String(body?.taskId ?? '')); if (String(body?.taskId ?? '') === browserTask) browserTask = ''; json(200, { ended: n }); return true; }
+    if (url.pathname === '/tai/native/browser/show') {
+      try { const out = await supervisor.invoke('browser', 'browser', 'show', {}, { deadlineMs: 3000, launch: false }); json(200, out.result); }
+      catch (e) { fail(e); }
+      return true;
+    }
     if (url.pathname === '/tai/native/practice-page') {
       if (fixture) { json(isPracticeUrl(body?.url) ? 200 : 422, isPracticeUrl(body?.url) ? { ok: true, opened: false, fixture: true } : { error: 'Only the local practice page can be opened here.' }); return true; }
       const r = await openPracticeChrome({ selfRoot, url: body?.url, platform });
@@ -178,7 +244,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     const app = String(body?.app ?? '');
     if (url.pathname === '/tai/native/build') { if (platform !== 'darwin' && !fixture) { json(424, { error: 'Native apps build only on macOS.' }); return true; } void build({ force: body?.force === true }); json(202, { ok: true, building: true }); return true; }
-    if (!APP_NAMES.includes(app)) { json(422, { error: 'app must be voice or senses.' }); return true; }
+    if (!APP_NAMES.includes(app)) { json(422, { error: 'app must be voice, senses or browser.' }); return true; }
     if (url.pathname === '/tai/native/ensure') { try { json(200, await ready(app)); } catch (e) { fail(e); } return true; }
     if (url.pathname === '/tai/native/stop') { json(200, await supervisor.stop(app)); return true; }
     if (url.pathname === '/tai/native/smoke-restart') {
@@ -197,14 +263,26 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname === '/tai/native/invoke') {
       const module = String(body?.module ?? ''), op = String(body?.op ?? '');
+      if (app === 'browser') browserIdle.touch();
       const refused = policy(app, module);
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
       // A look capture leaves LocAI Senses only through /tai/native/look, which hands it straight to Qwen.
       if (module === 'imageSource' && op === 'look') { json(403, { error: 'A look is taken only through Test Lab → Look.', code: 'policy' }); return true; }
+      // v6.8.7.1 D2: LocAI Browser's address rules, checked here first so a refused address never reaches the app.
+      if (app === 'browser' && (op === 'open' || op === 'navigate')) {
+        const c = checkBrowserUrl(body?.args?.url, { allowLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1' });
+        if (!c.ok) { json(422, { error: c.reason, code: c.code }); return true; }
+        // v6.8.7.1 Gate 5: a new browser task ends the previous task's Interact approval.
+        if (op === 'open') { const t = String(body?.args?.taskId ?? ''); if (browserTask && t !== browserTask) consent.endTask(browserTask); browserTask = t; }
+        show.start();   // the live view follows the page from its first load
+      }
+      if (app === 'browser' && op === 'close' && browserTask) { consent.endTask(browserTask); browserTask = ''; }
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      let shieldId = null;
+      if (isScreenCapture(module, op, allowed.args)) { const sh = await shield.beforeCapture({ purpose: `${module}.${op}` }); if (!sh.ok) { shield.afterCapture(sh.id); json(423, { error: sh.error, code: sh.code }); return true; } shieldId = sh.id; }
       allowed.consume();
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
@@ -216,6 +294,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         if ((module === 'calendar' || module === 'reminders') && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
+      finally { shield.afterCapture(shieldId); }   // the capture is over: a Gallery hidden with no PIN comes back
       res.end();
       return true;
     }
@@ -238,6 +317,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (ac.signal.aborted) return true;
       const allowed = consent.authorize('imageSource', 'look', args, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      let shieldId = null;
+      if (isScreenCapture('imageSource', 'look', args)) { const sh = await shield.beforeCapture({ purpose: 'imageSource.look' }); if (!sh.ok) { shield.afterCapture(sh.id); json(423, { error: sh.error, code: sh.code }); return true; } shieldId = sh.id; }
       allowed.consume();
       let out, path = null;
       try {
@@ -259,11 +340,11 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         // App refusals and denials (permission off, policy) are 403; a bad capture 422; everything else is unavailable.
         const code = String(e?.code ?? 'error');
         json(code === 'refused' || code === 'permission' || code === 'denied' ? 403 : code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code, receipt: e?.receipt ?? null });
-      } finally { if (path) rmSync(path, { force: true }); }
+      } finally { if (path) rmSync(path, { force: true }); shield.afterCapture(shieldId); }
       return true;
     }
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, consent, mode, shutdown: () => { consent.disarmAll(); return supervisor.shutdown(); } };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, web, shutdown: () => { consent.disarmAll(); show.stop(); browserIdle.dispose(); return supervisor.shutdown(); } };
 }

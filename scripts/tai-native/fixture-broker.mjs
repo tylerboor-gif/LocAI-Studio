@@ -529,7 +529,10 @@ const appleModel = {
 
 /** Module registry per app. Later milestones add fixture twins beside each Swift module. */
 const senses = createSensesTwins({ behave, socketPath, now });
-export const FIXTURE_MODULES = { voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.contacts] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6)
+// v6.8.7.1: LocAI Browser's twin (loopback fixture pages only when started with --allow-loopback, as the app is).
+// Loaded only for the browser app: voice and senses twins never import linkedom (a copied scripts folder may not have it).
+const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
+export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.contacts] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6)
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

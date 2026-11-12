@@ -22,7 +22,7 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true);
-    try { const c = await nativeConsent(); setLedger(Object.fromEntries(c.capabilities.filter(x => x.id === 'reminders-read' || x.id === 'mail-read' || x.id === 'contacts-read').map(x => [x.id, x]))); setError(''); }
+    try { const c = await nativeConsent(); setLedger(Object.fromEntries(c.capabilities.filter(x => x.id === 'reminders-read' || x.id === 'mail-read' || x.id === 'contacts-read' || x.id === 'browser-read').map(x => [x.id, x]))); setError(''); }
     catch (e) { setError(`The LocAI launcher is not reachable: ${(e as Error).message}`); }
     try { setLists(await reminderLists()); setListsWhy(''); } catch (e) { setLists(null); setListsWhy((e as Error).message); }
     try { setAccounts(await mailAccounts()); setMailWhy(''); } catch (e) { setAccounts(null); setMailWhy((e as Error).message); }
@@ -31,7 +31,7 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
   const act = async (fn: () => Promise<unknown>) => { try { await fn(); setError(''); } catch (e) { setError((e as Error).message); } await refresh(); onChanged?.(); };
 
-  const rem = ledger['reminders-read'], mail = ledger['mail-read'], contactsOn = !!ledger['contacts-read']?.armed;
+  const rem = ledger['reminders-read'], mail = ledger['mail-read'], contactsOn = !!ledger['contacts-read']?.armed, webOn = !!ledger['browser-read']?.armed;
   const remOn = !!rem?.armed, excluded = rem?.exclude ?? [];
   const setReminders = (on: boolean, exclude = excluded) => act(() => on ? nativeConsentArm('reminders-read', { standing: true, exclude }) : nativeConsentDisarm('reminders-read'));
   const kindsOn = mail?.armed ? (mail.accounts ?? []) : [];
@@ -69,6 +69,9 @@ export function TaiReadersPanel({ onChanged }: { onChanged?: () => void }) {
     {/* v6.8.6.6 Gate 4a: Contacts, read only, by stable identifier. macOS asks for Contacts access the first time. */}
     <SettingRow label="Read your contacts" help={contactsOn ? 'On. Ask “what’s Sam’s number?” or “when’s Mom’s birthday?”. Two people with the same name: TAI asks which.' : 'Off. TAI can’t look anyone up.'}
       control={<Toggle label="Read your contacts" checked={contactsOn} onChange={on => void act(() => on ? nativeConsentArm('contacts-read', { standing: true }) : nativeConsentDisarm('contacts-read'))} data-tai-reader-toggle="contacts" />} />
+    {/* v6.8.7.1: LocAI Browser, Read tier. Pages load from the internet; TAI only reads. */}
+    <SettingRow label="Let TAI open, search and read web pages" help={webOn ? 'On. Say “open apple.com”. Pages load from the internet in LocAI Browser and your search words leave this Mac. TAI only reads: nothing is clicked, typed, sent or bought.' : 'Off. TAI can’t open web pages.'}
+      control={<Toggle label="Let TAI open, search and read web pages" checked={webOn} onChange={on => void act(() => on ? nativeConsentArm('browser-read', { standing: true }) : nativeConsentDisarm('browser-read'))} data-tai-reader-toggle="web" />} />
     {kindsOn.length > 0 && <ButtonRow><Button size="sm" variant="quiet" onClick={() => void act(() => nativeConsentDisarm('mail-read'))} data-tai-reader-mail-off>Turn Mail reading off</Button></ButtonRow>}
   </Surface>;
 }

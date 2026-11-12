@@ -12,6 +12,7 @@ import { actionRecordIssues, actionRecords, actionRecordsRevision, actionState, 
 import { groupHandsHistory } from '../utils/tai/hands/history';
 import type { ParkingTerms } from '../utils/tai/hands/pilot';
 import { Surface, SurfaceHead, Button, ButtonRow, Select, SettingRow } from './ui';
+import { BrowserEvidenceFrame } from './BrowserEvidenceFrame';
 import { clearRecordingIssue } from '../utils/tai/capabilities/verify';
 import { deleteCreatedEvent } from '../utils/tai/senses/calendar';
 import { confirmCapabilityRun } from '../utils/tai/capabilities/dispatch';
@@ -23,10 +24,15 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
   // v6.8.6.6 Gate 2a: an attempt whose outcome LocAI cannot confirm (older builds wrote "interrupted" for the same truth).
   interrupted: { label: 'Uncertain · check it', state: 'ask' }, uncertain: { label: 'Uncertain · check it', state: 'ask' },
 };
-export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect' };
+export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect', read: 'Reads' };
 const simulated = (e: ActivityEntry) => (e.method === 'simulation' || (e.method === 'macos-accessibility' && e.capabilityId.startsWith('hands.native.'))) && e.evidence?.simulation === true;
-const outcomeKey = (e: ActivityEntry) => e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
+/** v6.8.7.1.1: no outcome stays "Checking…" past this. A check takes seconds (retries included); after two minutes with
+ *  no outcome written, the entry reads "Uncertain · check it" with that reason. The record itself is unchanged. */
+export const CHECKING_DEADLINE_MS = 2 * 60_000;
+const stillChecking = (e: ActivityEntry, now: number) => now - e.createdAt < CHECKING_DEADLINE_MS;
+const outcomeKey = (e: ActivityEntry, now = Date.now()) => { const k = e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status; return k === 'checking' && !stillChecking(e, now) ? 'uncertain' : k; };
 const outcomeLabel = (e: ActivityEntry) => { const k = outcomeKey(e); return k === 'unverified' && !e.verification.spec ? 'Unverified · no verifier' : OUTCOME_CHIP[k]?.label ?? k; };
+const outcomeReasonOf = (e: ActivityEntry) => e.outcomeReason ?? (outcomeKey(e) === 'uncertain' && (e.outcome ?? 'checking') === 'checking' ? 'No outcome was recorded within two minutes.' : null);
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
@@ -66,6 +72,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   const ledgerRevision = useSyncExternalStore(subscribeActivity, activityRevision, activityRevision);
   useEffect(() => { void load(); }, [load, ledgerRevision]);
   useEffect(() => { void load(); if (pendingSummary().unrecorded > 0) void recover(); }, [load, recover]);
+  // v6.8.7.1.1: while an entry is still being checked, look again each half minute (its deadline turns it Uncertain).
+  const [, setTick] = useState(0);
+  const anyChecking = (entries ?? []).some(e => e.status === 'ran' && (e.outcome ?? 'checking') === 'checking' && stillChecking(e, Date.now()));
+  useEffect(() => { if (!anyChecking) return; const t = setInterval(() => setTick(n => n + 1), 30_000); return () => clearInterval(t); }, [anyChecking]);
   const focusedReceipt = useRef<string | null>(null);
   useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
   useEffect(() => {
@@ -92,6 +102,11 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
           <dt>Why</dt><dd>{e.why.paraphrase || '—'}{e.why.turnId ? ` · turn ${e.why.turnId.slice(0, 24)}` : ''} · asked by {e.why.requestedBy === 'owner-intent' ? 'you' : e.why.requestedBy} · {e.why.origin?.startsWith('remote:') ? `from ${e.why.origin.slice(7)}` : e.why.origin?.startsWith('trigger:') ? 'by a trigger' : 'at this Mac'}</dd>
           <dt>Where</dt><dd>{[e.where.app && `LocAI ${e.where.app === 'senses' ? 'Senses' : e.where.app}`, e.where.module, e.where.shortcut && `shortcut “${e.where.shortcut}”`].filter(Boolean).join(' · ') || 'LocAI'}</dd>
           {typeof e.evidence?.actor === 'string' && <><dt>Execution</dt><dd>Task {String(e.evidence.taskId ?? '—')} · {String(e.evidence.actor)} · {e.capabilityId} · step {String(e.evidence.currentStep ?? '—')} · {String(e.evidence.outcome ?? e.status)} · owner control: {String(e.evidence.ownerControl ?? '—')}</dd><dt>Source evidence</dt><dd>{String(e.evidence.source ?? '—')}{e.evidence.applicationName ? ` · ${e.evidence.applicationName}` : ''}{e.evidence.windowId ? ` · window ${e.evidence.windowId}` : ''}{e.evidence.document ? ` · ${e.evidence.document}` : ''} · observation {String(e.evidence.observationId ?? '—')} · revision {String(e.evidence.observationRevision ?? '—')}</dd></>}
+          {e.method === 'locai-browser' && <><dt>Page</dt><dd>{String(e.evidence?.title || '—')} · {String(e.evidence?.origin || '—')} · task {String(e.evidence?.taskId ?? '—')} · step {String(e.evidence?.step ?? '—')}</dd>
+            <dt>Proof</dt><dd>{e.evidence?.capturedBy === 'locai' && typeof e.evidence.frameId === 'string'
+              ? <BrowserEvidenceFrame taskId={String(e.evidence.taskId)} frameId={e.evidence.frameId} sha256={String(e.evidence.sha256 ?? '')} capturedAt={Number(e.evidence.capturedAt)} title={String(e.evidence.title ?? '')} />
+              : `No frame was captured${e.evidence?.frameError ? `: ${String(e.evidence.frameError)}` : '.'}`}</dd>
+            <dt>TAI’s summary</dt><dd data-tai-summary>{String(e.evidence?.taiSummary ?? '—')}</dd></>}
           <dt>Approval</dt><dd>{e.approval ? `${e.approval.policy} · ${e.approval.by}${e.approval.at ? ` · ${time(e.approval.at)}` : ''}${e.approval.what ? ` · ${e.approval.what}` : ''}` : 'None needed'}</dd>
           <dt>Inputs</dt><dd>{e.inputs || '—'}{e.evidence?.recovered === true && !approved ? ' · Recovered earlier receipt; complete trip terms were not retained in that record.' : ''}</dd>
           {approved && <><dt>Approved booking</dt><dd>
@@ -100,7 +115,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
             <p>{(approved.amountMinor / 100).toFixed(2)} {approved.currency} total · {(approved.feesMinor / 100).toFixed(2)} fees included</p><p>{approved.materialTerms}</p>
           </dd></>}
           <dt>Result</dt><dd>{simulated(e) && e.evidence?.stepKind === 'proposed' ? 'Proposed only; no action executed' : simulated(e) && e.evidence?.stepKind === 'observed' ? 'Observed; no action executed' : e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
-          <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${e.outcomeReason ? ` · ${e.outcomeReason}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
+          <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${outcomeReasonOf(e) ? ` · ${outcomeReasonOf(e)}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : outcomeReasonOf(e) ? `${outcomeLabel(e)} · ${outcomeReasonOf(e)}` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
           <dt>Receipt</dt><dd>{e.id}{simulated(e) ? ` · simulated action ${e.evidence?.actionId ?? 'task step'}` : ''}</dd>
           <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TAI memory)</button></> : null}</dd>
           <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId
@@ -152,7 +167,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
           </button>
           {isOpen && group.run && <ol aria-label="Run steps" data-hands-timeline>{group.entries.map(step => <li key={step.id}>
             <Button variant="quiet" data-hands-step-receipt={step.id} onClick={() => setOpen(step.id)}>{time(step.createdAt)} · {step.title} · {outcomeLabel(step)}</Button>
-            <p className="ui-note">{step.reason} {step.evidence?.source ? `Source: ${step.evidence.source} · observation ${step.evidence.observationId ?? 'none'}` : ''}</p>
+            <p className="ui-note"><span className="tai-summary-label">TAI’s summary:</span> {step.reason} {step.evidence?.source ? `Source: ${step.evidence.source} · observation ${step.evidence.observationId ?? 'none'}` : ''}</p>
           </li>)}</ol>}
         </li>;
       })}</ul>

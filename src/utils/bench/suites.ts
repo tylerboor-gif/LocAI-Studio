@@ -205,6 +205,16 @@ const V6866_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6866-mail-truth.ts',
   'tests/live-session/v6866-voice-attribution.ts',
 ];
+/** v6.8.7.1 (Show Me / Look It Up / TAI's Browser): new regression files, carried by the development manifest. */
+const V6871_REGRESSIONS: readonly string[] = [
+  'tests/mounted-ui/v6871-gallery-privacy.tsx',
+  'tests/live-session/v6871-browser-open.ts',
+  'tests/mounted-ui/v6871-show-me.tsx',
+  'tests/live-session/v6871-web-lookup.ts',
+  'tests/live-session/v6871-context-budget.ts',
+  'tests/live-session/v6871-browser-interact.ts',
+];
+
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
       'tests/live-session/v6863-hardening.ts',
@@ -290,7 +300,6 @@ export const MILESTONE_ONLY_TESTS: readonly string[] = [
   'tests/mounted-ui/roundtable-notes.tsx',
   'tests/mounted-ui/tai-always-on-panel.tsx',
   'tests/mounted-ui/tai-appearance-save.tsx',
-  'tests/mounted-ui/tai-model-cards.tsx',   // v6.8.7: held (HELD_TESTS) pending Ty's ruling
   'tests/mounted-ui/tai-native-rail.tsx',
   'tests/mounted-ui/tai-rail-rehome.tsx',
   'tests/mounted-ui/tai-vision-evidence.tsx',
@@ -343,11 +352,27 @@ export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
 export const isRetiredClaim = (claim: string) => RETIRED_CLAIMS.some(r => r.claim === claim);
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
 
+/**
+ * v6.8.7.1 Gate 0 — Swift-only tests (the eight named in docs/build-contract/v6.8.7/CLOSEOUT.md, seven files). Where no
+ * Swift toolchain exists, a file here whose ONLY failures are "NOT RUN: Swift toolchain missing" is reported
+ * NOT RUN (needs macOS): neither a pass nor a failure, and never an exit failure by itself. Any other failure in the
+ * file still fails it. Where Swift is present, a toolchain error is an ordinary error. GitHub's Mac runs them too
+ * (native-preflight-macos.yml).
+ */
+export const REQUIRES_SWIFT_TESTS: readonly string[] = [
+  'tests/live-session/tai-senses.ts',
+  'tests/live-session/v686-mic.ts',
+  'tests/live-session/v6861-tts-playback.ts',
+  'tests/live-session/tai-ambient.ts',
+  'tests/live-session/v6862-apple-tools.ts',
+  'tests/live-session/v6861-scribe-capture.ts',
+  'tests/live-session/v686-shortcuts.ts',
+];
+export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
+
 /** Held: kept in the tree, run in the milestone lane, reported but NOT release-blocking while held. */
 export const HELD_TESTS: readonly { file: string; issue: number | null; reason: string }[] = [
-  // v6.8.7: both #102 vision fixtures now return the actual empty trigger-notice response.
-  // Capture, hash binding, cancellation and image-retention assertions pass unchanged.
-  { file: 'tests/mounted-ui/tai-model-cards.tsx', issue: null, reason: "v6.8.7 corrected the Apple card's tool fact from 'Unsupported / None' to 'Eligible read tools only' because appleBrain has offered validated read tools since v6.8.6.2 Gate D; the assertion still expects the stale 'Unsupported' wording. Held for Ty's ruling, not deleted." },
+  // v6.8.7.1 Gate 0: tai-model-cards.tsx released from hold after Ty approved the truthful assertion.
 ];
 export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path.replace(/\\/g, '/'));
 
@@ -363,7 +388,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
-      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',

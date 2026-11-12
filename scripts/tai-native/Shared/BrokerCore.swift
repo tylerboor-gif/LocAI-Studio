@@ -275,6 +275,13 @@ final class BrokerRuntime: @unchecked Sendable {
     func capabilitiesFrame() -> [String: Any] { ["t": "capabilities", "app": app, "modules": modules.map { $0.manifest() }] }
 
     func run(_ args: BrokerArgs) -> Never {
+        start(args)
+        dispatchMain()
+    }
+
+    /// v6.8.7.1: connect, say hello and start serving without taking over the main thread, for an app that runs its own
+    /// AppKit loop (LocAI Browser: NSApplication.run). Frames and timers still arrive on the main queue.
+    func start(_ args: BrokerArgs) {
         signal(SIGPIPE, SIG_IGN)
         guard let token = try? String(contentsOfFile: args.tokenFile, encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines), !token.isEmpty else {
             brokerLog("token file unreadable; exiting"); exit(2)
@@ -294,8 +301,9 @@ final class BrokerRuntime: @unchecked Sendable {
             for call in Array(calls.values) where call.deadlineMs > 0 && brokerNowMs() > call.deadlineMs { call.cancel(reason: "deadline") }
         }
         timer.resume()
-        dispatchMain()
+        heartbeat = timer
     }
+    private var heartbeat: DispatchSourceTimer?
 
     private func handle(_ f: [String: Any]) {
         switch f["t"] as? String ?? "" {

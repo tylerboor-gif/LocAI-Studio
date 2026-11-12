@@ -1,0 +1,95 @@
+# v6.8.7.1 owner directive 2026-11-12 — the sandbox Mac's CI (plan Appendix A). NOT release qualification.
+# Runs the probe kit's `sandbox-ci` stage on the self-hosted runner labelled `locai-sandbox` (a macOS guest with the
+# Xcode toolchain, no Apple ID, none of Ty's data). That stage is the owner's `ci` stage minus anything that needs
+# Apple's model, audio, a running LocAI or Ty at the keyboard: typecheck, build, native build of all three apps,
+# browser-sim against the real LocAI Browser, the requiresSwift test files, the quick lane, and design lint.
+# It never posts to GitHub issues: the receipt is printed to the log and the run page, and kept as an artifact.
+# Until that runner exists the job stays queued; nothing else depends on it.
+name: LocAI sandbox CI (self-hosted Mac, NOT release)
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+permissions:
+  contents: read
+concurrency:
+  group: locai-sandbox-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  sandbox-ci:
+    # Pushes to this repository's own branches only; never a pull request from a fork.
+    if: github.repository == 'tylerboor-gif/LocAI-Studio'
+    runs-on: [self-hosted, locai-sandbox]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          OUT="$RUNNER_TEMP/locai-sandbox"; echo "OUT=$OUT" >> "$GITHUB_ENV"
+          rm -rf "$OUT"; mkdir -p "$OUT"
+          git rev-parse HEAD | tee "$OUT/source.txt"
+          git rev-parse HEAD^{tree} | tee "$OUT/tree.txt"
+          git rev-parse --verify --quiet origin/main >/dev/null || { echo '::error::origin/main missing from the checkout (the quick lane plans against it)'; exit 2; }
+          sw_vers || true
+          swiftc --version || echo 'swiftc missing: native steps will report TOOLCHAIN_MISSING'
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked dependencies (no provider/native postinstall)
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      # v6.8.7.1.2: the Qwen-fixture tests (v684-qwen-runtime, tai-qwen-vision, tai-model-config-wire) spawn `python3`
+      # from PATH and need Pillow: a fresh venv, Pillow pinned, its bin first on PATH. Nothing outside the runner's temp
+      # folder is changed.
+      # v6.8.7.1.3: the sandbox Mac's `python3` is a 3.15 pre-release with no ready-made Pillow 11.3.0, and building it
+      # needs libjpeg (run 43265247548). So: the first installed Python, newest stable first, that installs Pillow from a
+      # ready-made wheel (never compiled). The tests pass on 3.9 to 3.13.
+      - name: Provision fixed Python fixture dependency
+        shell: bash
+        run: |
+          set -uo pipefail
+          VENV="$RUNNER_TEMP/locai-sandbox-python"
+          for py in python3.13 python3.12 python3.11 python3.10 /usr/bin/python3 python3; do
+            command -v "$py" >/dev/null 2>&1 || continue
+            rm -rf "$VENV"
+            "$py" -m venv "$VENV" 2>/dev/null || continue
+            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0'; then
+              "$VENV/bin/python" -c 'import sys, PIL; print("Using", sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)'
+              echo "$VENV/bin" >> "$GITHUB_PATH"
+              exit 0
+            fi
+            echo "$py: no ready-made Pillow 11.3.0 for $("$py" --version 2>&1); trying the next Python"
+          done
+          echo '::error::No installed Python has a ready-made Pillow 11.3.0 (Qwen-fixture tests need it)'; exit 1
+      - name: Probe stage sandbox-ci (no post)
+        shell: bash
+        run: |
+          set -uo pipefail
+          node scripts/probe/probe.mjs --stage sandbox-ci --sha "$(cat "$OUT/source.txt")" --no-post --no-ask 2>&1 | tee "$OUT/probe.log"
+          code=${PIPESTATUS[0]}
+          sha=$(cat "$OUT/source.txt")
+          box=".locai/probe/outbox/${sha}-sandbox-ci.json"
+          if [ -f "$box" ]; then
+            cp "$box" "$OUT/receipt.json"
+            node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(e.comment)' "$box" | tee -a "$GITHUB_STEP_SUMMARY" > "$OUT/receipt.md"
+            echo '===== LOCAI SANDBOX RECEIPT JSON BEGIN ====='
+            node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(JSON.stringify(e.receipt))' "$box"
+            echo '===== LOCAI SANDBOX RECEIPT JSON END ====='
+            fails=$(node -e 'const e=JSON.parse(require("fs").readFileSync(process.argv[1]));console.log(e.receipt.counts.fail)' "$box")
+          else
+            echo '**No receipt was produced** — see the log.' >> "$GITHUB_STEP_SUMMARY"; fails=1
+          fi
+          [ "$code" -eq 0 ] || exit "$code"
+          [ "$fails" -eq 0 ] || { echo "::error::$fails probe(s) failed; detail is in the receipt above"; exit 1; }
+      - name: Keep the receipt and log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: locai-sandbox-${{ github.sha }}-${{ github.run_id }}
+          path: ${{ env.OUT }}
+          retention-days: 14
+          if-no-files-found: warn

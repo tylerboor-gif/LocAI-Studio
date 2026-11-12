@@ -28,11 +28,16 @@ const loopbackFetch = ((input: string, init?: RequestInit) => {
   return realFetch(`http://127.0.0.1:${port}${s.slice('/launcher'.length)}`, init);
 }) as typeof fetch;
 globalThis.fetch = (async () => { foreign++; throw new Error('no network'); }) as typeof fetch;
-const until = async (cond: () => boolean, what: string, ms = 4000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}`); await new Promise((r) => setTimeout(r, 15)); } };
+// v6.8.7.1.1 probe-first (Mac-only "timed out: TAI speaking"): a wait that times out also names the session's last state
+// and its last 5 events, so the ci receipt says where the turn stopped. Message only: waits and assertions are unchanged.
+let lastWords: () => string = () => '';
+const until = async (cond: () => boolean, what: string, ms = 4000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}${lastWords()}`); await new Promise((r) => setTimeout(r, 15)); } };
 
 await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.apple_natural_barge_in', 'v683.voice.same_session_redirect', 'v683.voice.heard_from_synthesizer_reported_ranges'], id: 'v683.b.apple_end_to_end', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'TaiSessionController ⇄ createAppleSpeechAdapter ⇄ HTTP /tai/speech/* ⇄ fixture helper child' }, async () => {
   const bridge = launcherSpeechBridge(loopbackFetch);
-  const controller = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge }) } });
+  const seen: string[] = [];
+  const controller = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge }) }, observe: (e) => { seen.push(`${e.type}${'source' in e && e.source ? `(${String(e.source)})` : ''}`); if (seen.length > 50) seen.shift(); } });
+  lastWords = () => { const snap = controller.getSnapshot(); return ` (state ${snap.state}; turns ${snap.turns.length}; last events: ${seen.slice(-5).join(', ') || 'none'}; foreign requests ${foreign})`; };
   const voices = await createAppleSpeechAdapter({ bridge }).voices();
   assert.ok(voices.length && voices[0].id, 'installed voices are listed from the helper');
   await controller.start('apple-local', { voiceId: voices[0].id });
@@ -61,6 +66,7 @@ await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.appl
   await until(() => !services.tai?.status().owned, 'helper stopped');
   assert.equal(controller.audio.holder('microphone'), undefined);
   assert.equal(foreign, 0, 'no request left the machine');
+  lastWords = () => '';
 });
 
 await provesAsync({ claim: ['v683.voice.launcher_guard_tai', 'v683.voice.command_allowlist'], id: 'v683.b.tai_route_guard', evidence: ['production-behavior'], sourceRef: 'locai-tai-services guard + VERBS allowlist over HTTP' }, async () => {

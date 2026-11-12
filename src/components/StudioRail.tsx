@@ -13,6 +13,30 @@ import { isConversationSurface } from './ConversationNavSiblings';
 // the topbar because a per-space figure needs the space's own context around it.
 
 import { SettingsRail } from './SettingsRail';
+import { useState } from 'react';
+import { IconButton } from './ui';
+import { LockedThumb } from './GalleryLock';
+import { useGalleryLock } from '../utils/galleryLock';
+
+/** v6.8.7.1 D6: "Recent on this tab" with Show / Hide remembered per tab; a locked Gallery shows a placeholder. */
+const recentKey = (tab: string) => `locai.recent-on-tab.hidden.${tab}`;
+function readHidden(tab: string) { try { return globalThis.localStorage?.getItem(recentKey(tab)) === '1'; } catch { return false; } }
+function RecentOnThisTab({ tab, children }: { tab: string; children: React.ReactNode }) {
+  const [hidden, setHidden] = useState(() => readHidden(tab));
+  const [forTab, setForTab] = useState(tab);
+  if (forTab !== tab) { setForTab(tab); setHidden(readHidden(tab)); }
+  const lock = useGalleryLock();
+  const toggle = () => { const next = !hidden; setHidden(next); try { globalThis.localStorage?.setItem(recentKey(tab), next ? '1' : '0'); } catch { /* private mode: remembered for this view only */ } };
+  return (
+    <div className="srail-group srail-history" data-recent-on-tab={hidden ? 'hidden' : 'shown'}>
+      <div className="srail-group-head srail-group-head--action">
+        <span>Recent on this tab</span>
+        <IconButton icon={hidden ? 'eye' : 'eye-off'} label={hidden ? 'Show recent on this tab' : 'Hide recent on this tab'} aria-pressed={!hidden} onClick={toggle} data-recent-toggle />
+      </div>
+      {hidden ? null : lock.locked ? <div className="srail-history-locked"><LockedThumb /> <span>Gallery locked</span></div> : children}
+    </div>
+  );
+}
 import { TipsPill, BannerSlot } from './TipsSlot';
 
 export interface SpendChip {
@@ -82,12 +106,7 @@ export function StudioRail({
         </p>
       </div>)}
 
-      {!quiet && history && (
-        <div className="srail-group srail-history">
-          <div className="srail-group-head">Recent on this tab</div>
-          {history}
-        </div>
-      )}
+      {!quiet && history && <RecentOnThisTab tab={pageLabel}>{history}</RecentOnThisTab>}
 
       {!quiet && queueCount > 0 && (
         <div className="srail-group">

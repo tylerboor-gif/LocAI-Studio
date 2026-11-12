@@ -9,7 +9,7 @@ import type { DuplicateKeySpec, TaiCapability, VerificationSpec } from '../contr
 
 export type ReadinessSource =
   | { kind: 'always' }
-  | { kind: 'native'; app: 'senses' | 'voice'; module: string; permissionKey?: string }
+  | { kind: 'native'; app: 'senses' | 'voice' | 'browser'; module: string; permissionKey?: string }
   | { kind: 'reserved-shortcut'; name: string }
   | { kind: 'lane'; lane: 'apple-cloud' | 'macgpt' }
   | { kind: 'host'; check: 'navigator' }
@@ -157,6 +157,27 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'retrieval.governor-advice' }, inputs: { type: 'unknown', note: 'A frozen evidence preview.' }, outputs: { type: 'text', maxChars: 4000 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the Governor evidence preview card' }, switchFrom: 'capability' },
+  // ── LocAI Browser (v6.8.7.1, Read tier): TAI's own WebKit browser. Pages load from the internet once the owner arms
+  // `browser-read`; nothing is clicked, typed, sent or bought by the Read tier. The host runs it, never a model tool.
+  { id: 'browser.open', title: 'Open a web page', description: 'Opens a public web page you name in LocAI Browser, TAI’s own browser window, so you can watch it load. Read only.', method: 'native-sense',
+    binding: { app: 'browser', module: 'browser', op: 'open', handler: 'browser.open' }, inputs: { type: 'object', fields: [{ name: 'url', kind: 'string', required: true, description: 'An https address.', maxChars: 2000 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 300 },
+    effect: 'read', residency: 'network-service', egress: 'The address you ask for is loaded from the internet in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
+  // v6.8.7.1 Gate 3 (D3): search and fetch the way a person does, in LocAI Browser. The host runs them, never a model.
+  { id: 'web.search', title: 'Search the web', description: 'Searches the web in LocAI Browser (DuckDuckGo, then Brave, Bing and Google if one is blocked) and reads the results off the page. A bot check is never attempted.', method: 'native-sense',
+    binding: { app: 'browser', module: 'browser', op: 'results', handler: 'web.search' }, inputs: { type: 'object', fields: [{ name: 'query', kind: 'string', required: true, description: 'The owner’s own words.', maxChars: 300 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 4000 },
+    effect: 'read', residency: 'network-service', egress: 'Your search words go to the search engine, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
+  { id: 'web.fetch', title: 'Read web pages', description: 'Reads up to three result pages in LocAI Browser (60,000 characters each). The text stays in memory for 30 minutes; Activity keeps address, title, text hash and time.', method: 'native-sense',
+    binding: { app: 'browser', module: 'browser', op: 'extract', handler: 'web.fetch' }, inputs: { type: 'object', fields: [{ name: 'urls', kind: 'string', required: true, description: 'Up to three https addresses.', maxChars: 6000 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 180000 },
+    effect: 'read', residency: 'network-service', egress: 'The pages are loaded from the internet in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
+  // v6.8.7.1 Gate 5 (D1): Interact tier. Types, presses or selects on a page that commits nothing, after one approval per
+  // task and site. Commit steps are refused before this runs (commitRules.ts). The host runs it, never a model.
+  { id: 'browser.act', title: 'Type and press on a web page', description: 'Types, presses or selects on one site in LocAI Browser for one task, after you say yes once for that task and site. Never pays, sends, posts, deletes or signs in.', method: 'native-sense',
+    binding: { app: 'browser', module: 'browser', op: 'act', handler: 'browser.act' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'press, type, select or scroll', choices: ['press', 'type', 'select', 'scroll'] }, { name: 'value', kind: 'string', required: false, description: 'What to type or choose.', maxChars: 500 }] }, outputs: { type: 'text', maxChars: 300 },
+    effect: 'interact', residency: 'network-service', egress: 'What TAI types goes to that site, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the task approval (once per task and site)' }, switchFrom: 'capability' },
   // ── memory ──
   { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TAI knows about you for this turn, from TAI’s one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.recall' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Packed into the brain’s prompt.' },

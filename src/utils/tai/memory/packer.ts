@@ -4,7 +4,14 @@
 import type { MemoryHit } from '../contracts';
 import type { PersonaRendering } from '../contracts';
 
-export const MEMORY_BUDGETS: Readonly<Record<'compact' | 'full', { chars: number; items: number }>> = Object.freeze({ compact: { chars: 600, items: 5 }, full: { chars: 3000, items: 12 } });
+import { sliceChars } from '../context/budget';
+/* v6.8.7.1 Gate 4 (D5): the memory budgets derive from the context packer's memory slice (8% of the window): compact for
+   Apple's window (runtime-reported on macOS 27, 4K fallback), full for Qwen's 16K. Read each time (Apple's window can be
+   reported after start). */
+export const MEMORY_BUDGETS: Readonly<Record<'compact' | 'full', { chars: number; items: number }>> = Object.freeze({
+  get compact() { return { chars: sliceChars('apple', 'memory'), items: 5 }; },
+  get full() { return { chars: sliceChars('qwen', 'memory'), items: 12 }; },
+});
 // Gate S R2: memories describe the past; they are never the current calendar, notes or state (Round 2: Qwen, with calendar
 // reading off, recalled a deleted smoke event as if it were on the calendar).
 const HEADER = "What you remember about the owner (TAI's memory on this Mac): past notes that may be out of date, never the current state; only LocAI's reads this turn say what is there now:";

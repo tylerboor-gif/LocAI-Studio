@@ -77,7 +77,7 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     assert.equal(modelConfigValues().apple.guardrails, 'permissive-content-transformations');
     assert.match(rail.querySelector('[data-tai-control="apple.guardrails"]')!.textContent!, /Chosen when a session starts/);
     assert.match(panel.textContent!, /Typed decisions always keep Default; the model can still decline; LocAI's own permissions are unchanged/);
-    assert.match(panel.querySelector('[data-tai-model-tools]')!.textContent!, /Unsupported/, 'tool truth: none is invented');
+    assert.match(panel.querySelector('[data-tai-model-tools]')!.textContent!, /Eligible read tools only/, 'tool truth: Apple is offered validated read tools (v6.8.6.2 Gate D), nothing more is invented');
 
     // Qwen: sliders write validated values, the settings id changes, Restore Defaults returns to the baseline.
     await click(rail.querySelector('[data-tai-mode-option="qwen-local"]'));

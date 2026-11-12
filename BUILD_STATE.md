@@ -1,3 +1,41 @@
+# v6.8.7.1 — final candidate (v6.8.7.1.3)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Candidate: the branch tip of this push
+(SHA in the session report). Ty's browse-b on `b0ddf101` and his notes read; Q1 answered (option A). This push: LocAI
+Browser supplies WebKit's WebCrypto master key from memory (never the keychain); the dialog failure was the fixture's;
+partial reads for pages that never finish; thumbnail brings the window forward or says it closed; more site-search
+wordings; Pause → Play; the summary display on the full stage; typed sessions can switch to voice; news questions are
+looked up; sandbox-ci picks a Python with a ready-made Pillow. Linux-verified; Mac proof is Ty's ci and browse-b.
+Details: [CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md#v68713--final-candidate-tys-receipts-and-notes-2026-11-12),
+status: [RESUME](RESUME.md).
+
+# v6.8.7.1 — closeout fixes (v6.8.7.1.2; historical)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Ty's ci and browse-b receipts on
+`1da9d7eb` read. This push: JavaScript prompt now gets a real "no answer" (null) in LocAI Browser; per-page fetch
+outcomes in browse-b; a browse-b keychain question; sandbox-ci provisions Python + Pillow; the date test sets its own
+zone and locale. **Open (D2):** LocAI Browser can ask for the login keychain ("WebCrypto Master Key"); WebKit has no
+public API to avoid it, so the fix waits for Ty's choice (RESUME Q1). No candidate named. Details:
+[CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md#v68712--closeout-fixes-planner-2026-11-12), status: [RESUME](RESUME.md).
+
+# v6.8.7.1 — fixes after Owner Checkpoint B (v6.8.7.1.1; historical)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Checkpoint B receipts on `8be699ae` (ci 8/2,
+browse-b 10/1/1) and the first sandbox-ci run were read. This push: MiniTAI's Stop/Pause/Take over now reach the running
+browser task (cause found and fixed, mounted test); takeover counted layer by layer and a click between steps now pauses;
+test fixes (browser-sim dialogs, closed pure chain, apple-bridge reporting); preview, Activity, Gallery lock and icon
+button fixes; LocAI Browser idle quit, parallel hidden readers, engine zero-result reasons; grid runner choice. Linux only:
+Stop and takeover are not proven on Ty's Mac yet. No candidate named. Details: [CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md#v68711--fixes-after-owner-checkpoint-b), status: [RESUME](RESUME.md).
+
+# v6.8.7.1 — Show Me, Look It Up, TAI's Browser (closed for Owner Checkpoint B; historical)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1, built on main `cbb2507a8f050e9bb60b7e4449b355c3a09bd418`;
+inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gates 0–6 are implemented and
+Linux-verified (twin and fixtures): LocAI Browser (Read and Interact tiers; Commit refused), Show me, search and fetch,
+the one context packer, Gallery privacy. Their Mac proof is the owner's `ci` and `browse-b` probe stages (GitHub's
+hosted runners stopped starting jobs; all workflows are manual-only; `sandbox-ci.yml` waits for a self-hosted runner).
+No Mac receipt for this tip yet. Status and next steps: [RESUME](RESUME.md). Earlier entries are historical.
+
 # v6.8.7 — Owner continuation
 
 Closeout: version 6.8.7, release notes, state documents. No source behaviour changed.

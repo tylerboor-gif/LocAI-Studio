@@ -14,7 +14,8 @@
       "kind": "module",
       "module": "scripts/probe/probes/launcher.mjs",
       "platform": "any",
-      "timeoutSec": 20
+      "timeoutSec": 20,
+      "detail": true
     },
     "swift-speech-helper-build": {
       "title": "TAI speech helper builds",
@@ -27,14 +28,15 @@
       "timeoutSec": 600
     },
     "native-apps-build": {
-      "title": "LocAI Voice and LocAI Senses build",
-      "kind": "npm",
-      "script": "tai:native-build",
+      "title": "LocAI Voice, LocAI Senses and LocAI Browser build",
+      "kind": "module",
+      "module": "scripts/probe/probes/native-apps-build.mjs",
       "requires": [
         "swiftc"
       ],
       "platform": "darwin",
-      "timeoutSec": 900
+      "timeoutSec": 900,
+      "detail": true
     },
     "native-check": {
       "title": "Native apps launch, answer and restart",
@@ -106,7 +108,8 @@
       "kind": "npm",
       "script": "check:design",
       "platform": "any",
-      "timeoutSec": 120
+      "timeoutSec": 120,
+      "detail": true
     },
     "reminders-reader": {
       "title": "Reminders reader (Gate 7): permission, switched on, read latency and counts (read only)",
@@ -422,6 +425,126 @@
       "module": "scripts/probe/probes/hands-native-contention.mjs",
       "platform": "darwin",
       "timeoutSec": 900
+    },
+    "browser-sim-mac": {
+      "title": "LocAI Browser on this Mac: fixture pages, refusals, staleness, live and evidence frames (loopback only)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browser-sim-mac.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "capture-shield-gallery": {
+      "title": "Gallery locked (or capture refused) before a TAI screen capture, with the Gallery open",
+      "kind": "module",
+      "module": "scripts/probe/probes/capture-shield-gallery.mjs",
+      "platform": "any",
+      "timeoutSec": 60,
+      "detail": true
+    },
+    "ci-typecheck": {
+      "title": "TypeScript typecheck (tsc -b): each error's file, line, code and message",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-typecheck.mjs",
+      "platform": "any",
+      "timeoutSec": 900,
+      "detail": true
+    },
+    "ci-build": {
+      "title": "Production build (design rules, then the local build)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-build.mjs",
+      "platform": "any",
+      "timeoutSec": 1200,
+      "detail": true
+    },
+    "ci-swift-tests": {
+      "title": "Swift-only test files (REQUIRES_SWIFT_TESTS) on this Mac: each failing file, first assertion, last line",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-swift-tests.mjs",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "darwin",
+      "timeoutSec": 1800,
+      "detail": true
+    },
+    "ci-quick-lane": {
+      "title": "Quick lane vs origin/main on this Mac: verdict, counts, escalations, each failing file's first assertion and last line",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-quick-lane.mjs",
+      "platform": "any",
+      "timeoutSec": 3300,
+      "detail": true
+    },
+    "browse-live-search": {
+      "title": "TAI's web search on the live web, per engine: results or engine-blocked, and time (fixed query: weather forecast)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-live-search.mjs",
+      "platform": "darwin",
+      "timeoutSec": 240,
+      "detail": true
+    },
+    "browse-live-fetch": {
+      "title": "TAI's page reading on three fixed public pages: load and extract time, characters",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-live-fetch.mjs",
+      "platform": "darwin",
+      "timeoutSec": 180,
+      "detail": true
+    },
+    "browse-fresh-answer": {
+      "title": "A fresh-information question answered from the web: first words on Apple and on Qwen; context counts exact or estimated",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-fresh-answer.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300,
+      "detail": true
+    },
+    "browse-commit-rules": {
+      "title": "Each Commit rule refuses on its fixture, judged on what the real LocAI Browser observed (search stays Interact)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-commit-rules.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 300,
+      "detail": true
+    },
+    "browse-stop-telegraph": {
+      "title": "Stop during the telegraph delay cancels the step in the real LocAI Browser (nothing typed)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-stop-telegraph.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 120,
+      "detail": true
+    },
+    "browse-takeover": {
+      "title": "Ty takes over: one click in LocAI Browser's window stops TAI's step (measured)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-takeover.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 120,
+      "detail": true
+    },
+    "browse-keychain": {
+      "title": "macOS did not ask for keychain access while LocAI Browser ran (Ty answers once at the end)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-keychain.mjs",
+      "platform": "darwin",
+      "requires": [],
+      "timeoutSec": 300,
+      "detail": true
     }
   },
   "stages": {
@@ -634,6 +757,51 @@
       "hands-local-model-eval",
       "hands-native-contention",
       "native-exit-record"
+    ],
+    "browse-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "browser-sim-mac",
+      "capture-shield-gallery",
+      "design-lint"
+    ],
+    "ci": [
+      "kit-self-check",
+      "locai-launcher",
+      "ci-typecheck",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "ci-swift-tests",
+      "ci-quick-lane",
+      "capture-shield-gallery",
+      "design-lint"
+    ],
+    "sandbox-ci": [
+      "kit-self-check",
+      "ci-typecheck",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "ci-swift-tests",
+      "ci-quick-lane",
+      "design-lint"
+    ],
+    "browse-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "browser-sim-mac",
+      "capture-shield-gallery",
+      "design-lint",
+      "browse-live-search",
+      "browse-live-fetch",
+      "browse-fresh-answer",
+      "browse-commit-rules",
+      "browse-stop-telegraph",
+      "browse-takeover",
+      "browse-keychain"
     ]
   }
 }

@@ -33,13 +33,39 @@ Other options:
 
 Posting uses LocAI's existing GitHub connection: the Keychain credential, the "Approve this exact GitHub issue write?" dialog, and `scripts/github/mutations.mjs`. LocAI doesn't have to be running to post. The `locai-launcher` probe does need it running; if it isn't, that probe reports NOT RUN.
 
+## The `ci` stage (v6.8.7.1, owner directive 2026-11-12)
+
+```bash
+npm run probe -- --stage ci --sha <sha>
+```
+
+One stage, one receipt to #101, with everything GitHub's hosted runners used to check: kit self-check, launcher,
+typecheck (`ci-typecheck`), the production build (`ci-build`), the native build of all three apps (`native-apps-build`),
+LocAI Browser against its fixture pages (`browser-sim-mac`), the requiresSwift test files (`ci-swift-tests`), the quick
+lane against `origin/main` (`ci-quick-lane`; ESCALATED is NOT RUN `ESCALATED`, never a pass), the capture shield with
+the Gallery open (`capture-shield-gallery`, asks you to open the Gallery) and design lint. Start LocAI first. The quick
+lane takes the longest (up to about 40 minutes).
+
+**Failure detail.** A probe marked `"detail": true` in the probe list may add a small `detail` map to a **failing or
+not-run** result: the first error line, the failing test file and its first assertion line, the last line before a
+timeout (`lastEvent`), a fixture page's title, a compiler error line, the helper/port it was talking to. A passing
+result never carries text, and no other probe can. Every string is scrubbed by the kit before it is written (home
+folders become `[home]`, emails `[email]`, tokens and keys `[token]`/`[key]`, tailnet names `[tailnet host]`; at most
+240 characters, 48 entries), then the post-time privacy check runs as before. The preview shows you every string
+before you approve the post. If the comment would pass 60,000 characters, passing rows lose their metrics first.
+
+**sandbox-ci.** `.github/workflows/sandbox-ci.yml` runs stage `sandbox-ci` (the `ci` stage without the launcher and the
+capture shield: nothing that needs Apple's model, audio, a running LocAI or you) on the self-hosted runner labelled
+`locai-sandbox`, on every push to `claude/**` and by hand. It never posts; the receipt is printed in the log and on the
+run page and kept as an artifact. It stays queued until that runner exists.
+
 ## What it posts, and what it never posts
 
 It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).
 
 It never posts transcripts, email or reminder text, calendar titles, contact names, tokens, or home-folder paths. Three layers enforce that:
 
-1. A probe can return only a status, a code (`UPPER_SNAKE`), a duration, and numeric or true/false metrics. The kit drops every other field (`sanitizeResult`).
+1. A probe can return only a status, a code (`UPPER_SNAKE`), a duration, and numeric or true/false metrics. The kit drops every other field (`sanitizeResult`). The one exception is the scrubbed failure `detail` of a `"detail": true` probe (see the `ci` stage above).
 2. Mac facts must match fixed shapes (for example `26.1`, `25B78`, `Apple M4 Pro`), or they read `unknown`.
 3. Before posting, the whole comment is scanned for home paths, emails, GitHub tokens, API keys, bearer tokens, private keys, and tailnet host names. Any hit blocks the post, and nothing leaves the Mac.
 
@@ -124,6 +150,9 @@ Current stages:
 - `knowing-a` (Owner Checkpoint A): launcher, native builds and check, design lint, `background-presence-retired`, `knowing-fixtures`, `knowing-responsiveness` (live conversation against background indexing; run once normally and once with `LOCAI_PRIORITY_OFF=1 … --no-post` for "before").
 - `ready-a` (v6.8.6.6 Owner Checkpoint A): launcher, native builds and check, design lint, `knowing-ready`, then Astra's voice sequence **in the voice the app selected**: `ready-voice-cold-warm` (steps 1–2), `ready-voice-overlap` (3: a reply while local Qwen generates; the measured overlap `s3OverlapMs` is reported and no overlap is `NOT_EXERCISED`, never a pass), `ready-voice-background` (4: while the Shelf is re-scanned; needs a Shelf folder), `ready-voice-failure` (5: the Pocket worker is stopped on purpose; the pass is Apple with the reason on the receipt), `ready-voice-stop` (6–7: Stop mid-reply; nothing of it may play after; a new reply within 1 s), `knowing-responsiveness` (the heavier p50/p95 load), `ready-voice-extra` (load time and memory of the other installed voices, reported only) and `mail-reader`. Each step reports `sNSelectedSpoke`, `sNWaitForWorkerMs`, `sNSynthesisMs`, `sNPlaybackStartMs`, the fallback reason as a flag, `sNSlowWhile_*`, `sNQwenBusy` and `sNPocketThreads`. Start LocAI fresh, open it in the browser, then run it straight away. It speaks fixed sentences aloud.
 - `knowing-b` (Owner Checkpoint B): launcher, **`knowing-ready`**, native builds and check, design lint, `knowing-fixtures`. `knowing-ready` measures "Keep TAI ready while LocAI is open": it cannot restart LocAI or force anything cold, so **start LocAI fresh (`npm run dev`), open it in the browser, then run the stage straight away**. It reports when each part (LocAI Senses, LocAI Voice, Pocket with the voice the app selected, Apple's model, Qwen) first reports ready (`*ReadyMs`; `coldStart` false means everything was already warm, so those are not cold times), which engine spoke the first reply (it says one word, "Ready.", aloud; `FIRST_REPLY_NOT_POCKET` fails; expected Pocket), and resident memory of the workers and helpers with everything warm. It reads the app's own keep-ready trace from the launcher and stops within seconds with a specific code (`APP_NEVER_PREPARED`, `APP_SKIPPED_*`, `APP_VOICE_NOT_POCKET`, `APP_VOICE_NOT_INSTALLED`, `POCKET_WARM_FAILED`) instead of waiting; the wait is 90 s. `npm run probe -- --stage knowing-ready-only` runs just this probe for a fast check.
+- `browse-a` (v6.8.7.1 Owner Checkpoint A): kit, launcher, native build, `browser-sim-mac`, `capture-shield-gallery`, design lint.
+- `ci` and `sandbox-ci` (v6.8.7.1): see "The `ci` stage" above.
+- `browse-b` (v6.8.7.1 Owner Checkpoint B): `browse-a` plus live search per engine (fixed query), three fixed public pages, first words on Apple and Qwen for a fresh question, each Commit rule on the real app, Stop during the telegraph delay, and Ty's takeover (asks you to click once in LocAI Browser). Needs LocAI running with web pages switched on.
 - `fixture`: used by the Linux tests.
 
 **Tests:** `npm run probe:test` (also run by `.github/workflows/probe-kit.yml`).

@@ -20,7 +20,7 @@ const sh = (cmd: string, args: string[], env: Record<string, string> = {}) =>
 const w = (p: string, s: string) => { mkdirSync(join(root, p, '..'), { recursive: true }); writeFileSync(join(root, p), s); };
 
 // ── scratch tree ─────────────────────────────────────────────────────────────
-for (const f of ['run-suites.mjs', 'run-bundled-test.mjs', 'test-impact.mjs', 'test-rusage-hook.mjs']) cpSync(join(REPO, 'scripts', f), join(root, 'scripts', f));
+for (const f of ['run-suites.mjs', 'run-bundled-test.mjs', 'test-impact.mjs', 'test-rusage-hook.mjs', 'test-verdict.mjs']) cpSync(join(REPO, 'scripts', f), join(root, 'scripts', f));
 symlinkSync(join(REPO, 'node_modules'), join(root, 'node_modules'), 'dir');
 w('.gitignore', 'node_modules\n.locai/\n');
 w('package.json', JSON.stringify({ name: 'tqe', version: '0.0.0', type: 'module' }));

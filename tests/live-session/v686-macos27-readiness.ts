@@ -37,7 +37,7 @@ await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.os_change_reb
   const root = fakeRoot();
   let t = toolchain({ os: '25F84', sdk: '26.5' });
   let r = await buildNative({ selfRoot: root, run: t.run as never, platform: 'darwin' });
-  assert.equal(r.ok, true); assert.equal(t.compiles().length, 2);
+  assert.equal(r.ok, true); assert.equal(t.compiles().length, 3, 'v6.8.7.1: Voice, Senses and LocAI Browser');
   const stamp = JSON.parse(readFileSync(join(root, '.locai', 'native', 'senses.source-sha256'), 'utf8'));
   assert.deepEqual(Object.keys(stamp).sort(), ['macOSBuild', 'sdk27Enabled', 'sdkVersion', 'sourceHash', 'swiftVersion']); assert.equal(stamp.macOSBuild, '25F84'); assert.equal(stamp.sdkVersion, '26.5');
   const same = platformStampOf({ macOS: { build: '25F84' }, sdkVersion: '26.5', swiftVersion: 'Apple Swift version 6.3.3' });
@@ -47,7 +47,7 @@ await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.os_change_reb
   const upgraded = platformStampOf({ macOS: { build: '27A5123' }, sdkVersion: '26.5', swiftVersion: 'Apple Swift version 6.3.3' });
   for (const app of ['voice', 'senses']) { assert.equal(freshness(root, app, upgraded), 'stale'); assert.equal(staleReason(root, app, upgraded), 'os'); }
   t = toolchain({ os: '27A5123', sdk: '26.5' }); r = await buildNative({ selfRoot: root, run: t.run as never, platform: 'darwin' });
-  assert.equal(t.compiles().length, 2, 'an OS upgrade rebuilds both apps'); assert.equal(r.apps.voice.rebuildReason, 'os'); assert.equal(r.apps.senses.rebuildReason, 'os');
+  assert.equal(t.compiles().length, 3, 'an OS upgrade rebuilds every app (v6.8.7.1: three)'); assert.equal(r.apps.voice.rebuildReason, 'os'); assert.equal(r.apps.senses.rebuildReason, 'os'); assert.equal(r.apps.browser.rebuildReason, 'os');
   assert.deepEqual(r.warnings, [OS_UPGRADE_PERMISSION_WARNING]); assert.match(OS_UPGRADE_PERMISSION_WARNING, /ad-hoc signing, macOS may ask again/);
   assert.equal(staleReason(root, 'voice', platformStampOf({ macOS: { build: '27A5123' }, sdkVersion: '26.5', swiftVersion: 'Apple Swift version 6.4' })), 'compiler');
   writeFileSync(join(root, '.locai', 'native', 'voice.source-sha256'), `${stamp.sourceHash === undefined ? '' : JSON.parse(readFileSync(join(root, '.locai', 'native', 'voice.source-sha256'), 'utf8')).sourceHash}\n`);

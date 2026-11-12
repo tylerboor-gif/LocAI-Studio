@@ -13,6 +13,7 @@ import { ensureProjectsLoaded, setProjects } from "../../src/utils/projectStore"
 import { COMMANDS, type NavigationPlan } from "../../src/utils/testLab/commands";
 import { fixtureTransportsEnabled, setFixtureTransports } from "../../src/utils/tai/voicePrefs";
 import { provesAsync, finishEvidenceSuite } from "../support/evidence";
+import { publishExecution, clearExecution } from "../../src/utils/tai/hands/events";
 /* Gate E: one context-aware Start action lives in the composer mic; tests must exercise that published action. */
 const startBlocked = (p: Record<string, unknown>) => p.disabled === true || p['aria-disabled'] === true;
 const composerStart = () => r.root.findAll(n => n.props?.['data-composer-primary'] !== undefined && n.props?.['data-composer-action'] === 'start')[0];
@@ -58,6 +59,21 @@ await provesAsync({ claim: ["v6831.taui.unboxed_stage", "v6831.taui.home_prototy
   assert.equal(one('data-tai-streamer').props['aria-live'],'polite','central streamer is now the accessible live presentation');
   assert.equal(session.findAllByProps({'aria-label':'Conversation transcript'}).length,0,'owner retired the redundant rail history');
   assert.equal(one('data-tai-streamer').props['aria-label'],'Live conversation','transcript text remains available centrally');
+  // v6.8.7.1.3 (Ty): with a LocAI Browser task, TAI's summary display (same controls as MiniTAI) is a popover just above
+  // the running transcript on the stage, not in the rail.
+  await act(async () => { publishExecution({ taskId: 'browse-stage', environment: 'browser', state: 'working', step: 1, caption: 'Reading', origin: 'https://example.org', title: 'Example' }); }); await settle(30);
+  {
+    const stagePanel = r.root.find((n) => n.props?.className === "tai-panel" && n.props["data-taui"] !== undefined);
+    const stageBox = stagePanel.find((n) => n.props?.className === "taui-stage");
+    const kids = stageBox.children.filter((c): c is TestRenderer.ReactTestInstance => typeof c !== 'string');
+    const popAt = kids.findIndex(k => k.props?.['data-taui-live-pop'] !== undefined), streamAt = kids.findIndex(k => k.props?.['data-tai-streamer'] !== undefined);
+    assert.ok(popAt >= 0 && streamAt === popAt + 1, 'the popover sits on the stage, right before the transcript');
+    assert.equal(kids[popAt].findAll(n => typeof n.type === 'string' && n.props['data-tai-live-view'] !== undefined).length, 1, 'the summary display is in it');
+    assert.ok(kids[popAt].findAll(n => typeof n.type === 'string' && n.props['data-tai-live-stop'] !== undefined).length === 1, 'with the same Stop as MiniTAI');
+    const rail = stagePanel.find((n) => n.props?.["aria-label"] === "About this experiment");
+    assert.equal(rail.findAll(n => typeof n.type === 'string' && n.props['data-tai-live-view'] !== undefined).length, 0, 'not in the rail');
+  }
+  await act(async () => { clearExecution(); }); await settle(10);
   // The retired radial is not navigation. Real leave/return retains one TAI.
   assert.equal(all("data-tl-experiment", "radial-send-to").length, 0);
   const instance = r.root.findByType(TaiCompanion);

@@ -16,6 +16,8 @@ import {idbGet} from '../utils/idb';
 import {navFor} from '../nav';
 import {resolveInteractCapabilities} from '../utils/interactCapabilities';
 import {validateVeo} from '../utils/generativeCapabilities';
+import {useGalleryLock} from '../utils/galleryLock';
+import {LockedThumb} from './GalleryLock';
 export interface RadialContext {catalogs:Partial<Record<CloudProviderId,Array<{id:string;label?:string}>>>;connections:ProviderConnection[]}
 /** Only existing App source-prefill consumers. Membership/labels come from Generate;
  * eligibility is the existing roster's exact creative-service capability, never provider inference. */
@@ -214,6 +216,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
   const [layout, setLayout] = useState<'auto' | 'list' | 'radial'>('auto'), [reduced, setReduced] = useState(false), [menuOpen, setMenuOpen] = useState(!!host);
   /* Measured on the section root so the decision radial ↔ list never depends on the list's own size. */
   const [stageWidth, setStageWidth] = useState(720), rootRef = useRef<HTMLElement>(null);
+  const galleryLock = useGalleryLock();   // v6.8.7.1 D6: Gallery thumbnails stay hidden while the Gallery is locked
   const [gallery, setGallery] = useState<Array<{ id: string; prompt: string; collections: string[]; thumb: string; broken?: boolean }> | null>(null), [collections, setCollections] = useState<CollectionDef[]>([]), [collection, setCollection] = useState(''), [galleryState, setGalleryState] = useState<'idle' | 'loading' | 'ready'>('idle');
   const [receipt, setReceipt] = useState<RehearsalReceipt | null>(null);
   const providers = destinations(context, now);
@@ -359,7 +362,7 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
         </div>
       ) : (
         <article className="radial-gallery-card" data-rehearsal-card>
-          <img src={source.uri} alt={source.name} />
+          {source.origin === 'gallery' && galleryLock.locked ? <LockedThumb /> : <img src={source.uri} alt={source.name} />}
           <div className="radial-card-meta"><strong>{source.name}</strong><span className="hub-fine">{source.origin === 'gallery' ? `Gallery item ${source.galleryId} (read-only copy)` : 'Local file'} · {source.type} · {(source.bytes / 1024).toFixed(0)} KB</span>
             <div className="locai-pill-group radial-card-actions">
               <button type="button" className={`locai-pill${menuOpen ? ' on' : ''}`} ref={reopen} data-radial-send-to aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => { setMenuOpen(o => !o); setState({ level: 'providers', active: -1 }); }}>➚ Send To…</button>
@@ -374,8 +377,8 @@ export function RadialSendTo({ context = { catalogs: {}, connections: [] }, now,
           <label>Collection<select aria-label="Radial collection" value={collection} onChange={e => setCollection(e.target.value)}><option value="">All Gallery images</option>{collections.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
           {galleryState === 'loading' ? <p role="status">Loading Gallery…</p> : gallery.filter(x => !collection || x.collections.includes(collection)).length === 0 ? <p>No images{collection ? ' in this collection' : ' in your Gallery yet'}.</p> :
             <div className="radial-thumbs">{gallery.filter(x => !collection || x.collections.includes(collection)).map(x =>
-              <button key={x.id} type="button" className="radial-thumb" data-gallery-thumb={x.id} disabled={busy || x.broken} title={x.broken ? 'Thumbnail missing' : x.prompt} onClick={() => void pickGallery(x)}>
-                {x.thumb ? <img src={x.thumb} alt={x.prompt.slice(0, 60)} /> : <span>Missing</span>}</button>)}</div>}
+              <button key={x.id} type="button" className="radial-thumb" data-gallery-thumb={x.id} disabled={busy || x.broken || galleryLock.locked} title={x.broken ? 'Thumbnail missing' : x.prompt} onClick={() => void pickGallery(x)}>
+                {galleryLock.locked ? <LockedThumb /> : x.thumb ? <img src={x.thumb} alt={x.prompt.slice(0, 60)} /> : <span>Missing</span>}</button>)}</div>}
           <button type="button" className="locai-pill" onClick={() => setGallery(null)}>Close</button>
         </section>
       )}

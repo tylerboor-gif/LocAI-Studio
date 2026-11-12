@@ -9,7 +9,7 @@ import { requestTaiAttach, subscribeTaiAttach, taiAttachAvailable } from './tai/
 import { COMMANDS } from '../utils/testLab/commands';
 import { useSurfaceVoid } from '../surface/useSurfaceVoid';
 import type { LabComposerModel } from "../utils/testLab/useLabComposer";
-import { noteComposerMounted, requestTaiStart, requestTaiStop, subscribeTaiStartAction, taiStartAction } from "../utils/tai/sessionStartAction";
+import { noteComposerMounted, requestTaiStart, requestTaiStop, requestTaiVoice, subscribeTaiStartAction, taiStartAction } from "../utils/tai/sessionStartAction";
 
 /** A plain microphone glyph (stroke only, currentColor) for the composer's empty-state Start. */
 const MicIcon = () => <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v3" /></svg>;
@@ -124,8 +124,13 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
     : !quick || slash || plan
       ? <button className="btn btn-primary" data-composer-primary data-composer-action="navigate" aria-label="Open destination" disabled={!executable || model.busy} onClick={() => void model.navigate()}>{presentation ? <span aria-hidden="true">↗</span> : 'Open destination'}{!quick&&plan?.prompt ? " with draft" : ""}</button>
       : null;
+  /* v6.8.7.1.3 (Ty): a session started by typing can switch to voice. The slot is empty while a session is live and the
+     draft is empty, so the same microphone takes it there ("Talk instead"): no new button in either layout. */
   const sessionSlot = !quick || !empty ? null
-    : sessionAction.live ? null
+    : sessionAction.live ? (sessionAction.voiceOff
+      ? <button type="button" className="btn btn-primary" data-composer-primary data-composer-action="voice" data-composer-session="voice" data-tai-session="voice"
+          aria-label="Talk instead: turn the microphone on" title="Talk instead: turn the microphone on (same conversation)" onClick={() => { requestTaiVoice(); }}><MicIcon /></button>
+      : null)
     : sessionAction.busy && sessionAction.startable ? <button type="button" className="btn btn-primary" data-composer-primary data-composer-action="busy" aria-busy="true" aria-label="Starting session" disabled><span aria-hidden="true" className="taui-busy">…</span></button>
     : sessionAction.startable ? <button type="button" className="btn btn-primary" data-composer-primary data-composer-action="start" data-composer-session="start" data-tai-session="start" aria-disabled={!sessionAction.canStart}
         aria-label={sessionAction.voice ? `Start ${sessionAction.label || 'voice session'}` : `Start ${sessionAction.label || 'session'} (text only)`} title={sessionAction.canStart ? `Start ${sessionAction.label}` : sessionAction.blocker}

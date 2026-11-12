@@ -248,6 +248,27 @@ export class TaiSessionController {
     return { outcome: 'accepted', turnId, done };
   }
 
+  /**
+   * v6.8.7.1.3 (Ty): a conversation started by typing (`capture: false`) switches to voice in the same session: the
+   * microphone is acquired and the adapter starts listening, exactly as a voice start does after connecting. Nothing
+   * else changes (same brain, same turns, same approvals). Refused, with the reason, when there is no live session, the
+   * adapter cannot capture, or the microphone is already on.
+   */
+  async startCapture(): Promise<{ started: boolean; reason?: string }> {
+    const adapter = this.adapter, s = this.session, epoch = s.epoch;
+    if (!adapter || s.mode === 'text' || ['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { started: false, reason: 'No TAI conversation is running.' };
+    if (!adapter.capabilities.capture) return { started: false, reason: 'This option has no microphone.' };
+    if (this.mic || s.captureActive) return { started: false, reason: 'The microphone is already on.' };
+    try {
+      this.mic = this.audio.acquire('microphone', s.mode, epoch);
+      await adapter.startCapture();
+      return { started: true };
+    } catch (err) {
+      if (epoch === this.session.epoch) { this.audio.release(this.mic); this.mic = null; }
+      return { started: false, reason: String((err as Error)?.message ?? err) };
+    }
+  }
+
   /** Record a typed user turn and hand it to the live responder, if any. Never navigates or sends to LocAI. */
   async say(text: string): Promise<string | null> {
     const trimmed = text.trim();

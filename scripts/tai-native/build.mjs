@@ -21,9 +21,15 @@ export const SIGNING_IDENTITY = 'LocAI Local Code Signing';
 export const MIN_MACOS = '26.0';
 
 const sensesSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Senses')).filter(f => f.endsWith('.swift')).sort().map(f => `Senses/${f}`)];
+const browserSources = (nativeDir) => ['Shared/BrokerCore.swift', ...readdirSync(join(nativeDir, 'Browser')).filter(f => f.endsWith('.swift')).sort().map(f => `Browser/${f}`)];
+const browserResources = (nativeDir) => readdirSync(join(nativeDir, 'Browser', 'page')).filter(f => f.endsWith('.js')).sort().map(f => `Browser/page/${f}`);
 export const APPS = Object.freeze({
   voice: { bundle: 'LocAI Voice.app', exe: 'LocAIVoice', id: 'local.locai.voice', plist: 'Voice/Info.plist', sources: (_nativeDir) => ['Shared/BrokerCore.swift', 'Voice/Ambient.swift', 'Voice/AudioInputs.swift', 'Voice/BargeIn.swift', 'Voice/GeneratedPlayback.swift', 'Voice/InputChoice.swift', 'Voice/Scribe.swift', 'Voice/SignalMeter.swift', 'Voice/SoundGate.swift', 'Voice/VoiceModule.swift', 'Voice/main.swift'] },
   senses: { bundle: 'LocAI Senses.app', exe: 'LocAISenses', id: 'local.locai.senses', plist: 'Senses/Info.plist', sources: sensesSources },
+  // v6.8.7.1 D2: TAI's own WebKit browser. No macOS privacy permissions (its Info.plist has no usage keys), so web content
+  // never shares a process with Mail, Contacts or the camera. Its page scripts are plain .js resources shared with the
+  // Linux twin (fixture-browser.mjs), so both run the very same scripts.
+  browser: { bundle: 'LocAI Browser.app', exe: 'LocAIBrowser', id: 'local.locai.browser', plist: 'Browser/Info.plist', sources: browserSources, resources: browserResources },
 });
 
 export const outDirFor = (selfRoot) => join(selfRoot, '.locai', 'native');
@@ -33,7 +39,7 @@ const stampPath = (selfRoot, app) => join(outDirFor(selfRoot), `${app}.source-sh
 /** Hash of everything that goes into one bundle: its sources, its Info.plist and this build script. */
 export function sourceHash(selfRoot, app) {
   const nativeDir = nativeDirFor(selfRoot);
-  const files = [...APPS[app].sources(nativeDir), APPS[app].plist, 'build.mjs', 'build.sh'];
+  const files = [...APPS[app].sources(nativeDir), ...(APPS[app].resources?.(nativeDir) ?? []), APPS[app].plist, 'build.mjs', 'build.sh'];
   const h = createHash('sha256');
   for (const f of files) { h.update(f + '\0'); h.update(readFileSync(join(nativeDir, f))); h.update('\0'); }
   return h.digest('hex');
@@ -130,6 +136,10 @@ async function buildOne(selfRoot, app, facts, run) {
   if (compile.code !== 0) { result.ms = Date.now() - started; result.error = 'Swift compile failed; compilerOutput has the details.'; return result; }
   writeFileSync(join(stage, 'Contents', 'Info.plist'), readFileSync(join(nativeDir, spec.plist)));
   writeFileSync(join(stage, 'Contents', 'PkgInfo'), 'APPL????');
+  if (spec.resources) {   // v6.8.7.1: plain resources (LocAI Browser's page scripts), signed with the bundle
+    const resDir = join(stage, 'Contents', 'Resources'); mkdirSync(resDir, { recursive: true });
+    for (const f of spec.resources(nativeDir)) writeFileSync(join(resDir, f.split('/').pop()), readFileSync(join(nativeDir, f)));
+  }
   const sign = await run('codesign', ['--force', '--sign', facts.signing.mode === 'self-signed' ? SIGNING_IDENTITY : '-', '--identifier', spec.id, stage]);
   result.signing = { identity: facts.signing.identity, exit: sign.code, output: scrub(sign.stdout + sign.stderr) };
   if (sign.code !== 0) { result.ms = Date.now() - started; result.error = 'codesign failed; signing.output has the details.'; return result; }
@@ -183,7 +193,7 @@ export async function buildNative({ selfRoot, force = false, apps = Object.keys(
 if (process.argv[1] && /[\\/]tai-native[\\/]build\.mjs$/.test(process.argv[1])) {
   const selfRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
   const force = process.argv.includes('--force');
-  const only = process.argv.filter(a => a === 'voice' || a === 'senses');
+  const only = process.argv.filter(a => Object.keys(APPS).includes(a));
   const report = await buildNative({ selfRoot, force, apps: only.length ? only : Object.keys(APPS) });
   for (const [app, r] of Object.entries(report.apps)) console.log(`${app}: ${r.built ? (r.skipped ? 'up to date' : `built in ${r.ms} ms`) : `FAILED — ${r.error}`}`);
   // v6.8.6.4 Gate 8: a failed compile prints its first error lines (already scrubbed of home paths), so a CI log shows

@@ -3,11 +3,9 @@
 # tests the change selects (docs/TESTING.md). It never runs the milestone lane. A change the quick lane cannot qualify
 # (broad change, uncovered or deleted code, over budget) fails as ESCALATED / UNCOVERED: a milestone run is required.
 name: LocAI quick lane (NOT release)
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: ['claude/**']
   workflow_dispatch:
     inputs:
       sha:

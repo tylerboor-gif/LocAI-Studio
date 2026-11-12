@@ -34,6 +34,7 @@ export function probeListProblems(list) {
     if (d?.kind === 'npm' && !/^[a-z0-9:-]+$/.test(d.script ?? '')) p.push(`${id}: bad npm script name`);
     if (!['any', 'darwin', 'linux'].includes(d?.platform)) p.push(`${id}: platform must be any, darwin or linux`);
     if (!(Number.isFinite(d?.timeoutSec) && d.timeoutSec > 0 && d.timeoutSec <= 3600)) p.push(`${id}: timeoutSec 1..3600`);
+    if ('detail' in (d ?? {}) && typeof d.detail !== 'boolean') p.push(`${id}: detail must be true or false`);
   }
   for (const [stage, ids] of Object.entries(list.stages)) {
     if (!isStage(stage)) p.push(`bad stage name ${stage}`);
@@ -64,26 +65,51 @@ export function macFacts(root, { exec = defaultExec, platform = process.platform
 
 const hasTool = (name, exec) => exec('sh', ['-c', `command -v ${name}`]).status === 0;
 
-/** Run one npm-script probe. Output goes to a local log only; the receipt gets exit status and time. */
-function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
+/** First line that looks like an error in some tool output (TypeScript, Swift, node:test, our runners). */
+export function firstErrorLine(output) {
+  const lines = String(output ?? '').split('\n').map(l => l.trim()).filter(Boolean);
+  return lines.find(l => /\berror\b[:\s]|^FAIL\b|AssertionError|^Error:|^not ok\b|✗|ERR!/i.test(l)) ?? null;
+}
+/** Last non-empty line of some output (the last thing a step said before it stopped). */
+export const lastLine = output => String(output ?? '').split('\n').map(l => l.trim()).filter(Boolean).pop() ?? null;
+
+/**
+ * Run one npm-script probe. Full output goes to a local log; the receipt gets exit status and time, and (for a
+ * failure) the first error line, the last line and the exit code in `detail`, so nothing that explains a failure
+ * lives only in the local log.
+ */
+export function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
   return new Promise(resolve => {
     const log = createWriteStream(logFile, { mode: 0o600 });
     const child = spawnImpl('npm', ['run', '--silent', def.script], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: process.env });
+    let tail = '';
+    const keep = chunk => { tail = (tail + String(chunk)).slice(-65536); };
+    child.stdout?.on('data', keep); child.stderr?.on('data', keep);
     child.stdout?.pipe(log, { end: false }); child.stderr?.pipe(log, { end: false });
     let timedOut = false;
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 5000).unref?.(); }, def.timeoutSec * 1000);
+    const detail = extra => ({ ...(firstErrorLine(tail) ? { firstError: firstErrorLine(tail) } : {}), ...(lastLine(tail) ? { lastLine: lastLine(tail) } : {}), script: def.script, ...extra });
     const done = r => { clearTimeout(timer); log.end(); resolve(r); };
-    child.on('error', () => done({ status: 'fail', code: 'SPAWN_FAILED' }));
-    child.on('close', code => done(timedOut ? { status: 'fail', code: 'TIMEOUT' } : code === 0 ? { status: 'pass', code: 'OK' } : { status: 'fail', code: `EXIT_${Number.isInteger(code) ? code : 'SIGNAL'}` }));
+    child.on('error', e => done({ status: 'fail', code: 'SPAWN_FAILED', detail: { error: String(e?.message ?? e), script: def.script } }));
+    child.on('close', code => done(timedOut ? { status: 'fail', code: 'TIMEOUT', detail: detail({ timeoutSec: def.timeoutSec }) }
+      : code === 0 ? { status: 'pass', code: 'OK' }
+      : { status: 'fail', code: `EXIT_${Number.isInteger(code) ? code : 'SIGNAL'}`, detail: detail({ exitCode: Number.isInteger(code) ? code : 'signal' }) }));
   });
 }
 
-async function runModuleProbe(def, ctx) {
-  const mod = await import(pathToFileURL(join(KIT_ROOT, def.module)).href);
+/**
+ * A module probe gets `ctx.event(text)` (what it is doing now) and `ctx.note(key, value)` (a fact so far). When it
+ * times out or throws, the result still says where it was: the last event, how long ago, and every note.
+ */
+export async function runModuleProbe(def, ctx, { load = m => import(pathToFileURL(join(KIT_ROOT, m)).href) } = {}) {
+  const mod = await load(def.module);
+  const trail = { last: null, at: 0, notes: {} };
+  const probeCtx = { ...ctx, event: text => { trail.last = String(text); trail.at = Date.now(); }, note: (k, v) => { trail.notes[k] = v; } };
+  const where = () => ({ ...trail.notes, ...(trail.last ? { lastEvent: trail.last, lastEventAgoMs: Date.now() - trail.at } : { lastEvent: '(none recorded)' }) });
   let timer;
-  const timeout = new Promise(r => { timer = setTimeout(() => r({ status: 'fail', code: 'TIMEOUT' }), def.timeoutSec * 1000); timer.unref?.(); });
-  try { return await Promise.race([mod.run(ctx), timeout]); }
-  catch { return { status: 'fail', code: 'PROBE_THREW' }; }
+  const timeout = new Promise(r => { timer = setTimeout(() => r({ status: 'fail', code: 'TIMEOUT', detail: { ...where(), timeoutSec: def.timeoutSec } }), def.timeoutSec * 1000); timer.unref?.(); });
+  try { return await Promise.race([mod.run(probeCtx), timeout]); }
+  catch (e) { return { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.stack ?? e?.message ?? e).split('\n').slice(0, 2).join(' · '), ...where() } }; }
   finally { clearTimeout(timer); }
 }
 
@@ -102,7 +128,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     let r;
     if (def.platform !== 'any' && def.platform !== platform) r = { status: 'not-run', code: 'PLATFORM' };
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
-    else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl }); } catch { r = { status: 'fail', code: 'PROBE_THREW' }; } }
+    else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
     else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })) });   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
@@ -134,7 +160,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
-  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString() });
+  const receipt = buildReceipt({ identity, stage, probeListSha256, mac: macFacts(root, { exec, platform }), results, startedAt, finishedAt: clock().toISOString(), detailFor: pid => list.probes[pid]?.detail === true });
   const titles = Object.fromEntries(list.stages[stage].map(p => [p, list.probes[p].title ?? p]));
   const comment = renderComment(receipt, { titles });
   const findings = privacyFindings(comment);

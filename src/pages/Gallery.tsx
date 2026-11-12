@@ -6,6 +6,7 @@ import type { GenerationMode, HistoryEntry } from '../types';
 import { idbGet, idbGetAll, idbKeys, idbDelete, idbPut, subscribeArchive } from '../utils/idb'
 import { toggleFavorite, setStarred, listStarredIds, FAVORITES_COLL_ID, favoriteMembership } from '../utils/stars';
 import { MediaLightbox } from '../components/MediaLightbox';
+import { GalleryLockGate } from '../components/GalleryLock';
 import { GalleryMaintenance } from './MatchThumbnail';
 import {
   galleryDisplayTimestamp, buildRowModel, visibleRange, dayAtOffset, spineModel, offsetForId, offsetForDay,
@@ -428,10 +429,13 @@ class GalleryBoundary extends Component<{ onReset: () => void; children: React.R
 
 export function GalleryPage(props: Props) {
   const [resetKey, setResetKey] = React.useState(0);
+  // v6.8.7.1 D6: the Gallery PIN gate. While locked, nothing of the Gallery is mounted.
   return (
-    <GalleryBoundary key={resetKey} onReset={() => setResetKey(k => k + 1)}>
-      <GalleryPageInner {...props} />
-    </GalleryBoundary>
+    <GalleryLockGate active={props.active ?? true}>
+      <GalleryBoundary key={resetKey} onReset={() => setResetKey(k => k + 1)}>
+        <GalleryPageInner {...props} />
+      </GalleryBoundary>
+    </GalleryLockGate>
   );
 }
 
