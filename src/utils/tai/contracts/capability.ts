@@ -64,7 +64,8 @@ export type CapabilityMethod = 'native-sense' | 'shortcut' | 'cloud-lane' | 'hos
   | 'hub-escalation' /* declared, not executable in 6.8.6.2 */;
 /** v6.8.6.3 Gate A (§3.3): `configure` changes LocAI's own settings only (TAI's mic, voice, switches), never the outside
  *  world. Free, not recorded in TAI Activity, not verified, no chip. */
-export type CapabilityEffect = 'read' | 'configure' | 'create' | 'send' | 'delete' | 'spend';
+/** v6.8.7.1 D1: `interact` — a step on a web page that commits nothing (type, press, select in LocAI Browser). */
+export type CapabilityEffect = 'read' | 'configure' | 'create' | 'send' | 'delete' | 'spend' | 'interact';
 export type CapabilityResidency = 'this-mac' | 'apple-cloud' | 'third-party-cloud-via-apple' | 'provider-cloud' | 'network-service';
 export type CapabilityReadiness = 'ready' | 'not-ready' | 'unavailable' | 'not-set-up' | 'unknown';
 export type ApprovalPolicy = 'auto' | 'free' | 'ask' | 'always-ask' | 'refused';

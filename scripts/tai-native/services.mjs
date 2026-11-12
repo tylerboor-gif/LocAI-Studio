@@ -73,7 +73,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     invoke: async (op, args, opts = {}) => { await ready('browser'); return supervisor.invoke('browser', 'browser', op, args, opts); },
     ...(fixtureEngines ? { engineUrl: (id, q) => `${fixtureEngines}/engine-${id}.html?q=${encodeURIComponent(q)}` } : {}),
   });
-  let building = null, lastBuild = null;
+  let building = null, lastBuild = null, browserTask = '';
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
   const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
 
@@ -225,6 +225,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       } catch (e) { json(e?.code && /refused|invalid|credentials/.test(e.code) ? 422 : 502, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
       return true;
     }
+    // v6.8.7.1 Gate 5: the host ended a browser task (done, stopped, taken over and abandoned): its approval ends now.
+    if (url.pathname === '/tai/native/browser/end-task') { const n = consent.endTask(String(body?.taskId ?? '')); if (String(body?.taskId ?? '') === browserTask) browserTask = ''; json(200, { ended: n }); return true; }
     if (url.pathname === '/tai/native/browser/show') {
       try { const out = await supervisor.invoke('browser', 'browser', 'show', {}, { deadlineMs: 3000, launch: false }); json(200, out.result); }
       catch (e) { fail(e); }
@@ -264,8 +266,11 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (app === 'browser' && (op === 'open' || op === 'navigate')) {
         const c = checkBrowserUrl(body?.args?.url, { allowLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1' });
         if (!c.ok) { json(422, { error: c.reason, code: c.code }); return true; }
+        // v6.8.7.1 Gate 5: a new browser task ends the previous task's Interact approval.
+        if (op === 'open') { const t = String(body?.args?.taskId ?? ''); if (browserTask && t !== browserTask) consent.endTask(browserTask); browserTask = t; }
         show.start();   // the live view follows the page from its first load
       }
+      if (app === 'browser' && op === 'close' && browserTask) { consent.endTask(browserTask); browserTask = ''; }
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });

@@ -245,3 +245,11 @@ export async function webDoc(docId: string): Promise<WebDoc | null> {
   if (!r?.ok) return null;
   return ((await r.json()) as { doc: WebDoc }).doc ?? null;
 }
+
+// ── v6.8.7.1 Gate 5: the Interact tier's task lifecycle ──────────────────────────────────────────────────────────────
+/** A browser task ended (done, stopped, abandoned): its `browser-interact` approval ends now. */
+export async function browserEndTask(taskId: string): Promise<number> {
+  const r = await fetchImpl('/launcher/tai/native/browser/end-task', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ taskId }) }).catch(() => null);
+  if (!r?.ok) return 0;
+  return Number(((await r.json()) as { ended?: number }).ended ?? 0);
+}

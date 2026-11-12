@@ -21,6 +21,8 @@ import { join, resolve } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
 export const PER_USE_TTL_MS = 2 * 60 * 1000;
+/** v6.8.7.1 Gate 5: the longest a per-task approval (browser-interact) can last when its task does not end first. */
+export const TASK_TTL_MS = 30 * 60 * 1000;
 const MAX_STANDING_MINUTES = 24 * 60;
 /** v6.8.6.3 Gate B: the read senses that may stay on until the owner turns them off. Never create/send/delete. */
 export const STANDING_READS = Object.freeze(['calendar-read', 'spotlight', 'reminders-read', 'mail-read', 'contacts-read', 'browser-read']);
@@ -60,12 +62,22 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.7.1 D1: LocAI Browser, Read tier. Off until the owner arms it. Pages load from the internet and search words
   // leave this Mac; nothing is clicked, typed or sent. Interact (per task and site) and Commit (refused) are separate.
   'browser-read':    { kind: 'standing', label: 'Let TAI open, search and read public web pages in LocAI Browser', how: 'Pages load from the internet and your search words leave this Mac. TAI only reads: nothing is clicked, typed, sent or bought' },
+  // v6.8.7.1 D1 (Gate 5): Interact tier. One approval per task and site origin: it covers that task's type/press/select
+  // steps on that origin only, ends with the task (or after 30 minutes), and is never remembered across tasks. Commit
+  // steps (money, sending, posting, deleting, signing in, accounts, uploads, downloads) are refused before this.
+  'browser-interact': { kind: 'per-use', label: 'Let TAI type and press on one site for one task', how: 'Asked once per task and site; ends with the task. Paying, sending, posting, deleting and signing in are never done by TAI', perTask: true },
   'ambient-listening': { kind: 'standing', label: 'Ambient listening: TAI hears "Hey TAI" while armed', how: 'You arm it each time; it turns off after 30 minutes (or your choice), when Test Lab is hidden, when LocAI closes and at the end of the day', defaultMinutes: 30 },
 });
 
 const hash = (v) => createHash('sha256').update(typeof v === 'string' ? v : JSON.stringify(v)).digest('hex').slice(0, 16);
 /** The exact fields a calendar-create grant is bound to. */
 export const calendarBinding = (a) => hash({ title: String(a?.title ?? ''), start: String(a?.start ?? ''), end: String(a?.end ?? ''), notes: String(a?.notes ?? '') });
+/** v6.8.7.1 Gate 5: an Interact approval binds one browser task to one https origin (loopback http only for fixtures). */
+export function browserInteractBinding(b) {
+  const taskId = String(b?.taskId ?? ''), origin = String(b?.origin ?? '');
+  if (!taskId || taskId.length > 100 || !/^(https:\/\/[^/\s]+|http:\/\/(127\.0\.0\.1|localhost)(:\d+)?)$/.test(origin)) return null;
+  return hash({ taskId, origin });
+}
 /** Bind a read approval to one operation, window and task revision; pixels are a separate explicit choice. */
 export function handsInspectionBinding(a) {
   if (!['inspect', 'interpret', 'verify'].includes(a?.operation) || !/^window-[0-9]{1,10}$/.test(a?.target ?? '') ||
@@ -122,9 +134,11 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       return source === 'camera' ? 'camera-look' : source === 'screen' ? 'screen-look' : { refuse: `TAI can look only through the camera or a screen capture, not ${source.slice(0, 20)}.` };
     }
     // v6.8.7.1 D1/D2: LocAI Browser. Read tier needs the standing `browser-read`; status and close need nothing.
-    // `act` (Interact tier) is not enabled by the Read tier.
+    // `act` (Interact tier, Gate 5) needs the task's `browser-interact` approval, bound to the task and the site's origin;
+    // a scroll is a read.
     case 'browser': return op === 'status' || op === 'close' || op === 'stale' || op === 'show' ? null
       : ['open', 'navigate', 'back', 'observe', 'extract', 'results', 'highlight', 'snapshot'].includes(op) ? 'browser-read'
+      : op === 'act' ? (String(args?.kind ?? '') === 'scroll' ? 'browser-read' : 'browser-interact')
       : { refuse: `LocAI Browser has no ${String(op).slice(0, 20)} step in the Read tier.` };
     case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
     case 'language': return 'language';
@@ -274,9 +288,10 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (cap === 'calendar-delete' && typeof bind?.eventId !== 'string') return { error: 'An event is deleted only when you confirm that one event.' };
       if (cap === 'hands-native-action' && !handsExecutionBinding(bind)) return { error: 'A native action needs an exact task, lease, observation and control binding.' };
       if (cap === 'hands-inspect' && !handsInspectionBinding(bind)) return { error: 'Choose one window and task revision before approving its inspection.' };
+      if (cap === 'browser-interact' && !browserInteractBinding(bind)) return { error: 'An Interact approval is for one task and one https site.' };
       const ref = `consent-${cap}-${randomBytes(9).toString('hex')}`;
-      const expiresAt = now() + PER_USE_TTL_MS;
-      grants.set(ref, { capability: cap, purpose, binding: cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
+      const expiresAt = now() + (CONSENT_CAPABILITIES[cap].perTask ? TASK_TTL_MS : PER_USE_TTL_MS);
+      grants.set(ref, { capability: cap, purpose, ...(cap === 'browser-interact' ? { taskId: String(bind.taskId) } : {}), binding: cap === 'browser-interact' ? browserInteractBinding(bind) : cap === 'hands-native-action' ? handsExecutionBinding(bind) : cap === 'hands-inspect' ? handsInspectionBinding(bind) : cap === 'calendar-create' ? calendarBinding(bind) : cap === 'calendar-delete' ? hash({ eventId: String(bind.eventId) }) : null, expiresAt });
       log({ action: 'grant', capability: cap, consentRef: ref, ...(purpose ? { purpose } : {}) });
       return { ok: true, consentRef: ref, expiresAt };
     },
@@ -315,6 +330,8 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
       if (now() > g.expiresAt) { grants.delete(consentRef); log({ action: 'expire', capability: need, consentRef }); return { ok: false, code: 'consent', error: 'That approval expired. Try again.' }; }
       if (need === 'hands-native-action' && g.binding !== handsExecutionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The native action differs from the exact approved step.' }; }
       if (need === 'hands-inspect' && g.binding !== handsInspectionBinding({ ...args, operation: op })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The selected window, task or pixel scope changed. Approve a new inspection.' }; }
+      if (need === 'browser-interact' && g.binding !== browserInteractBinding({ taskId: args?.taskId, origin: args?.expectedOrigin })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That step is on another task or site than the one you approved. Nothing was done.' }; }
+      if (need === 'browser-interact') return { ok: true, args, capability: need, consume: () => { log({ action: 'use', capability: need, op, consentRef }); } };   // one approval covers the task
       if (need === 'calendar-delete' && g.binding !== hash({ eventId: String(args?.eventId ?? '') })) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'That is not the event you confirmed; nothing was deleted.' }; }
       if (need === 'calendar-create' && g.binding !== calendarBinding(args)) { log({ action: 'refuse', capability: need, reason: 'not-what-was-confirmed' }); return { ok: false, code: 'consent', error: 'The event differs from the preview you confirmed; nothing was created.' }; }
       // The purpose comes from the grant, never from the caller: a call cannot claim to be the owner's smoke.
@@ -333,6 +350,8 @@ export function createConsentLedger({ selfRoot, now = () => Date.now(), write = 
           standing: !!s?.standing, canStand: STANDING_READS.includes(id), armedAt: s?.armedAt ?? null, lastUsedAt: lastUsed.get(id) ?? null };
       });
     },
+    /** v6.8.7.1 Gate 5: a browser task ended (done, stopped or replaced): its Interact approval ends with it. */
+    endTask(taskId) { let n = 0; for (const [ref, g] of [...grants.entries()]) if (g.taskId && g.taskId === String(taskId)) { grants.delete(ref); n++; log({ action: 'expire', capability: g.capability, consentRef: ref, reason: 'task-ended' }); } return n; },
     log: () => recent.slice(-50),
     standingError: () => standingError,
     /** LocAI closing: everything armed temporarily is disarmed. v6.8.6.3: a standing read consent is kept (it is saved

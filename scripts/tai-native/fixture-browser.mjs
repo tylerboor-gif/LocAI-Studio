@@ -13,7 +13,7 @@ import { parseHTML } from 'linkedom';
 import { checkBrowserUrl, originOf, BROWSER_LIMITS } from './browser-policy.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight', 'results'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
+const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight', 'results', 'act'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 // A 1×1 JPEG and a 1×1 PNG: the twin has no renderer, so frames are fixed and say so.
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
@@ -94,8 +94,22 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
     return null;
   };
 
+  /** Where a click on this element would navigate (a link, or the submit of a GET form), or null. */
+  function navigationTarget(el, pg) {
+    const base = pg.url;
+    if (el.tagName === 'A' && el.getAttribute('href')) { try { return new URL(el.getAttribute('href'), base).href; } catch { return null; } }
+    const submit = (el.tagName === 'BUTTON' && (!el.getAttribute('type') || el.getAttribute('type') === 'submit')) || (el.tagName === 'INPUT' && ['submit', 'image'].includes(String(el.getAttribute('type')).toLowerCase()));
+    const form = submit ? el.closest('form') : null;
+    if (!form || String(form.getAttribute('method') || 'get').toLowerCase() !== 'get') return null;
+    try {
+      const u = new URL(form.getAttribute('action') || base, base);
+      for (const f of form.querySelectorAll('input[name],select[name],textarea[name]')) if (!['submit', 'button', 'image', 'file', 'password'].includes(String(f.getAttribute('type')).toLowerCase())) u.searchParams.set(f.getAttribute('name'), String(f.value ?? ''));
+      return u.href;
+    } catch { return null; }
+  }
+
   const module = {
-    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'snapshot', 'show', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
       const a = call.args ?? {};
       const opened = async (url) => {
@@ -159,7 +173,27 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           catch (e) { return call.fail('script-failed', String(e.message ?? e), 'error'); }
         }
         case 'show': shown++; return call.finish({ shown: !!page });
-        case 'act': return call.fail('not-enabled', 'That step is not enabled in LocAI Browser yet.', 'refused');
+        case 'act': {
+          // Same order as BrowserModule.swift act(): task and origin, staleness, ring, telegraph delay (Stop cancels the
+          // call during it), staleness again, then the shared act.js. A press that submits a GET form or follows a link
+          // is completed by loading the target, as WebKit would (the twin has no event loop of its own for navigation).
+          if (!page || originOf(page.url) !== String(a.expectedOrigin ?? '') || String(a.taskId ?? '') !== taskId) return call.fail('origin-changed', 'The page is no longer the site and task you approved. Nothing was done.', 'refused');
+          const kind = String(a.kind ?? ''), oid = String(a.observationId ?? ''), ref = String(a.ref ?? '');
+          if (!['press', 'type', 'select', 'scroll'].includes(kind)) return call.fail('invalid', 'Unknown step kind.', 'invalid');
+          const telegraph = Math.min(2000, Math.max(0, Number.isInteger(a.telegraphMs) ? a.telegraphMs : 700));
+          if (kind !== 'scroll') { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TAI looked (${why}). Nothing was done.`, 'refused'); await run('highlight', { observationId: oid, ref, clear: false }); }
+          await new Promise(r => setTimeout(r, telegraph));
+          if (call.done || call.finished) { try { await run('highlight', { observationId: oid, ref, clear: true }); } catch { /* page gone */ } return; }
+          if (kind !== 'scroll') { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed during the pause (${why}). Nothing was done.`, 'refused'); }
+          const target = kind === 'press' ? page.window.__locai?.observations?.[oid]?.refs?.[ref] : null;
+          const nav = target ? navigationTarget(target, page) : null;
+          let r;
+          try { r = await run('act', { observationId: oid, ref, kind, value: String(a.value ?? '') }); }
+          catch (e) { return call.fail('script-failed', String(e?.message ?? e), 'error'); }
+          if (r.error) return call.fail(r.error, r.error === 'site-ignored-input' ? 'The site ignored the input.' : `That step could not be done (${r.error}).`, 'refused');
+          if (nav) { const l = await load(nav); if (l.ok) history.push(page.url); else return call.fail(l.code, l.message, 'error'); }
+          return call.finish({ ...r, ...facts(), telegraphMs: telegraph, twin: true });
+        }
         default: return call.fail('unknown-op', `LocAI Browser has no operation ${call.op}.`, 'invalid');
       }
     },

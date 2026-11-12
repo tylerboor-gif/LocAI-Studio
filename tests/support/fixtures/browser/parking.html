@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Fixture parking: reserve a space</title></head>
+<body><h1>Reserve a parking space</h1>
+<form action="/parking/pay" method="post">
+<label for="lot">Car park</label><select id="lot" name="lot"><option value="">Choose</option><option value="north">North garage</option><option value="river">River lot</option></select>
+<label for="hours">Hours</label><select id="hours" name="hours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option></select>
+<label for="plate">Number plate</label><input id="plate" type="text" name="plate">
+<p>Total: <span id="total">£0.00</span></p>
+<button type="submit">Pay and reserve</button>
+</form></body></html>

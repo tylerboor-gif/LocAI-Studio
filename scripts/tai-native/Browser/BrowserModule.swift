@@ -1,6 +1,6 @@
 // LocAI v6.8.7.1 D2 — the `browser` broker module: one WKWebView in one window, Read tier.
 //
-// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, results {engine}, snapshot {purpose}, close.
+// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, results {engine}, act {observationId, ref, kind, value?}, snapshot {purpose}, close.
 // (highlight arrives with Show me; act with the Interact tier: both refuse until then.)
 //
 // Rules held here, not by any model:
@@ -40,9 +40,9 @@ final class BrowserModule: BrokerModule {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version,
-         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "snapshot", "show", "close"],
+         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "act", "snapshot", "show", "close"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
-         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read"],
+         "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read", "interact"],
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
     }
 
@@ -95,7 +95,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         case "close": closeWindow(reason: "close"); call.finish(["closed": true])
         case "highlight": highlight(call)
         case "show": showWindow(); call.finish(["shown": window != nil])
-        case "act": call.fail("not-enabled", "That step is not enabled in LocAI Browser yet.", .refused)
+        case "act": act(call)
         default: call.fail("unknown-op", "LocAI Browser has no operation \(call.op).", .invalid)
         }
     }
@@ -371,6 +371,42 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
                 call.finish(r)
             } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
             catch { call.fail("script-failed", "The highlight could not be drawn: \(error.localizedDescription)", .error) }
+        }
+    }
+
+    /// v6.8.7.1 D2 (Gate 5, Interact tier): one script-driven step on an element of a CURRENT observation. The host has
+    /// already decided the tier (commitRules.ts) and the launcher checked the task's `browser-interact` approval, bound to
+    /// this task and origin. Here: the page must still be that task and origin; the ring is drawn; the telegraph delay
+    /// passes (LocAI's Stop cancels this call during it); staleness is checked again; then act.js runs. No coordinate
+    /// clicks, no synthesized mouse or key events.
+    private func act(_ call: BrokerCall) {
+        let oid = (call.args["observationId"] as? String) ?? "", ref = (call.args["ref"] as? String) ?? ""
+        let kind = (call.args["kind"] as? String) ?? "", value = (call.args["value"] as? String) ?? ""
+        let telegraph = min(2000, max(0, (call.args["telegraphMs"] as? Int) ?? 700))
+        let expectedOrigin = (call.args["expectedOrigin"] as? String) ?? "", expectedTask = (call.args["taskId"] as? String) ?? ""
+        guard ["press", "type", "select", "scroll"].contains(kind) else { call.fail("invalid", "Unknown step kind.", .invalid); return }
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if browserOrigin(self.webView?.url) != expectedOrigin || expectedTask != self.taskId { call.fail("origin-changed", "The page is no longer the site and task you approved. Nothing was done.", .refused); return }
+            if kind != "scroll" {
+                if let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TAI looked (\(why)). Nothing was done.", .refused, details: ["stale": why]); return }
+                _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": false])
+            }
+            try? await Task.sleep(nanoseconds: UInt64(telegraph) * 1_000_000)
+            if call.finished { _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": true]); return }   // Stop during the delay: nothing happens
+            if kind != "scroll", let why = await self.staleReason(oid) {
+                _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": true])
+                call.fail("stale-observation", "The page changed during the pause (\(why)). Nothing was done.", .refused, details: ["stale": why]); return
+            }
+            do {
+                var r = try await self.runScript("act", ["observationId": oid, "ref": ref, "kind": kind, "value": value])
+                if call.finished { return }
+                if let e = r["error"] as? String { call.fail(e, e == "site-ignored-input" ? "The site ignored the input." : "That step could not be done (\(e)).", .refused); return }
+                for (k, v) in self.pageFacts() { r[k] = v }
+                r["telegraphMs"] = telegraph
+                call.finish(r)
+            } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
+            catch { call.fail("script-failed", "The step could not be done: \(error.localizedDescription)", .error) }
         }
     }
 

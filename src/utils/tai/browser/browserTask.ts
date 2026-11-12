@@ -16,11 +16,16 @@ export function recordBrowserStep(s: { taskId: string; step: number; caption: st
   void emitBrowserEvent('browser.step', s.taskId, { step: s.step, done: s.state === 'done', stopped: s.state === 'stopped' });
 }
 
+/** v6.8.7.1 Gate 5: the Interact tier listens for Stop (aborts the pending step, ends the task's approval). */
+const stopListeners = new Set<(taskId: string, state: 'paused' | 'stopped') => void>();
+export function onBrowserTaskStop(fn: (taskId: string, state: 'paused' | 'stopped') => void) { stopListeners.add(fn); return () => { stopListeners.delete(fn); }; }
+
 /** Voice supervision ("hold on", "stop") through the existing owner-utterance path: a browser task pauses or stops. */
 export function pauseBrowserTaskForOwner(state: 'paused' | 'stopped') {
   const v = currentExecution();
   if (!v || v.environment !== 'browser' || v.state === 'stopped' || v.state === 'done') return false;
   publishExecution({ taskId: v.taskId, state, caption: state === 'stopped' ? 'You stopped TAI.' : 'You paused TAI.' });
+  for (const fn of stopListeners) { try { fn(v.taskId, state); } catch { /* a listener never blocks Stop */ } }
   void emitBrowserEvent('browser.takeover', v.taskId, { stopped: state === 'stopped' });
   return true;
 }

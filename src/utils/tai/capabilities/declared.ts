@@ -172,6 +172,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { app: 'browser', module: 'browser', op: 'extract', handler: 'web.fetch' }, inputs: { type: 'object', fields: [{ name: 'urls', kind: 'string', required: true, description: 'Up to three https addresses.', maxChars: 6000 }, { name: 'taskId', kind: 'string', required: true, description: 'The browser task.', maxChars: 100 }] }, outputs: { type: 'text', maxChars: 180000 },
     effect: 'read', residency: 'network-service', egress: 'The pages are loaded from the internet in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'ledger', id: 'browser-read' }, switchFrom: 'capability' },
+  // v6.8.7.1 Gate 5 (D1): Interact tier. Types, presses or selects on a page that commits nothing, after one approval per
+  // task and site. Commit steps are refused before this runs (commitRules.ts). The host runs it, never a model.
+  { id: 'browser.act', title: 'Type and press on a web page', description: 'Types, presses or selects on one site in LocAI Browser for one task, after you say yes once for that task and site. Never pays, sends, posts, deletes or signs in.', method: 'native-sense',
+    binding: { app: 'browser', module: 'browser', op: 'act', handler: 'browser.act' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'press, type, select or scroll', choices: ['press', 'type', 'select', 'scroll'] }, { name: 'value', kind: 'string', required: false, description: 'What to type or choose.', maxChars: 500 }] }, outputs: { type: 'text', maxChars: 300 },
+    effect: 'interact', residency: 'network-service', egress: 'What TAI types goes to that site, in LocAI Browser (no cookies kept between tasks).', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: { declaredBy: 'code', version: '6.8.7.1' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the task approval (once per task and site)' }, switchFrom: 'capability' },
   // ── memory ──
   { id: 'memory.recall', title: 'Recall from memory', description: 'Recalls what TAI knows about you for this turn, from TAI’s one memory on this Mac.', method: 'memory',
     binding: { handler: 'memory.recall' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Packed into the brain’s prompt.' },

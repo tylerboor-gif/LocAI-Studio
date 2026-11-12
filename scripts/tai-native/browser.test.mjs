@@ -25,13 +25,16 @@ test('addresses: https only; http refused with its reason; loopback only for fix
   assert.equal(addressFromWords('the weather'), null);
 });
 
-test('consent: Read tier needs browser-read (standing, off until armed); act is not in the Read tier', () => {
+test('consent: Read tier needs browser-read (standing, off until armed); act needs the task\'s browser-interact approval', () => {
   assert.equal(CONSENT_CAPABILITIES['browser-read'].kind, 'standing');
   assert.notEqual(CONSENT_CAPABILITIES['browser-read'].defaultArmed, true, 'off until Ty arms it');
   assert.ok(STANDING_READS.includes('browser-read'));
   for (const op of ['open', 'navigate', 'back', 'observe', 'extract', 'snapshot', 'highlight']) assert.equal(capabilityFor('browser', op), 'browser-read', op);
   for (const op of ['status', 'close', 'stale', 'show']) assert.equal(capabilityFor('browser', op), null, op);
-  assert.ok(capabilityFor('browser', 'act').refuse, 'no act in the Read tier');
+  // v6.8.7.1 Gate 5: type/press/select need the per-task, per-origin Interact approval; a scroll is a read.
+  for (const kind of ['type', 'press', 'select']) assert.equal(capabilityFor('browser', 'act', { kind }), 'browser-interact', kind);
+  assert.equal(capabilityFor('browser', 'act', { kind: 'scroll' }), 'browser-read');
+  assert.equal(CONSENT_CAPABILITIES['browser-interact'].kind, 'per-use'); assert.equal(CONSENT_CAPABILITIES['browser-interact'].perTask, true);
   assert.ok(capabilityFor('browser', 'fixture-owner-input').refuse, 'the twin test seam is never reachable through the launcher');
 });
 
@@ -44,7 +47,7 @@ test('bundle: LocAI Browser holds no macOS privacy permissions and is a normal w
   const sources = APPS.browser.sources(join(root, 'scripts/tai-native'));
   assert.equal(sources[0], 'Shared/BrokerCore.swift');
   assert.ok(sources.every(f => f === 'Shared/BrokerCore.swift' || f.startsWith('Browser/')), 'Browser sources only (no Senses modules)');
-  assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/extract.js', 'Browser/page/highlight.js', 'Browser/page/observe.js', 'Browser/page/results.js', 'Browser/page/setup.js']);
+  assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/act.js', 'Browser/page/extract.js', 'Browser/page/highlight.js', 'Browser/page/observe.js', 'Browser/page/results.js', 'Browser/page/setup.js']);
   assert.match(sourceHash(root, 'browser'), /^[0-9a-f]{64}$/);
   const swift = readFileSync(join(root, 'scripts/tai-native/Browser/BrowserModule.swift'), 'utf8');
   assert.match(swift, /WKWebsiteDataStore\.nonPersistent\(\)/);

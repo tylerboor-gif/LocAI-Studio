@@ -26,6 +26,7 @@ const PHRASE: Record<string, string> = {
   'browser.open': 'open a public web page the owner names in LocAI Browser, its own window the owner can watch (read only; nothing is clicked or sent)',
   'web.search': 'search the web in LocAI Browser when the owner asks or a question needs current information, and answer from the pages read, with their sources (read only)',
   'web.fetch': 'read up to three web pages in LocAI Browser to answer a question, citing them (read only)',
+  'browser.act': 'type and press on one web page in LocAI Browser for a task, after the owner says yes once for that task and site (never pays, sends, posts, deletes or signs in)',
   'nav.open': 'open LocAI destinations (Projects, Gallery, Hub and the others) when the owner asks',
   'mic.choose': 'switch TAI’s microphone when the owner names one',
   'scribe.start': 'take meeting minutes when the owner says “take minutes”',

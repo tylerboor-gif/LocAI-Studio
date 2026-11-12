@@ -2,8 +2,8 @@
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Inherited v6.8.7 development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`.
 Base: `main` at `cbb2507a8f050e9bb60b7e4449b355c3a09bd418` (the v6.8.7 merge; grid ran on `ab60a680`: 421 executed, 419 passed).
-Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–2 pushed; the `ci` probe stage replaces GitHub's hosted runners
-(owner directive 2026-11-12); Gates 3–5 in progress.** No candidate named.
+Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–5 pushed; the `ci` probe stage replaces GitHub's hosted runners
+(owner directive 2026-11-12); Gate 6 (close) and `browse-b` next.** No candidate named.
 
 ## Owner directive 2026-11-12 (overrides the Checkpoint A continuation's work order and stop rule)
 
@@ -45,14 +45,14 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | Owner checkpoint A (`browse-a`) | `browse-a` on `0f0a4eb`: 5 pass, 1 fail (`browser-sim-mac` 24/25, `DIALOG_ANSWERED`); superseded by the `ci` stage |
 | 3 — Search and fetch | Done (Linux: twin + fixture engines); Mac proof = `browser-sim-mac` search steps in the `ci` stage, live engines in `browse-b` |
 | 4 — Context budget | Done (Linux); exact Apple token counts wait for the native counter (`setTokenCounter`), estimates are labelled |
-| 5 — Interact tier | Not started |
+| 5 — Interact tier | Done (Linux: twin + fixtures); Mac proof = `browser-sim-mac` act steps in the `ci` stage |
 
 Gate 0–2 reports and the first Mac findings: [GATES_0_2](docs/build-contract/v6.8.7.1/GATES_0_2.md).
 
 ## Escalations for the one milestone run
 
 - E1: `package.json` (new `gallery:reset-pin` script), `src/utils/bench/suites.ts`, `scripts/run-suites.mjs`, `scripts/quick-lane.mjs` (`--report`).
-- E3: `scripts/tai-native/services.mjs`, `consent.mjs`, `scripts/tai-store/activity.mjs`; later `policy.ts`, `dispatch.ts`.
+- E3: `scripts/tai-native/services.mjs`, `consent.mjs`, `scripts/tai-store/activity.mjs`, `capabilities/policy.ts` (`interact` row), `contracts/capability.ts` (effect). `dispatch.ts` unchanged.
 
 ## Gate 3 (D3) — search and fetch
 
@@ -82,6 +82,22 @@ Gate 0–2 reports and the first Mac findings: [GATES_0_2](docs/build-contract/v
   up to 12 parts in the background lane, combines them, and says when the page was cut at 60,000 characters.
 - `v686-macos27-readiness.ts`: "an OS change rebuilds both apps" counted 2; it is 3 since Gate 1 (stricter: Browser too).
 - Not changed, noted: `v686-iphone-senses.ts` needs Swift but is not on the requiresSwift list (fails on Linux at base too).
+
+## Gate 5 (D1/D2) — Interact tier
+
+- `src/utils/tai/browser/commitRules.ts` (the one rule set, host-applied to the observed control; Commit wins):
+  excluded fields, uploads, POST submits, submits in forms with sensitive fields, D1's word list (whole words), a submit
+  with no form, a disabled control → Commit → "That step needs you." No override. GET text-only search forms → Interact.
+- Effect `interact` (`EFFECT_POLICY`: asks, never rememberable, recorded); capability `browser.act` through the dispatcher.
+- Consent `browser-interact`: one approval bound to task + https origin, reused within the task, ended by a new task,
+  close, Stop, or `/tai/native/browser/end-task` (30 min at most). The app re-checks task and origin before acting.
+- LocAI Browser `act` (Swift + twin, shared `act.js`): ring → telegraph delay (700 ms default, 0–2,000 setting) → Stop
+  check → staleness check → script-driven press/type/select/scroll; `site-ignored-input`; never types into excluded fields.
+- "search this site for X" (`browserInteract.ts`): reads the exact steps back, "go ahead"/"yes" approves the single
+  pending approval, "no" ends it; owner input in the window → "You took over. Say 'go ahead' to resume."; "hold on"
+  pauses, "stop" ends the task and its approval. Frames before and after are LocAI's; TAI's sentence is the caption.
+- Fake parking re-homed as `parking.html`: select and type up to "Pay and reserve", which is refused (POST + "pay").
+- Approval is conversational (voice or typed). No on-screen approval card was added in this gate.
 
 ## Questions for Ty
 

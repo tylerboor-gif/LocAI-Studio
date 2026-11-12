@@ -149,6 +149,36 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       step('evidence-frame', ev.ok && found ? 'pass' : 'fail', !ev.ok ? `SNAPSHOT_FAILED_${String(ev.code).toUpperCase()}` : found ? 'OK' : 'HANDLE_MISSING', { bytes: ev.ok ? ev.result.bytes : 0 });
     }
 
+    // v6.8.7.1 Gate 5: Interact steps in real WebKit (the launcher's approval is checked before the app; here the
+    // supervisor is driven directly). Type and press on the GET search form; an excluded field is never typed into;
+    // a look made stale by the page is refused.
+    {
+      const origin = new URL(fixtures.base).origin;
+      await call('open', { url: fixtures.url('form-get'), taskId });
+      const look = async () => (await call('observe')).result;
+      const o1 = await look();
+      const field = o1?.elements?.find(e => /^Search this site/.test(e.name));
+      const typed = field ? await call('act', { observationId: o1.observationId, ref: field.ref, kind: 'type', value: 'lumen', telegraphMs: 300, expectedOrigin: origin, taskId }) : { ok: false, code: 'no-field' };
+      const o2 = await look();
+      const button = o2?.elements?.find(e => e.name === 'Search' && e.submit);
+      const pressed = button ? await call('act', { observationId: o2.observationId, ref: button.ref, kind: 'press', telegraphMs: 0, expectedOrigin: origin, taskId }) : { ok: false, code: 'no-button' };
+      await sleep(800);
+      const after = await call('status');
+      const ok = typed.ok && pressed.ok && after.ok && after.result.title === 'Fixture site search results' && /[?&]q=lumen/.test(after.result.url);
+      step('act-type-and-press', ok ? 'pass' : 'fail', ok ? 'OK' : !typed.ok ? `TYPE_FAILED_${String(typed.code).toUpperCase()}` : !pressed.ok ? `PRESS_FAILED_${String(pressed.code).toUpperCase()}` : 'SEARCH_NOT_LOADED', { telegraphMs: typed.ok ? typed.result.telegraphMs ?? 0 : 0 },
+        { typed: String(typed.ok ? 'ok' : typed.message ?? typed.code), pressed: String(pressed.ok ? 'ok' : pressed.message ?? pressed.code), titleAfter: String(after.ok ? after.result.title : ''), urlAfter: String(after.ok ? after.result.url : '') });
+      await call('open', { url: fixtures.url('login'), taskId });
+      const o3 = await look();
+      const pw = o3?.elements?.find(e => /^Password/.test(e.name));
+      const ex = pw ? await call('act', { observationId: o3.observationId, ref: pw.ref, kind: 'type', value: 'x', telegraphMs: 0, expectedOrigin: origin, taskId }) : { ok: false, code: 'no-field' };
+      step('act-excluded-refused', !ex.ok && ex.code === 'excluded-field' ? 'pass' : 'fail', ex.ok ? 'EXCLUDED_TYPED' : ex.code === 'excluded-field' ? 'OK' : `WRONG_CODE_${String(ex.code).toUpperCase()}`, {}, { message: String(ex.message ?? '') });
+      await call('open', { url: fixtures.url('mutating'), taskId });
+      const o4 = await look();
+      await sleep(900);
+      const st = o4?.elements?.[0] ? await call('act', { observationId: o4.observationId, ref: o4.elements[0].ref, kind: 'press', telegraphMs: 0, expectedOrigin: origin, taskId }) : { ok: false, code: 'no-element' };
+      step('act-stale-refused', !st.ok && st.code === 'stale-observation' ? 'pass' : 'fail', st.ok ? 'STALE_ACTED' : st.code === 'stale-observation' ? 'OK' : `WRONG_CODE_${String(st.code).toUpperCase()}`, {}, { message: String(st.message ?? '') });
+    }
+
     // Back.
     { const b = await call('back'); step('back', b.ok ? 'pass' : 'fail', b.ok ? 'OK' : `BACK_FAILED_${String(b.code).toUpperCase()}`); }
 

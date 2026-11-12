@@ -37,6 +37,9 @@ export const EFFECT_POLICY: Readonly<Record<CapabilityEffect, EffectRule>> = Obj
   send:   { base: 'always-ask', note: 'Sends something to someone. Asks every time.', rememberable: false },
   delete: { base: 'always-ask', note: 'Deletes something. Asks every time.', rememberable: false },
   spend:  { base: 'refused', note: SPEND_REFUSAL, rememberable: false },
+  // v6.8.7.1 D1: asks once per task and site origin (the launcher's browser-interact approval is bound to both and ends
+  // with the task); recorded in TAI Activity; never remembered across tasks. Commit steps never reach it (commitRules.ts).
+  interact: { base: 'ask', note: 'Types or presses on one web page for one task. Asks once per task and site; never remembered.', rememberable: false },
 });
 
 /** The effect the policy uses: an unknown effect (a shortcut with no tool card) is treated as send. */
