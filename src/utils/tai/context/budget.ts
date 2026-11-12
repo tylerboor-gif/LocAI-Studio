@@ -17,8 +17,10 @@
 // path), otherwise characters ÷ 3, marked `estimate`. An estimate is never shown as exact. The manifest is recorded on
 // the turn: what was supplied, omitted and truncated, and whether the counts were exact.
 import { appleContextBasis, appleContextTokens } from '../appleContext';
-
-export type BudgetRoute = 'apple' | 'qwen';
+// v6.8.7.1.1: the manifest's types live in sessionProtocol.ts (the closed pure chain the TAI Companion reads), and are
+// re-exported here unchanged.
+import type { BudgetRoute, ContextWindow, SliceUse, ContextManifest } from '../sessionProtocol';
+export type { BudgetRoute, ContextWindow, SliceUse, ContextManifest };
 export const SHARES = Object.freeze({ task: 0.08, passages: 0.45, memory: 0.08, history: 0.15, output: 0.15 });
 export const MIN_OUTPUT_TOKENS = 512;
 export const CHARS_PER_TOKEN = 3;
@@ -27,7 +29,6 @@ export const QWEN_CONTEXT_TOKENS = 16384;
 /** The history slice keeps at least this many of the newest turns verbatim (when they fit at all). */
 export const VERBATIM_TURNS = 2;
 
-export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
 export function contextWindow(route: BudgetRoute): ContextWindow {
   return route === 'apple' ? { route, tokens: appleContextTokens(), basis: appleContextBasis() } : { route, tokens: QWEN_CONTEXT_TOKENS, basis: 'configured' };
 }
@@ -57,15 +58,6 @@ export interface PackInput {
   /** Oldest first. A rolling summary is an item with kind 'summary'. */
   history?: readonly PackItem[];
   message: string;
-}
-export interface SliceUse { tokens: number; budget: number }
-export interface ContextManifest {
-  route: BudgetRoute; windowTokens: number; windowBasis: ContextWindow['basis']; counting: 'exact' | 'estimate';
-  outputReserve: number; fixedTokens: number; totalTokens: number; overBudget: boolean;
-  slices: { task: SliceUse; passages: SliceUse; memory: SliceUse; history: SliceUse; message: { tokens: number } };
-  supplied: Array<{ id: string; kind: string; tokens: number }>;
-  omitted: Array<{ id: string; kind: string; reason: 'passage-budget' | 'memory-budget' | 'history-budget' | 'overflow' }>;
-  truncated: Array<{ id: string; kind: string; fromChars: number; toChars: number }>;
 }
 export interface Packed { task: string; passages: PackItem[]; memory: PackItem[]; history: PackItem[]; manifest: ContextManifest }
 

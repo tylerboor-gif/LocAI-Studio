@@ -63,3 +63,31 @@ first words on Apple and on Qwen; context counts reported as estimated: no nativ
 Typecheck, build, design lint and preflight pass. Probe kit tests 73/73. LocAI Browser twin 29/29 steps. The four
 v6.8.7.1 behavior files (web lookup, context budget, browser interact, browser open) pass. The quick lane ran on Linux at
 the first push: 147 pass, 0 fail, 5 NOT RUN (needs macOS), ESCALATED (E1, UNCOVERED, E4). Nothing here is Mac proof.
+
+## v6.8.7.1.1 — fixes after Owner Checkpoint B
+
+Read first: ci `8be699ae` 8 pass / 2 fail (browser-sim dialogs; quick lane: apple-bridge, tai-companion), browse-b 10 / 1 /
+1 (dialogs; takeover NOT RUN, `ownerInputs 0`, `refusedAfterMs 3`), sandbox-ci run 43158273094 on the `locai-sandbox`
+runner (the same two plus four failures seen only there: three Qwen-fixture tests with a Python traceback or "Qwen ready"
+timeouts, and `v6862-gate-s-r2` date text empty — environment on that runner; apple-bridge passed there).
+
+| # | Item | Result |
+|---|---|---|
+| 1 | Mini Stop | FIXED. Cause: Pause / Stop / Take over in `BrowserLiveView` only republished the view's state; the stop listeners (abort the step, end the task's approval) ran only from voice. Now one path (`pauseBrowserTaskForOwner`). Web lookups also stop between and during stages. Mounted test `v68711.mini_stop_stops_the_browser_task` (fails on the old button). |
+| 2 | Takeover | FIXED in two places, plus reporting. Probe: the look was taken before "press Enter", expired (10 s) and the step was refused in 3 ms before Ty clicked; the app caps the delay at 2 s (probe asked for 6); the probe's LocAI Browser opened exactly over the launcher's own window. Product: TAI re-looks before each step, so a click between steps was absorbed. Now the probe quits the launcher's browser first, looks after Enter, retries with the real delay for 10 s and reports `monitorEventsSeen`, `monitorEventsOtherWindow`, `ownerInputs`, `ownerEventsSent`, `launcherReceived`, `takeover`; the host pauses when the app's owner-input count moved between steps. Mac proof: browse-b. |
+| 3 | browser-sim dialogs | FIXED (test). Judged on the title polled for up to 3 s after the page script ran; `DIALOG_TITLE_NOT_SET` when empty; empty detail strings written "(empty)". `BrowserModule.swift` dialog handlers unchanged. |
+| 4 | tai-companion plan.35.18 | FIXED. `ContextManifest` and its parts are defined in `sessionProtocol.ts`; `context/budget.ts` imports and re-exports them. Test unchanged. |
+| 5 | apple-bridge | REPORTING ONLY. On every OS the reply comes from the fixture responder and speech from the fixture helper; no darwin branch. A timed-out wait now names the session state, turn count and last 5 events; the ci receipt carries it as `failNWaiting`. |
+| 6 | `ollamaUp` | FIXED (removed). |
+| 7 | Mini preview | FIXED. Close button; a finished task keeps its last frame and says Done (frames stop); a closed preview stays closed for that task across MiniTAI and the full stage. Mounted test. |
+| 8 | Activity "Checking…" | FIXED. A browser step that ran writes its outcome at once (Verified with LocAI's frame, else Unverified with the reason); web-page reads too. No entry reads "Checking…" after 2 minutes ("Uncertain · check it", "No outcome was recorded within two minutes."). Mounted test. |
+| 9 | Gallery lock | FIXED. Always-visible "Lock" button in the Gallery's header bar; with no PIN it opens the PIN settings. Mounted test. |
+| 10 | Icon buttons | FIXED. The shared `IconButton` has a visible padded surface in both themes (theme tokens) and at least a 28 px hit area. |
+| 11 | Idle quit | FIXED. The launcher quits LocAI Browser after 60 s with no browser call, no watched frame and no owner input (`browser-idle.mjs`); it starts again on demand. Every browse-b probe quits it at the end; `browserColdStartMs` reported. |
+| 12 | Parallel fetch | FIXED (Mac proof pending). `fetchPages`: up to 3 hidden WKWebViews (`BrowserReader.swift`, no window) sharing the task's non-persistent store and the same rules and refusals; one 20 s budget; `fetchMs`, `pages`, `fetchParallel` reported. browser-sim step `fetch-pages-parallel`. Older app: in turn, as before. |
+| 13 | Zero results | FIXED. An engine with 0 results that isn't walled reports `zeroReason` (LANDED_ELSEWHERE, NO_RESULT_MARKUP, RESULTS_UNREADABLE, RESULTS_REFUSED, LOAD_<code>); in the receipt as `<engine>Why_<CODE>: true` (passing receipts keep no text). |
+| 14 | Grid runner | FIXED. `milestone-full-grid.yml` input `runner`: ubuntu-24.04 (default) or locai-sandbox. Steps unchanged. |
+| 15 | RESUME | Checkpoint B steps for Ty. |
+
+New Swift (`BrowserReader.swift`, counters in `BrowserModule.swift`) is compiled only on a Mac: the ci stage's native build
+and browser-sim are its first check.

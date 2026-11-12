@@ -1,6 +1,7 @@
 // LocAI v6.8.7.1 D2 — the `browser` broker module: one WKWebView in one window, Read tier.
 //
-// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, results {engine}, act {observationId, ref, kind, value?}, snapshot {purpose}, close.
+// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, results {engine}, act {observationId, ref, kind, value?}, snapshot {purpose}, close,
+// fetchPages {urls, taskId, maxChars, budgetMs} (v6.8.7.1.1: up to 3 pages read at once in hidden readers, BrowserReader.swift).
 // (highlight arrives with Show me; act with the Interact tier: both refuse until then.)
 //
 // Rules held here, not by any model:
@@ -40,7 +41,7 @@ final class BrowserModule: BrokerModule {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version,
-         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "act", "snapshot", "show", "close"],
+         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "act", "snapshot", "show", "close", "fetchPages"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
          "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read", "interact"],
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
@@ -68,6 +69,11 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
     private var navigationRevision = 0
     private var ownerRevision = 0
     private var ownerInputs = 0
+    // v6.8.7.1.1 takeover probe: every event the local monitor saw, those in another window or none, and owner-input
+    // events handed to the launcher. With ownerInputs these name the layer where a click went missing.
+    private var monitorEventsSeen = 0
+    private var monitorEventsOtherWindow = 0
+    private var ownerEventsSent = 0
     private var lastOwnerInputMs: Double = 0
     private var lastStatus = 0
     private var refusals: [[String: Any]] = []
@@ -96,6 +102,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         case "highlight": highlight(call)
         case "show": showWindow(); call.finish(["shown": window != nil])
         case "act": act(call)
+        case "fetchPages": fetchPages(call)
         default: call.fail("unknown-op", "LocAI Browser has no operation \(call.op).", .invalid)
         }
     }
@@ -133,6 +140,8 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
 
     func closeWindow(reason: String) {
         resolveAll(BrowserLoadOutcome(loaded: false, code: "closed", message: "LocAI Browser's window was closed."))
+        for r in readers { r.stop() }
+        readers.removeAll()
         let w = window
         webView?.stopLoading()
         webView?.navigationDelegate = nil
@@ -159,11 +168,16 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         if monitor != nil { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .keyDown, .scrollWheel]) { [weak self] event in
             MainActor.assumeIsolated {
-                guard let self, let w = self.window, event.window === w else { return }
+                guard let self else { return }
+                self.monitorEventsSeen += 1
+                guard let w = self.window, event.window === w else { self.monitorEventsOtherWindow += 1; return }
                 self.ownerInputs += 1
                 self.ownerRevision += 1
                 self.lastOwnerInputMs = brokerNowMs()
-                browserEventSink?(["type": "owner-input", "kind": event.type == .keyDown ? "key" : event.type == .scrollWheel ? "scroll" : "pointer", "at": Int(self.lastOwnerInputMs), "count": self.ownerInputs])
+                if let sink = browserEventSink {
+                    sink(["type": "owner-input", "kind": event.type == .keyDown ? "key" : event.type == .scrollWheel ? "scroll" : "pointer", "at": Int(self.lastOwnerInputMs), "count": self.ownerInputs])
+                    self.ownerEventsSent += 1
+                }
             }
             return event
         }
@@ -187,6 +201,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         f["windowTitle"] = window?.title ?? ""
         f["dataStore"] = "non-persistent"
         f["lastOwnerInputAt"] = lastOwnerInputMs > 0 ? (Int(lastOwnerInputMs) as Any) : (NSNull() as Any)
+        f["monitorInstalled"] = monitor != nil
+        f["monitorEventsSeen"] = monitorEventsSeen
+        f["monitorEventsOtherWindow"] = monitorEventsOtherWindow
+        f["ownerEventsSent"] = ownerEventsSent
+        f["appActive"] = NSApplication.shared.isActive
+        f["windowVisible"] = window?.isVisible ?? false
+        f["readers"] = readers.count
         return f
     }
 
@@ -407,6 +428,47 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
                 call.finish(r)
             } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
             catch { call.fail("script-failed", "The step could not be done: \(error.localizedDescription)", .error) }
+        }
+    }
+
+    // v6.8.7.1.1: read up to 3 pages at once, each in its own hidden reader (a WKWebView in no window), all sharing this
+    // task's non-persistent data store and the same address rules and refusals. One budget for the whole batch; a page
+    // still loading when it ends is reported as `budget`. Pages come back in the order asked.
+    private var readers: [BrowserReader] = []
+    private func fetchPages(_ call: BrokerCall) {
+        let urls = Array(((call.args["urls"] as? [String]) ?? []).prefix(3))
+        let maxChars = min(BROWSER_EXTRACT_MAX_CHARS, max(1000, (call.args["maxChars"] as? Int) ?? BROWSER_EXTRACT_MAX_CHARS))
+        let budgetMs = min(20_000, max(1_000, (call.args["budgetMs"] as? Int) ?? 20_000))
+        let task = String(((call.args["taskId"] as? String) ?? "").prefix(100))
+        guard !urls.isEmpty else { call.finish(["pages": [Any](), "fetchMs": 0, "parallel": 0]); return }
+        guard let extractJs = script("extract") else { call.fail("script-missing", "LocAI Browser's extract script is missing from the app bundle.", .error); return }
+        // This task's store when its page is open; otherwise a fresh, empty one shared by this batch only.
+        let store = (task == taskId ? webView?.configuration.websiteDataStore : nil) ?? WKWebsiteDataStore.nonPersistent()
+        let batch = BrowserFetchBatch(count: urls.count, started: brokerNowMs())
+        let finish: @MainActor () -> Void = { [weak self] in
+            guard !batch.finished else { return }
+            batch.finished = true
+            for r in batch.readers { r.stop() }
+            self?.readers.removeAll { r in batch.readers.contains { $0 === r } }
+            if call.finished { return }
+            let ordered: [[String: Any]] = (0..<urls.count).map { batch.pages[$0] ?? ["url": urls[$0], "code": "budget"] }
+            call.finish(["pages": ordered, "fetchMs": Int(brokerNowMs() - batch.started), "parallel": urls.count])
+        }
+        for (i, raw) in urls.enumerated() {
+            batch.pages[i] = ["url": raw, "code": "budget"]
+            let reader = BrowserReader(store: store, setup: script("setup"), extract: extractJs, world: world, maxChars: maxChars,
+                                       record: { [weak self] kind, url in self?.record(kind, url) })
+            batch.readers.append(reader)
+            readers.append(reader)
+            reader.read(raw) { result in
+                batch.pages[i] = result
+                batch.remaining -= 1
+                if batch.remaining == 0 { finish() }
+            }
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: UInt64(budgetMs) * 1_000_000)
+            finish()
         }
     }
 

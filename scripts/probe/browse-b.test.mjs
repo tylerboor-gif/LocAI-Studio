@@ -37,9 +37,11 @@ test('browse-takeover: needs Ty at the keyboard; NOT RUN without him', async () 
 });
 
 test('browse-live-search: per engine results or engine-blocked, through the launcher route; consent off is NOT RUN', async () => {
-  const asked = [];
+  const asked = [], lifecycle = [];
   const fetchImpl = async (url, init) => {
-    const b = JSON.parse(init.body); asked.push(b);
+    const path = new URL(url).pathname, b = JSON.parse(init.body);
+    if (path !== '/tai/native/web/search') { lifecycle.push(path); return json(path === '/tai/native/stop' ? { state: 'stopped' } : { ok: true }); }
+    asked.push(b);
     const id = b.engines[0];
     return json(id === 'google' ? { ok: false, code: 'all-engines-blocked', attempts: [{ engine: id, code: 'engine-blocked', ms: 900, count: 0 }] } : { ok: true, engine: id, results: [{}, {}, {}], attempts: [{ engine: id, code: 'ok', ms: 1200, count: 3, method: 'engine' }] });
   };
@@ -47,10 +49,39 @@ test('browse-live-search: per engine results or engine-blocked, through the laun
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'SOME_ENGINES_ANSWERED'); assert.equal(r.metrics.enginesWithResults, 3);
   assert.equal(r.metrics.googleBlocked, true); assert.equal(r.metrics.duckduckgoResults, 3); assert.equal(r.detail.googleCode, 'engine-blocked');
   assert.deepEqual(asked.map(b => b.engines[0]), ENGINE_IDS); assert.ok(asked.every(b => b.query === LIVE_QUERY), 'only the fixed query leaves the Mac');
+  // v6.8.7.1.1: LocAI Browser's cold start is timed (quit, then started), and it quits again at the end of the probe.
+  assert.deepEqual(lifecycle, ['/tai/native/stop', '/tai/native/ensure', '/tai/native/stop']); assert.ok(r.metrics.browserColdStartMs >= 0);
   const off = await liveSearch({ fetchImpl: async () => json({ code: 'consent', error: 'off' }, 403) });
   assert.equal(off.code, 'BROWSER_READ_OFF'); assert.equal(off.status, 'not-run');
   const down = await liveSearch({ fetchImpl: async () => { const e = new TypeError('fetch failed'); e.cause = { code: 'ECONNREFUSED' }; throw e; } });
   assert.equal(down.code, 'LOCAI_NOT_RUNNING');
+});
+
+test('browse-live-search: an engine with 0 results that is not walled names why (v6.8.7.1.1)', async () => {
+  const fetchImpl = async (url, init) => {
+    const path = new URL(url).pathname, b = JSON.parse(init.body);
+    if (path !== '/tai/native/web/search') return json({ state: 'stopped' });
+    const id = b.engines[0];
+    if (id === 'google') return json({ ok: false, code: 'no-results', attempts: [{ engine: id, code: 'no-results', ms: 181, count: 0, zeroReason: 'LANDED_ELSEWHERE' }] });
+    if (id === 'bing') return json({ ok: false, code: 'no-results', attempts: [{ engine: id, code: 'http-refused', ms: 90, count: 0 }] });
+    return json({ ok: true, engine: id, results: [{}], attempts: [{ engine: id, code: 'ok', ms: 1000, count: 1 }] });
+  };
+  const r = await liveSearch({ fetchImpl });
+  assert.equal(r.status, 'pass'); assert.equal(r.metrics.googleBlocked, false);
+  assert.equal(r.metrics.googleWhy_LANDED_ELSEWHERE, true, 'the reason survives a passing receipt as a metric');
+  assert.equal(r.metrics.bingWhy_CODE_HTTP_REFUSED, true);
+  assert.ok(!Object.keys(r.metrics).some(k => k.startsWith('duckduckgoWhy')), 'an engine with results names no reason');
+});
+
+test('browse-takeover: the look is taken after Enter; a click during the 2 s delay pauses the step; each layer counted (twin)', async () => {
+  const r = await takeover({ ...twin, ask: async () => '', twin: { click: (call) => setTimeout(() => { void call('fixture-owner-input'); }, 2600) } });
+  assert.equal(r.status, 'pass', JSON.stringify(r)); assert.equal(r.code, 'TAKEOVER_PAUSED_STEP');
+  assert.equal(r.metrics.takeover, true); assert.equal(r.metrics.ownerInputs, 1); assert.equal(r.metrics.monitorEventsSeen, 1); assert.equal(r.metrics.ownerEventsSent, 1);
+  assert.equal(r.metrics.launcherReceived, 1, 'the owner-input event reached the supervisor');
+  assert.equal(r.metrics.actedBeforeClick, 1, 'one step ran before the click; the next was refused');
+  assert.ok(r.metrics.browserColdStartMs >= 0);
+  const none = await takeover({ ...twin, ask: async () => '', twin: { click: () => {} } });
+  assert.equal(none.status, 'not-run'); assert.equal(none.code, 'NO_OWNER_CLICK'); assert.equal(none.detail.where, 'APP_SAW_NO_EVENT');
 });
 
 test('browse-live-fetch: three fixed pages, time and characters each', async () => {

@@ -1,7 +1,7 @@
 // v6.8.7.1 browse-b: a fresh-information question answered from the web, on Apple's model and on Qwen: search and fetch
 // through the running LocAI, then the time to the first words of each local model given the same passages. The question
 // is fixed and non-personal. Also reports whether the context packer's counts are exact (a native counter) or estimated.
-import { webRoute } from './browse-lib.mjs';
+import { webRoute, quitLauncherBrowser } from './browse-lib.mjs';
 import { launcher, LAUNCHER } from './launcher-client.mjs';
 import { invokeNative } from './native-client.mjs';
 export const FRESH_QUESTION = 'What is in the news today?';
@@ -18,6 +18,9 @@ async function firstWords(ctx, path, body, words) {
   } catch { return null; }
 }
 export async function run(ctx) {
+  try { return await answer(ctx); } finally { await quitLauncherBrowser(ctx); }   // v6.8.7.1.1: LocAI Browser quits at the end
+}
+async function answer(ctx) {
   const t0 = Date.now();
   ctx.event?.('searching');
   const s = await webRoute(ctx, 'search', { query: FRESH_QUESTION, taskId: `probe-fresh-${Date.now()}` });
@@ -29,7 +32,9 @@ export async function run(ctx) {
   const f = await webRoute(ctx, 'fetch', { urls: s.body.results.slice(0, 3).map(r => r.url), taskId: `probe-fresh-${Date.now()}` });
   if (f.notRun) return { ...f.notRun, metrics };
   const docs = (f.body?.docs ?? []).filter(d => d.docId);
-  metrics.fetchMs = Date.now() - t1; metrics.pages = docs.length;
+  // v6.8.7.1.1: the top 3 are read at once in hidden readers inside LocAI Browser (one 20 s budget).
+  metrics.fetchMs = Date.now() - t1; metrics.pages = docs.length; metrics.pagesAsked = Math.min(3, s.body.results.length); metrics.fetchParallel = f.body?.parallel === true;
+  if (Number.isFinite(f.body?.appFetchMs)) metrics.appFetchMs = f.body.appFetchMs;
   if (!docs.length) return { status: 'fail', code: 'NO_PAGE_READ', metrics };
   const data = docs.map((d, i) => `[W${i + 1}] <<<\n${String(d.text).slice(0, 1200)}\n>>>`).join('\n');
   const prompt = `${data}\n\nThe owner asks: ${FRESH_QUESTION}`;

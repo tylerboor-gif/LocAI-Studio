@@ -114,8 +114,10 @@ export function Select<T extends string>({ value, options, onChange, label, disa
 
 /* ── Disclosure ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 /** Replaces a bare "▶" details toggle: a labelled button with a chevron, and the region it opens. */
-export function Disclosure({ title, hint, defaultOpen = false, children, className, ...rest }: { title: ReactNode; hint?: ReactNode; defaultOpen?: boolean; children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) {
-  const [open, setOpen] = useState(defaultOpen), id = useId();
+export function Disclosure({ title, hint, defaultOpen = false, open: openProp, onOpenChange, children, className, ...rest }: { title: ReactNode; hint?: ReactNode; defaultOpen?: boolean; /** v6.8.7.1.1: optionally controlled */ open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) {
+  const [openState, setOpenState] = useState(defaultOpen), id = useId();
+  const open = openProp ?? openState;
+  const setOpen = (f: (o: boolean) => boolean) => { const next = f(open); if (openProp === undefined) setOpenState(next); onOpenChange?.(next); };
   return (
     <div className={cx('ui-disclosure', open && 'is-open', className)} {...rest}>
       <button type="button" className="ui-disclosure-button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(o => !o)}>

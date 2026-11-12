@@ -26,8 +26,13 @@ export const OUTCOME_CHIP: Record<string, { label: string; state: string }> = {
 };
 export const EFFECT_LABEL: Record<string, string> = { create: 'Creates', send: 'Sends', delete: 'Deletes', spend: 'Spends', unknown: 'Unknown effect', read: 'Reads' };
 const simulated = (e: ActivityEntry) => (e.method === 'simulation' || (e.method === 'macos-accessibility' && e.capabilityId.startsWith('hands.native.'))) && e.evidence?.simulation === true;
-const outcomeKey = (e: ActivityEntry) => e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status;
+/** v6.8.7.1.1: no outcome stays "Checking…" past this. A check takes seconds (retries included); after two minutes with
+ *  no outcome written, the entry reads "Uncertain · check it" with that reason. The record itself is unchanged. */
+export const CHECKING_DEADLINE_MS = 2 * 60_000;
+const stillChecking = (e: ActivityEntry, now: number) => now - e.createdAt < CHECKING_DEADLINE_MS;
+const outcomeKey = (e: ActivityEntry, now = Date.now()) => { const k = e.status === 'ran' ? (e.verification.spec || e.outcome !== 'unverified' ? e.outcome ?? 'checking' : 'unverified') : e.status === 'failed' ? 'failed' : e.status; return k === 'checking' && !stillChecking(e, now) ? 'uncertain' : k; };
 const outcomeLabel = (e: ActivityEntry) => { const k = outcomeKey(e); return k === 'unverified' && !e.verification.spec ? 'Unverified · no verifier' : OUTCOME_CHIP[k]?.label ?? k; };
+const outcomeReasonOf = (e: ActivityEntry) => e.outcomeReason ?? (outcomeKey(e) === 'uncertain' && (e.outcome ?? 'checking') === 'checking' ? 'No outcome was recorded within two minutes.' : null);
 const dayKey = (ms: number) => new Date(ms).toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' });
 const time = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
@@ -67,6 +72,10 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
   const ledgerRevision = useSyncExternalStore(subscribeActivity, activityRevision, activityRevision);
   useEffect(() => { void load(); }, [load, ledgerRevision]);
   useEffect(() => { void load(); if (pendingSummary().unrecorded > 0) void recover(); }, [load, recover]);
+  // v6.8.7.1.1: while an entry is still being checked, look again each half minute (its deadline turns it Uncertain).
+  const [, setTick] = useState(0);
+  const anyChecking = (entries ?? []).some(e => e.status === 'ran' && (e.outcome ?? 'checking') === 'checking' && stillChecking(e, Date.now()));
+  useEffect(() => { if (!anyChecking) return; const t = setInterval(() => setTick(n => n + 1), 30_000); return () => clearInterval(t); }, [anyChecking]);
   const focusedReceipt = useRef<string | null>(null);
   useEffect(() => { if (focusId) setOpen(focusId); }, [focusId]);
   useEffect(() => {
@@ -106,7 +115,7 @@ export function TaiActivityLedger({ focusId, onOpenMemory }: { focusId?: string 
             <p>{(approved.amountMinor / 100).toFixed(2)} {approved.currency} total · {(approved.feesMinor / 100).toFixed(2)} fees included</p><p>{approved.materialTerms}</p>
           </dd></>}
           <dt>Result</dt><dd>{simulated(e) && e.evidence?.stepKind === 'proposed' ? 'Proposed only; no action executed' : simulated(e) && e.evidence?.stepKind === 'observed' ? 'Observed; no action executed' : e.status === 'ran' ? 'Ran' : OUTCOME_CHIP[e.status]?.label ?? e.status}{e.reason ? ` · ${e.reason}` : ''}</dd>
-          <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${e.outcomeReason ? ` · ${e.outcomeReason}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
+          <dt>Verification</dt><dd>{simulated(e) && laterChecks.has(String(e.evidence?.actionId)) ? `A later read-only simulation check matched confirmation ${laterChecks.get(String(e.evidence?.actionId))!.evidence!.confirmation}. The original attempt outcome is preserved.` : e.verification.spec ? `${outcomeLabel(e)}${outcomeReasonOf(e) ? ` · ${outcomeReasonOf(e)}` : ''} · checked through ${e.verification.spec} (${e.verification.channel} channel)` : outcomeReasonOf(e) ? `${outcomeLabel(e)} · ${outcomeReasonOf(e)}` : 'No verifier for this capability.'}{e.evidenceRefs.length ? ` · evidence ${e.evidenceRefs.join(', ')}` : ''}</dd>
           <dt>Receipt</dt><dd>{e.id}{simulated(e) ? ` · simulated action ${e.evidence?.actionId ?? 'task step'}` : ''}</dd>
           <dt>Links</dt><dd>{e.globalLedgerRefs.length ? `Global Ledger receipts ${e.globalLedgerRefs.join(', ')}` : 'No model cost (local or $0 lanes)'}{e.events.some(x => x.memoryId) ? <> · <button type="button" className="locai-pill tai-pill-tertiary" onClick={onOpenMemory} disabled={!onOpenMemory}>Remembered (open TAI memory)</button></> : null}</dd>
           <dt>Undo</dt><dd>{!e.undo || e.undo.kind === 'none' ? 'No undo.' : e.undo.kind === 'manual' ? e.undo.instructions : e.undo.args?.eventId

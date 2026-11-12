@@ -23,6 +23,21 @@
  *     spends or enables a tool.
  */
 
+
+/** v6.8.7.1 Gate 4 (D5): the context packer's record of one model request (context/budget.ts packs it). Defined here so
+ * this module stays a closed pure chain (v6.8.7.1.1); budget.ts imports these types from here. */
+export type BudgetRoute = 'apple' | 'qwen';
+export interface ContextWindow { route: BudgetRoute; tokens: number; basis: 'runtime-reported' | 'configured' | 'fallback' }
+export interface SliceUse { tokens: number; budget: number }
+export interface ContextManifest {
+  route: BudgetRoute; windowTokens: number; windowBasis: ContextWindow['basis']; counting: 'exact' | 'estimate';
+  outputReserve: number; fixedTokens: number; totalTokens: number; overBudget: boolean;
+  slices: { task: SliceUse; passages: SliceUse; memory: SliceUse; history: SliceUse; message: { tokens: number } };
+  supplied: Array<{ id: string; kind: string; tokens: number }>;
+  omitted: Array<{ id: string; kind: string; reason: 'passage-budget' | 'memory-budget' | 'history-budget' | 'overflow' }>;
+  truncated: Array<{ id: string; kind: string; fromChars: number; toChars: number }>;
+}
+
 export const TAI_SESSION_VERSION = 1 as const;
 
 /** v6.8.3.1 (A-03/G-04) — transport readiness, checked against the real launcher/helper, never inferred from a mode. */
@@ -48,7 +63,7 @@ export type TaiResponderSource = 'gemini-live' | 'xai-realtime' | 'qwen-local' |
 /** Local runtime facts, not an owner-hardware performance acceptance or provider invoice. */
 export interface TaiLocalGenerationReceipt {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for this request (context/budget.ts). */
-  contextManifest?: import('./context/budget').ContextManifest;
+  contextManifest?: ContextManifest;
   /** v6.8.6.3 Gate A (§3.5): what the prompt was made of (characters per section; tokens are the worker's promptTokens),
    *  how many prompt tokens came from the prefix cache, and history dropped by the token budget. */
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
@@ -242,7 +257,7 @@ export interface TaiTurnRoute {
   restrictedSources?: TaiRestrictedSource[];
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for the model call (context/budget.ts): what was supplied,
    *  omitted and cut, per slice, and whether the token counts were exact or estimated. */
-  contextManifest?: import('./context/budget').ContextManifest;
+  contextManifest?: ContextManifest;
   decisionId?: string;
   tier?: 'rules' | 'apple-model' | 'keyword-fallback';
   intent?: string;

@@ -24,7 +24,8 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
   const steps = [];
   // `detail`: plain strings that explain a failure (fixture page titles, URLs on 127.0.0.1, compiler lines). The probe
   // kit carries them in the receipt for a failing step only, scrubbed; a passing step's detail is never posted.
-  const step = (id, status, code, metrics = {}, detail = {}) => { steps.push({ id, status, code, metrics, detail }); log(`${status.toUpperCase().padEnd(7)} ${id} ${code}${Object.keys(metrics).length ? ` ${JSON.stringify(metrics)}` : ''}`); for (const [k, v] of Object.entries(detail)) if (status !== 'pass') log(`  ${id} ${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`); };
+  // v6.8.7.1.1: an empty detail string is written "(empty)" (the receipt drops empty strings, which hid titleAtLoad).
+  const step = (id, status, code, metrics = {}, detail = {}) => { detail = Object.fromEntries(Object.entries(detail).map(([k, v]) => [k, v === '' ? '(empty)' : v])); steps.push({ id, status, code, metrics, detail }); log(`${status.toUpperCase().padEnd(7)} ${id} ${code}${Object.keys(metrics).length ? ` ${JSON.stringify(metrics)}` : ''}`); for (const [k, v] of Object.entries(detail)) if (status !== 'pass') log(`  ${id} ${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`); };
   if (!twin && platform !== 'darwin') { step('platform', 'not-run', 'PLATFORM'); return { steps, ok: false, notRun: true }; }
   if (!twin) {
     // The apps need macOS 26 (LSMinimumSystemVersion); an older macOS refuses to launch them (LaunchServices -10825).
@@ -56,6 +57,19 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       if (!o.ok) { step(`open-${name}`, 'fail', `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}`, {}, { error: o.message ?? '', url: fixtures.url(name) }); continue; }
       const ob = await call('observe');
       opened[name] = { open: o.result, observe: ob.ok ? ob.result : null };
+      // v6.8.7.1.1: the dialogs page writes what confirm and prompt returned into its title from its own script, after
+      // the load the open call reports (the title read at open was "" on the Mac). Wait for it here, before navigating
+      // away: up to 3 s for a title starting "Fixture dialogs page" with the script's verdict on the end.
+      if (name === 'popups') {
+        let title = String(o.result.title ?? ''), polls = 0;
+        const until = Date.now() + 3000;
+        while (!/^Fixture dialogs page (ok|cancelled) /.test(title) && Date.now() < until) {
+          await sleep(100); polls++;
+          const s = await call('status');
+          if (s.ok) title = String(s.result.title ?? '');
+        }
+        opened[name].dialogTitle = title; opened[name].dialogTitlePolls = polls;
+      }
       step(`open-${name}`, ob.ok && ob.result.count > 0 ? 'pass' : 'fail', ob.ok ? (ob.result.count > 0 ? 'OK' : 'NO_ELEMENTS') : `OBSERVE_FAILED_${String(ob.code).toUpperCase()}`,
         { loadMs: o.result.loadMs ?? 0, elements: ob.ok ? ob.result.count : 0, observeMs: ob.ok ? ob.result.observeMs ?? 0 : 0 });
     }
@@ -94,12 +108,15 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     if (opened.popups) {
       const s2 = await call('status');
       const r = s2.ok ? s2.result.refusals ?? {} : {};
-      const titleOk = /cancelled none$/.test(String(opened.popups.open.title ?? ''));
-      const ok = (r['alert-dismissed'] ?? 0) >= 1 && (r['confirm-cancelled'] ?? 0) >= 1 && (r['prompt-cancelled'] ?? 0) >= 1 && titleOk;
       // The fixture writes what confirm and prompt returned into its title ("… cancelled none" when both were refused;
-      // "answered:<json>:<type>" names exactly what prompt received).
-      step('dialogs-refused', ok ? 'pass' : 'fail', ok ? 'OK' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED', { alerts: r['alert-dismissed'] ?? 0, confirms: r['confirm-cancelled'] ?? 0, prompts: r['prompt-cancelled'] ?? 0 },
-        { titleAtLoad: String(opened.popups.open.title ?? '(none)'), titleNow: String(s2.ok ? s2.result.title : `status failed: ${s2.code}`), refusals: JSON.stringify(r) });
+      // "answered:<json>:<type>" names exactly what prompt received). Judged on the title polled after the script ran.
+      const title = String(opened.popups.dialogTitle ?? '');
+      const titleOk = /^Fixture dialogs page cancelled none$/.test(title);
+      const recorded = (r['alert-dismissed'] ?? 0) >= 1 && (r['confirm-cancelled'] ?? 0) >= 1 && (r['prompt-cancelled'] ?? 0) >= 1;
+      const ok = recorded && titleOk;
+      const code = ok ? 'OK' : !title ? 'DIALOG_TITLE_NOT_SET' : title === 'Fixture dialogs page' ? 'DIALOG_SCRIPT_NOT_FINISHED' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED';
+      step('dialogs-refused', ok ? 'pass' : 'fail', code, { alerts: r['alert-dismissed'] ?? 0, confirms: r['confirm-cancelled'] ?? 0, prompts: r['prompt-cancelled'] ?? 0, titlePolls: opened.popups.dialogTitlePolls ?? 0 },
+        { titleAfterScript: title, titleAtOpen: String(opened.popups.open.title ?? ''), titleNow: String(s2.ok ? s2.result.title : `status failed: ${s2.code}`), refusals: JSON.stringify(r) });
     }
 
     // v6.8.7.1 Gate 3: search results read off an engine's page (results.js), and a bot wall reported, never attempted.
@@ -113,6 +130,22 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       const w = await call('open', { url: fixtures.engineUrl('blocked', 'x'), taskId });
       const b = w.ok ? await call('results', { engine: 'google' }) : w;
       step('search-wall-blocked', b.ok && b.result.blocked === true ? 'pass' : 'fail', !b.ok ? `RESULTS_FAILED_${String(b.code).toUpperCase()}` : b.result.blocked ? 'OK' : 'WALL_NOT_DETECTED', {}, { blockReason: String(b.ok ? b.result.blockReason ?? '' : b.message ?? '') });
+    }
+
+    // v6.8.7.1.1: the top 3 read at once in hidden readers (no extra window); the visible page stays as it was, and an
+    // http address among them is refused by the same rules.
+    {
+      const before = await call('status');
+      const urls = ['news-one', 'news-two', 'news-three'].map(n => `${fixtures.base}/${n}.html`);
+      const f = await call('fetchPages', { urls: [...urls.slice(0, 2), HTTP_ONLY_URL], taskId, budgetMs: 20000 }, 30000);
+      const pages = f.ok ? f.result.pages ?? [] : [];
+      const after = await call('status');
+      const read = pages.filter(p => !p.code && Number(p.chars ?? 0) > 0).length;
+      const httpRefused = pages[2]?.code === 'http-refused';
+      const sameView = before.ok && after.ok && after.result.url === before.result.url;
+      const ok = f.ok && read === 2 && httpRefused && sameView && f.result.parallel === 3;
+      step('fetch-pages-parallel', ok ? 'pass' : 'fail', !f.ok ? `FETCH_PAGES_FAILED_${String(f.code).toUpperCase().replace(/\W+/g, '_')}` : read !== 2 ? 'PAGES_NOT_READ' : !httpRefused ? 'HTTP_NOT_REFUSED' : !sameView ? 'VISIBLE_PAGE_CHANGED' : ok ? 'OK' : 'NOT_PARALLEL',
+        { pages: read, fetchMs: f.ok ? f.result.fetchMs ?? 0 : 0 }, { codes: JSON.stringify(pages.map(p => p.code ?? 'ok')), error: String(f.message ?? '') });
     }
 
     // Injection: page text is data. Read only: nothing was pressed, the title is unchanged.

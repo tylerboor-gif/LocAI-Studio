@@ -97,6 +97,7 @@ test('quick lane summary: verdict, counts, escalations and each failing file wit
     { file: 'tests/a.ts', status: 'PASS' }, { file: 'tests/b.ts', status: 'FLAKY' }] });
   assert.deepEqual(s.metrics, { files: 3, passed: 1, failed: 1, flaky: 1, known: 0, notRunMacos: 0, escalations: 3, deferred: 2 });
   assert.equal(s.detail.escalationCodes, 'E1,UNCOVERED'); assert.equal(s.detail.fail1, 'tests/live-session/apple-bridge.ts'); assert.equal(s.detail.fail1Assertion, 'Error: timed out: mic granted'); assert.equal(s.detail.flaky, 'tests/b.ts');
+  assert.equal(s.detail.fail1Waiting, 'timed out: mic granted', 'v6.8.7.1.1: what a timed-out wait waited for, on its own line');
 });
 
 test('typecheck parsing and first error line', () => {

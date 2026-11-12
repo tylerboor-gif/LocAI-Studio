@@ -83,6 +83,8 @@ test('fetch: readable text (article, then main, then densest block), capped, has
 test('fetch: one budget for all of them; a page that does not load is named, the rest still come back', async () => {
   let t = 0;
   const invoke = async (op, args) => {
+    // v6.8.7.1.1: this scripted app is an older LocAI Browser without fetchPages, so the pages are read in turn.
+    if (op === 'fetchPages') throw Object.assign(new Error('LocAI Browser has no operation fetchPages.'), { code: 'unknown-op' });
     if (op === 'open' && /slow/.test(args.url)) { t += 25_000; return { result: { url: args.url, origin: '', title: '' } }; }
     if (op === 'open' && /broken/.test(args.url)) throw Object.assign(new Error('nope'), { code: 'load-failed' });
     return { result: op === 'open' ? { url: args.url, origin: 'https://ok.example', title: 'OK' } : { url: 'https://ok.example/', title: 'OK', text: 'ok text', method: 'body' } };
@@ -90,4 +92,37 @@ test('fetch: one budget for all of them; a page that does not load is named, the
   const web = createBrowserWeb({ invoke, now: () => t });
   const r = await web.fetchMany({ urls: ['https://broken.example/', 'https://slow.example/', 'https://ok.example/'], taskId: 't6' });
   assert.deepEqual(r.docs.map(d => d.code ?? 'doc'), ['load-failed', 'doc', 'budget']);
+});
+
+test('fetch (v6.8.7.1.1): the top 3 read at once by LocAI Browser\'s hidden readers, one budget, order kept; refused addresses never sent', async () => {
+  const calls = [];
+  const invoke = async (op, args, opts) => {
+    calls.push({ op, args, opts });
+    if (op !== 'fetchPages') throw new Error(`unexpected ${op}`);
+    return { result: { parallel: args.urls.length, fetchMs: 900, pages: [
+      { url: 'https://a.example/', title: 'A', text: 'alpha text', origin: 'https://a.example', loadMs: 300, fetchMs: 400, method: 'article' },
+      { url: args.urls[1], code: 'load-timeout' },
+    ] } };
+  };
+  const web = createBrowserWeb({ invoke });
+  const r = await web.fetchMany({ urls: ['https://a.example/', 'https://b.example/', 'http://plain.example/'], taskId: 't7' });
+  assert.deepEqual(calls.map(c => c.op), ['fetchPages'], 'one call for all of them, no page opened in the visible view');
+  assert.deepEqual(calls[0].args.urls, ['https://a.example/', 'https://b.example/'], 'an http address is refused here and never sent');
+  assert.equal(calls[0].args.budgetMs, 20_000); assert.equal(calls[0].args.taskId, 't7');
+  assert.deepEqual(r.docs.map(d => d.code ?? d.title), ['A', 'load-timeout', 'http-refused'], 'in the order asked');
+  assert.equal(r.parallel, true); assert.equal(r.appFetchMs, 900);
+  assert.equal(r.docs[0].chars, 10); assert.match(r.docs[0].docId, /^doc-[0-9a-f]{16}$/);
+  assert.equal(web.getDoc(r.docs[0].docId).text, 'alpha text', 'kept in memory like any fetched page');
+});
+
+test('search (v6.8.7.1.1): an engine with 0 results that is not walled names why', async () => {
+  const pages = { duckduckgo: { blocked: false, results: [], itemsSeen: 0, url: 'https://html.duckduckgo.com/html/?q=x' }, brave: { blocked: false, results: [], itemsSeen: 4, url: 'https://search.brave.com/search?q=x' }, bing: { blocked: false, results: [{ title: 'Plain', url: 'http://plain.example/' }], url: 'https://www.bing.com/search?q=x' }, google: { blocked: false, results: [], url: 'https://consent.google.com/ml?continue=x' } };
+  let engine = '';
+  const invoke = async (op, args) => { if (op === 'open') { engine = Object.keys(pages).find(id => args.url.includes(id === 'duckduckgo' ? 'duckduckgo' : id)); return { result: {} }; } return { result: pages[engine] }; };
+  const web = createBrowserWeb({ invoke });
+  const r = await web.search({ query: 'x', taskId: 't8' });
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.attempts.map(a => [a.engine, a.code, a.zeroReason]), [['duckduckgo', 'no-results', 'NO_RESULT_MARKUP'], ['brave', 'no-results', 'RESULTS_UNREADABLE'], ['bing', 'no-results', 'RESULTS_REFUSED'], ['google', 'no-results', 'LANDED_ELSEWHERE']]);
+  const failing = createBrowserWeb({ invoke: async () => { throw Object.assign(new Error('x'), { code: 'http-refused' }); } });
+  assert.equal((await failing.search({ query: 'x', taskId: 't9', engines: ['google'] })).attempts[0].zeroReason, 'LOAD_HTTP_REFUSED');
 });

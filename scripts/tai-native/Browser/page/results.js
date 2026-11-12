@@ -48,11 +48,12 @@ const push = (title, href, snippet) => {
   out.push({ title: t, url, snippet: clean(snippet, 400) });
 };
 
-let method = 'engine';
+let method = 'engine', itemsSeen = 0;
 const spec = ENGINES[String(engine || '')];
 if (spec) {
   for (const item of document.querySelectorAll(spec.item)) {
     if (out.length >= max) break;
+    itemsSeen++;
     if (/\bad\b|sponsored|result--ad/i.test(String(item.className || '')) || /^sponsored\b/i.test(clean(item.textContent, 40))) continue;
     let a = null;
     try { a = item.querySelector(spec.link); } catch { a = item.querySelector('a[href]'); }
@@ -77,4 +78,4 @@ if (!out.length) {
     push(title, a.getAttribute('href'), snippet);
   }
 }
-return { blocked: false, results: out, count: out.length, method, url: location.href, title: clean(document.title, 200) };
+return { blocked: false, results: out, count: out.length, method, itemsSeen, url: location.href, title: clean(document.title, 200) };

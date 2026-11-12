@@ -111,5 +111,27 @@ await provesAsync({ claim: ['v6871.gallery_privacy'], id: 'v6871.d6.capture_shie
   await act(async () => r3.unmount());
   assert.ok(<LockedThumb />);
 });
+// v6.8.7.1.1 (Ty, Checkpoint B): the Lock button is always in the Gallery's header bar. With no PIN it opens the PIN
+// settings (it locks nothing it could not unlock); with a PIN it locks the Gallery at once.
+await provesAsync({ claim: ['v6871.gallery_privacy'], id: 'v68711.gallery_lock_always_visible', evidence: ['mounted-ui', 'production-behavior'], sourceRef: 'GalleryLockGate → GalleryLockBar (Lock button) → GalleryPinSettings (controlled Disclosure) → utils/galleryLock' }, async () => {
+  resetGalleryLockForTests(); stored = null; await loadGalleryLock();
+  const r4 = createRoot(host);
+  await act(async () => r4.render(<GalleryLockGate><div data-gallery-content>images</div></GalleryLockGate>)); await settle();
+  const lockBtn = () => host.querySelector('[data-gallery-lock]') as HTMLButtonElement | null;
+  const pinOpen = () => host.querySelector('[data-gallery-pin-settings] .ui-disclosure-button')!.getAttribute('aria-expanded');
+  assert.ok(lockBtn(), 'no PIN: the Lock button is still shown');
+  assert.match(lockBtn()!.textContent!, /Lock/, 'it says Lock in words');
+  assert.equal(lockBtn()!.getAttribute('aria-label'), 'Lock the Gallery: set a PIN first');
+  assert.equal(pinOpen(), 'false', 'the PIN settings start collapsed');
+  await act(async () => lockBtn()!.click()); await settle();
+  assert.equal(pinOpen(), 'true', 'with no PIN, Lock opens the PIN settings');
+  assert.ok(host.querySelector('#gallery-pin-new'), 'ready to set a PIN');
+  assert.ok(host.querySelector('[data-gallery-content]'), 'nothing was locked without a PIN');
+  await act(async () => { await setGalleryPin('9753'); }); await settle();
+  assert.equal(lockBtn()!.getAttribute('aria-label'), 'Lock the Gallery');
+  await act(async () => lockBtn()!.click()); await settle();
+  assert.equal(host.querySelector('[data-gallery-content]'), null, 'with a PIN, Lock locks the Gallery');
+  await act(async () => r4.unmount());
+});
 globalThis.fetch = realFetch;
 finishEvidenceSuite('v6.8.7.1 D6 Gallery privacy (scripted launcher; no Mac)');

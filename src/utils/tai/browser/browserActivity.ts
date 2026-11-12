@@ -2,7 +2,7 @@
 //
 // Proof of a step is the frame LocAI captured from the page (frame id, SHA-256, time, URL, title), never anything TAI
 // wrote. What TAI says about the step is kept as `taiSummary` and shown as "TAI's summary".
-import { activityAppend, type ActivityEntryInput } from '../activity/client';
+import { activityAppend, activityEvent, type ActivityEntryInput } from '../activity/client';
 import type { BrowserEvidence } from '../nativeClient';
 import { publishExecution, type ExecutionState } from '../hands/events';
 import { emitBrowserEvent } from './browserTask';
@@ -29,10 +29,26 @@ export function browserActivityEntry(r: BrowserStepRecord): ActivityEntryInput {
   };
 }
 
+const hhmmss = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+/**
+ * v6.8.7.1.1 (Ty, Checkpoint B: "Opened Apple" stayed "Checking…"). A browser step has no verifier, so its Activity entry
+ * waited for an outcome that never came. A step that ran resolves at once: Verified when LocAI itself captured the page
+ * (the frame is the proof, deterministic, never TAI's words), otherwise Unverified with the reason.
+ */
+export function browserStepOutcome(r: Pick<BrowserStepRecord, 'frame' | 'frameError'>): { outcome: 'verified' | 'unverified'; reason: string; evidenceRefs: string[]; basis: 'deterministic' } {
+  return r.frame
+    ? { outcome: 'verified', reason: `LocAI captured the page itself (frame ${r.frame.frameId}) at ${hhmmss(r.frame.at)}.`, evidenceRefs: [r.frame.frameId], basis: 'deterministic' }
+    : { outcome: 'unverified', reason: `LocAI has no frame of this step (${(r.frameError ?? 'none captured').slice(0, 120)}).`, evidenceRefs: [], basis: 'deterministic' };
+}
+
 /** Record one step: Activity (durable), the execution view (live), telemetry (numbers only). Never throws. */
 export async function recordBrowserActivity(r: BrowserStepRecord, state: ExecutionState): Promise<string | null> {
   publishExecution({ taskId: r.taskId, step: r.step, caption: r.taiSummary, origin: r.origin, title: r.pageTitle, state, environment: 'browser', goal: r.goal, frameId: r.frame?.frameId ?? null, frameAt: r.frame?.at ?? null });
   void emitBrowserEvent('browser.frame', r.taskId, { step: r.step, captured: !!r.frame, bytes: r.frame?.bytes ?? 0 });
-  try { const e = await activityAppend(browserActivityEntry(r), AbortSignal.timeout(3000)); return e.id; }
+  let id: string;
+  try { id = (await activityAppend(browserActivityEntry(r), AbortSignal.timeout(3000))).id; }
   catch { return null; }
+  if (r.status === 'ran') await activityEvent(id, 'verification', browserStepOutcome(r)).catch(() => null);
+  return id;
 }

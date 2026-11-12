@@ -39,6 +39,7 @@ import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
 import { createBrowserShow } from './browser-show.mjs';
 import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
+import { createBrowserIdle } from './browser-idle.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -74,6 +75,9 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     ...(fixtureEngines ? { engineUrl: (id, q) => `${fixtureEngines}/engine-${id}.html?q=${encodeURIComponent(q)}` } : {}),
   });
   let building = null, lastBuild = null, browserTask = '';
+  // v6.8.7.1.1: LocAI Browser quits after 60 s unused (no task call, no frame watched, no owner input) and starts again
+  // on demand. The live frames stop with it.
+  const browserIdle = createBrowserIdle({ supervisor, log, onQuit: () => show.stop(), ...(supervisorOptions.browserIdleMs ? { idleMs: supervisorOptions.browserIdleMs } : {}) });
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
   const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
 
@@ -145,8 +149,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
-    if (url.pathname === '/tai/native/status') { json(200, status()); return true; }
-    if (url.pathname === '/tai/native/browser/frame') { const f = show.frame(); json(200, { frame: f }); return true; }
+    if (url.pathname === '/tai/native/status') { json(200, { ...status(), browserIdle: browserIdle.status() }); return true; }
+    if (url.pathname === '/tai/native/browser/frame') { if (supervisor.status().apps.browser?.state === 'ready') browserIdle.touch(); const f = show.frame(); json(200, { frame: f }); return true; }
     if (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') {
       const e = show.readEvidence(url.searchParams.get('task'), url.searchParams.get('frame'));
       if (!e) { json(404, { error: 'No such evidence frame on this Mac.' }); return true; }
@@ -209,6 +213,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     // v6.8.7.1 D3: web search and fetch (Read tier, consent browser-read). The query and the addresses leave this Mac;
     // the text stays in the launcher's memory (30 minutes, 50 documents) and is handed back only to LocAI.
     if (url.pathname === '/tai/native/web/search' || url.pathname === '/tai/native/web/fetch' || url.pathname === '/tai/native/web/doc') {
+      browserIdle.touch();
       if (url.pathname === '/tai/native/web/doc') { const d = web.getDoc(body?.docId); json(d ? 200 : 404, d ? { doc: d } : { error: 'That page is no longer in memory (30 minutes).', code: 'doc-expired' }); return true; }
       const allowed = consent.authorize('browser', 'open', {}, null);
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
@@ -258,6 +263,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname === '/tai/native/invoke') {
       const module = String(body?.module ?? ''), op = String(body?.op ?? '');
+      if (app === 'browser') browserIdle.touch();
       const refused = policy(app, module);
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
       // A look capture leaves LocAI Senses only through /tai/native/look, which hands it straight to Qwen.
@@ -340,5 +346,5 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, web, shutdown: () => { consent.disarmAll(); show.stop(); return supervisor.shutdown(); } };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, web, shutdown: () => { consent.disarmAll(); show.stop(); browserIdle.dispose(); return supervisor.shutdown(); } };
 }

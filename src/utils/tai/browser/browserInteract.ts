@@ -27,7 +27,7 @@ let telegraphMs = DEFAULT_TELEGRAPH_MS;
 /** The telegraph delay setting, 0–2,000 ms. */
 export function setTelegraphMs(ms: number) { telegraphMs = Math.min(2000, Math.max(0, Math.round(Number(ms) || 0))); }
 
-interface Observation { observationId: string; url: string; origin: string; title: string; elements: ObservedControl[] }
+interface Observation { observationId: string; url: string; origin: string; title: string; elements: ObservedControl[]; ownerRevision?: number }
 interface Step { kind: ActKind; ref: string; name: string; value?: string }
 interface Pending { taskId: string; origin: string; query: string; question: string; at: number; paused?: boolean; consentRef?: string; abort: AbortController }
 
@@ -81,9 +81,16 @@ async function runSearch(p: Pending, context: TaiResponderContext): Promise<RunO
   const ids = { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}) };
   let before: BrowserEvidence | null = null;
   try { before = await captureBrowserEvidence(p.taskId, 'before', 2); } catch { /* recorded below */ }
+  // v6.8.7.1.1: each step re-looks at the page, so a click Ty made BETWEEN steps used to be absorbed by the next look.
+  // LocAI Browser counts every real input in its window (ownerRevision); if it moved since this run began, Ty took over.
+  let ownerRevision: number | null = null;
   for (let attempt = 0, i = 0; i < 2; attempt++) {
     if (p.abort.signal.aborted) return { said: 'Stopped. Nothing more was done.', reason: 'Stop: the task was stopped before the next step.' };
     const o = await observe(p.abort.signal);
+    if (typeof o.ownerRevision === 'number') {
+      if (ownerRevision != null && o.ownerRevision !== ownerRevision) { p.paused = true; return { said: TAKEOVER_LINE, reason: 'owner input in LocAI Browser between steps: the task paused' }; }
+      ownerRevision = o.ownerRevision;
+    }
     if (o.origin !== p.origin) return { said: `The page moved to another site (${o.origin.replace(/^https?:\/\//, '')}), so I stopped.`, reason: 'origin changed; the approval covers one site' };
     const plan = planSiteSearch(o, p.query);
     if ('none' in plan) return { said: plan.none, reason: 'no search box after a re-look' };

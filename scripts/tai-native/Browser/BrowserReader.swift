@@ -1,0 +1,203 @@
+// LocAI v6.8.7.1.1 — one hidden page reader inside LocAI Browser (fetchPages: the top 3 results read at once).
+//
+// A WKWebView that is never put in a window: no second window, nothing on screen, no focus. It shares the task's
+// non-persistent data store and applies the same rules as the visible view: HTTPS only (BrowserPolicy.swift), an http
+// redirect stopped at the redirect, downloads cancelled, new-window requests kept in this reader, JavaScript dialogs
+// answered cancel, camera/microphone denied, uploads refused — each refusal recorded through the controller. When the
+// page has loaded, the shared extract.js runs in the "locai" content world and the reader reports once, then is gone.
+import Foundation
+import AppKit
+import WebKit
+
+/// The state of one fetchPages call (main actor only).
+@MainActor
+final class BrowserFetchBatch {
+    var pages: [Int: [String: Any]] = [:]
+    var remaining: Int
+    var finished = false
+    var readers: [BrowserReader] = []
+    let started: Double
+    init(count: Int, started: Double) { remaining = count; self.started = started }
+}
+
+@MainActor
+final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
+    private var webView: WKWebView?
+    private var navigation: WKNavigation?
+    private var done: (@MainActor ([String: Any]) -> Void)?
+    private var requested = ""
+    private var started: Double = 0
+    private let extract: String
+    private let world: WKContentWorld
+    private let maxChars: Int
+    private let record: @MainActor (String, URL?) -> Void
+    private let store: WKWebsiteDataStore
+    private let setup: String?
+
+    init(store: WKWebsiteDataStore, setup: String?, extract: String, world: WKContentWorld, maxChars: Int, record: @escaping @MainActor (String, URL?) -> Void) {
+        self.store = store
+        self.setup = setup
+        self.extract = extract
+        self.world = world
+        self.maxChars = maxChars
+        self.record = record
+    }
+
+    func read(_ raw: String, done: @escaping @MainActor ([String: Any]) -> Void) {
+        self.done = done
+        requested = raw
+        started = brokerNowMs()
+        let check = browserCheckURL(raw, allowLoopback: browserAllowLoopback)
+        guard check.ok, let url = check.url else {
+            record(check.code, URL(string: raw))
+            report(["url": raw, "code": check.code])
+            return
+        }
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = store
+        if let setup {
+            config.userContentController.addUserScript(WKUserScript(source: setup, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
+        }
+        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 1180, height: 820), configuration: config)
+        wv.navigationDelegate = self
+        wv.uiDelegate = self
+        webView = wv
+        navigation = wv.load(URLRequest(url: url))
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64(BROWSER_LOAD_DEADLINE_MS) * 1_000_000)
+            self?.report(["url": raw, "code": "load-timeout"])
+        }
+    }
+
+    /// The batch's budget ended or LocAI Browser closed: stop loading and report nothing more.
+    func stop() {
+        done = nil
+        teardown()
+    }
+
+    private func teardown() {
+        webView?.stopLoading()
+        webView?.navigationDelegate = nil
+        webView?.uiDelegate = nil
+        webView = nil
+        navigation = nil
+    }
+
+    private func report(_ result: [String: Any]) {
+        guard let d = done else { return }
+        done = nil
+        var r = result
+        r["fetchMs"] = Int(brokerNowMs() - started)
+        teardown()
+        d(r)
+    }
+
+    private func readPage(_ wv: WKWebView) {
+        let loadMs = Int(brokerNowMs() - started)
+        Task { @MainActor [weak self] in
+            guard let self, self.done != nil else { return }
+            do {
+                let value = try await wv.callAsyncJavaScript(self.extract, arguments: ["maxChars": self.maxChars], in: nil, contentWorld: self.world)
+                guard var r = value as? [String: Any] else { self.report(["url": self.requested, "code": "script-result"]); return }
+                r["loadMs"] = loadMs
+                r["origin"] = browserOrigin(wv.url)
+                if r["url"] == nil { r["url"] = wv.url?.absoluteString ?? self.requested }
+                if r["title"] == nil { r["title"] = wv.title ?? "" }
+                r["requested"] = self.requested
+                self.report(r)
+            } catch {
+                self.report(["url": self.requested, "code": "script-failed"])
+            }
+        }
+    }
+
+    // ── WKNavigationDelegate: the same rules as the visible view ───────────────────────────────
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        let url = navigationAction.request.url
+        if navigationAction.shouldPerformDownload { record("download-refused", url); return .cancel }
+        let isMain = navigationAction.targetFrame?.isMainFrame ?? true
+        if navigationAction.targetFrame == nil { record("new-window-same-view", url); return .cancel }
+        let raw = url?.absoluteString ?? ""
+        if raw == "about:blank" || raw.hasPrefix("about:srcdoc") || url?.scheme == "data" && !isMain || url?.scheme == "blob" && !isMain { return .allow }
+        let check = browserCheckURL(raw, allowLoopback: browserAllowLoopback)
+        if !check.ok {
+            record(check.code, url)
+            if isMain { report(["url": requested, "code": check.code]) }
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationResponse: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        let http = navigationResponse.response as? HTTPURLResponse
+        let disposition = (http?.value(forHTTPHeaderField: "Content-Disposition") ?? "").lowercased()
+        if !navigationResponse.canShowMIMEType || disposition.hasPrefix("attachment") {
+            record("download-refused", navigationResponse.response.url)
+            if navigationResponse.isForMainFrame { report(["url": requested, "code": "download-refused"]) }
+            return .cancel
+        }
+        return .allow
+    }
+
+    func webView(_ webView: WKWebView, didReceiveServerRedirectForProvisionalNavigation navigation: WKNavigation!) {
+        let url = webView.url
+        let check = browserCheckURL(url?.absoluteString ?? "", allowLoopback: browserAllowLoopback)
+        if !check.ok {
+            record(check.code, url)
+            webView.stopLoading()
+            report(["url": requested, "code": check.code])
+        }
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard navigation === self.navigation else { return }
+        readPage(webView)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        guard navigation === self.navigation else { return }
+        report(["url": requested, "code": "load-failed"])
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        guard navigation === self.navigation else { return }
+        let ns = error as NSError
+        let code = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorAppTransportSecurityRequiresSecureConnection ? "http-refused" : "load-failed"
+        if code == "http-refused" { record(code, webView.url) }
+        report(["url": requested, "code": code])
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        report(["url": requested, "code": "content-ended"])
+    }
+
+    // ── WKUIDelegate: every request a page makes is refused and recorded ───────────────────────
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        record("new-window-same-view", navigationAction.request.url)
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        record("alert-dismissed", webView.url)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        record("confirm-cancelled", webView.url)
+        return false
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        record("prompt-cancelled", webView.url)
+        return nil
+    }
+
+    func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {
+        record("media-denied", webView.url)
+        return .deny
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        record("upload-refused", webView.url)
+        return nil
+    }
+}

@@ -21,9 +21,10 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { nativeConsent, webSearch, webFetch, webFetchMany, type WebDoc, type WebResult, type WebSearchOutcome, type NativeCallError } from '../nativeClient';
 import { effectiveRestrictions } from '../sourcePolicy';
-import { activityAppend, type ActivityEntryInput } from '../activity/client';
+import { activityAppend, activityEvent, type ActivityEntryInput } from '../activity/client';
+import { browserStepOutcome } from './browserActivity';
 import { publishExecution } from '../hands/events';
-import { emitBrowserEvent, newBrowserTaskId } from './browserTask';
+import { emitBrowserEvent, newBrowserTaskId, onBrowserTaskStop } from './browserTask';
 import { BROWSER_CONSENT_OFF } from './browserIntent';
 import { rankHybrid, words as rankWords, minSimilarityFor, type RankChunk } from '../../knowing/hybridRank';
 import type { SuppliedItem } from '../../knowing/modelSaw';
@@ -166,10 +167,22 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
   // D3: "Looking that up" at once, before the first page loads.
   if (opts.announce !== false) context.onText?.(LOOKING);
   const taskId = newBrowserTaskId();
+  // v6.8.7.1.1 (house rule 3): Stop or Pause from MiniTAI or by voice ends this lookup. The search or page load in flight
+  // is aborted (the launcher cancels it in LocAI Browser) and no later stage starts. A paused lookup is not resumed.
+  const stop = new AbortController();
+  const offStop = onBrowserTaskStop((id) => { if (id === taskId) stop.abort(); });
+  try { return await lookUpTask(responder, question, query, { ...context, signal: context.signal ? AbortSignal.any([context.signal, stop.signal]) : stop.signal }, opts, taskId, stop.signal); }
+  finally { offStop(); }
+}
+
+export const LOOKUP_STOPPED = 'Stopped. I didn’t read anything more.';
+async function lookUpTask(responder: TaiResponder, question: string, query: string, context: Turn, opts: { announce?: boolean }, taskId: string, stopped: AbortSignal): Promise<LookupResult> {
+  const halt = (stage: string): LookupResult => ({ answered: true, text: `${opts.announce !== false ? LOOKING : ''}${LOOKUP_STOPPED}`, reason: `Stop: the owner stopped the lookup during ${stage}; nothing more was searched, read or answered.` });
   const t0 = Date.now();
   const ids = { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) };
   publishExecution({ taskId, step: 1, caption: `Searching for ${query}`, origin: '', title: '', state: 'working', environment: 'browser', goal: `Look up: ${query}` });
   const search = await dispatchCapability<WebSearchOutcome>({ id: 'web.search', args: { query, taskId }, requestedBy: 'owner-intent', why: `Look up: ${query}`, ...ids });
+  if (stopped.aborted) return halt('the search');
   if (search.status === 'refused') {
     publishExecution({ taskId, state: 'stopped', caption: 'Web pages are off.' });
     return { answered: opts.announce !== false, text: (opts.announce !== false ? LOOKING : '') + (/consent|is off/i.test(search.reason ?? '') ? BROWSER_CONSENT_OFF : search.reason ?? 'I can’t search the web right now.'), reason: `web.search refused: ${search.reason}` };
@@ -186,9 +199,11 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
   publishExecution({ taskId, step: 2, caption: `Reading ${Math.min(3, s.results.length)} pages`, state: 'working' });
   const top: WebResult[] = s.results.slice(0, 3);
   const fetched = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }>; ms: number }>({ id: 'web.fetch', args: { urls: top.map(r => r.url), taskId }, requestedBy: 'owner-intent', why: `Read the top results for: ${query}`, ...ids });
+  if (stopped.aborted) return halt('page reading');
   const docs = (fetched.status === 'ran' ? fetched.result?.value.docs ?? [] : []).filter((d): d is WebDoc => 'docId' in d && d.chars > 0);
   const failed = (fetched.status === 'ran' ? fetched.result?.value.docs ?? [] : []).filter(d => !('docId' in d)).length;
-  docs.forEach((d, i) => { void activityAppend(webPageActivity(taskId, i + 1, d, query, context.currentTurnId, context.sessionId), AbortSignal.timeout(3000)).catch(() => null); });
+  // v6.8.7.1.1: each page record gets its outcome at once (no verifier would ever write one; it showed "Checking…").
+  docs.forEach((d, i) => { void activityAppend(webPageActivity(taskId, i + 1, d, query, context.currentTurnId, context.sessionId), AbortSignal.timeout(3000)).then(e => activityEvent(e.id, 'verification', browserStepOutcome({ frame: null, frameError: 'read in a hidden reader; LocAI kept the text hash' }))).catch(() => null); });
   void emitBrowserEvent('browser.fetch', taskId, { pages: docs.length, failed, chars: docs.reduce((n, d) => n + d.chars, 0), ms: Date.now() - t0 });
   if (!docs.length) {
     publishExecution({ taskId, state: 'stopped', caption: 'The pages did not load.' });
@@ -198,6 +213,7 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
   const notes = [...(failed ? [`${failed} page${failed > 1 ? 's' : ''} didn’t load.`] : []), ...(docs.some(d => d.truncated) ? ['A page was longer than LocAI reads (60,000 characters), so it was cut.'] : [])];
   publishExecution({ taskId, step: 3, caption: `Answering from ${docs.length} page${docs.length > 1 ? 's' : ''}`, state: 'working' });
   const r = await answerFromDocs(responder, question, docs, context, { notes, why: `Looked up on the web (${s.engine}): read ${docs.length} page(s)` });
+  if (stopped.aborted) return halt('the answer');
   publishExecution({ taskId, state: 'done', caption: `Answered from ${docs.length} page${docs.length > 1 ? 's' : ''}` });
   return { answered: true, text: `${opts.announce !== false ? LOOKING : ''}${r}`, reason: `web lookup answered from ${docs.length} page(s)` };
 }

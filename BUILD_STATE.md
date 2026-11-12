@@ -1,4 +1,13 @@
-# v6.8.7.1 — Show Me, Look It Up, TAI's Browser (closed for Owner Checkpoint B)
+# v6.8.7.1 — fixes after Owner Checkpoint B (v6.8.7.1.1)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Checkpoint B receipts on `8be699ae` (ci 8/2,
+browse-b 10/1/1) and the first sandbox-ci run were read. This push: MiniTAI's Stop/Pause/Take over now reach the running
+browser task (cause found and fixed, mounted test); takeover counted layer by layer and a click between steps now pauses;
+test fixes (browser-sim dialogs, closed pure chain, apple-bridge reporting); preview, Activity, Gallery lock and icon
+button fixes; LocAI Browser idle quit, parallel hidden readers, engine zero-result reasons; grid runner choice. Linux only:
+Stop and takeover are not proven on Ty's Mac yet. No candidate named. Details: [CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md#v68711--fixes-after-owner-checkpoint-b), status: [RESUME](RESUME.md).
+
+# v6.8.7.1 — Show Me, Look It Up, TAI's Browser (closed for Owner Checkpoint B; historical)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1, built on main `cbb2507a8f050e9bb60b7e4449b355c3a09bd418`;
 inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gates 0–6 are implemented and

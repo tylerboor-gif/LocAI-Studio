@@ -35,8 +35,20 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
     emit({ type: 'refusal', ...entry });
   };
   const facts = () => ({ url: page?.url ?? '', origin: page ? originOf(page.url) ?? '' : '', title: page?.title ?? '', canGoBack: history.length > 1, statusCode: page?.status ?? 0, taskId, navigationRevision, ownerInputs, twin: true });
+  // v6.8.7.1.1 takeover layers (see BrowserModule.swift): the twin's only owner input is the test seam, so all agree.
+  const ownerLayers = () => ({ monitorInstalled: true, monitorEventsSeen: ownerInputs, monitorEventsOtherWindow: 0, ownerEventsSent: ownerInputs, appActive: false, windowVisible: !!page });
 
   async function load(url) {
+    const r = await loadDoc(url);
+    if (!r.ok) return r;
+    navigationRevision++;
+    observations.clear();
+    page = r.pg;
+    return { ok: true, loadMs: r.loadMs };
+  }
+
+  /** Load and parse one page without showing it (the visible page, or a hidden reader's page for fetchPages). */
+  async function loadDoc(url) {
     const started = now();
     // Redirects are followed one hop at a time, each hop checked by the same policy (an https page that redirects to http
     // is refused, exactly as WebKit's navigation delegate refuses it).
@@ -62,24 +74,22 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
     if (typeof window.setTimeout !== 'function') window.setTimeout = setTimeout;
     try { delete window.__locai; } catch { window.__locai = undefined; }   // linkedom may reuse one window object across documents
     new Function('window', 'document', 'MutationObserver', PAGE.setup)(window, document, window.MutationObserver);
-    navigationRevision++;
-    observations.clear();
-    page = { url: finalUrl, title: String(document.title ?? '').trim(), status: res.status, window, document };
+    const pg = { url: finalUrl, title: String(document.title ?? '').trim(), status: res.status, window, document };
     // Page scripts run only on LocAI's own fixture pages (loopback, marked); never on any other page.
     if (allowLoopback && document.querySelector('meta[name="locai-fixture"][content="run-scripts"]')) {
       for (const s of document.querySelectorAll('script')) {
         try { new Function('window', 'document', 'setTimeout', 'alert', 'confirm', 'prompt', s.textContent)(window, document, window.setTimeout, () => record('alert-dismissed', finalUrl), () => { record('confirm-cancelled', finalUrl); return false; }, () => { record('prompt-cancelled', finalUrl); return null; }); }
         catch { /* a fixture's own error */ }
       }
-      page.title = String(document.title ?? '').trim();
+      pg.title = String(document.title ?? '').trim();
     }
-    return { ok: true, loadMs: now() - started };
+    return { ok: true, pg, loadMs: now() - started };
   }
 
-  async function run(name, args) {
-    if (!page) throw Object.assign(new Error('LocAI Browser has no page open.'), { code: 'not-open' });
-    const { window, document } = page;
-    const location = window.location ?? new URL(page.url);
+  async function run(name, args, pg = page) {
+    if (!pg) throw Object.assign(new Error('LocAI Browser has no page open.'), { code: 'not-open' });
+    const { window, document } = pg;
+    const location = window.location ?? new URL(pg.url);
     const fn = new AsyncFunction('window', 'document', 'location', ...Object.keys(args), PAGE[name]);
     return fn(window, document, location, ...Object.values(args));
   }
@@ -109,7 +119,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
   }
 
   const module = {
-    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'act', 'snapshot', 'show', 'close', 'fetchPages'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read', 'interact'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
       const a = call.args ?? {};
       const opened = async (url) => {
@@ -120,7 +130,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
       };
       const checked = () => { const c = checkBrowserUrl(a.url, { allowLoopback }); if (!c.ok) { record(c.code, a.url); call.fail(c.code, c.reason, 'refused'); return null; } return c.url; };
       switch (call.op) {
-        case 'status': return call.finish({ ...facts(), open: !!page, loading: false, refusals: { ...refusalCounts }, recentRefusals: refusals.slice(-10), windowFocused: false, windowTitle: page ? `TAI · ${page.title || originOf(page.url)}` : '', dataStore: 'non-persistent' });
+        case 'status': return call.finish({ ...facts(), ...ownerLayers(), open: !!page, loading: false, refusals: { ...refusalCounts }, recentRefusals: refusals.slice(-10), windowFocused: false, windowTitle: page ? `TAI · ${page.title || originOf(page.url)}` : '', dataStore: 'non-persistent' });
         case 'open': {
           const url = checked(); if (!url) return;
           const task = String(a.taskId ?? '').slice(0, 100);
@@ -161,6 +171,23 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           const handle = `browser-${randomBytes(9).toString('hex')}.png`;
           writeFileSync(join(exchangeDir, handle), TINY_PNG, { mode: 0o600 });
           return call.finish({ ...base, format: 'png', bytes: TINY_PNG.length, handle });
+        }
+        case 'fetchPages': {
+          // v6.8.7.1.1: up to 3 pages read at once in hidden readers (the visible page is untouched), one budget.
+          const urls = (Array.isArray(a.urls) ? a.urls : []).slice(0, 3).map(String), started = now();
+          const maxChars = Math.min(BROWSER_LIMITS.extractMaxChars, Math.max(1000, Number.isInteger(a.maxChars) ? a.maxChars : BROWSER_LIMITS.extractMaxChars));
+          const budgetMs = Math.min(20_000, Math.max(1_000, Number.isInteger(a.budgetMs) ? a.budgetMs : 20_000));
+          const readOne = async (url) => {
+            const t0 = now(), r = await loadDoc(url);
+            if (!r.ok) return { url, code: r.code, fetchMs: now() - t0 };
+            try { const x = await run('extract', { maxChars }, r.pg); return { ...x, url: x.url ?? r.pg.url, title: x.title ?? r.pg.title, origin: originOf(r.pg.url) ?? '', loadMs: r.loadMs, fetchMs: now() - t0, requested: url, twin: true }; }
+            catch { return { url, code: 'script-failed', fetchMs: now() - t0 }; }
+          };
+          let timer;
+          const budget = new Promise(res => { timer = setTimeout(() => res(null), budgetMs); });
+          const pages = await Promise.all(urls.map(u => Promise.race([readOne(u), budget.then(() => ({ url: u, code: 'budget' }))])));
+          clearTimeout(timer);
+          return call.finish({ pages, fetchMs: now() - started, parallel: urls.length, twin: true });
         }
         case 'close': page = null; history = []; observations.clear(); return call.finish({ closed: true });
         // Test seam only (the twin has no window): what a real mouse or key event in the window does.
