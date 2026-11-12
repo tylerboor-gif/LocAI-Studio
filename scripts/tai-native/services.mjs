@@ -38,6 +38,7 @@ import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
 import { createBrowserShow } from './browser-show.mjs';
+import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
@@ -64,6 +65,14 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   const startedAt = Date.now();
   // v6.8.7.1 D4: live frames (memory only) and LocAI-captured evidence frames for LocAI Browser.
   const show = createBrowserShow({ supervisor, selfRoot, log, ...(supervisorOptions.evidenceDir ? { evidenceDir: supervisorOptions.evidenceDir } : fixture ? { evidenceDir: mkdtempSync(join(tmpdir(), 'locai-evidence-')) } : {}) });
+  // v6.8.7.1 D3: search and fetch through LocAI Browser; fetched documents in memory only (browser-web.mjs).
+  const browserFixtures = envValue('LOCAI_BROWSER_FIXTURES') === '1';
+  const fixtureEngines = browserFixtures ? String(envValue('LOCAI_WEB_FIXTURE_ENGINES') ?? '') : '';
+  const web = createBrowserWeb({
+    allowLoopback: browserFixtures,
+    invoke: async (op, args, opts = {}) => { await ready('browser'); return supervisor.invoke('browser', 'browser', op, args, opts); },
+    ...(fixtureEngines ? { engineUrl: (id, q) => `${fixtureEngines}/engine-${id}.html?q=${encodeURIComponent(q)}` } : {}),
+  });
   let building = null, lastBuild = null;
   /** TAI's camera policy as LocAI Senses reports it (TAI_CAMERA_USE); unknown until Senses has answered. */
   const taiCameraUse = () => supervisor.status().apps.senses?.manifest?.find(m => m.id === 'imageSource')?.taiCameraUse;
@@ -197,6 +206,25 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       catch (e) { json(e?.code === 'invalid' ? 422 : 503, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
       return true;
     }
+    // v6.8.7.1 D3: web search and fetch (Read tier, consent browser-read). The query and the addresses leave this Mac;
+    // the text stays in the launcher's memory (30 minutes, 50 documents) and is handed back only to LocAI.
+    if (url.pathname === '/tai/native/web/search' || url.pathname === '/tai/native/web/fetch' || url.pathname === '/tai/native/web/doc') {
+      if (url.pathname === '/tai/native/web/doc') { const d = web.getDoc(body?.docId); json(d ? 200 : 404, d ? { doc: d } : { error: 'That page is no longer in memory (30 minutes).', code: 'doc-expired' }); return true; }
+      const allowed = consent.authorize('browser', 'open', {}, null);
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      allowed.consume();
+      const taskId = String(body?.taskId ?? '').slice(0, 100) || `web-${Date.now()}`;
+      const ac = new AbortController(); res.on('close', () => { if (!res.writableFinished) ac.abort(); });
+      show.start();
+      try {
+        if (url.pathname === '/tai/native/web/search') {
+          const engines = Array.isArray(body?.engines) ? body.engines.filter(e => ENGINES[e]).slice(0, 4) : DEFAULT_ENGINE_ORDER;
+          json(200, await web.search({ query: body?.query, taskId, engines, signal: ac.signal }));
+        } else if (Array.isArray(body?.urls)) json(200, await web.fetchMany({ urls: body.urls.map(String), taskId, signal: ac.signal }));
+        else json(200, { doc: await web.fetchPage({ url: String(body?.url ?? ''), taskId, signal: ac.signal }) });
+      } catch (e) { json(e?.code && /refused|invalid|credentials/.test(e.code) ? 422 : 502, { error: String(e?.message ?? e), code: e?.code ?? 'error' }); }
+      return true;
+    }
     if (url.pathname === '/tai/native/browser/show') {
       try { const out = await supervisor.invoke('browser', 'browser', 'show', {}, { deadlineMs: 3000, launch: false }); json(200, out.result); }
       catch (e) { fail(e); }
@@ -307,5 +335,5 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     json(404, { error: 'unknown native route' }); return true;
   }
 
-  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, shutdown: () => { consent.disarmAll(); show.stop(); return supervisor.shutdown(); } };
+  return { handle, status, build, ready, supervisor, policy, consent, mode, shield, show, web, shutdown: () => { consent.disarmAll(); show.stop(); return supervisor.shutdown(); } };
 }

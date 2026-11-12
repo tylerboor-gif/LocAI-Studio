@@ -13,7 +13,7 @@ import { parseHTML } from 'linkedom';
 import { checkBrowserUrl, originOf, BROWSER_LIMITS } from './browser-policy.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
+const PAGE = Object.fromEntries(['setup', 'observe', 'extract', 'highlight', 'results'].map(n => [n, readFileSync(join(here, 'Browser', 'page', `${n}.js`), 'utf8')]));
 const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 // A 1×1 JPEG and a 1×1 PNG: the twin has no renderer, so frames are fixed and say so.
 const TINY_JPEG = Buffer.from('/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=', 'base64');
@@ -95,7 +95,7 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
   };
 
   const module = {
-    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'snapshot', 'show', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
+    manifest: () => ({ id: 'browser', version: '1', operations: ['status', 'open', 'navigate', 'back', 'observe', 'stale', 'highlight', 'extract', 'results', 'snapshot', 'show', 'close'], readiness: 'ready', permission: 'not-required', osGating: { minimum: '26.0' }, app: 'browser', dataStore: 'non-persistent', httpsOnly: true, loopbackFixtures: allowLoopback, tiers: ['read'], maxElements: BROWSER_LIMITS.maxElements, observationTtlMs: BROWSER_LIMITS.observationTtlMs, fixture: true, twin: true }),
     async invoke(call) {
       const a = call.args ?? {};
       const opened = async (url) => {
@@ -132,6 +132,11 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
         case 'extract': {
           const started = now();
           try { const r = await run('extract', { maxChars: Math.min(BROWSER_LIMITS.extractMaxChars, Math.max(1000, Number.isInteger(a.maxChars) ? a.maxChars : BROWSER_LIMITS.extractMaxChars)) }); return call.finish({ ...r, extractMs: now() - started, origin: originOf(page.url), twin: true }); }
+          catch (e) { return call.fail(e.code ?? 'script-failed', String(e.message ?? e), 'error'); }
+        }
+        case 'results': {
+          const started = now();
+          try { const r = await run('results', { engine: String(a.engine ?? '').slice(0, 20), maxResults: Math.min(8, Math.max(1, Number.isInteger(a.maxResults) ? a.maxResults : 8)) }); return call.finish({ ...r, resultsMs: now() - started, origin: originOf(page.url), twin: true }); }
           catch (e) { return call.fail(e.code ?? 'script-failed', String(e.message ?? e), 'error'); }
         }
         case 'snapshot': {

@@ -179,6 +179,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
       // v6.8.6 Gate B: a deep or frontier-level turn may go to Apple Cloud first (withCloudLanes decides from the typed
       // route; a failure is recorded there and this turn continues below with the brain the route chose).
+      // v6.8.7.1 Gate 3 (D3): a turn that needs fresh information is looked up on the web first, when the owner turned
+      // web pages on (browser/webLookup.ts). Null: web pages are off or the turn is not fresh; answer as before.
+      if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
+        const web = await context.freshLookup(decision);
+        if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return web; }
+      }
       if (context.cloudAuto) {
         const cloud = await context.cloudAuto(decision);
         if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return cloud; }

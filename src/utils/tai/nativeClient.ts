@@ -221,3 +221,27 @@ export async function showBrowserWindow(): Promise<boolean> {
   const r = await fetchImpl('/launcher/tai/native/browser/show', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => null);
   return !!r?.ok;
 }
+
+// ── v6.8.7.1 D3: web search and fetch through LocAI Browser (launcher browser-web.mjs; Read tier, consent browser-read) ──
+export interface WebResult { title: string; url: string; snippet: string }
+export interface WebAttempt { engine: string; code: string; ms: number; count: number; method?: string }
+export interface WebSearchOutcome { ok: boolean; code?: string; engine?: string; query?: string; results?: WebResult[]; attempts: WebAttempt[]; ms?: number }
+export interface WebDoc { docId: string; url: string; title: string; origin: string; text: string; chars: number; fullChars: number; truncated: boolean; method: string; textSha256: string; fetchedAt: number; loadMs: number; fetchMs: number }
+async function webPost<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  const r = await fetchImpl(`/launcher/tai/native/web/${path}`, { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  const b = await r.json().catch(() => ({}));
+  if (!r.ok) throw new NativeCallError(String(b?.code ?? `http-${r.status}`), String(b?.error ?? 'LocAI Browser could not do that.'));
+  return b as T;
+}
+/** Search the web in LocAI Browser, engine by engine (the launcher reads the results off the page). */
+export const webSearch = (query: string, taskId: string, signal?: AbortSignal, engines?: readonly string[]) => webPost<WebSearchOutcome>('search', { query, taskId, ...(engines ? { engines } : {}) }, signal);
+/** Fetch up to 3 pages in turn (one 20-second budget). Each entry is a document or `{ url, code }`. */
+export const webFetchMany = (urls: readonly string[], taskId: string, signal?: AbortSignal) => webPost<{ docs: Array<WebDoc | { url: string; code: string }>; ms: number }>('fetch', { urls, taskId }, signal);
+/** Fetch one page. */
+export const webFetch = (url: string, taskId: string, signal?: AbortSignal) => webPost<{ doc: WebDoc }>('fetch', { url, taskId }, signal).then(r => r.doc);
+/** A document fetched in the last 30 minutes (memory only on the launcher), or null. */
+export async function webDoc(docId: string): Promise<WebDoc | null> {
+  const r = await fetchImpl('/launcher/tai/native/web/doc', { method: 'POST', headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ docId }) }).catch(() => null);
+  if (!r?.ok) return null;
+  return ((await r.json()) as { doc: WebDoc }).doc ?? null;
+}

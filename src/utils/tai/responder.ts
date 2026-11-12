@@ -34,6 +34,10 @@ export interface TaiResponderContext {
    *  its typed route. Resolves the answer when Apple Cloud answered, or null to answer as usual (not escalated, or the
    *  lane failed and the failure is already recorded). Absent: no automatic escalation for this turn. */
   cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean }) => Promise<string | null>;
+  /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
+   *  before answering; when the route says the turn needs fresh information and web pages are on, LocAI searches and
+   *  answers from the pages (resolves the answer). Null: answer as usual. */
+  freshLookup?: (decision: { needsFreshInformation?: boolean; intent?: string; tier?: string }) => Promise<string | null>;
   /** v6.8.6.3 Gate B (§4.2): what LocAI read for this turn before the model ran (host-first), as plain lines with the
    *  exact days read. The brain answers from it; its reply is checked against it (A05). */
   hostRead?: string;

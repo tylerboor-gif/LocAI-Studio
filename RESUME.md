@@ -43,7 +43,7 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 | 1 — LocAI Browser, Read tier | Done; Mac proof = `browser-sim-mac` in the `ci` stage |
 | 2 — Show me | Done; Mac proof = `ci` stage (live and evidence frames) |
 | Owner checkpoint A (`browse-a`) | `browse-a` on `0f0a4eb`: 5 pass, 1 fail (`browser-sim-mac` 24/25, `DIALOG_ANSWERED`); superseded by the `ci` stage |
-| 3 — Search and fetch | Not started |
+| 3 — Search and fetch | Done (Linux: twin + fixture engines); Mac proof = `browser-sim-mac` search steps in the `ci` stage, live engines in `browse-b` |
 | 4 — Context budget (+ PCC offer) | Not started |
 | 5 — Interact tier | Not started |
 
@@ -54,9 +54,25 @@ Gate 0–2 reports and the first Mac findings: [GATES_0_2](docs/build-contract/v
 - E1: `package.json` (new `gallery:reset-pin` script), `src/utils/bench/suites.ts`, `scripts/run-suites.mjs`, `scripts/quick-lane.mjs` (`--report`).
 - E3: `scripts/tai-native/services.mjs`, `consent.mjs`, `scripts/tai-store/activity.mjs`; later `policy.ts`, `dispatch.ts`.
 
+## Gate 3 (D3) — search and fetch
+
+- `web.search` / `web.fetch` (Read tier, `browser-read`, one dispatcher): LocAI Browser opens the engine's results page
+  and `Browser/page/results.js` reads them (engine selectors, generic fallback; DuckDuckGo → Brave → Bing → Google; a bot
+  wall is `engine-blocked`, never attempted). Fetch = open + `extract.js`, 60,000 chars; launcher memory only (30 min, 50
+  docs, `browser-web.mjs`); Activity keeps URL, title, text hash, time.
+- Answering (`src/utils/tai/browser/webLookup.ts`): ~1,200-char passages ranked with the Shelf's `rankHybrid` (words +
+  Apple vectors when they answer within 1.5 s), top 6 as `[W1]…` data, tools off; LocAI appends `Sources: … (fetched HH:MM)`.
+- Triggers: "search the web for / look up / google …", or the typed route's `needs_fresh_information` through the new
+  `context.freshLookup` hook in `hybridBrain.ts` (web pages off → answered as before). "Looking that up" is said at once.
+  A conversation holding Mail/Reminders/Contacts/Shelf/Hands facts asks `Search the web for "<query>"?` first.
+- MacGPT (cloud) is not wrapped: page text is answered by a local brain only.
+
 ## Questions for Ty
 
-None. Answered by Ty: (1) no PIN → Gallery images are hidden only while TAI captures the screen and come back by themselves (implemented: launcher sends a release when the capture ends; a set PIN stays locked); (2) `tai-native-build-stall.ts` requiring all three apps: approved.
+1. **"Fetch the top 3 in parallel (20 seconds total)":** LocAI Browser has one web view, so the three pages are read in
+   turn inside the one 20-second budget (safer reading; no second browser process). Say if you want parallel windows.
+
+Answered by Ty: (1) no PIN → Gallery images are hidden only while TAI captures the screen and come back by themselves (implemented: launcher sends a release when the capture ends; a set PIN stays locked); (2) `tai-native-build-stall.ts` requiring all three apps: approved.
 
 ## Owner-accepted exceptions
 

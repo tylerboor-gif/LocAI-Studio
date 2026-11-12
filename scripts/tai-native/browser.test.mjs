@@ -44,7 +44,7 @@ test('bundle: LocAI Browser holds no macOS privacy permissions and is a normal w
   const sources = APPS.browser.sources(join(root, 'scripts/tai-native'));
   assert.equal(sources[0], 'Shared/BrokerCore.swift');
   assert.ok(sources.every(f => f === 'Shared/BrokerCore.swift' || f.startsWith('Browser/')), 'Browser sources only (no Senses modules)');
-  assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/extract.js', 'Browser/page/highlight.js', 'Browser/page/observe.js', 'Browser/page/setup.js']);
+  assert.deepEqual(APPS.browser.resources(join(root, 'scripts/tai-native')), ['Browser/page/extract.js', 'Browser/page/highlight.js', 'Browser/page/observe.js', 'Browser/page/results.js', 'Browser/page/setup.js']);
   assert.match(sourceHash(root, 'browser'), /^[0-9a-f]{64}$/);
   const swift = readFileSync(join(root, 'scripts/tai-native/Browser/BrowserModule.swift'), 'utf8');
   assert.match(swift, /WKWebsiteDataStore\.nonPersistent\(\)/);

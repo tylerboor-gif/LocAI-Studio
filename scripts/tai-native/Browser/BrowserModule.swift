@@ -1,6 +1,6 @@
 // LocAI v6.8.7.1 D2 — the `browser` broker module: one WKWebView in one window, Read tier.
 //
-// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, snapshot {purpose}, close.
+// Operations: status, open {url, taskId}, navigate {url}, back, observe, extract, results {engine}, snapshot {purpose}, close.
 // (highlight arrives with Show me; act with the Interact tier: both refuse until then.)
 //
 // Rules held here, not by any model:
@@ -40,7 +40,7 @@ final class BrowserModule: BrokerModule {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version,
-         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "snapshot", "show", "close"],
+         "operations": ["status", "open", "navigate", "back", "observe", "stale", "highlight", "extract", "results", "snapshot", "show", "close"],
          "readiness": "ready", "permission": "not-required", "osGating": ["minimum": "26.0"], "app": "browser",
          "dataStore": "non-persistent", "httpsOnly": true, "loopbackFixtures": browserAllowLoopback, "tiers": ["read"],
          "maxElements": BROWSER_MAX_ELEMENTS, "observationTtlMs": Int(BROWSER_OBSERVATION_TTL_MS)]
@@ -90,6 +90,7 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         case "observe": observe(call)
         case "stale": stale(call)
         case "extract": extract(call)
+        case "results": results(call)
         case "snapshot": snapshot(call)
         case "close": closeWindow(reason: "close"); call.finish(["closed": true])
         case "highlight": highlight(call)
@@ -393,6 +394,25 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
                 call.finish(r)
             } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
             catch { call.fail("script-failed", "The page text could not be read: \(error.localizedDescription)", .error) }
+        }
+    }
+
+    // v6.8.7.1 D3: a search engine's results page, read by the shared results.js (engine selectors, generic fallback,
+    // bot walls reported as blocked and never attempted).
+    private func results(_ call: BrokerCall) {
+        let started = brokerNowMs()
+        let engine = String(((call.args["engine"] as? String) ?? "").prefix(20))
+        let maxResults = min(8, max(1, (call.args["maxResults"] as? Int) ?? 8))
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                var r = try await self.runScript("results", ["engine": engine, "maxResults": maxResults])
+                if call.finished { return }
+                r["resultsMs"] = Int(brokerNowMs() - started)
+                r["origin"] = browserOrigin(self.webView?.url)
+                call.finish(r)
+            } catch let e as BrowserFailure { call.fail(e.code, e.message, .error) }
+            catch { call.fail("script-failed", "The results could not be read: \(error.localizedDescription)", .error) }
         }
     }
 

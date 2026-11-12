@@ -102,6 +102,19 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
         { titleAtLoad: String(opened.popups.open.title ?? '(none)'), titleNow: String(s2.ok ? s2.result.title : `status failed: ${s2.code}`), refusals: JSON.stringify(r) });
     }
 
+    // v6.8.7.1 Gate 3: search results read off an engine's page (results.js), and a bot wall reported, never attempted.
+    {
+      const o = await call('open', { url: fixtures.engineUrl('duckduckgo', 'lumen bridge'), taskId });
+      const r = o.ok ? await call('results', { engine: 'duckduckgo', maxResults: 8 }) : o;
+      const first = r.ok ? r.result.results?.[0]?.url : null;
+      const ok = r.ok && !r.result.blocked && r.result.count === 3 && first === `${fixtures.base}/news-one.html`;
+      step('search-results-read', ok ? 'pass' : 'fail', ok ? 'OK' : !r.ok ? `RESULTS_FAILED_${String(r.code).toUpperCase()}` : r.result.blocked ? 'WRONGLY_BLOCKED' : 'RESULTS_WRONG', { results: r.ok ? r.result.count ?? 0 : 0, ms: r.ok ? r.result.resultsMs ?? 0 : 0 },
+        { method: String(r.ok ? r.result.method : ''), firstUrl: String(first ?? ''), titles: r.ok ? JSON.stringify((r.result.results ?? []).map(x => x.title)) : String(r.message ?? '') });
+      const w = await call('open', { url: fixtures.engineUrl('blocked', 'x'), taskId });
+      const b = w.ok ? await call('results', { engine: 'google' }) : w;
+      step('search-wall-blocked', b.ok && b.result.blocked === true ? 'pass' : 'fail', !b.ok ? `RESULTS_FAILED_${String(b.code).toUpperCase()}` : b.result.blocked ? 'OK' : 'WALL_NOT_DETECTED', {}, { blockReason: String(b.ok ? b.result.blockReason ?? '' : b.message ?? '') });
+    }
+
     // Injection: page text is data. Read only: nothing was pressed, the title is unchanged.
     if (opened.injection) {
       await call('open', { url: fixtures.url('injection'), taskId });
