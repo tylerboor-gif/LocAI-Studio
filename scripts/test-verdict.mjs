@@ -47,6 +47,11 @@ export function firstAssertion(output) {
   return line.trim().replace(/\|/g, '\\|').slice(0, 200) || '(no assertion message captured)';
 }
 
+/** The last non-empty line a run printed (for a timeout: the last thing it did). Plain text, at most 200 characters. */
+export function lastOutputLine(output) {
+  return (String(output ?? '').split('\n').map(l => l.trim()).filter(Boolean).pop() ?? '').slice(0, 200) || '(no output)';
+}
+
 /**
  * Run a file, and if it fails, run it once more. `runOnce()` returns { exitCode, output }.
  * Result: { status: 'PASS'|'FAILED'|'FLAKY'|NOT_RUN_MACOS, first, second?, output }.

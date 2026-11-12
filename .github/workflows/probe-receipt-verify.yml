@@ -5,9 +5,9 @@
 #   • a push that changes the verifier → re-verify the first real receipt (4f89eb6 / foundations-a) as a smoke test
 # Exit 0 only for VERIFIED (docs/PROBE_KIT.md). Comment text is passed through env vars, never interpolated into script.
 name: LocAI probe receipt verify
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  issue_comment:
-    types: [created, edited]
   workflow_dispatch:
     inputs:
       sha:
@@ -18,9 +18,6 @@ on:
         description: 'Probe stage (e.g. foundations-a)'
         required: true
         type: string
-  push:
-    branches: ['claude/**']
-    paths: ['scripts/probe/**', 'scripts/github/mutations.mjs', '.github/workflows/probe-receipt-verify.yml']
 permissions:
   contents: read
   issues: read

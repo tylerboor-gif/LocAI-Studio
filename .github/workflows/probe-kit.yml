@@ -2,12 +2,9 @@
 # beyond npm. Proves the receipt rules (dirty tree, wrong SHA, duplicate run, tampering, privacy block); it does not
 # prove anything about the owner's Mac. Real receipts are checked with `npm run probe:verify`.
 name: LocAI probe kit (fixtures)
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  push:
-    paths: ['scripts/probe/**', 'scripts/github/**', '.github/workflows/probe-kit.yml', 'package.json']
-  pull_request:
-    branches: [main]
-    paths: ['scripts/probe/**', 'scripts/github/**', '.github/workflows/probe-kit.yml', 'package.json']
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,4 +1,5 @@
 import './hands-native.test.mjs';
+import './ci-stage.test.mjs';
 // v6.8.6.4 Gate 1b — probe kit and verifier, against fixtures (Linux CI; no Mac, no network, no GitHub).
 //   node --test scripts/probe/
 import { test } from 'node:test';
@@ -326,7 +327,7 @@ test('the kit files never import the model, provider or UI code', () => {
 test('seeded probes: self-check, launcher states, echo pending', async () => {
   assert.deepEqual(await runSelfCheck({ identity: null }), { status: 'fail', code: 'NO_GIT_IDENTITY', metrics: { nodeMajor: Number(process.versions.node.split('.')[0]) } });
   assert.equal((await runSelfCheck({ identity: { commit: 'a'.repeat(40), dirty: false } })).status, 'pass');
-  assert.deepEqual(await runLauncher({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+  assert.deepEqual(await runLauncher({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING', detail: { url: LAUNCHER_URL, errorCode: 'ECONNREFUSED' } });   // v6.8.7.1: where it looked
   let asked;
   const ok = await runLauncher({ fetchImpl: async (u, init) => { asked = [u, init.headers['x-locai-client']]; return new Response(JSON.stringify({ repo: true, ollama: false })); } });
   assert.equal(ok.status, 'pass'); assert.deepEqual(asked, [LAUNCHER_URL, 'locai-app']);

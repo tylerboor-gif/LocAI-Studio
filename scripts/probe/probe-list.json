@@ -14,7 +14,8 @@
       "kind": "module",
       "module": "scripts/probe/probes/launcher.mjs",
       "platform": "any",
-      "timeoutSec": 20
+      "timeoutSec": 20,
+      "detail": true
     },
     "swift-speech-helper-build": {
       "title": "TAI speech helper builds",
@@ -28,13 +29,14 @@
     },
     "native-apps-build": {
       "title": "LocAI Voice, LocAI Senses and LocAI Browser build",
-      "kind": "npm",
-      "script": "tai:native-build",
+      "kind": "module",
+      "module": "scripts/probe/probes/native-apps-build.mjs",
       "requires": [
         "swiftc"
       ],
       "platform": "darwin",
-      "timeoutSec": 900
+      "timeoutSec": 900,
+      "detail": true
     },
     "native-check": {
       "title": "Native apps launch, answer and restart",
@@ -106,7 +108,8 @@
       "kind": "npm",
       "script": "check:design",
       "platform": "any",
-      "timeoutSec": 120
+      "timeoutSec": 120,
+      "detail": true
     },
     "reminders-reader": {
       "title": "Reminders reader (Gate 7): permission, switched on, read latency and counts (read only)",
@@ -431,14 +434,51 @@
       "requires": [
         "swiftc"
       ],
-      "timeoutSec": 600
+      "timeoutSec": 600,
+      "detail": true
     },
     "capture-shield-gallery": {
       "title": "Gallery locked (or capture refused) before a TAI screen capture, with the Gallery open",
       "kind": "module",
       "module": "scripts/probe/probes/capture-shield-gallery.mjs",
       "platform": "any",
-      "timeoutSec": 60
+      "timeoutSec": 60,
+      "detail": true
+    },
+    "ci-typecheck": {
+      "title": "TypeScript typecheck (tsc -b): each error's file, line, code and message",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-typecheck.mjs",
+      "platform": "any",
+      "timeoutSec": 900,
+      "detail": true
+    },
+    "ci-build": {
+      "title": "Production build (design rules, then the local build)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-build.mjs",
+      "platform": "any",
+      "timeoutSec": 1200,
+      "detail": true
+    },
+    "ci-swift-tests": {
+      "title": "Swift-only test files (REQUIRES_SWIFT_TESTS) on this Mac: each failing file, first assertion, last line",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-swift-tests.mjs",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "darwin",
+      "timeoutSec": 1800,
+      "detail": true
+    },
+    "ci-quick-lane": {
+      "title": "Quick lane vs origin/main on this Mac: verdict, counts, escalations, each failing file's first assertion and last line",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-quick-lane.mjs",
+      "platform": "any",
+      "timeoutSec": 3300,
+      "detail": true
     }
   },
   "stages": {
@@ -658,6 +698,28 @@
       "native-apps-build",
       "browser-sim-mac",
       "capture-shield-gallery",
+      "design-lint"
+    ],
+    "ci": [
+      "kit-self-check",
+      "locai-launcher",
+      "ci-typecheck",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "ci-swift-tests",
+      "ci-quick-lane",
+      "capture-shield-gallery",
+      "design-lint"
+    ],
+    "sandbox-ci": [
+      "kit-self-check",
+      "ci-typecheck",
+      "ci-build",
+      "native-apps-build",
+      "browser-sim-mac",
+      "ci-swift-tests",
+      "ci-quick-lane",
       "design-lint"
     ]
   }

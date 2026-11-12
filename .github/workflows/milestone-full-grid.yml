@@ -2,6 +2,8 @@
 # Exact development commit under test is independent of the default-branch workflow registration commit.
 # The run is NOT a product release or a substitute for owner-Mac / device / paid-provider acceptance.
 name: LocAI milestone full grid (manual only, NOT release)
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
   workflow_dispatch:
     inputs:

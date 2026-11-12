@@ -2,7 +2,33 @@
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Inherited v6.8.7 development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`.
 Base: `main` at `cbb2507a8f050e9bb60b7e4449b355c3a09bd418` (the v6.8.7 merge; grid ran on `ab60a680`: 421 executed, 419 passed).
-Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–2 pushed; Owner Checkpoint A blocked on GitHub.** No candidate named: GitHub stopped starting jobs (Mac and Linux fail in 2 s, no runner assigned) before the last Mac check could run.
+Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: Gates 0–2 pushed; the `ci` probe stage replaces GitHub's hosted runners
+(owner directive 2026-11-12); Gates 3–5 in progress.** No candidate named.
+
+## Owner directive 2026-11-12 (overrides the Checkpoint A continuation's work order and stop rule)
+
+- **One probe stage:** `npm run probe -- --stage ci --sha <tip>` runs kit, launcher, typecheck, build, native build of all
+  three apps, `browser-sim-mac`, the requiresSwift files, the quick lane, the capture shield and design lint, and posts
+  one receipt to #101. Each failing step carries scrubbed detail (first error, test file and first assertion, last
+  event before a timeout, fixture titles, compiler lines). See [PROBE_KIT](docs/PROBE_KIT.md#the-ci-stage-v6871-owner-directive-2026-11-12).
+- **Receipts are read by the builder** from #101 through the GitHub API (reachable from the cloud session).
+- **Every plan check that names GitHub's hosted macOS runner** (native preflight, `browser-sim` on the hosted Mac, the
+  requiresSwift files on GitHub's Mac, "read its result before naming any candidate") **is satisfied by the `ci` stage
+  on Ty's Mac, or by `sandbox-ci` once the `locai-sandbox` runner is online.**
+- **Workflows are manual-only** (Run workflow still works). `sandbox-ci.yml` (`[self-hosted, locai-sandbox]`, on
+  `workflow_dispatch` and pushes to `claude/**`) runs stage `sandbox-ci` = `ci` minus the launcher and capture shield;
+  it never posts, and stays queued until the runner exists.
+- **Stop only at Owner Checkpoint B**, or on a ci receipt whose regression its metrics cannot explain.
+
+Continuation items (probe-first):
+1. **dialog** (`DIALOG_ANSWERED`): the code does not show why the page's `prompt` gets a non-null answer although the
+   delegate returns nil. Reporting shipped: the step now carries the fixture title (`answered:<json>:<type>`) in the
+   receipt. The earlier receipt lost it (metric keys starting uppercase and a 32-metric cap dropped it).
+2. **build-stall stamp**: cause found in code. `tai-native-build-stall.ts` judged freshness against the real Mac's
+   `sw_vers`/`xcrun`/`swiftc` instead of the fake toolchain's stamp, so every bundle read "stale" on a Mac. Fixed in the
+   test (the promise is unchanged); passes on Linux, Mac proof is the ci receipt.
+3. **apple-bridge**: no Mac-only cause visible in code (fixture helper, legacy path). Reporting shipped: the quick-lane
+   step names the failing file, its first assertion (`timed out: <what>` for a wait) and its last line.
 
 Plan: [build plan](docs/build-contract/v6.8.7.1/LocAI_v6_8_7_1_SHOW_ME_BUILD_PLAN_2026-11-10.md) with two kickoff corrections:
 (1) cloud escalation is Apple Private Cloud Compute through Ty's "TAI Cloud" shortcut (each run confirmed with its exact
@@ -13,47 +39,19 @@ memory substrate). Events here use stable names through `src/utils/tai/telemetry
 
 | Gate | State |
 | --- | --- |
-| 0 — v6.8.7 debt, grid fixes, D6 | Done (see below) |
-| 1 — LocAI Browser, Read tier | Done; Mac compile + `browser-sim` on GitHub's Mac pending this push |
-| 2 — Show me | Done; Mac checks pending (see below) |
-| Owner checkpoint A (`browse-a`) | Blocked: GitHub will not start jobs; last real Mac run 22/25 |
+| 0 — v6.8.7 debt, grid fixes, D6 | Done |
+| 1 — LocAI Browser, Read tier | Done; Mac proof = `browser-sim-mac` in the `ci` stage |
+| 2 — Show me | Done; Mac proof = `ci` stage (live and evidence frames) |
+| Owner checkpoint A (`browse-a`) | `browse-a` on `0f0a4eb`: 5 pass, 1 fail (`browser-sim-mac` 24/25, `DIALOG_ANSWERED`); superseded by the `ci` stage |
 | 3 — Search and fetch | Not started |
 | 4 — Context budget (+ PCC offer) | Not started |
 | 5 — Interact tier | Not started |
 
-## Gate 0
-
-- `v684-local-text.ts`: Stop is timed after `/generate` reaches the wire; `/cancel` asserted as before; new case: Stop before send → no `/generate`, no reply.
-- `tai-model-cards.tsx`: assertion now "Eligible read tools only" (Ty approved); removed from `HELD_TESTS`, back to change-impact.
-- Releases 6.8.7 label: "Qualification failed (419/421)".
-- Grid: `requiresSwift` (`REQUIRES_SWIFT_TESTS`, 7 files / 8 tests) → `NOT RUN (needs macOS)` without Swift; rerun-once (FLAKY by name); plain verdict at the top of the run page (`scripts/test-verdict.mjs`); Swift-only tests now also run on GitHub's Mac. Five finished one-off workflows deleted. [Retirement candidates](docs/build-contract/v6.8.7.1/GRID_RETIREMENT_CANDIDATES.md) listed, none retired.
-- D6: Gallery PIN (PBKDF2 via WebCrypto, launcher keeps the hash; `npm run gallery:reset-pin`), capture shield (`GALLERY_OPEN_UNLOCKED`), Shelf refuses `.locai`, Recent Show/Hide per tab, Mini icon buttons. House rule 15 added.
-
-## Gate 1
-
-- `scripts/tai-native/Browser/` (Swift, WebKit): `LocAI Browser.app`, no privacy permissions, window never takes focus, title "TAI · …", one non-persistent data store per task, page scripts in the `locai` world (shared `.js` files), refusals recorded (http, downloads, redirects to http, dialogs, new windows, media, uploads). Ops: status, open, navigate, back, observe, stale, extract, snapshot, close.
-- Linux twin `fixture-browser.mjs` runs the same page scripts (linkedom); `browser-sim.mjs` runs one check list against the real app (GitHub's Mac) or the twin (24/24 on the twin).
-- `browser-read` consent (standing, off until Ty arms it). "open apple.com" → host-only `browser.open` through the dispatcher.
-- Mac preflight on Gate 0 found `shortcuts_runner_sim` A20 failing only on macOS: the harness used `/bin/true` (macOS has `/usr/bin/true`). Harness path fixed; assertion unchanged.
-
-## Gate 2
-
-- Live view: launcher asks LocAI Browser for a 640-wide JPEG at most twice a second, keeps only the newest and only when it changed (memory only). MiniTAI shows it with "TAI's summary", Pause / Stop / Take over; the thumbnail brings the real window forward (the app's only activate).
-- Evidence: LocAI captures a full-size PNG at the claimed outcome, hashes it and keeps it in `.locai/tai/evidence/<task>/` (30 days, 500 MB). TAI Activity shows it with "Captured by LocAI from the page at HH:MM:SS" and whether the file still matches its hash. Activity takes `read` only for LocAI Browser steps; every other read is still refused. Pilot step text relabelled "TAI's summary".
-- Voice "hold on" / "stop" pause or stop a browser task (existing path). Highlight ring (`highlight`) ready for Gate 5.
-- `tai-native-build-stall.ts` now requires all three bundles to compile and sign (was "2"; stricter; approved by Ty).
-- `v6863-reads.ts`: STANDING_READS now includes `browser-read` (planned in D1; Ty's instruction).
-
-## Mac findings (GitHub macOS 26, real LocAI Browser)
-
-- macos-15 compiled all three apps but could not launch them (-10825: needs macOS 26); preflight moved to macos-26.
-- Run on `f044ec62`: browser-sim 22/25. Causes named and fixed in `61ae53f3` (not yet run): waits finished on any navigation's event (late failure of a refused page closed the next wait) → each wait bound to its own navigation; redirect to http now refused at the redirect.
-- Open: the page received a non-null answer to `prompt`; the fixture now records what it got (probe-first, no fix yet).
-- Quick lane on `2ac6185d`: ESCALATED, every test that ran passed.
+Gate 0–2 reports and the first Mac findings: [GATES_0_2](docs/build-contract/v6.8.7.1/GATES_0_2.md).
 
 ## Escalations for the one milestone run
 
-- E1: `package.json` (new `gallery:reset-pin` script), `src/utils/bench/suites.ts`, `scripts/run-suites.mjs`.
+- E1: `package.json` (new `gallery:reset-pin` script), `src/utils/bench/suites.ts`, `scripts/run-suites.mjs`, `scripts/quick-lane.mjs` (`--report`).
 - E3: `scripts/tai-native/services.mjs`, `consent.mjs`, `scripts/tai-store/activity.mjs`; later `policy.ts`, `dispatch.ts`.
 
 ## Questions for Ty

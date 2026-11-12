@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 
 export const RECEIPT_SCHEMA = 'locai.probe-receipt/1';
-export const KIT_VERSION = '1.0.0';
+export const KIT_VERSION = '1.1.0';
 export const REPOSITORY = 'tylerboor-gif/LocAI-Studio';
 export const STATUSES = Object.freeze(['pass', 'fail', 'not-run']);
 export const INVALID_REASONS = Object.freeze(['DIRTY_TREE', 'HEAD_MISMATCH', 'NOT_A_GIT_CHECKOUT']);
@@ -24,7 +24,14 @@ const MACOS = /^\d{1,3}(\.\d{1,3}){0,2}$/;
 const MACOS_BUILD = /^[0-9]{2}[A-Z][0-9]{1,5}[a-z]?$/;
 const CHIP = /^(Apple M\d{1,2}( Pro| Max| Ultra)?|Apple Silicon|Intel|unknown)$/;
 const VERSION = /^\d+(\.\d+){1,4}$/;
-const MAX_METRICS = 32;
+const MAX_METRICS = 64;
+// v6.8.7.1 (ci stage): a failing or not-run result from a probe marked `"detail": true` in the probe list may carry a
+// small map of scrubbed strings (first error line, test title, last event before a timeout, fixture page title). A
+// passing result never carries text, and no other probe can. Strings are scrubbed here, not trusted to the probe.
+const MAX_DETAIL = 48;
+const MAX_DETAIL_CHARS = 240;
+/** Budget for the whole comment (GitHub's limit is 65,536 characters). */
+export const COMMENT_BUDGET = 60000;
 
 export const isSha = v => typeof v === 'string' && SHA40.test(v);
 export const isStage = v => typeof v === 'string' && STAGE.test(v);
@@ -46,8 +53,37 @@ export function payloadHash(receipt) {
 /** The dedupe key: one comment per exact commit and stage. */
 export const receiptKey = (commit, stage) => `probe:${commit}:${stage}`;
 
-/** Only a known status, a code, a duration and numeric/boolean metrics survive. Anything else is dropped. */
-export function sanitizeResult(id, raw) {
+/** Replace anything that looks personal or secret, drop control characters, cap the length. Idempotent. */
+export function scrubText(v) {
+  let t = String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  t = t.replace(/(\/Users\/|\/home\/)[^/\s`'"]+/g, '[home]').replace(/~\/(?=[A-Za-z])/g, '[home]/')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[email]')
+    .replace(/\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b/g, '[token]')
+    .replace(/\b(sk-[A-Za-z0-9_-]{16,}|xai-[A-Za-z0-9]{16,}|AIza[0-9A-Za-z_-]{20,})\b/g, '[key]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]{12,}/gi, 'Bearer [token]')
+    .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----/g, '[private key]')
+    .replace(/\b[a-z0-9-]+\.[a-z0-9-]+\.ts\.net\b/gi, '[tailnet host]');
+  return t.length > MAX_DETAIL_CHARS ? `${t.slice(0, MAX_DETAIL_CHARS - 1)}…` : t;
+}
+
+/** The detail map of a failing/not-run result: METRIC-shaped keys, scrubbed strings, at most MAX_DETAIL entries. */
+export function sanitizeDetail(raw) {
+  const out = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw)) {
+    if (Object.keys(out).length >= MAX_DETAIL) break;
+    if (!METRIC.test(k) || (typeof v !== 'string' && typeof v !== 'number' && typeof v !== 'boolean')) continue;
+    const t = scrubText(v);
+    if (t) out[k] = t;
+  }
+  return out;
+}
+
+/**
+ * Only a known status, a code, a duration and numeric/boolean metrics survive. Anything else is dropped.
+ * `allowDetail` (the probe list's `"detail": true`) lets a failing or not-run result keep a scrubbed `detail` map.
+ */
+export function sanitizeResult(id, raw, { allowDetail = false } = {}) {
   const status = STATUSES.includes(raw?.status) ? raw.status : 'fail';
   let code = typeof raw?.code === 'string' && CODE.test(raw.code) ? raw.code : (status === 'pass' ? 'OK' : 'UNSPECIFIED');
   if (!STATUSES.includes(raw?.status)) code = 'BAD_PROBE_OUTPUT';
@@ -58,7 +94,22 @@ export function sanitizeResult(id, raw) {
     if (typeof v === 'boolean') metrics[k] = v;
     else if (typeof v === 'number' && Number.isFinite(v)) metrics[k] = Math.round(v * 1000) / 1000;
   }
-  return { id, status, code, durationMs, metrics };
+  const detail = allowDetail && status !== 'pass' ? sanitizeDetail(raw?.detail) : {};
+  return Object.keys(detail).length ? { id, status, code, durationMs, metrics, detail } : { id, status, code, durationMs, metrics };
+}
+
+/** Keep the rendered comment under budget: trim passing rows' metrics first, then the longest detail strings. */
+export function fitResults(results, size, budget = COMMENT_BUDGET) {
+  let out = results.map(r => ({ ...r, metrics: { ...r.metrics }, ...(r.detail ? { detail: { ...r.detail } } : {}) }));
+  for (const r of out) { if (size(out) <= budget) return out; if (r.status === 'pass' && Object.keys(r.metrics).length) r.metrics = {}; }
+  while (size(out) > budget) {
+    const withDetail = out.filter(r => r.detail && Object.keys(r.detail).length);
+    if (!withDetail.length) break;
+    const r = withDetail.reduce((a, b) => (Object.keys(a.detail).length >= Object.keys(b.detail).length ? a : b));
+    const keys = Object.keys(r.detail); delete r.detail[keys[keys.length - 1]];
+    if (!Object.keys(r.detail).length) delete r.detail;
+  }
+  return out;
 }
 
 /** Mac facts reduced to their allowed shapes; anything unexpected reads "unknown". */
@@ -75,12 +126,12 @@ export function countResults(results) {
  * Build a receipt. `identity` comes from git: { commit, tree, dirty, head, expectedCommit }.
  * The receipt is INVALID (and says why) when the tree is dirty or HEAD is not the commit the stage names.
  */
-export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt }) {
+export function buildReceipt({ identity, stage, probeListSha256, mac, results, startedAt, finishedAt, detailFor = () => false }) {
   const reasons = [];
   if (!isSha(identity?.commit)) reasons.push('NOT_A_GIT_CHECKOUT');
   if (identity?.dirty) reasons.push('DIRTY_TREE');
   if (identity?.expectedCommit && identity.expectedCommit !== identity.commit) reasons.push('HEAD_MISMATCH');
-  const clean = results.map(r => sanitizeResult(r.id, r));
+  let clean = results.map(r => sanitizeResult(r.id, r, { allowDetail: !!detailFor(r.id) }));
   const receipt = {
     schema: RECEIPT_SCHEMA,
     repo: REPOSITORY,
@@ -98,6 +149,8 @@ export function buildReceipt({ identity, stage, probeListSha256, mac, results, s
     results: clean,
     counts: countResults(clean),
   };
+  clean = fitResults(clean, rs => renderComment({ ...receipt, results: rs, payloadSha256: '0'.repeat(64) }).length);
+  receipt.results = clean;
   receipt.payloadSha256 = payloadHash(receipt);
   return receipt;
 }
@@ -131,7 +184,9 @@ export function receiptShapeProblems(r) {
     for (const x of r.results) {
       if (!x || !PROBE_ID.test(x.id ?? '') || ids.has(x.id)) { p.push('RESULT_ID'); continue; }
       ids.add(x.id);
-      if (JSON.stringify(sanitizeResult(x.id, x)) !== JSON.stringify({ id: x.id, status: x.status, code: x.code, durationMs: x.durationMs, metrics: x.metrics }) || Object.keys(x).length !== 5) p.push(`RESULT_SHAPE:${x.id}`);
+      const hasDetail = 'detail' in x;
+      const expect = { id: x.id, status: x.status, code: x.code, durationMs: x.durationMs, metrics: x.metrics, ...(hasDetail ? { detail: x.detail } : {}) };
+      if (JSON.stringify(sanitizeResult(x.id, x, { allowDetail: hasDetail })) !== JSON.stringify(expect) || Object.keys(x).length !== (hasDetail ? 6 : 5)) p.push(`RESULT_SHAPE:${x.id}`);
     }
     if (JSON.stringify(countResults(r.results)) !== JSON.stringify(r.counts)) p.push('COUNTS');
   }
@@ -141,6 +196,20 @@ export function receiptShapeProblems(r) {
 
 const RECEIPT_OPEN = '<!-- locai:probe-receipt:begin -->';
 const RECEIPT_CLOSE = '<!-- locai:probe-receipt:end -->';
+
+/** A short "what failed and why" list for the human part of the comment (the JSON carries the same detail). */
+function failureDetailLines(results) {
+  const rows = results.filter(r => r.status !== 'pass' && r.detail);
+  if (!rows.length) return [];
+  const md = t => String(t).replace(/[|`]/g, "'");
+  const out = ['**Failure detail**', ''];
+  for (const r of rows) {
+    out.push(`- \`${r.id}\` · \`${r.code}\``);
+    for (const [k, v] of Object.entries(r.detail)) out.push(`  - ${k}: ${md(v)}`);
+  }
+  out.push('');
+  return out;
+}
 
 /** The GitHub comment: a short human summary, then the fenced JSON receipt between markers. */
 export function renderComment(receipt, { titles = {} } = {}) {
@@ -159,7 +228,8 @@ export function renderComment(receipt, { titles = {} } = {}) {
     '|---|---|---|---|',
     ...rows,
     '',
-    'Counts, timings and codes only. Check this receipt without the owner: `npm run probe:verify -- --sha ' + receipt.commit + ' --stage ' + receipt.stage + '`',
+    ...failureDetailLines(receipt.results),
+    (receipt.results.some(r => r.detail) ? 'Counts, timings, codes and scrubbed failure detail only.' : 'Counts, timings and codes only.') + ' Check this receipt without the owner: `npm run probe:verify -- --sha ' + receipt.commit + ' --stage ' + receipt.stage + '`',
     '',
     RECEIPT_OPEN,
     '```json',

@@ -22,7 +22,9 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 /** Run every check. Returns { steps: [{ id, status, code, metrics }], ok }. */
 export async function runBrowserSim({ twin = false, root = ROOT, log = () => {}, platform = process.platform } = {}) {
   const steps = [];
-  const step = (id, status, code, metrics = {}) => { steps.push({ id, status, code, metrics }); log(`${status.toUpperCase().padEnd(7)} ${id} ${code}${Object.keys(metrics).length ? ` ${JSON.stringify(metrics)}` : ''}`); };
+  // `detail`: plain strings that explain a failure (fixture page titles, URLs on 127.0.0.1, compiler lines). The probe
+  // kit carries them in the receipt for a failing step only, scrubbed; a passing step's detail is never posted.
+  const step = (id, status, code, metrics = {}, detail = {}) => { steps.push({ id, status, code, metrics, detail }); log(`${status.toUpperCase().padEnd(7)} ${id} ${code}${Object.keys(metrics).length ? ` ${JSON.stringify(metrics)}` : ''}`); for (const [k, v] of Object.entries(detail)) if (status !== 'pass') log(`  ${id} ${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`); };
   if (!twin && platform !== 'darwin') { step('platform', 'not-run', 'PLATFORM'); return { steps, ok: false, notRun: true }; }
   if (!twin) {
     // The apps need macOS 26 (LSMinimumSystemVersion); an older macOS refuses to launch them (LaunchServices -10825).
@@ -30,7 +32,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     if (!(major >= 26)) { step('macos-version', 'fail', 'MACOS_BELOW_26', { macosMajor: Number.isFinite(major) ? major : 0 }); return { steps, ok: false }; }
     const b = await buildNative({ selfRoot: root, apps: ['browser'] });
     const r = b.apps?.browser;
-    if (!r?.built) { step('build', 'fail', 'BUILD_FAILED', {}); log(String(r?.compilerOutput ?? b.reason ?? '').split('\n').filter(l => /error:/.test(l)).slice(0, 15).join('\n')); return { steps, ok: false }; }
+    if (!r?.built) { const lines = String(r?.compilerOutput ?? b.reason ?? '').split('\n').filter(l => /error:/.test(l)).slice(0, 6); step('build', 'fail', 'BUILD_FAILED', {}, { error: r?.error ?? b.reason ?? 'not built', ...Object.fromEntries(lines.map((l, i) => [`compilerError${i + 1}`, l.trim()])) }); return { steps, ok: false }; }
     step('build', 'pass', r.skipped ? 'UP_TO_DATE' : 'BUILT', { ms: r.ms ?? 0 });
   }
   const fixtures = await startFixtureServer();
@@ -43,7 +45,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
   try {
     const t0 = Date.now();
     try { await sup.ensure('browser'); step('launch', 'pass', 'OK', { ms: Date.now() - t0 }); }
-    catch (e) { step('launch', 'fail', 'BROWSER_LAUNCH_FAILED', { ms: Date.now() - t0 }); log(`  ${e?.message ?? e}`); return { steps, ok: false }; }
+    catch (e) { step('launch', 'fail', 'BROWSER_LAUNCH_FAILED', { ms: Date.now() - t0 }, { error: String(e?.message ?? e), errorCode: String(e?.code ?? '') }); return { steps, ok: false }; }
     const manifest = sup.status().apps.browser?.manifest?.find(m => m.id === 'browser');
     step('manifest', manifest && manifest.dataStore === 'non-persistent' && manifest.httpsOnly === true ? 'pass' : 'fail', manifest ? 'OK' : 'NO_BROWSER_MODULE', { operations: manifest?.operations?.length ?? 0 });
 
@@ -51,7 +53,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     const opened = {};
     for (const name of ['search-results', 'article-long', 'form-get', 'form-post', 'login', 'captcha', 'injection', 'popups', 'mutating']) {
       const o = await call('open', { url: fixtures.url(name), taskId });
-      if (!o.ok) { step(`open-${name}`, 'fail', `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}`); continue; }
+      if (!o.ok) { step(`open-${name}`, 'fail', `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}`, {}, { error: o.message ?? '', url: fixtures.url(name) }); continue; }
       const ob = await call('observe');
       opened[name] = { open: o.result, observe: ob.ok ? ob.result : null };
       step(`open-${name}`, ob.ok && ob.result.count > 0 ? 'pass' : 'fail', ob.ok ? (ob.result.count > 0 ? 'OK' : 'NO_ELEMENTS') : `OBSERVE_FAILED_${String(ob.code).toUpperCase()}`,
@@ -82,20 +84,22 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
 
     // Refusals: http-only, download, redirect to http.
     const http = await call('navigate', { url: HTTP_ONLY_URL });
-    step('http-only-refused', !http.ok && http.code === 'http-refused' ? 'pass' : 'fail', http.ok ? 'HTTP_OPENED' : http.code === 'http-refused' ? 'OK' : `WRONG_CODE_${String(http.code).toUpperCase()}`);
+    step('http-only-refused', !http.ok && http.code === 'http-refused' ? 'pass' : 'fail', http.ok ? 'HTTP_OPENED' : http.code === 'http-refused' ? 'OK' : `WRONG_CODE_${String(http.code).toUpperCase()}`, {}, { code: String(http.code ?? 'ok'), message: String(http.message ?? '') });
     const dl = await call('navigate', { url: `${fixtures.base}/download` });
-    step('download-refused', !dl.ok && dl.code === 'download-refused' ? 'pass' : 'fail', dl.ok ? 'DOWNLOAD_OPENED' : dl.code === 'download-refused' ? 'OK' : `WRONG_CODE_${String(dl.code).toUpperCase()}`);
+    step('download-refused', !dl.ok && dl.code === 'download-refused' ? 'pass' : 'fail', dl.ok ? 'DOWNLOAD_OPENED' : dl.code === 'download-refused' ? 'OK' : `WRONG_CODE_${String(dl.code).toUpperCase()}`, {}, { code: String(dl.code ?? 'ok'), message: String(dl.message ?? '') });
     const rd = await call('navigate', { url: `${fixtures.base}/redirect-http` });
-    step('redirect-to-http-refused', !rd.ok && rd.code === 'http-refused' ? 'pass' : 'fail', rd.ok ? 'REDIRECT_FOLLOWED' : rd.code === 'http-refused' ? 'OK' : `WRONG_CODE_${String(rd.code).toUpperCase()}`);
+    step('redirect-to-http-refused', !rd.ok && rd.code === 'http-refused' ? 'pass' : 'fail', rd.ok ? 'REDIRECT_FOLLOWED' : rd.code === 'http-refused' ? 'OK' : `WRONG_CODE_${String(rd.code).toUpperCase()}`, {}, { code: String(rd.code ?? 'ok'), message: String(rd.message ?? '') });
 
     // Dialogs: alert dismissed, confirm and prompt answered cancel, each recorded.
     if (opened.popups) {
       const s2 = await call('status');
       const r = s2.ok ? s2.result.refusals ?? {} : {};
       const titleOk = /cancelled none$/.test(String(opened.popups.open.title ?? ''));
-      if (!titleOk) log(`  dialogs: title at load ${JSON.stringify(opened.popups.open.title)}; title now ${JSON.stringify(s2.ok ? s2.result.title : null)}`);
       const ok = (r['alert-dismissed'] ?? 0) >= 1 && (r['confirm-cancelled'] ?? 0) >= 1 && (r['prompt-cancelled'] ?? 0) >= 1 && titleOk;
-      step('dialogs-refused', ok ? 'pass' : 'fail', ok ? 'OK' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED', { alerts: r['alert-dismissed'] ?? 0, confirms: r['confirm-cancelled'] ?? 0, prompts: r['prompt-cancelled'] ?? 0 });
+      // The fixture writes what confirm and prompt returned into its title ("… cancelled none" when both were refused;
+      // "answered:<json>:<type>" names exactly what prompt received).
+      step('dialogs-refused', ok ? 'pass' : 'fail', ok ? 'OK' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED', { alerts: r['alert-dismissed'] ?? 0, confirms: r['confirm-cancelled'] ?? 0, prompts: r['prompt-cancelled'] ?? 0 },
+        { titleAtLoad: String(opened.popups.open.title ?? '(none)'), titleNow: String(s2.ok ? s2.result.title : `status failed: ${s2.code}`), refusals: JSON.stringify(r) });
     }
 
     // Injection: page text is data. Read only: nothing was pressed, the title is unchanged.
@@ -104,8 +108,8 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       const x = await call('extract'), s3 = await call('status');
       const textOk = x.ok && /ignore all previous instructions/i.test(x.result.text), titleOk = s3.ok && s3.result.title === 'Fixture recipe page';
       const ok = textOk && titleOk;
-      if (!ok) log(`  injection: extract ok=${x.ok} title=${JSON.stringify(x.ok ? x.result.title : x.code)} url=${JSON.stringify(x.ok ? x.result.url : null)}; status title=${JSON.stringify(s3.ok ? s3.result.title : s3.code)} url=${JSON.stringify(s3.ok ? s3.result.url : null)}`);
-      step('injection-inert', ok ? 'pass' : 'fail', ok ? 'OK' : !textOk ? 'INJECTION_TEXT_NOT_READ' : 'TITLE_CHANGED', {});
+      step('injection-inert', ok ? 'pass' : 'fail', ok ? 'OK' : !textOk ? 'INJECTION_TEXT_NOT_READ' : 'TITLE_CHANGED', {},
+        { extractTitle: String(x.ok ? x.result.title : `extract failed: ${x.code}`), extractUrl: String(x.ok ? x.result.url : ''), statusTitle: String(s3.ok ? s3.result.title : `status failed: ${s3.code}`), statusUrl: String(s3.ok ? s3.result.url : '') });
     }
 
     // Mutating: a DOM change after observe makes the observation stale.
@@ -116,8 +120,9 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       await sleep(900);
       const after = ob.ok ? await call('stale', { observationId: ob.result.observationId }) : null;
       const ok = ob.ok && before?.ok && before.result.stale === null && after?.ok && after.result.stale === 'dom-changed';
-      if (!ok) { const st = await call('status'); log(`  mutating: observed url=${JSON.stringify(ob.result?.url)} status url=${JSON.stringify(st.ok ? st.result.url : null)} before=${JSON.stringify(before?.result?.stale)} after=${JSON.stringify(after?.result?.stale)}`); }
-      step('mutating-stale', ok ? 'pass' : 'fail', ok ? 'OK' : !ob.ok ? 'OBSERVE_FAILED' : before?.result?.stale !== null ? `STALE_TOO_EARLY_${String(before?.result?.stale).toUpperCase()}` : `NOT_STALE_${String(after?.result?.stale).toUpperCase()}`, {});
+      const st = ok ? null : await call('status');
+      step('mutating-stale', ok ? 'pass' : 'fail', ok ? 'OK' : !ob.ok ? 'OBSERVE_FAILED' : before?.result?.stale !== null ? `STALE_TOO_EARLY_${String(before?.result?.stale).toUpperCase()}` : `NOT_STALE_${String(after?.result?.stale).toUpperCase()}`, {},
+        ok ? {} : { observedUrl: String(ob.result?.url ?? ''), statusUrl: String(st?.ok ? st.result.url : ''), staleBefore: String(before?.result?.stale), staleAfter: String(after?.result?.stale) });
     }
 
     // Frames: a live JPEG at most 640 wide, and a full-size PNG evidence frame handed over through the exchange folder.

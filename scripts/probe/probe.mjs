@@ -39,7 +39,7 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
       ({ entry, path } = await produceReceipt({
         root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
         ask: has('no-ask') ? null : ask,
-        onResult: (r, def) => log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`),
+        onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
       }));
     }
     const { receipt } = entry;

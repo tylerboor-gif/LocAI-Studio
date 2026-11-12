@@ -1,8 +1,10 @@
 # v6.8.7.1 — Show Me, Look It Up, TAI's Browser (in progress)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Built on main `cbb2507a8f050e9bb60b7e4449b355c3a09bd418`;
-inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gate 0 (v6.8.7 debt, test-grid
-fixes, Gallery privacy and capture shield) is implemented; Gates 1–5 follow. Status and next steps: [RESUME](RESUME.md).
+inherited v6.8.7 development baseline `d6603f984cf3991a61c6c18b35b6b515eb170ab7`. Gates 0–2 (v6.8.7 debt and
+test-grid fixes, Gallery privacy and capture shield, LocAI Browser Read tier, Show me) are implemented; their Mac proof
+is the owner's `ci` probe stage (GitHub's hosted runners stopped starting jobs; all workflows are manual-only and
+`sandbox-ci.yml` waits for a self-hosted sandbox runner). Gates 3–5 follow. Status and next steps: [RESUME](RESUME.md).
 Earlier entries are historical.
 
 # v6.8.7 — Owner continuation

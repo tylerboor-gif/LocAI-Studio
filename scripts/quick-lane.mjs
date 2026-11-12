@@ -3,6 +3,8 @@
 //   npm run test:quick                          plan against origin/main, then run
 //   npm run test:quick -- --base <ref>          plan against another base (CI passes the PR base or the pushed "before")
 //   npm run test:quick -- --plan-only [--json]  print the plan; run nothing
+//   npm run test:quick -- --report <file>       also write the verdict and every row (with its first assertion and
+//                                               last line of output) as JSON; the probe kit's ci stage reads it
 //
 // Tiers and holds are data in src/utils/bench/suites.ts; timings and protected tags in scripts/quick-lane-data.json;
 // the disposition of every file is in docs/TEST_DISPOSITION.md. Rules (docs/TESTING.md):
@@ -210,7 +212,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (argv.includes('--plan-only')) return plan.verdictCap === 'PASS_ELIGIBLE' ? 0 : 3;
   const { runBundledTestDetailed } = await import('./run-bundled-test.mjs');
-  const { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent, publishVerdict } = await import('./test-verdict.mjs');
+  const { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent, publishVerdict, firstAssertion, lastOutputLine } = await import('./test-verdict.mjs');
   const swift = swiftPresent(), requiresSwift = suites.requiresSwift ?? (() => false);
   const known = new Map(suites.KNOWN_FAILING.map(k => [k.file, k]));
   const failed = [], knownFailed = [], nowPassing = [], flaky = [], notRunMac = [], rows = [];
@@ -221,7 +223,7 @@ async function main(argv = process.argv.slice(2)) {
       const r = await runBundledTestDetailed(f, `quick-${f.replace(/\W+/g, '-')}`, [], { capture: true });
       const output = `${r.buildError ? `could not build ${f}: ${r.buildError}\n` : ''}${r.stdout ?? ''}${r.stderr ?? ''}`;
       process.stdout.write(output);
-      return { exitCode: r.buildError ? 1 : (r.exitCode ?? 1), output };
+      return { exitCode: r.buildError ? 1 : (r.exitCode ?? 1), output, timedOut: !!r.timedOut };
     } catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); return { exitCode: 1, output: `could not build ${f}: ${e?.message ?? e}` }; }
   };
   const statusOf = (f, r) => r.exitCode === 0 ? 'PASS' : requiresSwift(f) && !swift && onlySwiftMissing(r.output) ? NOT_RUN_MACOS : 'FAILED';
@@ -234,7 +236,7 @@ async function main(argv = process.argv.slice(2)) {
       const r2 = await runOnce(f), s2 = statusOf(f, r2);
       if (s2 === 'PASS') status = 'FLAKY'; else { status = s2; r = { exitCode: r2.exitCode, output: r2.output || r.output }; }
     }
-    rows.push({ file: f, status: known.has(f) && status === 'FAILED' ? 'KNOWN' : status, message: status === 'FAILED' ? r.output : undefined });
+    rows.push({ file: f, status: known.has(f) && status === 'FAILED' ? 'KNOWN' : status, message: status === 'FAILED' ? r.output : undefined, exitCode: r.exitCode, timedOut: !!r.timedOut });
     if (status === NOT_RUN_MACOS) { notRunMac.push(f); continue; }
     if (status === 'FLAKY') { flaky.push(f); continue; }
     if (status !== 'PASS') (known.has(f) ? knownFailed : failed).push(f);
@@ -243,6 +245,16 @@ async function main(argv = process.argv.slice(2)) {
   const verdict = failed.length ? 'FAIL' : plan.verdictCap !== 'PASS_ELIGIBLE' ? 'ESCALATED' : 'PASS';
   const sha = (() => { const r = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }); return r.status === 0 ? r.stdout.trim() : 'unknown'; })();
   publishVerdict({ title: 'Quick lane', sha, verdict, rows, held: [...new Set(plan.deferred.filter(d => d.why.startsWith('held')).map(d => d.file))], escalations: plan.escalations.map(e => e.code) });
+  const reportPath = flag('report');
+  if (reportPath) {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(reportPath, JSON.stringify({
+      schema: 'locai-quick-lane-report/1', sha, base, verdict, verdictCap: plan.verdictCap,
+      escalations: plan.escalations.map(e => ({ code: e.code, path: e.path ?? null })),
+      deferred: plan.deferred.length, known: knownFailed, flaky, notRunMac,
+      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message) } : {}) })),
+    }, null, 2));
+  }
   for (const f of flaky) console.log(`FLAKY ${f}: failed once, passed on its rerun.`);
   for (const f of notRunMac) console.log(`${NOT_RUN_MACOS_LABEL} ${f}: no Swift toolchain here; neither pass nor fail.`);
   console.log('\n══ Quick lane ══');

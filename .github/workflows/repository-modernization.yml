@@ -1,7 +1,8 @@
 name: Repository modernization
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  push:
-    branches: [chore/repository-qualification-modernization]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:

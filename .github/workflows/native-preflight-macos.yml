@@ -15,10 +15,9 @@
 # dependency install for the native checks (Node built-ins only; the Swift-only tests step runs npm ci --ignore-scripts); no provider or model calls; no secrets; read-only
 # token; concurrency cancels a duplicate run for the same commit.
 name: Native preflight (Apple Silicon macOS)
+# v6.8.7.1 owner directive 2026-11-12: manual-only (GitHub-hosted runners stopped starting jobs). The `ci` probe
+# stage on the owner's Mac and sandbox-ci.yml on the self-hosted sandbox carry these checks; Run workflow still works.
 on:
-  push:
-    paths:
-      - 'scripts/tai-native/**'
   workflow_dispatch:
     inputs:
       sha:
