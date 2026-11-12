@@ -20,6 +20,31 @@ async function firstWords(ctx, path, body, words) {
 export async function run(ctx) {
   try { return await answer(ctx); } finally { await quitLauncherBrowser(ctx); }   // v6.8.7.1.1: LocAI Browser quits at the end
 }
+/**
+ * v6.8.7.1.2: each page asked for, in order: loaded, timed out (the site never sent the page), stalled (the page arrived
+ * but never finished loading, or LocAI Browser's main thread was blocked), or failed with its code. Booleans and numbers
+ * only: page<N>Loaded, page<N>Ms, page<N>_<OUTCOME>_<REASON>: true, page<N>LateMs. mainThreadBlocked is true when a
+ * page's timer ran a second or more late: the app itself was held up (a system dialog such as a keychain request does
+ * that), not the site.
+ */
+export function pageOutcomes(docs) {
+  const m = {}; let blocked = false;
+  docs.slice(0, 3).forEach((d, i) => {
+    const n = i + 1;
+    m[`page${n}Loaded`] = !!d.docId;
+    const ms = Number(d.fetchMs ?? d.loadMs); if (Number.isFinite(ms)) m[`page${n}Ms`] = ms;
+    if (d.docId) return;
+    const code = String(d.code ?? 'unknown'), phase = String(d.phase ?? 'unknown'), late = Number(d.lateMs ?? 0);
+    if (Number.isFinite(late) && late > 0) m[`page${n}LateMs`] = late;
+    let key;
+    if (late >= 1000) { key = 'STALLED_MAIN_THREAD_BLOCKED'; blocked = true; }
+    else if (code === 'load-timeout' || code === 'budget') key = ['committed', 'finished'].includes(phase) ? `STALLED_${phase === 'finished' ? 'READING' : 'AFTER_PAGE_ARRIVED'}` : `TIMED_OUT_${phase === 'provisional' ? 'WAITING_FOR_SITE' : 'NOT_STARTED'}`;
+    else key = `FAILED_${code}`;
+    m[`page${n}_${key.toUpperCase().replace(/[^A-Z0-9_]+/g, '_').slice(0, 40)}`] = true;
+  });
+  m.mainThreadBlocked = blocked;
+  return m;
+}
 async function answer(ctx) {
   const t0 = Date.now();
   ctx.event?.('searching');
@@ -35,6 +60,7 @@ async function answer(ctx) {
   // v6.8.7.1.1: the top 3 are read at once in hidden readers inside LocAI Browser (one 20 s budget).
   metrics.fetchMs = Date.now() - t1; metrics.pages = docs.length; metrics.pagesAsked = Math.min(3, s.body.results.length); metrics.fetchParallel = f.body?.parallel === true;
   if (Number.isFinite(f.body?.appFetchMs)) metrics.appFetchMs = f.body.appFetchMs;
+  Object.assign(metrics, pageOutcomes(f.body?.docs ?? []));
   if (!docs.length) return { status: 'fail', code: 'NO_PAGE_READ', metrics };
   const data = docs.map((d, i) => `[W${i + 1}] <<<\n${String(d.text).slice(0, 1200)}\n>>>`).join('\n');
   const prompt = `${data}\n\nThe owner asks: ${FRESH_QUESTION}`;

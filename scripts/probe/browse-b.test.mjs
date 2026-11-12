@@ -8,15 +8,16 @@ import { run as stopTelegraph } from './probes/browse-stop-telegraph.mjs';
 import { run as takeover } from './probes/browse-takeover.mjs';
 import { run as liveSearch, ENGINE_IDS, LIVE_QUERY } from './probes/browse-live-search.mjs';
 import { run as liveFetch, LIVE_PAGES } from './probes/browse-live-fetch.mjs';
-import { run as freshAnswer } from './probes/browse-fresh-answer.mjs';
+import { run as freshAnswer, pageOutcomes } from './probes/browse-fresh-answer.mjs';
+import { run as keychain } from './probes/browse-keychain.mjs';
 
 const twin = { root: KIT_ROOT, platform: 'linux', twin: true, event: () => {} };
 const json = (b, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (frames) => new Response(frames.map(f => JSON.stringify(f)).join('\n') + '\n', { status: 200 });
 
-test('browse-b: the stage is browse-a plus the six new probes, each with failure detail', () => {
+test('browse-b: the stage is browse-a plus the seven new probes, each with failure detail', () => {
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['browse-b'], [...list.stages['browse-a'], 'browse-live-search', 'browse-live-fetch', 'browse-fresh-answer', 'browse-commit-rules', 'browse-stop-telegraph', 'browse-takeover']);
+  assert.deepEqual(list.stages['browse-b'], [...list.stages['browse-a'], 'browse-live-search', 'browse-live-fetch', 'browse-fresh-answer', 'browse-commit-rules', 'browse-stop-telegraph', 'browse-takeover', 'browse-keychain']);
   for (const id of list.stages['browse-b'].slice(list.stages['browse-a'].length)) assert.equal(list.probes[id].detail, true, id);
 });
 
@@ -34,6 +35,28 @@ test('browse-stop-telegraph: Stop at 300 ms of a 1.5 s delay cancels the step; n
 
 test('browse-takeover: needs Ty at the keyboard; NOT RUN without him', async () => {
   assert.deepEqual(await takeover({ ...twin, ask: null }), { status: 'not-run', code: 'OWNER_CHECK_NEEDED' });
+});
+
+test('browse-keychain: Ty says whether macOS asked for keychain access; yes fails, no passes, skipped is NOT RUN', async () => {
+  assert.deepEqual(await keychain({ ...twin, ask: null }), { status: 'not-run', code: 'OWNER_CHECK_NEEDED' });
+  assert.deepEqual(await keychain({ ...twin, ask: async () => 'n' }), { status: 'pass', code: 'NO_KEYCHAIN_PROMPT', metrics: { keychainPrompted: false } });
+  assert.deepEqual(await keychain({ ...twin, ask: async () => 'Yes' }), { status: 'fail', code: 'KEYCHAIN_PROMPTED', metrics: { keychainPrompted: true } });
+  assert.deepEqual(await keychain({ ...twin, ask: async () => 'maybe' }), { status: 'not-run', code: 'OWNER_ANSWER_UNCLEAR' });
+  assert.deepEqual(await keychain({ ...twin, ask: async () => null }), { status: 'not-run', code: 'OWNER_SKIPPED' });
+  assert.deepEqual(await keychain({ ...twin, twin: false, ask: async () => 'n' }), { status: 'not-run', code: 'PLATFORM' });
+});
+
+test('browse-fresh-answer pageOutcomes: loaded, timed out, stalled, main thread blocked, failed (no page text)', () => {
+  const m = pageOutcomes([
+    { docId: 'doc-1', text: 'secret page words', fetchMs: 900 },
+    { url: 'https://a.example/x', code: 'load-timeout', phase: 'committed', lateMs: 3, fetchMs: 12003 },
+    { url: 'https://b.example/y', code: 'load-timeout', phase: 'provisional', lateMs: 8400, fetchMs: 20400 },
+  ]);
+  assert.deepEqual(m, { page1Loaded: true, page1Ms: 900, page2Loaded: false, page2Ms: 12003, page2LateMs: 3, page2_STALLED_AFTER_PAGE_ARRIVED: true,
+    page3Loaded: false, page3Ms: 20400, page3LateMs: 8400, page3_STALLED_MAIN_THREAD_BLOCKED: true, mainThreadBlocked: true });
+  const t = pageOutcomes([{ code: 'load-timeout', phase: 'provisional', lateMs: 0 }, { code: 'budget', phase: 'requested' }, { code: 'http-refused', phase: 'provisional' }]);
+  assert.equal(t.page1_TIMED_OUT_WAITING_FOR_SITE, true); assert.equal(t.page2_TIMED_OUT_NOT_STARTED, true); assert.equal(t.page3_FAILED_HTTP_REFUSED, true); assert.equal(t.mainThreadBlocked, false);
+  assert.ok(!JSON.stringify(m).includes('secret'), 'no page text in the metrics');
 });
 
 test('browse-live-search: per engine results or engine-blocked, through the launcher route; consent off is NOT RUN', async () => {

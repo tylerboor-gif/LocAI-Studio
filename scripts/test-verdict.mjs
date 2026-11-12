@@ -47,6 +47,25 @@ export function firstAssertion(output) {
   return line.trim().replace(/\|/g, '\\|').slice(0, 200) || '(no assertion message captured)';
 }
 
+/**
+ * v6.8.7.1.2: the last line of the last Python traceback a run printed (the exception and its message, for example
+ * "ModuleNotFoundError: No module named 'PIL'"), or null when there is none. Any prefix a test put before the worker's
+ * lines is kept. Plain text, at most 200 characters.
+ */
+export function tracebackLastLine(output) {
+  const lines = String(output ?? '').split('\n');
+  const start = lines.map(l => /Traceback \(most recent call last\):/.test(l)).lastIndexOf(true);
+  if (start < 0) return null;
+  const exc = /(?:^|[\s\]:>|])((?:[A-Za-z_][\w]*\.)*[A-Za-z_]\w*(?:Error|Exception|Exit|Interrupt|Warning)\b(?::.*)?)$/;
+  for (let i = start + 1; i < lines.length; i++) {
+    const t = lines[i].trimEnd();
+    if (!t.trim() || /^\s*(File "|\^|~)/.test(t.trim()) || /^\s{2,}/.test(t)) continue;
+    const m = exc.exec(t.trim());
+    if (m) return m[1].trim().slice(0, 200);
+  }
+  return null;
+}
+
 /** The last non-empty line a run printed (for a timeout: the last thing it did). Plain text, at most 200 characters. */
 export function lastOutputLine(output) {
   return (String(output ?? '').split('\n').map(l => l.trim()).filter(Boolean).pop() ?? '').slice(0, 200) || '(no output)';

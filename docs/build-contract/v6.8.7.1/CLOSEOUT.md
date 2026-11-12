@@ -91,3 +91,20 @@ timeouts, and `v6862-gate-s-r2` date text empty — environment on that runner; 
 
 New Swift (`BrowserReader.swift`, counters in `BrowserModule.swift`) is compiled only on a Mac: the ci stage's native build
 and browser-sim are its first check.
+
+## v6.8.7.1.2 — closeout fixes (planner, 2026-11-12)
+
+Read first: Ty's ci (8 / 2) and browse-b (11 / 1) receipts for `1da9d7eb` in #101; sandbox-ci run 43251987284 on
+`1da9d7eb` ended at 16:05 with its probe step still running and left no log or artifact (runner lost); run 43158273094
+on `8be699ae` is the last with detail.
+
+| # | Item | Result |
+|---|---|---|
+| 1 | prompt() answered | FIXED. Receipt: `answered:"null":string`, so the page got the string "null". The three JavaScript dialog handlers (LocAI Browser's view and the hidden readers) are now the completion-handler forms with explicit selectors: `completionHandler(nil)` / `(false)` / `()`. The fixture writes `prompt=<value>:<typeof>`; browser-sim passes only on `cancelled prompt=null:object`. Twin 30/30. Mac proof: browser-sim on the sandbox Mac and Ty's Mac. |
+| 2 | Keychain ("LocAI Browser WebCrypto Master Key") | STOPPED: no public API. WebKit's public headers (WKWebsiteDataStore, WKNavigationDelegate, WKUIDelegate, WKWebViewConfiguration) have nothing for the WebCrypto master key; the only hooks are SPI: `_WKWebsiteDataStoreDelegate -webCryptoMasterKey:` (macOS 15+, set through the private `_delegate`) and `WKNavigationDelegatePrivate -_webCryptoMasterKeyForWebView:(completionHandler:)`. Without one, WebKit uses its default: an item in the login keychain. Options for Ty in RESUME (Q1). Added now: browse-b probe `browse-keychain` (Ty answers y/n; `keychainPrompted`, false expected). No WebCrypto fixture page yet: it belongs with the chosen fix. |
+| 3 | Parallel fetch 1 of 3 | REPORTING (house rule 15). From the receipt: `fetchMs` 12,825 with a 20 s budget means all three readers reported, one with text; the other two ended at about 12 s, the per-page load deadline (`load-timeout`). The receipt had no per-page outcome, so whether the keychain request explains it cannot be told from it. Now each page reports loaded / timed out (site never answered) / stalled (page arrived but never finished, or reading hung) / failed, and `lateMs` (how late LocAI Browser's own timer ran; ≥ 1 s = the app's main thread was held, which a keychain dialog does: `mainThreadBlocked`). No speculative fix. |
+| 4a | Qwen fixture tests on the sandbox Mac | ENVIRONMENT. They spawn `python3` from PATH and need Pillow. `sandbox-ci.yml` now provisions a venv with `Pillow==11.3.0`, exactly as `milestone-full-grid.yml` does. A failing file's Python traceback last line is now in the receipt (`fail<N>Traceback`). |
+| 4b | `v6862-gate-s-r2` dates_grounded | ENVIRONMENT. The date lines read the host's zone and locale (`calendarRangeText` uses the default locale: fails under en_GB on Linux at the old file). The file now sets its own zone (America/New_York, as `v6863-reads` and `v6862-gate-s-r3` do) and formats dates with no locale in en-US. Assertions unchanged; the nowLine message now carries the line it got. |
+| 6 | Paperwork | apple-bridge `v683.b.apple_end_to_end`: owner-accepted exception (8), carried to v6.8.7.2. The five Linux script failures fail identically on main `cbb2507a` (brand-check 3, check-auth-invariant 1, grok-pwa-plugin 1, with-app-env 3, write-atomic 1): inherited; they need template/skill files absent from this checkout. |
+
+Changed Swift (`BrowserModule.swift`, `BrowserReader.swift`) is compiled only on a Mac: sandbox-ci is its first check.

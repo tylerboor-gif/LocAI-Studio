@@ -536,6 +536,15 @@
       ],
       "timeoutSec": 120,
       "detail": true
+    },
+    "browse-keychain": {
+      "title": "macOS did not ask for keychain access while LocAI Browser ran (Ty answers once at the end)",
+      "kind": "module",
+      "module": "scripts/probe/probes/browse-keychain.mjs",
+      "platform": "darwin",
+      "requires": [],
+      "timeoutSec": 300,
+      "detail": true
     }
   },
   "stages": {
@@ -791,7 +800,8 @@
       "browse-fresh-answer",
       "browse-commit-rules",
       "browse-stop-telegraph",
-      "browse-takeover"
+      "browse-takeover",
+      "browse-keychain"
     ]
   }
 }

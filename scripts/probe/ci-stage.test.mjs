@@ -133,3 +133,12 @@ test('the ci and sandbox-ci stages: every directive step, detail on, and sandbox
   assert.deepEqual(sb, ci.filter(id => !['locai-launcher', 'capture-shield-gallery'].includes(id)));
   assert.equal(JSON.parse(readFileSync(join(KIT_ROOT, 'scripts/probe/probe-list.json'), 'utf8')).probes['native-apps-build'].kind, 'module');
 });
+
+test('v6.8.7.1.2 quick lane: a Python traceback\'s last line (the exception) is in the receipt detail', async () => {
+  const { tracebackLastLine } = await import('../test-verdict.mjs');
+  const out = 'starting worker\nTraceback (most recent call last):\n  File "/Users/runner/w/scripts/locai-qwen-worker.py", line 305, in vision_probe_images\n    from PIL import Image, ImageDraw\nModuleNotFoundError: No module named \'PIL\'\nnot ok 1 - Qwen ready';
+  assert.equal(tracebackLastLine(out), "ModuleNotFoundError: No module named 'PIL'");
+  assert.equal(tracebackLastLine('FAIL x — expected 1'), null);
+  const { detail } = quickSummary({ verdict: 'FAIL', rows: [{ file: 'tests/live-session/v684-qwen-runtime.ts', status: 'FAILED', firstAssertion: 'FAIL a', lastLine: 'b', traceback: tracebackLastLine(out) }] });
+  assert.equal(detail.fail1Traceback, "ModuleNotFoundError: No module named 'PIL'");
+});

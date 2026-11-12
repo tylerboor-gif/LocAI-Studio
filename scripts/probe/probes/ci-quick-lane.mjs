@@ -16,6 +16,8 @@ export function summarize(report) {
   rows.filter(r => r.status === 'FAILED').slice(0, 10).forEach((r, i) => {
     detail[`fail${i + 1}`] = r.file; detail[`fail${i + 1}Assertion`] = r.firstAssertion ?? '(none)'; detail[`fail${i + 1}LastLine`] = r.lastLine ?? '(none)';
     if (r.timedOut) detail[`fail${i + 1}TimedOut`] = true;
+    // v6.8.7.1.2: a Python traceback's last line (the exception), for the Qwen-fixture tests that spawn python3.
+    if (r.traceback) detail[`fail${i + 1}Traceback`] = r.traceback;
     // v6.8.7.1.1: a wait that timed out names what it waited for and where the session stood; the assertion line is
     // capped at 240 characters and a long claim list used to hide it (apple-bridge: "…: timed out: TAI").
     const waited = /timed out: .*/i.exec(String(r.firstAssertion ?? ''))?.[0];

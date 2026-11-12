@@ -30,10 +30,19 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: ['v6862.gate_s_r2'] };
 
+// v6.8.7.1.2: this file sets its own clock zone and locale (the sandbox Mac's differ from the owner's Mac, and the date
+// lines read both). What it asserts is unchanged. The zone is set before any Date below is made; Node cannot change its
+// default locale while running, so here a date formatted with no locale is formatted in en-US.
+process.env.TZ = 'America/New_York';
+for (const m of ['toLocaleString', 'toLocaleDateString', 'toLocaleTimeString'] as const) {
+  const original = Date.prototype[m];
+  Date.prototype[m] = function (this: Date, locales?: Intl.LocalesArgument, options?: Intl.DateTimeFormatOptions) { return original.call(this, locales ?? 'en-US', options); } as typeof original;
+}
+
 /* ── 1. date grounding ── */
 proves({ ...C, id: 'v6862.s2.dates_grounded', evidence: 'production-behavior', sourceRef: 'now.ts nowLine; senses/calendar.ts calendarRangeText; calendarRange.ts calendarReplyContradicts / calendarChangeRequest' }, () => {
   const line = nowLine(new Date(2026, 10, 1, 23, 58));
-  assert.match(line, /^Right now it is Sunday, November 1, 2026, 11:58 PM, [A-Za-z_/]+/); assert.match(line, /every date and year you say/);
+  assert.match(line, /^Right now it is Sunday, November 1, 2026, 11:58 PM, [A-Za-z_/]+/, `nowLine gave ${JSON.stringify(line.slice(0, 90))}`); assert.match(line, /every date and year you say/);
   assert.match(nowLine(new Date(2026, 10, 2, 0, 1)), /Monday, November 2, 2026, 12:01 AM/, 'built per turn: a session crossing midnight moves with it');
   const ev: CalendarEvent[] = [{ title: 'Mix review', start: new Date(2026, 10, 21, 9).toISOString(), end: new Date(2026, 10, 21, 10).toISOString(), allDay: false, calendar: 'Studio', location: '' }];
   const text = calendarRangeText(ev, new Date(2026, 10, 21), new Date(2026, 10, 22));

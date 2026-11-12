@@ -33,6 +33,9 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
     private let record: @MainActor (String, URL?) -> Void
     private let store: WKWebsiteDataStore
     private let setup: String?
+    /// v6.8.7.1.2: how far this page got (requested → provisional → committed → finished → read), reported with a
+    /// failure so a receipt can say "timed out before the site answered" from "stalled after the page arrived".
+    private(set) var phase = "requested"
 
     init(store: WKWebsiteDataStore, setup: String?, extract: String, world: WKContentWorld, maxChars: Int, record: @escaping @MainActor (String, URL?) -> Void) {
         self.store = store
@@ -65,7 +68,11 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
         navigation = wv.load(URLRequest(url: url))
         Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: UInt64(BROWSER_LOAD_DEADLINE_MS) * 1_000_000)
-            self?.report(["url": raw, "code": "load-timeout"])
+            guard let self else { return }
+            // lateMs: how long after its deadline this timer actually ran. More than a second means LocAI Browser's main
+            // thread was blocked (for example by a system dialog), not that the site was slow.
+            let late = Int(brokerNowMs() - self.started) - BROWSER_LOAD_DEADLINE_MS
+            self.report(["url": raw, "code": "load-timeout", "phase": self.phase, "lateMs": max(0, late)])
         }
     }
 
@@ -93,6 +100,7 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func readPage(_ wv: WKWebView) {
+        phase = "finished"
         let loadMs = Int(brokerNowMs() - started)
         Task { @MainActor [weak self] in
             guard let self, self.done != nil else { return }
@@ -149,6 +157,16 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
 
+    func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        guard navigation === self.navigation, phase == "requested" else { return }
+        phase = "provisional"
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard navigation === self.navigation else { return }
+        phase = "committed"
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard navigation === self.navigation else { return }
         readPage(webView)
@@ -156,7 +174,7 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         guard navigation === self.navigation else { return }
-        report(["url": requested, "code": "load-failed"])
+        report(["url": requested, "code": "load-failed", "phase": phase])
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
@@ -164,11 +182,11 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
         let ns = error as NSError
         let code = ns.domain == NSURLErrorDomain && ns.code == NSURLErrorAppTransportSecurityRequiresSecureConnection ? "http-refused" : "load-failed"
         if code == "http-refused" { record(code, webView.url) }
-        report(["url": requested, "code": code])
+        report(["url": requested, "code": code, "phase": phase])
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        report(["url": requested, "code": "content-ended"])
+        report(["url": requested, "code": "content-ended", "phase": phase])
     }
 
     // ── WKUIDelegate: every request a page makes is refused and recorded ───────────────────────
@@ -177,18 +195,25 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
         return nil
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+    // v6.8.7.1.2: the completion-handler forms, not the async ones. With `async -> String?` the Mac's page received the
+    // string "null" from prompt (browser-sim, ci receipt 1da9d7eb: `answered:"null":string`), which is an answer. Each
+    // carries its Objective-C selector so WebKit always finds it. completionHandler(nil) is JavaScript's null.
+    @objc(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:)
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
         record("alert-dismissed", webView.url)
+        completionHandler()
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+    @objc(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
         record("confirm-cancelled", webView.url)
-        return false
+        completionHandler(false)
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+    @objc(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:)
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
         record("prompt-cancelled", webView.url)
-        return nil
+        completionHandler(nil)
     }
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {

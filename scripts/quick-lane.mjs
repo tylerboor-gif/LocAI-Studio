@@ -212,7 +212,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   if (argv.includes('--plan-only')) return plan.verdictCap === 'PASS_ELIGIBLE' ? 0 : 3;
   const { runBundledTestDetailed } = await import('./run-bundled-test.mjs');
-  const { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent, publishVerdict, firstAssertion, lastOutputLine } = await import('./test-verdict.mjs');
+  const { NOT_RUN_MACOS, NOT_RUN_MACOS_LABEL, onlySwiftMissing, swiftPresent, publishVerdict, firstAssertion, lastOutputLine, tracebackLastLine } = await import('./test-verdict.mjs');
   const swift = swiftPresent(), requiresSwift = suites.requiresSwift ?? (() => false);
   const known = new Map(suites.KNOWN_FAILING.map(k => [k.file, k]));
   const failed = [], knownFailed = [], nowPassing = [], flaky = [], notRunMac = [], rows = [];
@@ -252,7 +252,7 @@ async function main(argv = process.argv.slice(2)) {
       schema: 'locai-quick-lane-report/1', sha, base, verdict, verdictCap: plan.verdictCap,
       escalations: plan.escalations.map(e => ({ code: e.code, path: e.path ?? null })),
       deferred: plan.deferred.length, known: knownFailed, flaky, notRunMac,
-      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message) } : {}) })),
+      rows: rows.map(r => ({ file: r.file, status: r.status, exitCode: r.exitCode, timedOut: r.timedOut, ...(r.message ? { firstAssertion: firstAssertion(r.message), lastLine: lastOutputLine(r.message), ...(tracebackLastLine(r.message) ? { traceback: tracebackLastLine(r.message) } : {}) } : {}) })),
     }, null, 2));
   }
   for (const f of flaky) console.log(`FLAKY ${f}: failed once, passed on its rerun.`);

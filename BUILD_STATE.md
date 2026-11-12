@@ -1,4 +1,13 @@
-# v6.8.7.1 — fixes after Owner Checkpoint B (v6.8.7.1.1)
+# v6.8.7.1 — closeout fixes (v6.8.7.1.2)
+
+**QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Ty's ci and browse-b receipts on
+`1da9d7eb` read. This push: JavaScript prompt now gets a real "no answer" (null) in LocAI Browser; per-page fetch
+outcomes in browse-b; a browse-b keychain question; sandbox-ci provisions Python + Pillow; the date test sets its own
+zone and locale. **Open (D2):** LocAI Browser can ask for the login keychain ("WebCrypto Master Key"); WebKit has no
+public API to avoid it, so the fix waits for Ty's choice (RESUME Q1). No candidate named. Details:
+[CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md#v68712--closeout-fixes-planner-2026-11-12), status: [RESUME](RESUME.md).
+
+# v6.8.7.1 — fixes after Owner Checkpoint B (v6.8.7.1.1; historical)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Checkpoint B receipts on `8be699ae` (ci 8/2,
 browse-b 10/1/1) and the first sandbox-ci run were read. This push: MiniTAI's Stop/Pause/Take over now reach the running

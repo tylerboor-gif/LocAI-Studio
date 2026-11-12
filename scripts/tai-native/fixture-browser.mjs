@@ -179,13 +179,13 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           const budgetMs = Math.min(20_000, Math.max(1_000, Number.isInteger(a.budgetMs) ? a.budgetMs : 20_000));
           const readOne = async (url) => {
             const t0 = now(), r = await loadDoc(url);
-            if (!r.ok) return { url, code: r.code, fetchMs: now() - t0 };
+            if (!r.ok) return { url, code: r.code, phase: 'requested', fetchMs: now() - t0 };
             try { const x = await run('extract', { maxChars }, r.pg); return { ...x, url: x.url ?? r.pg.url, title: x.title ?? r.pg.title, origin: originOf(r.pg.url) ?? '', loadMs: r.loadMs, fetchMs: now() - t0, requested: url, twin: true }; }
             catch { return { url, code: 'script-failed', fetchMs: now() - t0 }; }
           };
           let timer;
           const budget = new Promise(res => { timer = setTimeout(() => res(null), budgetMs); });
-          const pages = await Promise.all(urls.map(u => Promise.race([readOne(u), budget.then(() => ({ url: u, code: 'budget' }))])));
+          const pages = await Promise.all(urls.map(u => Promise.race([readOne(u), budget.then(() => ({ url: u, code: 'budget', phase: 'requested', lateMs: 0 }))])));
           clearTimeout(timer);
           return call.finish({ pages, fetchMs: now() - started, parallel: urls.length, twin: true });
         }

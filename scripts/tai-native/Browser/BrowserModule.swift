@@ -451,7 +451,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
             for r in batch.readers { r.stop() }
             self?.readers.removeAll { r in batch.readers.contains { $0 === r } }
             if call.finished { return }
-            let ordered: [[String: Any]] = (0..<urls.count).map { batch.pages[$0] ?? ["url": urls[$0], "code": "budget"] }
+            // v6.8.7.1.2: a page still loading at the budget says how far it got, and how late the budget timer ran.
+            let late = max(0, Int(brokerNowMs() - batch.started) - budgetMs)
+            let ordered: [[String: Any]] = (0..<urls.count).map { i in
+                var p = batch.pages[i] ?? ["url": urls[i], "code": "budget"]
+                if (p["code"] as? String) == "budget" { p["phase"] = batch.readers[i].phase; p["lateMs"] = late }
+                return p
+            }
             call.finish(["pages": ordered, "fetchMs": Int(brokerNowMs() - batch.started), "parallel": urls.count])
         }
         for (i, raw) in urls.enumerated() {
@@ -634,18 +640,25 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
         return nil
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+    // v6.8.7.1.2: the completion-handler forms, not the async ones. With `async -> String?` the Mac's page received the
+    // string "null" from prompt (browser-sim, ci receipt 1da9d7eb: `answered:"null":string`), which is an answer. Each
+    // carries its Objective-C selector so WebKit always finds it. completionHandler(nil) is JavaScript's null.
+    @objc(webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:)
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable () -> Void) {
         record("alert-dismissed", webView.url)
+        completionHandler()
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+    @objc(webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (Bool) -> Void) {
         record("confirm-cancelled", webView.url)
-        return false
+        completionHandler(false)
     }
 
-    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+    @objc(webView:runJavaScriptTextInputPanelWithPrompt:defaultText:initiatedByFrame:completionHandler:)
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor @Sendable (String?) -> Void) {
         record("prompt-cancelled", webView.url)
-        return nil
+        completionHandler(nil)
     }
 
     func webView(_ webView: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision {

@@ -2,8 +2,9 @@
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Inherited v6.8.7 development baseline: `d6603f984cf3991a61c6c18b35b6b515eb170ab7`.
 Base: `main` at `cbb2507a8f050e9bb60b7e4449b355c3a09bd418` (the v6.8.7 merge; grid ran on `ab60a680`: 421 executed, 419 passed).
-Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: v6.8.7.1.1 fixes after Owner Checkpoint B pushed (Linux-verified).
-Waiting for Ty's ci and browse-b on this tip.** No candidate named: Stop and takeover must work on Ty's Mac first.
+Branch `claude/locai-v6-8-7-1-kickoff-h1j5lj`. **Status: AWAITING OWNER — a decision on the keychain question below,
+then browse-b and the hands-on steps.** v6.8.7.1.2 pushed (Linux-verified; sandbox-ci on the new tip: see the session
+report). No candidate named: the keychain question is open (D2).
 
 Plan: [build plan](docs/build-contract/v6.8.7.1/LocAI_v6_8_7_1_SHOW_ME_BUILD_PLAN_2026-11-10.md). Gate reports:
 [GATES_0_2](docs/build-contract/v6.8.7.1/GATES_0_2.md), [CLOSEOUT](docs/build-contract/v6.8.7.1/CLOSEOUT.md) (Gates 3–6, browse-b,
@@ -13,17 +14,15 @@ and the 15 v6.8.7.1.1 items). One `ci` probe stage replaces GitHub's hosted runn
 ## Owner Checkpoint B (again) — for Ty
 
 1. In GitHub Desktop, pull `claude/locai-v6-8-7-1-kickoff-h1j5lj`. Quit LocAI and start it again.
-2. Run the two checks (each posts one receipt to #101; Claude reads them):
-
-```bash
-npm run probe -- --stage ci --sha $(git rev-parse HEAD)
-```
+2. Run browse-b only (it posts one receipt to #101; Claude reads it):
 
 ```bash
 npm run probe -- --stage browse-b --sha $(git rev-parse HEAD)
 ```
 
    During browse-b a search page opens in LocAI Browser. When asked, press Enter, then click once inside that window.
+   If macOS asks for keychain access ("LocAI Browser WebCrypto Master Key"), click **Deny**. At the end the check asks
+   whether that happened: answer y or n.
 
 Then by hand (about 10 minutes):
 
@@ -50,14 +49,34 @@ Then by hand (about 10 minutes):
 
 ## Questions for Ty
 
-None open. Answered: "fetch the top 3 in parallel" — now read at once in up to 3 hidden readers inside LocAI Browser (no
-extra window), still one 20-second budget.
+**Q1 (open, D2): the keychain request.** WebKit (the engine inside LocAI Browser) keeps one secret key for pages that
+save encryption keys. With no other instruction it keeps that key in your login keychain under "LocAI Browser WebCrypto
+Master Key". That is a personal store, so it breaks D2. Apple's published WebKit has no way for an app to hand WebKit
+its own key; only unpublished (private) hooks exist. The plan said: public API only, otherwise stop and ask. Options:
 
-Answered by Ty: (1) no PIN → Gallery images are hidden only while TAI captures the screen and come back by themselves (implemented: launcher sends a release when the capture ends; a set PIN stays locked); (2) `tai-native-build-stall.ts` requiring all three apps: approved.
+- **A (recommended): use WebKit's unpublished hook** to give it a fresh key at each launch, kept in memory only and never
+  stored. It fixes the problem fully. Risk: Apple does not promise it, so a macOS update could silently stop it working;
+  browse-b's keychain question and a browser-sim page would catch that.
+- **B: stop pages from saving encryption keys** at all (a small LocAI script in every page), so WebKit never needs the
+  key. Published methods only, but pages have several ways to save a key and a guard can miss one; a few sites that need
+  this may misbehave.
+- **C: leave it** and press Deny each time. The page that asked can stall, and the item may already be in your keychain.
+
+Whichever you choose, you can delete the existing item: open Keychain Access, search "LocAI Browser WebCrypto", delete it.
+
+Answered: "fetch the top 3 in parallel" (read at once in up to 3 hidden readers inside LocAI Browser, one 20-second
+budget); no PIN → Gallery images hidden only during TAI's capture; `tai-native-build-stall.ts` requiring all three apps.
 
 ## Owner-accepted exceptions
 
 (1) Native Hands on real Chrome not demonstrated on Ty's Mac: hands-native-inspection, hands-native-execution and hands-native-contention NOT RUN (DUMMY_WINDOW_NOT_FOUND) after the separate-profile Chrome route; v6.8.7.1's LocAI Browser replaces this route. (2) Gate 8 real parking booking: DEFERRED / NOT RUN. (3) Shortcut creation: deferred. (4) Apple model retained-history and image-token accounting: unknown. (5) Model eval case 1 (arithmetic) missed by both models; informational, LocAI computes totals in code. (6) R3 changed one test assertion in v686-iphone-senses.ts (stricter) and moved window capture to display capture cropped to the window; review in v6.8.7.1. (7) Exceptions inherited from v6.8.6.6 stay as recorded in RESUME.md.
+
+(8) **apple-bridge `v683.b.apple_end_to_end`** (accepted by Ty 2026-11-12): fails only on Ty's Mac, where real Apple
+speech exists ("timed out: TAI"); passes on Linux and on the sandbox Mac. Carried to v6.8.7.2.
+
+**Inherited, not this build's:** five Linux-only script test failures fail the same way on main `cbb2507a`
+(checked 2026-11-12): `brand-check` (3), `check-auth-invariant` (1), `grok-pwa-plugin` (1), `with-app-env` (3),
+`write-atomic` (1). They read template and skill files that are not in this checkout.
 
 Accepted by Ty in the closeout kickoff. This build resolves (1) by replacing the Chrome route with LocAI Browser; the capture shield covers R3's display-capture-cropped-to-window path (6).
 

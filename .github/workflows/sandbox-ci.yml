@@ -42,6 +42,18 @@ jobs:
           node-version: '24'
       - name: Install locked dependencies (no provider/native postinstall)
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # v6.8.7.1.2: the Qwen-fixture tests (v684-qwen-runtime, tai-qwen-vision, tai-model-config-wire) spawn `python3`
+      # from PATH and need Pillow. Provisioned exactly as milestone-full-grid.yml does: a fresh venv, Pillow pinned,
+      # its bin first on PATH. Nothing outside the runner's temp folder is changed.
+      - name: Provision fixed Python fixture dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m venv "$RUNNER_TEMP/locai-sandbox-python"
+          "$RUNNER_TEMP/locai-sandbox-python/bin/python" -m pip install --quiet 'Pillow==11.3.0'
+          "$RUNNER_TEMP/locai-sandbox-python/bin/python" -c 'import sys, PIL; print(sys.version.split()[0], "Pillow", PIL.__version__)'
+          echo "$RUNNER_TEMP/locai-sandbox-python/bin" >> "$GITHUB_PATH"
       - name: Probe stage sandbox-ci (no post)
         shell: bash
         run: |

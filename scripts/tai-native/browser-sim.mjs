@@ -63,7 +63,7 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
       if (name === 'popups') {
         let title = String(o.result.title ?? ''), polls = 0;
         const until = Date.now() + 3000;
-        while (!/^Fixture dialogs page (ok|cancelled) /.test(title) && Date.now() < until) {
+        while (!/^Fixture dialogs page (ok:\S+|cancelled) /.test(title) && Date.now() < until) {
           await sleep(100); polls++;
           const s = await call('status');
           if (s.ok) title = String(s.result.title ?? '');
@@ -108,10 +108,11 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     if (opened.popups) {
       const s2 = await call('status');
       const r = s2.ok ? s2.result.refusals ?? {} : {};
-      // The fixture writes what confirm and prompt returned into its title ("… cancelled none" when both were refused;
-      // "answered:<json>:<type>" names exactly what prompt received). Judged on the title polled after the script ran.
+      // The fixture writes what confirm and prompt returned into its title: "… cancelled prompt=null:object" only when
+      // confirm got false and prompt got the real null (typeof "object"). v6.8.7.1.2: the Mac's prompt received the string
+      // "null" ("prompt=\"null\":string"), which is an answer. Judged on the title polled after the script ran.
       const title = String(opened.popups.dialogTitle ?? '');
-      const titleOk = /^Fixture dialogs page cancelled none$/.test(title);
+      const titleOk = /^Fixture dialogs page cancelled prompt=null:object$/.test(title);
       const recorded = (r['alert-dismissed'] ?? 0) >= 1 && (r['confirm-cancelled'] ?? 0) >= 1 && (r['prompt-cancelled'] ?? 0) >= 1;
       const ok = recorded && titleOk;
       const code = ok ? 'OK' : !title ? 'DIALOG_TITLE_NOT_SET' : title === 'Fixture dialogs page' ? 'DIALOG_SCRIPT_NOT_FINISHED' : !titleOk ? 'DIALOG_ANSWERED' : 'DIALOG_NOT_RECORDED';

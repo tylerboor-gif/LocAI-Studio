@@ -117,7 +117,8 @@ export function createBrowserWeb({ invoke, now = () => Date.now(), engineUrl = (
           if (!allowed.includes(url)) { out.push({ url, code: checkBrowserUrl(url, { allowLoopback }).code }); continue; }
           const p = pages[allowed.indexOf(url)] ?? { code: 'budget' };
           stats.fetches++;
-          out.push(p.code ? { url, code: String(p.code) } : keep(p, { url }));
+          // v6.8.7.1.2: a page that was not read says how far it got and how late LocAI Browser's timer ran (no page text).
+          out.push(p.code ? { url, code: String(p.code), ...(p.phase ? { phase: String(p.phase) } : {}), ...(Number.isFinite(p.lateMs) ? { lateMs: Number(p.lateMs) } : {}), ...(Number.isFinite(p.fetchMs) ? { fetchMs: Number(p.fetchMs) } : {}) } : keep(p, { url }));
         }
         return { docs: out, ms: now() - started, parallel: true, appFetchMs: Number(r.fetchMs ?? 0) };
       } catch (e) {

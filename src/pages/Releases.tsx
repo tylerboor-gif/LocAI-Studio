@@ -33,6 +33,8 @@ const RELEASES: Release[] = [
     {type:'✨',text:'Interact tier: “search this site for …” — TAI reads the exact steps back and asks once for that task and site. Paying, sending, posting, deleting, signing in and uploads are refused: “That step needs you.” Any click of yours in LocAI Browser takes over; “hold on” pauses and “stop” ends the task.'},
     {type:'✨',text:'Gallery privacy: a PIN locks the Gallery, and it hides itself while TAI captures the screen. “Recent on this tab” can be hidden.'},
     {type:'💡',text:'Testing: one probe stage (ci) checks a build on your Mac and posts one receipt with the details of anything that failed. GitHub workflows run only by hand; a self-hosted sandbox Mac can run the same checks once it is set up.'},
+    {type:'🐛',text:'A page in LocAI Browser that asks a question (a JavaScript prompt) now gets “no answer”. Before, it received the word “null” as if someone had typed it.'},
+    {type:'⚠️',text:'Known and open: on some websites macOS may ask to let LocAI Browser use “LocAI Browser WebCrypto Master Key” in your keychain. Click Deny. WebKit keeps that key in your keychain unless an app supplies its own, and Apple publishes no way to do that; the fix waits on the owner’s choice. The apple-bridge speech test that fails only on the owner’s Mac is an owner-accepted exception, carried to v6.8.7.2.'},
   ]},
   {version:'v6.8.7',date:'Nov 11, 2026',label:'Hands Pilot · Development baseline with exceptions · Owner smoke: exceptions recorded · Qualification failed (419/421) · Candidate, not released',changes:[
     {type:'⚠️',text:'Hands in this version is a supervised rehearsal on a local practice site only. It cannot reach a real website or make a purchase.'},
