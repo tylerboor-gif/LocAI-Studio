@@ -174,12 +174,17 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     for (const p of state.pending) if (p.triggerId === triggerId && ['waiting', 'claimed'].includes(p.status)) transition(p, 'cancelled', { decidedAt: now(), outcome: reason });
   }
   const busy = (t) => state.runs.some((r) => r.triggerId === t.id && (r.status === 'queued' || r.status === 'running'));
-  /** v6.8.7.3 D4: a Say that could not be said aloud is kept for the next conversation (when that delivery is on), with why. */
+  /** v6.8.7.3 D4: a Say that could not be said aloud, or a reminder that could not run, is kept for the next conversation (when that delivery is on), with why. */
   function keepSayForNext(t, r, why) {
-    if (t.action?.kind !== 'say' || !t.delivery?.nextConversation) return;
+    // v6.8.7.3 Checkpoint A (owner, question 8): "Remind me" gets the same late delivery as Say.
+    const say = t.action?.kind === 'say', remind = t.action?.kind === 'instruction';
+    if ((!say && !remind) || !t.delivery?.nextConversation) return;
     const when = clock(r.scheduledFor ?? r.at);
-    const text = why === 'quiet' ? `It was your quiet time at ${when}, so I didn’t say this aloud. You asked me to say: “${t.action.text}”`
-      : `At ${when} I was due to say this aloud, but LocAI wasn’t running then. You asked me to say: “${t.action.text}”`;
+    const text = say
+      ? (why === 'quiet' ? `It was your quiet time at ${when}, so I didn’t say this aloud. You asked me to say: “${t.action.text}”`
+        : `At ${when} I was due to say this aloud, but LocAI wasn’t running then. You asked me to say: “${t.action.text}”`)
+      : (why === 'quiet' ? `It was your quiet time at ${when}, so I held this reminder: “${t.action.text}”`
+        : `At ${when} I was due to remind you, but LocAI wasn’t running then: “${t.action.text}”`);
     for (const n of state.notices) if (n.channel === 'next' && n.triggerId === t.id && !n.consumedAt) n.consumedAt = now();
     state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: t.id, name: t.name, at: now(), kind: 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline: text.slice(0, 280), text });
     if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;

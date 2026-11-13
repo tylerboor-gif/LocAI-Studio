@@ -136,7 +136,7 @@ await provesAsync({ ...C, id: 'v6873.d4.quiet_hours_not_spoken_kept_for_next_con
   await enableTrigger(t.id, false);
 });
 
-await provesAsync({ ...C, id: 'v6873.d4.missed_while_closed_told_next_conversation', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs tick !runnerWasPresent → missed + keepSayForNext; an instruction keeps the old downtime rule' }, async () => {
+await provesAsync({ ...C, id: 'v6873.d4.missed_while_closed_told_next_conversation', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs tick !runnerWasPresent → missed + keepSayForNext (Say and Remind me)' }, async () => {
   const t = await sayTrigger('Closed stretch', { schedule: { time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] } } as never);
   const old = (await saveTrigger({ name: 'Closed reminder', kind: 'schedule', schedule: { time: '09:00', days: [0, 1, 2, 3, 4, 5, 6] }, action: { kind: 'instruction', text: 'Water the plants.' } } as never)).triggers.find(x => x.name === 'Closed reminder')!;
   await enableTrigger(old.id, true);
@@ -147,7 +147,10 @@ await provesAsync({ ...C, id: 'v6873.d4.missed_while_closed_told_next_conversati
   assert.equal((await nextTriggerRunAPI(0, RUNNER)).run, null, 'never spoken late');
   const n = await notices(t.id);
   assert.equal(n.length, 1); assert.match(n[0].text, /At 9:00\s?AM I was due to say this aloud, but LocAI wasn’t running then\. You asked me to say: “Stand up and stretch\.”/);
-  assert.equal((await runsOf(old.id))[0].status, 'missed'); assert.deepEqual(await notices(old.id), [], 'other actions: the existing downtime rule, unchanged');
+  assert.equal((await runsOf(old.id))[0].status, 'missed'); const late = await notices(old.id);
+  // Checkpoint A (owner, question 8): "Remind me" gets the same late delivery as Say, when next-conversation delivery is on.
+  if (old.delivery?.nextConversation) { assert.equal(late.length, 1); assert.match(late[0].text, /At 9:00\s?AM I was due to remind you, but LocAI wasn’t running then: “Water the plants\.”/); }
+  else assert.deepEqual(late, []);
   // with next-conversation delivery off, nothing is kept
   const quietOff = await sayTrigger('No next', { schedule: { time: '10:00', days: [0, 1, 2, 3, 4, 5, 6] }, delivery: { mac: false, remote: false, nextConversation: false } } as never);
   clock = new Date(2026, 10, 4, 10, 30).getTime(); await triggersView();
