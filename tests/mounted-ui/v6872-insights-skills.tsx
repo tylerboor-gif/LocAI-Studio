@@ -97,9 +97,30 @@ await provesAsync({ ...C, id: 'v6872.g4.skills.failures_open_in_workbench', sour
   try {
     const apple = q(m.host, '[data-sk-skill="routing-accuracy"] [data-sk-col="apple"]')!;
     const fails = [...apple.querySelectorAll('[data-sk-failure]')]; assert.equal(fails.length, 2);
+    // Why it missed is simply on the page: no caret, nothing hidden, nothing to open.
+    const box = q(apple, '[data-sk-failures="apple"]')!;
+    assert.match(box.textContent ?? '', /Why it missed \(2\)/);
+    assert.equal(box.querySelector('button.ui-disclosure-button'), null, 'no caret to open it');
+    assert.equal(box.closest('[hidden]'), null, 'not inside a collapsed section');
+    assert.equal(apple.querySelectorAll('[aria-expanded="false"]').length, 0, 'the card has no collapsed folds at all');
     const f = fails[0]; assert.match(f.textContent ?? '', /what is the weather in Lisbon/); assert.match(f.textContent ?? '', /What was expected/); assert.match(f.textContent ?? '', /weather/); assert.match(f.textContent ?? '', /What came back/); assert.match(f.textContent ?? '', /quick-fact/);
     await click(q(f, '[data-sk-open-workbench]'));
     assert.deepEqual(opened.at(-1), ['workbench', { prompt: 'what is the weather in Lisbon', expected: 'weather' }]);
+  } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.what_this_means_shown', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  const m = await mount(summary({ lastAt: NOW - DAY }));
+  try {
+    const cols = [...m.host.querySelectorAll('[data-sk-col]')]; assert.ok(cols.length > 0);
+    for (const c of cols) {
+      const why = q(c, '[data-ins-why]')!; assert.ok(why, 'every skill card explains itself');
+      assert.match(why.textContent ?? '', /What this means/); assert.match(why.textContent ?? '', /Compared with/);
+      assert.equal(why.closest('[hidden]'), null, 'visible, not folded away');
+      const kids = [...c.children]; const head = kids.findIndex(k => k.classList.contains('ins-line-head')), at = kids.indexOf(why);
+      assert.ok(at > head && at <= head + 2, 'it sits right under the card header and its one-line meaning');
+    }
+    assert.equal(m.host.querySelector('.ins-why .ui-disclosure-button'), null, 'no caret anywhere on it');
   } finally { await m.unmount(); }
 });
 

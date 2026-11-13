@@ -7,7 +7,16 @@ import type { Verdict } from '../../utils/tai/insights/verdicts';
 
 export const levelOf = (v: Pick<Verdict, 'tone'>): VerdictLevel => (v.tone === 'good' ? 'good' : v.tone === 'ok' ? 'ok' : v.tone === 'bad' ? 'struggling' : 'unknown');
 
-export function WhatThisMeans({ v }: { v: Verdict }) {
+/** `plain` prints the explanation in the page, under its heading, with nothing to open (the Skills cards). */
+export function WhatThisMeans({ v, plain = false }: { v: Verdict; plain?: boolean }) {
+  if (plain) return (
+    <div className="ins-why ins-why-plain" data-ins-why={v.metricId}>
+      <h4 className="ins-sub">What this means</h4>
+      <p>{v.explain.measured}</p>
+      <p>Compared with {v.explain.comparedWith}.</p>
+      <p>{v.explain.todo}</p>
+    </div>
+  );
   return (
     <Disclosure title="What this means" className="ins-why" data-ins-why={v.metricId}>
       <p>{v.explain.measured}</p>

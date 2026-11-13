@@ -94,7 +94,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
           <h4 id={`${idPrefix}-name`} className="nm-entry-name">{label ?? model.model}</h4>
           <p className="nm-entry-meta">{label ? `${model.model} · ` : ''}{providerName(model.provider)}{model.firstSeenAt ? ` · spotted ${ago(model.firstSeenAt)}` : ''}{intakeKind(model) !== 'chat' ? ` · ${intakeKind(model)}` : ''}</p>
         </div>
-        {selectable && <Toggle checked={!!selected} onChange={v => onSelect?.(v)} label={`Select ${label ?? model.model}`} data-nm-select={key} />}
+        {selectable && <Toggle checked={!!selected} onChange={v => onSelect?.(v)} label="Pick this model" showLabel aria-label={`Pick ${label ?? model.model} for a batch action`} data-nm-select={key} />}
       </div>
       <ol className="nm-steps" aria-label={`Where ${label ?? model.model} is on its way in`}>
         {STAGES.map(n => {
@@ -105,6 +105,7 @@ function ModelEntry({ model, label, selectable, selected, onSelect, props }: {
         })}
       </ol>
       <p className="nm-sentence" id={`${idPrefix}-sentence`} data-nm-sentence>{stageSentence(model, stage)}</p>
+      {stage <= 2 && <p className="nm-sentence" data-nm-facts-how>Facts are read from what the provider&rsquo;s model list reported and from LocAI&rsquo;s own price and limit tables, plus anything you add by hand below. This screen makes no model call and no paid request; &ldquo;Gather facts&rdquo; only opens a research draft, which is sent only if you send it.</p>}
       <ul className="nm-facts-list" aria-label="What is known" data-nm-facts>
         {checklist.map(f => <li key={f.id} className={f.known ? '' : 'is-unknown'} data-fact={f.id}>{f.label}: {f.known ? `known (${f.detail})` : 'not known yet'}</li>)}
       </ul>
@@ -151,6 +152,9 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
   const shown = all.filter(d => (provider === 'all' || d.provider === provider) && (kind === 'all' || intakeKind(d) === kind));
   const chat = shown.filter(d => intakeKind(d) === 'chat');
   const other = shown.filter(d => intakeKind(d) !== 'chat');
+  // The count says exactly what the current filters list. With all kinds, only the chat models are open; the rest sit in the folded group.
+  const scope = [kind === 'all' ? 'all kinds' : `${kind} only`, provider === 'all' ? '' : providerName(provider)].filter(Boolean).join(' · ');
+  const countLabel = `${shown.length} of ${all.length} · ${scope}${kind === 'all' && other.length ? ` (${chat.length} chat shown here, ${other.length} other kinds in the folded group below)` : ''}`;
   const chosen = all.filter(d => selected.has(intakeKey(d)));
   const chosenChat = chosen.filter(d => isHubCandidate(d));
   const toggle = (d: DiscoveredModel, on: boolean) => setSelected(prev => { const next = new Set(prev); if (on) next.add(intakeKey(d)); else next.delete(intakeKey(d)); return next; });
@@ -178,8 +182,9 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
           <Select<string> label="Provider" value={provider} width="sm" onChange={setProvider}
             options={[{ value: 'all', label: 'All providers' }, ...providers.map(p => ({ value: p, label: providerName(p) }))]} />
           <Segmented<IntakeKind | 'all'> label="Kind of model" tabs={KIND_TABS} value={kind} onChange={setKind} />
-          <span className="nm-shown" data-nm-shown aria-live="polite">{shown.length} of {all.length} shown</span>
+          <span className="nm-shown" data-nm-shown aria-live="polite">{countLabel}</span>
         </div>
+        <p className="nm-sentence" data-nm-pick-help>The switch on each card picks it. Picked models can be sent to Model Integration together, or marked not for LocAI. Picking changes nothing by itself.</p>
       </Surface>
 
       {undo.length > 0 && <p className="nm-status" role="status" data-nm-undo>Marked {undo.length} {undo.length === 1 ? 'model' : 'models'} as not for LocAI. <Button size="sm" variant="quiet" onClick={undoDismiss}>Undo</Button></p>}

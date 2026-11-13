@@ -6,7 +6,7 @@ at `1033685b`. Done and pushed: Gate 0 (leftovers probe-first, exact Apple count
 Lab's TAI's models lens with Overview, Health, Skills, Routing, Turns and Workbench; TAI Diagnostics retired; Squad › New
 models), Gate 7 (version, release notes, reports, hands-on list, `insights-b`). Gate 2 (engine, twin, storage, skills, probe
 stages, and the check-ups wrapped in Apple's `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator`, written against
-the interface from Ty's Xcode; its first compile is on Ty's Mac). Owner Checkpoint A called 2026-11-13. Linux-verified only; no Mac receipt yet. Reports: [GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md),
+the interface from Ty's Xcode; its first compile is on Ty's Mac). Owner Checkpoint A receipts read 2026-11-13; fixes pushed, re-run pending (RESUME). Linux-verified only; no Mac receipt yet. Reports: [GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md),
 [GATES_1_6](docs/build-contract/v6.8.7.2/GATES_1_6.md), [GATE_7](docs/build-contract/v6.8.7.2/GATE_7.md); status:
 [RESUME](RESUME.md).
 

@@ -12,6 +12,10 @@ import { addToTestSet } from '../../utils/tai/insights/ownerSet';
 import { Gap, VerdictLine, levelOf } from './parts';
 import { TelemetryData } from './TelemetryData';
 import { ModelSawPanel } from '../ModelSawPanel';
+import { TaiTranscriptSheet } from '../TaiTranscriptHistory';
+import { loadTaiTranscript, type TaiTranscriptRecord } from '../../utils/tai/transcriptStore';
+import { downloadTaiTranscript } from '../../utils/tai/transcriptExport';
+import { ExportButton } from '../ExportButton';
 import { NO_FILTERS, budgetView, filterTurns, firstWords, firstWordsSeconds, givenView, modeLabel, routeLabel, seconds, slowStage, stageSegments, usedWeb, webSources, whoLabel, type ModelFilter, type RouteFilter } from './turnsView';
 import type { InsightsTabProps } from './types';
 
@@ -37,6 +41,8 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
   const [saw, setSaw] = useState<ModelSawRecord[]>([]);
   const [expected, setExpected] = useState('');
   const [setNote, setSetNote] = useState<{ turnId: string; text: string; failed: boolean } | null>(null);
+  const [convo, setConvo] = useState<{ turnId: string; sessionId: string; record: TaiTranscriptRecord } | null>(null);
+  const [convoNote, setConvoNote] = useState<{ turnId: string; text: string } | null>(null);
   const rows = useRef(new Map<string, HTMLElement>());
   const token = useRef(0);
 
@@ -74,6 +80,11 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
     queueTurnRecord({ ...r, outcome: { ...r.outcome, ownerRating: value } });
     flushTelemetry().then(() => setRatingNote(value == null ? 'Rating removed.' : `Saved: ${value} of 5. TAI uses ratings to see which answers worked.`)).catch(() => setRatingNote('The rating could not be saved yet; it will be sent again.'));
   };
+  const openConversation = (r: TaiTurnRecord) => {
+    loadTaiTranscript(r.sessionId)
+      .then(rec => rec ? (setConvoNote(null), setConvo({ turnId: r.turnId, sessionId: r.sessionId, record: rec })) : setConvoNote({ turnId: r.turnId, text: 'That conversation is no longer kept on this Mac, so it cannot be shown.' }))
+      .catch(() => setConvoNote({ turnId: r.turnId, text: 'The conversation could not be read from this Mac.' }));
+  };
   const addSample = (r: TaiTurnRecord) => addToTestSet({ prompt: r.text.prompt, expected, answer: r.text.response })
     .then(x => { setSetNote({ turnId: r.turnId, text: `Added to your test set, which now holds ${x.count} sample${x.count === 1 ? '' : 's'}. It stays on this Mac.`, failed: false }); setExpected(''); })
     .catch(e => setSetNote({ turnId: r.turnId, text: String((e as Error).message ?? e), failed: true }));
@@ -109,10 +120,10 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
       <div className="ins-toolbar" data-turns-filters>
         <Select label="Model" value={filters.model} options={MODEL_OPTIONS} onChange={v => set('model', v)} />
         <Select label="Route" value={filters.route} options={ROUTE_OPTIONS} onChange={v => set('route', v)} />
-        <Toggle label="Slow to start" checked={filters.slow} onChange={v => set('slow', v)} data-filter="slow" />
-        <Toggle label="Asked again" checked={filters.reasked} onChange={v => set('reasked', v)} data-filter="reasked" />
-        <Toggle label="Rated" checked={filters.rated} onChange={v => set('rated', v)} data-filter="rated" />
-        <Toggle label="Has sources" checked={filters.sources} onChange={v => set('sources', v)} data-filter="sources" />
+        <Toggle label="Slow to start only" checked={filters.slow} onChange={v => set('slow', v)} showLabel data-filter="slow" />
+        <Toggle label="Asked again only" checked={filters.reasked} onChange={v => set('reasked', v)} showLabel data-filter="reasked" />
+        <Toggle label="Rated only" checked={filters.rated} onChange={v => set('rated', v)} showLabel data-filter="rated" />
+        <Toggle label="With web sources only" checked={filters.sources} onChange={v => set('sources', v)} showLabel data-filter="sources" />
       </div>
       {shown.length ? (
         <div className="ins-turns-scroll">
@@ -153,15 +164,18 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
     </Disclosure>
   );
 
-  return <PageColumns data-turns main={<>{summaryRow}{table}{everyCall}{dataOnMac}</>} side={turn
+  const sheet = convo ? <TaiTranscriptSheet record={convo.record} session={convo.record.session} focusTurnId={convo.turnId} onClose={() => setConvo(null)}
+    exportChoice={<ExportButton label="Export conversation" formats={['markdown', 'json']} disabled={!convo.record.session.turns.length} onExport={f => downloadTaiTranscript(convo.record, f === 'json' ? 'json' : 'md')} note="Retained text and delivery. No raw audio or captured images." />} /> : null;
+  return <><PageColumns data-turns main={<>{summaryRow}{table}{everyCall}{dataOnMac}</>} side={turn
     ? <Inspector r={turn} v={verdicts.get(turn.turnId) as Verdict} rating={ratingOf(turn)} onRate={n => rate(turn, n)} ratingNote={ratingNote}
-        saw={saw.find(s => s.turnId === turn.turnId) ?? null} expected={expected} setExpected={setExpected} onAdd={() => void addSample(turn)} setNote={setNote?.turnId === turn.turnId ? setNote : null} />
-    : <Surface data-turn-inspector-empty><Gap>Choose a turn to see how long each step took, what the model was given, and to rate it.</Gap></Surface>} />;
+        saw={saw.find(s => s.turnId === turn.turnId) ?? null} expected={expected} setExpected={setExpected} onAdd={() => void addSample(turn)} setNote={setNote?.turnId === turn.turnId ? setNote : null}
+        onOpenConversation={() => openConversation(turn)} convoNote={convoNote?.turnId === turn.turnId ? convoNote.text : null} />
+    : <Surface data-turn-inspector-empty><Gap>Choose a turn to see how long each step took, what the model was given, and to rate it.</Gap></Surface>} />{sheet}</>;
 }
 
-function Inspector({ r, v, rating, onRate, ratingNote, saw, expected, setExpected, onAdd, setNote }: {
+function Inspector({ r, v, rating, onRate, ratingNote, saw, expected, setExpected, onAdd, setNote, onOpenConversation, convoNote }: {
   r: TaiTurnRecord; v: Verdict; rating: number | null; onRate: (n: number) => void; ratingNote: string; saw: ModelSawRecord | null;
-  expected: string; setExpected: (s: string) => void; onAdd: () => void; setNote: { text: string; failed: boolean } | null;
+  expected: string; setExpected: (s: string) => void; onAdd: () => void; setNote: { text: string; failed: boolean } | null; onOpenConversation: () => void; convoNote: string | null;
 }) {
   const segs = stageSegments(r), slow = slowStage(segs, v.word), total = segs.reduce((n, s) => n + (s.ms ?? 0), 0);
   const given = givenView(r, saw), budget = budgetView(r.route?.contextManifest), sources = usedWeb(r) ? webSources(r) : [];
@@ -170,6 +184,11 @@ function Inspector({ r, v, rating, onRate, ratingNote, saw, expected, setExpecte
     <Surface data-turn-inspector={r.turnId}>
       <SurfaceHead title={firstWords(r.text?.prompt ?? '', 48) || 'This turn'} help={`${when(r.at)} · ${whoLabel(r)} · ${routeLabel(r)}`} />
       <VerdictLine label="Time to first words" v={v} />
+      <ButtonRow>
+        <Button variant="secondary" size="sm" onClick={onOpenConversation} disabled={!r.sessionId} data-turn-open-conversation>See it in the conversation</Button>
+      </ButtonRow>
+      {!r.sessionId && <p className="ins-fine" data-turn-conversation-reason>This turn has no conversation recorded with it, so there is nothing to open.</p>}
+      {convoNote && <p className="ins-fine is-bad" role="status" data-turn-conversation-note>{convoNote}</p>}
 
       <h4 className="ins-sub">How the time went</h4>
       {total > 0 && (

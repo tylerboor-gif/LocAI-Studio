@@ -3,7 +3,7 @@
 // verdict, pass rate, trend across runs, and the questions it got wrong so Ty can see why a skill dropped. "Understands
 // what you're asking" also shows LocAI's keyword rules, scored in this browser, beside Apple's decision.
 import { useMemo } from 'react';
-import { Button, ButtonRow, Disclosure, Surface, SurfaceHead, Trend, Verdict as VerdictBlock } from '../ui';
+import { Button, ButtonRow, Surface, SurfaceHead, Trend, Verdict as VerdictBlock } from '../ui';
 import { overviewView } from '../../utils/tai/insights/view';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup } from './useCheckup';
@@ -23,12 +23,13 @@ function Column({ col, open }: { col: SkillColumn; open: InsightsTabProps['open'
     <div className="sk-col" data-sk-col={col.id} data-ins-verdict={v.verdict.word}>
       <div className="ins-line-head"><span className="ins-line-label">{col.name}</span><VerdictBlock verdict={levelOf(v.verdict)} /></div>
       <p className="ins-line-meaning">{v.verdict.meaning}</p>
+      <WhatThisMeans v={v.verdict} plain />
       <p className="ins-line-value" data-sk-rate>{v.passRate == null ? 'Not measured' : `${v.passRate}% right · ${run!.passed} of ${run!.samples} questions`}</p>
       <Trend label={`${col.name} across runs`} points={v.trend} summary={trendSummary(v.trend)} />
       {run && <p className="ins-fine" data-sk-engine>Scored by {engine} · {ago(run.at)}{run.osBuild ? ` · macOS ${run.osBuild}` : ''}</p>}
-      <WhatThisMeans v={v.verdict} />
       {fails.length > 0 && (
-        <Disclosure title={`Why it missed (${fails.length})`} data-sk-failures={col.id}>
+        <div className="sk-failures" data-sk-failures={col.id}>
+          <h4 className="ins-sub">{`Why it missed (${fails.length})`}</h4>
           <ul className="sk-fails">
             {fails.slice(0, MAX_SHOWN).map(f => (
               <li key={f.id} data-sk-failure={f.id}>
@@ -42,7 +43,7 @@ function Column({ col, open }: { col: SkillColumn; open: InsightsTabProps['open'
             ))}
           </ul>
           {fails.length > MAX_SHOWN && <p className="ins-fine">Showing {MAX_SHOWN} of {fails.length}.</p>}
-        </Disclosure>
+        </div>
       )}
     </div>
   );

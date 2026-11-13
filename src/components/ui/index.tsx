@@ -54,13 +54,15 @@ export function IconButton({ icon, label, className, type = 'button', title, ref
 }
 
 /* ── Toggle ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
-/** Every on/off setting. A real switch (role="switch", aria-checked); the On/Off word is visible, not only the colour. */
-export function Toggle({ checked, onChange, label, disabled, className, showState = true, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> & { checked: boolean; onChange: (next: boolean) => void; label: string; showState?: boolean }) {
+/** Every on/off setting. A real switch (role="switch", aria-checked); the On/Off word is visible, not only the colour.
+ *  `showLabel` also prints the label beside the switch, for a bare toggle (a filter row) that has no SettingRow around it. */
+export function Toggle({ checked, onChange, label, disabled, className, showState = true, showLabel = false, ...rest }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onChange'> & { checked: boolean; onChange: (next: boolean) => void; label: string; showState?: boolean; showLabel?: boolean }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled}
       className={cx('ui-toggle', checked && 'is-on', className)} onClick={() => onChange(!checked)} {...rest}>
       <span className="ui-toggle-track" aria-hidden="true"><span className="ui-toggle-thumb" /></span>
       {showState && <span className="ui-toggle-state" aria-hidden="true">{checked ? 'On' : 'Off'}</span>}
+      {showLabel && <span className="ui-toggle-label" aria-hidden="true">{label}</span>}
     </button>
   );
 }

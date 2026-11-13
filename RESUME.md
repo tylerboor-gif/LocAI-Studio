@@ -16,7 +16,7 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
 | 0 Ground | Done ([GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md)). |
 | 1 Four models | Done. Fable 5.2, Terra, Carbon, Hydrogen through the shared authorities; wire tests per transport. |
 | 2 Evaluation engine | Done on Linux: Apple's `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator` in the package's test target, written against Ty's Evaluations interface. **First compile is on Ty's Mac** (Checkpoint A). |
-| A | **Called** 2026-11-13. Waiting for "receipts are in". |
+| A | **Read** 2026-11-13 (`insights-a` 10/3, `insights-b` 16/4 on `afc1c884`). Fixes pushed; Ty re-runs `insights-a` (see Continue here). |
 | 3 Insight layer | Done: `verdicts.ts`, `bands.ts`, `view.ts`, the sampler, `/tai/insights/summary`. |
 | 4 TAI's models | Done: lenses; Overview, Health, Skills, Turns, Workbench; the D9 moves; the Apple metrics fold. |
 | 5 Routing | Done: who answered, by kind of request with the one pin control, changes from results, accuracy, replay. |
@@ -25,10 +25,27 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
 
 ## Continue here
 
-1. **Owner Checkpoint A** (called): Ty pulls, restarts LocAI, runs `npm run probe -- --stage insights-a --sha $(git rev-parse HEAD)`,
-   sends each of the four new models one message, clicks once in LocAI Browser when asked, then types "receipts are in".
-   Read the receipt in #101. If `evals-package-build` is BUILD_FAILED, its compiler lines say what to fix.
-2. Owner Checkpoint B (stage `insights-b` and the hands-on list in GATE_7).
+1. **Ty re-runs Checkpoint A** on the new tip: pull, restart LocAI, `npm run probe -- --stage insights-a --sha $(git rev-parse HEAD)`,
+   then "receipts are in". Expect `evals-package-build` BUILT with `engineIsAppleEvaluations: true` and `insights-evals`
+   EVALUATIONS_RAN. Before it: delete "LocAI Browser WebCrypto Master Key" in Keychain Access (left by an earlier build).
+2. Owner Checkpoint B (`insights-b` and the hands-on list in GATE_7).
+
+### Checkpoint A receipts (afc1c884) and what changed
+
+| Failure | Cause | Fix |
+|---|---|---|
+| `insights-evals` APPLE_NO_RESULT; `insights-checkup-quick` PROBE_THREW | `/tai/evals/result` returns stored rows keyed `suiteId`; both probes looked for `skillId` (the Decision Lab reads the summary route, so it worked) | Route adds `skillId`; probes read either; fixtures use the store's shape |
+| `evals-package-build` `evaluationsImported: false` | The check read a compiler warning a cached build doesn't repeat | The build probe runs the package's `engineCheck` test: FRAMEWORK_NOT_USED unless a check-up would use Apple's Evaluations |
+| `browser-sim-mac` KEYCHAIN_ITEM_FROM_EARLIER | An item from an earlier build is still in the login keychain | Owner action: delete it, run again |
+| `insights-apple-bridge` | Carried exception 8 | — |
+
+Ty's notes (2026-11-13), all addressed: tools for Fable 5.2 (Opus 5.5's set), Carbon and Hydrogen (Gemini 4 set without
+computer use; Google's pages unreadable from here, so the first live call with each tool proves it); Hydrogen xhigh (sent as
+`thinking_level: "xhigh"`, unconfirmed until a live send); the Hydrogen notice and Accounts › Gemini say chats use the
+Gemini API key (the Live Free key is voice only); Turns filters labelled; Skills meaning and misses shown open; a turn opens
+in its TAI Activity conversation; Apple no longer offers the calendar instead of answering (turn wording; one recalled
+memory may still be worth checking in TAI Activity › Memory); New models: how facts are gathered (no model call), counts
+match the cards, the card switch is "Pick this model" for batch actions.
 
 ## Pre-flight: Apple's Evaluations framework
 

@@ -250,7 +250,7 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.filters_and_
   const provider = r.root.findAllByType(Select).find(s => s.props.label === 'Provider')!;
   await act(async () => { provider.props.onChange('gemini'); }); await settle();
   assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate'], 'provider filter');
-  assert.match(textOf(attr(r, 'data-nm-shown')[0]), /2 of 4 shown/);
+  assert.match(textOf(attr(r, 'data-nm-shown')[0]), /^2 of 4 · all kinds · .+\(1 chat shown here, 1 other kinds in the folded group below\)$/);
   const kind = r.root.findAllByType(Segmented).find(s => s.props.label === 'Kind of model')!;
   assert.deepEqual(kind.props.tabs.map((t: { id: string }) => t.id), ['all', 'chat', 'image', 'video', 'audio', 'other']);
   await act(async () => { kind.props.onChange('video'); }); await settle();
@@ -259,6 +259,55 @@ await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.filters_and_
   await act(async () => { kind.props.onChange('chat'); provider.props.onChange('all'); }); await settle();
   assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'openai:gpt-9-a']);
   assert.equal(attr(r, 'data-nm-nonchat').length, 0);
+  await act(async () => { r.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.count_matches_cards_for_each_filter', evidence: 'production-mount', sourceRef: 'NewModelsSpace count label ← the lists it renders' }, async () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-a', 'gpt-9-b', 'gpt-image-zz']);
+  recordRawCatalog('gemini', ['gemini-9-pro', 'veo-9.0-generate']);
+  const r = await mount(<NewModelsSpace />);
+  const kind = r.root.findAllByType(Segmented).find(s => s.props.label === 'Kind of model')!;
+  const provider = r.root.findAllByType(Select).find(s => s.props.label === 'Provider')!;
+  const recent = attr(r, 'data-nm-recent')[0];
+  const isHidden = (n: N): boolean => { for (let p: N | null = n; p; p = p.parent) if (p.props?.hidden) return true; return false; };
+  // The cards Ty can actually see in the list: not the Recently added examples, not inside a folded group.
+  const visibleCards = () => entries(r).filter(n => !entries(recent).includes(n) && !isHidden(n)).length;
+  const listedCards = () => entries(r).filter(n => !entries(recent).includes(n)).length;
+  const counts = () => { const t = textOf(attr(r, 'data-nm-shown')[0]); const m = /^(\d+) of (\d+) · (.+?)(?: \((\d+) chat shown here, (\d+) other kinds in the folded group below\))?$/.exec(t); assert.ok(m, `count label shape: ${t}`); return { n: +m![1], of: +m![2], scope: m![3], chat: m![4] === undefined ? null : +m![4], other: m![5] === undefined ? null : +m![5] }; };
+  for (const k of ['all', 'chat', 'image', 'video', 'audio', 'other'] as const) {
+    for (const prov of ['all', 'openai', 'gemini']) {
+      await act(async () => { kind.props.onChange(k); provider.props.onChange(prov); }); await settle();
+      const c = counts();
+      assert.equal(c.n, listedCards(), `${k}/${prov}: the number says how many models are listed`);
+      assert.equal(c.of, 5);
+      assert.match(c.scope, k === 'all' ? /^all kinds/ : new RegExp(`^${k} only`), 'the label names the kind in view');
+      if (k === 'all') {
+        assert.equal(c.chat! + c.other!, c.n, 'all kinds: the two parts add up to the whole');
+        assert.equal(visibleCards(), c.chat, `${k}/${prov}: the open cards are exactly the chat count; the rest are folded and the label says so`);
+        const title = attr(r, 'data-nm-nonchat')[0];
+        if (c.other) assert.match(textOf(title), new RegExp(`models · ${c.other}`));
+      } else if (k !== 'chat' && c.n) assert.equal(visibleCards(), c.n, `${k}/${prov}: that kind's group opens, so every counted card is visible`);
+      else assert.equal(visibleCards(), c.n, `${k}/${prov}: every counted card is visible`);
+      const head = host(r, n => n.type === 'h3' && /^Chat models/.test(textOf(n)))[0];
+      if (head) assert.equal(textOf(head), `Chat models · ${entries(r).filter(n => !entries(recent).includes(n) && !isHidden(n)).length}`, 'the Chat models heading counts the chat cards under it');
+    }
+  }
+  await act(async () => { r.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.facts_how_and_pick_toggle_explained', evidence: 'production-mount', sourceRef: 'NewModelsSpace Facts step sentence; per-card pick switch' }, async () => {
+  reset(); recordRawCatalog('openai', ['gpt-9-a']);
+  const r = await mount(<NewModelsSpace />);
+  const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-a')!;
+  const how = textOf(attr(card, 'data-nm-facts-how')[0]);
+  assert.match(how, /provider.s model list/); assert.match(how, /price and limit tables/); assert.match(how, /by hand/); assert.match(how, /no model call and no paid request/);
+  const pick = attr(card, 'data-nm-select')[0];
+  assert.match(textOf(pick), /Pick this model/, 'the switch carries visible words');
+  assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /Model Integration/); assert.match(textOf(attr(r, 'data-nm-pick-help')[0]), /not for LocAI/);
+  // a model that is past the facts step no longer repeats the sentence
+  const wired = entries(r).find(n => n.props.stage !== undefined && n.props['data-stage'] >= 3 && /terra/.test(n.props['data-discovery']));
+  if (wired) assert.equal(attr(wired, 'data-nm-facts-how').length, 0);
   await act(async () => { r.unmount(); });
 });
 

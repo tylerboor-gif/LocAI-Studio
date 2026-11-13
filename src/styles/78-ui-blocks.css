@@ -89,6 +89,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-toggle.is-on .ui-toggle-thumb { transform: translateX(16px); }
 .ui-toggle.is-on .ui-toggle-state { color: var(--text); }
 .ui-toggle-state { min-width: 2.2em; text-align: left; }
+.ui-toggle-label { color: var(--text); font-weight: 600; }
 
 /* ── Field ───────────────────────────────────────────────────────────────── */
 .ui-field {

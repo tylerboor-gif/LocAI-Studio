@@ -9,6 +9,8 @@ import type { InsightsTabProps } from '../../src/components/insights/types';
 import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import { setOwnerSetTransportForTests } from '../../src/utils/tai/insights/ownerSet';
 import { recordModelSaw, useMemoryModelSawForTests } from '../../src/utils/knowing/modelSaw';
+import { saveTaiTranscript } from '../../src/utils/tai/transcriptStore';
+import { newTaiSession, reduceTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, HTMLTextAreaElement: domWindow.HTMLTextAreaElement });
@@ -34,14 +36,14 @@ const WEB = turn('t-web', { at: T0 + 3000, answeredBy: 'qwen', stages: { transcr
 const TURNS = [WEB, SLOW, FAST];
 
 interface Calls { posts: Array<{ url: string; body: any }>; sets: any[]; confirmAsked: number; gets: string[] }
-function stub(over: { turnsError?: boolean } = {}) {
+function stub(over: { turnsError?: boolean; turns?: unknown[] } = {}) {
   const calls: Calls = { posts: [], sets: [], confirmAsked: 0, gets: [] };
   const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
   const f = (async (input: any, init?: any) => {
     const url = String(input), method = init?.method ?? 'GET', body = init?.body ? JSON.parse(init.body) : null;
     if (method === 'POST') calls.posts.push({ url, body }); else calls.gets.push(url);
     if (url.includes('/tai/evals/owner-set')) { calls.sets.push(body); return json({ added: true, count: 7 }); }
-    if (url.includes('/telemetry/turns') && method === 'GET') return over.turnsError ? json({ error: 'LocAI is not answering.' }, 503) : json({ turns: TURNS });
+    if (url.includes('/telemetry/turns') && method === 'GET') return over.turnsError ? json({ error: 'LocAI is not answering.' }, 503) : json({ turns: over.turns ?? TURNS });
     if (url.includes('/telemetry/turns')) return json({ stored: body.records.length });
     if (url.includes('/telemetry/summary')) return json({ window: 3, generatedAt: Date.now(), shareAnsweredByApple: 0.4, shareAssisted: 0.2, medianRouteMs: 120,
       medianFirstWordMsByMode: { 'qwen-apple': { medianMs: 900, n: 2 }, 'qwen-local': { medianMs: 4200, n: 3 } }, reaskRateByAnswerer: { apple: { rate: 0, n: 1 }, qwen: { rate: 0.5, n: 2 } },
@@ -112,6 +114,10 @@ await provesAsync({ ...C, id: 'v6872.d7.filters', sourceRef: 'src/components/ins
   const m = await mount(props());
   try {
     const tog = (n: string) => m.host.querySelector(`[data-filter="${n}"]`);
+    // Ty's report: the four switches showed only Off/On. Each now prints what it filters, as visible text.
+    const visibleLabel = (n: string) => textOf(tog(n)).replace(/On|Off/, '').trim();
+    assert.deepEqual(['slow', 'reasked', 'rated', 'sources'].map(visibleLabel), ['Slow to start only', 'Asked again only', 'Rated only', 'With web sources only']);
+    assert.equal(tog('rated')!.getAttribute('aria-label'), 'Rated only', 'the same words reach screen readers');
     await click(tog('slow')); assert.deepEqual(rowIds(m.host), ['t-slow'], 'only the turn that was slow to start'); await click(tog('slow'));
     await click(tog('reasked')); assert.deepEqual(rowIds(m.host), ['t-web']); await click(tog('reasked'));
     await click(tog('rated')); assert.deepEqual(rowIds(m.host), ['t-web']); await click(tog('rated'));
@@ -204,6 +210,39 @@ await provesAsync({ ...C, id: 'v6872.d7.data_on_this_mac', sourceRef: 'src/compo
     await click(data.querySelector('[data-clear-turns]')); await click(data.querySelector('[data-clear-confirm-go]'));
     assert.deepEqual(calls.posts.filter(p => p.url.includes('/telemetry/clear')).map(p => p.body), [{ kind: 'turns' }]);
     assert.match(textOf(data.querySelector('[data-telemetry-note]')), /Turn records deleted/);
+  } finally { await m.done(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.d7.open_in_conversation', sourceRef: 'src/components/insights/InsightsTurns.tsx' }, async () => {
+  const at = Date.now();
+  let session = newTaiSession({ sessionId: 's1', mode: 'qwen-text', at });
+  session = reduceTaiSession(session, { type: 'user.typed', epoch: 0, at, turnId: 'typed-owner', text: 'What is the capital of France?' });
+  await saveTaiTranscript(session);
+  const orphan = turn('t-orphan', { at: T0 + 4000, sessionId: '', text: { prompt: 'No session here', response: 'z' } });
+  const gone = turn('t-gone', { at: T0 + 5000, sessionId: 'never-kept', text: { prompt: 'Not retained', response: 'z' } });
+  const { f } = stub({ turns: [FAST, orphan, gone] }); setTelemetryTransportForTests(f);
+  const m = await mount(props());
+  try {
+    assert.equal(m.host.querySelector('[data-turn-open-conversation]'), null, 'no button until a turn is opened');
+    await click(m.host.querySelector('[data-turn="t-fast"]'));
+    const btn = m.host.querySelector('[data-turn-inspector="t-fast"] [data-turn-open-conversation]') as HTMLButtonElement;
+    assert.ok(btn, 'the inspector has the button'); assert.match(textOf(btn), /See it in the conversation/); assert.equal(btn.disabled, false);
+    assert.equal(document.querySelector('[data-tai-export-session]'), null, 'the popover is closed to begin with');
+    await click(btn);
+    const sheet = document.querySelector('[data-tai-export-session="s1"]');
+    assert.ok(sheet, 'the existing TAI transcript popover opened on that turn\'s session');
+    assert.match(textOf(sheet), /What is the capital of France\?/);
+    await click([...document.querySelectorAll('button')].find(b => /close/i.test(b.getAttribute('aria-label') ?? b.textContent ?? '')) ?? null);
+    assert.equal(document.querySelector('[data-tai-export-session]'), null, 'closing returns to the turn log');
+    // a turn with no session link: disabled, with the reason
+    await click(m.host.querySelector('[data-turn="t-orphan"]'));
+    const dis = m.host.querySelector('[data-turn-inspector="t-orphan"] [data-turn-open-conversation]') as HTMLButtonElement;
+    assert.equal(dis.disabled, true); assert.match(textOf(m.host.querySelector('[data-turn-conversation-reason]')), /no conversation recorded/);
+    // a linked session that is no longer kept: says so, opens nothing
+    await click(m.host.querySelector('[data-turn="t-gone"]'));
+    await click(m.host.querySelector('[data-turn-inspector="t-gone"] [data-turn-open-conversation]'));
+    assert.match(textOf(m.host.querySelector('[data-turn-conversation-note]')), /no longer kept on this Mac/);
+    assert.equal(document.querySelector('[data-tai-export-session]'), null);
   } finally { await m.done(); }
 });
 
