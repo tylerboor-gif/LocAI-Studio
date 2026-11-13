@@ -4,7 +4,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
-import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { recordRawCatalog, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
 import { HubGlobalLedger } from '../../src/components/HubGlobalLedger';
 import { BannerSlot } from '../../src/components/TipsSlot';
@@ -17,31 +17,26 @@ const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children
 const byAttr = (r: R | N, attr: string, v?: string) => ('root' in r ? r.root : r).findAll(n => typeof n.type === 'string' && !!n.props && n.props[attr] !== undefined && (v === undefined || n.props[attr] === v));
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
 
-await provesAsync({ claim: 'ui.new_models_containment', id: 'v6668.nm.card_regions_bounded', evidence: 'production-mount', sourceRef: 'NewModelsIndicator nm-card regions (id → meta → chips → facts → actions)' }, async () => {
+await provesAsync({ claim: 'ui.new_models_containment', id: 'v6668.nm.card_regions_bounded', evidence: 'production-mount', sourceRef: 'NewModelsSpace model card regions (head → steps → sentence → facts → actions)' }, async () => {
   __resetDiscoveriesForTests();
   const ugly = 'gemini-9.9-ultra-experimental-preview-long-context-multimodal-native-audio-thinking-2026-12-31-rc2';
   assert.ok(ugly.length > 80);
   recordRawCatalog('gemini', [ugly, 'veo-9.9-generate-preview-extremely-long-video-model-identifier-for-layout-testing']);
   let r!: R;
-  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} />); });
-  await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog')[0].props.onClick(); });
-  const cards = byAttr(r, 'data-discovery');
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
+  const cards = byAttr(r, 'data-discovery').filter(n => n.type === 'article' && /ultra|veo/.test(String(n.props['data-discovery'])));
   assert.equal(cards.length, 2);
   for (const c of cards) {
-    const regions = c.children.filter((x): x is N => typeof x !== 'string').map(x => x.props['data-nm-region']);
-    assert.deepEqual(regions, ['id', 'meta', 'chips', 'facts', 'actions'], 'intentional regions, in order, and nothing else at card level');
     assert.ok(c.children.every(x => typeof x !== 'string'), 'no loose text flows at card level');
-    const id = byAttr(c, 'data-nm-region', 'id')[0];
-    assert.equal(id.props.title, textOf(id), 'the full exact id is available as a title');
-    const facts = byAttr(c, 'data-nm-region', 'facts')[0];
-    assert.equal(facts.props.title, textOf(facts), 'long facts keep their full text accessible');
-    const actions = byAttr(c, 'data-nm-region', 'actions')[0];
-    assert.deepEqual(actions.findAll(n => n.type === 'button').map(textOf), ['Dismiss', 'Learn & Integrate'], 'both actions stay in their own region');
+    const name = c.findAll(n => n.type === 'h4')[0];
+    assert.match(textOf(name), /^(gemini-9\.9-ultra|veo-9\.9)/, 'the full exact id is the card name, wrapped rather than cut');
+    assert.equal(name.props.className, 'nm-entry-name');
+    assert.equal(c.findAll(n => n.type === 'ol' && n.props.className === 'nm-steps').length, 1, 'one stepper');
+    assert.equal(c.findAll(n => n.type === 'ul' && n.props['data-nm-facts'] !== undefined).length, 1, 'one facts list');
+    assert.equal(c.findAll(n => n.type === 'button' && /ui-button--primary/.test(String(n.props.className))).length, 1, 'one primary action stays in its own row');
   }
-  assert.match(String(cards[0].props.className), /nm-card/);
-  /* v6.6.6.9 WS-H — every truncatable region carries its full text. */
-  for (const c of cards) { const meta = byAttr(c, 'data-nm-region', 'meta')[0]; assert.match(String(meta.props.title), /first seen/, 'metadata exposes its full text'); }
-  r.unmount();
+  assert.match(String(cards[0].props.className), /ui-surface/);
+  await act(async () => { r.unmount(); });
 });
 
 function seed(provider: string, model: string, n: number, ok: number) {

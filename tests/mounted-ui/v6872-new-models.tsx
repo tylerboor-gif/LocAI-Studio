@@ -1,0 +1,317 @@
+// v6.8.7.2 Gate 6 (D12) — New models is a sub-space of Hub › Squad: a five-step path per model, read from the registries.
+// Fixtures only: no provider, no network. Production components and the production registries are mounted as they ship.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { act } from 'react';
+import TestRenderer from 'react-test-renderer';
+import { StudioPageHeader } from '../../src/components/StudioRail';
+import { HubAccountPage } from '../../src/components/HubAccount';
+import { NewModelsSpace } from '../../src/components/NewModelsSpace';
+import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { Segmented, Select } from '../../src/components/ui';
+import {
+  recordRawCatalog, discoveries, pendingDiscoveries, packetFor, updatePacketFact, learnAndIntegrate, acknowledgeDiscoveries, __resetDiscoveriesForTests,
+  type QualificationPacket, type PacketSurface,
+} from '../../src/utils/modelDiscovery';
+import { registerLiveModels } from '../../src/utils/hubRoster';
+import {
+  intakeStage, wiring, factsChecklistLines, primaryAction, integrationBrief, recordProvenMessage, markReady, __resetIntakeForTests, RECENTLY_ADDED, STAGE_NAMES,
+} from '../../src/utils/modelIntake';
+import type { IntegrationBatch } from '../../src/utils/integrationBatch';
+import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+globalThis.fetch = async () => { throw new Error('no network'); };
+type R = TestRenderer.ReactTestRenderer; type N = TestRenderer.ReactTestInstance;
+const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
+const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });
+const host = (r: R | N, pred: (n: N) => boolean) => ('root' in r ? r.root : r).findAll(n => typeof n.type === 'string' && pred(n));
+const attr = (r: R | N, a: string, v?: string) => host(r, n => n.props[a] !== undefined && (v === undefined || n.props[a] === v));
+const reset = () => { __resetDiscoveriesForTests(); __resetIntakeForTests(); };
+async function mount(el: JSX.Element): Promise<R> { let r!: R; await act(async () => { r = TestRenderer.create(el); }); await settle(); return r; }
+const entries = (r: R) => attr(r, 'data-discovery').filter(n => n.type === 'article');
+const click = async (n: N) => { await act(async () => { n.props.onClick(); }); await settle(); };
+const FOUR = [['anthropic', 'claude-fable-5-2'], ['openai', 'gpt-6.1-terra'], ['gemini', 'gemini-4-carbon'], ['gemini', 'gemini-4-hydrogen']] as const;
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.squad_pill_renders_space', evidence: 'production-mount', sourceRef: 'HubAccountPage header nav (role=tab) → NewModelsSpace' }, async () => {
+  reset(); recordRawCatalog('openai', ['gpt-9-listed-only']);
+  const r = await mount(<><StudioPageHeader space="Hub" page="Squad" /><HubAccountPage active connections={[]} catalogs={{}} /></>);
+  const nav = attr(r, 'data-page-header-nav', 'squad')[0];
+  const tabs = host(nav, n => n.type === 'button').map(textOf);
+  assert.deepEqual(tabs, ['Models & Roles', 'Presets & Repository', 'Capabilities', 'New models'], 'a fourth pill, after Capabilities');
+  assert.equal(attr(r, 'data-new-models-space').length, 0, 'not shown until chosen');
+  await click(host(nav, n => n.type === 'button' && textOf(n) === 'New models')[0]);
+  assert.equal(attr(r, 'data-new-models-space').length, 1, 'the pill renders the space');
+  assert.deepEqual(host(r, n => n.props['aria-selected'] === true).map(textOf), ['New models'], 'selected state follows');
+  assert.equal(attr(r, 'data-squad-tab').length, 1);
+  assert.equal(host(r, n => n.props.className === 'hub-cards').length, 0, 'the space is one column of its own: the other Squad pages\' rows are not mixed in');
+  await act(async () => { r.unmount(); });
+  const direct = await mount(<><StudioPageHeader space="Hub" page="Squad" /><HubAccountPage active initialView="new-models" connections={[]} catalogs={{}} /></>);
+  assert.equal(attr(direct, 'data-new-models-space').length, 1, 'an initial view lets the top bar open it');
+  await act(async () => { direct.unmount(); });
+  /* an already-mounted Squad page switches when asked (the kept-alive page the top bar opens) */
+  const live = await mount(<><StudioPageHeader space="Hub" page="Squad" /><HubAccountPage active connections={[]} catalogs={{}} /></>);
+  await act(async () => { live.update(<><StudioPageHeader space="Hub" page="Squad" /><HubAccountPage active viewRequest={{ view: 'new-models', nonce: 1 }} connections={[]} catalogs={{}} /></>); }); await settle();
+  assert.equal(attr(live, 'data-new-models-space').length, 1);
+  await act(async () => { live.unmount(); });
+});
+
+proves({ claim: 'models.new_models_space', id: 'v6872.g6.stage_detection_never_from_listing', evidence: 'production-behavior', sourceRef: 'modelIntake.intakeStage ← reconcileRawId / pricingAuthorityFor / exact contracts / modelSelectable' }, () => {
+  reset();
+  /* A provider listing an id never confers support. */
+  recordRawCatalog('openai', ['gpt-9-listed-only']);
+  registerLiveModels('openai-chat', [{ id: 'gpt-9-listed-only', label: 'offered by the provider' }]);
+  const listed = { provider: 'openai' as const, model: 'gpt-9-listed-only' };
+  assert.equal(intakeStage(listed), 1, 'listed only: Spotted');
+  assert.equal(wiring(listed).wired, false, 'listing alone is never Wired in');
+  assert.ok(wiring(listed).missing.length > 0, 'and it says what is missing');
+  registerLiveModels('openai-chat', []);
+  /* The four D11 models resolve through the registries on every surface, Squad included. */
+  for (const [provider, model] of FOUR) {
+    const w = wiring({ provider, model });
+    assert.equal(w.wired, true, `${model} is wired in`);
+    assert.deepEqual(w.surfaces.map(s => s.surface), ['interact', 'projects', 'roundtable', 'hub', 'squad'], 'Squad is part of the check');
+    assert.equal(intakeStage({ provider, model }), 4, `${model}: Wired in (no proof of a real message yet)`);
+  }
+  /* Proven needs the tests (a static set) AND Ty's one real message. */
+  recordProvenMessage('openai', 'gpt-6.1-terra');
+  assert.equal(intakeStage({ provider: 'gpt', model: 'gpt-6.1-terra' }), 5, 'Proven after the real message');
+  assert.equal(intakeStage({ provider: 'anthropic', model: 'claude-fable-5-2' }), 4, 'one model\'s message proves only that model');
+  recordProvenMessage('openai', 'gpt-6.1-sol');
+  assert.equal(intakeStage({ provider: 'openai', model: 'gpt-6.1-sol' }), 4, 'a message without request tests for the id is not Proven');
+  /* A real message alone never wires anything in. */
+  recordProvenMessage('openai', 'gpt-9-listed-only');
+  assert.equal(intakeStage(listed), 1);
+  assert.deepEqual(RECENTLY_ADDED.map(m => m.model), FOUR.map(f => f[1]));
+  assert.deepEqual(Object.values(STAGE_NAMES), ['Spotted', 'Facts gathered', 'Ready to wire in', 'Wired in', 'Proven']);
+});
+
+proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_then_ready_steps', evidence: 'production-behavior', sourceRef: 'modelIntake.intakeStage ← updatePacketFact / markReady' }, () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-listed-only']);
+  const m = { provider: 'openai' as const, model: 'gpt-9-listed-only' };
+  const p = learnAndIntegrate({ ...m, firstSeenAt: 1 });
+  assert.equal(intakeStage(m), 1, 'a packet with every fact blank is still only Spotted');
+  const fill = (f: Parameters<typeof updatePacketFact>[1], v: string | number) => updatePacketFact(p.id, f, { value: v, status: 'known', source: 'OpenAI model page, 12 Nov' });
+  fill('pricing.input', 1); fill('pricing.output', 5); fill('limits.context', 1_050_000); fill('limits.maxOutput', 128_000);
+  assert.equal(intakeStage(m), 1, 'thinking controls are still not known');
+  assert.deepEqual(factsChecklistLines(m).filter(l => /not known/.test(l)), ['Thinking controls: not known yet', 'Tools: not known yet']);
+  fill('reasoning.effortLevels', 'low, medium, high');
+  assert.equal(intakeStage(m), 2, 'every essential is known with its source: Facts gathered');
+  markReady(m);
+  assert.equal(intakeStage(m), 3, 'marked ready: Ready to wire in');
+  assert.equal(wiring(m).wired, false, 'and still not Wired in until a build ships the contract and price');
+  /* "marked unknown after looking" also counts as gathered; blank does not. */
+  const q = { provider: 'openai' as const, model: 'gpt-9-other' };
+  recordRawCatalog('openai', ['gpt-9-other']);
+  const pq = learnAndIntegrate({ ...q, firstSeenAt: 1 });
+  const fields = Object.keys(pq.facts) as Array<keyof QualificationPacket['facts']>;
+  for (const f of fields) updatePacketFact(pq.id, f, { value: null, status: 'unknown', source: 'looked, not published, 12 Nov' });
+  assert.equal(intakeStage(q), 2, 'every fact marked unknown after looking: Facts gathered, but not ready (price is not known)');
+});
+
+proves({ claim: 'models.new_models_space', id: 'v6872.g6.facts_checklist_wording', evidence: 'production-behavior', sourceRef: 'modelIntake.factsChecklistLines ← exact contract / provider-reported facts' }, () => {
+  reset();
+  const terra = factsChecklistLines({ provider: 'openai', model: 'gpt-6.1-terra' });
+  assert.match(terra.find(l => l.startsWith('Price'))!, /^Price: known \(\$1 in, \$5 out · OpenAI, 12 Nov\)$/, 'plain words, source and date');
+  assert.match(terra.find(l => l.startsWith('Context window'))!, /^Context window: known \(1,050,000 tokens · OpenAI, 12 Nov\)$/);
+  assert.match(terra.find(l => l.startsWith('Thinking controls'))!, /^Thinking controls: known \(.*none.*high.* · starts at medium · OpenAI, 12 Nov\)$/);
+  const carbon = factsChecklistLines({ provider: 'gemini', model: 'gemini-4-carbon' });
+  assert.match(carbon.find(l => l.startsWith('Thinking controls'))!, /^Thinking controls: known \(low, medium, high · starts at medium · Google, 12 Nov\)$/);
+  const unknown = factsChecklistLines({ provider: 'openai', model: 'gpt-9-never-seen' });
+  assert.ok(unknown.includes('Price: not known yet'));
+  assert.ok(unknown.every(l => !/packet|Unknown|routed/i.test(l)), 'no builder jargon');
+  /* Provider-reported facts fill themselves in; nothing else is inferred from them. */
+  recordRawCatalog('openai', [{ id: 'gpt-9-reported', maxInputTokens: 400_000, maxOutputTokens: 64_000 }], { now: Date.UTC(2026, 10, 13) });
+  const d = discoveries().find(x => x.model === 'gpt-9-reported')!;
+  const lines = factsChecklistLines(d);
+  assert.ok(lines.includes('Context window: known (400,000 tokens in · reported by OpenAI, 13 Nov)'));
+  assert.ok(lines.includes('Longest reply: known (64,000 tokens · reported by OpenAI, 13 Nov)'));
+  assert.ok(lines.includes('Price: not known yet'), 'a provider that reports limits has not told us a price');
+  assert.deepEqual([1, 2, 3, 4].map(s => primaryAction(s as 1 | 2 | 3 | 4)!.label), ['Gather facts', 'Mark ready', 'Hand to a builder', 'Send a test message']);
+  assert.equal(primaryAction(5), null);
+});
+
+proves({ claim: 'models.new_models_space', id: 'v6872.g6.brief_names_squad_and_registries', evidence: 'production-behavior', sourceRef: 'modelIntake.integrationBrief' }, () => {
+  reset();
+  const brief = integrationBrief({ provider: 'openai', model: 'gpt-9-listed-only' });
+  assert.match(brief, /^# Wire in gpt-9-listed-only/);
+  assert.match(brief, /Squad roster entry wired through the same contracts, capabilities, pricing and fallback-parity checks/);
+  for (const reg of ['exactModelContracts', 'modelCapabilities', 'toolCapabilities', 'modelProfile', 'modelLifecycleRegistry', 'hubRoster', 'pricingRegistry', 'exactPricing', 'priceChangeLog']) assert.ok(brief.includes(reg), `names ${reg}`);
+  assert.match(brief, /## Tests to add/); assert.match(brief, /fallback rosters stay in parity/i);
+  assert.match(brief, /Price: NOT KNOWN YET/);
+  assert.match(brief, /changes LocAI's source/);
+  assert.match(integrationBrief({ provider: 'gemini', model: 'gemini-4-hydrogen' }), /Price: \$1\.5 in, \$7\.5 out/);
+  assert.match(integrationBrief({ provider: 'openai', model: 'gpt-image-9' }), /not a chat model, so Squad and the Hub do not apply/);
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.stepper_one_primary_more_ways', evidence: 'production-mount', sourceRef: 'NewModelsSpace ModelEntry (stepper, one primary Button, "More ways to do this")' }, async () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-listed-only']);
+  const routed: string[] = [];
+  const r = await mount(<NewModelsSpace onRoute={(s: PacketSurface, p: QualificationPacket) => routed.push(`${s}:${p.model}`)} />);
+  const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-listed-only')!;
+  assert.ok(card, 'the listed model has a card');
+  const steps = host(card, n => n.props['data-step'] !== undefined);
+  assert.equal(steps.length, 5, 'five steps on every card');
+  assert.deepEqual(steps.map(s => textOf(s.findAll(x => x.type === 'span')[0])), ['1. Spotted', '2. Facts gathered', '3. Ready to wire in', '4. Wired in', '5. Proven']);
+  assert.equal(host(card, n => n.props['aria-current'] === 'step').length, 1, 'one current step, for screen readers too');
+  assert.equal(host(card, n => n.type === 'button' && /ui-button--primary/.test(String(n.props.className))).length, 1, 'one primary button');
+  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Gather facts');
+  const more = attr(card, 'data-nm-more')[0];
+  assert.deepEqual(host(more, n => n.props['data-route'] !== undefined).map(n => n.props['data-route']), ['interact', 'projects', 'roundtable', 'hub'], 'the other routes sit under More ways to do this');
+  assert.equal(host(more, n => n.type === 'button' && n.props['aria-expanded'] === false).length, 1, 'collapsed by default');
+  assert.ok(host(card, n => n.props['data-fact'] === 'price').map(textOf)[0] === 'Price: not known yet');
+  assert.ok(!/packet|routed|facts Unknown/i.test(textOf(card)), 'no builder jargon on the card');
+  await click(host(card, n => n.props['data-primary'] === 'gather')[0]);
+  assert.deepEqual(routed, ['interact:gpt-9-listed-only'], 'Gather facts hands the model to research');
+  assert.ok(packetFor('openai', 'gpt-9-listed-only'));
+  await click(host(more, n => n.props['data-route'] === 'hub')[0]);
+  assert.equal(routed[1], 'hub:gpt-9-listed-only', 'the Hub preset route is still there');
+  /* Mark ready is not offered until the essentials are in; the reason is on the card. */
+  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /A provider lists it/);
+  await act(async () => { r.unmount(); });
+  /* stage 2 with a missing essential: Mark ready is disabled and the card says what is missing */
+  recordRawCatalog('openai', [{ id: 'gpt-9-reported', maxInputTokens: 400_000, maxOutputTokens: 64_000 }]);
+  const p = learnAndIntegrate({ provider: 'openai', model: 'gpt-9-reported', firstSeenAt: 1 });
+  updatePacketFact(p.id, 'pricing.input', { value: 1, status: 'known', source: 'OpenAI, 12 Nov' });
+  const r2 = await mount(<NewModelsSpace />);
+  const c2 = entries(r2).find(n => n.props['data-discovery'] === 'openai:gpt-9-reported')!;
+  assert.equal(c2.props['data-stage'], 1, 'one reported limit and half a price is not Facts gathered');
+  await act(async () => { r2.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.hand_to_builder_says_source_changes', evidence: 'production-mount', sourceRef: 'NewModelsSpace primary action at "Ready to wire in" → integrationBrief download/copy' }, async () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-listed-only']);
+  const p = learnAndIntegrate({ provider: 'openai', model: 'gpt-9-listed-only', firstSeenAt: 1 });
+  for (const [f, v] of [['pricing.input', 1], ['pricing.output', 5], ['limits.context', 500_000], ['limits.maxOutput', 64_000], ['reasoning.effortLevels', 'low, high']] as const) updatePacketFact(p.id, f, { value: v, status: 'known', source: 'OpenAI model page, 12 Nov' });
+  markReady({ provider: 'openai', model: 'gpt-9-listed-only' });
+  const downloads = (globalThis as unknown as { __v64downloads: string[] }).__v64downloads; downloads.length = 0;
+  const r = await mount(<NewModelsSpace />);
+  const card = entries(r).find(n => n.props['data-discovery'] === 'openai:gpt-9-listed-only')!;
+  assert.equal(card.props['data-stage'], 3);
+  assert.equal(textOf(host(card, n => n.props['data-primary'] !== undefined)[0]), 'Hand to a builder');
+  assert.match(textOf(attr(card, 'data-nm-sentence')[0]), /changes LocAI's source/, 'said plainly before the click');
+  const origCreate = URL.createObjectURL; (URL as unknown as { createObjectURL: unknown }).createObjectURL = () => 'blob:fixture';
+  try { await click(host(card, n => n.props['data-primary'] === 'builder')[0]); } finally { (URL as unknown as { createObjectURL: unknown }).createObjectURL = origCreate; }
+  assert.deepEqual(downloads, ['wire-in-gpt-9-listed-only.md'], 'the brief is saved as a file');
+  assert.match(textOf(attr(card, 'data-nm-handed')[0]), /changes LocAI.s own code, so a builder has to do it/);
+  const shown = host(card, n => n.type === 'textarea')[0];
+  assert.match(String(shown.props.value), /Squad roster entry wired through the same contracts, capabilities, pricing and fallback-parity checks/);
+  await act(async () => { r.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.not_for_locai_and_undo', evidence: 'production-mount', sourceRef: 'NewModelsSpace multi-select (Toggle) → setDiscoveryState dismissed, Undo' }, async () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-a', 'gpt-9-b', 'gpt-9-c']);
+  const r = await mount(<NewModelsSpace />);
+  assert.equal(host(r, n => n.type === 'input').filter(n => n.props.type === 'checkbox').length, 0, 'no raw checkboxes');
+  const toggles = () => attr(r, 'data-nm-select');
+  assert.equal(toggles().length, 3);
+  assert.ok(toggles().every(t => t.props.role === 'switch' && t.props['aria-checked'] === false), 'accessible switches');
+  assert.equal(attr(r, 'data-nm-selectbar').length, 0, 'no action bar until something is picked');
+  await click(toggles().find(t => t.props['data-nm-select'] === 'openai:gpt-9-a')!);
+  await click(toggles().find(t => t.props['data-nm-select'] === 'openai:gpt-9-b')!);
+  assert.match(textOf(attr(r, 'data-nm-selectbar')[0]), /2 picked/);
+  await click(attr(r, 'data-not-for-locai')[0]);
+  assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-9-c'], 'two are out of the way');
+  assert.deepEqual(discoveries({ includeDismissed: true }).filter(d => d.dismissed).map(d => d.model).sort(), ['gpt-9-a', 'gpt-9-b'], 'the existing ignored state, kept');
+  assert.equal(attr(r, 'data-nm-selectbar').length, 0);
+  assert.match(textOf(attr(r, 'data-nm-undo')[0]), /Marked 2 models as not for LocAI/);
+  assert.equal(attr(r, 'data-nm-dismissed').length, 1, 'they stay reachable');
+  await click(host(attr(r, 'data-nm-undo')[0], n => n.type === 'button')[0]);
+  assert.deepEqual(pendingDiscoveries().map(d => d.model).sort(), ['gpt-9-a', 'gpt-9-b', 'gpt-9-c'], 'Undo brings them back');
+  assert.equal(attr(r, 'data-nm-undo').length, 0);
+  /* batch: only chat models go to Model Integration; the rest stay on the owner's choice */
+  await act(async () => { r.unmount(); });
+  recordRawCatalog('openai', ['gpt-image-zz']);
+  const batches: IntegrationBatch[] = [];
+  const r2 = await mount(<NewModelsSpace onBatch={b => batches.push(b)} />);
+  for (const t of attr(r2, 'data-nm-select')) await click(t);
+  assert.match(textOf(attr(r2, 'data-learn-selected')[0]), /Send 3 to Model Integration/, 'the image model is not counted');
+  await click(attr(r2, 'data-learn-selected')[0]);
+  assert.deepEqual(batches[0].models.map(m => m.model).sort(), ['gpt-9-a', 'gpt-9-b', 'gpt-9-c']);
+  assert.equal(batches[0].approval, undefined, 'nothing is approved by picking');
+  await act(async () => { r2.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.filters_and_nonchat_collapsed', evidence: 'production-mount', sourceRef: 'NewModelsSpace Select (provider) / Segmented (kind) / Disclosure (non-chat)' }, async () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-a', 'gpt-image-zz']);
+  recordRawCatalog('gemini', ['gemini-9-pro', 'veo-9.0-generate']);
+  const r = await mount(<NewModelsSpace />);
+  const keys = () => entries(r).map(n => n.props['data-discovery']).filter(k => !/fable|terra|carbon|hydrogen/.test(k)).sort();
+  assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate', 'openai:gpt-9-a', 'openai:gpt-image-zz']);
+  const nonchat = attr(r, 'data-nm-nonchat')[0];
+  assert.ok(nonchat, 'non-chat kinds sit in their own group');
+  assert.equal(host(nonchat, n => n.type === 'button' && n.props['aria-expanded'] !== undefined)[0].props['aria-expanded'], false, 'collapsed by default');
+  assert.deepEqual(entries(nonchat).map(n => n.props['data-discovery']).sort(), ['gemini:veo-9.0-generate', 'openai:gpt-image-zz'], 'only non-chat models in the collapsed group');
+  assert.ok(!entries(r).filter(n => !entries(nonchat).includes(n)).some(n => /veo|image/.test(n.props['data-discovery'])), 'chat models are outside it');
+  const provider = r.root.findAllByType(Select).find(s => s.props.label === 'Provider')!;
+  await act(async () => { provider.props.onChange('gemini'); }); await settle();
+  assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate'], 'provider filter');
+  assert.match(textOf(attr(r, 'data-nm-shown')[0]), /2 of 4 shown/);
+  const kind = r.root.findAllByType(Segmented).find(s => s.props.label === 'Kind of model')!;
+  assert.deepEqual(kind.props.tabs.map((t: { id: string }) => t.id), ['all', 'chat', 'image', 'video', 'audio', 'other']);
+  await act(async () => { kind.props.onChange('video'); }); await settle();
+  assert.deepEqual(keys(), ['gemini:veo-9.0-generate'], 'kind filter');
+  assert.equal(host(attr(r, 'data-nm-nonchat')[0], n => n.type === 'button' && n.props['aria-expanded'] !== undefined)[0].props['aria-expanded'], true, 'asking for a non-chat kind opens its group');
+  await act(async () => { kind.props.onChange('chat'); provider.props.onChange('all'); }); await settle();
+  assert.deepEqual(keys(), ['gemini:gemini-9-pro', 'openai:gpt-9-a']);
+  assert.equal(attr(r, 'data-nm-nonchat').length, 0);
+  await act(async () => { r.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.recently_added_four_computed', evidence: 'production-mount', sourceRef: 'NewModelsSpace "Recently added" ← intakeStage (computed; only the real-message flag is stored)' }, async () => {
+  reset();
+  const r = await mount(<NewModelsSpace />);
+  const recent = attr(r, 'data-nm-recent')[0];
+  const cards = entries(recent);
+  assert.deepEqual(cards.map(c => c.props['data-discovery']), ['anthropic:claude-fable-5-2', 'openai:gpt-6.1-terra', 'gemini:gemini-4-carbon', 'gemini:gemini-4-hydrogen']);
+  assert.deepEqual(cards.map(c => textOf(host(c, n => n.type === 'h4')[0])), ['Claude Fable 5.2', 'GPT-6.1 Terra', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen']);
+  assert.deepEqual(cards.map(c => c.props['data-stage']), [4, 4, 4, 4], 'computed: wired in, waiting for Ty\'s real message');
+  for (const c of cards) {
+    assert.ok(host(c, n => n.props['data-fact'] !== undefined).every(n => /: known \(/.test(textOf(n)) || n.props['data-fact'] === 'tools'), 'the path is filled in');
+    assert.equal(textOf(host(c, n => n.props['data-primary'] !== undefined)[0]), 'Send a test message');
+  }
+  assert.ok(entries(r).indexOf(cards[0]) > entries(r).length - 5, 'at the bottom');
+  await act(async () => { r.unmount(); });
+  recordProvenMessage('gemini', 'gemini-4-hydrogen');
+  const r2 = await mount(<NewModelsSpace />);
+  assert.deepEqual(entries(attr(r2, 'data-nm-recent')[0]).map(c => c.props['data-stage']), [4, 4, 4, 5], 'only the model Ty messaged is Proven');
+  assert.equal(host(entries(attr(r2, 'data-nm-recent')[0])[3], n => n.props['data-primary'] !== undefined).length, 0, 'nothing more to do once proven');
+  /* the rules, in plain words, in a Disclosure */
+  const rules = attr(r2, 'data-nm-rules')[0];
+  assert.match(textOf(rules), /No price, no support/);
+  assert.match(textOf(rules), /Squad/);
+  assert.ok(!/packet|registry|authorit/i.test(textOf(rules)), 'no builder jargon');
+  await act(async () => { r2.unmount(); });
+});
+
+await provesAsync({ claim: 'models.new_models_space', id: 'v6872.g6.popover_five_and_open', evidence: 'production-mount', sourceRef: 'NewModelsIndicator (fresh only; newest five; Open New models)' }, async () => {
+  reset();
+  recordRawCatalog('openai', ['gpt-9-a', 'gpt-9-b', 'gpt-9-c', 'gpt-9-d', 'gpt-9-e', 'gpt-9-f', 'gpt-9-g']);
+  let opened = 0;
+  const r = await mount(<NewModelsIndicator onOpen={() => { opened++; }} />);
+  const pill = host(r, n => n.props['aria-haspopup'] === 'dialog')[0];
+  assert.match(String(pill.props.title), /^7 new models since you last looked/);
+  await click(pill);
+  assert.equal(attr(r, 'data-nm-newest')[0].findAll(n => n.type === 'li').length, 5, 'at most five rows');
+  assert.match(textOf(attr(r, 'data-nm-more')[0]), /and 2 more in New models/);
+  assert.equal(host(r, n => n.type === 'input').length, 0, 'no checkboxes in the popover');
+  const open = attr(r, 'data-open-new-models')[0];
+  assert.equal(textOf(open), 'Open New models');
+  await click(open);
+  assert.equal(opened, 1, 'the open button navigates');
+  assert.equal(pendingDiscoveries().length, 7, 'opening does not change support or dismiss anything');
+  await settle();
+  assert.equal(host(r, n => n.props['aria-haspopup'] === 'dialog').length, 0, 'looked at: nothing is brand new, so the pill steps away');
+  await act(async () => { r.unmount(); });
+  /* the backlog does not count: only models first seen after the last look */
+  acknowledgeDiscoveries(Date.now() + 1000);
+  const r2 = await mount(<NewModelsIndicator onOpen={() => {}} />);
+  assert.equal(host(r2, n => n.props['aria-haspopup'] === 'dialog').length, 0, 'an old backlog is not "new"');
+  await act(async () => { r2.unmount(); });
+});
+
+finishEvidenceSuite('v6.8.7.2 Gate 6 — New models in Squad');

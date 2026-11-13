@@ -572,6 +572,30 @@
       "platform": "any",
       "timeoutSec": 60,
       "detail": true
+    },
+    "insights-evals": {
+      "title": "TAI's check-ups through Apple's Evaluations: three judged samples on Apple's model (judge score returned), then three on Qwen",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-evals.mjs",
+      "platform": "darwin",
+      "timeoutSec": 1500,
+      "detail": true
+    },
+    "insights-apple-bridge": {
+      "title": "apple-bridge on its own (v683.b.apple_end_to_end with its fixture helper): failing step and last wait line",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-apple-bridge.mjs",
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "insights-model-shapes": {
+      "title": "Request shapes, contracts and prices for Fable 5.2, GPT-6.1 Terra, Gemini 4 Carbon and Hydrogen (scripted providers, no network)",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-model-shapes.mjs",
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
     }
   },
   "stages": {
@@ -805,6 +829,21 @@
       "ci-quick-lane",
       "capture-shield-gallery",
       "design-lint"
+    ],
+    "insights-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "browser-sim-mac",
+      "browse-live-fetch",
+      "browse-takeover",
+      "browse-fresh-answer",
+      "insights-apple-bridge",
+      "insights-apple-count",
+      "insights-hardware-sample",
+      "insights-model-shapes",
+      "evals-package-build",
+      "insights-evals"
     ],
     "sandbox-ci": [
       "kit-self-check",

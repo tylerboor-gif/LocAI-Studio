@@ -140,3 +140,9 @@
 
 @import "./styles/76-tai-workspaces.css";
 @import "./styles/78-ui-blocks.css";
+@import "./styles/79-insights.css";
+@import "./styles/79-insights-health.css";
+@import "./styles/79-insights-skills.css";
+@import "./styles/79-insights-turns.css";
+@import "./styles/79-insights-workbench.css";
+@import "./styles/79-insights-routing.css";

@@ -17,9 +17,10 @@ export const loadDataset = (id, dir = HERE) => JSON.parse(readFileSync(join(dir,
 
 /** The samples a run covers: the dataset's quick list, or all of it. */
 export function samplesFor(dataset, size) {
-  if (size !== 'quick') return dataset.samples;
+  if (size !== 'quick' && size !== 'probe') return dataset.samples;
   const quick = new Set(dataset.quick ?? []);
-  return dataset.samples.filter(s => quick.has(s.id));
+  const q = dataset.samples.filter(s => quick.has(s.id));
+  return size === 'probe' ? q.slice(0, 3) : q;   // probe: the first three quick samples (insights-a)
 }
 
 // A stable hash so the twin's "answers" are the same on every run (FNV-1a).

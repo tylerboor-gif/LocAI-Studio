@@ -1,0 +1,67 @@
+// ── insights/client.ts (v6.8.7.2 D4, D5, D10) — the TAI's models lens talks to the launcher here ──
+//
+// Reads happen when a tab is open: the summary when the lens opens or the range changes, a live hardware sample once a
+// second only while the Health tab is visible, check-up progress only while a run the owner started is going. Nothing
+// polls in the background. Verdicts are not computed here: insights/verdicts.ts owns them.
+import type { Sample } from './verdicts';
+
+type Fetch = typeof fetch;
+let fetchImpl: Fetch = (...a) => fetch(...a);
+export function setInsightsTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
+const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
+
+export type InsightsRange = 'today' | '7d' | '30d';
+export type ModelKey = 'apple' | 'qwen';
+export type SpeedPoint = Sample & { estimate?: boolean };
+export interface ModelAggregate { turns: number; lastUsed: number | null; firstWordsMs: SpeedPoint[]; wordsPerSecond: SpeedPoint[]; wholeTurnMs: SpeedPoint[] }
+export interface ProcessReading { running: boolean; residentBytes: number | null; state?: string }
+export interface HardwareSample {
+  id?: string; at: number; source?: string;
+  memoryPressure: 'normal' | 'warning' | 'critical' | 'unknown'; thermalState: 'nominal' | 'fair' | 'serious' | 'critical' | 'unknown';
+  lowPowerMode: boolean | null; totalMemBytes: number | null; freeMemBytes: number | null; load1?: number | null; otherBytes: number | null;
+  processes: Partial<Record<'qwen' | 'voice' | 'senses' | 'browser' | 'launcher', ProcessReading>>;
+  osBuild?: string | null; notMeasured?: Record<string, string>; systemSource?: string; model?: string;
+}
+export interface SkillRun { runId: string; at: number; size: 'quick' | 'full'; engine: string; judge: string | null; samples: number; passed: number; graded: Record<string, number>; osBuild: string | null;
+  failures: Array<{ id: string; input?: string; expected?: string; actual?: string; grade?: string }> }
+export interface SkillHistory { skillId: string; subject: string; runs: SkillRun[] }
+export interface InsightsSummary {
+  generatedAt: number; range: InsightsRange; since: number; turns: number;
+  models: Record<ModelKey, ModelAggregate>;
+  routing: { apple: number; appleAssisted: number; qwen: number; web: number; cloud: number; none: number };
+  /** Per kind of request (the router's intent) in the range: who answered, re-asks and Ty's ratings. */
+  byIntent: Record<string, { n: number; apple: number; qwen: number; web: number; cloud: number; reasked: number; rated: number; ratingSum: number; interact: number }>;
+  skills: SkillHistory[];
+  lastCheckup: { runId: string; at: number; size: string; osBuild: string | null; graded: Record<string, number>; skills: number } | null;
+  hardware: HardwareSample[]; retentionDays: number | null;
+}
+
+async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetchImpl(`/launcher${path}`, { headers: HEADERS, signal });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
+  return body as T;
+}
+async function post<T>(path: string, payload: unknown): Promise<T> {
+  const r = await fetchImpl(`/launcher${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(payload) });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
+  return body as T;
+}
+
+export const insightsSummary = (range: InsightsRange, signal?: AbortSignal) => get<InsightsSummary>(`/tai/insights/summary?range=${range}`, signal);
+/** One live sample for the Health tab while it is visible. Not stored. */
+export const liveHealth = (signal?: AbortSignal) => get<HardwareSample>('/tai/insights/health', signal);
+
+// ── check-ups (the launcher's `evals` service) ──
+export interface EvalSkill { id: string; name: string; subjects: string[]; judged: boolean; quickMs: number; fullMs: number }
+export interface EvalsList { skills: EvalSkill[]; subjects: Record<string, string>; estimates: Record<'quick' | 'full', number> }
+export interface EvalsStatus { engine: 'swift' | 'fixture'; ready: boolean; firstRun: boolean; running: EvalProgress | null }
+export interface EvalProgress { runId: string; state: 'running' | 'done' | 'cancelled' | 'failed' | 'yielded'; reason?: string | null; size: string; engine: string; preparing?: boolean;
+  done: number; total?: number; steps?: Array<{ skillId: string; subject: string; samples: number; estimateMs: number }>;
+  results?: Array<{ skillId: string; subject: string; passed: number; samples: number; graded: Record<string, number> | null; engine: string }> }
+export const evalsStatus = () => get<EvalsStatus>('/tai/evals/status');
+export const evalsList = () => get<EvalsList>('/tai/evals/list');
+export const evalsRun = (o: { skillIds?: string[]; subjects?: string[]; size: 'quick' | 'full' }) => post<EvalProgress>('/tai/evals/run', { skills: o.skillIds, subjects: o.subjects, size: o.size });
+export const evalsProgress = (runId: string) => get<EvalProgress>(`/tai/evals/progress?runId=${encodeURIComponent(runId)}`);
+export const evalsCancel = (runId: string) => post<{ cancelled: boolean }>('/tai/evals/cancel', { runId });

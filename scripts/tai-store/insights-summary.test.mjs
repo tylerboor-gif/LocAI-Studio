@@ -21,19 +21,23 @@ test('summary counts who answered in range, keeps 14 days of speed points for "y
     turn('a1', T - 1000, 'apple', { fp, firstMs: 800 }),
     turn('q1', T - 2000, 'qwen', { fp, firstMs: 2500, qwen: { ttftMs: 2500, tokensPerSecond: 20, promptTokens: 10, outputTokens: 50, contextTokens: 100 } }),
     turn('q2', T - 3000, 'qwen', { assists: [{ kind: 'recall', ms: 5, charsSaved: 1, estQwenTokensSaved: 1, estimate: true }] }),
-    turn('w1', T - 4000, 'qwen', { route: { webLookup: true } }),
+    turn('w1', T - 4000, 'qwen', { route: { intent: 'web', read: 'host-first' } }),
+    turn('b1', T - 4500, 'none', { route: { intent: 'browser-interact' } }),
     turn('c1', T - 5000, 'cloud'),
     turn('old', T - 10 * DAY, 'apple', { firstMs: 700 }),   // outside 7d, inside the 14-day normal window
     turn('ancient', T - 40 * DAY, 'apple', { firstMs: 600 }),
   ]);
   const s = tel.insightsSummary({ range: '7d' });
   assert.equal(s.range, '7d');
-  assert.equal(s.turns, 5, 'only turns inside the range are counted');
-  assert.deepEqual(s.routing, { apple: 1, appleAssisted: 1, qwen: 1, web: 1, cloud: 1, none: 0 });
+  assert.equal(s.turns, 6, 'only turns inside the range are counted');
+  assert.deepEqual(s.routing, { apple: 1, appleAssisted: 1, qwen: 1, web: 1, cloud: 1, none: 1 });
   assert.equal(s.models.apple.turns, 1);
+  assert.deepEqual(Object.keys(s.byIntent).sort(), ['browser-interact', 'unknown', 'web'], 'turns without a routed intent count as unknown');
+  assert.equal(s.byIntent.web.web, 1, 'answers from the web are counted (v6.8.7.1 fresh-information turns)');
+  assert.equal(s.byIntent['browser-interact'].interact, 1, 'LocAI Browser Interact tasks are counted');
   assert.deepEqual(s.models.apple.firstWordsMs.map((p) => p.value), [700, 800], 'speed points look back 14 days, not 40');
   const p = s.models.apple.firstWordsMs.find((x) => x.value === 800);
-  assert.deepEqual([p.model, p.mode, p.osBuild], ['apple', 'qwen-apple', '26B123'], 'each point says which model, mode and macOS build');
+  assert.deepEqual([p.model, p.mode, p.macosBuild], ['apple', 'qwen-apple', '26B123'], 'each point says which model, mode and macOS build');
   assert.deepEqual(s.models.qwen.wordsPerSecond.map((x) => [x.value, x.estimate]), [[15, true]], 'writing speed is tokens × 0.75, labelled an estimate');
   assert.equal(s.models.qwen.wholeTurnMs.length, 3);
 });

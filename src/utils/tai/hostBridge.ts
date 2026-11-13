@@ -1,3 +1,4 @@
+import { requestLabView } from './insights/labNav';
 /* ── taiHostBridge (v6.8.5.3 Gate A) — Test Lab ⇄ the persistent TAI host ─────────────────────────────────────────
  * Plain mutable state, no React (same shape as horizonBus). Test Lab publishes where it is and what is selected; the
  * app-shell host (TaiAppHost) reads it and publishes back only what Test Lab shows about TAI (a start error, the two
@@ -7,18 +8,18 @@
 /** v6.8.6.3 Stage 2 Gate C — Test Lab's header pills are TAI's settings home: TAI Companion · TAI Voice · What TAI can
  *  do · TAI Activity · TAI Diagnostics · Native capabilities. Every pill after the first is one area of the same TAI
  *  settings view (the former TAI Tuning). Ids are stable; `tai-tuning` (the retired pill) maps to TAI Voice. */
-export type TaiSettingsArea = 'voice' | 'capabilities' | 'activity' | 'diagnostics' | 'native' | 'desk-lab';
+export type TaiSettingsArea = 'voice' | 'capabilities' | 'activity' | 'native' | 'desk-lab';
 export const TAI_SETTINGS_VIEWS = [
   { id: 'tai-voice', area: 'voice', name: 'TAI Voice', description: 'How TAI sounds and listens: voice calibration, voice engines, voice delivery and the voice studio.' },
   { id: 'tai-capabilities', area: 'capabilities', name: 'What TAI can do', description: 'Everything TAI can do for you, how each one runs, what leaves this Mac and how it is approved.' },
   { id: 'tai-activity', area: 'activity', name: 'TAI Activity', description: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it.' },
-  { id: 'tai-diagnostics', area: 'diagnostics', name: 'TAI Diagnostics', description: 'Speed, voice receipts, intelligence, memory, native apps, telemetry and Mac acceptance.' },
   { id: 'tai-native', area: 'native', name: 'Native capabilities', description: "TAI's senses and permissions on this Mac: macOS permission, LocAI consent, last used and one-tap revoke." },
   // v6.8.6.6 Gate 6: Ty's workbench for hand tracking, ahead of the projected desk. Not TAI watching: TAI has no access.
   { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose and see exactly what it analyzes. Nothing is saved or sent to a model.' },
 ] as const satisfies ReadonlyArray<{ id: string; area: TaiSettingsArea; name: string; description: string }>;
 export type TaiSettingsViewId = (typeof TAI_SETTINGS_VIEWS)[number]['id'];
-/** Retired ids (deep links, saved navigation) → their new home. Unknown ids → null (the caller keeps its default). */
+/** Retired ids (deep links, saved navigation) → their new home. Unknown ids → null (the caller keeps its default).
+ *  v6.8.7.2 D9: `tai-diagnostics` is retired; model health is in the Decision Lab (insights/labNav.ts resolves it). */
 const RETIRED_VIEWS: Record<string, TaiSettingsViewId> = { 'tai-tuning': 'tai-voice', 'tai-personality': 'tai-voice', 'tai-appearance': 'tai-voice' };
 export function resolveTestLabView(id: string | null | undefined): string | null {
   if (!id) return null;
@@ -33,7 +34,15 @@ export function loadTestLabView(): string | null { try { return resolveTestLabVi
 export function saveTestLabView(id: string): void { try { globalThis.localStorage?.setItem(VIEW_KEY, id); } catch { /* per-browser convenience only */ } }
 /** A cross-page request ("Open in Test Lab" from Decision Lab): Test Lab takes it when it is next active. */
 let pendingView: string | null = null;
-export function requestTestLabView(id: string): void { pendingView = resolveTestLabView(id); saveTestLabView(pendingView ?? id); }
+export function requestTestLabView(id: string): void {
+  if (isRetiredDiagnostics(id)) { requestLabView(id); return; }   // v6.8.7.2 D9: opens Decision Lab › TAI's models › Health
+  pendingView = resolveTestLabView(id); saveTestLabView(pendingView ?? id);
+  for (const l of testLabListeners) l();   // v6.8.7.2: the app opens Test Lab for a request made from another page
+}
+const testLabListeners = new Set<() => void>();
+export function subscribeTestLabRequests(fn: () => void): () => void { testLabListeners.add(fn); return () => { testLabListeners.delete(fn); }; }
+/** The retired TAI Diagnostics view: its links now open the Decision Lab. */
+export const isRetiredDiagnostics = (id: string | null | undefined) => id === 'tai-diagnostics';
 export function takeRequestedTestLabView(): string | null { const v = pendingView; pendingView = null; return v; }
 
 /** What Test Lab tells the host. Elements are where the host renders TAI's Test Lab presentation. */

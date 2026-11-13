@@ -33,7 +33,9 @@ public struct Dataset: @unchecked Sendable {
             throw EvalError.dataset("\(id).json is not a dataset")
         }
         let quick = Set((raw["quick"] as? [String]) ?? [])
-        return Dataset(id: id, raw: raw, samples: size == "quick" ? all.filter { quick.contains(($0["id"] as? String) ?? "") } : all)
+        let quickSamples = all.filter { quick.contains(($0["id"] as? String) ?? "") }
+        // probe: the first three quick samples (the insights-a probe's three-sample evaluation).
+        return Dataset(id: id, raw: raw, samples: size == "quick" ? quickSamples : size == "probe" ? Array(quickSamples.prefix(3)) : all)
     }
 }
 

@@ -5,6 +5,7 @@
 // Launcher answers are scripted; no microphone, WebGL pixels or Mac layout is claimed.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { TAI_TABS } from '../../src/utils/tai/insights/labNav';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -87,15 +88,14 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
-provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx' }, () => {
-  const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
-  // v6.8.6.3 Gate C (R-13): Native capabilities itself moved to Test Lab (Decision Lab keeps a link); Apple probe and
-  // benchmarks compare models, so they stay in Decision Lab, once. Stage 3 U.7 (rewrite R-22): the "moved" notice is gone,
-  // the tab is named for what it holds ("Apple probe"), and the link to Native capabilities stays in its heading.
-  assert.match(lab, /mode === "Apple probe" && <>[\s\S]{0,300}data-dl-apple-bench[\s\S]{0,300}data-dl-open-native[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
-  assert.doesNotMatch(lab, /data-dl-native-moved|moved to Test Lab<\/h2>/, 'no transitional notice');
-  assert.doesNotMatch(lab, /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
-  assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
+provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/utils/tai/insights/labNav.ts TAI_TABS · src/components/insights/TaiModelsLens.tsx · src/components/TaiNativeRail.tsx' }, () => {
+  // v6.8.7.2 D8/D9 (rewrite): model judgement — trying a prompt (Workbench) and check-ups (Skills) — lives in the
+  // Decision Lab's TAI's models lens, once. Behaviour is proven in v6872-insights-workbench / -skills; this keeps one home.
+  const lens = readFileSync('src/components/insights/TaiModelsLens.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
+  assert.deepEqual(TAI_TABS.map(t => t.id).filter(t => t === 'workbench' || t === 'skills'), ['skills', 'workbench']);
+  assert.match(lens, /workbench: <InsightsWorkbench/); assert.match(lens, /skills: <InsightsSkills/);
+  assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel|InsightsWorkbench/, 'one home, not two');
+  assert.doesNotMatch(readFileSync('src/pages/DecisionLab.tsx', 'utf8'), /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
 });
 
 await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.r1.native_build_202_observed_until_finished_or_failed', evidence: ['production-mount'], sourceRef: 'NativeAppsPanel → one POST → status-only observation → terminal status, no polling after done/unmount' }, async () => {

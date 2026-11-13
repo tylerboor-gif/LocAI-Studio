@@ -7,22 +7,26 @@
 //   GET  /tai/evals/progress?runId=
 //   POST /tai/evals/cancel  {runId}
 //   GET  /tai/evals/result?runId=               the run's stored result (also from the telemetry store after a restart)
+//   POST /tai/evals/owner-set {prompt, expected, answer}   append one sample to Ty's private set (.locai/tai/evals/owner-set.jsonl)
+//   GET  /tai/evals/owner-set                   how many samples Ty's set holds (never their text)
 //
 // Engines: `swift` runs the LocAIEvals package (scripts/tai-native/evals) with `swift test --filter`, Apple's Evaluations
 // framework inside; `fixture` runs fixture-evals.mjs (Linux, the sandbox Mac, tests). The engine is named on every
 // result. A run never starts by itself, yields to a live voice session (`yieldToVoice`), and is cancellable. Nothing
 // leaves the Mac: Apple's model is on-device, Qwen is LocAI's loopback worker, tool and web skills use fixtures.
 import { spawn as nodeSpawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+import { swiftEnv } from './toolchain.mjs';
 import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
 
 export const SUBJECTS = Object.freeze(['apple', 'qwen', 'router-apple', 'router-keywords']);
 export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
-const SIZES = new Set(['quick', 'full']);
+/** quick · full · probe (the first three quick samples: the insights-a probe's three-sample evaluation). */
+const SIZES = new Set(['quick', 'full', 'probe']);
 const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
 
 /** The plan for a run: each (skill, subject) pair the owner asked for that the skill supports, in skill order. */
@@ -35,7 +39,7 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
     // A routing skill is about the router: asking for "Apple" or "Qwen" runs both router variants.
     // The keyword fallback rules are LocAI's own TypeScript: the app scores them (insights/localChecker.ts), not this service.
     const subs = s.subjects.filter(x => x !== 'router-keywords' && (wantSubjects.has(x) || (x === 'router-apple' && (wantSubjects.has('apple') || wantSubjects.has('qwen')))));
-    for (const subject of subs) steps.push({ skillId: s.id, subject, samples: samplesFor(loadDataset(s.id, dir), size).length, estimateMs: size === 'quick' ? s.quickMs : s.fullMs });
+    for (const subject of subs) steps.push({ skillId: s.id, subject, samples: samplesFor(loadDataset(s.id, dir), size).length, estimateMs: size === 'full' ? s.fullMs : s.quickMs });
   }
   return steps;
 }
@@ -60,7 +64,8 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
     run.preparing = !packageBuilt();   // a first run compiles the package: "Getting ready (first time only)"
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}) },
+      // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -133,6 +138,23 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
 
   const progressOf = (r) => { const v = view(r); return { ...v, done: r.done + (r.state === 'running' ? r.stepDone : 0) }; };
 
+  // Ty's own set: one JSON line per sample under the launcher's .locai folder, never in git. Bounded per sample and in total.
+  const OWNER_DIR = selfRoot ? join(selfRoot, '.locai', 'tai', 'evals') : null, OWNER_FILE = OWNER_DIR && join(OWNER_DIR, 'owner-set.jsonl');
+  const OWNER_MAX_FIELD = 8000, OWNER_MAX_SAMPLES = 2000;
+  const ownerCount = () => { try { return OWNER_FILE && existsSync(OWNER_FILE) ? readFileSync(OWNER_FILE, 'utf8').split('\n').filter(Boolean).length : 0; } catch { return 0; } };
+  function ownerAdd(b) {
+    if (!OWNER_FILE) return { code: 503, body: { error: 'This launcher has no .locai folder to keep the set in.' } };
+    const field = (k) => (typeof b?.[k] === 'string' ? b[k].trim() : '');
+    const prompt = field('prompt'), expected = field('expected'), answer = field('answer'), model = field('model').slice(0, 40);
+    if (!prompt) return { code: 422, body: { error: 'A sample needs the prompt.' } };
+    if (prompt.length > OWNER_MAX_FIELD || expected.length > OWNER_MAX_FIELD || answer.length > OWNER_MAX_FIELD) return { code: 422, body: { error: `Each part must be ${OWNER_MAX_FIELD} characters or fewer.` } };
+    const n = ownerCount();
+    if (n >= OWNER_MAX_SAMPLES) return { code: 422, body: { error: `Your test set is full (${OWNER_MAX_SAMPLES} samples).` } };
+    mkdirSync(OWNER_DIR, { recursive: true });
+    appendFileSync(OWNER_FILE, `${JSON.stringify({ id: randomUUID(), at: now(), prompt, expected, answer, ...(model ? { model } : {}) })}\n`);
+    return { code: 200, body: { added: true, count: n + 1 } };
+  }
+
   async function handle(url, req, json) {
     if (!url.pathname.startsWith('/tai/evals/')) return false;
     const isGet = req.method === 'GET';
@@ -150,11 +172,13 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
         if (!r && !stored.length) { json(404, { error: 'No such run.' }); return true; }
         json(200, { runId: id, state: r?.state ?? 'done', reason: r?.reason ?? null, results: stored }); return true;
       }
+      if (p === 'owner-set') { json(200, { count: ownerCount() }); return true; }
       json(404, { error: 'unknown evals route' }); return true;
     }
     const { body, error } = await readBoundedJson(req, 64 * 1024);
     if (error) { json(400, { error: 'Bad request.' }); return true; }
     if (p === 'run') { const r = start(body); json(r.code, r.body); return true; }
+    if (p === 'owner-set') { const r = ownerAdd(body); json(r.code, r.body); return true; }
     if (p === 'cancel') { json(200, { cancelled: cancel(typeof body?.runId === 'string' ? body.runId : '') }); return true; }
     json(404, { error: 'unknown evals route' }); return true;
   }

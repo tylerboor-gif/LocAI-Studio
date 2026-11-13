@@ -264,7 +264,7 @@ await provesAsync({claim:['v682.surface_header.decision_lab.canonical','v682.sur
  } }finally{await close(root);}
 });
 
-await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packet_handoff_all_four_destinations',evidence:['production-mount','production-callsite'],sourceRef:'App NewModelsIndicator → actual current composer / safe conflict choices / Model Integration input seed'},async()=>{
+await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packet_handoff_all_four_destinations',evidence:['production-mount','production-callsite'],sourceRef:'App Hub › Squad › New models (HubAccountPage newModels.onRoute) → actual current composer / safe conflict choices / Model Integration input seed'},async()=>{
  const prior=localStorage.getItem('grok-studio-openai-key'),originalFetch=globalThis.fetch;let posts=0,root:Root|undefined;
  const settle=async()=>act(async()=>{await new Promise(r=>setTimeout(r,400));});
  const click=async(label:string)=>{const button=root!.root.findAllByType('button').find(n=>n.children.join('')===label);assert.ok(button,label);await act(async()=>button.props.onClick());await settle();};
@@ -276,7 +276,7 @@ await provesAsync({claim:'models.qualification_packet',id:'v6823.app_exact_packe
   sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'gpt-chat',space:'gpt',welcome:false}));root=await mount();await settle();
   const currentChat=()=>root!.root.findAllByType(ChatPage).find(n=>n.props.sessionKey==='gpt-chat')!;
   await act(async()=>currentChat().props.setInput('Owner existing draft'));const beforeModel=currentChat().props.config.model;
-  const route=async(surface:'interact'|'projects'|'roundtable'|'hub')=>{await act(async()=>root!.root.findByType(NewModelsIndicator).props.onRoute(surface,packet));await settle();};
+  const route=async(surface:'interact'|'projects'|'roundtable'|'hub')=>{await act(async()=>root!.root.findByType(NewModelsIndicator).props.onOpen());await settle();assert.ok(root!.root.findAll(n=>n.type==='div'&&n.props['data-new-models-space']!==undefined).length,'the top bar opens Hub › Squad › New models');await act(async()=>root!.root.findByType(HubAccountPage).props.newModels.onRoute(surface,packet));await settle();};
   await route('interact');assert.equal(currentChat().props.input,'Owner existing draft');await click('Cancel');assert.equal(currentChat().props.input,'Owner existing draft');
   await route('interact');await click('Append research');assert.ok(currentChat().props.input.startsWith('Owner existing draft\n\n'));assert.equal(currentChat().props.config.model,beforeModel);assert.equal(root.root.findAllByType(QualificationDraftPanel).length,0,'no duplicate full editor');
   for(const surface of ['projects','roundtable'] as const){

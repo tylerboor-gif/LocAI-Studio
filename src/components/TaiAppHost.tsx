@@ -58,7 +58,10 @@ import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady } from
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
 import { startRemoteRelay } from '../utils/tai/remote/remoteRelay';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
-import { TaiNativeRail, TaiRailStatus } from './TaiNativeRail';
+import { TaiRailStatus } from './TaiNativeRail';
+import { TaiMemoryPanel } from './TaiMemoryPanel';
+import { Disclosure } from './ui';
+import { requestLabView } from '../utils/tai/insights/labNav';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
 import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
 import { TaiLookConsent } from './TaiLookConsent';
@@ -378,7 +381,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => { keepReadyState.current.on = keepReadyOn; if (keepReadySeen.current === keepReadyOn) return; keepReadySeen.current = keepReadyOn; void syncKeepWarm(keepReadyOn); if (keepReadyOn) keepReadyRef.current?.kick('enabled'); }, [keepReadyOn]);
   // v6.8.6.3 Gate C: deep links open the matching Test Lab header pill.
   const openActivity = useCallback((id: string) => { setActivityFocus(id); facts.requestView?.('tai-activity'); }, [facts]);
-  const openDiagnostics = useCallback(() => { facts.requestView?.('tai-diagnostics'); }, [facts]);
+  /* v6.8.7.2 D9: model health lives in the Decision Lab; TAI's memory is the third panel of TAI Activity. */
+  const openModelHealth = useCallback(() => { requestLabView('overview'); }, []);
+  const openMemory = useCallback(() => { facts.requestView?.('tai-activity'); }, [facts]);
 
   /* v6.8.5.3 Gate B — looks work from Mini TAI on any workspace. A look is bound to the workspace it was asked on: a
      route change before its capture cancels it (noteLookSurface). An unused capture still ends with the session. */
@@ -576,7 +581,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     <>
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
-      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openDiagnostics} /></>, facts.usageRailEl)}
+      {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openModelHealth} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
@@ -629,30 +634,27 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {viewingMinutes && <MinutesViewer minutes={viewingMinutes} onClose={() => setViewingMinutes(null)} />}
       {/* v6.8.5 voice closure — TAI Tuning: the same session and controller; TAI docks while this view is open. */}
       {facts.tuningView && labActive && portal(<TaiTuningWorkspace session={session} tuningSession={tuningSession} area={(facts.settingsArea ?? 'voice') as TuningArea}
-        voiceEngines={<section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>}
+        voiceEngines={<><section className="ttune-card" aria-label="Voice engines" data-tai-voice-engines-home><header className="ttune-card-head"><h3>Voice engines</h3></header><TaiVoiceEngines onChange={() => { for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) if (voices[mode]) loadVoices(mode, true); }} /></section>
+          {/* v6.8.7.2 D9: this session's voice reliability and the rehearsal transports live with TAI's voice. */}
+          <section className="ttune-card" aria-label="Voice reliability" data-tai-voice-reliability><Disclosure title="Voice reliability" hint="Is Qwen ready, is the voice ready, and the last replies' speech receipts."><TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} /></Disclosure></section>
+          <section className="ttune-card" aria-label="Rehearsal sessions" data-ttune-fixtures><Disclosure title="Rehearsal sessions" hint="Scripted conversations with no model, for trying TAI's screens.">
+            <div ref={setRehearsalEl} data-tai-rehearsal-slot />
+            <CapabilitySwitch glyph="◇" label="Rehearsal sessions" blurb="Scripted conversations, no model" hint="Lists the rehearsal sessions in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
+            <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · rehearsal sessions are listed in the session rail.' : 'Off · only real conversations are listed.'}</p>
+          </Disclosure></section></>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={effectiveVoiceFor(preferredMode)} onUse={id => chooseVoice(preferredMode, id)} /></>}
-        capabilities={<TaiCapabilitiesWorkspace />}
+        capabilities={<><TaiCapabilitiesWorkspace /><section className="ttune-card" aria-label="Vision preferences" data-tai-vision-preferences><Disclosure title="Vision" hint="What TAI looks at, and the evidence for each look."><div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div></Disclosure></section></>}
         activity={<div className="tai-activity-workspace" data-tai-activity-workspace><TaiBoard id="activity" panels={[
           { id: 'conversations', title: 'Conversations', span: 4, content: (<section className="tai-activity-col" data-tai-activity-conversations aria-labelledby="tai-activity-conv-h">
             <header className="ttune-card-head"><h3 id="tai-activity-conv-h">Conversations</h3><p>What you and TAI said, kept in this browser under your retention settings. Read, export or delete.</p></header>
             <TaiTranscriptHistory session={session} saveStatus={transcriptStatus} flush={recorder.flush} current={recorder.current} />
           </section>) },
           { id: 'actions', title: 'Actions & inspector', span: 8, content: (<section className="tai-activity-col" data-tai-activity-actions aria-label="Actions">
-            <TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openDiagnostics} />
+            <TaiActionsWorkspace focusId={activityFocus} onOpenMemory={openMemory} />
           </section>) },
+          { id: 'memory', title: 'TAI memory', span: 12, content: (<section className="tai-activity-col" data-tai-activity-memory aria-label="TAI memory"><TaiMemoryPanel /></section>) },
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
-        diagnostics={<TaiBoard id="diagnostics" panels={[
-          { id: 'reliability', title: 'Reliability & speed', span: 12, content: (<TaiReliabilityCard session={session} voiceId={voiceIds[preferredMode] ?? null} voiceLabel={id => Object.values(voices).flatMap(v => v ?? []).find(v => v.id === id)?.label ?? null} />) },
-          { id: 'vision', title: 'Vision preferences & diagnostics', span: 8, content: <div className="ttune-diag-groups" data-ttune-diag-groups><TaiVisionEvidence diagnostics session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} /></div> },
-          { id: 'fixtures', title: 'Session fixtures', span: 4, content: (<section className="ttune-card ttune-diag-card" aria-labelledby="ttune-fixtures" data-ttune-fixtures>
-              <header className="ttune-card-head"><h3 id="ttune-fixtures">Session &amp; Test Fixtures</h3><p>Diagnostic-only rehearsal transports: no model, scripted dialogue.</p></header>
-              <div ref={setRehearsalEl} data-tai-rehearsal-slot />
-              <CapabilitySwitch glyph="◇" label="Deterministic fixture sessions" blurb="Rehearsal transports for diagnostics" hint="Shows the fixture transports in TAI's session rail. Real conversations never need them." on={fixtures} onToggle={setFixtureTransports} />
-              <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · fixture transports are listed in the session rail (diagnostics only).' : 'Off · only real transports are listed.'}</p>
-            </section>) },
-          { id: 'tools', title: 'Diagnostic tools & evidence', span: 12, content: <TaiNativeRail onRate={telemetry.rate} sessionLive={live} /> },
-        ]} />}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}
         deskLab={<DeskLab />} />, facts.tuningEl)}
     </>

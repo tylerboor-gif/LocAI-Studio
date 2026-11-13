@@ -25,7 +25,7 @@
  * used for one mint, and not retained.
  */
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, mkdtempSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
@@ -116,6 +116,28 @@ const SCRIBE_VERBS = new Set(['scribeStart', 'scribeStop', 'scribeCancel', 'scri
 /** v6.8.5 Gate D: the owner's name alone ("Ty") is never a wake phrase, so anyone saying it cannot wake TAI. "Hey Ty"
  *  (two words) is allowed only because the owner opts in to it in Test Lab. */
 export const isOwnerNameAlone = (phrase) => String(phrase).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).join(' ') === 'ty';
+
+/** v6.8.7.2 D4: the newest probe receipts saved on this Mac (`.locai/probe/outbox/`), read only. Numbers, codes and the
+ *  probes' human titles only: no commit, no log text, no detail strings. Receipts that cannot be read are skipped. */
+export function readProbeReceipts({ selfRoot, limit = 5 }) {
+  const n = Math.max(1, Math.min(20, Math.floor(Number(limit)) || 5));
+  const dir = join(selfRoot, '.locai', 'probe', 'outbox');
+  if (!existsSync(dir)) return { receipts: [] };
+  let titles = {};
+  try { titles = Object.fromEntries(Object.entries(JSON.parse(readFileSync(join(selfRoot, 'scripts', 'probe', 'probe-list.json'), 'utf8')).probes ?? {}).map(([id, p]) => [id, typeof p?.title === 'string' ? p.title : id])); } catch { /* titles fall back to the probe's id */ }
+  const out = [];
+  for (const f of readdirSync(dir).filter(x => x.endsWith('.json'))) {
+    try {
+      const r = JSON.parse(readFileSync(join(dir, f), 'utf8'))?.receipt;
+      const at = Date.parse(r?.finishedAt);
+      if (!r || typeof r.stage !== 'string' || !Array.isArray(r.results) || !Number.isFinite(at)) continue;
+      const count = s => r.results.filter(x => x?.status === s).length;
+      out.push({ stage: r.stage, at, valid: r.validity === 'VALID', pass: count('pass'), fail: count('fail'), notRun: count('not-run'),
+        failing: r.results.filter(x => x?.status === 'fail').slice(0, 12).map(x => ({ id: String(x.id), title: titles[x.id] ?? String(x.id), code: typeof x.code === 'string' ? x.code : null })) });
+    } catch { /* one unreadable file never hides the rest */ }
+  }
+  return { receipts: out.sort((a, b) => b.at - a.at).slice(0, n) };
+}
 
 export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), platform = process.platform, qwen = null }) {
   const fixture = envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
@@ -825,6 +847,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }
       if (req.method !== 'GET') { json(405, { error: 'GET only.' }); return true; }
       json(200, await health.sample()); return true;
+    }
+    // v6.8.7.2 D4: the latest probe receipts on this Mac for the Health tab (read only; counts, codes and titles).
+    if (url.pathname === '/tai/insights/receipts') {
+      const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+      if (req.method !== 'GET') { json(405, { error: 'GET only.' }); return true; }
+      try { json(200, readProbeReceipts({ selfRoot, limit: url.searchParams.get('limit') ?? 5 })); } catch (e) { json(503, { error: `Check-up receipts unavailable: ${String(e.message).slice(0, 120)}`, code: 'receipts-unavailable' }); }
+      return true;
     }
     // v6.8.7.2 D10: one read route for the TAI's models lens — raw aggregates; the browser computes verdicts.
     if (url.pathname === '/tai/insights/summary') {

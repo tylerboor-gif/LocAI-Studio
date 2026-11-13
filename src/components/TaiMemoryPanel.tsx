@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
 import { learnedLog, memoryExport, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
+import { Select } from './ui';
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
 
 const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', corrected: 'Corrected', deleted: 'Deleted' };
@@ -40,11 +41,9 @@ export function TaiMemoryPanel() {
     <div className="tn-panel" data-tai-memory>
       <p className="tn-stat">{status.memories} memor{status.memories === 1 ? 'y' : 'ies'} · kept by LocAI on this Mac, not in the browser</p>
       <p className="tai-fine">Matching: {status.manifest.embedding?.backend === 'apple-nl' ? `Apple NaturalLanguage${model ? ` (${model})` : ''}` : status.manifest.embedding?.backend === 'keyword' ? 'keywords only' : 'browser embeddings'}{status.pending ? ` · ${status.pending} waiting to be indexed` : ''}. Every local TAI option recalls from this one memory.</p>
-      <label className="tn-row">Match memories by{' '}
-        <select value={status.manifest.embedding?.backend ?? 'keyword'} onChange={e => void act(() => memorySetBackend(e.target.value as 'apple-nl' | 'keyword'), 'Changed; memories are re-indexed.')}>
-          <option value="apple-nl">Apple NaturalLanguage (on this Mac)</option><option value="keyword">Keywords only</option>
-        </select>
-      </label>
+      <Select label="Match memories by" value={(status.manifest.embedding?.backend === 'apple-nl' ? 'apple-nl' : 'keyword') as 'apple-nl' | 'keyword'} width="lg"
+        options={[{ value: 'apple-nl', label: 'Apple NaturalLanguage (on this Mac)' }, { value: 'keyword', label: 'Keywords only' }]}
+        onChange={v => void act(() => memorySetBackend(v), 'Changed; memories are re-indexed.')} />
       {error && <p className="tn-error" role="alert">{error}</p>}
       {note && <p className="tai-fine" role="status">{note}</p>}
       <div className="tn-row"><input aria-label="Search TAI memory" value={query} onChange={e => { setQuery(e.target.value); if (!e.target.value) setFound(null); }} placeholder="Search what TAI remembers" />

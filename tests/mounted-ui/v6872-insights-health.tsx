@@ -1,0 +1,186 @@
+// v6.8.7.2 Gate 4 — the Health tab, mounted with the real tab props and a stubbed launcher.
+// Behaviour only: it reads live once a second while it is on screen and never while hidden, the four meters and the
+// per-model speed Ty sees, memory and heat over time, saved check-ups, and LocAI's own parts.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { InsightsHealth, LIVE_EVERY_MS, laneSummary, receiptWords } from '../../src/components/insights/InsightsHealth';
+import type { InsightsTabProps } from '../../src/components/insights/types';
+import type { HardwareSample, InsightsSummary, SpeedPoint } from '../../src/utils/tai/insights/client';
+import { takeRequestedTestLabView } from '../../src/utils/tai/hostBridge';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const domWindow = document.defaultView!;
+Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
+const C = { claim: 'v6872.g4_insights_health', evidence: 'production-mount' as const };
+const settle = (ms = 30) => new Promise(r => setTimeout(r, ms));
+const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12, 12);
+const GB = 1e9;
+
+const pts = (n: number, f: (i: number) => number, model: string): SpeedPoint[] => Array.from({ length: n }, (_, i) => ({ value: f(i), at: NOW - (n - i) * 3_600_000, model, mode: 'voice', macosBuild: '27A100' }));
+const sample = (over: Partial<HardwareSample> = {}): HardwareSample => ({
+  at: NOW, memoryPressure: 'warning', thermalState: 'nominal', lowPowerMode: true, totalMemBytes: 32 * GB, freeMemBytes: 4 * GB, otherBytes: 21.4 * GB, osBuild: '27A100',
+  processes: { qwen: { running: true, residentBytes: 6.2 * GB }, voice: { running: true, residentBytes: 0.2 * GB }, senses: { running: true, residentBytes: 0.1 * GB }, browser: { running: false, residentBytes: null }, launcher: { running: true, residentBytes: 0.1 * GB } },
+  systemSource: 'LocAI Senses', ...over,
+});
+const history: HardwareSample[] = Array.from({ length: 6 }, (_, i) => sample({ at: NOW - (6 - i) * 3_600_000, memoryPressure: i === 2 ? 'warning' : i === 4 ? 'critical' : 'normal', thermalState: i >= 3 ? 'fair' : 'nominal' }));
+const summary = (over: Partial<InsightsSummary> = {}): InsightsSummary => ({
+  generatedAt: NOW, range: '7d', since: NOW - 7 * DAY, turns: 40, retentionDays: 30,
+  models: {
+    apple: { turns: 30, lastUsed: NOW, firstWordsMs: pts(30, i => 900 + (i % 5) * 50, 'apple'), wordsPerSecond: pts(30, () => 18, 'apple'), wholeTurnMs: pts(30, i => 3000 + i * 10, 'apple') },
+    qwen: { turns: 4, lastUsed: NOW - DAY, firstWordsMs: pts(4, () => 2500, 'qwen'), wordsPerSecond: pts(4, () => 9, 'qwen'), wholeTurnMs: pts(4, () => 8000, 'qwen') },
+  },
+  routing: { apple: 30, appleAssisted: 0, qwen: 4, web: 0, cloud: 0, none: 0 }, skills: [], lastCheckup: null, hardware: history, ...over,
+});
+
+// ── a stubbed launcher ──
+const calls: string[] = [];
+let liveReply: HardwareSample = sample();
+let receiptReply: unknown = { receipts: [{ stage: 'native-apps', at: NOW - 3_600_000, valid: true, pass: 4, fail: 2, notRun: 1, failing: [{ id: 'native-check', title: 'Native apps launch, answer and restart', code: 'APP_DID_NOT_START' }, { id: 'x', title: 'LocAI Browser opens its own window', code: null }] }, { stage: 'foundations', at: NOW - 2 * DAY, valid: true, pass: 5, fail: 0, notRun: 0, failing: [] }] };
+let receiptStatus = 200;
+const appStatus = (state: string) => ({ app: 'senses', state, pid: 1, lastError: null, restarts: 0, heartbeatAgeMs: 10, rttMs: 12, hello: { os: { version: '27.0', build: '27A100' } }, inFlight: 0,
+  manifest: [{ id: 'appleModel', version: '1', operations: [], readiness: 'ready', readinessReason: 'ready' }, { id: 'vision', version: '1', operations: [], readiness: 'needs-permission' }] });
+const NATIVE = { mode: 'native', platform: 'darwin', building: false, protocol: '1', receipts: 0, hint: null, lastBuild: { ok: true, reason: null, signing: null, apps: {} },
+  build: { voice: { freshness: 'fresh', bundle: 'LocAI Voice.app', bundleId: 'v' }, senses: { freshness: 'fresh', bundle: 'LocAI Senses.app', bundleId: 's' }, browser: { freshness: 'fresh', bundle: 'LocAI Browser.app', bundleId: 'b' } },
+  apps: { voice: { ...appStatus('stopped'), app: 'voice', manifest: null }, senses: appStatus('ready'), browser: { ...appStatus('stopped'), app: 'browser', manifest: null } } };
+globalThis.fetch = (async (url: string) => {
+  const path = String(url).replace('/launcher', ''); calls.push(path);
+  const ok = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b }) as Response;
+  if (path === '/tai/insights/health') return ok(liveReply);
+  if (path.startsWith('/tai/insights/receipts')) return ok(receiptReply, receiptStatus);
+  if (path === '/tai/native/status') return ok(NATIVE);
+  if (path === '/tai/native/receipts') return ok({ receipts: [] });
+  return ok({}, 404);
+}) as typeof fetch;
+const count = (p: string) => calls.filter(c => c.startsWith(p)).length;
+
+// Count the timers the tab starts and stops.
+const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
+const live = new Map<unknown, () => void>(); let started = 0;
+globalThis.setInterval = ((fn: () => void, ms?: number, ...a: unknown[]) => { const id = realSet(() => undefined, 1e9); if (ms === LIVE_EVERY_MS) { started++; live.set(id, fn); } else realClear(id); return id; }) as unknown as typeof setInterval;
+globalThis.clearInterval = ((id: never) => { live.delete(id); realClear(id); }) as unknown as typeof clearInterval;
+
+const opened: Array<[string, unknown]> = [];
+const props = (s: InsightsSummary | null, over: Partial<InsightsTabProps> = {}): InsightsTabProps => ({ summary: s, error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: (t, c) => { opened.push([t, c]); }, ...over });
+const mount = async (p: InsightsTabProps) => {
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  await act(async () => { root.render(<InsightsHealth {...p} />); await settle(60); });
+  return { host, update: async (n: InsightsTabProps) => { await act(async () => { root.render(<InsightsHealth {...n} />); await settle(60); }); }, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
+};
+const q = (h: Element, sel: string) => h.querySelector(sel) as HTMLElement | null;
+const qa = (h: Element, sel: string) => [...h.querySelectorAll(sel)] as HTMLElement[];
+const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await settle(); }); };
+
+await provesAsync({ ...C, id: 'v6872.g4.health_live_only_while_visible', sourceRef: 'InsightsHealth → liveHealth (once a second, cleared when hidden or unmounted)' }, async () => {
+  calls.length = 0; started = 0;
+  const hidden = await mount(props(summary(), { visible: false }));
+  assert.equal(count('/tai/insights/health'), 0, 'hidden: no live read'); assert.equal(count('/tai/insights/receipts'), 0); assert.equal(count('/tai/native/status'), 0, 'hidden: nothing is read at all');
+  assert.equal(started, 0, 'hidden: no timer started');
+  await hidden.update(props(summary(), { visible: true }));
+  assert.equal(count('/tai/insights/health'), 1, 'a first reading as soon as it is shown'); assert.equal(live.size, 1, 'one timer, one second apart');
+  const [tick] = [...live.values()]; await act(async () => { tick(); await settle(); }); await act(async () => { tick(); await settle(); });
+  assert.equal(count('/tai/insights/health'), 3, 'each tick reads once');
+  assert.equal(count('/tai/insights/receipts'), 1, 'check-ups are read once, not every second'); assert.equal(count('/tai/native/status') >= 1, true);
+  const before = count('/tai/insights/health');
+  await hidden.update(props(summary(), { visible: false }));
+  assert.equal(live.size, 0, 'hiding clears the timer'); await act(async () => { tick(); await settle(); });
+  await settle(LIVE_EVERY_MS + 200); assert.equal(count('/tai/insights/health'), before, 'hidden: no reads, even from a stale tick');
+  await hidden.update(props(summary(), { visible: true })); assert.equal(live.size, 1, 'shown again, reading again');
+  await hidden.unmount(); assert.equal(live.size, 0, 'unmounting clears the timer');
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.health_now_meters', sourceRef: 'InsightsHealth → macNowView / speedView → VerdictMeter + What this means' }, async () => {
+  liveReply = sample({ memoryPressure: 'warning', thermalState: 'nominal' });
+  const m = await mount(props(summary(), { model: 'apple' }));
+  try {
+    for (const id of ['memory', 'heat', 'speed', 'responsiveness']) assert.ok(q(m.host, `[data-ins-health-meter="${id}"] [role="meter"]`), `meter: ${id}`);
+    assert.match(q(m.host, '[data-ins-health-meter="memory"]')!.textContent!, /OK/); assert.match(q(m.host, '[data-ins-health-meter="memory"]')!.textContent!, /tight|room|Memory/i);
+    assert.match(q(m.host, '[data-ins-health-meter="heat"]')!.textContent!, /Good/);
+    assert.ok(q(m.host, '[data-ins-health-meter="speed"] [data-meter-normal]'), 'speed marks your normal once there is history');
+    assert.match(q(m.host, '[data-ins-health-meter="speed"] [role="meter"]')!.getAttribute('aria-valuetext')!, /your normal/);
+    assert.match(q(m.host, '[data-ins-health-meter="responsiveness"]')!.textContent!, /Not measured/);
+    for (const id of ['memory', 'heat', 'speed', 'responsiveness']) assert.ok(q(m.host, `[data-ins-health-meter="${id}"] [data-ins-why]`), `what this means: ${id}`);
+    assert.match(q(m.host, '[data-ins-health-now]')!.textContent!, /Low Power Mode is on/);
+  } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.health_speed_per_model', sourceRef: 'InsightsHealth → speedView (first words, writing speed, whole turn) → Trend' }, async () => {
+  const both = await mount(props(summary(), { model: 'both' }));
+  try {
+    assert.deepEqual(qa(both.host, '[data-ins-health-model]').map(e => e.dataset.insHealthModel), ['apple', 'qwen'], "'both' shows both");
+    const apple = q(both.host, '[data-ins-health-model="apple"]')!;
+    for (const k of ['first-words', 'writing-speed', 'whole-turn']) { const t = q(apple, `[data-ins-trend="${k}"]`)!; assert.ok(t, k); assert.ok(t.querySelector('path.ui-trend-line'), `${k} draws a line`); assert.match(t.textContent!, /30 turns/); }
+    assert.ok(q(apple, '[data-ins-metric="first-words"] .ui-verdict') && q(apple, '[data-ins-metric="writing-speed"] .ui-verdict'), 'a verdict for first words and writing speed');
+    assert.match(q(apple, '[data-ins-whole-turn]')!.textContent!, /Not scored/); assert.match(q(apple, '[data-ins-whole-turn]')!.textContent!, /Typically 3\.1 s/);
+  } finally { await both.unmount(); }
+  const one = await mount(props(summary(), { model: 'qwen' }));
+  try { assert.deepEqual(qa(one.host, '[data-ins-health-model]').map(e => e.dataset.insHealthModel), ['qwen'], 'the model filter narrows it'); } finally { await one.unmount(); }
+  const handed = await mount(props(summary(), { model: 'both', context: { model: 'apple' } }));
+  try { assert.deepEqual(qa(handed.host, '[data-ins-health-model]').map(e => e.dataset.insHealthModel), ['apple'], 'context preselects the model'); } finally { await handed.unmount(); }
+  const none = await mount(props(summary({ models: { apple: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } } }), { model: 'apple' }));
+  try { assert.match(q(none.host, '[data-ins-health-model="apple"]')!.textContent!, /Not measured/); assert.match(q(none.host, '[data-ins-whole-turn]')!.textContent!, /Not measured/); } finally { await none.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.health_over_time', sourceRef: 'InsightsHealth → OverTime (stored samples, model turns marked)' }, async () => {
+  const m = await mount(props(summary(), { model: 'apple' }));
+  try {
+    const svg = q(m.host, '[data-ins-overtime] svg')!;
+    assert.ok(q(m.host, '[data-ins-lane="memory"] path') && q(m.host, '[data-ins-lane="heat"] path'), 'a line each for memory and heat');
+    assert.equal(qa(m.host, '[data-ins-turn-marks] .ins-ot-turn').length, 30, 'every Apple turn in range is marked'); assert.equal(qa(m.host, '[data-ins-turn-marks] .is-qwen').length, 0, 'Qwen turns are not marked when only Apple is shown');
+    assert.match(svg.getAttribute('aria-label')!, /Memory, 6 readings: normal 4, tight 1, critical 1/); assert.match(svg.getAttribute('aria-label')!, /Heat, 6 readings: cool 3, warm 3, hot 0/); assert.match(svg.getAttribute('aria-label')!, /30 model turns marked/);
+    assert.match(q(m.host, '[data-ins-overtime-text]')!.textContent!, /Memory, 6 readings/);
+  } finally { await m.unmount(); }
+  const both = await mount(props(summary()));
+  try { assert.equal(qa(both.host, '[data-ins-turn-marks] .is-qwen').length, 4); } finally { await both.unmount(); }
+  const thin = await mount(props(summary({ hardware: [sample()] })));
+  try { assert.equal(q(thin.host, '[data-ins-overtime]'), null); assert.match(q(thin.host, '[data-ins-health-over-time]')!.textContent!, /Not enough readings yet/); } finally { await thin.unmount(); }
+  assert.match(laneSummary([], { id: 'memory', label: 'Memory', levels: {}, words: ['a', 'b', 'c'] } as never), /not measured/);
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.health_checkups', sourceRef: 'InsightsHealth → /tai/insights/receipts (read only) → plain verdict and failing check names; acceptance checks open on a click' }, async () => {
+  receiptReply = { receipts: (receiptReply as { receipts: unknown[] }).receipts }; receiptStatus = 200;
+  const m = await mount(props(summary()));
+  try {
+    const first = q(m.host, '[data-ins-receipt="native-apps"]')!;
+    assert.match(first.textContent!, /2 failed/); assert.match(first.textContent!, /Native apps launch, answer and restart/); assert.match(first.textContent!, /LocAI Browser opens its own window/);
+    assert.match(q(m.host, '[data-ins-receipt="foundations"]')!.textContent!, /All passed/);
+    assert.deepEqual(qa(m.host, '[data-ins-receipt]').map(e => e.dataset.insReceipt), ['native-apps', 'foundations'], 'newest first');
+    assert.equal(q(m.host, '[data-acceptance]'), null, 'acceptance checks are not mounted until opened');
+    await click(q(m.host, '[data-ins-acceptance] .ui-disclosure-button')); assert.ok(q(m.host, '[data-acceptance]'), 'opening shows the Mac acceptance checks');
+    assert.equal(q(m.host, '[data-acceptance] select'), null, 'no native select');
+    const n = count('/tai/insights/receipts'); await click(q(m.host, '[data-ins-receipts-refresh]')); assert.equal(count('/tai/insights/receipts'), n + 1, 'Read again reads again');
+  } finally { await m.unmount(); }
+  assert.deepEqual([receiptWords({ pass: 3, fail: 0, notRun: 0, valid: true }).label, receiptWords({ pass: 3, fail: 1, notRun: 0, valid: true }).label, receiptWords({ pass: 3, fail: 0, notRun: 2, valid: true }).label], ['All passed', '1 failed', '2 not run']);
+  receiptReply = { receipts: [] };
+  const empty = await mount(props(summary()));
+  try { assert.match(q(empty.host, '[data-ins-health-checkups]')!.textContent!, /No check-ups have been saved on this Mac yet/); } finally { await empty.unmount(); }
+  receiptReply = { error: 'Check-up receipts unavailable' }; receiptStatus = 503;
+  const bad = await mount(props(summary()));
+  try { assert.match(q(bad.host, '[data-ins-health-checkups]')!.textContent!, /Check-up receipts unavailable/); } finally { await bad.unmount(); }
+  receiptStatus = 200;
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.health_side_column', sourceRef: "InsightsHealth → What's running, Apple Intelligence, Native apps, Senses" }, async () => {
+  receiptReply = { receipts: [] }; liveReply = sample();
+  const m = await mount(props(summary()));
+  try {
+    assert.deepEqual(qa(m.host, '[data-ins-process]').map(e => e.dataset.insProcess), ['qwen', 'voice', 'senses', 'browser'], "only LocAI's own parts");
+    assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Running.*6\.2 GB/); assert.match(q(m.host, '[data-ins-process="browser"]')!.textContent!, /Not running/);
+    assert.match(q(m.host, '[data-ins-process="voice"]')!.textContent!, /0\.2 GB/);
+    assert.equal(q(m.host, '[data-ins-everything-else]')!.textContent, 'Everything else on this Mac: about 21.4 GB.');
+    const apple = q(m.host, '[data-ins-health-apple]')!.textContent!;
+    assert.match(apple, /Ready/); assert.match(apple, /27A100/); assert.match(apple, /Low Power Mode.*On/);
+    assert.match(q(m.host, '[data-ins-health-native] [data-native-apps]')!.textContent!, /LocAI Senses/, 'the native apps panel');
+    assert.equal(m.host.querySelectorAll('select, input[type="checkbox"], details').length, 0, 'only shared blocks');
+    assert.match(q(m.host, '[data-ins-senses-line]')!.textContent!, /LocAI Senses is running, 1 of 2 abilities ready/);
+    takeRequestedTestLabView(); await click(q(m.host, '[data-ins-open-senses]'));
+    assert.equal(takeRequestedTestLabView(), 'tai-native', 'the link asks Test Lab for Native capabilities'); assert.ok(q(m.host, '[data-ins-senses-note]'));
+    liveReply = sample({ otherBytes: null, processes: {} }); await m.update(props(summary(), { visible: false })); await m.update(props(summary(), { visible: true }));
+    assert.match(q(m.host, '[data-ins-everything-else]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Not measured/);
+  } finally { await m.unmount(); }
+  const gap = await mount(props(null, { error: "LocAI isn't answering." }));
+  try { assert.match(gap.host.textContent!, /LocAI isn't answering/); } finally { await gap.unmount(); }
+});
+
+globalThis.setInterval = realSet; globalThis.clearInterval = realClear;
+finishEvidenceSuite('v6.8.7.2 Gate 4 Health tab · mounted · $0');

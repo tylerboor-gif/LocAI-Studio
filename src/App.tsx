@@ -46,7 +46,7 @@ import { HubWorkspace, currentComposerActions } from './components/HubWorkspace'
 import { WorkQueue } from './components/WorkQueue';
 import { HubGlobalLedger } from './components/HubGlobalLedger';
 import { ProjectsAccountPage } from './components/ProjectsAccount';
-import { HubAccountPage } from './components/HubAccount';
+import { HubAccountPage, type SquadView } from './components/HubAccount';
 import { repoWidget } from './components/RepoBrowser';
 import { rateOrNull } from './utils/pricing';
 import { requestHubJob, subscribeHubSeed, takePendingHubSeed, rememberPendingHubSeed, clearPendingHubSeed } from './utils/hubSeed';
@@ -90,7 +90,11 @@ const AboutLocaiPage = lazy(() => import('./pages/AboutLocai').then(m=>({default
 const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.TestLab})));
 /* v6.8.5.3 Gate A — the one persistent TAI (Mini everywhere, the full stage inside Test Lab). Lazy: its own chunk. */
 const TaiAppHost = lazy(() => import('./components/TaiAppHost'));
-import { requestTestLabView } from './utils/tai/hostBridge';
+import { requestTestLabView, subscribeTestLabRequests } from './utils/tai/hostBridge';
+import { subscribeLabView } from './utils/tai/insights/labNav';
+import { onModelReplied } from './utils/modelReplies';
+import { recordProvenMessage } from './utils/modelIntake';
+type IntakeReplyProvider = Parameters<typeof recordProvenMessage>[0];
 const DecisionLabPage = lazy(() => import('./pages/DecisionLab').then(m => ({default:m.DecisionLab})));
 const TestBenchPage = lazy(() => import('./pages/TestBench').then(m => ({ default: m.TestBench })));
 type LiveBenchRun = import('./pages/TestBench').LiveBenchRun;
@@ -1901,6 +1905,16 @@ export default function App() {
       switchGlobalDestination(surface as GlobalDestinationId);
     } catch(error){setQualificationRouteError(String(error));}
   }
+  /** v6.8.7.2 Gate 6 — the top bar's "Open New models" lands on Hub › Squad › New models. */
+  const [squadViewRequest, setSquadViewRequest] = useState<{ view: SquadView; nonce: number } | undefined>(undefined);
+  function openNewModels() { setSquadViewRequest(r => ({ view: 'new-models', nonce: (r?.nonce ?? 0) + 1 })); runSpaceTransition('hub', 'hub-account'); }
+  /** "Send a test message": open the model's own chat (Ty picks the model there and sends one real message). */
+  function sendTestMessage(m: { provider: string }) {
+    const space = (m.provider === 'openai' ? 'gpt' : m.provider === 'anthropic' ? 'claude' : m.provider) as SpaceId;
+    const chatPage: Partial<Record<SpaceId, Page>> = { gpt: 'gpt-chat', gemini: 'gemini-chat', kimi: 'kimi-chat', claude: 'claude-chat', xai: 'chat' };
+    const landing = chatPage[space];
+    if (landing) runSpaceTransition(space, landing);
+  }
   async function routeLabCommand(plan: NavigationPlan) {
     await navigateLabPlan(plan, {
       destination: switchGlobalDestination,
@@ -3343,6 +3357,12 @@ export default function App() {
      and conservative: it does nothing if Core_Memories.md already exists, because
      merging two histories is a decision rather than a migration. */
   /* v6.6.6.9 D8 — startup (effect, never render): migrate, then remove orphan provenance sidecars. */
+  /* v6.8.7.2 D1/D9 — a request to open a Decision Lab lens/tab (e.g. "Model health is in the Decision Lab") or a Test Lab
+     view from another page navigates there; the page takes the pending view when it shows. */
+  const navigateRef = React.useRef(navigate); navigateRef.current = navigate;
+  React.useEffect(() => subscribeLabView(() => navigateRef.current('hub-decision-lab')), []);
+  React.useEffect(() => subscribeTestLabRequests(() => navigateRef.current('hub-test-lab')), []);
+  React.useEffect(() => onModelReplied(r => recordProvenMessage(r.provider as IntakeReplyProvider, r.model)), []);   // D12: Proven after one real reply
   React.useEffect(() => { void migrateLegacyCore().then(() => cleanupOrphanProvenance()); }, []);
   /* v6.6.6.9 reissue I2 — repository freshness initializes INDEPENDENTLY at startup
      (status only: no source is read into any prompt), so stale code-derived memory
@@ -3649,7 +3669,7 @@ export default function App() {
           compareResponders={compareRoster}
             attention={attention}
             quickAsk={<QuickAsk geminiKey={geminiKey} models={geminiModels.chat} onSpend={addGeminiSpend} />}
-            ticketTrigger={<><NewModelsIndicator onRoute={routeQualificationPacket} onBatch={() => runSpaceTransition('hub', 'hub')} /><TicketPill providers={intakeProviders} /></>}
+            ticketTrigger={<><NewModelsIndicator onOpen={openNewModels} /><TicketPill providers={intakeProviders} /></>}
           />
         ) : (<>
         <div className="space-tabs">
@@ -4708,6 +4728,8 @@ export default function App() {
         <KeepAlive show={page === 'hub-account'} where="hub-account" fill>
           <HubAccountPage
             active={page === 'hub-account'}
+            viewRequest={squadViewRequest}
+            newModels={{ onRoute: routeQualificationPacket, onBatch: () => runSpaceTransition('hub', 'hub'), onSendTest: sendTestMessage }}
             settingsRailEl={projectSettingsRailEl}
             connections={providerConnections}
             catalogs={hubCatalogs}

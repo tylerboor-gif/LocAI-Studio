@@ -1,0 +1,19 @@
+/* v6.8.7.2 — TAI's models lens · routing tab. Light and dark via the shared variables. */
+.ins-stack { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.ins-stack-seg { height: 100%; background: var(--ui-accent); }
+.ins-stack-seg.is-apple { background: var(--green); }
+.ins-stack-seg.is-apple-assisted { background: color-mix(in srgb, var(--green) 55%, var(--ui-accent)); }
+.ins-stack-seg.is-qwen { background: var(--ui-accent); }
+.ins-stack-seg.is-looked { background: var(--amber); }
+.ins-stack-seg.is-sent { background: color-mix(in srgb, var(--text) 40%, transparent); }
+.ins-stack-legend { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
+.ins-stack-legend li { display: grid; grid-template-columns: minmax(0, 1fr) 3em 3em; gap: 8px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.ins-stack-legend strong { color: var(--text); text-align: right; }
+.ins-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ins-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
+.ins-table td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--text) 6%, transparent); vertical-align: middle; color: var(--text); overflow-wrap: anywhere; }
+.ins-suggestions { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.ins-suggestions p { margin: 0 0 4px; }
+.ins-change-log { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ins-change-log li { display: grid; gap: 2px; font-size: 13px; }
+.ins-change-log span, .ins-change-log time { color: var(--text-dim); }

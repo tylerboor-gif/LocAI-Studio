@@ -34,6 +34,8 @@ import {
   preferenceKey, recommendModels, type ModelPreferences, type RecommendationCandidate,
 } from '../utils/recommendations';
 import type { CloudProviderId } from '../globalNavigation';
+import { NewModelsSpace, type NewModelsSpaceProps } from './NewModelsSpace';
+import { SettingRow, Toggle } from './ui';
 
 const SPEAKERS: Array<{ id: Speaker; label: string }> =
   (Object.keys(SPEAKER_META) as Speaker[]).map(id => ({ id, label: SPEAKER_META[id].label }));
@@ -44,7 +46,14 @@ const TOOL_LABEL: Record<keyof ToolSupport, string> = {
   contextCache: 'Context cache', hostedWebSearch: 'Hosted web search',
 };
 
+export type SquadView = 'models' | 'presets' | 'capabilities' | 'new-models';
 interface Props {
+  /** Open on this Squad page (for example the top bar's "Open New models"). */
+  initialView?: SquadView;
+  /** Ask an already-mounted Squad page to switch; a new `nonce` re-applies the same view. */
+  viewRequest?: { view: SquadView; nonce: number };
+  /** The New models page's routes into the rest of LocAI (research surfaces, batch, a test message). */
+  newModels?: NewModelsSpaceProps;
   active?: boolean;
   settingsRailEl?: HTMLElement | null;
   connections: ProviderConnection[];
@@ -106,11 +115,12 @@ function CharacterSheet({ row, observed, preference, onPreference }: {
   );
 }
 
-export function HubAccountPage({ active = true, settingsRailEl, connections, catalogs }: Props) {
+export function HubAccountPage({ active = true, settingsRailEl, connections, catalogs, initialView, viewRequest, newModels }: Props) {
   const presets = usePresets();
   const [jobs] = useJobs();
   const [repo, setRepo] = useState<{ ok: boolean; root?: string; error?: string } | null>(null);
-  const [view, setView] = useState<'models' | 'presets' | 'capabilities'>('models');
+  const [view, setView] = useState<SquadView>(viewRequest?.view ?? initialView ?? 'models');
+  useEffect(() => { if (viewRequest) setView(viewRequest.view); }, [viewRequest?.nonce]);
   const [editRole, setEditRole] = useState<RolePreset | null>(null);
   const [editJob, setEditJob] = useState<JobPreset | null>(null);
   const [search, setSearch] = useState('');
@@ -233,9 +243,11 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
         <button role="tab" aria-selected={view === 'models'} className={view === 'models' ? 'on' : ''} onClick={() => setView('models')}>Models & Roles</button>
         <button role="tab" aria-selected={view === 'presets'} className={view === 'presets' ? 'on' : ''} onClick={() => setView('presets')}>Presets & Repository</button>
         <button role="tab" aria-selected={view === 'capabilities'} className={view === 'capabilities' ? 'on' : ''} onClick={()=>setView('capabilities')}>Capabilities</button>
+        <button role="tab" aria-selected={view === 'new-models'} className={view === 'new-models' ? 'on' : ''} data-squad-tab="new-models" onClick={() => setView('new-models')}>New models</button>
       </LocalSurfaceHeader>
       {view==='capabilities'&&<CapabilityLens candidates={rows.map(r=>({provider:r.provider,id:r.model,label:r.label}))} connections={connections} onClose={()=>setView('models')}/>}
-      {view!=='capabilities'&&<>
+      {view==='new-models'&&<NewModelsSpace {...newModels} />}
+      {(view==='models'||view==='presets')&&<>
       <div className="hub-cards">
         <div className="hub-cardstat"><div className="v">{connections.filter(c => c.connected).length} / {connections.length}</div><div className="l">providers connected</div></div>
         <div className="hub-cardstat"><div className="v">{rows.length}</div><div className="l">known models</div></div>
@@ -291,7 +303,7 @@ export function HubAccountPage({ active = true, settingsRailEl, connections, cat
                 <label className="hub-field"><span>Ceiling $</span><input type="number" min={0} step={0.25} value={editRole.ceilingUsd} onChange={e => setEditRole({ ...editRole, ceilingUsd: Math.max(0, Number(e.target.value) || 0) })} /></label>
               </div>
               <div className="hub-role-row" data-row="permissions">
-                <label className="hub-field hub-check"><input type="checkbox" checked={editRole.canWrite} onChange={e => setEditRole({ ...editRole, canWrite: e.target.checked })} /><span>May write</span></label>
+                <SettingRow label="May write" help="Lets this role change files in the project." control={<Toggle checked={editRole.canWrite} onChange={canWrite => setEditRole({ ...editRole, canWrite })} label="May write" />} />
               </div>
               {editRole.recommendationId && <div className="hub-fine">Recommendation evidence: {editRole.recommendationId}{editRole.userOverrode ? ' · overridden by you' : ' · selected'}</div>}
               <div className="hub-role-row" data-row="brief">

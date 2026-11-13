@@ -14,7 +14,8 @@ export function PageHeaderNav({ label, surface, children }: { label: string; sur
 }
 
 /** Publishes the page's local nav into the canonical page-header row. Renders nothing in place. */
-export function LocalSurfaceHeader({ label, children, surface, active, readout }: { title?: string; label: string; children: ReactNode; surface: string; active: boolean; readout?: ReactNode }) {
-  usePublishBanner(`local-nav:${surface}`, <><PageHeaderNav label={label} surface={surface}>{children}</PageHeaderNav>{readout}</>, active);
+export function LocalSurfaceHeader({ label, children, surface, active, readout, lead }: { title?: string; label: string; children: ReactNode; surface: string; active: boolean; readout?: ReactNode;
+  /** v6.8.7.2 D1: a control that sits left of the tabs (the Decision Lab's lens). */ lead?: ReactNode }) {
+  usePublishBanner(`local-nav:${surface}`, <>{lead}<PageHeaderNav label={label} surface={surface}>{children}</PageHeaderNav>{readout}</>, active);
   return null;
 }

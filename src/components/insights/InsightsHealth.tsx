@@ -1,0 +1,287 @@
+// ── InsightsHealth (v6.8.7.2 D4) — "Is the Mac coping?" ──
+// Main column: the four meters now, speed per model, memory and heat over time with model turns marked, and the
+// check-ups saved on this Mac. Side column: what LocAI itself is running, Apple Intelligence, the native apps and Senses.
+// Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
+// unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Button, ButtonRow, Disclosure, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
+import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
+import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
+import { contextFlags, macNowView, MODEL_NAMES, speedView } from '../../utils/tai/insights/view';
+import { nativeStatus, type NativeStatus } from '../../utils/tai/nativeClient';
+import { requestTestLabView } from '../../utils/tai/hostBridge';
+import { AcceptancePanel, NativeAppsPanel, StallPanel } from '../TaiNativeRail';
+import { TaiPerfPanel } from '../TaiPerfPanel';
+import { recentStalls } from './InsightsOverview';
+import { Gap, VerdictLine, VerdictMeter, WhatThisMeans, ago } from './parts';
+import type { InsightsTabProps, ModelChoice } from './types';
+
+export const LIVE_EVERY_MS = 1000;
+
+// ── probe receipts (read only; the launcher's /tai/insights/receipts) ──
+export interface ProbeReceiptRow { stage: string; at: number; valid: boolean; pass: number; fail: number; notRun: number; failing: Array<{ id: string; title: string; code: string | null }> }
+export async function fetchProbeReceipts(signal?: AbortSignal, limit = 5): Promise<ProbeReceiptRow[]> {
+  const r = await fetch(`/launcher/tai/insights/receipts?limit=${limit}`, { headers: { 'X-LocAI-Client': 'locai-app' }, signal });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error((body as { error?: string }).error ?? `LocAI answered ${r.status}.`);
+  return (body as { receipts?: ProbeReceiptRow[] }).receipts ?? [];
+}
+/** The words for a receipt: counts only. */
+export function receiptWords(r: Pick<ProbeReceiptRow, 'pass' | 'fail' | 'notRun' | 'valid'>): { level: VerdictLevel; label: string } {
+  if (r.fail > 0) return { level: 'struggling', label: `${r.fail} failed` };
+  if (r.notRun > 0) return { level: 'ok', label: `${r.notRun} not run` };
+  if (!r.valid) return { level: 'ok', label: 'Not trusted' };
+  return { level: 'good', label: 'All passed' };
+}
+
+// ── small helpers ──
+const gb = (bytes: number | null | undefined) => (bytes == null ? null : bytes < 5e7 ? 'under 0.1 GB' : `${(bytes / 1e9).toFixed(1)} GB`);
+const PROCESSES: ReadonlyArray<readonly [keyof NonNullable<HardwareSample['processes']>, string]> = [['qwen', 'Qwen'], ['voice', 'LocAI Voice'], ['senses', 'LocAI Senses'], ['browser', 'LocAI Browser']];
+const fixed = (n: number) => String(Math.round(n * 10) / 10);
+const sum = (xs: number[], unit: string, noun: string) => {
+  if (!xs.length) return `No ${noun} in this period.`;
+  const sorted = [...xs].sort((a, b) => a - b), mid = sorted[Math.floor(sorted.length / 2)];
+  return `${xs.length} ${noun}: from ${fixed(xs[0])} to ${fixed(xs[xs.length - 1])} ${unit}, middle ${fixed(mid)} ${unit}.`;
+};
+
+/** Content mounted only after it is first opened, so reading starts when Ty opens it. */
+function LazyDisclosure({ title, hint, children, ...rest }: { title: string; hint?: string; children: ReactNode; 'data-ins-acceptance'?: boolean; 'data-ins-speed-pass'?: boolean }) {
+  const [open, setOpen] = useState(false), [seen, setSeen] = useState(false);
+  return <Disclosure title={title} hint={hint} open={open} onOpenChange={o => { setOpen(o); if (o) setSeen(true); }} {...rest}>{seen ? children : null}</Disclosure>;
+}
+
+// ── memory and heat over time, with model turns marked ──
+const LANES = [
+  { id: 'memory', label: 'Memory', levels: { normal: 0, warning: 1, critical: 2 } as Record<string, number>, words: ['normal', 'tight', 'critical'] },
+  { id: 'heat', label: 'Heat', levels: { nominal: 0, fair: 1, serious: 2, critical: 2 } as Record<string, number>, words: ['cool', 'warm', 'hot'] },
+] as const;
+export function laneSummary(samples: readonly HardwareSample[], lane: (typeof LANES)[number]): string {
+  const key = lane.id === 'memory' ? 'memoryPressure' : 'thermalState';
+  const known = samples.filter(s => s[key] in lane.levels);
+  if (!known.length) return `${lane.label}: not measured in this period.`;
+  const counts = lane.words.map((w, i) => `${w} ${known.filter(s => lane.levels[s[key]] === i).length}`);
+  return `${lane.label}, ${known.length} readings: ${counts.join(', ')}.`;
+}
+export function OverTime({ summary, models }: { summary: InsightsSummary; models: ModelKey[] }) {
+  const samples = useMemo(() => summary.hardware.filter(s => s.at >= summary.since).sort((a, b) => a.at - b.at), [summary]);
+  const turns = useMemo(() => models.flatMap(m => {
+    const at = new Set<number>(); for (const p of [...summary.models[m].firstWordsMs, ...summary.models[m].wholeTurnMs]) if (p.at >= summary.since) at.add(p.at);
+    return [...at].map(t => ({ at: t, model: m }));
+  }), [summary, models]);
+  if (samples.length < 2) return <Gap>Not enough readings yet. LocAI saves a reading of the Mac each time you use TAI, so this fills in as you go.</Gap>;
+  const t0 = Math.min(summary.since, samples[0].at), t1 = Math.max(summary.generatedAt, samples[samples.length - 1].at), span = Math.max(1, t1 - t0);
+  const W = 600, LH = 44, pad = 6, x = (t: number) => pad + ((t - t0) / span) * (W - 2 * pad);
+  const H = LANES.length * LH + 22;
+  const text = [...LANES.map(l => laneSummary(samples, l)), `${turns.length} model turn${turns.length === 1 ? '' : 's'} marked.`].join(' ');
+  return (
+    <div className="ins-overtime" data-ins-overtime>
+      <svg viewBox={`0 0 ${W} ${H}`} className="ins-overtime-svg" role="img" aria-label={text} preserveAspectRatio="none" focusable="false">
+        {LANES.map((lane, li) => {
+          const key = lane.id === 'memory' ? 'memoryPressure' : 'thermalState';
+          const known = samples.filter(s => s[key] in lane.levels);
+          const y = (lvl: number) => li * LH + LH - pad - (lvl / 2) * (LH - 2 * pad);
+          const d = known.map((s, i) => { const lv = lane.levels[s[key]]; return `${i ? `H${x(s.at).toFixed(1)}V` : 'M'}${i ? '' : x(s.at).toFixed(1) + ' '}${y(lv).toFixed(1)}`; }).join('');
+          return (
+            <g key={lane.id} className={`ins-ot-lane is-${lane.id}`} data-ins-lane={lane.id}>
+              <line x1={pad} x2={W - pad} y1={li * LH + LH - pad} y2={li * LH + LH - pad} className="ins-ot-base" />
+              {d && <path d={d} className="ins-ot-line" fill="none" vectorEffect="non-scaling-stroke" />}
+              {known.map(s => <circle key={s.at} cx={x(s.at)} cy={y(lane.levels[s[key]])} r="2" className={`ins-ot-dot is-level-${lane.levels[s[key]]}`} />)}
+            </g>
+          );
+        })}
+        <g className="ins-ot-turns" data-ins-turn-marks>
+          {turns.map(t => t.model === 'apple'
+            ? <circle key={`a${t.at}`} cx={x(t.at)} cy={LANES.length * LH + 10} r="3" className="ins-ot-turn is-apple" />
+            : <rect key={`q${t.at}`} x={x(t.at) - 3} y={LANES.length * LH + 7} width="6" height="6" transform={`rotate(45 ${x(t.at)} ${LANES.length * LH + 10})`} className="ins-ot-turn is-qwen" />)}
+        </g>
+      </svg>
+      <ul className="ins-ot-key" aria-label="How to read this chart">
+        <li>Higher means more strain: memory goes from normal to tight to critical; heat from cool to warm to hot.</li>
+        {models.map(m => <li key={m}><span className={`ins-ot-swatch is-${m}`} aria-hidden /> {MODEL_NAMES[m]} turns</li>)}
+      </ul>
+      <p className="ins-fine" data-ins-overtime-text>{text}</p>
+    </div>
+  );
+}
+
+// ── the tab ──
+export function InsightsHealth({ summary, error, model, range, visible, context }: InsightsTabProps) {
+  const [focus, setFocus] = useState<ModelChoice>(context?.model ?? model);
+  useEffect(() => { setFocus(model); }, [model]);
+  useEffect(() => { if (context?.model) setFocus(context.model); }, [context]);
+
+  // Live reading: once a second, only while visible. One request at a time; the timer and any request in flight stop when hidden.
+  const [live, setLive] = useState<HardwareSample | null>(null);
+  useEffect(() => {
+    if (!visible) return;
+    startStallMonitor();
+    const ac = new AbortController(); let busy = false;
+    const read = () => { if (busy || ac.signal.aborted) return; busy = true; liveHealth(ac.signal).then(s => { if (!ac.signal.aborted) setLive(s); }).catch(() => undefined).finally(() => { busy = false; }); };
+    read();
+    const timer = setInterval(read, LIVE_EVERY_MS);
+    return () => { clearInterval(timer); ac.abort(); };
+  }, [visible]);
+  useSyncExternalStore(subscribeStalls, getStallSnapshot);
+
+  // Read once each time the tab opens: the saved check-up receipts and LocAI Senses' status.
+  const [receipts, setReceipts] = useState<ProbeReceiptRow[] | null>(null);
+  const [receiptsError, setReceiptsError] = useState<string | null>(null);
+  const [native, setNative] = useState<NativeStatus | null>(null);
+  const [nativeError, setNativeError] = useState<string | null>(null);
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    if (!visible) return;
+    const ac = new AbortController();
+    fetchProbeReceipts(ac.signal).then(r => { setReceipts(r); setReceiptsError(null); }).catch(e => { if (!ac.signal.aborted) setReceiptsError(String(e?.message ?? e)); });
+    nativeStatus().then(s => { if (!ac.signal.aborted) { setNative(s); setNativeError(null); } }).catch(e => { if (!ac.signal.aborted) setNativeError(String(e?.message ?? e)); });
+    return () => ac.abort();
+  }, [visible, reads]);
+
+  const sample = live ?? summary?.hardware[summary.hardware.length - 1] ?? null;
+  const flags = useMemo(() => contextFlags(sample), [sample]);
+  const mac = macNowView(sample, recentStalls(), flags);
+  const shown: ModelKey[] = focus === 'both' ? ['apple', 'qwen'] : [focus];
+  const speeds = useMemo(() => (summary ? Object.fromEntries((['apple', 'qwen'] as const).map(m => [m, speedView(summary, m, flags)])) as Record<ModelKey, ReturnType<typeof speedView>> : null), [summary, flags]);
+  const [openedSenses, setOpenedSenses] = useState(false);
+
+  if (error) return <Gap>{error}</Gap>;
+  if (!summary || !speeds) return <Gap>Reading how the Mac is coping…</Gap>;
+
+  const speedFor: ModelKey = shown[0];
+  const meters: Array<[string, ReactNode]> = [
+    ['memory', <VerdictMeter key="m" label="Memory" v={mac.memory} />],
+    ['heat', <VerdictMeter key="h" label="Heat" v={mac.heat} />],
+    ['speed', <VerdictMeter key="s" label={`Speed (${MODEL_NAMES[speedFor]}'s first words)`} v={speeds[speedFor].firstWords} />],
+    ['responsiveness', <VerdictMeter key="r" label="Responsiveness" v={mac.responsiveness} />],
+  ];
+  const whys = { memory: mac.memory, heat: mac.heat, speed: speeds[speedFor].firstWords, responsiveness: mac.responsiveness } as const;
+
+  const running = (key: (typeof PROCESSES)[number][0]): ProcessReading | undefined => sample?.processes?.[key];
+  const appleModule = native?.apps?.senses?.manifest?.find(m => m.id === 'appleModel') ?? null;
+  const sensesApp = native?.apps?.senses ?? null;
+  const osBuild = sensesApp?.hello?.os?.build ?? sample?.osBuild ?? null;
+
+  const main = (
+    <>
+      <Surface data-ins-health-now>
+        <SurfaceHead title="Now" help={mac.sampleAt ? `Read ${ago(mac.sampleAt)}${live ? ' · refreshes every second while you are here' : ''}${mac.lowPower ? ' · Low Power Mode is on' : ''}` : 'Not read yet'} />
+        <div className="ins-health-meters">
+          {meters.map(([id, meter]) => <div key={id} className="ins-health-meter" data-ins-health-meter={id}>{meter}<WhatThisMeans v={whys[id as keyof typeof whys]} /></div>)}
+        </div>
+      </Surface>
+
+      <Surface data-ins-health-speed>
+        <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
+        {shown.map(m => {
+          const sv = speeds[m], mm = summary.models[m];
+          const words = mm.wordsPerSecond.filter(p => p.at >= summary.since).sort((a, b) => a.at - b.at).map(p => p.value);
+          return (
+            <div key={m} className="ins-health-model" data-ins-health-model={m}>
+              <h4 className="ins-health-model-name">{MODEL_NAMES[m]}</h4>
+              <div className="ins-health-speed-row">
+                <VerdictLine label="Time to first words" v={sv.firstWords} />
+                <Trend label={`${MODEL_NAMES[m]} time to first words`} points={sv.trend} summary={sum(sv.trend, 's', 'turns')} data-ins-trend="first-words" />
+              </div>
+              <div className="ins-health-speed-row">
+                <VerdictLine label="Writing speed" v={sv.writingSpeed} />
+                <Trend label={`${MODEL_NAMES[m]} writing speed`} points={words} summary={sum(words, 'words/s', 'turns')} data-ins-trend="writing-speed" />
+              </div>
+              <div className="ins-health-speed-row" data-ins-whole-turn>
+                <div className="ins-line">
+                  <div className="ins-line-head"><span className="ins-line-label">Whole-turn time</span><VerdictBlock verdict="unknown" label="Not scored" /></div>
+                  <p className="ins-line-meaning">How long a whole answer takes, from your question to the last word. There is no good or poor line for it yet, so read it against its own trend.</p>
+                  <p className="ins-line-value">{sv.wholeTurn.seconds == null ? 'Not measured' : `Typically ${fixed(sv.wholeTurn.seconds)} s`}</p>
+                </div>
+                <Trend label={`${MODEL_NAMES[m]} whole-turn time`} points={sv.wholeTurn.trend} summary={sum(sv.wholeTurn.trend, 's', 'turns')} data-ins-trend="whole-turn" />
+              </div>
+              <p className="ins-fine">{mm.turns} turn{mm.turns === 1 ? '' : 's'} in this period · last used {ago(mm.lastUsed)}</p>
+            </div>
+          );
+        })}
+      </Surface>
+
+      <Surface data-ins-health-over-time>
+        <SurfaceHead title="Over time" help={range === 'today' ? 'Today' : range === '7d' ? 'The last 7 days' : 'The last 30 days'} />
+        <OverTime summary={summary} models={shown} />
+      </Surface>
+
+      <Surface data-ins-health-checkups>
+        <SurfaceHead title="Check-ups on this Mac" actions={<Button variant="quiet" size="sm" onClick={() => setReads(n => n + 1)} data-ins-receipts-refresh>Read again</Button>} />
+        {receiptsError ? <Gap>{receiptsError}</Gap>
+          : !receipts ? <Gap>Reading saved check-ups…</Gap>
+          : receipts.length === 0 ? <Gap>No check-ups have been saved on this Mac yet. They show here once one has run.</Gap>
+          : (
+            <ul className="ins-receipts" aria-label="Latest check-ups on this Mac">
+              {receipts.map(r => {
+                const w = receiptWords(r);
+                return (
+                  <li key={`${r.stage}:${r.at}`} data-ins-receipt={r.stage}>
+                    <div className="ins-line-head"><span className="ins-line-label">{r.stage}</span><VerdictBlock verdict={w.level} label={w.label} /></div>
+                    <p className="ins-line-value">{ago(r.at)} · {r.pass} passed, {r.fail} failed{r.notRun ? `, ${r.notRun} not run` : ''}</p>
+                    {r.failing.length > 0 && <ul className="ins-receipt-fails" aria-label="What failed">{r.failing.map(f => <li key={f.id}>{f.title}{f.code ? <span className="ins-fine"> · {f.code}</span> : null}</li>)}</ul>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        <LazyDisclosure title="Mac acceptance checks" data-ins-acceptance><AcceptancePanel /></LazyDisclosure>
+      </Surface>
+
+      <Surface data-ins-health-details>
+        <SurfaceHead title="More detail" />
+        <Disclosure title="Stall details" data-ins-stalls><StallPanel /></Disclosure>
+        <LazyDisclosure title="Speed pass" data-ins-speed-pass><TaiPerfPanel /></LazyDisclosure>
+      </Surface>
+    </>
+  );
+
+  const side = (
+    <>
+      <Surface data-ins-health-running>
+        <SurfaceHead title="What's running" help="LocAI's own parts only" />
+        {sample ? (
+          <ReadoutGrid>
+            {PROCESSES.map(([key, label]) => {
+              const p = running(key);
+              return <Readout key={key} data-ins-process={key} label={label} value={p ? (p.running ? 'Running' : 'Not running') : 'Not measured'} hint={p?.running ? (gb(p.residentBytes) ?? 'Memory not measured') : undefined} />;
+            })}
+          </ReadoutGrid>
+        ) : <Gap>Not read yet.</Gap>}
+        {sample && <p className="ins-fine" data-ins-everything-else>{sample.otherBytes == null ? `Everything else on this Mac: not measured${sample.notMeasured?.otherBytes ? `. ${sample.notMeasured.otherBytes}` : ''}.` : `Everything else on this Mac: about ${gb(sample.otherBytes)}.`}</p>}
+      </Surface>
+
+      <Surface data-ins-health-apple>
+        <SurfaceHead title="Apple Intelligence" />
+        {nativeError ? <Gap>{`LocAI Senses can't be reached: ${nativeError}`}</Gap>
+          : !native ? <Gap>Reading Apple Intelligence…</Gap>
+          : !appleModule ? <Gap>{sensesApp?.state === 'ready' ? 'LocAI Senses did not report Apple Intelligence.' : 'LocAI Senses is not running, so Apple Intelligence cannot be checked.'}</Gap>
+          : (
+            <ReadoutGrid>
+              <Readout label="Apple's on-device model" data-ins-apple-ready value={appleModule.readiness === 'ready' ? 'Ready' : appleModule.readiness.replace(/-/g, ' ')} hint={appleModule.readiness === 'ready' ? undefined : appleModule.readinessReason} tone={appleModule.readiness === 'ready' ? 'ok' : 'warn'} />
+              <Readout label="macOS build" value={osBuild ?? 'Not measured'} />
+              <Readout label="Low Power Mode" value={mac.lowPower == null ? 'Not measured' : mac.lowPower ? 'On' : 'Off'} hint={mac.lowPower ? 'The Mac may slow TAI down to save power.' : undefined} />
+            </ReadoutGrid>
+          )}
+      </Surface>
+
+      <Surface data-ins-health-native>
+        <SurfaceHead title="Native apps" help="LocAI Voice, LocAI Senses and LocAI Browser" />
+        {visible ? <NativeAppsPanel /> : null}
+      </Surface>
+
+      <Surface data-ins-health-senses>
+        <SurfaceHead title="Senses" />
+        <p className="ins-line-meaning" data-ins-senses-line>
+          {sensesApp ? `LocAI Senses is ${sensesApp.state === 'ready' ? 'running' : 'not running'}${sensesApp.manifest ? `, ${sensesApp.manifest.filter(m => m.readiness === 'ready').length} of ${sensesApp.manifest.length} abilities ready` : ''}.` : 'LocAI Senses has not been read yet.'}
+          {' '}Smoke results for each sense are kept on the Native capabilities page, not here.
+        </p>
+        <ButtonRow>
+          <Button variant="secondary" size="sm" data-ins-open-senses onClick={() => { requestTestLabView('tai-native'); setOpenedSenses(true); }}>Open Native capabilities in Test Lab</Button>
+        </ButtonRow>
+        {openedSenses && <p className="ins-fine" role="status" data-ins-senses-note>Test Lab will show Native capabilities when you open it.</p>}
+      </Surface>
+    </>
+  );
+
+  return <PageColumns className="ins-health" data-ins-health main={main} side={side} />;
+}

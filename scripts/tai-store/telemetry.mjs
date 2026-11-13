@@ -148,9 +148,10 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const models = { apple: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } };
     const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 };
     let inRange = 0;
+    const byIntent = {};
     for (const rec of rows) {
       const m = modelOf(rec);
-      const point = (value) => ({ value, at: rec.at, model: m, mode: rec.mode, osBuild: osOf.get(rec.fingerprintId) ?? null });
+      const point = (value) => ({ value, at: rec.at, model: m, mode: rec.mode, macosBuild: osOf.get(rec.fingerprintId) ?? 'unknown' });
       if (m) {
         const fw = firstWordMs(rec); if (fw != null && fw >= 0) models[m].firstWordsMs.push(point(fw));
         const s = rec.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart;
@@ -160,9 +161,14 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       }
       if (rec.at < since) continue;
       inRange++;
+      const intent = typeof rec.route?.intent === 'string' ? rec.route.intent : 'unknown';
+      const b = (byIntent[intent] ??= { n: 0, apple: 0, qwen: 0, web: 0, cloud: 0, reasked: 0, rated: 0, ratingSum: 0, interact: 0 });
+      b.n++; if (m) b[m]++; if (rec.answeredBy === 'cloud') b.cloud++; if (intent === 'web') b.web++; if (intent === 'browser-interact') b.interact++;
+      if (rec.outcome?.reaskedWithin30s) b.reasked++;
+      if (Number.isFinite(rec.outcome?.ownerRating)) { b.rated++; b.ratingSum += rec.outcome.ownerRating; }
       if (m) { models[m].turns++; models[m].lastUsed = rec.at; }
       if (rec.answeredBy === 'cloud') routing.cloud++;
-      else if (rec.route?.webLookup === true) routing.web++;
+      else if (rec.route?.intent === 'web') routing.web++;
       else if (rec.answeredBy === 'apple') routing.apple++;
       else if (m === 'qwen' && (rec.assists ?? []).length) routing.appleAssisted++;
       else if (m === 'qwen') routing.qwen++;
@@ -183,7 +189,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       for (const x of inRun) for (const [g, n] of Object.entries(x.summary?.graded ?? {})) graded[g] = (graded[g] ?? 0) + n;
       return { runId: latest.runId, at: latest.at, size: latest.size, osBuild: latest.fingerprint?.macOS?.build ?? null, graded, skills: inRun.length };
     })() : null;
-    return { generatedAt: t, range: r, since, turns: inRange, models, routing, skills: Object.values(skills), lastCheckup,
+    return { generatedAt: t, range: r, since, turns: inRange, models, routing, byIntent, skills: Object.values(skills), lastCheckup,
       hardware: samples({ since, limit: 2000 }), retentionDays: setting('retentionDays', null) };
   }
 

@@ -1,0 +1,29 @@
+/* v6.8.7.2 — TAI's models lens · Turns tab. Light and dark via the shared variables; calm motion only. */
+.ins-turns-scroll { overflow-x: auto; margin-top: 10px; }
+.ins-turns { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ins-turns th { text-align: left; font-weight: 600; font-size: 12px; color: var(--text-dim); padding: 6px 8px; border-bottom: 1px solid var(--ui-border, rgba(127,127,127,.25)); white-space: nowrap; }
+.ins-turns td { padding: 8px; border-bottom: 1px solid var(--ui-border, rgba(127,127,127,.15)); vertical-align: middle; color: var(--text); }
+.ins-turns tbody tr { cursor: pointer; }
+.ins-turns tbody tr:hover { background: var(--ui-glass-1, rgba(127,127,127,.08)); }
+.ins-turns tbody tr:focus-visible { outline: 2px solid var(--ui-accent, #4c8dff); outline-offset: -2px; }
+.ins-turns tbody tr.is-selected { background: var(--ui-glass-1, rgba(127,127,127,.12)); box-shadow: inset 3px 0 0 var(--ui-accent, #4c8dff); }
+.ins-turns-ask { max-width: 28ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.ins-sub { margin: 16px 0 6px; font-size: 13px; font-weight: 620; color: var(--text); }
+.ins-timeline { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin: 4px 0 8px; background: var(--ui-glass-1, rgba(127,127,127,.12)); }
+.ins-timeline-seg { min-width: 3px; background: var(--ui-accent, #4c8dff); opacity: .55; transition: flex-grow .25s ease; }
+.ins-timeline-seg.is-routed { opacity: .7; }
+.ins-timeline-seg.is-first-words { opacity: .85; }
+.ins-timeline-seg.is-finished { opacity: .4; }
+.ins-timeline-seg.is-slow { background: var(--amber, #d98a00); opacity: 1; }
+.ins-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 13px; }
+.ins-stages li { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; color: var(--text); }
+.ins-stages li[data-slow] { font-weight: 620; }
+.ins-slow-mark { color: var(--amber, #d98a00); font-weight: 500; flex-basis: 100%; }
+.ins-given { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--text); }
+.ins-given ul { margin: 2px 0 0; padding-left: 18px; color: var(--text-dim); }
+.ins-sources { margin: 4px 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.ins-fine.is-bad { color: var(--red, #d64545); }
+.ins-data { display: grid; gap: 10px; }
+.ins-data .ui-surface { margin-top: 4px; }
+@media (prefers-reduced-motion: reduce) { .ins-timeline-seg { transition: none; } }

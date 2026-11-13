@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEvalsService, planRun } from './evals.mjs';
@@ -118,4 +118,33 @@ test('routes need the LocAI client header; samples keep LocAI processes only and
   assert.deepEqual(Object.keys(s.processes), ['qwen'], 'no other app is named'); assert.equal(s.memoryPressure, 'warning');
   t += 91 * 86400000; tel.prune();
   assert.equal(tel.samples().length, 0, 'pruned with the telemetry retention (90 days by default)');
+});
+
+test('Ty\'s own test set: append one sample under .locai, count it, bound it, and refuse without the client header', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'locai-evals-owner-'));
+  const svc = createEvalsService({ selfRoot: root, engine: 'fixture' });
+  assert.deepEqual((await call(svc, 'GET', '/tai/evals/owner-set')).body, { count: 0 });
+  const ok = await call(svc, 'POST', '/tai/evals/owner-set', { prompt: ' What is the capital of France? ', expected: 'Says Paris', answer: 'Paris.' });
+  assert.equal(ok.code, 200); assert.deepEqual(ok.body, { added: true, count: 1 });
+  const file = join(root, '.locai', 'tai', 'evals', 'owner-set.jsonl');
+  assert.ok(existsSync(file), 'kept under the launcher\'s .locai folder');
+  const line = JSON.parse(readFileSync(file, 'utf8').trim());
+  assert.equal(line.prompt, 'What is the capital of France?'); assert.equal(line.expected, 'Says Paris'); assert.equal(line.answer, 'Paris.');
+  assert.equal((await call(svc, 'GET', '/tai/evals/owner-set')).body.count, 1);
+  assert.equal((await call(svc, 'POST', '/tai/evals/owner-set', { prompt: '' })).code, 422, 'a sample needs a prompt');
+  assert.equal((await call(svc, 'POST', '/tai/evals/owner-set', { prompt: 'x'.repeat(8001) })).code, 422, 'each part is bounded');
+  assert.equal((await call(svc, 'GET', '/tai/evals/owner-set')).body.count, 1, 'refused samples are not stored');
+  const req = Object.assign(new EventEmitter(), { method: 'POST', headers: { host: '127.0.0.1' } });
+  let code; await svc.handle(new URL('http://127.0.0.1/tai/evals/owner-set'), req, (c) => { code = c; });
+  assert.equal(code, 403);
+});
+
+test('size "probe" runs the first three quick samples (the insights-a three-sample evaluation)', async () => {
+  const svc = createEvalsService({ engine: 'fixture' });
+  const steps = planRun(loadSkills(), { skillIds: ['fast-lane-quality'], subjects: ['apple'], size: 'probe' });
+  assert.deepEqual(steps.map(s => [s.skillId, s.subject, s.samples]), [['fast-lane-quality', 'apple', 3]]);
+  assert.equal(steps[0].estimateMs, loadSkills().find(s => s.id === 'fast-lane-quality').quickMs, 'estimated like a quick run');
+  const quick = samplesFor(loadDataset('fast-lane-quality'), 'quick');
+  assert.deepEqual(samplesFor(loadDataset('fast-lane-quality'), 'probe').map(s => s.id), quick.slice(0, 3).map(s => s.id));
+  void svc;
 });

@@ -5,6 +5,10 @@ import { AppleGovernorReadinessCard } from "../components/AppleGovernorReadiness
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
+import { Segmented } from "../components/ui";
+import { TaiModelsLens } from "../components/insights/TaiModelsLens";
+import type { InsightsTabProps, ModelChoice } from "../components/insights/types";
+import { LENSES, loadLabView, saveLabView, subscribeLabView, takePendingLabView, type LabView } from "../utils/tai/insights/labNav";
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
   LUNA, QWEN,
@@ -41,9 +45,6 @@ import {
   eraseRequestClassification,
 } from "../utils/telemetry";
 import { decisionsRates } from "../utils/governor/luna";
-import { RoutingLab } from "../components/RoutingLab";
-import { AppleProbePanel, BenchmarksPanel } from "../components/TaiBenchPanels";
-import { LazyDetails } from "../components/TaiNativeRail";
 import { APPLE } from "../utils/governor/protocol";
 import { currentAppleBuild } from "../utils/tai/appleBuild";
 const MODES = [
@@ -55,8 +56,6 @@ const MODES = [
   "Evaluations",
   "Candidates",
   "Preferences",
-  "Routing",
-  "Apple probe",
 ] as const;
 type Mode = (typeof MODES)[number];
 const money = (n: number | undefined | null) => (n == null ? "Unknown" : `$${n.toFixed(6)}`);
@@ -95,14 +94,20 @@ function Download({ run }: { run: AuditionRun }) {
     </button>
   );
 }
-export function DecisionLab({
+function GovernorLab({
   active,
   apiKey,
   context,
   onSpend,
-  onOpenTestLabView,
+  lens,
+  initialMode,
+  onMode,
 }: {
   active: boolean;
+  /** v6.8.7.2 D1: the lens control, shown left of the tabs. */
+  lens: React.ReactNode;
+  initialMode?: string;
+  onMode?: (mode: string) => void;
   apiKey: string;
   context: EvidenceContext;
   onSpend?: (usd: number) => void;
@@ -114,7 +119,8 @@ export function DecisionLab({
     [candidateId, setCandidateId] = useState(LUNA.id),
     [excluded, setExcluded] = useState<ExcludedCase[]>([]),
     [error, setError] = useState(""),
-    [mode, setMode] = useState<Mode>("Overview");
+    [mode, setModeState] = useState<Mode>(() => ((MODES as readonly string[]).includes(initialMode ?? "") ? initialMode as Mode : "Overview"));
+  const setMode = (m: Mode) => { setModeState(m); onMode?.(m); };
   const [source, setSource] = useState<"seed" | "telemetry" | "what-if">("seed"),
     [search, setSearch] = useState(""),
     [task, setTask] = useState("all"),
@@ -271,7 +277,7 @@ export function DecisionLab({
     <section className="decision-lab" aria-label="Decision Lab" data-workspace-root="decision-lab" data-workspace-scroll>
       {/* v6.8.2 Lane A — title + local nav live in the CANONICAL page-header row (StudioPageHeader +
           LocalSurfaceHeader), exactly like Global Ledger and Squad. No body-level sticky slab. */}
-      <LocalSurfaceHeader title="Decision Lab" label="Decision Lab views" surface="decision-lab" active={active}>
+      <LocalSurfaceHeader title="Decision Lab" label="Governor views" surface="decision-lab" active={active} lead={lens}>
         {MODES.map((m) => (
           <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} data-dl-mode={m} onClick={() => setMode(m)}>
             {m}
@@ -744,16 +750,6 @@ export function DecisionLab({
               {busy && <button onClick={() => abort.current?.abort()}>Stop audition</button>}
             </section>
           )}
-          {mode === "Routing" && <RoutingLab />}
-          {/* v6.8.6.3 Stage 3 U.7: the "moved to Test Lab" notice is gone (Native capabilities has lived in Test Lab since
-              Stage 2); this tab is what remains here, Apple probe and benchmarks, with an ordinary link to TAI's senses. */}
-          {mode === "Apple probe" && <>
-            {/* v6.8.5.1 #54 — model judgement moved here from Test Lab's rail: same panels, opened on demand. */}
-            <section className="dl-surface tn-rail" data-dl-apple-bench aria-label="Apple probe and benchmarks"><div className="dl-section-heading"><h2>Apple probe and benchmarks</h2>
-              <button type="button" className="btn btn-ghost" data-dl-open-native onClick={() => onOpenTestLabView?.("tai-native")} disabled={!onOpenTestLabView}>TAI’s senses: Native capabilities</button></div>
-              <LazyDetails summary="Apple probe"><AppleProbePanel /></LazyDetails>
-              <LazyDetails summary="Benchmarks"><BenchmarksPanel /></LazyDetails>
-            </section></>}
           {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}<AuditionFairness run={current} evaluations={lab.evaluations}/>{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
           {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}
@@ -1114,4 +1110,27 @@ function EvaluationDashboard({runs,evaluations,cases}:{runs:AuditionRun[];evalua
   const known=results.filter(r=>typeof r.usage?.usd==='number'),latencies=results.flatMap(r=>r.latencyMs==null?[]:[r.latencyMs]);
   const kinds=[...new Set(evaluations.map(e=>findAnswer(e)?.kind??'unknown'))];
   return <section className="dl-surface"><h2>Local evaluations</h2><p>Owner judgment across retained auditions; independent of the Governor's own confidence.</p><div className="dl-evaluation-totals">{(['Good','Acceptable','Wrong','Unsafe'] as const).map(g=><div key={g}><strong>{evaluations.filter(e=>e.grade===g).length}</strong><span>{g}</span></div>)}</div><h3>Performance by decision kind</h3><div className="dl-table-scroll"><table><thead><tr><th>Kind</th><th>Graded</th><th>Owner allowed</th><th>Mean native confidence</th></tr></thead><tbody>{kinds.map(kind=>{const es=evaluations.filter(e=>(findAnswer(e)?.kind??'unknown')===kind);const cs=es.map(e=>findAnswer(e)?.confidence).filter((n):n is number=>n!=null);return <tr key={kind}><td>{kind}</td><td>{es.length}</td><td>{es.filter(e=>['Good','Acceptable'].includes(e.grade)).length}/{es.length}</td><td>{cs.length?`${Math.round(cs.reduce((n,x)=>n+x,0)/cs.length*100)}%`:'Not supplied'}</td></tr>;})}</tbody></table></div><h3>Case coverage</h3><p>{evaluations.length} graded answers across {new Set(evaluations.map(e=>e.snapshotId)).size} cases · {results.filter(r=>r.answers.some(a=>a.refused)).length} refused cases · {results.filter(r=>r.answers.some(a=>a.unsupported||a.kind==='unsupported')).length} unsupported cases</p><div className="dl-evaluation-groups">{(['source','difficulty'] as const).map(field=><section key={field}><h4>{field==='source'?'Seed / real / what-if':'Difficulty · local rubric'}</h4>{grouped(field).map(g=><p key={g.label}>{g.label} · {g.allowed}/{g.count} owner-allowed judgments</p>)}</section>)}</div><p>Audition economics · {money(known.reduce((n,r)=>n+r.usage!.usd!,0))} known · {results.length-known.length} unresolved cases · {latencies.length?`${Math.round(latencies.reduce((n,x)=>n+x,0)/latencies.length)} ms mean latency`:'Latency unknown'}</p><h3>Disagreements &amp; owner corrections</h3>{evaluations.filter(e=>e.grade==='Wrong'||e.grade==='Unsafe').map(e=><p key={`${e.runId}:${e.snapshotId}:${e.questionId}`}>{e.questionId} · {e.grade}{e.correctionCategory?` · ${e.correctionCategory}`:''} · {e.preferred==null?'No preferred answer':String(e.preferred)}{e.note?` · ${e.note}`:''}</p>)}<h3>Trend over auditions</h3>{runs.filter(r=>evaluations.some(e=>e.runId===r.id)).map(r=>{const es=evaluations.filter(e=>e.runId===r.id);return <p key={r.id}>{new Date(r.createdAt).toLocaleString()} · {r.candidate.label} · {es.filter(e=>['Good','Acceptable'].includes(e.grade)).length}/{es.length} owner-allowed decisions</p>;})}<p>Candidate comparison is future groundwork; no tournament score is claimed.</p></section>;
+}
+
+/* ── v6.8.7.2 D1 — the Decision Lab: one page, two lenses ──────────────────────
+   "TAI's models" (default) shows how the onboard models are doing; "Governor" is the audition lab, unchanged except
+   for its Routing and Apple probe tabs, which now live in TAI's models (Routing, Workbench). The last lens and tab are
+   remembered per browser; deep links from older places resolve to their new homes (labNav.ts). */
+export function DecisionLab(props: {
+  active: boolean;
+  apiKey: string;
+  context: EvidenceContext;
+  onSpend?: (usd: number) => void;
+  /** Opens a Test Lab view (Native capabilities, TAI's senses). */
+  onOpenTestLabView?: (view: string) => void;
+}) {
+  const [view, setView] = useState<LabView>(() => takePendingLabView() ?? loadLabView());
+  const [context, setContext] = useState<InsightsTabProps["context"]>(undefined);
+  useEffect(() => subscribeLabView(() => { const p = takePendingLabView(); if (p) { setView(p); setContext(p.prompt || p.model ? { prompt: p.prompt, model: p.model as ModelChoice | undefined } : undefined); } }), []);
+  const change = (next: LabView) => { setView(next); saveLabView(next); };
+  const lens = <Segmented label="Lens" tabs={LENSES} value={view.lens} onChange={(l) => change({ ...view, lens: l })} className="dl-lens" />;
+  if (view.lens === "governor")
+    return <GovernorLab {...props} lens={lens} initialMode={view.governorTab} onMode={(m) => change({ ...view, governorTab: m })} />;
+  return <TaiModelsLens active={props.active} lens={lens} tab={view.tab} context={context}
+    onTab={(tab, c) => { setContext(c); change({ ...view, tab }); }} />;
 }

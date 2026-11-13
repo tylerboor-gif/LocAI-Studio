@@ -220,6 +220,13 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v687-fable52-terra.ts',
   'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts',
   'tests/live-session/v6872-verdicts.ts',
+  'tests/live-session/v6872-insights-view.ts',
+  'tests/mounted-ui/v6872-insights-lens.tsx',
+  'tests/mounted-ui/v6872-insights-health.tsx',
+  'tests/mounted-ui/v6872-insights-skills.tsx',
+  'tests/mounted-ui/v6872-insights-workbench.tsx',
+  'tests/mounted-ui/v6872-insights-turns.tsx',
+  'tests/mounted-ui/v6872-new-models.tsx',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

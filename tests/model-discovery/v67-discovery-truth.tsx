@@ -17,6 +17,7 @@ import { publishedTextPrices } from '../../src/utils/pricingProvenance';
 import * as plan from '../../src/utils/hubPlanContract';
 import { ModelSweepPanel } from '../../src/components/ModelSweepPanel';
 import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { modelSelectable, selectableModels, registerLiveModels, staticHubRoster } from '../../src/utils/hubRoster';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -53,11 +54,14 @@ await provesAsync({ claim: ['model.discovery.single_lifecycle_sweep', 'gemini.ui
     assert.match(textOf(r.root), /gpt-6.1-future/); assert.match(textOf(r.root), /1 retired/);
     assert.doesNotMatch(textOf(r.root), /all known|already appear in the pickers/);
     await act(async () => r.unmount());
-    await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} />); });
+    await act(async () => { r = TestRenderer.create(<NewModelsIndicator onOpen={() => {}} />); });
     await act(async () => r.root.findAllByType('button')[0].props.onClick());
     assert.match(textOf(r.root), /gpt-6.1-future/); assert.doesNotMatch(textOf(r.root), /sora-2/);
-    const rules=r.root.findByType('details'); assert.equal(rules.props.style.minWidth,0);
-    for (const code of rules.findAllByType('code')) { assert.equal(code.props.style.overflowWrap,'anywhere'); assert.equal(code.props.style.whiteSpace,'normal'); }
+    await act(async () => r.unmount());
+    await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
+    assert.match(textOf(r.root), /gpt-6.1-future/, 'the space lists the same raw truth');
+    assert.equal(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'openai:sora-2').length, 0, 'a model LocAI already knows is not listed as new');
+    assert.equal(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'openai:gpt-6.1-future')[0].props['data-stage'], 1, 'listed by the provider is only Spotted');
   } finally { await act(async () => r?.unmount()); globalThis.fetch = old; __resetDiscoveriesForTests(); }
 });
 
@@ -140,24 +144,26 @@ proves({ claim: ['model.discovery.frontier_transition', 'models.discovery.notifi
   } finally { Date.now = realNow; __resetDiscoveriesForTests(); }
 });
 
-await provesAsync({ claim: ['model.integration.rules_in_learn_and_integrate', 'model.discovery.frontier_transition'], id: 'v67.g4.popover_sections_rules_and_ack', evidence: ['production-mount', 'production-behavior'], sourceRef: 'components/NewModelsIndicator' }, async () => {
+await provesAsync({ claim: ['model.integration.rules_in_learn_and_integrate', 'model.discovery.frontier_transition'], id: 'v67.g4.popover_sections_rules_and_ack', evidence: ['production-mount', 'production-behavior'], sourceRef: 'components/NewModelsIndicator (fresh only, acknowledged on look) + NewModelsSpace (rules in plain words)' }, async () => {
   const realNow = Date.now; let T = 2_000_000; Date.now = () => T;
   try {
     __resetDiscoveriesForTests();
     recordRawCatalog('gemini', ['gemini-9-ultra']); acknowledgeDiscoveries(T + 10); T += 20; recordRawCatalog('gemini', ['gemini-9-ultra', 'gemini-9-mini']);
     let r!: TestRenderer.ReactTestRenderer;
-    await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} />); });
+    await act(async () => { r = TestRenderer.create(<NewModelsIndicator onOpen={() => {}} />); });
     const pill = () => r.root.findByProps({ className: 'ticket-pill nm-pill' });
     assert.match(String(pill().props.title), /^1 new model /, 'the pill alerts on what is FRESH only');
     await act(async () => { pill().props.onClick(); });
-    const sections = r.root.findAll(n => n.props['data-nm-section']).map(n => n.props['data-nm-section']);
-    assert.deepEqual(sections, ['fresh', 'backlog'], 'fresh discoveries and the existing backlog are clearly sectioned');
-    assert.deepEqual(r.root.findAll(n => n.props['data-discovery']).map(n => n.props['data-discovery']).sort(), ['gemini:gemini-9-mini', 'gemini:gemini-9-ultra'], 'both come from the same canonical records');
-    const rules = textOf(r.root.findByProps({ 'data-nm-rules': true }));
-    assert.match(rules, /pricing authority/); assert.match(rules, /exactModelContracts.*modelCapabilities.*toolCapabilities/); assert.match(rules, /Do not add a model registry or a price table/);
+    assert.deepEqual(r.root.findAll(n => n.props['data-discovery']).map(n => n.props['data-discovery']), ['gemini:gemini-9-mini'], 'the popover lists only what is new; the older one waits in New models');
     await act(async () => { pill().props.onClick(); });        // closing the popover = the owner has looked
     assert.equal(freshDiscoveries().length, 0, 'acknowledged: nothing is "brand new" any more');
-    assert.match(String(pill().props.title), /^2 discovered models awaiting qualification/, 'both remain visible as the qualification backlog');
+    assert.equal(r.root.findAll(n => n.props['aria-haspopup'] === 'dialog').length, 0, 'and the pill steps away: it does not count the backlog');
+    assert.deepEqual(backlogDiscoveries().map(d => d.model).sort(), ['gemini-9-mini', 'gemini-9-ultra'], 'both remain as the qualification backlog');
+    await act(async () => r.unmount());
+    await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
+    assert.deepEqual(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] && !/fable|terra|carbon|hydrogen/.test(n.props['data-discovery'])).map(n => n.props['data-discovery']).sort(), ['gemini:gemini-9-mini', 'gemini:gemini-9-ultra'], 'both come from the same canonical records');
+    const rules = textOf(r.root.findByProps({ 'data-nm-rules': true }));
+    assert.match(rules, /exact price/); assert.match(rules, /No price, no support/); assert.match(rules, /Interact, Projects, Roundtable, the Hub and Squad/); assert.match(rules, /A model never borrows a neighbour/);
     await act(async () => r.unmount());
   } finally { Date.now = realNow; __resetDiscoveriesForTests(); }
 });

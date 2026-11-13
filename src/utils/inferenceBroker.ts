@@ -1,4 +1,5 @@
 import { reasoningWithinCap } from './modelContract';
+import { announceModelReply } from './modelReplies';
 import {BudgetExceededError,UnknownPricingBudgetError} from './budgetErrors';
 export {BudgetExceededError,UnknownPricingBudgetError} from './budgetErrors';
 import {economicSnapshot,hydrateBudgets,admitBudgetRequest,markBudgetDispatched,annotateBudgetRequest,reconcileBudgetRequest,resetTurnBudget,flushBudgetWrites,type BudgetAdmission,type EconomicExposure,type DurableBudgetRef,type EconomicProvenance} from './durableBudget';
@@ -437,6 +438,7 @@ export function settleInferenceResponse(res: Response | undefined, usage: UsageR
      into them. Fails open: an economics error leaves the receipt exactly as the standard path produced it. */
   try { usage.economics = settlementEconomics(hit.meta.provider, extra.model ?? hit.meta.model, usage, { endpoint: hit.meta.endpoint, requestedMode: hit.meta.processingMode, cacheDecision: hit.meta.cacheDecision }); } catch { /* accounting diagnostics only */ }
   reconcile(hit.meta, hit.reservations, usage);
+  if ((extra.status ?? 'ok') === 'ok' && res.ok && /responses|chat\/completions|\/messages|interactions|generateContent/i.test(hit.meta.endpoint ?? '')) announceModelReply({ provider: hit.meta.provider, model: extra.model ?? hit.meta.model });   // v6.8.7.2 D12
   finishRequestTrace(hit.id, extra.status ?? 'ok', usage, { ...(extra.note ? { note: extra.note } : {}), ...(extra.model ? { model: extra.model } : {}), ...(extra.requestedModel ? { requestedModel: extra.requestedModel } : {}) });
   // Retain WeakMap identity for duplicate or late provider usage. Receipt
   // ingestion assigns by request ID and cannot double-count.
