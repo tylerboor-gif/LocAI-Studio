@@ -21,7 +21,7 @@ test('insights-apple-count: native counts pass; unsupported names the code; LocA
 });
 
 test('insights-hardware-sample: every field present passes; unknown heat or a missing process fails with names', async () => {
-  const sample = { memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, totalMemBytes: 32e9, freeMemBytes: 8e9, otherBytes: 20e9,
+  const sample = { memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, totalMemBytes: 32e9, freeMemBytes: 8e9, availableMemBytes: 12e9, availableBasis: 'os', otherBytes: 20e9,
     processes: { voice: { running: true, residentBytes: 50e6 }, senses: { running: true, residentBytes: 40e6 }, browser: { running: false, residentBytes: null }, qwen: { running: true, residentBytes: 6e9 }, launcher: { running: true, residentBytes: 1e8 } } };
   const ok = await hardware({ platform: 'linux', fetchImpl: async () => json(sample) });
   assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.qwenMb, Math.round(6e9 / 1048576)); assert.equal(ok.metrics.browserRunning, false);
@@ -235,4 +235,20 @@ test('insights-evals: the time split and judge reasons reach the receipt; an une
   assert.equal(overDeadline({ clock: { phase: 'samples', sinceStartedMs: SAMPLES_BUDGET_MS + 1 } }, 0), 'SAMPLES');
   assert.equal(overDeadline({}, 600_001), 'LEGACY');
   assert.deepEqual(splitMetrics('qwen', { samples: [{ scores: { a: 1 } }] }).metrics, { qwenJudgeMissing: 0 });
+});
+
+// v6.8.7.3 Gate 0 (pickup-a) — the hardware sample carries available memory and Qwen's real footprint (numbers only).
+test('insights-hardware-sample: available memory and Qwen\'s footprint reach the receipt; on macOS a missing basis fails by name', async () => {
+  const base = { memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, totalMemBytes: 16 * 2 ** 30, freeMemBytes: 171 * 2 ** 20, availableMemBytes: 6 * 2 ** 30, availableBasis: 'vm_stat', otherBytes: 5e9,
+    processes: { voice: { running: true, residentBytes: 1e7 }, senses: { running: true, residentBytes: 1e7 }, browser: { running: false, residentBytes: null },
+      qwen: { running: true, residentBytes: 2600 * 2 ** 20, footprintBytes: 2600 * 2 ** 20, rssBytes: 61 * 2 ** 20, memoryBasis: 'footprint-top', processCount: 1 }, launcher: { running: true, residentBytes: 4e7 } } };
+  const ok = await hardware({ platform: 'darwin', fetchImpl: async () => json(base) });
+  assert.equal(ok.code, 'OK');
+  assert.equal(ok.metrics.availableMb, 6144); assert.equal(ok.metrics.freeMb, 171); assert.equal(ok.metrics.availableFromVmStat, true);
+  assert.equal(ok.metrics.qwenFootprintMb, 2600); assert.equal(ok.metrics.qwenRssMb, 61); assert.equal(ok.metrics.qwenMb, 2600); assert.equal(ok.metrics.qwenFootprintFromTop, true); assert.equal(ok.metrics.qwenProcesses, 1);
+  for (const k of Object.keys(ok.metrics)) assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/);
+  assert.equal((await hardware({ platform: 'darwin', fetchImpl: async () => json({ ...base, availableBasis: 'os' }) })).code, 'AVAILABLE_NOT_FROM_VM_STAT');
+  const rss = await hardware({ platform: 'darwin', fetchImpl: async () => json({ ...base, processes: { ...base.processes, qwen: { running: true, residentBytes: 61 * 2 ** 20, rssBytes: 61 * 2 ** 20, footprintBytes: null, memoryBasis: 'rss' } } }) });
+  assert.equal(rss.code, 'QWEN_FOOTPRINT_NOT_READ'); assert.equal(rss.detail.basis, 'rss');
+  assert.match((await hardware({ platform: 'darwin', fetchImpl: async () => json({ ...base, availableMemBytes: undefined }) })).detail.missing, /availableMissing/);
 });

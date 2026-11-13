@@ -202,3 +202,14 @@ test('timingSplit and explainMissingJudge: unknown phases stay null; unjudged sk
   assert.equal(s.buildMs, null); assert.equal(s.startMs, null); assert.equal(s.samplesMs, null); assert.equal(s.generationMs, 40); assert.equal(s.judgeMs, null);
   assert.deepEqual(explainMissingJudge([{ id: 'x' }], false), [{ id: 'x' }]);
 });
+
+test('v6.8.7.3 Gate 0: a stored sample keeps available memory and Qwen\'s footprint with their bases (fixed words only)', () => {
+  const tel = store();
+  tel.putSample({ id: 's3', source: 'turn', availableMemBytes: 4e9, availableBasis: 'vm_stat', freeMemBytes: 1.7e8,
+    processes: { qwen: { running: true, residentBytes: 2.5e9, footprintBytes: 2.5e9, rssBytes: 6.4e7, memoryBasis: 'footprint-top' } } });
+  tel.putSample({ id: 's4', source: 'turn', availableMemBytes: 1, availableBasis: '/Users/someone', processes: { qwen: { running: true, residentBytes: 1, memoryBasis: 'made-up' } } });
+  const [a, b] = tel.samples();
+  assert.equal(a.availableMemBytes, 4e9); assert.equal(a.availableBasis, 'vm_stat');
+  assert.deepEqual(a.processes.qwen, { running: true, residentBytes: 2.5e9, memoryBasis: 'footprint-top', footprintBytes: 2.5e9, rssBytes: 6.4e7 });
+  assert.equal(b.availableBasis, 'unknown'); assert.equal(b.processes.qwen.memoryBasis, undefined);
+});

@@ -247,6 +247,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
             })}
           </ReadoutGrid>
         ) : <Gap>Not read yet.</Gap>}
+        {sample && <p className="ins-fine" data-ins-available>{sample.availableMemBytes == null ? 'Memory available to apps: not measured.' : `Memory available to apps: about ${gb(sample.availableMemBytes)}${sample.totalMemBytes ? ` of ${gb(sample.totalMemBytes)}` : ''}, counting what macOS can free up at once.`}</p>}
         {sample && <p className="ins-fine" data-ins-everything-else>{sample.otherBytes == null ? `Everything else on this Mac: not measured${sample.notMeasured?.otherBytes ? `. ${sample.notMeasured.otherBytes}` : ''}.` : `Everything else on this Mac: about ${gb(sample.otherBytes)}.`}</p>}
       </Surface>
 
