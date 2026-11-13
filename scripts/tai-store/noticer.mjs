@@ -59,7 +59,12 @@ export function explicitOnly(text) {
 const clean = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const wordCount = (s) => clean(s).split(' ').filter(Boolean).length;
 const REMEMBER = /^(?:(?:hey\s+)?tai[,\s]+)?(?:please\s+)?(?:remember|don't forget|do not forget|note)\b/i;
-const OBJECT_PHRASE = /^(?:(?:hey\s+)?tai[,\s]+)?(?:please\s+)?(?:keep|save|forget)\b(?:\s+(?:this|that|it|the|my)\b.*)?$|\b(?:keep|save|forget) this object\b/i;
+// Mirrors isObjectPhrase in src/utils/tai/objects/objectIntents.ts (v6.8.7.3 D8; tests hold the two together): every
+// "keep…"/"save…" except idioms like "keep in mind", "forget this/that…", "delete this object", and the recall phrases
+// "show me my …" / "bring back my …". "Remember…" is checked first and is never an object phrase.
+const OBJECT_PHRASE = /^(?:(?:hey\s+)?tai[,\s]+)?(?:please\s+)?(?:(?:keep|save)\b(?!\s+(?:in mind|track|an eye|going|on|up|it up|quiet|calm|in touch|away|out|still|me|us|warm|it together|at it|doing|trying|working|telling|asking|reminding|thinking|that in mind|this in mind|it in mind|it short|it simple|it down|time|money|energy|face)\b)|forget\b(?:\s+(?:this|that|it|the|my)\b.*)?$|(?:delete|remove|discard)\s+(?:this|that|the)\s+(?:object|replica|kept object)\b|(?:show me|bring back|bring up|get back|show)\s+(?:my|the)\s)|\b(?:keep|save|forget) this object\b/i;
+/** Whether the memory side skips these words as being about a kept object (D8). */
+export const isObjectPhraseForMemory = (text) => OBJECT_PHRASE.test(String(text ?? '').replace(/\s+/g, ' ').trim());
 const FIRST_PERSON = /\b(i|i'm|i've|i'll|i'd|my|mine|me|we|we're|we've|our)\b/i;
 /** Owner turns worth showing the model at all: his own finished statements, in the first person, not questions,
  *  not commands for other features, not after a private-source read. Newest MAX_TURNS_READ. */
