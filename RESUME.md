@@ -15,8 +15,8 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
 |---|---|
 | 0 Ground | Done ([GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md)). |
 | 1 Four models | Done. Fable 5.2, Terra, Carbon, Hydrogen through the shared authorities; wire tests per transport. |
-| 2 Evaluation engine | **Blocked on the SDK interface** (see Pre-flight). Everything else is in: contract, twin, storage, the nine skills, the `insights-a` stage and its probes, Xcode toolchain selection. The `insights-b` stage (Gate 7) is in too. |
-| A | Not yet called (needs Gate 2's Swift wrapping). |
+| 2 Evaluation engine | Done on Linux: Apple's `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator` in the package's test target, written against Ty's Evaluations interface. **First compile is on Ty's Mac** (Checkpoint A). |
+| A | **Called** 2026-11-13. Waiting for "receipts are in". |
 | 3 Insight layer | Done: `verdicts.ts`, `bands.ts`, `view.ts`, the sampler, `/tai/insights/summary`. |
 | 4 TAI's models | Done: lenses; Overview, Health, Skills, Turns, Workbench; the D9 moves; the Apple metrics fold. |
 | 5 Routing | Done: who answered, by kind of request with the one pin control, changes from results, accuracy, replay. |
@@ -25,12 +25,10 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
 
 ## Continue here
 
-1. **Gate 2 Swift:** read the `LOCAI SDK DUMP` blocks in the newest `sandbox-ci` log. If the sandbox Mac has only the
-   Command Line Tools (run 10 did), the dump is empty and Ty's Mac must supply it (see Questions 1). Then wrap `runSkill`
-   in `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator` under `#if canImport(Evaluations)` and set the engine
-   label to `apple-evaluations`.
-2. Call **Owner Checkpoint A** (plan text; stage `insights-a`).
-3. Owner Checkpoint B (stage `insights-b` and the hands-on list in GATE_7).
+1. **Owner Checkpoint A** (called): Ty pulls, restarts LocAI, runs `npm run probe -- --stage insights-a --sha $(git rev-parse HEAD)`,
+   sends each of the four new models one message, clicks once in LocAI Browser when asked, then types "receipts are in".
+   Read the receipt in #101. If `evals-package-build` is BUILD_FAILED, its compiler lines say what to fix.
+2. Owner Checkpoint B (stage `insights-b` and the hands-on list in GATE_7).
 
 ## Pre-flight: Apple's Evaluations framework
 
@@ -44,13 +42,8 @@ points at the Command Line Tools (`scripts/tai-native/toolchain.mjs`); it never 
 
 ## Questions for Ty
 
-1. **Evaluations interface (blocks Gate 2).** `Evaluations` is a developer framework (beside Swift Testing), so the SDK
-   dump can't see it. Run this on your Mac and attach `~/Desktop/Evaluations.interface.txt`; it only reads Xcode and
-   writes that one file.
-
-   ```
-   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; OUT=~/Desktop/Evaluations.interface.txt; PLAT=$(xcrun --show-sdk-platform-path); { find "$DEVELOPER_DIR" -path '*Evaluations*' -name '*.swiftinterface' ! -name '*.private.*' ! -name 'x86_64*' 2>/dev/null | while read -r f; do echo "=== $f"; cat "$f"; done; echo "=== synthesized"; xcrun swift-synthesize-interface -module-name Evaluations -sdk "$(xcrun --show-sdk-path)" -F "$PLAT/Developer/Library/Frameworks" -I "$PLAT/Developer/usr/lib" -target arm64-apple-macos27.0 2>&1; } > "$OUT"; grep '^===' "$OUT"; wc -l "$OUT"
-   ```
+1. **Evaluations interface.** Answered 2026-11-13: Ty attached the macOS `Evaluations.swiftinterface`; Gate 2 is written
+   against it.
 2. **Hard ceilings (D2).** The plan says "hard ceilings always" but gives no numbers beyond the Struggling bands. Set
    so "your normal" can still help a model that's normally slow: first words 6 s, writing speed 3 words/s, stalls 10,
    skill pass 60%, refusals 30%. A value past these is Struggling whatever your normal is.

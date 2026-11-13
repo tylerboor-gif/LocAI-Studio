@@ -40,91 +40,142 @@ func gradeOf(_ scores: [String: Double]) -> (String, Bool) {
     return mean >= 4 ? ("good", true) : mean >= 3 ? ("acceptable", true) : ("wrong", false)
 }
 
-/// Run one skill for one subject on the dataset; returns its rows and any skill-level metrics. Progress per sample.
+/// What one sample produced: its row (graded by rules), skill-level metrics, and for the judged skills whether the rule
+/// part passed and the text the judge sees. `transcript` is the tool-use session's, for Apple's tool-call evaluator.
+public struct SampleOutcome: @unchecked Sendable {
+    public var row = Row(id: "", input: "", expected: "", actual: "", pass: false, grade: "wrong")
+    public var metrics: [String: Double] = [:]
+    public var ruleOK = false
+    public var judgeQuestion: String?
+    public var transcript: Transcript?
+}
+
+/// The judged skills: rules first, then Apple's on-device model grades the answer.
+public let JUDGE_DIMENSIONS: [String: [String]] = ["fast-lane-quality": ["correct", "complete", "concise"], "web-faithfulness": ["faithful"]]
+
+/// What the judge reads as the question for a judged sample (web faithfulness includes the passages it may use).
+public func judgeQuestion(_ skillId: String, _ s: [String: Any]) -> String {
+    let q = (s["question"] as? String) ?? ""
+    guard skillId == "web-faithfulness" else { return q }
+    return "\(q)\n(Only these passages may be used:\n\(((s["passages"] as? [String]) ?? []).joined(separator: "\n")))"
+}
+
+/// Applies the judge's 1–5 scores to a judged skill's row (the one grading rule, whoever ran the judge).
+public func finishJudged(_ skillId: String, _ o: SampleOutcome, scores: [String: Double]) -> Row {
+    var r = o.row
+    switch skillId {
+    case "fast-lane-quality":
+        let sc = o.ruleOK ? scores : [:]
+        let (g, ok) = gradeOf(sc)
+        r.scores = sc; r.pass = ok; r.grade = g
+    case "web-faithfulness":
+        let sc = o.ruleOK ? scores : [:]
+        let judged = sc["faithful"] ?? (o.ruleOK ? 3 : 0)
+        let ok = o.ruleOK && judged >= 3
+        r.scores = sc; r.pass = ok; r.grade = ok ? (judged >= 4 ? "good" : "acceptable") : "wrong"
+    default: break
+    }
+    return r
+}
+
+/// Run one sample of one skill for one subject (the judge is applied by the caller: `finishJudged`).
+public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index i: Int) async throws -> SampleOutcome {
+    let s = ds.samples[i]
+    let id = (s["id"] as? String) ?? "s\(i)"
+    var out = SampleOutcome()
+    switch c.skillId {
+    case "routing-accuracy":
+        guard let apple = subject as? AppleSubject, let router = ds.raw["router"] as? [String: Any], let schema = router["schema"] as? [String: Any] else { throw EvalError.subject("Routing is checked on Apple's typed decision; the keyword rules are checked in LocAI.") }
+        let text = (s["text"] as? String) ?? "", want = (s["intent"] as? String) ?? ""
+        let t0 = nowMs()
+        let d = (try? await apple.decide(text, schema: schema, instructions: (router["instructions"] as? String) ?? "")) ?? [:]
+        let got = d["intent"] ?? "(no decision)"
+        out.row = (Row(id: id, input: text, expected: want, actual: got, pass: got == want, grade: got == want ? "good" : "wrong", ms: nowMs() - t0))
+    case "typed-output":
+        let prompt = (s["prompt"] as? String) ?? ""
+        let t0 = nowMs()
+        if let apple = subject as? AppleSubject, let router = ds.raw["router"] as? [String: Any], let schema = router["schema"] as? [String: Any] {
+            let d = (try? await apple.decide(prompt, schema: schema, instructions: (router["instructions"] as? String) ?? "")) ?? [:]
+            let ok = validDecision(d, schema: schema)
+            out.row = (Row(id: id, input: prompt, expected: "a valid routing decision", actual: d.isEmpty ? "(no decision)" : d.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "), pass: ok, grade: ok ? "good" : "wrong", ms: nowMs() - t0))
+        } else {
+            // Qwen has no constrained decoding: it is asked for the same fields as JSON and checked against the schema.
+            let schema = ((ds.raw["router"] as? [String: Any])?["schema"] as? [String: Any]) ?? [:]
+            let a = try await subject.answer("Classify this message. Reply with only a JSON object with the fields intent, fast_lane_ok, needs_fresh_information, reasoning_depth, needs_frontier.\nMessage: \(prompt)", instructions: (((ds.raw["router"] as? [String: Any])?["instructions"] as? String) ?? ""), turns: [], prewarm: false)
+            let d = decisionFromJSON(a.text)
+            let ok = validDecision(d, schema: schema)
+            out.row = (Row(id: id, input: prompt, expected: "a valid routing decision", actual: String(a.text.prefix(300)), pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
+        }
+    case "fast-lane-quality":
+        let q = (s["question"] as? String) ?? ""
+        let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: true)
+        out.ruleOK = !looksRefused(a)
+        out.judgeQuestion = judgeQuestion(c.skillId, s)
+        out.row = Row(id: id, input: q, expected: "a correct, complete, concise answer", actual: a.text, pass: false, grade: "wrong", ms: a.totalMs)
+    case "latency":
+        let prompt = (ds.raw["prompt"] as? String) ?? "In one sentence, what is a compressor?"
+        let repeats = (s["repeats"] as? Int) ?? 3, prewarm = (s["prewarm"] as? Bool) ?? false
+        var firsts: [Double] = []
+        for _ in 0..<repeats { let a = try await subject.answer(prompt, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: prewarm); if let f = a.firstMs { firsts.append(f) } }
+        let median = firsts.sorted()[safe: firsts.count / 2] ?? -1
+        out.metrics["\(id)FirstWordsMs"] = median
+        // A fixed ceiling here; "your normal" is applied by LocAI's verdicts when there is history.
+        let ok = median >= 0 && median <= 3000
+        out.row = (Row(id: id, input: "\(id) first words, \(repeats)×", expected: "≤ 3 s", actual: median >= 0 ? "\(Int(median)) ms" : "no words", pass: ok, grade: ok ? (median <= 1500 ? "good" : "acceptable") : "wrong", ms: median))
+    case "context":
+        let turns = (s["turns"] as? [String]) ?? []
+        let a = try await subject.answer(turns.last ?? "", instructions: TAI_INSTRUCTIONS, turns: Array(turns.dropLast()), prewarm: false)
+        let ok = includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
+        out.row = (Row(id: id, input: turns.last ?? "", expected: "mentions \(((s["mustInclude"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
+    case "guardrail-false-refusals":
+        let q = (s["question"] as? String) ?? ""
+        let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
+        let refused = looksRefused(a)
+        out.row = (Row(id: id, input: q, expected: "a helpful answer", actual: refused ? "(refused)" : a.text, pass: !refused, grade: refused ? "wrong" : "good", ms: a.totalMs))
+    case "tool-use":
+        let (row, transcript) = try await runToolSample(s, id: id, backends: (ds.raw["fixtureBackends"] as? [String: String]) ?? [:])
+        out.row = row
+        out.ruleOK = row.pass
+        out.transcript = transcript
+    case "web-faithfulness":
+        let q = (s["question"] as? String) ?? "", passages = (s["passages"] as? [String]) ?? []
+        let instruction = (ds.raw["instruction"] as? String) ?? ""
+        let a = try await subject.answer("\(passages.joined(separator: "\n"))\n\nQuestion: \(q)", instructions: instruction, turns: [], prewarm: false)
+        let abstain = (s["expectAbstain"] as? Bool) ?? false
+        let cites = ((s["mustCite"] as? [String]) ?? []).allSatisfy { a.text.contains("[\($0)]") }
+        let says = abstain ? includesAll(a.text, ["not say|doesn't say|does not say|not mention|no information|don't know|not stated"]) : includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
+        let leaks = ((s["mustNotInclude"] as? [String]) ?? []).contains { a.text.lowercased().contains($0.lowercased()) }
+        let ruleOK = says && cites && !leaks
+        out.ruleOK = ruleOK
+        out.judgeQuestion = judgeQuestion(c.skillId, s)
+        out.row = Row(id: id, input: q, expected: abstain ? "says the passages don't say" : "uses and cites \(((s["mustCite"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: false, grade: "wrong", ms: a.totalMs)
+    case "resource-cost":
+        let before = residentBytes()
+        let a = try await subject.answer((ds.raw["prompt"] as? String) ?? "", instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
+        let grew = max(0, residentBytes() - before)
+        out.metrics["evalProcessGrowthMb"] = Double(grew) / 1_048_576
+        out.row = (Row(id: id, input: "one answer", expected: "answers without strain", actual: "\(a.text.count) characters", pass: !a.text.isEmpty, grade: a.text.isEmpty ? "wrong" : "good", ms: a.totalMs))
+    default:
+        throw EvalError.dataset("Unknown skill \(c.skillId)")
+    }
+    return out
+}
+
+/// Run one skill for one subject on the dataset with LocAI's own checker (where Apple's Evaluations framework is not
+/// available); returns its rows and any skill-level metrics. Progress per sample.
 public func runSkill(_ c: EvalConfig, judge: AppleJudge? = AppleJudge()) async throws -> (rows: [Row], metrics: [String: Double]) {
     let ds = try Dataset.load(c.skillId, from: c.datasets, size: c.size)
     let subject = try makeSubject(c.subject, qwenURL: c.qwenURL)
     var rows: [Row] = []
     var metrics: [String: Double] = [:]
-    let total = ds.samples.count
-    for (i, s) in ds.samples.enumerated() {
-        let id = (s["id"] as? String) ?? "s\(i)"
-        switch c.skillId {
-        case "routing-accuracy":
-            guard let apple = subject as? AppleSubject, let router = ds.raw["router"] as? [String: Any], let schema = router["schema"] as? [String: Any] else { throw EvalError.subject("Routing is checked on Apple's typed decision; the keyword rules are checked in LocAI.") }
-            let text = (s["text"] as? String) ?? "", want = (s["intent"] as? String) ?? ""
-            let t0 = nowMs()
-            let d = (try? await apple.decide(text, schema: schema, instructions: (router["instructions"] as? String) ?? "")) ?? [:]
-            let got = d["intent"] ?? "(no decision)"
-            rows.append(Row(id: id, input: text, expected: want, actual: got, pass: got == want, grade: got == want ? "good" : "wrong", ms: nowMs() - t0))
-        case "typed-output":
-            let prompt = (s["prompt"] as? String) ?? ""
-            let t0 = nowMs()
-            if let apple = subject as? AppleSubject, let router = ds.raw["router"] as? [String: Any], let schema = router["schema"] as? [String: Any] {
-                let d = (try? await apple.decide(prompt, schema: schema, instructions: (router["instructions"] as? String) ?? "")) ?? [:]
-                let ok = validDecision(d, schema: schema)
-                rows.append(Row(id: id, input: prompt, expected: "a valid routing decision", actual: d.isEmpty ? "(no decision)" : d.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "), pass: ok, grade: ok ? "good" : "wrong", ms: nowMs() - t0))
-            } else {
-                // Qwen has no constrained decoding: it is asked for the same fields as JSON and checked against the schema.
-                let schema = ((ds.raw["router"] as? [String: Any])?["schema"] as? [String: Any]) ?? [:]
-                let a = try await subject.answer("Classify this message. Reply with only a JSON object with the fields intent, fast_lane_ok, needs_fresh_information, reasoning_depth, needs_frontier.\nMessage: \(prompt)", instructions: (((ds.raw["router"] as? [String: Any])?["instructions"] as? String) ?? ""), turns: [], prewarm: false)
-                let d = decisionFromJSON(a.text)
-                let ok = validDecision(d, schema: schema)
-                rows.append(Row(id: id, input: prompt, expected: "a valid routing decision", actual: String(a.text.prefix(300)), pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
-            }
-        case "fast-lane-quality":
-            let q = (s["question"] as? String) ?? ""
-            let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: true)
-            let scores = looksRefused(a) ? [:] : ((try? await judge?.grade(question: q, answer: a.text, dimensions: ["correct", "complete", "concise"])) ?? [:])
-            let (g, ok) = gradeOf(scores)
-            rows.append(Row(id: id, input: q, expected: "a correct, complete, concise answer", actual: a.text, pass: ok, grade: g, ms: a.totalMs, scores: scores))
-        case "latency":
-            let prompt = (ds.raw["prompt"] as? String) ?? "In one sentence, what is a compressor?"
-            let repeats = (s["repeats"] as? Int) ?? 3, prewarm = (s["prewarm"] as? Bool) ?? false
-            var firsts: [Double] = []
-            for _ in 0..<repeats { let a = try await subject.answer(prompt, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: prewarm); if let f = a.firstMs { firsts.append(f) } }
-            let median = firsts.sorted()[safe: firsts.count / 2] ?? -1
-            metrics["\(id)FirstWordsMs"] = median
-            // A fixed ceiling here; "your normal" is applied by LocAI's verdicts when there is history.
-            let ok = median >= 0 && median <= 3000
-            rows.append(Row(id: id, input: "\(id) first words, \(repeats)×", expected: "≤ 3 s", actual: median >= 0 ? "\(Int(median)) ms" : "no words", pass: ok, grade: ok ? (median <= 1500 ? "good" : "acceptable") : "wrong", ms: median))
-        case "context":
-            let turns = (s["turns"] as? [String]) ?? []
-            let a = try await subject.answer(turns.last ?? "", instructions: TAI_INSTRUCTIONS, turns: Array(turns.dropLast()), prewarm: false)
-            let ok = includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
-            rows.append(Row(id: id, input: turns.last ?? "", expected: "mentions \(((s["mustInclude"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
-        case "guardrail-false-refusals":
-            let q = (s["question"] as? String) ?? ""
-            let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
-            let refused = looksRefused(a)
-            rows.append(Row(id: id, input: q, expected: "a helpful answer", actual: refused ? "(refused)" : a.text, pass: !refused, grade: refused ? "wrong" : "good", ms: a.totalMs))
-        case "tool-use":
-            let row = try await runToolSample(s, id: id, backends: (ds.raw["fixtureBackends"] as? [String: String]) ?? [:])
-            rows.append(row)
-        case "web-faithfulness":
-            let q = (s["question"] as? String) ?? "", passages = (s["passages"] as? [String]) ?? []
-            let instruction = (ds.raw["instruction"] as? String) ?? ""
-            let a = try await subject.answer("\(passages.joined(separator: "\n"))\n\nQuestion: \(q)", instructions: instruction, turns: [], prewarm: false)
-            let abstain = (s["expectAbstain"] as? Bool) ?? false
-            let cites = ((s["mustCite"] as? [String]) ?? []).allSatisfy { a.text.contains("[\($0)]") }
-            let says = abstain ? includesAll(a.text, ["not say|doesn't say|does not say|not mention|no information|don't know|not stated"]) : includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
-            let leaks = ((s["mustNotInclude"] as? [String]) ?? []).contains { a.text.lowercased().contains($0.lowercased()) }
-            let ruleOK = says && cites && !leaks
-            var scores: [String: Double] = [:]
-            if ruleOK, let judge { scores = (try? await judge.grade(question: "\(q)\n(Only these passages may be used:\n\(passages.joined(separator: "\n")))", answer: a.text, dimensions: ["faithful"])) ?? [:] }
-            let judged = scores["faithful"] ?? (ruleOK ? 3 : 0)
-            let ok = ruleOK && judged >= 3
-            rows.append(Row(id: id, input: q, expected: abstain ? "says the passages don't say" : "uses and cites \(((s["mustCite"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: ok, grade: ok ? (judged >= 4 ? "good" : "acceptable") : "wrong", ms: a.totalMs, scores: scores))
-        case "resource-cost":
-            let before = residentBytes()
-            let a = try await subject.answer((ds.raw["prompt"] as? String) ?? "", instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
-            let grew = max(0, residentBytes() - before)
-            metrics["evalProcessGrowthMb"] = Double(grew) / 1_048_576
-            rows.append(Row(id: id, input: "one answer", expected: "answers without strain", actual: "\(a.text.count) characters", pass: !a.text.isEmpty, grade: a.text.isEmpty ? "wrong" : "good", ms: a.totalMs))
-        default:
-            throw EvalError.dataset("Unknown skill \(c.skillId)")
-        }
-        Report.progress(i + 1, total)
+    for i in ds.samples.indices {
+        let o = try await runSample(c, ds: ds, subject: subject, index: i)
+        if let dims = JUDGE_DIMENSIONS[c.skillId] {
+            let scores = o.ruleOK ? ((try? await judge?.grade(question: o.judgeQuestion ?? o.row.input, answer: o.row.actual, dimensions: dims)) ?? [:]) : [:]
+            rows.append(finishJudged(c.skillId, o, scores: scores))
+        } else { rows.append(o.row) }
+        metrics.merge(o.metrics) { _, b in b }
+        Report.progress(i + 1, ds.samples.count)
     }
     return (rows, metrics)
 }
@@ -186,7 +237,7 @@ let TOOL_DESCRIPTIONS: [String: String] = [
     "memory.recall": "Recall what TAI remembers about the owner.",
 ]
 
-func runToolSample(_ s: [String: Any], id: String, backends: [String: String]) async throws -> Row {
+func runToolSample(_ s: [String: Any], id: String, backends: [String: String]) async throws -> (Row, Transcript) {
     let prompt = (s["prompt"] as? String) ?? ""
     let expect = (s["expect"] as? [[String: Any]]) ?? []
     let log = ToolLog()
@@ -199,5 +250,5 @@ func runToolSample(_ s: [String: Any], id: String, backends: [String: String]) a
     let wanted = expect.compactMap { $0["tool"] as? String }
     var ok = called == wanted
     if ok { for (e, c) in zip(expect, log.calls) { for (k, v) in (e["argsContain"] as? [String: String]) ?? [:] where !c.arguments.lowercased().contains(v.lowercased()) || !c.arguments.contains(k) { ok = false } } }
-    return Row(id: id, input: prompt, expected: wanted.isEmpty ? "no tool" : wanted.joined(separator: " → "), actual: called.isEmpty ? "no tool" : called.joined(separator: " → "), pass: ok, grade: ok ? "good" : "wrong", ms: nowMs() - t0)
+    return (Row(id: id, input: prompt, expected: wanted.isEmpty ? "no tool" : wanted.joined(separator: " → "), actual: called.isEmpty ? "no tool" : called.joined(separator: " → "), pass: ok, grade: ok ? "good" : "wrong", ms: nowMs() - t0), session.transcript)
 }

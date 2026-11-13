@@ -1,7 +1,7 @@
 // LocAI v6.8.7.2 D5 — one test per skill. The launcher runs one with `swift test --filter LocAIEvalsTests.<name>`, with
 // the skill, subject and size in the environment; a bare `swift test` (no LOCAI_EVALS_SKILL) runs nothing and passes.
-// Engine label: "locai-checker" until the Evaluations conformance (coded against the sandbox Mac's SDK dump) lands;
-// the result file always says which engine scored it.
+// Engine: "apple-evaluations" where Apple's Evaluations framework can be imported (Xcode) and this Mac runs macOS 27
+// (AppleEvaluation.swift); otherwise LocAI's own checker, "locai-checker". The result file always says which scored it.
 import Testing
 import Foundation
 import LocAIEvalsCore
@@ -9,14 +9,21 @@ import LocAIEvalsCore
 #warning("LOCAI_EVALUATIONS_IMPORTED")   // read by the evals-package-build probe: the compiler could see Apple's Evaluations
 #endif
 
-let ENGINE = "locai-checker"
-let JUDGED: Set<String> = ["fast-lane-quality", "web-faithfulness"]
+let JUDGED: Set<String> = Set(JUDGE_DIMENSIONS.keys)
 
 func check(_ id: String) async throws {
     let c = EvalConfig.fromEnvironment()
     guard c.wants(id) else { return }
+    let judge: String? = JUDGED.contains(id) ? "apple-on-device" : nil
+    #if canImport(Evaluations)
+    if #available(macOS 27.0, *) {
+        let r = try await runWithAppleEvaluations(c)
+        try Report.write(c, rows: r.rows, engine: "apple-evaluations", judge: judge, metrics: r.metrics)
+        return
+    }
+    #endif
     let r = try await runSkill(c)
-    try Report.write(c, rows: r.rows, engine: ENGINE, judge: JUDGED.contains(id) ? "apple-on-device" : nil, metrics: r.metrics)
+    try Report.write(c, rows: r.rows, engine: "locai-checker", judge: judge, metrics: r.metrics)
 }
 
 @Suite(.serialized) struct LocAIEvalsTests {

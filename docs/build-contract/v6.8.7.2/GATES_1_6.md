@@ -51,9 +51,22 @@ non-chat collapsed, "Not for LocAI" with Undo; Recently added shows the four mod
 registries; "Proven" needs request-shape tests plus one real reply (the inference broker announces provider and model
 only). The top-bar pill counts only new models and opens Squad › New models.
 
-## Gate 2 — what is in, what is blocked
+## Gate 2 — the evaluation engine
 
-In: the contract, twin, storage, nine skills, Xcode toolchain selection (`toolchain.mjs`), `probe` size, and the
-`insights-a` stage with `insights-evals`, `insights-apple-bridge` and `insights-model-shapes`. Blocked: the Swift
-wrapping in `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator` needs the real SDK interface. The sandbox Mac
-has only the Command Line Tools, whose SDK has no Evaluations (run 10).
+The contract, twin, storage, nine skills, Xcode toolchain selection (`toolchain.mjs`), `probe` size, and the
+`insights-a` stage with `insights-evals`, `insights-apple-bridge` and `insights-model-shapes`.
+
+**Apple's Evaluations.** It is an Xcode developer framework (beside Swift Testing, `Platforms/MacOSX.platform/Developer/
+Library/Frameworks`), so only test targets see it; the SDK dump can't. Written against the macOS
+`Evaluations.swiftinterface` from Ty's Xcode (Swift 6.4.2, 2026-11-13), in the package's test target
+(`Tests/LocAIEvalsTests/AppleEvaluation.swift`), under `#if canImport(Evaluations)` and `#available(macOS 27.0, *)`:
+
+- Each skill is an `Evaluation` over the dataset's samples (`ArrayLoader`); `subject(from:)` runs LocAI's per-sample code
+  (`runSample`, one sample at a time so timings and memory readings stay clean) and returns a `ModelSubject`.
+- Evaluators: LocAI's rule as a `Metric` for every skill; `ModelJudgeEvaluator` (Apple's on-device model) for the judged
+  skills, asked only when the rule part passed; `ToolCallEvaluator` with a `TrajectoryExpectation` for tool use, read from
+  the tool session's transcript.
+- Grading has one source (`finishJudged`), used by both the framework path and LocAI's checker. The result file says
+  `engine: apple-evaluations`; elsewhere (the Command Line Tools, macOS 26) it says `locai-checker`.
+- Compiled on Ty's Mac only (no Swift compiler on Linux; the sandbox Mac has no Xcode). `evals-package-build` returns up
+  to 12 compiler error lines if it doesn't build.

@@ -150,6 +150,9 @@ public struct Row: Sendable {
     public var pass: Bool, grade: String
     public var ms: Double?
     public var scores: [String: Double] = [:]
+    public init(id: String, input: String, expected: String, actual: String, pass: Bool, grade: String, ms: Double? = nil, scores: [String: Double] = [:]) {
+        self.id = id; self.input = input; self.expected = expected; self.actual = actual; self.pass = pass; self.grade = grade; self.ms = ms; self.scores = scores
+    }
     var json: [String: Any] {
         var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(600)), "pass": pass, "grade": grade]
         if let ms { o["ms"] = Int(ms) }

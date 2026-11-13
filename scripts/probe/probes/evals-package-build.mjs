@@ -16,7 +16,7 @@ export async function run(ctx) {
   if (r.err?.code === 'ENOENT') return { status: 'fail', code: 'TOOLCHAIN_MISSING', metrics: { ms, ...toolchain } };
   const evaluations = /LOCAI_EVALUATIONS_IMPORTED/.test(r.out);
   if (r.err) {
-    const lines = r.out.split('\n').filter(l => /error:/.test(l)).slice(0, 6).map(l => l.replace(pkg, '<evals>').trim().slice(0, 300));
+    const lines = r.out.split('\n').filter(l => /error:/.test(l)).slice(0, 12).map(l => l.replace(pkg, '<evals>').trim().slice(0, 300));
     return { status: 'fail', code: r.err.killed ? 'BUILD_TIMEOUT' : 'BUILD_FAILED', metrics: { ms, ...toolchain }, detail: Object.fromEntries(lines.map((l, i) => [`compilerError${i + 1}`, l])) };
   }
   return { status: 'pass', code: 'BUILT', metrics: { ms, evaluationsImported: evaluations, ...toolchain } };
