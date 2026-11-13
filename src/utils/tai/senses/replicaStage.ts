@@ -74,7 +74,7 @@ export function readAnswer(text: string): { name: string | null; parts: string[]
   const words = cut.split(' ').filter(Boolean);
   const name = words.length >= 1 && words.length <= 5 && cut.length <= 40 && !/^(?:not sure|unclear|something|nothing)\b/i.test(cut) ? cut : null;
   const m = /\bparts?\b[^:.]{0,30}:\s*([^.]+)/i.exec(clean);
-  const parts = m ? m[1]!.split(/,|;| and /).map(p => p.replace(/^(?:an?|the)\s+/i, '').trim()).filter(p => p.length >= 2 && p.length <= 30).slice(0, 4) : [];
+  const parts = m ? m[1]!.split(/,|;| and /).map(p => p.trim().replace(/^(?:an?|the)\s+/i, '').trim()).filter(p => p.length >= 2 && p.length <= 30).slice(0, 4) : [];
   return { name, parts };
 }
 

@@ -148,6 +148,12 @@ async function captureLookNow(opts: { source: LookSource; deviceId?: string; tar
   if (opts.signal?.aborted) throw new DOMException('Look cancelled before capture', 'AbortError');
   return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), consentRef: grant.consentRef }, opts.signal);
 }
+/** v6.8.7.3 D7 — the look capture for a cut-out the owner lifted in the Desk Lab and then enlarged. Nothing is captured
+ *  here: LocAI Senses made the cut-out at the lift, the launcher has just put its own copy in the model's single-use slot
+ *  (`held`), and `shown` is what the page displays. From here it is an ordinary camera look: showCapture → confirmLook. */
+export function liftedCapture(held: { imageRef: string; expiresAt: number; sha256: string; fixture?: boolean }, shown: { dataUri: string; width: number; height: number; bytes: number }): LookCapture {
+  return { imageRef: held.imageRef, expiresAt: held.expiresAt, sha256: held.sha256, preview: shown.dataUri, source: 'camera', width: shown.width, height: shown.height, bytes: shown.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: held.fixture === true };
+}
 export const discardCapture = (imageRef: string) => launcherPost<{ ok: true; discarded: boolean }>('/tai/local/vision/discard', { imageRef });
 
 /** SHA-256 (hex) of the bytes a data URI carries: what the page actually shows. */

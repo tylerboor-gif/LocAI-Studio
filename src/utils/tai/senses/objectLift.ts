@@ -10,7 +10,7 @@
 // (named by SHA-256; the page never uploads bytes) in the model's single-use slot, and the result goes down the existing
 // look path (look.ts: showCapture → confirmLook → the owner's turn). It is called only when a replica is enlarged.
 import { launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
-import type { LookCapture } from './look';
+import { liftedCapture, type LookCapture } from './look';
 
 export const DESK_LAB_PURPOSE = 'desk-lab';
 export type LiftMiss = 'no-hand' | 'no-object-near-hand' | 'only-the-hand' | 'vision-failed';
@@ -65,5 +65,5 @@ export async function liftRelease(): Promise<void> { try { await nativeInvoke('s
  *  confirms by hash (look.ts). `dataUri` is what the page shows; the launcher checks the hash against its own copy. */
 export async function liftLook(o: { sha256: string; dataUri: string; width: number; height: number; bytes: number }, signal?: AbortSignal): Promise<LookCapture> {
   const held = await launcherPost<{ imageRef: string; expiresAt: number; sha256: string; fixture?: boolean }>('/tai/native/lift-look', { app: 'senses', sha256: o.sha256, consentRef: await grant() }, signal);
-  return { imageRef: held.imageRef, expiresAt: held.expiresAt, sha256: held.sha256, preview: o.dataUri, source: 'camera', width: o.width, height: o.height, bytes: o.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: held.fixture === true };
+  return liftedCapture(held, o);
 }
