@@ -7,7 +7,7 @@ From v6.8.6.4 on, each test file has two independent labels in [`TEST_DISPOSITIO
 | Tier | Runs | Files | Time |
 |---|---|---|---|
 | **Always-on** | Every build, automatically | 25 | 11.4 s wall (v6.8.7.3) |
-| **Change-impact** | Automatically, but only the tests the change selects | 382 eligible (v6.8.7.3) | Measured plans: docs 0 files, a UI page or stylesheet 5–15 files (40–85 s), `sessionProtocol.ts` 61 files (~195 s). Over 240 s escalates. |
+| **Change-impact** | Automatically, but only the tests the change selects | 397 eligible (v6.8.7.3) | Measured plans: docs 0 files, a UI page or stylesheet 5–15 files (40–85 s), `sessionProtocol.ts` 61 files (~195 s). Over 240 s escalates. |
 | **Milestone** | Only in the milestone lane: before a merge, after an escalation, or on request | 35 (v6.8.7.3) | 257 s for 38 files (v6.8.6.4) |
 
 ## Quick lane (the default for builds)
@@ -22,7 +22,7 @@ Every build runs:
 6. The 25 always-on tests (11 s)
 7. The change-impact tests the change selects
 
-The fixed part takes about 2¼ minutes (timed in the Linux container at v6.8.7.3). There are also 33 script tests (`scripts/**/*.test.mjs`, run with `node --test`). A change to one of the two widest files (`sessionProtocol.ts`, `hub.ts`) takes about 4½–5 minutes. The measured breakdown is in `TEST_DISPOSITION.md`.
+The fixed part takes about 2¼ minutes (timed in the Linux container at v6.8.7.3). There are also 37 script tests (`scripts/**/*.test.mjs`, run with `node --test`). A change to one of the two widest files (`sessionProtocol.ts`, `hub.ts`) takes about 4½–5 minutes. The measured breakdown is in `TEST_DISPOSITION.md`.
 
 The quick lane never reports PASS for what it didn't run. Two rules run **more tests** and can still pass:
 
