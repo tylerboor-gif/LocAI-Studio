@@ -141,6 +141,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       : op === 'act' ? (String(args?.kind ?? '') === 'scroll' ? 'browser-read' : 'browser-interact')
       : { refuse: `LocAI Browser has no ${String(op).slice(0, 20)} step in the Read tier.` };
     case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
+    // v6.8.7.3 D7: the replicator's lift and the close-up camera's standby belong to the Desk Lab run (its per-use grant);
+    // release only ever turns a camera off.
+    case 'objectLift': return op === 'release' ? null : op === 'lift' || op === 'standby' ? 'desk-lab' : { refuse: `objectLift has no governed operation ${op}.` };
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.

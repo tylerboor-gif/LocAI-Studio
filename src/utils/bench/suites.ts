@@ -241,6 +241,7 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/storage-integrity/v6873-mac-store.ts',
   'tests/live-session/v6873-bargein-matrix.ts',
   'tests/live-session/v6873-replica-gestures.ts',
+  'tests/live-session/v6873-object-cutout.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
@@ -395,6 +396,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6862-apple-tools.ts',
   'tests/live-session/v6861-scribe-capture.ts',
   'tests/live-session/v686-shortcuts.ts',
+  'tests/live-session/v6873-object-cutout.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
