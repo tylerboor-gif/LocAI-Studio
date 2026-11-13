@@ -17,14 +17,23 @@ export interface MemoryStoreManifest {
 export interface TaiMemory {
   id: string;
   text: string;
-  kind: 'fact' | 'preference' | 'person' | 'event' | 'note';
+  /** v6.8.7.3 D2: `episode` is a past conversation's summary (dated by `createdAt`, linked by a `transcript:` ref). */
+  kind: 'fact' | 'preference' | 'person' | 'event' | 'note' | 'episode';
   /** v6.8.6.2: `tai-verified` = a verified outcome, written only by LocAI's verifier (capabilities/verifiedMemory.ts). */
-  source: 'owner' | 'tai-learned' | 'imported' | 'tai-verified';
+  /** v6.8.7.3 D2: `tai-noticed` = picked up from the owner's own words after a session (scripts/tai-store/noticer.mjs). */
+  source: 'owner' | 'tai-learned' | 'imported' | 'tai-verified' | 'tai-noticed';
   createdAt: number;
   updatedAt: number;
   /** Ids of the conversation turns or records this came from. */
   sourceRefs: string[];
   deletedAt?: number;
+  /** v6.8.7.3 D2: `core` (the owner said "remember…": never fades), `known`, or `noticed` (fades at `expiresAt` unless
+   *  reinforced twice). Set by the store, never by a caller. */
+  tier?: 'core' | 'known' | 'noticed';
+  reinforcedCount?: number; lastUsedAt?: number | null; expiresAt?: number | null; supersededBy?: string;
+  category?: string | null; subject?: string | null; why?: string | null;
+  /** When TAI first confirmed a noticed memory with the owner in passing (he does that once). */
+  confirmedAt?: number | null;
 }
 
 export interface MemoryQuery { text: string; limit: number; kinds?: TaiMemory['kind'][] }

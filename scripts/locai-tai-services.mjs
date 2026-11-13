@@ -39,6 +39,7 @@ import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs
 import { createEvalsService } from './tai-native/evals.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
+import { createNoticeQueue } from './tai-store/noticer.mjs';
 import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
@@ -181,6 +182,31 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const priorityOff = envValue('LOCAI_PRIORITY_OFF') === '1';
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
     ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) }));
+  /* v6.8.7.3 D2 — noticing. After a session ends and the Mac is idle, Apple's on-device model (LocAI Senses, typed output)
+     reads the owner's own turns and proposes what is worth keeping; the session's summary is saved as an episode.
+     Runs here on the Mac, never alongside a live conversation (noticer.mjs). LOCAI_TAI_NOTICE_IDLE_MS shortens the wait
+     in tests and the probe. */
+  const noticeDecide = async (prompt, instructions, schema, signal) => {
+    await native.ready('senses');
+    const out = await native.supervisor.invoke('senses', 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0 }, { deadlineMs: 20000, ...(signal ? { signal } : {}) });
+    return { values: out.result.values };
+  };
+  let notice = null;
+  const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000 }));
+  async function memoryNoticing(url, req, json) {
+    const p = url.pathname.slice('/tai/memory/'.length);
+    if (!['session-ended', 'session-active', 'notice-status', 'notice-now'].includes(p)) return false;
+    const isGet = req.method === 'GET';
+    const g = guardRequest(req, { mutating: !isGet }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    if (p === 'notice-status') { json(200, noticeQueue().status()); return true; }
+    const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+    if (p === 'session-active') { noticeQueue().setActive(body?.active === true); json(200, noticeQueue().status()); return true; }
+    if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
+    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
+    if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
+    json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt: Number(s.startedAt) || now(), turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
+    return true;
+  }
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is
      removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
@@ -838,7 +864,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
-    if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);

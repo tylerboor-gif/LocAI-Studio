@@ -9,7 +9,7 @@ import { learnedLog, memoryExport, memoryList, memoryPut, memoryRemove, memorySe
 import { Select } from './ui';
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
 
-const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', corrected: 'Corrected', deleted: 'Deleted' };
+const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted' };
 
 export function TaiMemoryPanel() {
   const [status, setStatus] = useState<MemoryStatus | null>(null);

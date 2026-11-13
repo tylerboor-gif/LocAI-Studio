@@ -1,19 +1,66 @@
-// ── memory/observer.ts (v6.8.5 M7) — feeds the learner from live local TAI sessions only ──
+// ── memory/observer.ts (v6.8.5 M7; v6.8.7.3 D2) — feeds TAI's memory from live local TAI sessions only ──
 // Owner's finished turns in a model-backed local mode. Rehearsals (invented dialogue), notes (no model) and remote
-// voices are not learned from, matching the telemetry recorder's rule. Learning is queued off the event path.
+// voices are not learned from, matching the telemetry recorder's rule. Everything is queued off the event path.
+//   · "Remember…" is learned at once (learner.ts): a core memory.
+//   · When TAI's reply used a recalled memory, the owner's next turn decides: a correction fixes or deletes it on the spot;
+//     anything else lets it stand, which reinforces a noticed memory (usage.ts).
+//   · When the session ends, its turns go to the Mac-side noticer, which reads the owner's own words once the Mac is idle
+//     and keeps the session's summary as an episode. Turns made from a private source are marked and never read.
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1 } from '../sessionProtocol';
 import { learnFromTurn } from './learner';
+import { memoryUsed, memoryCorrect, memorySessionEnded, memorySessionActive, type EndedSession } from './client';
+import { takeRecall, usedMemories, correctionOf } from './usage';
+import { effectiveRestrictions } from '../sourcePolicy';
+import { deliveredText } from '../brains/appleBrain';
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
-export function createMemoryObserver(learn: typeof learnFromTurn = learnFromTurn) {
-  const seen = new Set<string>();
+/** What the noticer is given: each turn's delivered words, and whether a private source touched it. */
+export function endedSession(s: TaiSessionV1): EndedSession {
+  const eff = effectiveRestrictions(s.turns);
+  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(),
+    turns: s.turns.map(t => ({ id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}) })).filter(t => t.text) };
+}
+
+export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive }
+export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryObserverDeps = learnFromTurn) {
+  const d: MemoryObserverDeps = typeof learnOrDeps === 'function' ? { learn: learnOrDeps } : learnOrDeps;
+  const learn = d.learn ?? learnFromTurn, used = d.used ?? memoryUsed, correct = d.correct ?? memoryCorrect, ended = d.ended ?? memorySessionEnded, active = d.active ?? memorySessionActive;
+  const seen = new Set<string>(), sent = new Set<string>();
+  /** Memories the last reply used, waiting for the owner's next turn. */
+  let pending: { ids: string[]; target: string | null } | null = null;
+  const later = (f: () => Promise<unknown>) => { setTimeout(() => { void f().catch(() => undefined); }, 0); };   // never on the event path; a failure loses only that lesson
   return {
     observe(e: TaiSessionEvent, s: TaiSessionV1): void {
-      if (e.type !== 'user.final' || !LEARNING_MODES.has(s.mode) || seen.has(e.turnId)) return;
+      if (!LEARNING_MODES.has(s.mode)) return;
+      if (e.type === 'session.connected') { later(() => active(true)); return; }
+      if (e.type === 'session.stopped') {
+        pending = null;
+        if (sent.has(s.sessionId)) return;
+        sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
+        const session = endedSession(s);
+        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) await ended(session); });
+        return;
+      }
+      if (e.type === 'response.completed') {
+        const recall = takeRecall(), reply = s.turns.find(t => t.role === 'assistant' && t.responseId === e.responseId);
+        if (!recall || !reply || reply.role !== 'assistant') return;
+        const usedNow = usedMemories(reply.generatedText, recall.items);
+        const confirmed = usedNow.find(m => m.confirm);
+        if (confirmed) later(() => used([confirmed.id], { confirmed: true, turnRef: recall.turnId }));
+        const open = usedNow.filter(m => m.tier !== 'core');
+        pending = open.length ? { ids: open.map(m => m.id), target: confirmed?.id ?? open[0]!.id } : null;
+        return;
+      }
+      if (e.type !== 'user.final' || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
-      const text = e.text;
-      setTimeout(() => { void learn(e.turnId, text).catch(() => undefined); }, 0);   // never on the event path; a failure loses only that lesson
+      const text = e.text, was = pending; pending = null;
+      if (was) {
+        const c = correctionOf(text);
+        if (c && was.target) { const target = was.target; later(() => correct(target, c.kind === 'replace' ? c.replacement : null, e.turnId)); return; }   // a correction is not also something to remember
+        later(() => used(was.ids, { reinforce: true, turnRef: e.turnId }));
+      }
+      later(() => learn(e.turnId, text));
     },
   };
 }

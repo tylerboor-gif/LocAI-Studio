@@ -10,6 +10,7 @@ import { dispatchCapability } from '../capabilities/dispatch';
 import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRange';
 import { simpleTurn } from '../router/router';
 import type { TaiMemory } from '../contracts';
+import { noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
 
 /** A verified memory of a calendar action TAI performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
@@ -46,7 +47,7 @@ export async function actionRecords(hits: readonly MemoryHit[], deps: ActionReco
   return Promise.all(verified.map(one));
 }
 
-export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}): Promise<TurnMemory | null> {
+export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
     const r = await search({ text, limit: 12 }, signal);
@@ -54,9 +55,17 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
     const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
-    if (signal?.aborted || !hits.length) return null;
+    // v6.8.7.3 D2: a question about an earlier conversation also recalls past conversations (episodes), with their dates.
+    const episodes = pastConversationQuestion(text) ? await search({ text, limit: 4, kinds: ['episode'] }, signal).then(e => e.hits, () => []) : [];
+    if (signal?.aborted || (!hits.length && !episodes.length)) return null;
     const records = await actionRecords(hits, deps, signal).catch(() => []);
-    return { full: packMemory(hits, 'full', r.basis, records), compact: packMemory(hits, 'compact', r.basis, records), ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}) };
+    // The first use of a noticed memory is confirmed in passing, once: one per turn, the best-ranked unconfirmed one.
+    const confirmId = hits.find(h => h.memory.tier === 'noticed' && !h.memory.confirmedAt)?.memory.id;
+    const opts = { ...(confirmId ? { confirmId } : {}), episodes };
+    const full = packMemory(hits, 'full', r.basis, records, opts), compact = packMemory(hits, 'compact', r.basis, records, opts);
+    const packed = new Set(full.ids);
+    noteRecall(turnId, hits.filter(h => packed.has(h.memory.id) && h.memory.source !== 'tai-verified').map((h): RecalledItem => ({ id: h.memory.id, text: h.memory.text, tier: h.memory.tier ?? 'known', ...(h.memory.id === confirmId ? { confirm: true } : {}) })));
+    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -68,7 +77,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     if (simpleTurn(text)) return responder.respond(text, context);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
     const run = await dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
-      exec: async () => ({ value: await recallFor(text, context.signal, opts.search) }) });
+      exec: async () => ({ value: await recallFor(text, context.signal, opts.search, {}, context.currentTurnId) }) });
     const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;
