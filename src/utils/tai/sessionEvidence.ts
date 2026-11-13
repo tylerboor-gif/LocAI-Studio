@@ -12,6 +12,7 @@ import type { TaiTurnRecord } from './telemetry/types';
 import { speechRetainedStats, voiceTuning, nativeConsent, type RetainedVoiceStats } from './nativeClient';
 import { telemetryEnvironment } from './telemetry/client';
 import { LOOK_MODES } from './senses/look';
+import { voiceDiagnostics, type VoiceDiagnostic } from './voiceReadiness';
 
 export const SESSION_EVIDENCE_SCHEMA = 'locai-tai-session-evidence/1';
 export type EvidenceStatus = 'OBSERVED' | 'NOT RUN' | 'UNSUPPORTED' | 'UNAVAILABLE' | 'WITHHELD' | 'ATTRIBUTION UNKNOWN';
@@ -28,6 +29,10 @@ export interface TaiSessionEvidenceV1 {
   timeline: EvidenceSection & { events: EvidenceTimelineEvent[]; dropped: number };
   turns: EvidenceSection & { userTurns: Record<string, number>; replies: number; delivery: Record<string, number>; endedBy: Record<string, number> };
   voice: EvidenceSection & { since?: number | null; bargeIn?: Record<string, number>; ambient?: Record<string, number> };
+  /** v6.8.7.3 Checkpoint A: why each reply was spoken in the voice it was (a fallback's reason and how long it waited,
+   *  a voice still warming, a held sentence). From this page's own voice diagnostics; scalars and short codes. Optional:
+   *  records kept before this build have none. */
+  speech?: EvidenceSection & { events: Array<{ at: number; kind: string; responseId?: string; reason?: string; detail?: string; ms?: number }> };
   calibration: EvidenceSection & { activeHash?: string | null; source?: string | null; savedHash?: string | null; changedAt?: number | null; appliedRevision?: number | null };
   consent: EvidenceSection & { actions: Array<Record<string, string | number | null>> };
   looks: EvidenceSection & { count: number; outcomes: Record<string, number>; responseIds: string[] };
@@ -43,7 +48,7 @@ const SENSE_MODES: readonly TaiSessionMode[] = ['apple-local', 'qwen-local', 'qw
 const NO_LAUNCHER_MODES: readonly TaiSessionMode[] = ['fixture', 'text'];
 /** Turn telemetry skips these modes (telemetry/session.ts). */
 const NO_TELEMETRY_MODES: readonly TaiSessionMode[] = ['fixture', 'apple-local', 'text'];
-const MAX_EVENTS = 200, MAX_CONSENT = 50, MAX_REFS = 200, READ_TIMEOUT_MS = 3000;
+const MAX_EVENTS = 200, MAX_CONSENT = 50, MAX_REFS = 200, MAX_SPEECH = 40, READ_TIMEOUT_MS = 3000;
 const WITHHELD = [
   'Raw microphone audio (never retained).',
   'Image pixels and capture bytes (a look keeps scalars only).',
@@ -80,6 +85,7 @@ export interface SessionEvidenceDeps {
   readCalibration?: typeof voiceTuning;
   readConsent?: typeof nativeConsent;
   readEnvironment?: () => Promise<{ locaiCommit: string }>;
+  readVoiceDiagnostics?: (since: number) => VoiceDiagnostic[];
   now?: () => number;
 }
 
@@ -163,6 +169,11 @@ export function createSessionEvidence(deps: SessionEvidenceDeps = {}) {
         ? { status: 'ATTRIBUTION UNKNOWN', scope: 'window', note: `Consent ledger rows inside this session's window. ${WINDOW_NOTE}${rolled ? ' The ledger keeps its last 50 rows; earlier rows in this window may have rolled off.' : ''}`, actions: rows.slice(-MAX_CONSENT).map(pick) }
         : { status: 'OBSERVED', scope: 'window', note: `No consent was armed, granted, used or refused inside this session's window.${rolled ? ' The ledger keeps its last 50 rows; earlier rows may have rolled off.' : ''}`, actions: [] };
     }
+    if (voiceMode) {
+      const rows = (deps.readVoiceDiagnostics ?? voiceDiagnostics)(ev.window.from).filter(d => d.at <= ev.window.to + 2000 && !d.historical && d.kind !== 'readiness');
+      ev.speech = { status: 'OBSERVED', scope: 'session', note: rows.length ? 'What this page recorded about the voice of each reply (the last 40 events are kept).' : 'No fallback, warm-up wait or held sentence was recorded for this session.',
+        events: rows.slice(-MAX_SPEECH).map(d => ({ at: d.at, kind: d.kind, ...(d.responseId ? { responseId: d.responseId } : {}), ...(d.reason ? { reason: d.reason } : {}), ...(d.detail ? { detail: d.detail } : {}), ...(typeof d.ms === 'number' ? { ms: d.ms } : {}) })) };
+    }
     collected.set(s.sessionId, ev);
     return ev;
   }
@@ -173,8 +184,8 @@ export type SessionEvidence = ReturnType<typeof createSessionEvidence>;
 
 /** Explicit projection into the retained record: only these fields can ever be persisted or exported. */
 export function projectEvidence(e: TaiSessionEvidenceV1): TaiSessionEvidenceV1 {
-  const { schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, calibration, consent, looks, telemetry, withheld } = e;
-  return structuredClone({ schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, calibration, consent, looks, telemetry, withheld });
+  const { schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, speech, calibration, consent, looks, telemetry, withheld } = e;
+  return structuredClone({ schema, sessionId, collectedAt, complete, window, build, timeline, turns, voice, ...(speech ? { speech } : {}), calibration, consent, looks, telemetry, withheld });
 }
 
 /** Markdown "What happened / Diagnostics" for a retained record (old records say so instead of showing zeros). */
@@ -191,6 +202,7 @@ export function evidenceMarkdown(e: unknown): string[] {
     head('Lifecycle', ev.timeline), ...ev.timeline.events.map(x => `- ${when(x.at)} · ${x.type}${x.detail ? ` · ${x.detail}` : ''}`), ...(ev.timeline.dropped ? [`- …and ${ev.timeline.dropped} more events not kept`] : []),
     head('Turns', ev.turns), `You: ${map(ev.turns.userTurns)} · replies ${ev.turns.replies} · delivery: ${map(ev.turns.delivery)} · ended by: ${map(ev.turns.endedBy)}`,
     head('LocAI Voice counters', ev.voice), ...(ev.voice.bargeIn ? [`Barge-in: ${map(ev.voice.bargeIn)}`, `Wake: ${map(ev.voice.ambient)}`] : []),
+    ...(ev.speech ? [head('Reply voice', ev.speech), ...ev.speech.events.map(x => `- ${when(x.at)} · ${x.kind}${x.reason ? ` · ${x.reason}` : ''}${typeof x.ms === 'number' ? ` · ${x.ms} ms` : ''}${x.detail ? ` · ${x.detail}` : ''}`)] : []),
     head('Voice calibration', ev.calibration), ...(ev.calibration.activeHash ? [`Active ${ev.calibration.activeHash} (${ev.calibration.source}) · saved ${ev.calibration.savedHash ?? 'none'} · applied revision ${ev.calibration.appliedRevision ?? 'Unknown'}`] : []),
     head('Consent', ev.consent), ...ev.consent.actions.map(a => `- ${typeof a.at === 'number' ? when(a.at) : '?'} · ${a.action}${a.capability ? ` · ${a.capability}` : ''}${a.purpose ? ` · ${a.purpose}` : ''}${a.reason ? ` · ${a.reason}` : ''}`),
     head('Looks', ev.looks), ...(ev.looks.count ? [`${ev.looks.count} look(s): ${map(ev.looks.outcomes)}`] : []),
