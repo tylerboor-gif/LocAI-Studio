@@ -252,3 +252,19 @@ test('insights-hardware-sample: available memory and Qwen\'s footprint reach the
   assert.equal(rss.code, 'QWEN_FOOTPRINT_NOT_READ'); assert.equal(rss.detail.basis, 'rss');
   assert.match((await hardware({ platform: 'darwin', fetchImpl: async () => json({ ...base, availableMemBytes: undefined }) })).detail.missing, /availableMissing/);
 });
+
+// v6.8.7.3 Gate 0 (pickup-a) — exact counting on the web-answer path: same shape, size and wait as the app.
+import { run as webCount, webShapedTexts, webCountDeadlineMs } from './probes/pickup-web-count.mjs';
+test('pickup-web-count: eight web-shaped texts with the app\'s wait; exact passes, a deadline or estimate fails by name', async () => {
+  const texts = webShapedTexts();
+  assert.equal(texts.length, 8); assert.ok(texts.slice(2).every(t => t.length > 1200 && t.length < 1500));
+  let asked = null;
+  const answer = (frame) => async (url, init) => { asked = JSON.parse(init.body); return new Response(`${JSON.stringify(typeof frame === 'function' ? frame(asked) : frame)}\n`, { status: 200 }); };
+  const ok = await webCount({ platform: 'darwin', fetchImpl: answer(b => ({ t: 'result', result: { counts: b.args.texts.map(() => 300), basis: 'native' } })) });
+  assert.equal(ok.code, 'EXACT'); assert.equal(ok.metrics.contextCountingExact, true); assert.equal(ok.metrics.texts, 8); assert.equal(ok.metrics.tokens, 2400);
+  assert.equal(asked.op, 'countTokens'); assert.equal(asked.deadlineMs, webCountDeadlineMs(8)); assert.equal(asked.deadlineMs, 2800);
+  assert.equal(typeof ok.metrics.fitsOldDeadline, 'boolean');
+  assert.equal((await webCount({ platform: 'darwin', fetchImpl: answer({ t: 'error', code: 'deadline', message: 'Deadline passed.' }) })).code, 'COUNT_DEADLINE');
+  assert.equal((await webCount({ platform: 'darwin', fetchImpl: answer({ t: 'result', result: { counts: [1, 2, 3, 4, 5, 6, 7, 8], basis: 'estimate' } }) })).code, 'NOT_NATIVE');
+  assert.equal((await webCount({ platform: 'linux' })).status, 'not-run');
+});

@@ -236,7 +236,9 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
 
 /** Pack ranked passages into the smallest window that might answer (Apple's), best first (context/budget.ts). */
 export async function packPassages(question: string, passages: readonly WebPassage[], instruction = WEB_INSTRUCTION): Promise<{ kept: WebPassage[]; manifest: ContextManifest }> {
-  const packed = await packContextExact({ route: 'apple', instructions: instruction, message: question, passages: passages.map((p, i) => ({ id: p.label, kind: 'web-passage', rank: i, text: webDataBlock([p]) })) });
+  // v6.8.7.3 Gate 0: the count waits in proportion to the texts (instruction, question, up to six passages): the fixed
+  // 1 s wait is too short for 8 texts at Ty's measured ~0.2 s a text, so web answers fell back to estimates.
+  const packed = await packContextExact({ route: 'apple', instructions: instruction, message: question, passages: passages.map((p, i) => ({ id: p.label, kind: 'web-passage', rank: i, text: webDataBlock([p]) })) }, undefined, { deadlineMs: 'per-text' });
   const keep = new Set(packed.passages.map(p => p.id));
   return { kept: passages.filter(p => keep.has(p.label)), manifest: packed.manifest };
 }
