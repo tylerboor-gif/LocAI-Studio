@@ -13,7 +13,7 @@ import { webSourcesOf } from '../../src/utils/tai/browser/webSources';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
-const C = { claim: 'v6873.d5_source_pills', evidence: 'production-mount' as const };
+const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = () => new Promise(r => setTimeout(r, 15));
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { el!.dispatchEvent(new domWindow.Event('click', { bubbles: true })); await settle(); }); };
 const key = async (el: Element | null | undefined, k: string) => { assert.ok(el); await act(async () => { const ev = new domWindow.Event('keydown', { bubbles: true }); Object.defineProperty(ev, 'key', { value: k }); el!.dispatchEvent(ev); await settle(); }); };

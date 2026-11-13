@@ -10,7 +10,7 @@ import { createAppleSpeechAdapter, type SpeechBridge, type HelperEvent } from '.
 import { saveVoicePrefs } from '../../src/utils/tai/voicePrefs';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-const C = { claim: 'v6873.d5_no_spoken_addresses' } as const;
+const C = { claim: undefined as never };
 
 await provesAsync({ ...C, id: 'v6873.d5.addresses_stripped_from_speech', evidence: 'production-behavior', sourceRef: 'speakable.ts speakable / speechText' }, async () => {
   const cases: Array<[string, string]> = [

@@ -19,7 +19,7 @@ import type { SpeechBridge, HelperEvent } from '../../src/utils/tai/appleSpeechA
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
-const C = { claim: 'v6873.d4_say_automation' } as const;
+const C = { claim: undefined as never };
 const MON = new Date(2026, 10, 2, 14, 0).getTime();   // Monday, Nov 2 2026, 14:00 local
 let clock = MON;
 const dir = mkdtempSync(join(tmpdir(), 'locai-say-test-'));

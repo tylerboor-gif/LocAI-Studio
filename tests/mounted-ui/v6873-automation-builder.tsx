@@ -17,7 +17,7 @@ import { sayAloud, resetSayForTests } from '../../src/utils/tai/triggers/sayAlou
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, HTMLInputElement: domWindow.HTMLInputElement });
-const C = { claim: 'v6873.d4_automation_builder', evidence: 'production-mount' as const };
+const C = { claim: undefined as never, evidence: 'production-mount' as const };
 const settle = () => new Promise(r => setTimeout(r, 20));
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { el!.dispatchEvent(new domWindow.Event('click', { bubbles: true })); await settle(); }); };
 // This DOM has no `oninput`, so call the field's own change handler, as a keystroke would.
