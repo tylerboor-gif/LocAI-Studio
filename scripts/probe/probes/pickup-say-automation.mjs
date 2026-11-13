@@ -68,7 +68,18 @@ export async function run(ctx) {
       `In about ${Math.max(1, Math.round((when.at - now()) / 1000))} seconds TAI should say: "${SENTENCE}"`,
       'Keep the LocAI window open; no conversation needed. Press Enter when you hear it, or type n if nothing by two minutes (s to skip):',
     ].join('\n')) ?? '').trim().toLowerCase();
-    metrics.ownerHeard = answer === '' || answer === 'y' || answer === 'yes' ? true : answer === 'n' || answer === 'no' ? false : null;
+    const heard = (x) => x === '' || x === 'y' || x === 'yes' ? true : x === 'n' || x === 'no' ? false : null;
+    metrics.ownerHeard = heard(answer);
+    // Checkpoint A receipt (9ea94cd6): "heard" came 12 s after the question, before the sentence was due, so no run
+    // existed yet and the step failed HEARD_BUT_NO_RUN_RECORDED. An answer before the due time is not an observation:
+    // say so and ask once more.
+    const runNow = async () => ((await launcher(ctx, '/tai/triggers')).body?.runs ?? []).find(x => x.triggerId === trigger.id) ?? null;
+    if (metrics.ownerHeard === true && now() < when.at && !(record ??= await runNow())) {
+      metrics.answeredBeforeDue = true;
+      const again = String(await ctx.ask(`That was before it was due (about ${Math.max(1, Math.round((when.at - now()) / 1000))} seconds to go). Wait for TAI's voice, then press Enter (n if nothing by two minutes, s to skip):`) ?? '').trim().toLowerCase();
+      metrics.ownerHeard = heard(again);
+      if (metrics.ownerHeard === true && now() < when.at && !(record ??= await runNow())) { done = true; await watch; return { status: 'not-run', code: 'ANSWERED_BEFORE_IT_WAS_DUE', metrics }; }
+    }
     if (metrics.ownerHeard !== null) { const settleBy = now() + 20_000; while (now() < settleBy && (!record || ['queued', 'running'].includes(record.status))) await sleep(500); }
     done = true; await watch;
     metrics.fired = !!record;

@@ -65,6 +65,18 @@ test('fires with no conversation open; Ty presses Enter → PASS; the probe auto
   for (const v of Object.values(r.metrics)) assert.ok(typeof v !== 'string' || /^[A-Z_]+$/.test(v), 'codes, numbers and booleans only');
 });
 
+test('Enter before the sentence is due is not an observation: asked once more, then NOT RUN (the Checkpoint A receipt)', async () => {
+  const l = launcherStandIn(); const asked = [];
+  const early = await run({ fetchImpl: l.fetchImpl, now: l.now, sleep: async (ms) => l.advance(ms), ask: async (q) => { asked.push(q); return ''; } });
+  assert.equal(early.status, 'not-run'); assert.equal(early.code, 'ANSWERED_BEFORE_IT_WAS_DUE'); assert.equal(early.metrics.answeredBeforeDue, true);
+  assert.equal(asked.length, 2); assert.match(asked[1], /before it was due/);
+  assert.equal(l.calls.at(-1).path, '/tai/triggers/delete');
+  // Asked again, he waits and hears it: PASS.
+  const l2 = launcherStandIn(); let n = 0;
+  const ok = await run({ fetchImpl: l2.fetchImpl, now: l2.now, sleep: async (ms) => l2.advance(ms), ask: async () => { if (++n === 2) l2.setRun({ status: 'done', summary: `Said aloud: “${SENTENCE}”.`, scheduledFor: 1000, claimedAt: 1600, finishedAt: 4600 }); return ''; } });
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'OWNER_HEARD_SAY'); assert.equal(ok.metrics.answeredBeforeDue, true);
+});
+
 test('Ty heard nothing: the run’s own code; a conversation still open: NOT RUN', async () => {
   const l = launcherStandIn();
   const r = await run({ fetchImpl: l.fetchImpl, now: l.now, sleep: async (ms) => l.advance(ms), ask: async () => { l.setRun({ status: 'missed', summary: 'x' }); return 'n'; } });
