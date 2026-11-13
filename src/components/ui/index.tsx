@@ -315,6 +315,27 @@ export function Donut({ segments, centre, label, className, ...rest }: { segment
   );
 }
 
+/* ── Legend ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+export type LegendTone = 'accent' | 'green' | 'amber' | 'red' | 'text' | 'neutral' | 'green-accent';
+export type LegendMark = 'line' | 'dot' | 'square' | 'diamond';
+export interface LegendItem { id: string; label: ReactNode; tone: LegendTone; mark?: LegendMark; value?: ReactNode; detail?: ReactNode }
+/** The key to a chart: one entry per plotted series, a mark drawn in the series' own shape and colour, and a plain-word
+ *  name, so no colour is left to guess. The words carry the meaning; the mark only matches it to the chart. */
+export function Legend({ items, label, className, ...rest }: { items: ReadonlyArray<LegendItem>; label: string } & Omit<HTMLAttributes<HTMLUListElement>, 'children'>) {
+  return (
+    <ul className={cx('ui-legend', className)} aria-label={label} {...rest}>
+      {items.map(i => (
+        <li key={i.id} className="ui-legend-item" data-legend-series={i.id}>
+          <span className={`ui-legend-mark is-${i.mark ?? 'square'} is-${i.tone}`} aria-hidden="true" />
+          <span className="ui-legend-label">{i.label}</span>
+          {i.value != null && <span className="ui-legend-value">{i.value}</span>}
+          {i.detail != null && <span className="ui-legend-detail">{i.detail}</span>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Shared roving-focus behaviour for Tabs and Segmented: Left/Right move and select (wrapping), Home/End jump. */
 function useRoving<T extends string>(items: ReadonlyArray<{ id: T }>, value: T, onChange: (id: T) => void) {
   const refs = useRef<Array<HTMLButtonElement | null>>([]);

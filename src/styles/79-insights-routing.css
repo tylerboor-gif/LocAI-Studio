@@ -6,9 +6,6 @@
 .ins-stack-seg.is-qwen { background: var(--ui-accent); }
 .ins-stack-seg.is-looked { background: var(--amber); }
 .ins-stack-seg.is-sent { background: color-mix(in srgb, var(--text) 40%, transparent); }
-.ins-stack-legend { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px; }
-.ins-stack-legend li { display: grid; grid-template-columns: minmax(0, 1fr) 3em 3em; gap: 8px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.ins-stack-legend strong { color: var(--text); text-align: right; }
 .ins-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .ins-table th { text-align: left; font-weight: 600; color: var(--text-dim); padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--text) 10%, transparent); }
 .ins-table td { padding: 6px 8px; border-bottom: 1px solid color-mix(in srgb, var(--text) 6%, transparent); vertical-align: middle; color: var(--text); overflow-wrap: anywhere; }

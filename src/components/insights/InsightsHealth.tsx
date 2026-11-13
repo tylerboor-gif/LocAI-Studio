@@ -5,7 +5,7 @@
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
-import { Button, ButtonRow, Disclosure, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
+import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
 import { contextFlags, macNowView, MODEL_NAMES, speedView } from '../../utils/tai/insights/view';
@@ -73,6 +73,7 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
   const t0 = Math.min(summary.since, samples[0].at), t1 = Math.max(summary.generatedAt, samples[samples.length - 1].at), span = Math.max(1, t1 - t0);
   const W = 600, LH = 44, pad = 6, x = (t: number) => pad + ((t - t0) / span) * (W - 2 * pad);
   const H = LANES.length * LH + 22;
+  const anyCritical = LANES.some(lane => samples.some(s => lane.levels[lane.id === 'memory' ? s.memoryPressure : s.thermalState] === 2));
   const text = [...LANES.map(l => laneSummary(samples, l)), `${turns.length} model turn${turns.length === 1 ? '' : 's'} marked.`].join(' ');
   return (
     <div className="ins-overtime" data-ins-overtime>
@@ -83,23 +84,26 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
           const y = (lvl: number) => li * LH + LH - pad - (lvl / 2) * (LH - 2 * pad);
           const d = known.map((s, i) => { const lv = lane.levels[s[key]]; return `${i ? `H${x(s.at).toFixed(1)}V` : 'M'}${i ? '' : x(s.at).toFixed(1) + ' '}${y(lv).toFixed(1)}`; }).join('');
           return (
-            <g key={lane.id} className={`ins-ot-lane is-${lane.id}`} data-ins-lane={lane.id}>
+            <g key={lane.id} className={`ins-ot-lane is-${lane.id}`} data-ins-lane={lane.id} data-series={lane.id}>
               <line x1={pad} x2={W - pad} y1={li * LH + LH - pad} y2={li * LH + LH - pad} className="ins-ot-base" />
               {d && <path d={d} className="ins-ot-line" fill="none" vectorEffect="non-scaling-stroke" />}
-              {known.map(s => <circle key={s.at} cx={x(s.at)} cy={y(lane.levels[s[key]])} r="2" className={`ins-ot-dot is-level-${lane.levels[s[key]]}`} />)}
+              {known.map(s => <circle key={s.at} cx={x(s.at)} cy={y(lane.levels[s[key]])} r="2" className={`ins-ot-dot is-level-${lane.levels[s[key]]}`} data-series={lane.levels[s[key]] === 2 ? 'critical' : undefined} />)}
             </g>
           );
         })}
         <g className="ins-ot-turns" data-ins-turn-marks>
           {turns.map(t => t.model === 'apple'
-            ? <circle key={`a${t.at}`} cx={x(t.at)} cy={LANES.length * LH + 10} r="3" className="ins-ot-turn is-apple" />
-            : <rect key={`q${t.at}`} x={x(t.at) - 3} y={LANES.length * LH + 7} width="6" height="6" transform={`rotate(45 ${x(t.at)} ${LANES.length * LH + 10})`} className="ins-ot-turn is-qwen" />)}
+            ? <circle key={`a${t.at}`} cx={x(t.at)} cy={LANES.length * LH + 10} r="3" className="ins-ot-turn is-apple" data-series="turns-apple" />
+            : <rect key={`q${t.at}`} x={x(t.at) - 3} y={LANES.length * LH + 7} width="6" height="6" transform={`rotate(45 ${x(t.at)} ${LANES.length * LH + 10})`} className="ins-ot-turn is-qwen" data-series="turns-qwen" />)}
         </g>
       </svg>
-      <ul className="ins-ot-key" aria-label="How to read this chart">
-        <li>Higher means more strain: memory goes from normal to tight to critical; heat from cool to warm to hot.</li>
-        {models.map(m => <li key={m}><span className={`ins-ot-swatch is-${m}`} aria-hidden /> {MODEL_NAMES[m]} turns</li>)}
-      </ul>
+      <Legend label="How to read this chart" data-ins-overtime-legend items={[
+        { id: 'memory', mark: 'line', tone: 'accent', label: 'Memory (top row): normal, tight or critical' },
+        { id: 'heat', mark: 'line', tone: 'amber', label: 'Heat (bottom row): cool, warm or hot' },
+        ...(anyCritical ? [{ id: 'critical', mark: 'dot' as const, tone: 'red' as const, label: 'A critical reading: memory critical or the Mac hot' }] : []),
+        ...models.map(m => ({ id: `turns-${m}`, mark: m === 'apple' ? 'dot' as const : 'diamond' as const, tone: m === 'apple' ? 'text' as const : 'green' as const, label: `${MODEL_NAMES[m]} turns (marks along the bottom)` })),
+      ]} />
+      <p className="ins-fine">Higher in a row means more strain.</p>
       <p className="ins-fine" data-ins-overtime-text>{text}</p>
     </div>
   );
