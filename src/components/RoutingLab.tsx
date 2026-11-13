@@ -15,6 +15,9 @@ import { routingShares } from '../utils/tai/insights/view';
 import type { InsightsSummary } from '../utils/tai/insights/client';
 import { Button, ButtonRow, Disclosure, Field, PageColumns, Select, SettingRow, Surface, SurfaceHead } from './ui';
 import { Gap, VerdictLine } from './insights/parts';
+import { PccQuotaLine } from './PccQuotaLine';
+import { loadLocalBrainPreference, routingRuleInWords } from '../utils/tai/localBrain';
+import { loadCloudPrefs } from '../utils/tai/cloudPrefs';
 
 type Decision = { id: string; kind: string; at: number; choice?: string; tier?: string; reason?: string; inputs?: { text?: string }; typed?: { intent?: string | null }; timings?: { routeMs?: number } };
 type Pin = 'auto' | 'apple' | 'qwen';
@@ -63,6 +66,11 @@ export function RoutingLab({ summary = null }: { summary?: InsightsSummary | nul
 
   const main = (
     <>
+      <Surface data-routing-rule>
+        <SurfaceHead title="The rule in force" />
+        <p className="ui-setting-help">{routingRuleInWords(loadLocalBrainPreference(), loadCloudPrefs())}</p>
+        <PccQuotaLine />
+      </Surface>
       <Surface data-routing-who>
         <SurfaceHead title="Who answered" help={summary ? `${summary.turns} turn${summary.turns === 1 ? '' : 's'} in this period` : undefined} />
         {shares && shares.some(s => s.count) ? (

@@ -95,7 +95,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
   assert.deepEqual(route.tools?.map(t => `${t.capability}:${t.outcome}`).sort(), ['projects.files.list:not-relevant', 'sense.calendar.read:not-relevant']);
   assert.equal(calendarReads + projectReads, 0, 'no calendar or project data was read');
   assert.equal(dispatchLog().filter(d => d.id === 'sense.calendar.read' || d.id === 'projects.files.list').length, 0, 'nothing reached the dispatcher');
-  assert.match(prompts.at(-1)!, /Do not use any tools for this question/);
+  assert.match(prompts.at(-1)!, /Do not use any tools/);
   assert.deepEqual(route.toolEligibility?.map(e => e.eligible), [false, false]); assert.ok(route.toolEligibility!.every(e => !/sidechain/i.test(e.reason)), 'reasons never repeat the request');
   assert.ok(results.every(r => /not needed/.test(String(r.error))));
   // A calendar question routed to Apple's tool: only the calendar tool runs, and the model is told to read now.

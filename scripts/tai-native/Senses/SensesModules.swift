@@ -1,9 +1,10 @@
 // LocAI v6.8.5 — the module list for LocAI Senses.app. Each capability is one file and one entry here.
 // v6.8.6 Gate A: shortcuts (ShortcutsModule.swift over the Foundation-only ShortcutsRunner.swift).
 // v6.8.6.4 Gate 7: the first readers, read only: reminders (EventKit) and mail (the Mail app, Apple automation).
+// v6.8.7.3 D1: privateCloud (PrivateCloudQuotaModule.swift): reads Apple's Private Cloud Compute quota state; never calls the model.
 import Foundation
 
 func sensesModules() -> [BrokerModule] {
     let hands = HandsModule()
-    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule()]
+    return [SystemModule(app: "senses"), AppleModelModule(), ImageSourceModule(), VisionModule(), hands, HandsExecutorModule(observations: hands), LanguageModule(), CalendarModule(), SpotlightModule(), ShortcutsModule(), RemindersModule(), MailModule(), VolumeModule(), HandPoseModule(), ContactsModule(), PrivateCloudQuotaModule()]
 }

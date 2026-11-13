@@ -433,7 +433,20 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, contacts };
+  // v6.8.7.3 D1 — twin of PrivateCloudQuotaModule.swift (read only; never calls the model). behave: pcc-quota-low
+  // (approaching the limit), pcc-quota-spent (limit reached), pcc-quota-unsupported (an OS before macOS 27).
+  const privateCloud = {
+    manifest: () => ({ id: 'privateCloud', version: '1', operations: ['quota'], readiness: behave.has('pcc-quota-unsupported') ? 'unavailable' : 'ready', readinessReason: behave.has('pcc-quota-unsupported') ? 'Needs macOS 27.' : '', permission: {}, osGating: { minimum: '27.0' }, writes: 'none', fixture: true }),
+    invoke(call) {
+      if (call.op !== 'quota') return call.fail('unsupported', `privateCloud has no operation ${call.op}.`, 'invalid');
+      if (behave.has('pcc-quota-unsupported')) return call.fail('unsupported-os', "Apple's private cloud quota can be read on macOS 27 and later.", 'unavailable');
+      const state = behave.has('pcc-quota-spent') ? 'limit-reached' : behave.has('pcc-quota-low') ? 'approaching-limit' : 'below-limit';
+      return call.finish({ basis: 'apple-reported', availability: 'available', state, limitReached: state === 'limit-reached', resetAtMs: now() + 6 * 3600_000, fixture: true });
+    },
+    shutdown() {},
+  };
+
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, contacts, privateCloud };
 }
 
 /* ── shortcuts (v6.8.6 Gate A) ─────────────────────────────────────────────────────────────────── */

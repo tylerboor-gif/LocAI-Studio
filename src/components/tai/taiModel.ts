@@ -66,12 +66,12 @@ export function withScribing(r:TaiRuntimeVisual,scribing:boolean):TaiRuntimeVisu
  if(!scribing||r.state==='error'||r.state==='deliberating'||r.state==='speaking'||r.state==='interrupted')return r;
  return {...r,state:'scribing',micOn:true};
 }
-/** v6.8.6 — the composer footer's words for a running lane: "Thinking in Apple's cloud · 14s", "Asking MacGPT · 9s",
+/** v6.8.6 — the composer footer's words for a running lane: "Thinking harder (Apple's private cloud) · 14s" (v6.8.7.3 D1), "Asking MacGPT · 9s",
  *  "Running Morning Brief · 6s"; and for one that failed, its reason. Elapsed time comes from heartbeats. */
 export function escalationLabel(e:NonNullable<TaiRuntimeVisual['escalation']>):string{
  if(e.failed)return e.failed;
  const secs=`${Math.max(0,Math.round(e.elapsedMs/1000))}s`;
- return e.lane==='apple-cloud'?`Thinking in Apple’s cloud · ${secs}`:e.lane==='macgpt'?`Asking MacGPT · ${secs}`:`Running ${e.shortcut} · ${secs}`;
+ return e.lane==='apple-cloud'?`Thinking harder (Apple’s private cloud) · ${secs}`:e.lane==='macgpt'?`Asking MacGPT · ${secs}`:`Running ${e.shortcut} · ${secs}`;
 }
 
 /** Which cluster a LocAI destination lights. Gallery/Accounts are not routing lobes. */

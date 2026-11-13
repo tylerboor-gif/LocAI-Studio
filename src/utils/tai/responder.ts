@@ -33,7 +33,11 @@ export interface TaiResponderContext {
   /** v6.8.6 — the automatic Apple Cloud escalation (brains/cloudLane.ts withCloudLanes), offered to the hybrid brain with
    *  its typed route. Resolves the answer when Apple Cloud answered, or null to answer as usual (not escalated, or the
    *  lane failed and the failure is already recorded). Absent: no automatic escalation for this turn. */
-  cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean }) => Promise<string | null>;
+  cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean },
+    /** v6.8.7.3 D1: `route` (the typed decision says deep or frontier) or `qwen-non-answer` (Qwen's reply was caught). */
+    why?: 'route' | 'qwen-non-answer') => Promise<string | null>;
+  /** v6.8.7.3 D1: Apple may hand this turn up with the exact exit sentinel (Qwen + Apple only; router/conversation.ts). */
+  appleExit?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
    *  before answering; when the route says the turn needs fresh information and web pages are on, LocAI searches and
    *  answers from the pages (resolves the answer). Null: answer as usual. */

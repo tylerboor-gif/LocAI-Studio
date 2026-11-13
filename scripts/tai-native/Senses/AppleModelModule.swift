@@ -321,6 +321,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                     conv.turnCount += 1
                     conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text))
                     if conv.turns.count > 40 { conv.turns.removeFirst(conv.turns.count - 40) }
+                    // v6.8.7.3 D1: what this native session retains, measured (Apple's tokenizer over the turns LocAI Senses
+                    // holds for it). After the reply, so it never delays first words. Null when it cannot be counted.
+                    accounting["retainedTurns"] = conv.turns.count
+                    accounting["retainedBasis"] = "session-turns-counted"
+                    if let counts = try? await appleSDKCountTokens(conv.turns.map { $0.text }) {
+                        accounting["retainedTranscriptTokens"] = counts.reduce(0, +)
+                    } else { accounting["retainedBasis"] = "session-turns-uncounted" }
                     let end = brokerNowMs()
                     var ttft: Any = NSNull()
                     if let f = state.firstAt { ttft = Int(f - started) }
