@@ -6,8 +6,10 @@
 type Backing = { get(key: string): string | null; set(key: string, value: string | null): void };
 
 const browser: Backing = {
-  get(key) { try { return globalThis.localStorage?.getItem(key) ?? null; } catch { return null; } },
-  set(key, value) { try { if (value == null) globalThis.localStorage?.removeItem(key); else globalThis.localStorage?.setItem(key, value); } catch { /* storage refused */ } },
+  // Storage errors are not swallowed here: each preference module decides what an unreadable store means (the cloud
+  // settings fail closed on one).
+  get(key) { return globalThis.localStorage?.getItem(key) ?? null; },
+  set(key, value) { if (value == null) globalThis.localStorage?.removeItem(key); else globalThis.localStorage?.setItem(key, value); },
 };
 let mac: Map<string, string> | null = null;
 let push: ((key: string, value: string | null) => void) | null = null;

@@ -118,7 +118,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
   for (const t of ['What is 12 plus 30?', 'Hi TAI, how are you today?', 'convert 5 km to miles']) { assert.equal(simpleTurn(t), true, t); await remembering.respond(t, { turnIndex: 1 }); }
   assert.equal(searches, 0, 'simple turns recall nothing');
   await remembering.respond('What did I say about the chorus yesterday?', { turnIndex: 1 });
-  assert.equal(searches, 1, 'other turns still recall');
+  assert.ok(searches >= 1, 'other turns still recall (a question about an earlier conversation also looks through past conversations)');
   setDispatchInputsForTests(null); resetDispatcherForTests();
 });
 

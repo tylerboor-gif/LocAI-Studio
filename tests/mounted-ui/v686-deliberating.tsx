@@ -96,10 +96,10 @@ proves({ claim: ['v686.hot_mic_precedence'], id: 'v686.c.marker_follows_states_a
 });
 
 await provesAsync({ claim: ['v686.deliberating_state'], id: 'v686.c.footer_label_from_heartbeats', evidence: ['production-behavior', 'production-mount'], sourceRef: 'taiSessionPresentation → LabComposer liveStatus (the existing composer footer status line)' }, async () => {
-  assert.equal(escalationLabel({ lane: 'apple-cloud', shortcut: 'TAI Cloud', elapsedMs: 14200 }), 'Thinking in Apple’s cloud · 14s');
+  assert.equal(escalationLabel({ lane: 'apple-cloud', shortcut: 'TAI Cloud', elapsedMs: 14200 }), 'Thinking harder (Apple’s private cloud) · 14s');
   assert.equal(escalationLabel({ lane: 'macgpt', shortcut: 'TAI ChatGPT', elapsedMs: 9000 }), 'Asking MacGPT · 9s');
   assert.equal(escalationLabel({ lane: 'shortcut', shortcut: 'Morning Brief', elapsedMs: 6400 }), 'Running Morning Brief · 6s');
-  assert.equal(taiSessionPresentation(live({}, cloud({ elapsedMs: 15100 }))).label, 'Thinking in Apple’s cloud · 15s', 'elapsed time ticks with each heartbeat');
+  assert.equal(taiSessionPresentation(live({}, cloud({ elapsedMs: 15100 }))).label, 'Thinking harder (Apple’s private cloud) · 15s', 'elapsed time ticks with each heartbeat');
   assert.equal(taiSessionPresentation(live({}, cloud({ state: 'failed', reason: 'Apple Cloud unavailable (may be the daily limit)' }))).label, 'Apple Cloud unavailable (may be the daily limit)');
   function Composer({ s }: { s: TaiSessionV1 }) { const m = useLabComposer({ active: true, onNavigate: async () => 'committed', onSay: async () => {} }); return React.createElement(LabComposer, { m, quick: true, conversationHint: 'Fixture', liveStatus: taiSessionPresentation(s) }); }
   let mounted!: TestRenderer.ReactTestRenderer;
