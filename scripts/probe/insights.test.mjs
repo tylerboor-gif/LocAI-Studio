@@ -199,3 +199,16 @@ test('test-files probes: each failing file names itself, its first assertion and
   const ran = []; await appleBridge({}, { runFile: async f => { ran.push(f); return { exitCode: 0, output: '' }; } }); await modelShapes({}, { runFile: async f => { ran.push(f); return { exitCode: 0, output: '' }; } });
   assert.deepEqual(ran, [...BRIDGE_FILES, ...SHAPE_FILES]);
 });
+
+// v6.8.7.3 Gate 0 (pickup-a) — apple-bridge in its temp root: a failure carries the failing step's own code.
+import { bridgeCode } from './probes/insights-apple-bridge.mjs';
+test('insights-apple-bridge: the failing wait, a real-store write or an assertion each name their own code', async () => {
+  assert.equal(bridgeCode('FAIL v683.b.apple_end_to_end — a, b: timed out: TAI speaking (state thinking; turns 1)'), 'WAIT_TAI_SPEAKING');
+  assert.equal(bridgeCode('Error: timed out: mic granted (state idle)'), 'WAIT_MIC_GRANTED');
+  assert.equal(bridgeCode('FAIL v6873.g0.apple_bridge_temp_root — x: REAL_STORE_WRITTEN: /.locai/tai/x'), 'REAL_STORE_WRITTEN');
+  assert.equal(bridgeCode('FAIL v683.b.tai_route_guard — AssertionError: 403 !== 200'), 'ASSERTION_FAILED');
+  const bad = await appleBridge({}, { runFile: async () => ({ exitCode: 1, output: 'FAIL v683.b.apple_end_to_end — c: timed out: second reply (state speaking; turns 3)\nlast' }) });
+  assert.equal(bad.status, 'fail'); assert.equal(bad.code, 'WAIT_SECOND_REPLY'); assert.match(bad.detail.wait, /second reply/); assert.equal(bad.metrics.tempRoot, true);
+  const ok = await appleBridge({}, { runFile: async () => ({ exitCode: 0, output: '' }) });
+  assert.equal(ok.code, 'OK');
+});
