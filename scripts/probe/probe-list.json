@@ -566,7 +566,7 @@
       "detail": true
     },
     "insights-hardware-sample": {
-      "title": "One hardware sample from the running launcher: memory pressure, heat, low-power mode, LocAI's own processes",
+      "title": "One hardware sample from the running launcher: memory pressure, heat, low-power mode, available memory (free plus what macOS can reclaim), LocAI's own processes and Qwen's real footprint",
       "kind": "module",
       "module": "scripts/probe/probes/insights-hardware-sample.mjs",
       "platform": "any",
@@ -574,7 +574,7 @@
       "detail": true
     },
     "insights-evals": {
-      "title": "TAI's check-ups through Apple's Evaluations: three judged samples on Apple's model (judge score returned), then three on Qwen",
+      "title": "TAI's check-ups through Apple's Evaluations: three judged samples on Apple's model, then three on Qwen, each inside its phase deadline; the time split (package build, test start, session, generation, judging) and why any sample has no judge score",
       "kind": "module",
       "module": "scripts/probe/probes/insights-evals.mjs",
       "platform": "darwin",
@@ -582,7 +582,7 @@
       "detail": true
     },
     "insights-apple-bridge": {
-      "title": "apple-bridge on its own (v683.b.apple_end_to_end with its fixture helper): failing step and last wait line",
+      "title": "apple-bridge on its own (v683.b.apple_end_to_end with its fixture helper) in its temp root, never the real stores: the failing step's own code and its wait line",
       "kind": "module",
       "module": "scripts/probe/probes/insights-apple-bridge.mjs",
       "platform": "any",
@@ -651,6 +651,14 @@
       "module": "scripts/probe/probes/insights-no-ollama.mjs",
       "platform": "any",
       "timeoutSec": 30,
+      "detail": true
+    },
+    "pickup-web-count": {
+      "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
+      "kind": "module",
+      "module": "scripts/probe/probes/pickup-web-count.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60,
       "detail": true
     }
   },
@@ -948,6 +956,26 @@
       "browse-stop-telegraph",
       "browse-takeover",
       "browse-keychain"
+    ],
+    "pickup-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "evals-package-build",
+      "insights-apple-bridge",
+      "insights-evals",
+      "insights-hardware-sample",
+      "pickup-web-count"
+    ],
+    "pickup-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "evals-package-build",
+      "insights-apple-bridge",
+      "insights-evals",
+      "insights-hardware-sample",
+      "pickup-web-count"
     ]
   }
 }
