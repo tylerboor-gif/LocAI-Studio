@@ -137,6 +137,8 @@ The allowlist (`scripts/artifact-guard-allowlist.json`) went from 2,637 entries 
 
 The script that builds a checkpoint zip is the remote lane's source transfer (`scripts/heal/remote-lane.mjs`, output `locai-checkpoint-<gate>.zip`, sent to a hosted gate). It already left out `docs/qualification/`, `docs/archive/`, `docs/owner-evidence/`, `attachments/` and `.github/`. Now it also leaves out `docs/build-contract/`, `docs/engineering/` and `artifacts/`. `.locai/` was already left out. The remote verifier reads the same list from the transfer, so both sides agree. A remote job also can't change these paths.
 
+**Narrowed after Ty's answer (question 10).** Of the build folders, only the current build's travels: the newest `docs/build-contract/v<version>/` (by version number). Every older build folder, and anything else under `docs/build-contract/`, is still left out, so a remote job can read the plan it works to but not the history. The transfer records the kept folder; the remote verifier gets the older folders in its list, and LocAI refuses a checkpoint that writes anywhere under `docs/build-contract/` outside the kept folder.
+
 Two other zips exist and were left alone: `scripts/release-package.mjs` (the Test Bench release package, whose file list must match the qualified fingerprint) and `scripts/heal/exportZip.mjs` (the candidate ZIP). Both already leave out `.git`, `node_modules`, `.locai` and `docs/qualification/`.
 
 ## 8. Before and after
