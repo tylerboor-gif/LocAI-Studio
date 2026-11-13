@@ -148,7 +148,7 @@ proves({ claim: ['plan.35.4','v682.governor.v681_integrity_preserved'], id: "v68
 // ── §35.5 — the mounted Capability Lens and Governor evidence agree ─────────
 const lensConnections = (["openai", "gemini", "anthropic"] as const).map((id) => ({ ...governorContext.connections[0], id, name: id })) as ProviderConnection[];
 const lensCatalogs = {
-  openai: [{ id: A, label: "GPT-6.1 Sol" }, { id: B, label: "GPT-5.5" }, { id: "gpt-6.1-terra", label: "GPT-6.1 Terra (unprofiled)" }],
+  openai: [{ id: A, label: "GPT-6.1 Sol" }, { id: B, label: "GPT-5.5" }, { id: "gpt-9.9-unprofiled", label: "GPT-9.9 (unprofiled)" }],
   gemini: [{ id: "gemini-3.5-flash", label: "Gemini 3.5 Flash" }, { id: "gemini-3.5-pro", label: "Gemini 3.5 Pro (unpriced)" }, { id: "gemini-3.1-flash-image", label: "Gemini 3.1 Flash Image" }],
   anthropic: [{ id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" }],
 };
@@ -193,7 +193,7 @@ await provesAsync({ claim: ['plan.35.5','v682.governor.v681_integrity_preserved'
   };
   const text = await governorCheck(seedCases(T0)[0]);
   assert.ok(text.eligibleModels.length >= 3, "several text models are eligible in this fixture");
-  assert.ok(text.exclusions.some((e) => e.id === "openai:gpt-6.1-terra" && e.stage === "capability"));
+  assert.ok(text.exclusions.some((e) => e.id === "openai:gpt-9.9-unprofiled" && e.stage === "capability"));
   await governorCheck(seedCases(T0)[4]); // workspace-write artifact → Hub surface
   await governorCheck(seedCases(T0)[6]); // image edit → Generate surface, image input
   // Policy never changes the capability verdict; it only adds a policy-stage exclusion.

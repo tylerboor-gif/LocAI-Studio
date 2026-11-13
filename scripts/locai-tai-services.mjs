@@ -826,6 +826,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (req.method !== 'GET') { json(405, { error: 'GET only.' }); return true; }
       json(200, await health.sample()); return true;
     }
+    // v6.8.7.2 D10: one read route for the TAI's models lens — raw aggregates; the browser computes verdicts.
+    if (url.pathname === '/tai/insights/summary') {
+      const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+      if (req.method !== 'GET') { json(405, { error: 'GET only.' }); return true; }
+      try { json(200, telemetryStore().insightsSummary({ range: url.searchParams.get('range') ?? '7d' })); } catch (e) { json(503, { error: `Insights unavailable: ${e.message}`, code: e.code ?? 'insights-unavailable' }); }
+      return true;
+    }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');

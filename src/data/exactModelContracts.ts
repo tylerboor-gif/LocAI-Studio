@@ -109,7 +109,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
      src/utils/anthropic.ts builds `convo` from text/image parts only and echoes signed thinking blocks back
      only inside one call's own tool loop, so the "dropped, never replayed" rule below holds by construction. */
   {
-    provider: 'anthropic', model: 'claude-fable-5-2', label: 'Claude Fable 5.2', released: '2026-11-12', lifecycle: 'active',
+    provider: 'anthropic', model: 'claude-fable-5-2', label: 'Claude Fable 5.2', released: '2026-11-09', retirement: 'not before 2027-11-09', lifecycle: 'active',
     contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
     thinking: 'adaptive-always-on', toolChoice: 'auto-only', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'high',
     params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: 'unknown',
@@ -125,6 +125,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       'Thinking blocks are tied to the conversation prefix they came from: when LocAI edits or packs earlier history, changes the system prompt or tools, or the user switches models, they are dropped, never replayed, and never handed to an older Claude model.',
       'Anthropic requires 30-day data retention for this model.',
       'Fast mode ($16 in / $80 out per 1M) is priced but not exposed in LocAI.',
+      'Published Batch discount (half base input/output) is pricing evidence only; Batch execution is not enabled for this model.',
     ],
     sources: ['https://platform.claude.com/docs/en/about-claude/models/overview', 'https://platform.claude.com/docs/en/about-claude/pricing'],
     verifiedOn: '2026-11-12', unknowns: ['Tool matrix (hosted tools)', 'Batch pricing', 'Live account entitlement'],
@@ -211,7 +212,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     verifiedOn: '2026-10-01', unknowns: ['Release date was not specified in the frozen owner contract.'],
   },
   {
-    provider: 'openai', model: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', released: 'unknown', lifecycle: 'active',
+    provider: 'openai', model: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', released: '2026-10-26', lifecycle: 'active',
     contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
     thinking: 'reasoning-effort', efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
     params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: 'unknown',
@@ -225,10 +226,10 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       'Responses API required for tool calling.',
       'Effort none is supported. With any effort other than none, omit temperature, top_p and log-probability fields; LocAI never sends temperature for this model.',
       'Long-context rates apply to the entire request above 272,000 input tokens; at exactly 272,000 the base rate applies.',
-      'Cache write is $1.25 per 1M at the 30-minute TTL LocAI sends; a 12-hour cache write would be $2.50 ($5.00 above 272K) and is not used.',
+      'Cache write is $1.25 per 1M at the 30-minute TTL LocAI sends ($2.50 above 272K); a 12-hour cache write would be $2.50 ($5.00 above 272K) and is not used.',
     ],
     sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-terra', 'https://developers.openai.com/api/docs/pricing'],
-    verifiedOn: '2026-11-12', unknowns: ['Release date, batch/flex and Fast Mode pricing, hosted-tool matrix and structured-output support are not in the owner facts.'],
+    verifiedOn: '2026-11-12', unknowns: ['Batch/flex and Fast Mode pricing, hosted-tool matrix and structured-output support are not in the owner facts.'],
   },
   {
     provider: 'openai', model: 'gpt-6-sol', label: 'GPT-6 Sol', released: '2026-09-22', lifecycle: 'active',

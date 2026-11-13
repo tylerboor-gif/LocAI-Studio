@@ -5,12 +5,12 @@
 // so before the first Hydrogen request with a key that is not known to be paid, the owner is told plainly and asked;
 // the answer is remembered for that key (by a fingerprint, never the key itself). A request is never shown as private
 // when it may be on the free tier. The default key is not changed.
-import { GEMINI_LIVE_PRICING } from '../data/geminiPricing';
+import { geminiLiveTerms } from './exactPricing';
 import { sha256Hex } from './sourceCapture';
 
 export const HYDROGEN_ID = 'gemini-4-hydrogen';
 const STORE = 'locai:gemini:tier-notice:v1';
-export const TIER_NOTICE_TEXT = `Gemini 4 Hydrogen has a free API tier. LocAI can't tell whether this Gemini key is on the free or the paid tier. On the free tier, ${GEMINI_LIVE_PRICING.freePrivacy.charAt(0).toLowerCase()}${GEMINI_LIVE_PRICING.freePrivacy.slice(1)} ${GEMINI_LIVE_PRICING.paidPrivacy}`;
+export const TIER_NOTICE_TEXT = `Gemini 4 Hydrogen has a free API tier. LocAI can't tell whether this Gemini key is on the free or the paid tier. On the free tier, ${geminiLiveTerms('free').privacy.charAt(0).toLowerCase()}${geminiLiveTerms('free').privacy.slice(1)} ${geminiLiveTerms('paid').privacy}`;
 
 type Confirmer = (text: string) => Promise<boolean>;
 let confirmer: Confirmer | null = null;

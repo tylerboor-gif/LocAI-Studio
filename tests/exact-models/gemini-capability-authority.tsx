@@ -17,6 +17,10 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 const OFFICIAL: Array<[string, string, string[]]> = [
   // Gemini 4 Argon has its own reviewed exact contract and pricing evidence (2026-10-15).
   ['gemini-4-argon', 'medium', ['low', 'medium', 'high']],
+  // Owner reference verified 2026-11-12 (ai.google.dev model pages). Hydrogen's xhigh is documented but its request
+  // syntax for LocAI's transport is unconfirmed, so it is not offered yet.
+  ['gemini-4-carbon', 'medium', ['low', 'medium', 'high']],
+  ['gemini-4-hydrogen', 'high', ['low', 'medium', 'high']],
   ['gemini-3.8-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.7-flash', 'medium', ['low', 'medium', 'high']],
   ['gemini-3.6-flash', 'medium', ['minimal', 'low', 'medium', 'high']],

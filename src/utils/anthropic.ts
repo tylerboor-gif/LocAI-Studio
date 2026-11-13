@@ -156,7 +156,7 @@ export const FALLBACK_CLAUDE_CHAT: ClaudeModel[] = [
   },
   {
     id: 'claude-fable-5-2', label: 'Claude Fable 5.2', context: 1_000_000, thinking: true,
-    blurb: 'Published 2026-11-12 · 1M context, 128K output. Thinking always on (no manual budget, no temperature). Anthropic requires 30-day data retention for this model. Tools remain unverified.',
+    blurb: 'Available 2026-11-09 · 1M context, 128K output. Thinking always on (no manual budget, no temperature). Anthropic requires 30-day data retention for this model. Tools remain unverified.',
   },
   {
     /* v5.2.7.5 — released 1 Sep 2026. Listed ABOVE Fable 5 because a catalogue

@@ -218,6 +218,7 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6871-browser-interact.ts',
   'tests/exact-models/v687-fable52-terra-contracts.ts',
   'tests/provider-wire/v687-fable52-terra.ts',
+  'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

@@ -133,6 +133,60 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     };
   }
 
+  /** v6.8.7.2 D10 — raw aggregates for the TAI's models lens (`GET /tai/insights/summary?range=`). No verdicts here:
+   *  the browser turns these into words with insights/verdicts.ts. Range: today | 7d | 30d. Each per-turn speed point
+   *  carries model, mode and macOS build so "your normal" compares like with like. */
+  const RANGES = { today: 0, '7d': 7, '30d': 30 };
+  function insightsSummary({ range = '7d' } = {}) {
+    const r = Object.hasOwn(RANGES, range) ? range : '7d';
+    const t = now();
+    const since = r === 'today' ? new Date(new Date(t).setHours(0, 0, 0, 0)).getTime() : t - RANGES[r] * 86_400_000;
+    const normalSince = Math.min(since, t - 14 * 86_400_000);   // "your normal" always looks back 14 days
+    const osOf = new Map(db.prepare('SELECT id, os_build FROM fingerprints').all().map((x) => [x.id, x.os_build]));
+    const rows = db.prepare('SELECT record FROM turns WHERE at >= ? ORDER BY at ASC LIMIT 5000').all(normalSince).map((x) => JSON.parse(x.record));
+    const modelOf = (rec) => (rec.answeredBy === 'apple' ? 'apple' : rec.answeredBy === 'qwen' || rec.answeredBy === 'apple-then-qwen' ? 'qwen' : null);
+    const models = { apple: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } };
+    const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 };
+    let inRange = 0;
+    for (const rec of rows) {
+      const m = modelOf(rec);
+      const point = (value) => ({ value, at: rec.at, model: m, mode: rec.mode, osBuild: osOf.get(rec.fingerprintId) ?? null });
+      if (m) {
+        const fw = firstWordMs(rec); if (fw != null && fw >= 0) models[m].firstWordsMs.push(point(fw));
+        const s = rec.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart;
+        if (Number.isFinite(start) && Number.isFinite(s.turnEnd) && s.turnEnd >= start) models[m].wholeTurnMs.push(point(s.turnEnd - start));
+        const tps = m === 'qwen' ? rec.qwen?.tokensPerSecond : rec.apple?.tokensPerSecond;
+        if (Number.isFinite(tps) && tps > 0) models[m].wordsPerSecond.push({ ...point(Math.round(tps * 0.75 * 10) / 10), estimate: true });
+      }
+      if (rec.at < since) continue;
+      inRange++;
+      if (m) { models[m].turns++; models[m].lastUsed = rec.at; }
+      if (rec.answeredBy === 'cloud') routing.cloud++;
+      else if (rec.route?.webLookup === true) routing.web++;
+      else if (rec.answeredBy === 'apple') routing.apple++;
+      else if (m === 'qwen' && (rec.assists ?? []).length) routing.appleAssisted++;
+      else if (m === 'qwen') routing.qwen++;
+      else routing.none++;
+    }
+    const evals = benchByKind({ kind: 'evaluation', limit: 1000 });
+    const skills = {};
+    for (const run of evals) {
+      const k = `${run.suiteId}|${run.subject}`;
+      (skills[k] ??= { skillId: run.suiteId, subject: run.subject, runs: [] }).runs.push({ runId: run.runId, at: run.at, size: run.size, engine: run.engine, judge: run.judge ?? null,
+        samples: run.summary?.samples ?? 0, passed: run.summary?.passed ?? 0, graded: run.summary?.graded ?? {}, osBuild: run.fingerprint?.macOS?.build ?? null,
+        failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20) });
+    }
+    const latest = evals[0] ?? null;
+    const lastCheckup = latest ? (() => {
+      const inRun = evals.filter((x) => x.runId === latest.runId);
+      const graded = {};
+      for (const x of inRun) for (const [g, n] of Object.entries(x.summary?.graded ?? {})) graded[g] = (graded[g] ?? 0) + n;
+      return { runId: latest.runId, at: latest.at, size: latest.size, osBuild: latest.fingerprint?.macOS?.build ?? null, graded, skills: inRun.length };
+    })() : null;
+    return { generatedAt: t, range: r, since, turns: inRange, models, routing, skills: Object.values(skills), lastCheckup,
+      hardware: samples({ since, limit: 2000 }), retentionDays: setting('retentionDays', null) };
+  }
+
   function putFingerprint(fp) {
     if (!fp || typeof fp !== 'object') throw Object.assign(new Error('fingerprint required'), { code: 'invalid' });
     const json = JSON.stringify(fp);
@@ -294,7 +348,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+  return { handle, insightsSummary, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
 }
 
 export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');

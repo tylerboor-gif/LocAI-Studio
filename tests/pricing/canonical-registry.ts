@@ -54,7 +54,14 @@ proves({ claim: 'pricing.canonical_registry', id: 'v6668.pp.no_known_rate_unknow
   const argon = { provider: 'gemini' as const, model: 'gemini-4-argon' };
   assert.equal(publishedTextPrices([argon], Date.UTC(2026, 9, 14))[0].status, 'unknown', 'Argon remains Unknown before its evidence date');
   assert.equal(publishedTextPrices([argon], Date.UTC(2026, 9, 15))[0].status, 'exact', 'Argon resolves from its verified first-party rates on the evidence date');
-  for (const row of publishedTextPrices(models.filter(m => m.provider !== 'gemini' || m.model !== argon.model), Date.UTC(2026, 9, 15))) {
+  // Carbon and Hydrogen carry first-party rates verified 2026-11-12: Unknown the day before, exact from that date
+  // (Carbon through both of its effective-dated periods).
+  const newer = ['gemini-4-carbon', 'gemini-4-hydrogen'];
+  for (const model of newer) {
+    assert.equal(publishedTextPrices([{ provider: 'gemini', model }], Date.UTC(2026, 10, 11))[0].status, 'unknown', `${model} remains Unknown before its evidence date`);
+    for (const at of [Date.UTC(2026, 10, 12), Date.UTC(2026, 11, 1)]) assert.equal(publishedTextPrices([{ provider: 'gemini', model }], at)[0].status, 'exact', `${model} resolves from its verified first-party rates`);
+  }
+  for (const row of publishedTextPrices(models.filter(m => m.provider !== 'gemini' || (m.model !== argon.model && !newer.includes(m.model))), Date.UTC(2026, 9, 15))) {
     assert.equal(row.status, 'exact', `${row.provider}:${row.model} is stored exactly and must not read Unknown`);
   }
   for (const r of recs.filter(x => x.unit !== 'text-tokens')) assert.equal(exactCreativePrice(r.provider, r.model).status, 'exact', `${r.provider}:${r.model} (${r.unit})`);
