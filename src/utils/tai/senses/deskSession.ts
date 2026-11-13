@@ -73,6 +73,8 @@ export class DeskSession {
   onGesture(fn: DeskGestureListener) { this.gestureFns.add(fn); return () => { this.gestureFns.delete(fn); }; }
   /** Seam (D7): every analysed frame, after the Desk Lab's own handling, with the settings in force. Outside React. */
   onFrame(fn: (f: DeskFrame, config: Readonly<DeskConfig>) => void) { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
+  /** The id this run's records carry (empty before the first Start). */
+  currentRunId(): string { return this.runId; }
   /** Seam: the newest analysed frame's joints (null when frames are paused or no run is on). */
   latestFrame(): DeskFrame | null { return this.latest; }
   private set(patch: Partial<DeskState>) { this.st = { ...this.st, ...patch }; for (const f of [...this.stateFns]) f(); }

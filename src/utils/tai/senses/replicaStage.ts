@@ -58,6 +58,8 @@ export interface ReplicaStageDeps {
   show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardLook;
   /** Text Apple Vision reads on the cut-out (lines), asked only when a replica is enlarged. */
   readText?: (dataUri: string) => Promise<string[]>;
+  /** One numbers-and-flags record per standby, lift, first use of a gesture and look (no picture, no text). */
+  record?: (event: 'replica-standby' | 'replica-lift' | 'replica-gesture' | 'replica-look', metrics: Record<string, number | boolean>) => void;
   now?: () => number; cue?: () => void; aspect?: () => number; momentMs?: number; /** wait this long after an answer before the next look is armed */ rearmMs?: number;
 }
 
@@ -89,6 +91,8 @@ export class ReplicaStage {
   private lookFor: string | null = null;   // the replica the current look operation belongs to
   private unsubLook: (() => void) | null = null;
   private gen = 0;
+  private gestureOpen: string | null = null;
+  private record(event: Parameters<NonNullable<ReplicaStageDeps['record']>>[0], metrics: Record<string, number | boolean>) { try { this.deps.record?.(event, metrics); } catch { /* a record never breaks the stage */ } }
   /** Numbers from the latest lift (no picture): the probes and the tests read these. */
   lastLift: (LiftNumbers & { found: boolean; fellBack: boolean; outcome: ExpandOutcome; gestureToReplicaMs: number }) | null = null;
   constructor(private deps: ReplicaStageDeps = {}) {}
@@ -110,9 +114,10 @@ export class ReplicaStage {
     this.unsubLook ??= subscribeLook(s => this.onLook(s));
     if (!closeUp || closeUp.id === deskCamera) { this.set({ closeUp: null }); return; }
     this.set({ closeUp: { ...closeUp, standby: standby === 'warm' ? 'off' : 'on-demand' } });
-    if (standby !== 'warm') return;
+    if (standby !== 'warm') { this.record('replica-standby', { warm: false, onDemand: true, standbyMs: -1 }); return; }
     const r = await (this.deps.standby ?? liftStandby)(closeUp.id);
     if (gen !== this.gen) return;
+    this.record('replica-standby', { warm: r.ok, onDemand: false, standbyMs: r.ok ? r.ms : -1 });
     this.set({ closeUp: { ...closeUp, standby: r.ok ? 'warm' : 'on-demand' }, ...(r.ok ? {} : { line: `${closeUp.label} isn’t connected, so close-ups come from the desk webcam.` }) });
   }
   /** The run stopped: the close-up camera is released and every replica goes (nothing was saved). */
@@ -141,6 +146,9 @@ export class ReplicaStage {
     const finish = (outcome: ExpandOutcome, patch: Partial<ReplicaState> = {}): ExpandOutcome => {
       const n = liftNumbers(r);
       this.lastLift = { ...(n ?? { stillWidth: 0, stillHeight: 0, hands: 0, stillMs: 0, totalMs: 0, warm: false, camera: '', analyzeMs: null, width: null, height: null, bytes: null }), found: r.found, fellBack, outcome, gestureToReplicaMs: this.now() - started };
+      const l = this.lastLift;
+      this.record('replica-lift', { found: l.found, fellBack, lifted: outcome === 'lifted', paired: outcome === 'paired', enlarged: outcome === 'enlarged', closeUpChosen: !!cu, iphone: l.camera === 'continuity' || l.camera === 'desk-view', warm: l.warm,
+        stillMs: l.stillMs, analyzeMs: l.analyzeMs ?? -1, totalMs: l.totalMs, gestureToReplicaMs: l.gestureToReplicaMs, stillWidth: l.stillWidth, stillHeight: l.stillHeight, cutoutWidth: l.width ?? -1, cutoutHeight: l.height ?? -1, cutoutBytes: l.bytes ?? -1, hands: l.hands });
       this.set({ busy: false, ...patch }); return outcome;
     };
     if (!r.found) {
@@ -178,7 +186,14 @@ export class ReplicaStage {
     const active = o.armed && !!this.st.stage && !this.st.busy;
     if (!active && this.st.mode === null && !this.st.loupe) { this.tracker.update(f, { active: false, mirror: o.mirror, sensitivity: o.sensitivity }, now); return; }
     const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity }, now);
-    for (const e of r.events) this.apply(e);
+    for (const e of r.events) {
+      // Recorded once per gesture: when a move, a turn or the loupe begins, and each dock, dismiss and flip.
+      const open = e.type === 'move' || e.type === 'rotate' || (e.type === 'loupe' && e.on) ? e.type : null;
+      if (open ? this.gestureOpen !== open : e.type !== 'loupe') this.record('replica-gesture', { move: e.type === 'move', rotate: e.type === 'rotate', loupe: e.type === 'loupe', dock: e.type === 'dock', dismiss: e.type === 'dismiss', flip: e.type === 'flip' });
+      this.gestureOpen = open;
+      this.apply(e);
+    }
+    if (r.mode === null && !r.events.length) this.gestureOpen = null;
     if (r.mode !== this.st.mode) this.set({ mode: r.mode });
   }
   apply(e: ReplicaEvent) {
@@ -257,10 +272,11 @@ export class ReplicaStage {
     if (!rep || !this.st.expanded) return;
     const side = this.side(rep), why = this.tai ? this.tai.unavailable() : 'Start a conversation with TAI and he’ll look at what you enlarge.';
     const fail = (phase: 'unavailable' | 'failed', detail: string) => { if (text) this.patchReplica(rep.id, { look: { phase, detail } }); else this.patchReplica(rep.id, { look: { phase: 'answered', listening: false } }); };
-    if (why) return fail('unavailable', why);
+    if (why) { if (text) this.record('replica-look', { sent: false, unavailable: true, expanded: this.st.expanded, first }); return fail('unavailable', why); }
     if (!side.sha256) return fail('unavailable', 'This copy came back from your kept objects, so TAI has the notes he made then.');
     if (text) this.patchReplica(rep.id, { look: { phase: 'looking' } });
     try {
+      this.record('replica-look', { sent: true, unavailable: false, expanded: this.st.expanded, first, asked: !!text });
       const capture = await (this.deps.look ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length });
       if (this.st.stage?.id !== rep.id || !this.st.expanded) { void discardCapture(capture.imageRef).catch(() => undefined); return; }
       // One look operation, run by the host for the owner (no "Show TAI this image" card): the same path a spoken look takes.

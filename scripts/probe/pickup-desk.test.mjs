@@ -63,12 +63,14 @@ test('performance: after-figures from the Desk Lab readouts; before is never cla
   assert.equal(performanceOf([]).seconds, 0);
 });
 
-test('desk probes: receipts carry numbers, flags and codes only; listed at the end of pickup-b', async () => {
+test('desk probes: receipts carry numbers, flags and codes only; listed in pickup-b after the pickup-a steps', async () => {
   const fell = classifyShare(Array.from({ length: 6 }, () => second({ pageVideoLive: false, previewFallback: true, videoFps: 9, reasonUnmatched: true })));
   const clean = sanitizeResult('pickup-desk-camera-share', { ...fell, durationMs: 1 });
   assert.deepEqual(clean.metrics, fell.metrics, 'nothing dropped: every metric is a number or a flag');
   assert.ok(Object.values(clean.metrics).every(v => typeof v === 'number' || typeof v === 'boolean'));
   const { list } = loadProbeList(KIT_ROOT);
-  assert.deepEqual(list.stages['pickup-b'].slice(-2), ['pickup-desk-camera-share', 'pickup-desk-performance']);
+  const stage = list.stages['pickup-b'], at = stage.indexOf('pickup-desk-camera-share');
+  assert.deepEqual(stage.slice(at, at + 2), ['pickup-desk-camera-share', 'pickup-desk-performance']);
+  assert.ok(at > stage.indexOf('pickup-store-import'), 'after everything pickup-a holds');
   for (const id of ['pickup-desk-camera-share', 'pickup-desk-performance']) assert.equal(list.probes[id].platform, 'darwin');
 });

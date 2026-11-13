@@ -36,7 +36,7 @@ const miss = (camera = 'built-in'): LiftResult => ({ found: false, reason: 'no-o
 /** A stage on fakes for LocAI Senses and the launcher, with the production look state machine in between. */
 function rig(o: { lifts?: Record<string, () => LiftResult>; tai?: 'ready' | 'none' | string; answer?: (text: string) => string } = {}) {
   resetLookForTests(); launcherCalls.length = 0;
-  const calls = { lift: [] as string[], standby: [] as string[], release: 0, look: [] as string[], cue: 0, asked: [] as string[], lines: [] as string[] };
+  const calls = { lift: [] as string[], standby: [] as string[], release: 0, look: [] as string[], cue: 0, asked: [] as string[], lines: [] as string[], records: [] as Array<{ event: string; metrics: Record<string, number | boolean> }> };
   let clock = 10_000, seq = 0, refs = 0;
   const deps: ReplicaStageDeps = {
     lift: async id => { calls.lift.push(id); await tick(1); return (o.lifts?.[id] ?? (() => found()))(); },
@@ -44,6 +44,7 @@ function rig(o: { lifts?: Record<string, () => LiftResult>; tai?: 'ready' | 'non
     release: async () => { calls.release++; },
     look: async side => { calls.look.push(side.sha256); return { imageRef: `img-${++refs}`, expiresAt: Date.now() + 120_000, sha256: side.sha256, preview: side.dataUri, source: 'camera', width: side.width, height: side.height, bytes: side.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true } satisfies LookCapture; },
     confirm: opts => confirmLook(opts, async () => ({ ok: true, confirmed: true })),
+    record: (event, metrics) => { calls.records.push({ event, metrics }); },
     cue: () => { calls.cue++; }, now: () => clock, momentMs: 20, rearmMs: 0, aspect: () => 16 / 9,
   };
   const stage = new ReplicaStage(deps);
@@ -160,11 +161,18 @@ await provesAsync({ ...C, id: 'v6873.replica.tai_looks_only_when_it_is_enlarged'
   stage.apply({ type: 'rotate', degrees: 30 }); stage.apply({ type: 'flip' }); stage.dock(); stage.undock(stage.state().shelf[0]!.id);
   assert.deepEqual(calls.look, [], 'lifting and handling a copy shows TAI nothing');
   assert.deepEqual(calls.asked, []); assert.equal(lookState().phase, 'idle'); assert.deepEqual(launcherCalls, []);
+  // What the probes read: one numbers-and-flags record per lift and per gesture, and none for a look yet.
+  const events = () => calls.records.map(r => r.event);
+  assert.equal(events().filter(e => e === 'replica-lift').length, 2); assert.ok(events().includes('replica-gesture')); assert.equal(events().includes('replica-look'), false);
+  assert.ok(calls.records.find(r => r.event === 'replica-gesture' && r.metrics.move === true) && calls.records.find(r => r.event === 'replica-gesture' && r.metrics.loupe === true));
+  assert.equal(calls.records.filter(r => r.metrics.move === true).length, 1, 'one record for the whole drag, not one per frame');
   // Enlarge: with nothing in hand, Expand enlarges the copy on the stage, and that is when TAI looks. Once.
   const front = stage.state().stage!.front.sha256!;
   await stage.expand();
   assert.deepEqual(calls.look.slice(0, 1), [front], 'the side showing is the one he sees');
   assert.deepEqual(calls.asked, [FIRST_QUESTION]);
+  assert.deepEqual(calls.records.find(r => r.event === 'replica-look')!.metrics, { sent: true, unavailable: false, expanded: true, first: true, asked: true });
+  assert.ok(calls.records.every(r => Object.values(r.metrics).every(v => typeof v === 'number' || typeof v === 'boolean')), 'records carry numbers and flags only');
   let rep = stage.state().stage!;
   assert.equal(stage.state().expanded, true); assert.equal(rep.name, 'guitar capo'); assert.match(rep.notes ?? '', /clamps across the strings/);
   assert.deepEqual(rep.callouts.map(c => [c.kind, c.label]), [['part', 'spring'], ['part', 'rubber pad'], ['part', 'lever']]);

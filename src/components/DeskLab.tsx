@@ -16,6 +16,7 @@ import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraLis
 import { compareSources, deskLabCamera, setDeskLabCamera, type CompareRow } from '../utils/tai/senses/deskLab';
 import { DeskSession } from '../utils/tai/senses/deskSession';
 import { listPageCameras, pageCameraChoice, setPageCameraChoice, PICTURE_WORDS, type PageCamera } from '../utils/tai/senses/deskPicture';
+import { emitHandsEvent } from '../utils/tai/hands/events';
 import { liveHealth } from '../utils/tai/insights/client';
 import { contextFlags } from '../utils/tai/insights/view';
 import { DeskStage } from './desklab/DeskStage';
@@ -82,6 +83,7 @@ export function DeskLab({ tai = null, keepSlot }: { tai?: ReplicaTai | null; kee
   const [session] = useState(() => new DeskSession());
   const [replicas] = useState(() => new ReplicaStage({
     cue: () => { playLiftCue(); },
+    record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics); },
     aspect: () => { const r = session.renderer.stage?.getBoundingClientRect(); return r && r.height > 0 ? r.width / r.height : 16 / 9; },
     readText: async dataUri => (await readDroppedImageText(dataUri)).lines.map(l => l.text),
   }));
