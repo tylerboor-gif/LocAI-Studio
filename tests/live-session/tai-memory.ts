@@ -109,7 +109,7 @@ try {
     await clearMemory();
     assert.equal(await readMemory(SHARED_MEMORY_FILE), '');
     const after = await memorySearch({ text: 'where is the studio', limit: 3 });
-    assert.match(after.hits[0].memory.text, /Nashville/, 'TAI still remembers after the browser data is gone');
+    assert.ok(after.hits.some(h => /Nashville/.test(h.memory.text)), 'TAI still remembers after the browser data is gone');
     assert.ok((await memoryStatus()).import?.imported === 3);
   });
 

@@ -265,7 +265,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         const contextManifest: import('../sessionProtocol').ContextManifest = (await packContextExact({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
           ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
           ...(context.memory?.compact.text ? { memory: [{ id: 'tai-memory', text: context.memory.compact.text }] } : {}),
-          ...(catchUp ? { history: catchUpDetail.lines.map(l => ({ id: l.id, kind: 'turn', text: l.line })) } : {}) }, invoke)).manifest;
+          ...(catchUp ? { history: catchUpDetail.lines.map(l => ({ id: l.id, kind: 'turn', text: l.line })) } : {}) }, invoke, { deadlineMs: 'per-text' })).manifest;   // after the reply: never delays speech
         // v6.8.7.3 D1: the earlier turns this reply had: those supplied above, plus the ones Apple's own session retains.
         const acct = result.contextAccounting;
         contextManifest.retained = { turns: acct?.retainedTurns ?? null, tokens: acct?.retainedTranscriptTokens ?? null, basis: acct?.retainedBasis ?? 'not-reported' };

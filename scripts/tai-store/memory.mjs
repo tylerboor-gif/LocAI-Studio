@@ -63,9 +63,11 @@ const words = (s) => String(s).toLowerCase().match(/[a-z0-9']+/g)?.filter(w => w
 const STOP = new Set(['the', 'and', 'for', 'that', 'this', 'with', 'you', 'your', 'are', 'was', 'what', 'who', 'how', 'when', 'where', 'his', 'her', 'its', 'our', 'has', 'have', 'did', 'does', 'owner', 'said', 'tai']);
 const cosine = (a, b) => { let d = 0, na = 0, nb = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) { d += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; } return na && nb ? d / Math.sqrt(na * nb) : 0; };
 const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });
+const SIM_STOP = new Set([...STOP, 'is', 'on', 'in', 'to', 'of', 'a', 'an', 'it', 'at', 'as', 'be', 'i', 'my', 'me', 'we']);
+const simWords = (s) => (String(s).toLowerCase().match(/[a-z0-9']+/g) ?? []).filter(w => w.length > 1 && !SIM_STOP.has(w)).map(w => w.length > 4 ? w.replace(/(ing|ed|es|s)$/, '') : w);
 /** How alike two memories are by their content words (0–1): the larger of overlap-over-union and overlap-over-smaller. */
 export function wordSimilarity(a, b) {
-  const A = new Set(words(a)), B = new Set(words(b));
+  const A = new Set(simWords(a)), B = new Set(simWords(b));
   if (!A.size || !B.size) return 0;
   let both = 0; for (const w of A) if (B.has(w)) both++;
   return Math.max(both / (A.size + B.size - both), both / Math.min(A.size, B.size) * (Math.min(A.size, B.size) >= 3 ? 1 : 0.5));

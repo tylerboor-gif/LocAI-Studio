@@ -4,6 +4,7 @@
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { PccQuotaLine } from '../PccQuotaLine';
 import { Button, ButtonRow, Disclosure, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
 import { getStallSnapshot, startStallMonitor, subscribeStalls } from '../../utils/perf/stallMonitor';
 import { liveHealth, type HardwareSample, type InsightsSummary, type ModelKey, type ProcessReading } from '../../utils/tai/insights/client';
@@ -253,6 +254,7 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
       <Surface data-ins-health-apple>
         <SurfaceHead title="Apple Intelligence" />
+        <PccQuotaLine />
         {nativeError ? <Gap>{`LocAI Senses can't be reached: ${nativeError}`}</Gap>
           : !native ? <Gap>Reading Apple Intelligence…</Gap>
           : !appleModule ? <Gap>{sensesApp?.state === 'ready' ? 'LocAI Senses did not report Apple Intelligence.' : 'LocAI Senses is not running, so Apple Intelligence cannot be checked.'}</Gap>

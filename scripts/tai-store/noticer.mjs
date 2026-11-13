@@ -44,14 +44,14 @@ export const EPISODE_SCHEMA = Object.freeze({ name: 'Episode', fields: [{ name: 
 const HEALTH = /\b(doctor|dr\.|physician|therapist|therapy|psychiatr\w*|diagnos\w*|medication|medicine|meds|prescri\w*|dosage|\d+\s?mg|surgery|hospital|clinic|symptom\w*|illness|disease|cancer|diabet\w*|asthma|allerg\w*|depress\w*|anxiety|adhd|autis\w*|pregnan\w*|blood pressure|cholesterol|injur\w*|chronic|migraine\w*|insomnia|rehab|sober|sobriety|disorder|mental health|my weight|blood test|biopsy|chemo\w*|insulin|antidepress\w*)\b/i;
 const MONEY = /(\$\s?\d|£\s?\d|€\s?\d|\b\d[\d,.]*\s?(dollars|bucks|usd|grand|k a year|k per year)\b|\b(salary|income|paycheck|wage|bonus|debt|loan|mortgage|rent is|credit card|bank account|account number|routing number|savings|net worth|invest\w*|stocks?|crypto|bitcoin|tax(es)?|irs|owe|owes|owed|budget is|afford|bankrupt\w*|insurance premium|pay(ing)? off|my bank|401k|ira|pension|inheritance|lawsuit|settlement)\b)/i;
 const OTHER_PERSON = /\b(my (wife|husband|partner|girlfriend|boyfriend|fianc[eé]e?|ex|mom|mum|mother|dad|father|son|daughter|kid|kids|child|children|brother|sister|sibling|uncle|aunt|cousin|grand(ma|pa|mother|father|son|daughter)|niece|nephew|in-laws?|friend|buddy|neighbou?r|boss|manager|coworker|colleague|client|landlord|roommate|bandmate|drummer|bassist|guitarist|singer)\w*|(he|she|they)('s| is| was| has| had| said| told| thinks?| wants?| needs?)|(his|her|their) (health|money|job|marriage|divorce|problem|secret|address|number))\b/i;
-const NAMED_PERSON = /(?:^|[\s,;])(?!(?:I|I'm|I've|I'll|I'd|TAI|LocAI|Mac|MacBook|iPhone|iPad|Apple|Qwen|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Logic|Ableton|Pro|Tools|GitHub|Chrome|Safari|Xcode|Desk|Lab)\b)[A-Z][a-z]{2,}\b(?:\s+(?:said|told|thinks|wants|needs|is|was|has|had|and I|and me)\b|'s\b)/;
+const NAMED_PERSON = /(?:^|[\s,;])(?!(?:I|I'm|I've|I'll|I'd|Today|Tomorrow|Yesterday|Tonight|This|That|These|Those|There|Here|What|Which|Everything|Something|Nothing|Everyone|Someone|The|Then|Now|Also|Well|And|But|Its|Our|Your|Their|His|Her|She|They|You|One|Each|Most|Some|Maybe|Music|Work|Home|Studio|TAI|LocAI|Mac|MacBook|iPhone|iPad|Apple|Qwen|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|January|February|March|April|May|June|July|August|September|October|November|December|Logic|Ableton|Pro|Tools|GitHub|Chrome|Safari|Xcode|Desk|Lab)\b)[A-Z][a-z]{2,}\b(?:\s+(?:said|told|thinks|wants|needs|is|was|has|had|and I|and me)\b|'s\b)/;
 const MAIL = /\b(e-?mail|inbox|the message from|that message|wrote to me|sent me)\b/i;
 /** Why this turn can only be remembered when the owner says "remember…", or null when it clears the screen. */
 export function explicitOnly(text) {
   const t = String(text ?? '');
   if (HEALTH.test(t)) return 'health';
   if (MONEY.test(t)) return 'money';
-  if (OTHER_PERSON.test(t) || NAMED_PERSON.test(t.replace(/^\s*\S+/, m => m.toLowerCase()))) return 'other-person';
+  if (OTHER_PERSON.test(t) || NAMED_PERSON.test(t)) return 'other-person';
   if (MAIL.test(t)) return 'mail';
   return null;
 }
