@@ -1,0 +1,136 @@
+// v6.8.7.3 D4 — the automation builder, mounted for real: When, If and Do all shown at once and filled in any order (no
+// steps), Save off until the automation is complete with ONE plain line saying what is missing, "Say" under Do with one
+// text field, and a saved Say landing in the launcher's store through the same route as every automation (paused). Also:
+// what a Say said shows in TAI Activity. The launcher's trigger store runs in-process; no network.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { createTriggers } from '../../scripts/tai-store/triggers.mjs';
+import { setTriggersTransportForTests, runTriggerNow, nextTriggerRun, postTriggerOutcome } from '../../src/utils/tai/triggers/client';
+import { TaiTriggersPanel, TaiTriggerSaid } from '../../src/components/TaiTriggersPanel';
+import { TaiSayingNow } from '../../src/components/TaiSayingNow';
+import { sayAloud, resetSayForTests } from '../../src/utils/tai/triggers/sayAloud';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const domWindow = document.defaultView!;
+Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, HTMLInputElement: domWindow.HTMLInputElement });
+const C = { claim: 'v6873.d4_automation_builder', evidence: 'production-mount' as const };
+const settle = () => new Promise(r => setTimeout(r, 20));
+const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { el!.dispatchEvent(new domWindow.Event('click', { bubbles: true })); await settle(); }); };
+// This DOM has no `oninput`, so call the field's own change handler, as a keystroke would.
+const typeInto = async (el: Element | null | undefined, text: string) => { assert.ok(el, 'field'); const k = Object.keys(el!).find(x => x.startsWith('__reactProps$'))!; await act(async () => { (el as any)[k].onChange({ target: { value: text } }); await settle(); }); };
+Object.defineProperty(domWindow, 'confirm', { value: () => { throw new Error('the browser confirm() must not be used'); }, configurable: true });
+
+let clock = new Date(2026, 10, 2, 9, 0).getTime();
+const store = createTriggers({ dir: mkdtempSync(join(tmpdir(), 'locai-builder-test-')), now: () => clock, autoTick: false });
+const saves: any[] = [];
+setTriggersTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+  const u = new URL(String(input).replace('/launcher', 'http://launcher.invalid'));
+  const body = init?.body ? JSON.parse(String(init.body)) : {};
+  if (u.pathname.endsWith('/save')) saves.push(body);
+  let code = 0, out: unknown = null;
+  await store.handleLocal(u, { method: init?.method ?? 'GET' } as never, (c: number, b: unknown) => { code = c; out = b; }, async () => ({ body }));
+  return new Response(JSON.stringify(out), { status: code || 404 });
+}) as typeof fetch);
+
+const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+await act(async () => { root.render(<TaiTriggersPanel />); await settle(); await settle(); });
+const button = (label: string, scope: ParentNode = host) => [...scope.querySelectorAll('button')].find(b => b.textContent?.trim() === label);
+const form = () => host.querySelector('[data-trigger-form]')!;
+const missing = () => [...form().querySelectorAll('[data-trigger-missing]')];
+const save = () => form().querySelector('[data-trigger-save]') as HTMLButtonElement;
+const section = (s: string) => form().querySelector(`[data-trigger-section="${s}"]`)!;
+
+await provesAsync({ ...C, id: 'v6873.d4.every_section_at_once_no_steps', sourceRef: 'TaiTriggersPanel AutomationEditor (When, If, Do; blocks)' }, async () => {
+  await click(button('New automation'));
+  assert.ok(form(), 'the builder opened');
+  for (const s of ['when', 'if', 'do']) assert.ok(section(s), `${s} is shown`);
+  assert.deepEqual(['when', 'if', 'do'].map(s => section(s).querySelector('.ui-surface-title')?.textContent), ['When', 'If', 'Do']);
+  assert.equal(button('Continue', form()), undefined, 'no steps to walk through'); assert.equal(form().querySelector('[aria-current="step"]'), null);
+  assert.equal(form().querySelector('input[type="checkbox"], select'), null, 'shared blocks only: no raw checkboxes or native menus');
+  // "Say" sits under Do, chosen, with one text field
+  const doOptions = [...section('do').querySelectorAll('[role="radio"]')].map(r => r.textContent);
+  assert.deepEqual(doOptions, ['Say', 'Remind me', 'Use a capability', 'Prepare a brief']);
+  assert.equal(section('do').querySelector('[role="radio"][aria-checked="true"]')?.textContent, 'Say');
+  assert.equal(section('do').querySelectorAll('[data-trigger-say]').length, 1, 'one text field for Say');
+});
+
+await provesAsync({ ...C, id: 'v6873.d4.save_off_with_one_line_until_complete_any_order', sourceRef: 'AutomationEditor missingParts → one status line; Save disabled' }, async () => {
+  assert.equal(save().disabled, true, 'nothing filled in: Save is off');
+  assert.equal(missing().length, 1, 'one line'); assert.equal(missing()[0].textContent, 'To save, add the words TAI should say.');
+  // Any order: If first (quiet time), then When (days), then Do (the words), then When again (time).
+  await click(section('if').querySelector('[role="switch"][aria-label="Not during my quiet time"]'));
+  assert.equal(section('if').querySelector('[role="switch"][aria-label="Not during my quiet time"]')?.getAttribute('aria-checked'), 'true');
+  for (const d of [1, 2, 3, 4, 5]) await click(section('when').querySelector(`[data-day="${d}"]`));
+  assert.equal(missing()[0].textContent, 'To save, add at least one day and the words TAI should say.', 'everything still missing, in one plain line');
+  await typeInto(section('do').querySelector('[data-trigger-say]'), 'Stand up');
+  assert.equal(missing()[0].textContent, 'To save, add at least one day.'); assert.equal(save().disabled, true);
+  await click(section('when').querySelector('[data-day="1"]'));
+  await click(section('when').querySelector('[data-day="3"]'));
+  assert.equal(section('when').querySelector('[data-day="1"]')?.getAttribute('aria-pressed'), 'true');
+  await typeInto(section('when').querySelector('input[type="time"]'), '15:00');
+  assert.equal(save().disabled, false, 'complete: Save is on'); assert.equal(missing().length, 1); assert.match(missing()[0].textContent ?? '', /^Ready to save/);
+  // switching what TAI does and back keeps the words; a reminder needs its own words too
+  await click([...section('do').querySelectorAll('[role="radio"]')].find(r => r.textContent === 'Use a capability'));
+  assert.equal(save().disabled, true); assert.match(missing()[0].textContent ?? '', /a capability and its required details/);
+  assert.equal(section('do').querySelector('[data-trigger-say]'), null);
+  await click([...section('do').querySelectorAll('[role="radio"]')].find(r => r.textContent === 'Say'));
+  assert.equal((section('do').querySelector('[data-trigger-say]') as HTMLInputElement).value, 'Stand up', 'the words are kept');
+  assert.equal(save().disabled, false);
+});
+
+await provesAsync({ ...C, id: 'v6873.d4.say_saved_through_the_same_route_paused', sourceRef: 'AutomationEditor fromDraft → client.saveTrigger → POST /tai/triggers/save → triggers.mjs validateTrigger' }, async () => {
+  await act(async () => { form().dispatchEvent(new domWindow.Event('submit', { bubbles: true, cancelable: true })); await settle(); await settle(); });
+  assert.equal(saves.length, 1);
+  const sent = saves[0];
+  assert.deepEqual(sent.action, { kind: 'say', text: 'Stand up' });
+  assert.deepEqual(sent.schedule, { time: '15:00', days: [1, 3] }); assert.deepEqual(sent.quietHours, { start: '22:00', end: '07:00' });
+  assert.equal(sent.name, 'Say “Stand up”', 'a blank name is taken from the words');
+  assert.equal(sent.allowEgress, false); assert.deepEqual(sent.standing, []);
+  assert.equal(host.querySelector('[data-trigger-form]'), null, 'the builder closed');
+  assert.match(host.textContent ?? '', /It starts paused/);
+  const saved = store.view().triggers.find((t: any) => t.action.kind === 'say');
+  assert.ok(saved); assert.equal(saved.enabled, false, 'paused until the owner turns it on');
+  assert.match(host.querySelector(`[data-trigger="${saved.id}"]`)?.textContent ?? '', /Say “Stand up”/);
+});
+
+await provesAsync({ ...C, id: 'v6873.d4.said_shows_in_tai_activity', sourceRef: 'TaiActionsWorkspace → TaiTriggerSaid (the trigger store’s run history for Say automations)' }, async () => {
+  await act(async () => root.render(<TaiTriggerSaid />));
+  await act(async () => { await settle(); });
+  assert.equal(host.querySelector('[data-tai-trigger-said]'), null, 'nothing said yet: nothing shown');
+  const saved = store.view().triggers.find((t: any) => t.action.kind === 'say');
+  await runTriggerNow(saved.id);
+  const { run } = await nextTriggerRun(0, 'builder-runner');
+  await postTriggerOutcome({ runId: run!.id, status: 'done', summary: 'Said aloud: “Stand up”.', actions: [], text: null });
+  await act(async () => { await new Promise(r => setTimeout(r, 2200)); });
+  const said = host.querySelector('[data-tai-trigger-said]');
+  assert.ok(said, 'TAI Activity lists what the automation said');
+  assert.match(said!.textContent ?? '', /Said by your automations/); assert.match(said!.textContent ?? '', /Said aloud: “Stand up”\./);
+  assert.equal(said!.querySelector('[data-trigger-run]')?.getAttribute('data-trigger-run'), 'done');
+  await act(async () => root.unmount()); host.remove();
+});
+
+await provesAsync({ ...C, id: 'v6873.d4.saying_banner_with_stop_on_every_page', sourceRef: 'TaiAppHost → TaiSayingNow (sayingNow store) → Stop → stopSaying → interrupt' }, async () => {
+  const h = document.createElement('div'); document.body.append(h); const r = createRoot(h);
+  await act(async () => { r.render(<TaiSayingNow />); await settle(); });
+  assert.equal(h.querySelector('[data-tai-saying]'), null, 'nothing shown while TAI is not saying anything');
+  const commands: any[] = [];
+  const bridge = { async get() { return { ok: true, status: 200, body: { state: 'running', subscribed: false } }; }, async events() {}, async post(_p: string, b: any) { commands.push(b ?? {}); return { ok: true, status: 202, body: {} }; } };
+  let result: Promise<{ outcome: string }> | null = null;
+  await act(async () => { result = sayAloud('Stand up', { id: 'banner-run', name: 'Stretch' }, { bridge, pollMs: 1, speakTimeoutMs: 5000 }); await settle(); });
+  const banner = h.querySelector('[data-tai-saying]');
+  assert.ok(banner, 'shown while he speaks, with or without a conversation');
+  assert.match(banner!.textContent ?? '', /TAI is saying “Stand up”/);
+  await click(banner!.querySelector('[data-tai-saying-stop]'));
+  assert.equal((await result!).outcome, 'stopped');
+  assert.ok(commands.some(c => c.cmd === 'interrupt' && c.cause === 'stop-control'));
+  await act(async () => { await settle(); });
+  assert.equal(h.querySelector('[data-tai-saying]'), null, 'gone once stopped');
+  await act(async () => r.unmount()); h.remove(); resetSayForTests();
+});
+
+setTriggersTransportForTests(null);
+finishEvidenceSuite('v6873 automation builder (mounted; launcher trigger store in-process)');

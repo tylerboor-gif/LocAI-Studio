@@ -13,6 +13,11 @@
  * Downtime: a scheduled time that passed while LocAI (or its window) was not running is recorded ONCE as "missed"
  * (with how many times), never caught up after closure and never stacked. A live-window lease binds scheduled pickup; a queued run nobody picked up within the dispatch deadline becomes
  * missed. Quiet hours hold a run (recorded, not run). Everything is under .locai/tai/triggers/ (mode 600).
+ *
+ * v6.8.7.3 D4 — "Say": TAI speaks the owner's own words aloud at the set time (the LocAI window speaks them through LocAI
+ * Voice, with or without a conversation open). Nothing runs: no capability, no model. When it cannot be said aloud — quiet
+ * hours, or LocAI (or its window) was not running — the words are kept for the start of the owner's next conversation
+ * (when that delivery is on), saying why. Other actions keep the downtime rule above unchanged.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -74,6 +79,7 @@ export function validateTrigger(input, existing = null, now = Date.now()) {
   let action;
   if (a.kind === 'brief') action = { kind: 'brief' };
   else if (a.kind === 'instruction') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TAI should do.' }; action = { kind: 'instruction', text }; }
+  else if (a.kind === 'say') { const text = clean(a.text, 400); if (!text) return { error: 'Write what TAI should say.' }; action = { kind: 'say', text }; }
   else if (a.kind === 'capability') {
     const capabilityId = clean(a.capabilityId, 80); if (!capabilityId) return { error: 'Choose what TAI should do.' };
     const args = a.args && typeof a.args === 'object' && !Array.isArray(a.args) ? a.args : {};
@@ -92,6 +98,12 @@ export function validateTrigger(input, existing = null, now = Date.now()) {
 
 const MORNING_BRIEF = (now) => ({ id: MORNING_BRIEF_ID, name: 'Morning brief', kind: 'schedule', schedule: { time: '07:30', days: [1, 2, 3, 4, 5] }, calendar: null, action: { kind: 'brief' },
   quietHours: null, delivery: { mac: true, remote: true, nextConversation: true }, allowEgress: false, standing: [], enabled: false, builtin: 'morning-brief', createdAt: now, updatedAt: now, enabledAt: null, lastScheduledFor: null, lastRun: null });
+
+/* v6.8.6.4 Gate 4 (#96): only an owner's own words (`instruction`, and from v6.8.7.3 `say`) may lead an unrelated answer. A
+ * capability run's outcome (ran, failed, waiting for approval) is a `status` notice: it waits for a greeting or an
+ * explicit "any updates?", so "What's the temperature?" can never be answered with a pending calendar deletion. */
+const noticeKind = (t) => t.action.kind === 'brief' ? 'brief' : t.action.kind === 'instruction' || t.action.kind === 'say' ? 'reminder' : 'status';
+const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 export function createTriggers({ dir, now = () => Date.now(), log = () => {}, tickMs = 30_000, autoTick = true }) {
   const file = join(dir, 'triggers.json');
@@ -162,6 +174,19 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     for (const p of state.pending) if (p.triggerId === triggerId && ['waiting', 'claimed'].includes(p.status)) transition(p, 'cancelled', { decidedAt: now(), outcome: reason });
   }
   const busy = (t) => state.runs.some((r) => r.triggerId === t.id && (r.status === 'queued' || r.status === 'running'));
+  /** v6.8.7.3 D4: a Say that could not be said aloud is kept for the next conversation (when that delivery is on), with why. */
+  function keepSayForNext(t, r, why) {
+    if (t.action?.kind !== 'say' || !t.delivery?.nextConversation) return;
+    const when = clock(r.scheduledFor ?? r.at);
+    const text = why === 'quiet' ? `It was your quiet time at ${when}, so I didn’t say this aloud. You asked me to say: “${t.action.text}”`
+      : `At ${when} I was due to say this aloud, but LocAI wasn’t running then. You asked me to say: “${t.action.text}”`;
+    for (const n of state.notices) if (n.channel === 'next' && n.triggerId === t.id && !n.consumedAt) n.consumedAt = now();
+    state.notices.unshift({ id: `ntc-${randomBytes(5).toString('hex')}`, channel: 'next', triggerId: t.id, name: t.name, at: now(), kind: 'reminder', expiresAt: dayOf(now(), 1).getTime(), status: 'queued', headline: text.slice(0, 280), text });
+    if (state.notices.length > MAX_NOTICES) state.notices.length = MAX_NOTICES;
+    r.delivered = { mac: null, remote: false, nextConversation: true };
+    r.summary = `${r.summary} You’ll hear it at the start of your next conversation.`;
+    if (state.runs.find((x) => x.triggerId === t.id) === r) t.lastRun = { at: r.at, status: r.status, summary: r.summary };
+  }
 
   /** One scheduler pass. Exported for tests (the launcher calls it every tickMs). */
   function tick() {
@@ -173,16 +198,16 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       const since = Math.max(t.lastScheduledFor ?? 0, t.enabledAt ?? t.createdAt ?? 0);
       if (due <= since) continue;
       t.lastScheduledFor = due; changed = true;
-      if (inQuietHours(t.quietHours, due)) { addRun(t, { scheduledFor: due, status: 'held-quiet', summary: `Quiet hours (${t.quietHours.start}–${t.quietHours.end}): not run.`, finishedAt: t0 }); continue; }
+      if (inQuietHours(t.quietHours, due)) { keepSayForNext(t, addRun(t, { scheduledFor: due, status: 'held-quiet', summary: `Quiet hours (${t.quietHours.start}–${t.quietHours.end}): not run.`, finishedAt: t0 }), 'quiet'); continue; }
       if (!runnerWasPresent(due)) {
         const n = dueCount(t.schedule, since, due);
-        addRun(t, { scheduledFor: due, status: 'missed', summary: `LocAI wasn’t running at ${new Date(due).toLocaleString()}${n > 1 ? ` (missed ${n} times)` : ''}; not run late.`, finishedAt: t0 });
+        keepSayForNext(t, addRun(t, { scheduledFor: due, status: 'missed', summary: `LocAI wasn’t running at ${new Date(due).toLocaleString()}${n > 1 ? ` (missed ${n} times)` : ''}; not run late.`, finishedAt: t0 }), 'missed');
         continue;
       }
       if (busy(t)) { addRun(t, { scheduledFor: due, status: 'skipped', summary: 'The previous run had not finished; this one was skipped (no stacking).', finishedAt: t0 }); continue; }
       addRun(t, { scheduledFor: due, runnerEpoch: runner.epoch, schedulingDelayMs: t0 - due });
     }
-    for (const r of state.runs) if (r.status === 'queued' && ((r.runnerEpoch && (!runner || runner.epoch !== r.runnerEpoch || t0 - runner.lastSeen > RUNNER_LEASE_MS)) || t0 - r.at > TRIGGER_GRACE_MS)) { Object.assign(r, { status: 'missed', summary: 'No LocAI window on the Mac picked this run up in time; not run late.', finishedAt: t0 }); const t = state.triggers.find((x) => x.id === r.triggerId); if (t) t.lastRun = { at: r.at, status: 'missed', summary: r.summary }; changed = true; }
+    for (const r of state.runs) if (r.status === 'queued' && ((r.runnerEpoch && (!runner || runner.epoch !== r.runnerEpoch || t0 - runner.lastSeen > RUNNER_LEASE_MS)) || t0 - r.at > TRIGGER_GRACE_MS)) { Object.assign(r, { status: 'missed', summary: 'No LocAI window on the Mac picked this run up in time; not run late.', finishedAt: t0 }); const t = state.triggers.find((x) => x.id === r.triggerId); if (t) { t.lastRun = { at: r.at, status: 'missed', summary: r.summary }; keepSayForNext(t, r, 'missed'); } changed = true; }
     for (const p of state.pending) if (['waiting', 'claimed'].includes(p.status) && t0 >= Math.min(p.expiresAt, p.claimExpiresAt ?? Infinity)) { transition(p, 'expired', { decidedAt: t0, outcome: 'Approval expired before execution.' }); changed = true; }
     if (changed) { save(); wake(); }
   }
@@ -197,6 +222,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     const when = Number(scheduledFor) || now();
     const r = inQuietHours(t.quietHours, now()) ? addRun(t, { scheduledFor: when, status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now() })
       : busy(t) ? addRun(t, { scheduledFor: when, status: 'skipped', summary: 'The previous run had not finished (no stacking).', finishedAt: now() }) : addRun(t, { scheduledFor: when });
+    if (r.status === 'held-quiet') keepSayForNext(t, r, 'quiet');
     save(); wake(); return { code: 200, body: { status: r.status, runId: r.id } };
   }
   /** An authenticated external call (Remote TAI, a paired device). Owner-named external triggers only; no stacking. */
@@ -207,7 +233,7 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
     if (!t.enabled) return { code: 409, body: { status: 'paused', reply: `${t.name} is paused in TAI.` } };
     const times = (ext.get(t.id) ?? []).filter((x) => now() - x < 10 * 60_000); if (times.length >= 6) return { code: 429, body: { status: 'rate', reply: `${t.name} ran several times just now; try again later.` } };
     times.push(now()); ext.set(t.id, times);
-    if (inQuietHours(t.quietHours, now())) { addRun(t, { scheduledFor: now(), status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now(), by: clean(by, 60) }); save(); return { code: 200, body: { status: 'held-quiet', reply: `${t.name} is in its quiet hours, so it didn’t run.` } }; }
+    if (inQuietHours(t.quietHours, now())) { keepSayForNext(t, addRun(t, { scheduledFor: now(), status: 'held-quiet', summary: 'Quiet hours: not run.', finishedAt: now(), by: clean(by, 60) }), 'quiet'); save(); return { code: 200, body: { status: 'held-quiet', reply: `${t.name} is in its quiet hours, so it didn’t run.` } }; }
     if (busy(t)) return { code: 409, body: { status: 'busy', reply: `${t.name} is already running.` } };
     const r = addRun(t, { scheduledFor: now(), by: clean(by, 60), deviceId }); save(); wake();
     return { code: 202, body: { status: 'queued', runId: r.id, reply: `${t.name} started on your Mac.` } };
@@ -279,13 +305,10 @@ export function createTriggers({ dir, now = () => Date.now(), log = () => {}, ti
       Object.assign(r, { status: 'running', claimedAt: now() }); save();
       json(200, { run: r, trigger: t }); return true;
     }
-    /* v6.8.6.4 Gate 4 (#96): only an owner's own reminder text (`instruction`) may lead an unrelated answer. A
-     * capability run's outcome (ran, failed, waiting for approval) is a `status` notice: it waits for a greeting or an
-     * explicit "any updates?", so "What's the temperature?" can never be answered with a pending calendar deletion. */
-    const noticeKind = (t) => t.action.kind === 'brief' ? 'brief' : t.action.kind === 'instruction' ? 'reminder' : 'status';
     if (!get && p === 'outcome') {
       const r = runOf(clean(body.runId, 40)); if (!r || r.status !== 'running') { json(404, { error: 'No such running trigger run.' }); return true; }
-      const status = ['done', 'failed', 'waiting-approval', 'refused'].includes(body.status) ? body.status : 'failed';
+      // v6.8.7.3 D4: `stopped` — the owner pressed Stop while (or before) a Say was spoken; nothing of it is delivered later.
+      const status = ['done', 'failed', 'waiting-approval', 'refused', 'stopped'].includes(body.status) ? body.status : 'failed';
       const actions = Array.isArray(body.actions) ? body.actions.slice(0, 10).map((a) => ({ capabilityId: clean(a?.capabilityId, 80), title: clean(a?.title, 120), state: clean(a?.state, 30), detail: clean(a?.detail, 200) })) : [];
       const text = body.text == null ? null : String(body.text).slice(0, 6000), headline = clean(body.headline, 300);
       const t = state.triggers.find((x) => x.id === r.triggerId);

@@ -140,6 +140,27 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-disclosure-body { padding: 4px 4px 8px 24px; font-size: 13px; color: var(--text-dim); }
 .ui-disclosure-body pre { margin: 8px 0; padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow-x: auto; font-size: 12px; }
 
+/* ── Pill (v6.8.7.3): a row of small buttons, one opens into a panel below ── */
+.ui-pill-group { display: grid; gap: 8px; margin-top: 8px; min-width: 0; }
+.ui-pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--ui-glass-border); background: var(--ui-glass-2); color: var(--text); font: inherit; font-size: 12px; font-weight: 550;
+  cursor: pointer; box-shadow: inset 0 1px 0 var(--ui-glass-edge);
+}
+.ui-pill-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.ui-pill:hover { background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-glass-2)); }
+.ui-pill:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-pill.is-open { border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent); background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-glass-2)); }
+.ui-pill-chevron { color: var(--text-dim); transition: transform 140ms ease; flex-shrink: 0; }
+.ui-pill.is-open .ui-pill-chevron { transform: rotate(180deg); }
+.ui-pill-panel {
+  padding: 12px 14px; border-radius: var(--ui-radius-sm); border: 1px solid var(--ui-glass-border); background: var(--ui-glass-2);
+  box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.06); font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; min-width: 0;
+}
+.ui-pill-panel h4, .ui-pill-panel strong { color: var(--text); }
+.ui-pill-panel blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid color-mix(in srgb, var(--ui-accent) 45%, transparent); color: var(--text); font-size: 12.5px; line-height: 1.5; }
+
 /* ── SettingRow ──────────────────────────────────────────────────────────── */
 /* Flex with wrap: label and help take the room they need (at least 14rem); the control sits beside them, or below when
    the column is narrow. A label never collapses to one letter per line. */
@@ -192,7 +213,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 @media (max-width: 640px) { :root:has([data-tai-dock]) .tai-workspace-content { padding-bottom: 190px; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-toggle-track, .ui-toggle-thumb, .ui-select-chevron, .ui-disclosure-chevron, .ui-button { transition: none; }
+  .ui-toggle-track, .ui-toggle-thumb, .ui-select-chevron, .ui-disclosure-chevron, .ui-pill-chevron, .ui-button { transition: none; }
 }
 
 /* TaiWorkspaceFrame's own settings (canvas width, panel spacing) and the per-panel width menu. */

@@ -653,6 +653,13 @@
       "timeoutSec": 30,
       "detail": true
     },
+    "pickup-say-automation": {
+      "title": "A Say automation firing with no session open: Ty hears it and presses Enter",
+      "kind": "module",
+      "module": "scripts/probe/probes/pickup-say-automation.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
     "pickup-web-count": {
       "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
       "kind": "module",
@@ -965,7 +972,8 @@
       "insights-apple-bridge",
       "insights-evals",
       "insights-hardware-sample",
-      "pickup-web-count"
+      "pickup-web-count",
+      "pickup-say-automation"
     ],
     "pickup-b": [
       "kit-self-check",
@@ -975,7 +983,8 @@
       "insights-apple-bridge",
       "insights-evals",
       "insights-hardware-sample",
-      "pickup-web-count"
+      "pickup-web-count",
+      "pickup-say-automation"
     ]
   }
 }

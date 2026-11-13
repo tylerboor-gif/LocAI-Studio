@@ -97,6 +97,8 @@ import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
+import { sayAloud, sayingNow, stopSaying } from '../utils/tai/triggers/sayAloud';
+import { TaiSayingNow } from './TaiSayingNow';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { BrowserLiveView } from './BrowserLiveView';
 import { handsPresence, subscribeHandsPresence, pauseHandsForOwnerAction, applyHandsOwnerUtterance } from '../utils/tai/hands/pilot';
@@ -298,13 +300,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return startTriggerRunner({
       compose: async (prompt, signal) => { brain ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return brain.respond(prompt, { turnIndex: 0, history: [], signal } as never); },
       activity: () => activityList({ limit: 200 }),
+      // v6.8.7.3 D4: a Say automation speaks in TAI's current voice, with or without a conversation open.
+      say: (text, o) => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
     });
   }, []);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
     session: () => controller.getSnapshot(),
-    stop: async () => { await controller.interrupt('stop-control'); },
+    stop: async () => { stopSaying(); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
   }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
@@ -462,13 +466,13 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
   const [ambientError, setAmbientError] = useState('');
   const live = !ENDED.includes(session.state);
-  const ownerStop = useCallback(() => { pauseHandsForOwnerAction(); discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
+  const ownerStop = useCallback(() => { stopSaying(); pauseHandsForOwnerAction(); discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
   useEffect(() => {
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
-      if (!e.repeat && e.ctrlKey && e.altKey && !e.metaKey && (e.code === 'Period' || e.key === '.') && current.mode !== 'text' && !ENDED.includes(current.state)) {
-        e.preventDefault(); e.stopPropagation(); ownerStop();
-      }
+      if (e.repeat || !e.ctrlKey || !e.altKey || e.metaKey || !(e.code === 'Period' || e.key === '.')) return;
+      if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
+      else if (sayingNow()) { e.preventDefault(); e.stopPropagation(); stopSaying(); }   // v6.8.7.3 D4: a Say with no conversation open
     };
     window.addEventListener('keydown', emergencyStop, true);
     return () => window.removeEventListener('keydown', emergencyStop, true);
@@ -535,7 +539,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     : composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
-  const stopReply = useCallback(() => { void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3
+  const stopReply = useCallback(() => { void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3 (LocAI Voice's interrupt also cuts a Say being spoken)
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
@@ -580,6 +584,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const selected = labActive && facts.selected;
   return (
     <>
+      {/* v6.8.7.3 D4: while a Say automation speaks (with or without a conversation open), what he is saying and Stop. */}
+      <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
       {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openModelHealth} /></>, facts.usageRailEl)}
@@ -618,7 +624,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onVoiceOn: () => { void controller.startCapture().then(r => { if (!r.started && r.reason) setError(r.reason); }); },
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
-          onInterrupt: () => void controller.interrupt('stop-control'),
+          onInterrupt: () => { stopSaying(); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,

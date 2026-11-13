@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, ButtonRow } from './ui';
 import { TaiActivityLedger } from './TaiActivityLedger';
-import { TaiTriggerApprovals } from './TaiTriggersPanel';
+import { TaiTriggerApprovals, TaiTriggerSaid } from './TaiTriggersPanel';
 import { HandsPilotLab } from './HandsPilotLab';
 
 /** Keeps the existing Activity board geometry; the Actions panel owns work and its receipts. */
@@ -14,7 +14,7 @@ export function TaiActionsWorkspace({ focusId, onOpenMemory }: { focusId?: strin
       <Button role="tab" id="parking-simulation-tab" data-action-tab="simulation" tabIndex={view === 'simulation' ? 0 : -1} aria-selected={view === 'simulation'} aria-controls="parking-simulation-panel" variant={view === 'simulation' ? 'primary' : 'quiet'} onClick={() => setView('simulation')}>Parking simulation</Button>
     </ButtonRow>
     <div role="tabpanel" id="activity-history-panel" aria-labelledby="activity-history-tab" hidden={view !== 'history'}>
-      <TaiTriggerApprovals /><TaiActivityLedger focusId={receipt ?? focusId} onOpenMemory={onOpenMemory} />
+      <TaiTriggerApprovals /><TaiTriggerSaid /><TaiActivityLedger focusId={receipt ?? focusId} onOpenMemory={onOpenMemory} />
     </div>
     <div role="tabpanel" id="parking-simulation-panel" aria-labelledby="parking-simulation-tab" hidden={view !== 'simulation'}>
       <HandsPilotLab active={view === 'simulation'} onShowHistory={id => { setReceipt(id); setView('history'); }} />

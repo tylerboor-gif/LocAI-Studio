@@ -228,6 +228,10 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6872-insights-workbench.tsx',
   'tests/mounted-ui/v6872-insights-turns.tsx',
   'tests/mounted-ui/v6872-new-models.tsx',
+  'tests/live-session/v6873-say-automation.ts',
+  'tests/live-session/v6873-speech-no-addresses.ts',
+  'tests/mounted-ui/v6873-automation-builder.tsx',
+  'tests/mounted-ui/v6873-source-pills.tsx',
 ];
 
 /** v6.8.7.3 (Pick It Up): new regression files, carried by the development manifest. */

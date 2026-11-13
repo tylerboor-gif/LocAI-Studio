@@ -251,6 +251,9 @@ export type TaiInterruptionPolicy = 'conversational' | 'immediate' | 'unavailabl
 export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section: 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid'; configId: string; values: Record<string, string | number | null>; defaults: boolean;
   /** Apple only: the guardrail mode LocAI Senses confirmed it opened the session with (never assumed from the request). */
   effectiveGuardrails?: string }
+/** v6.8.7.3 D5 — one page a web answer used (browser/webSources.ts builds it): the site's name for its pill; opened, the
+ *  page title, address, when LocAI read it (ms) and the passages the answer was given. `labels`: the [W1]… markers. */
+export interface TaiWebSource { labels: string[]; site: string; title: string; url: string; fetchedAt: number; passages: string[] }
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
@@ -261,6 +264,8 @@ export interface TaiTurnRoute {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for the model call (context/budget.ts): what was supplied,
    *  omitted and cut, per slice, and whether the token counts were exact or estimated. */
   contextManifest?: ContextManifest;
+  /** v6.8.7.3 D5: the pages a web answer used, shown as source pills under the reply (never spoken). */
+  webLookup?: { sources: TaiWebSource[] };
   decisionId?: string;
   tier?: 'rules' | 'apple-model' | 'keyword-fallback';
   intent?: string;

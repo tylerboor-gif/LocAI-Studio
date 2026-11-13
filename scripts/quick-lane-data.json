@@ -1390,6 +1390,9 @@
     "tests/work-queue/remote-lane.ts": [
       "Security",
       "Governor"
+    ],
+    "tests/live-session/v6873-say-automation.ts": [
+      "Governor"
     ]
   }
 }
