@@ -240,6 +240,7 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/storage-integrity/v6873-memory-tiers.ts',
   'tests/storage-integrity/v6873-mac-store.ts',
   'tests/live-session/v6873-bargein-matrix.ts',
+  'tests/live-session/v6873-replica-gestures.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
