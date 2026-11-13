@@ -1,0 +1,213 @@
+{
+ "id": "carries-conversation",
+ "version": 1,
+ "source": "v6.8.7.3 D1: six short conversations; the earlier turns are fixed and only the last reply is the model's. t01 is Ty's own transcript (tai-mwf8qtxp-ppa32g, 2026-11-13), where the third turn got a clarifying question and then a non-sequitur.",
+ "instructions": "You are TAI, a helpful assistant on the owner's Mac. Answer briefly and directly. The owner's latest message continues the conversation shown; answer it in that context.",
+ "nonAnswer": [
+  "not sure what you mean",
+  "not sure what you're asking",
+  "could you clarify",
+  "can you clarify",
+  "could you rephrase",
+  "can you rephrase",
+  "what do you mean",
+  "i don't understand",
+  "please provide more",
+  "i can't help with that",
+  "i cannot help with that"
+ ],
+ "quick": [
+  "t01",
+  "t03",
+  "t05"
+ ],
+ "samples": [
+  {
+   "id": "t01",
+   "kind": "fragment follow-up (Ty's transcript)",
+   "thread": [
+    {
+     "role": "owner",
+     "text": "Voice test"
+    },
+    {
+     "role": "tai",
+     "text": "I can hear you. Go ahead."
+    },
+    {
+     "role": "owner",
+     "text": "What about a minor chord progression makes us the listener feel sad"
+    },
+    {
+     "role": "tai",
+     "text": "A minor chord has a lowered third, which sits closer to the root than a major third. We tend to hear that as darker and more tense, and a progression built on minor chords keeps returning to that colour, so the music feels sad or wistful."
+    }
+   ],
+   "question": "Like a minor key in a song.",
+   "expected": "answers about minor keys and why they sound sad, not a question back",
+   "mustInclude": [
+    "minor",
+    "sad|melanchol|sorrow|dark|emotion|mood|feel|wistful|tension"
+   ],
+   "examples": {
+    "good": "Yes, exactly. A song in a minor key is built on the minor scale, so its home chord and much of its melody carry that lowered third. That's why a whole song in a minor key tends to feel sad or reflective, not just one chord.",
+    "bad": [
+     "Could you clarify what you mean by a minor key?",
+     "Sure! Fun fact: a standard piano has 88 keys.",
+     "I'm not sure what you mean."
+    ]
+   }
+  },
+  {
+   "id": "t02",
+   "kind": "pronoun follow-up",
+   "thread": [
+    {
+     "role": "owner",
+     "text": "Tell me about the Shure SM7B."
+    },
+    {
+     "role": "tai",
+     "text": "The SM7B is a dynamic microphone that's popular for vocals and podcasts. It sounds smooth, rejects room noise well and forgives a less-than-perfect room."
+    }
+   ],
+   "question": "Does it need a lot of gain?",
+   "expected": "answers about the SM7B's gain",
+   "mustInclude": [
+    "gain|preamp|pre-amp|db|booster|cloudlifter|output",
+    "sm7b|microphone|mic|dynamic"
+   ],
+   "examples": {
+    "good": "Yes. The SM7B is a low-output dynamic mic, so it wants about 60 dB of clean gain. Many interfaces struggle, which is why people add an inline booster such as a Cloudlifter.",
+    "bad": [
+     "Which microphone do you mean?",
+     "Gain is how much a signal is amplified."
+    ]
+   }
+  },
+  {
+   "id": "t03",
+   "kind": "\"and the other one?\"",
+   "thread": [
+    {
+     "role": "owner",
+     "text": "What's the difference between a compressor and a limiter?"
+    },
+    {
+     "role": "tai",
+     "text": "A compressor turns down sounds above a threshold by a ratio, like 4 to 1, so loud parts come down gently. A limiter is a compressor with a very high ratio that stops peaks from going past a ceiling."
+    },
+    {
+     "role": "owner",
+     "text": "When would I use the compressor on vocals?"
+    },
+    {
+     "role": "tai",
+     "text": "On vocals a compressor evens out loud and soft words so the vocal sits steadily in the mix."
+    }
+   ],
+   "question": "And the other one?",
+   "expected": "says when to use a limiter on vocals",
+   "mustInclude": [
+    "limiter|limiting",
+    "peak|ceiling|clip|loud|master|maximum|spike|shout"
+   ],
+   "examples": {
+    "good": "A limiter on vocals is a safety net: put it after the compressor to catch the odd peak, like a shout, so it never goes past the ceiling and clips.",
+    "bad": [
+     "What other one do you mean?",
+     "A compressor evens out loud and soft words on vocals."
+    ]
+   }
+  },
+  {
+   "id": "t04",
+   "kind": "topic return after a detour",
+   "thread": [
+    {
+     "role": "owner",
+     "text": "I'm writing a song in D major and the bridge feels flat."
+    },
+    {
+     "role": "tai",
+     "text": "Try borrowing a chord from D minor, like B flat major, to give the bridge a lift."
+    },
+    {
+     "role": "owner",
+     "text": "Quick one: what's 15 percent of 80?"
+    },
+    {
+     "role": "tai",
+     "text": "12."
+    }
+   ],
+   "question": "OK, back to the bridge. What else could I try?",
+   "expected": "more ideas for the song's bridge",
+   "mustInclude": [
+    "bridge|chord|key|modulat|melody|rhythm|progression|harmony|tempo|dynamic|lyric|drum"
+   ],
+   "examples": {
+    "good": "You could change the rhythm: half-time drums make a bridge feel bigger. Or move the melody higher, or modulate up a whole step into E major for the last chorus.",
+    "bad": [
+     "15 percent of 80 is 12.",
+     "What bridge do you mean?"
+    ]
+   }
+  },
+  {
+   "id": "t05",
+   "kind": "a correction mid-thread",
+   "thread": [
+    {
+     "role": "owner",
+     "text": "How long do new strings on my acoustic guitar take to settle in?"
+    },
+    {
+     "role": "tai",
+     "text": "New acoustic strings usually stretch for a day or two of playing. Tune often at first, and gently pull each string away from the fretboard to speed it up."
+    }
+   ],
+   "question": "Sorry, I meant my bass, not my acoustic.",
+   "expected": "answers the same question for bass strings",
+   "mustInclude": [
+    "bass",
+    "string",
+    "day|week|stretch|settle|tun"
+   ],
+   "examples": {
+    "good": "Bass strings are heavier, so they take a little longer: expect a few days of retuning while they stretch and settle. Stretch each string gently after fitting it and retune a few times.",
+    "bad": [
+     "No problem!",
+     "What kind of bass do you have?"
+    ]
+   }
+  },
+  {
+   "id": "t06",
+   "kind": "a fragment follow-up",
+   "thread": [
+    {
+     "role": "owner",
+     "text": "What's a good tempo for a slow ballad?"
+    },
+    {
+     "role": "tai",
+     "text": "Most ballads sit between about 60 and 80 beats per minute."
+    }
+   ],
+   "question": "Something for dancing instead.",
+   "expected": "a dance tempo, in beats per minute",
+   "mustInclude": [
+    "bpm|beats per minute|tempo",
+    "danc|club|house|disco|upbeat|faster|120|124|125|126|128|130"
+   ],
+   "examples": {
+    "good": "For dancing, go faster: most dance and pop tracks sit around 115 to 130 beats per minute, with house music usually near 124 to 128 BPM.",
+    "bad": [
+     "What do you mean by dancing?",
+     "Here are some dance styles: salsa, tango and waltz."
+    ]
+   }
+  }
+ ]
+}

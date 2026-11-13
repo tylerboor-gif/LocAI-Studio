@@ -25,7 +25,9 @@ export async function run(ctx) {
   if (!res.ok) return { status: 'fail', code: `RESULT_HTTP_${res.status || 'ERROR'}`, metrics };
   const rows = res.body?.results ?? [];
   if (!rows.length) return { status: 'fail', code: 'NO_RESULTS', metrics };
-  const engines = new Set(rows.map((r) => r.engine));
+  // v6.8.7.3: the two memory skills run in the launcher through the production noticer (Apple's model decides what to
+  // keep; LocAI scores it), never through Apple's Evaluations framework. They are counted, but not in the framework check.
+  const engines = new Set(rows.filter((r) => r.engine !== 'locai-memory-check').map((r) => r.engine));
   metrics.engineIsAppleEvaluations = engines.size === 1 && engines.has('apple-evaluations');
   const subjectsSeen = new Set(rows.map((r) => r.subject));
   for (const r of rows) {

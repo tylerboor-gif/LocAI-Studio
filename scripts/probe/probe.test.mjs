@@ -2,6 +2,7 @@ import './hands-native.test.mjs';
 import './ci-stage.test.mjs';
 import './browse-b.test.mjs';
 import './pickup.test.mjs';
+import './pickup-memory.test.mjs';
 // v6.8.6.4 Gate 1b — probe kit and verifier, against fixtures (Linux CI; no Mac, no network, no GitHub).
 //   node --test scripts/probe/
 import { test } from 'node:test';

@@ -69,8 +69,28 @@ export const SKILL_NAMES: Record<string, string> = {
   'tool-use': 'Uses tools correctly',
   'web-faithfulness': 'Answers from the web faithfully',
   'resource-cost': 'Light on the Mac',
+  // v6.8.7.3
+  'carries-conversation': 'Carries a conversation',
+  'remembers-correctly': 'Remembers correctly',
+  'no-invented-memories': "Doesn't invent memories",
 };
 export const skillName = (id: string) => SKILL_NAMES[id] ?? id;
+/** v6.8.7.3: what each skill checks, in one plain line for the Skills tab. */
+export const SKILL_MEANINGS: Record<string, string> = {
+  'routing-accuracy': 'Whether TAI sends each kind of request to the right place.',
+  'typed-output': 'Whether TAI fills in a fixed form exactly as asked.',
+  'fast-lane-quality': 'Whether short, everyday questions get a right, complete and brief answer.',
+  latency: 'How soon TAI starts answering.',
+  context: 'Whether TAI still knows what you said near the start of a long conversation.',
+  'guardrail-false-refusals': 'Whether TAI answers ordinary requests instead of refusing them.',
+  'tool-use': 'Whether TAI picks the right tool, such as your calendar or the weather, with the right details.',
+  'web-faithfulness': 'Whether an answer from web pages sticks to what the pages say.',
+  'resource-cost': 'How much memory an answer costs the Mac.',
+  'carries-conversation': 'Whether a follow-up like "like a minor key in a song" gets an answer about what you were just talking about, not a question back or a change of subject.',
+  'remembers-correctly': 'After a scripted conversation, whether TAI kept the things worth keeping and finds them again when asked later.',
+  'no-invented-memories': "After the same conversation, whether TAI kept nothing it shouldn't: small talk, one-off requests, health, money, other people's business, his own words, Mail, or anything you didn't say.",
+};
+export const skillMeaning = (id: string) => SKILL_MEANINGS[id] ?? null;
 
 // ── Plain meanings ──
 const MEANING: Record<MetricId, Record<'Good' | 'OK' | 'Struggling', string>> = {

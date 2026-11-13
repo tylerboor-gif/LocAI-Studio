@@ -20,6 +20,8 @@ export interface MemoryStatus {
   manifest: MemoryStoreManifest; memories: number; bySource: Record<string, number>; vectors: Record<string, number>; pending: number;
   import: { at: number; lastAt: number; imported: number; files: Array<{ path: string; entries: number; imported: number }> } | null;
   reindexedAt: number | null; path: string; journal: string; embedderAvailable: boolean;
+  /** v6.8.7.3 D2: live memories per tier (past conversations not included) and how many past conversations are kept. */
+  byTier?: Partial<Record<'core' | 'known' | 'noticed', number>>; episodes?: number;
 }
 export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
   /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */

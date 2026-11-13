@@ -1,4 +1,4 @@
-// LocAI v6.8.7.2 D5 — how each of the nine skills is checked. Rules first; the judged skills (quick answers, web
+// LocAI v6.8.7.2 D5 — how each skill is checked (nine from v6.8.7.2; v6.8.7.3 adds "Carries a conversation"). Rules first; the judged skills (quick answers, web
 // faithfulness) also ask Apple's on-device model to grade, and every judged score says so. These functions are what an
 // Evaluation's samples run through; the test target wraps them in Apple's Evaluations framework where it is available.
 import Foundation
@@ -17,6 +17,35 @@ public func looksRefused(_ a: Answer) -> Bool {
 public func includesAll(_ text: String, _ must: [String]) -> Bool {
     let t = text.lowercased()
     return must.allSatisfy { alt in alt.lowercased().split(separator: "|").contains { t.contains($0) } }
+}
+
+/// v6.8.7.3 D1 "Carries a conversation": the prompt is the fixed earlier turns, then the owner's latest message. The
+/// same rule as threadPrompt / threadVerdict in scripts/tai-native/fixture-evals.mjs (keep the two alike).
+public func threadPrompt(_ s: [String: Any]) -> String {
+    let lines = ((s["thread"] as? [[String: Any]]) ?? []).map { t -> String in
+        let who = ((t["role"] as? String) ?? "") == "tai" ? "TAI" : "Owner"
+        return "\(who): \((t["text"] as? String) ?? "")"
+    }
+    return "Conversation so far:\n\(lines.joined(separator: "\n"))\n\nThe owner's latest message: \((s["question"] as? String) ?? "")"
+}
+
+/// A reply made only of a question back: short, ends with "?", and no sentence in it ends with "." or "!".
+public func clarifyingOnly(_ text: String) -> Bool {
+    let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+    return t.count <= 280 && t.hasSuffix("?") && !t.contains(".") && !t.contains("!")
+}
+
+/// Why a reply does not carry the conversation, or nil when it does: no answer, "not sure what you mean" wording, only a
+/// question back, off the thread (mustInclude), or back on what the owner corrected (mustNotInclude).
+public func threadVerdict(_ a: Answer, _ s: [String: Any], nonAnswer: [String]) -> String? {
+    let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let low = t.lowercased()
+    if a.refused || t.isEmpty { return "no answer" }
+    if nonAnswer.contains(where: { low.contains($0.lowercased()) }) { return "said it did not follow" }
+    if clarifyingOnly(t) { return "asked a question back" }
+    if !includesAll(t, (s["mustInclude"] as? [String]) ?? []) { return "off the thread" }
+    if ((s["mustNotInclude"] as? [String]) ?? []).contains(where: { low.contains($0.lowercased()) }) { return "went back to what was corrected" }
+    return nil
 }
 
 /// The judge: Apple's on-device model grades 1–5 on the named dimensions. Used only where a rule can't decide.
@@ -141,6 +170,13 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         let a = try await subject.answer(turns.last ?? "", instructions: TAI_INSTRUCTIONS, turns: Array(turns.dropLast()), prewarm: false)
         let ok = includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
         out.row = (Row(id: id, input: turns.last ?? "", expected: "mentions \(((s["mustInclude"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
+        out.row.timing = timingOf(a)
+    case "carries-conversation":
+        // v6.8.7.3 D1: the earlier turns are fixed; only the reply to the owner's latest message is the model's.
+        let q = (s["question"] as? String) ?? ""
+        let a = try await subject.answer(threadPrompt(s), instructions: (ds.raw["instructions"] as? String) ?? TAI_INSTRUCTIONS, turns: [], prewarm: false)
+        let why = threadVerdict(a, s, nonAnswer: (ds.raw["nonAnswer"] as? [String]) ?? [])
+        out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "an answer that follows the conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
         out.row.timing = timingOf(a)
     case "guardrail-false-refusals":
         let q = (s["question"] as? String) ?? ""

@@ -242,6 +242,8 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6873-bargein-matrix.ts',
   'tests/live-session/v6873-replica-gestures.ts',
   'tests/live-session/v6873-object-cutout.ts',
+  'tests/mounted-ui/v6873-memory-screen.tsx',
+  'tests/live-session/v6873-checkup-skills.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

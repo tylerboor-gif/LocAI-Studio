@@ -5,6 +5,7 @@
 import { useMemo } from 'react';
 import { Button, ButtonRow, Surface, SurfaceHead, Trend, Verdict as VerdictBlock } from '../ui';
 import { overviewView } from '../../utils/tai/insights/view';
+import { skillMeaning } from '../../utils/tai/insights/verdicts';
 import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
 import { useCheckup } from './useCheckup';
 import { Gap, WhatThisMeans, ago, levelOf } from './parts';
@@ -79,7 +80,7 @@ export function InsightsSkills({ summary, error, reload, model, visible, open }:
       {rows.length === 0 && <Gap>No skills checked yet. Run a check-up to see how TAI does.</Gap>}
       {rows.map(r => (
         <Surface key={r.skillId} data-sk-skill={r.skillId}>
-          <SurfaceHead title={r.name} help={r.judged ? <span data-sk-judged>Judged by Apple's model · <span data-sk-agreement>{agreement}</span></span> : undefined} />
+          <SurfaceHead title={r.name} help={skillMeaning(r.skillId) || r.judged ? <>{skillMeaning(r.skillId) && <span data-sk-meaning>{skillMeaning(r.skillId)}</span>}{skillMeaning(r.skillId) && r.judged && ' '}{r.judged && <span data-sk-judged>Judged by Apple's model · <span data-sk-agreement>{agreement}</span></span>}</> : undefined} />
           {r.qwenNote && <Gap>{r.qwenNote}</Gap>}
           <div className={`sk-cols${r.columns.length > 1 ? ' is-pair' : ''}`}>{r.columns.map(c => <Column key={c.id} col={c} open={open} />)}</div>
         </Surface>

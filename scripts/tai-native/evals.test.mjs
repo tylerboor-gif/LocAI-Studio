@@ -21,9 +21,9 @@ async function call(svc, method, path, body) {
   return out;
 }
 
-test('the nine skills each have a dataset with a quick subset drawn from it', () => {
+test('every skill (nine, and the three v6.8.7.3 adds) has a dataset with a quick subset drawn from it', () => {
   const skills = loadSkills();
-  assert.equal(skills.length, 9);
+  assert.equal(skills.length, 12);
   for (const s of skills) {
     const d = loadDataset(s.id);
     assert.equal(d.id, s.id);
@@ -47,7 +47,7 @@ test('a quick check-up runs on the twin, reports progress, and stores each skill
   const sampled = [];
   const svc = createEvalsService({ engine: 'fixture', telemetry: tel, sampleNow: async (x) => { sampled.push(x); } });
   const list = await call(svc, 'GET', '/tai/evals/list');
-  assert.equal(list.body.skills.length, 9); assert.ok(list.body.estimates.quick > 0);
+  assert.equal(list.body.skills.length, 12); assert.ok(list.body.estimates.quick > 0);
   const r = await call(svc, 'POST', '/tai/evals/run', { size: 'quick', skills: ['routing-accuracy', 'context'], subjects: ['apple'] });
   assert.equal(r.code, 202); assert.equal(r.body.engine, 'fixture');
   assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).code, 409, 'one run at a time');
@@ -212,4 +212,33 @@ test('v6.8.7.3 Gate 0: a stored sample keeps available memory and Qwen\'s footpr
   assert.equal(a.availableMemBytes, 4e9); assert.equal(a.availableBasis, 'vm_stat');
   assert.deepEqual(a.processes.qwen, { running: true, residentBytes: 2.5e9, memoryBasis: 'footprint-top', footprintBytes: 2.5e9, rssBytes: 6.4e7 });
   assert.equal(b.availableBasis, 'unknown'); assert.equal(b.processes.qwen.memoryBasis, undefined);
+});
+
+// v6.8.7.3 D2: the two memory skills run in the launcher through the production noticer. On the Mac (swift engine) the
+// launcher's own decide (Apple's model) chooses what to keep and the result says so; with no decide, the scripted twin.
+test('the memory skills run through the noticer: the twin says fixture, Apple\'s decide says locai-memory-check; never swift test', async () => {
+  const tel = store();
+  const spawned = [];
+  const twin = createEvalsService({ engine: 'fixture', telemetry: tel });
+  const a = await call(twin, 'POST', '/tai/evals/run', { skills: ['remembers-correctly', 'no-invented-memories'], subjects: ['apple'], size: 'quick' });
+  assert.equal(a.code, 202);
+  await twin.wait();
+  const rows = tel.benchByKind({ kind: 'evaluation' });
+  assert.deepEqual(rows.map(r => `${r.suiteId}/${r.engine}`).sort(), ['no-invented-memories/fixture', 'remembers-correctly/fixture']);
+  assert.ok(rows.every(r => r.summary.passed === r.summary.samples && r.samples.length > 0), 'the scripted decisions are the right ones');
+  assert.ok(rows.every(r => r.timing && r.timing.buildMs === null), 'nothing to build');
+  const list = await call(twin, 'GET', '/tai/evals/list');
+  assert.equal(list.body.skills.find(s => s.id === 'remembers-correctly').runner, 'launcher');
+
+  const asked = [];
+  const decide = async (prompt) => { asked.push(prompt); return { values: { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } }; };
+  const tel2 = store();
+  const mac = createEvalsService({ engine: 'swift', telemetry: tel2, noticeDecide: decide, spawnImpl: (...x) => { spawned.push(x); throw new Error('no swift test for a memory skill'); } });
+  await call(mac, 'POST', '/tai/evals/run', { skills: ['remembers-correctly'], subjects: ['apple'], size: 'quick' });
+  await mac.wait();
+  assert.equal(spawned.length, 0, 'no swift test');
+  assert.ok(asked.length >= 4 && asked.every(p => p.startsWith('The owner said: ')), 'the launcher\'s decide was asked about each candidate turn');
+  const [m] = tel2.benchByKind({ kind: 'evaluation' });
+  assert.equal(m.engine, 'locai-memory-check');
+  assert.equal(m.summary.passed, 0, 'a model that keeps nothing remembers nothing');
 });

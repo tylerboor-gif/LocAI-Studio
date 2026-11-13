@@ -1,0 +1,100 @@
+// v6.8.7.3 D2 "Seeing it" — TAI Activity → TAI memory, mounted against the real launcher memory store: each memory's
+// tier in plain words (You told TAI / Known / Noticed · fades ⟨date⟩), the "TAI learned" log with why and when it fades,
+// its tier filter, past conversations with their date and a delete each, and "Forget everything TAI noticed" behind a
+// confirm that calls the route only when confirmed. No approval prompt anywhere. $0, loopback only, no model.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { createServer } from 'node:http';
+import TestRenderer, { act } from 'react-test-renderer';
+import { TaiMemoryPanel, fadeDate } from '../../src/components/TaiMemoryPanel';
+import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { setMemoryTransportForTests, memoryList } from '../../src/utils/tai/memory/client';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+const text = (n: TestRenderer.ReactTestInstance | string): string => typeof n === 'string' ? n : n.children.map(text).join('');
+const settle = (ms = 30) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+const tai = createTaiServices({ selfRoot: process.cwd(), envValue: (k: string) => (k === 'LOCAI_TAI_NATIVE_FIXTURE' ? '1' : undefined), platform: 'linux' });
+const server = createServer(async (req, res) => { const url = new URL(req.url || '/', 'http://127.0.0.1'); const json = (c: number, b: unknown) => { if (!res.headersSent) res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); }; if (!(await tai.handle(url, req, json, res))) json(404, {}); });
+await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+const port = (server.address() as { port: number }).port;
+const paths: string[] = [];
+const toLauncher = ((input: string, init?: RequestInit) => { paths.push(String(input)); return fetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${port}`), init); }) as typeof fetch;
+setNativeTransportForTests(toLauncher); setMemoryTransportForTests(toLauncher);
+const until = async (f: () => boolean, label: string) => { for (let i = 0; i < 200 && !f(); i++) await settle(25); assert.ok(f(), label); };
+const C = { claim: undefined as never, evidence: 'production-mount' as const };
+
+try {
+  await provesAsync({ ...C, id: 'v6873.d2.memory_screen_tiers_log_episodes_forget', sourceRef: 'TaiMemoryPanel → memory/client → /tai/memory/{list,learned,remove,forget-noticed} → createMemoryStore' }, async () => {
+    // One memory of each tier, written the way production writes them, and one past conversation.
+    const store = tai.memory() as { put: (m: Record<string, unknown>, o?: Record<string, unknown>) => { memory: { id: string; expiresAt: number | null } } };
+    store.put({ text: 'The studio door code is on the whiteboard.', kind: 'fact', source: 'owner', sourceRefs: [] });
+    store.put({ text: 'The owner mixes in Logic Pro.', kind: 'fact', source: 'imported', sourceRefs: ['browser:memory.md#1'] }, { by: 'import' });
+    const noticed = store.put({ text: 'The owner is on the 16 GB MacBook Pro.', kind: 'fact', source: 'tai-noticed', category: 'about-you', subject: 'Mac memory', why: 'You mentioned it in conversation on 2026-11-13: a fact about you.', sourceRefs: ['turn:u1'] }, { by: 'noticer', turnRef: 'u1' }).memory;
+    const startedAt = new Date(2026, 10, 6, 15, 0).getTime();
+    const episode = store.put({ text: 'Talked through the projector for the desk: decided on a short-throw model, ceiling mount left open.', kind: 'episode', source: 'tai-noticed', createdAt: startedAt, why: 'A summary of a past conversation.', sourceRefs: ['transcript:s-projector'], importKey: 'episode:s-projector' }, { by: 'noticer' }).memory;
+    assert.ok(noticed.expiresAt, 'a noticed memory fades');
+
+    let r!: TestRenderer.ReactTestRenderer;
+    await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
+    await until(() => r.root.findAll(n => n.props['data-memory-list']).length > 0, 'panel read');
+    const panel = () => text(r.root.findAll(n => n.props['data-tai-memory'])[0]);
+    const row = (re: RegExp) => r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory'] && re.test(text(n)))[0];
+    const tierOf = (re: RegExp) => text(row(re).findAll(n => typeof n.type === 'string' && n.props['data-memory-tier-label'])[0]);
+
+    // Tiers in plain words in the main list; the fade date is the memory's own expiry.
+    assert.equal(tierOf(/door code/), 'You told TAI');
+    assert.equal(tierOf(/Logic Pro/), 'Known');
+    assert.equal(tierOf(/16 GB/), `Noticed · fades ${fadeDate(noticed.expiresAt!)}`);
+    assert.ok(!/approve/i.test(panel()), 'no approval prompt anywhere');
+    const mainList = () => text(r.root.findAll(n => typeof n.type === 'string' && n.props['data-memory-list'])[0]);
+    assert.ok(!/projector/.test(mainList()), 'a past conversation is not mixed into the remembered list');
+
+    // Past conversations: their own fold, with the date and the summary, and a delete each.
+    const episodes = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-episode']);
+    assert.equal(episodes().length, 1);
+    assert.match(text(episodes()[0]), /short-throw model/);
+    assert.match(text(episodes()[0]), new RegExp(String(new Date(startedAt).getDate())));
+    assert.equal(episodes()[0].findAll(n => n.type === 'time')[0].props.dateTime, new Date(startedAt).toISOString());
+
+    // "TAI learned": the noticed entry shows its tier, why it was kept, and when it fades.
+    const learned = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-learned-entry']);
+    const noticedEntry = learned().find(n => /16 GB/.test(text(n)))!;
+    assert.ok(noticedEntry, 'the noticed memory is in the log');
+    assert.equal(noticedEntry.props['data-tier'], 'noticed');
+    assert.match(text(noticedEntry), /Why: You mentioned it in conversation on 2026-11-13/);
+    assert.match(text(noticedEntry), new RegExp(`Noticed · fades ${fadeDate(noticed.expiresAt!)}`));
+
+    // The filter asks the store for one tier and shows only that tier.
+    const filter = r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-learned-filter'])[0];
+    await act(async () => { filter.findAll(n => n.type === 'button')[0].props.onClick(); });
+    await act(async () => { filter.findAll(n => n.props.role === 'option' && n.props['data-value'] === 'noticed')[0].props.onClick(); });
+    await until(() => paths.some(p => /learned\?limit=30&tier=noticed/.test(p)), 'the log is read for one tier');
+    await until(() => learned().length > 0 && learned().every(n => n.props['data-tier'] === 'noticed'), 'only noticed entries');
+
+    // Forget everything noticed: a confirm first; Keep them calls nothing; Forget them calls the route.
+    const forgetCalls = () => paths.filter(p => p.endsWith('forget-noticed')).length;
+    const click = async (attr: string) => { await act(async () => { r.root.findAll(n => n.type === 'button' && n.props[attr])[0].props.onClick(); }); };
+    await click('data-tai-forget-noticed');
+    const confirm = () => r.root.findAll(n => typeof n.type === 'string' && n.props['data-tai-forget-confirm']);
+    assert.equal(confirm().length, 1, 'a confirm, built from the blocks');
+    assert.equal(confirm()[0].props.role, 'alertdialog');
+    assert.match(text(confirm()[0]), /1 thing TAI picked up/);
+    await click('data-tai-forget-cancel');
+    assert.equal(confirm().length, 0); assert.equal(forgetCalls(), 0, 'Keep them forgets nothing');
+    await click('data-tai-forget-noticed');
+    await click('data-tai-forget-go');
+    await until(() => forgetCalls() === 1 && /Forgot 1 thing TAI had noticed/.test(panel()), 'forgotten');
+    const live = await memoryList();
+    assert.ok(!live.some(m => /16 GB/.test(m.text)), 'the noticed memory is gone');
+    assert.ok(live.some(m => /door code/.test(m.text)) && live.some(m => /Logic Pro/.test(m.text)), 'what you told TAI and what he knows stay');
+
+    // Deleting a past conversation removes it (a delete is a delete).
+    await act(async () => { episodes()[0].findAll(n => n.type === 'button' && text(n) === 'Delete')[0].props.onClick(); });
+    await until(() => episodes().length === 0, 'episode deleted');
+    assert.ok(!(await memoryList({ includeDeleted: true })).some(m => m.id === episode.id && m.text), 'its text is gone');
+    await act(async () => r.unmount());
+  });
+} finally { setNativeTransportForTests(null); setMemoryTransportForTests(null); await tai.native.shutdown(); tai.shutdown(); await new Promise<void>(r => server.close(() => r())); }
+
+finishEvidenceSuite('v6.8.7.3 D2 TAI memory screen, mounted');

@@ -665,12 +665,21 @@
     "pickup-pcc-quota": { "title": "Apple's private cloud quota read through LocAI Senses without the entitlement (state 0/1/2, hours to reset)", "kind": "module", "module": "scripts/probe/probes/pickup-pcc-quota.mjs", "platform": "darwin", "timeoutSec": 30, "detail": true },
     "pickup-pcc-escalation": { "title": "One real escalation through the TAI Cloud shortcut (asks first; fixed prompt; time, size, outcome)", "kind": "module", "module": "scripts/probe/probes/pickup-pcc-escalation.mjs", "platform": "darwin", "timeoutSec": 180, "detail": true },
     "pickup-bargein": { "title": "Barge-in: time from Ty's voice to TAI's silence under conversational and immediate (Ty speaks when asked)", "kind": "module", "module": "scripts/probe/probes/pickup-bargein.mjs", "platform": "darwin", "timeoutSec": 300, "detail": true },
+    "pickup-store-import": { "title": "TAI's saved conversations and preferences copied from the browser to the Mac, counts matching", "kind": "module", "module": "scripts/probe/probes/pickup-store-import.mjs", "platform": "any", "timeoutSec": 30, "detail": true },
     "pickup-web-count": {
       "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
       "kind": "module",
       "module": "scripts/probe/probes/pickup-web-count.mjs",
       "platform": "darwin",
       "timeoutSec": 60,
+      "detail": true
+    },
+    "pickup-memory": {
+      "title": "Memory with Apple's real model, on probe-marked records only (all removed after): a scripted session noticed, an explicit-only line refused, a reinforcement promoting, an expiry deleting; counts and true/false, never memory text",
+      "kind": "module",
+      "module": "scripts/probe/probes/pickup-memory.mjs",
+      "platform": "darwin",
+      "timeoutSec": 420,
       "detail": true
     }
   },
@@ -983,7 +992,9 @@
       "pickup-pcc-quota",
       "pickup-pcc-escalation",
       "pickup-bargein",
-      "pickup-say-automation"
+      "pickup-say-automation",
+      "pickup-memory",
+      "pickup-store-import"
     ],
     "pickup-b": [
       "kit-self-check",
@@ -999,7 +1010,9 @@
       "pickup-pcc-quota",
       "pickup-pcc-escalation",
       "pickup-bargein",
-      "pickup-say-automation"
+      "pickup-say-automation",
+      "pickup-memory",
+      "pickup-store-import"
     ]
   }
 }

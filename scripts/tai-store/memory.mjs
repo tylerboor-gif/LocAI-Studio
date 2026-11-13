@@ -257,6 +257,18 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const memory = get(id2); journal('put', { memory }); scheduleIndex([memory]);
     return { corrected: true, memory };
   }
+  /** v6.8.7.3 pickup-memory probe only: the store's clock can't be moved over HTTP, so the probe asks for one of ITS OWN
+   *  noticed memories to be due now, then expires it. Refused for anything without the probe's marker (a source ref of a
+   *  probe session or turn): the owner's memories can never be aged by this. */
+  function probeExpire(id) {
+    const m = get(String(id));
+    if (!m || m.deletedAt) return { expired: false, reason: 'no-such-memory' };
+    if (!isProbeMarked(m)) throw invalid('Only a probe’s own memory can be aged.');
+    if (m.tier !== 'noticed') return { expired: false, reason: 'not-noticed' };
+    db.prepare('UPDATE memories SET expires_at = ? WHERE id = ?').run(now() - 1, m.id);
+    const n = expire();
+    return { expired: !!(get(m.id)?.deletedAt), due: n };
+  }
   function trimEpisodes() {
     const extra = db.prepare("SELECT id FROM memories WHERE deleted_at IS NULL AND kind = 'episode' ORDER BY created_at DESC LIMIT -1 OFFSET ?").all(MAX_EPISODES);
     for (const r of extra) remove(r.id, { by: 'episode-limit' });
@@ -477,6 +489,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'used') { json(200, { memories: noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null }) }); return true; }
       if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
+      if (p === 'probe-expire') { json(200, probeExpire(String(body?.id ?? ''))); return true; }
       if (p === 'import') { json(200, importFiles(body?.files)); return true; }
       if (p === 'backend') { json(200, setBackend(body?.backend)); return true; }
       if (p === 'vectors') { json(200, { stored: putVectors(body?.model, body?.items) }); return true; }
@@ -485,7 +498,13 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, probeExpire, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
+
+/** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every
+ *  memory and episode noticed from them). Only memories carrying it can be aged by `/tai/memory/probe-expire`. */
+export const PROBE_MARKER = 'locai-probe-';
+const PROBE_REF = new RegExp(`^(session|turn|transcript):${PROBE_MARKER}`);
+export const isProbeMarked = (m) => Array.isArray(m?.sourceRefs) && m.sourceRefs.some(r => typeof r === 'string' && PROBE_REF.test(r));
 
 export const memoryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'memory');

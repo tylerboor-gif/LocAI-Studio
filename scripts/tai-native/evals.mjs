@@ -2,7 +2,7 @@
 //
 // One contract whichever engine runs behind it:
 //   GET  /tai/evals/status                      engine, whether it is ready, the run in progress (if any)
-//   GET  /tai/evals/list                        the nine skills, their subjects and time estimates
+//   GET  /tai/evals/list                        the skills, their subjects and time estimates
 //   POST /tai/evals/run     {skills|skillId, subjects|subject, size}   owner-started only; one run at a time
 //   GET  /tai/evals/progress?runId=
 //   POST /tai/evals/cancel  {runId}
@@ -14,6 +14,8 @@
 // framework inside; `fixture` runs fixture-evals.mjs (Linux, the sandbox Mac, tests). The engine is named on every
 // result. A run never starts by itself, yields to a live voice session (`yieldToVoice`), and is cancellable. Nothing
 // leaves the Mac: Apple's model is on-device, Qwen is LocAI's loopback worker, tool and web skills use fixtures.
+// v6.8.7.3: a skill with `runner: "launcher"` (the two memory skills) runs here, through the production noticer
+// (memory-evals.mjs), with `noticeDecide` (Apple's model through LocAI Senses) on the Mac and its scripted twin elsewhere.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,6 +24,7 @@ import { randomUUID } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { swiftEnv } from './toolchain.mjs';
 import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
+import { runMemorySkill } from './memory-evals.mjs';
 
 export const SUBJECTS = Object.freeze(['apple', 'qwen', 'router-apple', 'router-keywords']);
 export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
@@ -74,7 +77,7 @@ export function planRun(skills, { skillIds, subjects, size }, dir) {
   return steps;
 }
 
-export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false } = {}) {
+export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide = null, telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false } = {}) {
   const DIR = evalsDirFor(selfRoot);
   let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
   const skillsList = () => (loaded ??= loadSkills(DIR));
@@ -138,16 +141,22 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
       run.stepDone = 0;
       if (run.abort.signal.aborted) break;
       const fixtureAt = now();
-      const r = engine === 'swift'
+      const inLauncher = skillsList().find(s => s.id === step.skillId)?.runner === 'launcher';
+      const onProgress = (p) => { run.stepDone = p.done; };
+      // The memory skills: Apple's model decides on the Mac (swift engine); the scripted twin decides everywhere else.
+      const r = inLauncher
+        ? await runMemorySkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, now, onProgress, decide: engine === 'swift' ? noticeDecide : null })
+            .then(x => ({ ...x, frameworkEngine: x.engine }), e => ({ failed: true, reason: String(e?.message ?? e).slice(0, 200) }))
+        : engine === 'swift'
         ? await runSwiftStep(run, step)
-        : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, behave, now, onProgress: (p) => { run.stepDone = p.done; } });
-      // The twin has no package to build or test process to start: its split is the samples only.
-      if (engine !== 'swift' && !r.cancelled) r.timing = timingSplit({ spawnAt: fixtureAt, startedAt: fixtureAt, endAt: now(), rows: r.rows });
+        : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, behave, now, onProgress });
+      // The twin and the launcher-run skills have no package to build or test process to start: their split is the samples only.
+      if ((engine !== 'swift' || inLauncher) && !r.cancelled && !r.failed) r.timing = timingSplit({ spawnAt: fixtureAt, startedAt: fixtureAt, endAt: now(), rows: r.rows });
       run.stepClock = null;
       run.done += step.samples;
       if (r.failed) { run.state = 'failed'; run.reason = r.reason; run.failTail = r.tail; break; }
       if (r.cancelled) break;
-      const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, engine: engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
+      const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, engine: inLauncher ? r.frameworkEngine : engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
         judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now() };
       run.results.push({ skillId: step.skillId, subject: step.subject, passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing });
       try {
@@ -215,7 +224,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
     const p = url.pathname.slice('/tai/evals/'.length);
     if (isGet) {
       if (p === 'status') { json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null }); return true; }
-      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) } }); return true; }
+      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs, ...(s.runner ? { runner: s.runner } : {}) })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) } }); return true; }
       if (p === 'progress') { const id = url.searchParams.get('runId'); const r = current?.runId === id ? current : recent.get(id); if (!r) { json(404, { error: 'No such run.' }); return true; } json(200, progressOf(r)); return true; }
       if (p === 'result') {
         const id = url.searchParams.get('runId') ?? '';
