@@ -368,3 +368,8 @@ h4.ui-surface-title { font-size: 13.5px; }
 @media (prefers-reduced-motion: reduce) {
   .ui-meter-marker, .ui-donut-seg, .ui-trend-line, .ui-tab, .ui-segment { animation: none; transition: none; }
 }
+
+/* v6.8.7.2 — a modal question (the Gemini 4 Hydrogen tier notice): a level-2 Surface over a dimmed page. */
+.ui-modal-backdrop { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.35); }
+.ui-modal { max-width: 32rem; width: 100%; }
+.ui-modal p { margin: 0 0 10px; line-height: 1.5; }

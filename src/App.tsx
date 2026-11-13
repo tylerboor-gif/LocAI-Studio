@@ -1,4 +1,5 @@
 import {ResearchTargetPill} from './components/ResearchTargetPill';
+import { GeminiTierNotice } from './components/GeminiTierNotice';
 import {snapshotResearch,researchDraft,researchHubSeed} from './utils/researchTarget';
 import {createCreativeSpendSink,type CreativeSpendMeta} from './utils/creativeSpend';
 import { prepareTaiImageDraft } from './utils/tai/imageDraft';
@@ -3570,6 +3571,8 @@ export default function App() {
 
   return (
     <TipsSlotProvider activePage={page}>
+    {/* v6.8.7.2 D11 — asks once per key before the first Gemini 4 Hydrogen message (free tier may use content). */}
+    <GeminiTierNotice />
     {/* v5.3.1 — outermost of the slot providers so both the page header and
         every keep-alive page mount sit inside it. See components/TipsSlot.tsx. */}
     <ControlsSlotProvider slot={dualControlPage ? railControlsSlot : null} pageKey={`${page}:${compareMode}`}>

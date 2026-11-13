@@ -53,6 +53,13 @@ export const PRICE_CHANGES: readonly PriceChange[] = [
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'input', from: null, to: 2, changedOn: '2026-09-29', source: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', table: 'anthropic.ts CLAUDE_PRICING', note: 'Was Unknown. $2 / MTok input; 5-min cache write $2.50, 1-hour $4, cache read $0.20; Batch 50%.' },
   { provider: 'anthropic', model: 'claude-sonnet-5-5', field: 'output', from: null, to: 10, changedOn: '2026-09-29', source: 'https://platform.claude.com/docs/en/models/sonnet-5-5/overview', table: 'anthropic.ts CLAUDE_PRICING', note: 'Was Unknown. $10 / MTok output; 1M context at standard rates.' },
 
+  /* v6.8.7 — Claude Fable 5.2 and GPT-6.1 Terra: absent before; owner facts verified 2026-11-12. */
+  { provider: 'anthropic', model: 'claude-fable-5-2', field: 'input', from: null, to: 8, changedOn: '2026-11-12', source: 'https://platform.claude.com/docs/en/about-claude/pricing', table: 'anthropic.ts CLAUDE_PRICING' },
+  { provider: 'anthropic', model: 'claude-fable-5-2', field: 'output', from: null, to: 40, changedOn: '2026-11-12', source: 'https://platform.claude.com/docs/en/about-claude/pricing', table: 'anthropic.ts CLAUDE_PRICING' },
+  { provider: 'anthropic', model: 'claude-fable-5-2', field: 'cached-input', from: null, to: 0.2, changedOn: '2026-11-12', source: 'https://platform.claude.com/docs/en/about-claude/pricing', table: 'anthropic.ts claudeCacheReadMultiplier', note: 'New model; 0.025× input.' },
+  { provider: 'gpt', model: 'gpt-6.1-terra', field: 'input', from: null, to: 1, changedOn: '2026-11-12', source: 'https://developers.openai.com/api/docs/pricing', table: 'openai.ts OPENAI_CHAT_PRICING' },
+  { provider: 'gpt', model: 'gpt-6.1-terra', field: 'output', from: null, to: 5, changedOn: '2026-11-12', source: 'https://developers.openai.com/api/docs/pricing', table: 'openai.ts OPENAI_CHAT_PRICING' },
+  { provider: 'gpt', model: 'gpt-6.1-terra', field: 'cached-input', from: null, to: 0.05, changedOn: '2026-11-12', source: 'https://developers.openai.com/api/docs/pricing', table: 'openai.ts OPENAI_CACHED_INPUT_PRICING' },
 ];
 
 /** The rate a table held for a model at a moment in time — for re-pricing history honestly. */

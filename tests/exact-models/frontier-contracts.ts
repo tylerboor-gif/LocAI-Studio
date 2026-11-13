@@ -31,7 +31,7 @@ proves({ claim: 'models.frontier_exact', id: 'v6665.b.roster_and_provenance', ev
     assert.ok(c.limits.contextWindow, 'context is exact');
   }
   // Preserve the six incumbents; v6.8.3.4 explicitly adds the independently reviewed Haiku 5.5 exact contract.
-  assert.equal(EXACT_MODEL_CONTRACTS.length, 7);
+  assert.equal(EXACT_MODEL_CONTRACTS.length, 9); // + Fable 5.2 and GPT-6.1 Terra (v6.8.7)
   assert.ok(EXACT_MODEL_CONTRACTS.some(c=>c.provider==='anthropic'&&c.model==='claude-haiku-5-5'));
 });
 

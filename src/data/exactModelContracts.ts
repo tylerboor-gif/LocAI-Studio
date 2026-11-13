@@ -105,6 +105,30 @@ export interface FastModeRequest { body: Record<string, unknown>; betaHeader?: s
 
 /* Owner-frozen build inputs (v6.6.6.6 plan §E), prices verified 2026-09-23. */
 export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
+  /* Claude Fable 5.2 — owner facts verified 2026-11-12. LocAI never replays thinking blocks across turns:
+     src/utils/anthropic.ts builds `convo` from text/image parts only and echoes signed thinking blocks back
+     only inside one call's own tool loop, so the "dropped, never replayed" rule below holds by construction. */
+  {
+    provider: 'anthropic', model: 'claude-fable-5-2', label: 'Claude Fable 5.2', released: '2026-11-12', lifecycle: 'active',
+    contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'adaptive-always-on', toolChoice: 'auto-only', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'high',
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: 'unknown',
+    pricing: { input: 8, output: 40, cachedInput: 0.20, cacheWrite: 10, cacheWrite1h: 16,
+      batch: { status: 'unknown', reason: "Not in the owner's 2026-11-12 facts." },
+      // Priced for the record only: no `request`, so LocAI does not expose Fast mode (Fable 5.1 has no exposed Fast mode).
+      fastMode: { status: 'priced', input: 16, output: 80, access: 'research-preview', stacksWith: [] },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Thinking is always on and cannot be turned off; there is no manual budget_tokens.',
+      'Omit temperature, top_p and top_k.',
+      'Never send a forced tool_choice (any or a named tool): it returns a 400; LocAI sends auto only.',
+      'Thinking blocks are tied to the conversation prefix they came from: when LocAI edits or packs earlier history, changes the system prompt or tools, or the user switches models, they are dropped, never replayed, and never handed to an older Claude model.',
+      'Anthropic requires 30-day data retention for this model.',
+      'Fast mode ($16 in / $80 out per 1M) is priced but not exposed in LocAI.',
+    ],
+    sources: ['https://platform.claude.com/docs/en/about-claude/models/overview', 'https://platform.claude.com/docs/en/about-claude/pricing'],
+    verifiedOn: '2026-11-12', unknowns: ['Tool matrix (hosted tools)', 'Batch pricing', 'Live account entitlement'],
+  },
   {
     provider: 'anthropic', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', released: '2026-10-07', lifecycle: 'active',
     contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
@@ -185,6 +209,26 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     restrictions: ['Responses API required for tool calling.', 'No none/minimal effort; no temperature, top_p, top_logprobs or logprobs.', 'Long-context rates apply to the entire request above 272,000 input tokens.', 'Regional processing adds 10% only when the deployment authoritatively requires it.', 'Prompt caching: 1,024-token reusable prefix; modern TTL 30m. Fast/Flex/Batch recorded, not exposed as LocAI controls.'],
     sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-sol', 'https://developers.openai.com/api/docs/pricing', 'https://developers.openai.com/api/docs/guides/prompt-caching'],
     verifiedOn: '2026-10-01', unknowns: ['Release date was not specified in the frozen owner contract.'],
+  },
+  {
+    provider: 'openai', model: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', released: 'unknown', lifecycle: 'active',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['none', 'low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
+    params: { temperature: 'unknown' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: 'unknown',
+    pricing: { input: 1, output: 5, cachedInput: .05, cacheWrite: 1.25,
+      longContext: { aboveInputTokens: 272_000, input: 2, output: 7.50, cachedInput: .10, cacheWrite: 2.50 },
+      batch: { status: 'unknown', reason: "Not in the owner's facts" },
+      fastMode: { status: 'unknown', reason: "Not in the owner's facts" },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
+    restrictions: [
+      'Maximum input is 922,000 tokens (context window 1,050,000).',
+      'Responses API required for tool calling.',
+      'Effort none is supported. With any effort other than none, omit temperature, top_p and log-probability fields; LocAI never sends temperature for this model.',
+      'Long-context rates apply to the entire request above 272,000 input tokens; at exactly 272,000 the base rate applies.',
+      'Cache write is $1.25 per 1M at the 30-minute TTL LocAI sends; a 12-hour cache write would be $2.50 ($5.00 above 272K) and is not used.',
+    ],
+    sources: ['https://developers.openai.com/api/docs/models/gpt-6.1-terra', 'https://developers.openai.com/api/docs/pricing'],
+    verifiedOn: '2026-11-12', unknowns: ['Release date, batch/flex and Fast Mode pricing, hosted-tool matrix and structured-output support are not in the owner facts.'],
   },
   {
     provider: 'openai', model: 'gpt-6-sol', label: 'GPT-6 Sol', released: '2026-09-22', lifecycle: 'active',

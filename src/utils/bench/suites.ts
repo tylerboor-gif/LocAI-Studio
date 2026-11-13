@@ -216,6 +216,8 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6872-exact-counts.ts',
   'tests/live-session/v6872-eval-datasets.ts',
   'tests/live-session/v6871-browser-interact.ts',
+  'tests/exact-models/v687-fable52-terra-contracts.ts',
+  'tests/provider-wire/v687-fable52-terra.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

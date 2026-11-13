@@ -6,7 +6,7 @@
 // `utils/exactPricing` binds at load. The profile can therefore never disagree with what settlement charges.
 
 import { registerProfile, type ModelProfile, type PricingTier } from '../utils/modelProfile';
-import { GEMINI_ARGON } from './geminiArgonContract';
+import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, type GeminiExactContract } from './geminiArgonContract';
 
 type PriceReader = (id: string) => PricingTier | undefined;
 let readPrice: PriceReader = () => undefined;
@@ -19,7 +19,20 @@ const tools = (over: Partial<ModelProfile['tools']> = {}): ModelProfile['tools']
   ({ functionCalling: true, structuredOutput: true, streaming: true, contextCache: true, hostedWebSearch: true, ...over });
 const unknownMedia = { text: true as const, image: 'unknown' as const, video: 'unknown' as const, audio: 'unknown' as const, file: 'unknown' as const };
 
+/** v6.8.7.2 D11: Carbon and Hydrogen — text in and out is qualified; their tools and other media stay Unknown. */
+const exactCore = (c: GeminiExactContract, positioning: string): ModelProfile => ({
+  id: c.id, provider: 'gemini', label: c.label, lifecycle: 'ga', curated: true,
+  modalities: unknownMedia, output: textOnlyOutput,
+  tools: { functionCalling: 'unknown', structuredOutput: 'unknown', streaming: true, contextCache: false, hostedWebSearch: 'unknown' },
+  limits: { contextWindow: c.contextWindow, maxOutput: c.synchronousOutput },
+  get pricing() { return priceOf(c.id); },
+  providerPositioning: positioning,
+  notes: [c.entitlement, c.limits, `Thinking ${c.thinkingLevels.join('/')}; ${c.defaultThinking} by default. Sampling controls are not sent. Tools are not offered until proven for this model.`],
+});
+
 export const GEMINI_CURATED_PROFILES: ModelProfile[] = [
+  exactCore(GEMINI_CARBON, 'Frontier reasoning, text output. Paid Gemini API only.'),
+  exactCore(GEMINI_HYDROGEN, 'Reasoning with free and paid API tiers, text output.'),
   {
     id: GEMINI_ARGON.id, provider:'gemini', label:GEMINI_ARGON.label, lifecycle:'ga', curated:true,
     modalities:{text:true,image:true,video:true,audio:true,file:true}, output:textOnlyOutput,

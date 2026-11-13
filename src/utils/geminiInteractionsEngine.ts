@@ -1,5 +1,5 @@
 import { combineBillingReceipts } from './billingReceipt';
-import { GEMINI_ARGON } from '../data/geminiArgonContract';
+import { GEMINI_ARGON, geminiExact } from '../data/geminiArgonContract';
 import { geminiLiveCredential } from './tai/geminiLiveProfiles';
 import { runClientTool } from './toolBridge';
 import { toolAllowedOnModel } from './toolCapabilities';
@@ -287,34 +287,42 @@ export function buildInteractionsBody(req: InteractionsRequest, decision: Gemini
      not list for this exact model, or a sampling parameter it has removed, never reaches the wire. */
   const gen = resolveGeminiGeneration(req.model, { effort: g.thinkingLevel, temperature: g.temperature, topP: g.topP });
   if (gen.thinkingLevel) cfg.thinking_level = gen.thinkingLevel;
-  else if (req.model === GEMINI_ARGON.id) cfg.thinking_level = GEMINI_ARGON.defaultThinking;
+  else if (geminiExact(req.model)) cfg.thinking_level = geminiExact(req.model)!.defaultThinking;
   if (g.thinkingSummaries) cfg.thinking_summaries = 'auto';
   if (gen.temperature !== undefined) cfg.temperature = gen.temperature;
   if (gen.topP !== undefined) cfg.top_p = gen.topP;
   if (typeof g.maxOutputTokens === 'number') cfg.max_output_tokens = g.maxOutputTokens;
-  else if (req.model === GEMINI_ARGON.id) cfg.max_output_tokens = GEMINI_ARGON.synchronousOutput;
+  else if (geminiExact(req.model)) cfg.max_output_tokens = geminiExact(req.model)!.synchronousOutput;
   if (Object.keys(cfg).length) body.generation_config = cfg;
   if (decision.streaming) body.stream = true;
   return body;
 }
 
-/** Exact intake guard, before any upload/dispatch. It does not grant tool or spend authority. */
-export function assertGeminiArgonRequest(req: Pick<InteractionsRequest,'key'|'model'|'generation'|'tools'|'credentialTier'|'background'|'explicitCache'|'onFunctionCall'>): void {
-  if(req.model.trim()===GEMINI_ARGON.id && req.model!==GEMINI_ARGON.id)throw new Error('Use the exact Gemini 4 Argon model ID without surrounding whitespace.');
-  if (req.model !== GEMINI_ARGON.id) return;
-  if (!req.key?.trim()) throw new Error('Gemini 4 Argon requires a configured Paid API credential.');
-  if (req.credentialTier === 'free' || req.key && req.key === geminiLiveCredential('gemini-live-free')) throw new Error('Gemini 4 Argon requires the Paid Gemini API; the Free credential is ineligible. No credential fallback.');
+/** Exact intake guard, before any upload/dispatch. It does not grant tool or spend authority.
+ *  v6.8.7.2 D11: one guard for every Gemini model with an exact contract (Argon, Carbon, Hydrogen). Carbon and Argon
+ *  are paid-only; Hydrogen also has a free tier (the owner is told once which tier a key may be on, in the app). */
+export function assertGeminiExactRequest(req: Pick<InteractionsRequest,'key'|'model'|'generation'|'tools'|'credentialTier'|'background'|'explicitCache'|'onFunctionCall'>): void {
+  const near = geminiExact(req.model.trim());
+  if (near && req.model !== near.id) throw new Error(`Use the exact ${near.label} model ID without surrounding whitespace.`);
+  const c = geminiExact(req.model);
+  if (!c) return;
+  const L = c.label;
+  if (!req.key?.trim()) throw new Error(`${L} requires a configured ${c.tier === 'paid' ? 'Paid ' : ''}API credential.`);
+  if (c.tier === 'paid' && (req.credentialTier === 'free' || req.key && req.key === geminiLiveCredential('gemini-live-free'))) throw new Error(`${L} requires the Paid Gemini API; the Free credential is ineligible. No credential fallback.`);
   const g = req.generation ?? {};
-  if (g.temperature !== undefined || g.topP !== undefined || g.topK !== undefined) throw new Error('Gemini 4 Argon ignores sampling controls; temperature, top_p and top_k are unsupported configuration in LocAI. Use thinking_level.');
-  if (g.thinkingLevel !== undefined && !GEMINI_ARGON.thinkingLevels.includes(g.thinkingLevel as 'low'|'medium'|'high')) throw new Error('Gemini 4 Argon thinking_level must be low, medium or high.');
-  if (req.explicitCache) throw new Error('Gemini 4 Argon supports implicit cache hits only; explicit caching is unsupported.');
-  if (req.background || (g.maxOutputTokens ?? 0) > GEMINI_ARGON.synchronousOutput) throw new Error('Gemini 4 Argon long decode/background execution is not qualified in LocAI. Synchronous output is limited to 65,536 including thinking; no hidden continuation or polling.');
-  if (g.maxOutputTokens !== undefined && (!Number.isInteger(g.maxOutputTokens) || g.maxOutputTokens < 1)) throw new Error('Gemini 4 Argon max_output_tokens must be a positive integer.');
-  if (req.tools?.imageSearch) throw new Error('Image Search is not qualified for Gemini 4 Argon.');
-  const allowed = new Set(['mapsGrounding','computerUse','googleSearch','codeExecution','urlContext','fileSearchStore','functions']);
-  for (const [tool, value] of Object.entries(req.tools ?? {})) if (value && !allowed.has(tool)) throw new Error(`Gemini 4 Argon tool is not qualified: ${tool}`);
-  if (req.tools?.functions?.length && !req.onFunctionCall) throw new Error('Gemini 4 Argon function calls require an authorized client handler.');
+  if (g.temperature !== undefined || g.topP !== undefined || g.topK !== undefined) throw new Error(`${L} ignores sampling controls; temperature, top_p and top_k are unsupported configuration in LocAI. Use thinking_level.`);
+  if (g.thinkingLevel !== undefined && !c.thinkingLevels.includes(g.thinkingLevel as 'low'|'medium'|'high')) throw new Error(`${L} thinking_level must be ${c.thinkingLevels.join(', ')}.${c.thinkingUnknown?.length ? ` (${c.thinkingUnknown.join(', ')} is not offered until its request syntax is confirmed.)` : ''}`);
+  if (req.explicitCache) throw new Error(`${L} supports implicit cache hits only; explicit caching is unsupported.`);
+  if (req.background || (g.maxOutputTokens ?? 0) > c.synchronousOutput) throw new Error(`${L} long decode/background execution is not qualified in LocAI. Synchronous output is limited to ${c.synchronousOutput.toLocaleString('en-US')} including thinking; no hidden continuation or retry.`);
+  if (g.maxOutputTokens !== undefined && (!Number.isInteger(g.maxOutputTokens) || g.maxOutputTokens < 1)) throw new Error(`${L} max_output_tokens must be a positive integer.`);
+  if (req.tools?.imageSearch) throw new Error(`Image Search is not qualified for ${L}.`);
+  // Argon's qualified tools; Carbon and Hydrogen have none proven yet (their tool matrix is Unknown).
+  const allowed = new Set(c.id === GEMINI_ARGON.id ? ['mapsGrounding','computerUse','googleSearch','codeExecution','urlContext','fileSearchStore','functions'] : []);
+  for (const [tool, value] of Object.entries(req.tools ?? {})) if (value && (!Array.isArray(value) || value.length) && !allowed.has(tool)) throw new Error(`${L} tool is not qualified: ${tool}`);
+  if (req.tools?.functions?.length && !req.onFunctionCall) throw new Error(`${L} function calls require an authorized client handler.`);
 }
+/** The v6.8.4.1 name, kept for its callers and tests. */
+export const assertGeminiArgonRequest = assertGeminiExactRequest;
 
 /* ── response parsing (BY TYPE, never by position) ───────────────────────────── */
 
@@ -599,7 +607,7 @@ async function errorFrom(res: Response): Promise<Error> {
 
 export async function runInteractions(req: InteractionsRequest): Promise<InteractionsResult> {
   assertGeminiArgonRequest(req);
-  if(req.model===GEMINI_ARGON.id)req={...req,traceNote:[req.traceNote,`Exact Argon contract verified ${GEMINI_ARGON.verifiedOn}; Paid API required, credential entitlement unverified; implicit-cache hits only; synchronous output includes thinking.`].filter(Boolean).join(' · ')};
+  if(geminiExact(req.model))req={...req,traceNote:[req.traceNote,`Exact ${geminiExact(req.model)!.label} contract verified ${geminiExact(req.model)!.verifiedOn}; ${geminiExact(req.model)!.tier === 'paid' ? 'Paid API required' : 'free and paid tiers'}, credential entitlement unverified; implicit-cache hits only; synchronous output includes thinking.`].filter(Boolean).join(' · ')};
   const decision = resolveGeminiTransport({ model: req.model, needs: needsFor(req), providerState: req.providerState });
   if (!decision.supported) throw new Error(decision.refusal ?? 'This Gemini request cannot be sent over Interactions.');
   if (decision.family !== 'interactions') {
@@ -656,7 +664,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         d = { ...x, streaming, path: interactionsPath(x.apiVersion, { stream: streaming }) };
       }
       const body = buildInteractionsBody({ ...req, model }, d, pendingInput, roundsLeft, previousId);
-      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, model === GEMINI_ARGON.id ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192));
+      const estimate = req.tools?.googleSearch || model === GEMINI_ARGON.id && req.tools?.mapsGrounding ? null : reservationUsd(estimateInteractionsUsd(model, body.input, geminiExact(model) ? body.generation_config.max_output_tokens : req.generation?.maxOutputTokens ?? 8192));
       r = { d, body, estimate }; routed.set(model, r); return r;
     };
     const routable = (model: string) => { try { routeFor(model); return true; } catch { return false; } };
@@ -664,7 +672,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     let releaseGuard: (() => void) | undefined;
     const send = async (model: string): Promise<Response | null> => {
       const attemptOnce = async () => {
-        const guard = linkedDeadline(req.signal, model === GEMINI_ARGON.id ? 15 * 60_000 : STREAM_IDLE_MS);
+        const guard = linkedDeadline(req.signal, geminiExact(model) ? 15 * 60_000 : STREAM_IDLE_MS);
         releaseGuard = guard.release;
         wire += 1;
         const kind: RequestKind = model !== req.model ? 'fallback' : wire > 1 ? (round > 0 ? 'tool-continuation' : 'retry') : (req.trace?.kind ?? 'initial');
@@ -725,7 +733,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
         onActivity: a => req.onActivity?.(a),
       });
       if (allText.length && allText.join('').trim()) req.onChunk?.('\n\n');
-      await readSse(res, asm, activeModel === GEMINI_ARGON.id ? 15 * 60_000 : STREAM_IDLE_MS);
+      await readSse(res, asm, geminiExact(activeModel) ? 15 * 60_000 : STREAM_IDLE_MS);
       if (asm.error) throw new Error(asm.error.message || 'Gemini stream error');
       data = asm.toInteraction();
     } else {
@@ -752,7 +760,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
       const key = `${d.stepType}:${d.missing.join(',')}`;
       if (!warned.has(key)) { warned.add(key); console.warn(`[gemini] provider discrepancy: ${d.stepType} omitted documented-required ${d.missing.join(', ')} (policy: ${SERVER_TOOL_DISCREPANCY_POLICY[d.stepType] ?? 'replay-as-received'})`); }
     }
-    const settlementModel = parsed.model && (activeModel === GEMINI_ARGON.id || exactTextPrice('gemini', parsed.model)) ? parsed.model : activeModel;
+    const settlementModel = parsed.model && (geminiExact(activeModel) || exactTextPrice('gemini', parsed.model)) ? parsed.model : activeModel;
     if (settlementModel !== req.model) servedBy = settlementModel;
     const receipt = settleUsage(settlementModel, parsed.usage);
     if (req.tools?.mapsGrounding) {
@@ -804,7 +812,7 @@ export async function runInteractions(req: InteractionsRequest): Promise<Interac
     grounding: grounding.length ? grounding : undefined, codeExecution: code.length ? code : undefined,
     searchSuggestions: suggestions.length ? suggestions : undefined, images: images.length ? images : undefined,
     usage: { inputTokens: total.inputTokens, outputTokens: total.outputTokens, ...(total.queries ? { googleSearchQueries: total.queries, possibleSearchUsd: total.possible } : {}) },
-    envelope: { v: 1, model: req.model===GEMINI_ARGON.id ? servedBy??activeModel : activeModel, apiVersion: live.apiVersion, steps, ...(discrepancies.length ? { discrepancies } : {}) },
+    envelope: { v: 1, model: geminiExact(req.model) ? servedBy??activeModel : activeModel, apiVersion: live.apiVersion, steps, ...(discrepancies.length ? { discrepancies } : {}) },
     ...(discrepancies.length ? { discrepancies } : {}),
     costUsd, usageReceipt: combineBillingReceipts(usageReceipts), streamed: streamedAny,
     interactionId: lastId, transport: usedDecision,
