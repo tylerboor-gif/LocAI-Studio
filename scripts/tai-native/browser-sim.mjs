@@ -21,6 +21,19 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 /** A step passed, or (on the Linux twin only) it is the WebKit-only step the twin cannot run. */
 const passed = (s) => s.status === 'pass' || (s.status === 'not-run' && s.code === 'TWIN_NO_WEBKIT');
 
+/** v6.8.7.2 Gate 0: does WebKit's keychain item for LocAI Browser exist? Existence only; the secret is never read
+ *  (`security find-generic-password` without -g or -w prints attributes, never the password, and needs no unlock).
+ *  WebKit names it "<app> WebCrypto Master Key" (label) under account "com.apple.WebKit.WebCrypto.master+<bundle id>". */
+export function webCryptoKeychainItem({ exec = execFileSync } = {}) {
+  const probes = [['-l', 'LocAI Browser WebCrypto Master Key'], ['-a', 'com.apple.WebKit.WebCrypto.master+local.locai.browser']];
+  let error;
+  for (const args of probes) {
+    try { exec('security', ['find-generic-password', ...args], { stdio: ['ignore', 'ignore', 'pipe'], timeout: 10_000 }); return { state: 'present' }; }
+    catch (e) { if (e?.status === 44) continue; error = String(e?.stderr ?? e?.message ?? e).trim().slice(0, 200) || `exit ${e?.status}`; }
+  }
+  return error ? { state: 'unknown', error } : { state: 'absent' };
+}
+
 /** Run every check. Returns { steps: [{ id, status, code, metrics }], ok }. */
 export async function runBrowserSim({ twin = false, root = ROOT, log = () => {}, platform = process.platform } = {}) {
   const steps = [];
@@ -220,6 +233,11 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
     // has no WebKit, so the step is NOT RUN there (it never counts as a pass).
     if (twin) step('webcrypto-in-memory-key', 'not-run', 'TWIN_NO_WEBKIT');
     else {
+      // v6.8.7.2 Gate 0 (probe first): on macOS 27.2.1 the data-store hook (`_setDelegate:`) is gone, yet WebKit asked
+      // for the key twice (Ty's ci/browse-b on 5ccacf9a). The step now says which route WebKit asked through and whether
+      // a "LocAI Browser WebCrypto Master Key" item exists in the keychain before and after (existence only: `security`
+      // without -g/-w never reads the secret). Pass: an in-memory route answered, the page stored its key, and no item.
+      const keychainBefore = webCryptoKeychainItem();
       const before = await call('status');
       const o = await call('open', { url: fixtures.url('webcrypto'), taskId });
       let title = o.ok ? String(o.result.title ?? '') : '', polls = 0;
@@ -229,14 +247,30 @@ export async function runBrowserSim({ twin = false, root = ROOT, log = () => {},
         const s = await call('status'); if (s.ok) title = String(s.result.title ?? '');
       }
       const after = await call('status');
+      const keychainAfter = webCryptoKeychainItem();
+      const r = (k) => Number(after.ok ? after.result[k] ?? 0 : 0) - Number(before.ok ? before.result[k] ?? 0 : 0);
       const hook = after.ok && after.result.cryptoKeyHook === true;
-      const asked = Number(after.ok ? after.result.cryptoKeyRequests ?? 0 : 0) - Number(before.ok ? before.result.cryptoKeyRequests ?? 0 : 0);
+      const asked = r('cryptoKeyRequests'), viaStore = r('cryptoKeyRequestsStoreDelegate'), viaNavigation = r('cryptoKeyRequestsNavigation');
+      const routeActive = asked >= 1;   // either in-memory route answered WebKit's request
       const stored = /^Fixture WebCrypto page stored key wrapped \d+$/.test(title);
-      const ok = hook && stored && asked >= 1;
-      const code = ok ? 'OK' : !o.ok ? `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}` : !hook ? 'WEBCRYPTO_HOOK_MISSING'
-        : !title || title === 'Fixture WebCrypto page' ? 'WEBCRYPTO_TITLE_NOT_SET' : /^Fixture WebCrypto page failed/.test(title) ? 'WEBCRYPTO_FAILED' : !stored ? 'WEBCRYPTO_NOT_STORED' : 'WEBCRYPTO_KEY_NOT_ASKED';
-      step('webcrypto-in-memory-key', ok ? 'pass' : 'fail', code, { keyRequests: asked, titlePolls: polls, hook },
-        { title, storesAttached: String(after.ok ? after.result.cryptoKeyStoresAttached ?? '' : ''), storesMissingHook: String(after.ok ? after.result.cryptoKeyStoresMissingHook ?? '' : '') });
+      const ok = routeActive && stored && keychainAfter.state === 'absent';
+      const code = ok ? 'OK' : !o.ok ? `OPEN_FAILED_${String(o.code).toUpperCase().replace(/\W+/g, '_')}`
+        : keychainAfter.state === 'unknown' ? 'KEYCHAIN_CHECK_FAILED'
+        : keychainAfter.state === 'present' && keychainBefore.state === 'present' ? 'KEYCHAIN_ITEM_FROM_EARLIER'
+        : keychainAfter.state === 'present' ? 'KEYCHAIN_ITEM_CREATED'
+        : !title || title === 'Fixture WebCrypto page' ? 'WEBCRYPTO_TITLE_NOT_SET' : /^Fixture WebCrypto page failed/.test(title) ? 'WEBCRYPTO_FAILED' : !stored ? 'WEBCRYPTO_NOT_STORED'
+        : !hook ? 'WEBCRYPTO_HOOK_MISSING' : 'WEBCRYPTO_KEY_NOT_ASKED';
+      const sel = (k) => after.ok && after.result[k] === true;
+      step('webcrypto-in-memory-key', ok ? 'pass' : 'fail', code, {
+        keyRequests: asked, keyRequestsStoreDelegate: viaStore, keyRequestsNavigation: viaNavigation, titlePolls: polls, hook,
+        keychainItemBefore: keychainBefore.state === 'present', keychainItemAfter: keychainAfter.state === 'present',
+        selStoreSetDelegate: sel('cryptoSelStoreSetDelegate'), selStoreDelegateGetter: sel('cryptoSelStoreDelegateGetter'),
+        selStoreConfiguration: sel('cryptoSelStoreConfiguration'), selWebViewNavigationDelegate: sel('cryptoSelWebViewNavigationDelegate'),
+      }, {
+        title, storesAttached: String(after.ok ? after.result.cryptoKeyStoresAttached ?? '' : ''), storesMissingHook: String(after.ok ? after.result.cryptoKeyStoresMissingHook ?? '' : ''),
+        keychainBefore: keychainBefore.state, keychainAfter: keychainAfter.state, keychainCheckError: keychainAfter.error ?? '',
+        ...(code === 'KEYCHAIN_ITEM_FROM_EARLIER' ? { advice: 'An item from an earlier build is still in the login keychain: delete "LocAI Browser WebCrypto Master Key" in Keychain Access and run again.' } : {}),
+      });
     }
 
     // Back.

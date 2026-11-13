@@ -20,7 +20,7 @@ export function summarize(report) {
     if (r.traceback) detail[`fail${i + 1}Traceback`] = r.traceback;
     // v6.8.7.1.1: a wait that timed out names what it waited for and where the session stood; the assertion line is
     // capped at 240 characters and a long claim list used to hide it (apple-bridge: "…: timed out: TAI").
-    const waited = /timed out: .*/i.exec(String(r.firstAssertion ?? ''))?.[0];
+    const waited = r.waiting ?? /timed out: .*/i.exec(String(r.firstAssertion ?? ''))?.[0];   // v6.8.7.2: full wait line from the lane
     if (waited) detail[`fail${i + 1}Waiting`] = waited;
   });
   const flaky = rows.filter(r => r.status === 'FLAKY').map(r => r.file);

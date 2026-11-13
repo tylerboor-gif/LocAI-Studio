@@ -36,6 +36,8 @@ import { createNativeServices } from './tai-native/services.mjs';
 import { endOfToday } from './tai-native/consent.mjs';
 import { bundlePath } from './tai-native/build.mjs';
 import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs';
+import { createEvalsService } from './tai-native/evals.mjs';
+import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
 import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
@@ -127,6 +129,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
   const telemetryStore = () => (telemetry ??= createTelemetryStore({ dir: telemetryDir(), selfRoot }));
+  // v6.8.7.2 D5: TAI's check-ups. Apple's Evaluations through the LocAIEvals package on a Mac; the twin elsewhere and in
+  // tests. A live voice session (not ambient listening) makes a running check-up yield, and none starts during one.
+  let voiceLive = false;
+  const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
+  const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
+  const evals = createEvalsService({ selfRoot, engine: evalsEngine, log, voiceActive: () => voiceLive, telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;
@@ -639,7 +647,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
-      if (verb === 'start' && !ambientStart) clearAmbient();   // a live session's capture is never stopped by an ambient consent ending
+      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; evals.yieldToVoice(); }
+      if (verb === 'stop') voiceLive = false;   // a live session's capture is never stopped by an ambient consent ending
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
       if (ambientStart) {
@@ -810,6 +819,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
+    if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);
+    // v6.8.7.2 D4/D10: one live hardware sample for the Health tab while it is visible (read when asked; not stored).
+    if (url.pathname === '/tai/insights/health') {
+      const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+      if (req.method !== 'GET') { json(405, { error: 'GET only.' }); return true; }
+      json(200, await health.sample()); return true;
+    }
     if (url.pathname.startsWith('/tai/telemetry/')) { try { return await telemetryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `Telemetry store unavailable: ${e.message}`, code: e.code ?? 'telemetry-unavailable' }); return true; } }
     const isGet = url.pathname === '/tai/speech/status' || url.pathname === '/tai/speech/events' || url.pathname === '/tai/speech/voices' || url.pathname === '/tai/speech/retained-stats' || url.pathname === '/tai/xai/broker-status'
       || url.pathname === '/tai/speech/levels' || (url.pathname === '/tai/speech/tuning' && req.method === 'GET') || (url.pathname === '/tai/preferences/appearance' && req.method === 'GET') || (url.pathname === '/tai/preferences/gallery-pin' && req.method === 'GET');

@@ -11,7 +11,6 @@ import {saveFinanceSnapshot} from './utils/providerFinance';
 import {MemoryManager} from './components/MemoryManager';
 import {SystemPromptCard} from './components/SystemPromptCard';
 import {DiagnosticsPanel,EmbeddingSettings,MemorySelfTest,ArchiveMaintenance} from './components/DiagnosticsPanel';
-import {OllamaDiagnostics} from './components/OllamaDiagnostics';
 import { canonicalNavigation } from './globalNavigation';
 import { billingReceiptFields } from './utils/billingReceipt';
 import { ConversationHeader } from './components/ConversationHeader';
@@ -3323,7 +3322,6 @@ export default function App() {
     ...((apiKey || openaiKey || geminiKey || kimiKey || claudeKey)
       ? {}
       : { compare: 'connect at least one cloud responder first.' }),
-    // Hub also supports a local-only Ollama Scribe, without a cloud key.
     ...(forgeConnected ? {} : { forge: 'the Forge backend is not answering.' }),
     ...(comfyConnected ? {} : { comfy: 'the ComfyUI backend is not answering.' }),
   }), [apiKey, openaiKey, geminiKey, kimiKey, claudeKey, providerConnections, forgeConnected, comfyConnected]);
@@ -4089,7 +4087,6 @@ export default function App() {
               {id:'memory-test',title:'Memory Self-Test',defaultSpan:6,node:<MemorySelfTest/>},
               {id:'semantic',title:'Semantic Search',defaultSpan:6,node:<EmbeddingSettings hasOpenAiKey={!!openaiKey} openaiKey={openaiKey}/>},
               {id:'diagnostics',title:'App Diagnostics',defaultSpan:12,node:<DiagnosticsPanel includeOperatorWidgets={false}/>},
-              {id:'ollama',title:'Local Inference / Ollama',defaultSpan:6,node:<OllamaDiagnostics/>},
               {id:'archive-maintenance',title:'Archive Maintenance',defaultSpan:6,node:<ArchiveMaintenance/>},
               {id:'sweep',title:'Model Sweep',defaultSpan:12,node:<ModelSweepPanel openaiKey={openaiKey}/>}
             ]}

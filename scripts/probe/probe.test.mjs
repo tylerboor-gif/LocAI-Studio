@@ -330,8 +330,8 @@ test('seeded probes: self-check, launcher states, echo pending', async () => {
   assert.equal((await runSelfCheck({ identity: { commit: 'a'.repeat(40), dirty: false } })).status, 'pass');
   assert.deepEqual(await runLauncher({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING', detail: { url: LAUNCHER_URL, errorCode: 'ECONNREFUSED' } });   // v6.8.7.1: where it looked
   let asked;
-  const ok = await runLauncher({ fetchImpl: async (u, init) => { asked = [u, init.headers['x-locai-client']]; return new Response(JSON.stringify({ repo: true, ollama: false })); } });
-  assert.equal(ok.status, 'pass'); assert.deepEqual(asked, [LAUNCHER_URL, 'locai-app']);
+  const ok = await runLauncher({ fetchImpl: async (u, init) => { asked = [u, init.headers['x-locai-client']]; return new Response(JSON.stringify({ repo: true })); } });
+  assert.equal(ok.status, 'pass'); assert.deepEqual(asked, [LAUNCHER_URL, 'locai-app']); assert.equal('ollamaUp' in ok.metrics, false);
   assert.equal((await runLauncher({ fetchImpl: async () => new Response('{}', { status: 403 }) })).code, 'HTTP_403');
   // v6.8.6.4 Gate 6: the echo experiment is real now. Without LocAI it is NOT RUN; without the owner it is NOT RUN.
   assert.deepEqual(await runEcho({ fetchImpl: refused }), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });

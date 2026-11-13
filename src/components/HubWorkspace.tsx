@@ -19,7 +19,6 @@ import { ExecutionControl } from './ExecutionControl';
 import { setPreviewScope } from '../utils/preview';
 import { roleSelectionBasis } from '../utils/roleProvenance';
 import { clearPendingHubSeed } from '../utils/hubSeed';
-import { ensureOllamaRunning, ollamaTextReadiness, type OllamaModel } from '../utils/ollama';
 import { defaultTextModel } from '../utils/modelDefaults';
 /* ── HubWorkspace (v6.1) — Hub Rev. 2 ────────────────────────────────────────
    The loop is visible: Start → Team → Plan → Approve → Run → Review, as a stage
@@ -1628,7 +1627,7 @@ function Scoreboard({ job, running }: { job: HubJob; running: boolean }) {
         {job.roles.map(r => {
           const spent = job.spendByRole[r.id] ?? 0;
           return (
-            <div key={r.id} className="hub-score-role" title={`${r.name} (${(r.resource === 'ollama' ? 'Ollama' : labelOf(r.provider))} ${r.model || 'no model'}): ${spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}${r.ceilingUsd ? ` of ${fmtUsd(r.ceilingUsd)} ceiling` : ''}`}>
+            <div key={r.id} className="hub-score-role" title={`${r.name} (${(r.resource === 'ollama' ? 'Retired local' : labelOf(r.provider))} ${r.model || 'no model'}): ${spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}${r.ceilingUsd ? ` of ${fmtUsd(r.ceilingUsd)} ceiling` : ''}`}>
               <span style={{ color: tintOf(r.provider) }}>{r.icon} {r.name}</span>
               <div className="hub-bar"><div className="hub-bar-fill" style={{ width: `${(spent / max) * 100}%`, background: tintOf(r.provider) }} />{r.ceilingUsd > 0 && <div className="hub-bar-ceiling" style={{ left: `${(r.ceilingUsd / max) * 100}%` }} />}</div>
               <span className="hub-bar-val">{spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}</span>
@@ -2385,18 +2384,6 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
     },
     [catalogs, connectionFor],
   );
-  const [localModels, setLocalModels] = useState<OllamaModel[]>([]);
-  const [localStatus, setLocalStatus] = useState('');
-  const [localBusy, setLocalBusy] = useState(false);
-  const discover = async () => {
-    setLocalBusy(true); setLocalStatus('Checking local models…');
-    /* v6.8.3.3 GOV-03 (#14) — only models whose metadata declares text completion are offered as a Local Scribe. With
-       none, the local worker is plainly UNAVAILABLE: Hub never substitutes a paid worker or another kind of model. */
-    try { const s = await ensureOllamaRunning(); const t = s.online ? await ollamaTextReadiness() : null; const text = t?.verifiedTextModels ?? []; setLocalModels(text);
-      setLocalStatus(!s.online ? (s.error || 'Unavailable') : text.length ? `${text.length} text model${text.length === 1 ? '' : 's'} of ${s.models.length} installed · $0 API` : `Local worker unavailable — no installed text model (${s.models.length} installed, none declare text completion). No paid worker is substituted.`); }
-    finally { setLocalBusy(false); }
-  };
-  useEffect(() => { void ollamaTextReadiness().then(s => setLocalModels(s.verifiedTextModels)); }, []);
   const [drag, setDrag] = useState<string | null>(null);
   const patchRole = (id: string, patch: Partial<HubRole>) => { editJob(job.id, j => ({ roles: j.roles.map(r => r.id === id ? { ...r, ...patch } : r), ...staleAfterEdit(j) })); refreshEstimate(job.id); };
   const reorder = (from: string, to: string) => editJob(job.id, j => {
@@ -2438,13 +2425,7 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
                 </div>
               ); })()}
               {r.resource === 'ollama' ? <>
-                <div className="hub-fine">Local Scribe · Ollama · $0 API</div>
-                <label className="hub-field"><span>Installed model</span><select value={r.model} onChange={e => patchRole(r.id, { model: e.target.value, selectionBasis: 'owner-selection', selectionDetail: undefined })}>
-                  <option value="">Choose local model</option>
-                  {r.model && !localModels.some(m => m.name === r.model) && <option value={r.model}>{r.model} (not discovered)</option>}
-                  {localModels.map(m => <option key={m.name} value={m.name}>{m.name}</option>)}
-                </select></label>
-                <div className="hub-fine">Draft only. Selected files + task: up to 12,000 characters. Output: up to 1,024 tokens. One local Scribe at a time; unloads afterward. No tools, cloud fallback, or direct writes. Review before use.</div>
+                <div className="hub-fine">Local Scribe is retired. This seat is kept for the record and will not run. Remove it or assign a cloud worker.</div>
               </> : <>
               <label className="hub-field" title="Which provider answers for this role."><span>Provider</span>
                 <select value={r.provider} onChange={e => { const p = e.target.value as Speaker; patchRole(r.id, { provider: p, model: defaultTextModel(p, catalogs[p]), tools: {}, requestedModelConfig: undefined, selectionBasis: 'owner-selection', selectionDetail: 'You changed the provider; its default model filled the seat.' }); }}>
@@ -2503,11 +2484,6 @@ function Team({ job, catalogs, presets, connections, focusRole }: { job: HubJob;
           );
         })}
         <div className="hub-role hub-role-add">
-          <button className="btn btn-ghost" disabled={localBusy} onClick={() => void discover()}>↻ Discover / start Ollama</button>
-          <div className="hub-fine">{localStatus}</div>
-          <button className="btn btn-ghost" data-add-local-scribe disabled={!localModels.length} title={localModels.length ? 'Add a $0 local drafting seat on an installed text model.' : 'Local worker unavailable: discover an installed text model first. No paid worker is substituted.'} onClick={() => {
-            editJob(job.id, j => ({ roles: [...j.roles, { id: crypto.randomUUID(), name: 'Local Scribe', icon: '✎', kind: 'worker', provider: 'xai', resource: 'ollama', model: localModels[0]?.name || '', ceilingUsd: 0, canWrite: false, tools: {}, brief: 'Summarize the supplied work into a concise, factual draft. Highlight decisions and open questions.' }], ...staleAfterEdit(j) })); refreshEstimate(job.id);
-          }}>＋ Local Scribe · $0 API</button>
           <div className="hub-kicker">Add a role <Tip text="From your role presets. Edit or add presets on the Squad tab." /></div>
           {presets.map(p => (
             <button key={p.id} className="btn btn-ghost" style={{ ['--tint' as string]: tintOf(p.provider) }} onClick={() => { const r = roleFromPreset(p, defaultTextModel(p.provider, catalogs[p.provider])); if (r.kind === 'lead' && job.roles.some(x => x.kind === 'lead')) r.kind = 'worker'; patchJob(job.id, j => ({ roles: [...j.roles, r], ...staleAfterEdit(j) })); refreshEstimate(job.id); }} title={p.brief}>{p.icon} {p.name}{p.builtIn ? '' : ' (yours)'}</button>
@@ -2559,7 +2535,7 @@ function CrewRoom({ job }: { job: HubJob }) {
                 <span className="hub-role-icon">{r.icon}</span>
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div className="hub-crew-name">{r.name}{r.kind === 'lead' && <span className="hub-status" style={{ marginLeft: 6 }}>Lead</span>}</div>
-                  <div className="hub-crew-model">{(r.resource === 'ollama' ? 'Ollama' : labelOf(r.provider))} · {r.model || 'no model'} · {spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}{r.ceilingUsd ? ` of ${fmtUsd(r.ceilingUsd)}` : ''}</div>
+                  <div className="hub-crew-model">{(r.resource === 'ollama' ? 'Retired local' : labelOf(r.provider))} · {r.model || 'no model'} · {spendTruthLabel(jobSpendTruth(job,{roleId:r.id}))}{r.ceilingUsd ? ` of ${fmtUsd(r.ceilingUsd)}` : ''}</div>
                 </div>
                 {active
                   ? <span className="hub-crew-state live" title={`Working on "${active.title}" — ${active.activity === 'writing' ? 'writing its reply' : active.activity && active.activity !== 'thinking' ? `calling ${active.activity}` : 'thinking'}`}>
@@ -2739,7 +2715,7 @@ export function Board({ job, engine, project, running, requestedTaskId, onTaskOp
           </div>
           {job.roles.map(r => (
             <div key={r.id} className={`hub-lane ${r.kind === 'lead' && isJobPlanning(job.id) ? 'is-planning' : ''}`} data-lead-lane-planning={r.kind === 'lead' && isJobPlanning(job.id) ? 'true' : undefined} style={{ ['--tint' as string]: tintOf(r.provider), gridTemplateColumns: `170px repeat(${columns.length}, minmax(150px, 1fr))` }}>
-              <div className="hub-lane-role" title={`${r.name} — ${(r.resource === 'ollama' ? 'Ollama' : labelOf(r.provider))} ${r.model || '(no model)'}`}>
+              <div className="hub-lane-role" title={`${r.name} — ${(r.resource === 'ollama' ? 'Retired local' : labelOf(r.provider))} ${r.model || '(no model)'}`}>
                 <button type="button" className="hub-worker-trigger" data-worker-card={r.id} aria-expanded={openWorker===r.id} onClick={()=>setOpenWorker(x=>x===r.id?null:r.id)}><span className="hub-role-icon">{r.icon}</span><span><span className="hub-lane-name">{r.name}</span><span className="hub-lane-model">{(r.resource==='ollama'?'Ollama':labelOf(r.provider))} · {r.model||'no model'}</span><span className="hub-worker-environments" title={executionEnvironments(registryKeyFor(r.provider),r.model,'hub').map(e=>e.label).join(' / ')||'No execution environment'}>{executionEnvironments(registryKeyFor(r.provider),r.model,'hub').length?'◈ Execution available':'Model context'}</span></span></button>
                 <button className="btn btn-ghost hub-add" onClick={() => addTask(r.id)} title="Add a task to this role by hand">＋</button>
               </div>

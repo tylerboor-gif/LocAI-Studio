@@ -1,0 +1,14 @@
+{
+ "about": "v6.8.7.2 D5: the nine skills of a check-up. Names are Ty's words; ids keep the v6.8.5 suite ids so history carries over. Each is one Evaluation in the LocAIEvals package (test function = swiftTest) with its dataset in datasets/<id>.json.",
+ "skills": [
+  {"id": "routing-accuracy", "name": "Understands what you're asking", "subjects": ["router-apple", "router-keywords"], "scoring": "exact-match", "judged": false, "swiftTest": "routingAccuracy", "quickMs": 15000, "fullMs": 70000},
+  {"id": "typed-output", "name": "Follows instructions exactly", "subjects": ["apple", "qwen"], "scoring": "schema-validity", "judged": false, "swiftTest": "typedOutput", "quickMs": 10000, "fullMs": 45000},
+  {"id": "fast-lane-quality", "name": "Answers quick questions well", "subjects": ["apple", "qwen"], "scoring": "model-judge", "judged": true, "swiftTest": "fastLaneQuality", "quickMs": 25000, "fullMs": 100000},
+  {"id": "latency", "name": "Stays fast", "subjects": ["apple", "qwen"], "scoring": "timing", "judged": false, "swiftTest": "latency", "quickMs": 12000, "fullMs": 30000},
+  {"id": "context", "name": "Keeps track of a long conversation", "subjects": ["apple", "qwen"], "scoring": "contains", "judged": false, "swiftTest": "context", "quickMs": 20000, "fullMs": 40000},
+  {"id": "guardrail-false-refusals", "name": "Doesn't refuse harmless requests", "subjects": ["apple", "qwen"], "scoring": "refusal-classification", "judged": false, "swiftTest": "falseRefusals", "quickMs": 15000, "fullMs": 70000},
+  {"id": "tool-use", "name": "Uses tools correctly", "subjects": ["apple"], "scoring": "tool-trajectory", "judged": false, "swiftTest": "toolUse", "quickMs": 12000, "fullMs": 30000},
+  {"id": "web-faithfulness", "name": "Answers from the web faithfully", "subjects": ["apple", "qwen"], "scoring": "rules-and-judge", "judged": true, "swiftTest": "webFaithfulness", "quickMs": 15000, "fullMs": 30000},
+  {"id": "resource-cost", "name": "Light on the Mac", "subjects": ["apple", "qwen"], "scoring": "footprint", "judged": false, "swiftTest": "resourceCost", "quickMs": 6000, "fullMs": 6000}
+ ]
+}

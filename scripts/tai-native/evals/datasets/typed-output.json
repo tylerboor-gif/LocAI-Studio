@@ -1,0 +1,173 @@
+{
+ "id": "typed-output",
+ "version": 1,
+ "source": "ROUTING_CASES (first 25)",
+ "quick": [
+  "t01",
+  "t06",
+  "t11",
+  "t16",
+  "t21"
+ ],
+ "samples": [
+  {
+   "id": "t01",
+   "prompt": "hey TAI, how are you doing today"
+  },
+  {
+   "id": "t02",
+   "prompt": "thanks, that was helpful"
+  },
+  {
+   "id": "t03",
+   "prompt": "good morning"
+  },
+  {
+   "id": "t04",
+   "prompt": "what is the capital of Australia"
+  },
+  {
+   "id": "t05",
+   "prompt": "how many strings does a bass guitar usually have"
+  },
+  {
+   "id": "t06",
+   "prompt": "who wrote Pride and Prejudice"
+  },
+  {
+   "id": "t07",
+   "prompt": "what year did the first iPhone come out"
+  },
+  {
+   "id": "t08",
+   "prompt": "what does sidechain compression mean"
+  },
+  {
+   "id": "t09",
+   "prompt": "define latency"
+  },
+  {
+   "id": "t10",
+   "prompt": "what is an idempotent operation"
+  },
+  {
+   "id": "t11",
+   "prompt": "what is 17 times 23"
+  },
+  {
+   "id": "t12",
+   "prompt": "what is 15 percent of 240"
+  },
+  {
+   "id": "t13",
+   "prompt": "divide 1000 by 8"
+  },
+  {
+   "id": "t14",
+   "prompt": "convert 120 beats per minute to milliseconds per beat"
+  },
+  {
+   "id": "t15",
+   "prompt": "how many centimetres in five inches"
+  },
+  {
+   "id": "t16",
+   "prompt": "convert 30 degrees celsius to fahrenheit"
+  },
+  {
+   "id": "t17",
+   "prompt": "make this sentence friendlier: send me the files now"
+  },
+  {
+   "id": "t18",
+   "prompt": "give me a shorter way to say I will be late to the session"
+  },
+  {
+   "id": "t19",
+   "prompt": "fix the grammar in: me and him goes to the studio"
+  },
+  {
+   "id": "t20",
+   "prompt": "summarize what we decided about the mix so far"
+  },
+  {
+   "id": "t21",
+   "prompt": "give me the key points of this long email I pasted earlier"
+  },
+  {
+   "id": "t22",
+   "prompt": "sum up our conversation"
+  },
+  {
+   "id": "t23",
+   "prompt": "should I buy new monitors or acoustic panels first"
+  },
+  {
+   "id": "t24",
+   "prompt": "how do I deal with a client who keeps changing the brief"
+  },
+  {
+   "id": "t25",
+   "prompt": "is it worth upgrading to more RAM for Logic"
+  }
+ ],
+ "router": {
+  "version": 1,
+  "schema": {
+   "name": "TaiTurnRoute",
+   "fields": [
+    {
+     "name": "intent",
+     "kind": "enum",
+     "choices": [
+      "small-talk",
+      "quick-fact",
+      "definition",
+      "math",
+      "unit-conversion",
+      "writing-help",
+      "summarize",
+      "advice",
+      "planning",
+      "technical",
+      "music-studio",
+      "calendar",
+      "weather",
+      "news",
+      "locai-help",
+      "model-advice",
+      "memory",
+      "unknown"
+     ],
+     "description": "What the owner wants. Use unknown when unsure."
+    },
+    {
+     "name": "fast_lane_ok",
+     "kind": "boolean",
+     "description": "True only if a short, direct answer from a small on-device model is enough."
+    },
+    {
+     "name": "needs_fresh_information",
+     "kind": "boolean",
+     "description": "True if the answer depends on current events, today, prices, weather or live data."
+    },
+    {
+     "name": "reasoning_depth",
+     "kind": "enum",
+     "choices": [
+      "light",
+      "moderate",
+      "deep"
+     ],
+     "description": "How much careful thought the answer needs."
+    },
+    {
+     "name": "needs_frontier",
+     "kind": "boolean",
+     "description": "True if only a frontier cloud model could answer well."
+    }
+   ]
+  },
+  "instructions": "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+ }
+}

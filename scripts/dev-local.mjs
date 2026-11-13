@@ -61,7 +61,6 @@ import { acquireApprovedDependency, acquireNpmPackage } from './dependency-acqui
 
 const PORT = 7860;              // Forge / A1111
 const COMFY_PORT = 8188;        // ComfyUI
-const OLLAMA_PORT = 11434;      // Ollama local inference server
 
 // v3.2.1: Flux is the default local backend, so dev:local brings ComfyUI up
 // rather than Forge unless you ask otherwise. Only ONE is started — they would
@@ -80,7 +79,6 @@ function pingPort(port, path) {
 }
 const ping = () => pingPort(PORT, '/sdapi/v1/options');
 const pingComfyPort = () => pingPort(COMFY_PORT, '/system_stats');
-const pingOllamaPort = () => pingPort(OLLAMA_PORT, '/api/version');
 
 /** Reads a key from .env without adding a dotenv dependency. */
 function envValue(key) {
@@ -260,65 +258,6 @@ const MAC_FLAGS = process.platform === 'darwin'
   : [];
 
 let backend = null;
-let ollamaProcess = null;
-let ollamaError = ''; 
-
-function ollamaCommand() {
-  const configured = envValue('OLLAMA_BIN');
-  if (configured) return configured;
-  const macApp = '/Applications/Ollama.app/Contents/Resources/ollama';
-  if (process.platform === 'darwin' && existsSync(macApp)) return macApp;
-  return 'ollama';
-}
-
-async function startOllama() {
-  if (await pingOllamaPort()) {
-    console.log(bold('[ollama] already answering on :11434 — leaving it alone'));
-    return null;
-  }
-  if (ollamaProcess) return ollamaProcess;
-  ollamaError = '';
-  const bin = ollamaCommand();
-  console.log(bold(`[ollama] starting ${bin} serve`));
-  console.log(dim('  The daemon is lightweight; models load only when a local inference request needs one.'));
-  let child;
-  try {
-    child = spawn(bin, ['serve'], { detached: true, stdio: 'inherit', env: { ...process.env } });
-  } catch (e) {
-    ollamaError = String(e?.message || e);
-    console.log(bold(`[ollama] could not start: ${ollamaError}`));
-    return null;
-  }
-  ollamaProcess = child;
-  child.on('error', (e) => {
-    ollamaError = e.message;
-    console.log(bold(`[ollama] launch failed: ${e.message}`));
-    if (ollamaProcess === child) ollamaProcess = null;
-  });
-  child.on('exit', (code) => {
-    if (code !== 0 && code !== null) { ollamaError = `Ollama exited with code ${code}`; console.log(bold(`[ollama] ${ollamaError}`)); }
-    if (ollamaProcess === child) ollamaProcess = null;
-  });
-  for (let i = 0; i < 30; i++) {
-    await new Promise(r => setTimeout(r, 1000));
-    if (await pingOllamaPort()) {
-      console.log(bold('[ollama] API is live on :11434'));
-      return child;
-    }
-    if (!ollamaProcess) break;
-  }
-  console.log(bold('[ollama] did not answer within 30 seconds.'));
-  return child;
-}
-
-function stopOwnedOllama() {
-  const child = ollamaProcess;
-  if (!child || child.killed) return false;
-  try { process.kill(-child.pid, 'SIGTERM'); }
-  catch { try { child.kill('SIGTERM'); } catch { return false; } }
-  ollamaProcess = null;
-  return true;
-}
 
 function startVite() {
   const vite = spawn('npx', ['vite'], { stdio: 'inherit', shell: false });
@@ -326,7 +265,6 @@ function startVite() {
 }
 
 function shutdown() {
-  stopOwnedOllama();
   localServices?.shutdown();
   if (backend && !backend.killed) {
     console.log(dim('\n[backend] stopping…'));
@@ -969,7 +907,7 @@ function startLauncher() {
     if (!gate.ok) return json(gate.code, { error: gate.error, boundary: gate.reason });
     if (await githubRoutes.handle(url, req, json)) return;
     if (url.pathname === '/status') {
-      return json(200, { comfy: await pingComfyPort(), forge: await ping(), ollama: await pingOllamaPort(), launching: !!backend, ollamaLaunching: !!ollamaProcess, ollamaError, repo: true });
+      return json(200, { comfy: await pingComfyPort(), forge: await ping(), launching: !!backend, repo: true });
     }
     if (await remoteTai.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Gate D: owner controls + the Mac relay
     if (await triggers.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Stage 3 Gate G: triggers + their runner
@@ -1185,16 +1123,6 @@ function startLauncher() {
       void startComfy().then(b => { backend = b; });
       return json(202, { ok: true, starting: 'comfy' });
     }
-    if (url.pathname === '/launch/ollama') {
-      if (await pingOllamaPort()) return json(200, { ok: true, already: true });
-      if (ollamaProcess) return json(202, { ok: true, starting: 'ollama' });
-      void startOllama();
-      return json(202, { ok: true, starting: 'ollama' });
-    }
-    if (url.pathname === '/stop/ollama') {
-      const stopped = stopOwnedOllama();
-      return json(200, { ok: true, stopped, note: stopped ? 'Stopped Ollama started by this LocAI session.' : 'LocAI did not start the running Ollama process, so it was left alone.' });
-    }
     if (url.pathname === '/launch/forge') {
       if (await pingComfyPort()) return json(409, { error: 'ComfyUI is up on :8188. Unload it first — two local backends will exhaust unified memory.' });
       if (await ping()) return json(200, { ok: true, already: true });
@@ -1209,7 +1137,7 @@ function startLauncher() {
     json(404, { error: 'unknown' });
   });
   server.listen(LISTEN_PORT, '127.0.0.1', () => {
-    console.log(dim(`[launcher] listening on 127.0.0.1:${LISTEN_PORT} — local backends and Ollama are available on demand`));
+    console.log(dim(`[launcher] listening on 127.0.0.1:${LISTEN_PORT} — local backends are available on demand`));
   });
 }
 

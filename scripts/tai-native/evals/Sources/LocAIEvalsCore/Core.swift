@@ -1,0 +1,172 @@
+// LocAI v6.8.7.2 D5 — the LocAIEvals core: configuration, datasets, subjects and the result file.
+// Nothing here leaves the Mac: Apple's model is on-device (Foundation Models), Qwen is LocAI's own worker on loopback
+// through the launcher, and the tool and web skills use fixture data from the datasets.
+import Foundation
+import FoundationModels
+
+public struct EvalConfig: Sendable {
+    public let skillId: String
+    public let subject: String
+    public let size: String
+    public let outPath: String?
+    public let datasets: URL
+    public let qwenURL: URL
+    public static func fromEnvironment() -> EvalConfig {
+        let e = ProcessInfo.processInfo.environment
+        let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return EvalConfig(skillId: e["LOCAI_EVALS_SKILL"] ?? "", subject: e["LOCAI_EVALS_SUBJECT"] ?? "apple", size: e["LOCAI_EVALS_SIZE"] ?? "quick",
+                          outPath: e["LOCAI_EVALS_OUT"], datasets: URL(fileURLWithPath: e["LOCAI_EVALS_DATASETS"] ?? here.appendingPathComponent("datasets").path),
+                          qwenURL: URL(string: e["LOCAI_EVALS_QWEN_URL"] ?? "http://127.0.0.1:8890/tai/local/generate")!)
+    }
+    /// True when the launcher asked for this skill (a bare `swift test` runs nothing and passes).
+    public func wants(_ id: String) -> Bool { skillId == id }
+}
+
+/// A dataset file: `quick` ids and `samples` as loose JSON objects (each skill reads the fields it needs).
+public struct Dataset: @unchecked Sendable {
+    public let id: String
+    public let raw: [String: Any]
+    public let samples: [[String: Any]]
+    public static func load(_ id: String, from dir: URL, size: String) throws -> Dataset {
+        let data = try Data(contentsOf: dir.appendingPathComponent("\(id).json"))
+        guard let raw = try JSONSerialization.jsonObject(with: data) as? [String: Any], let all = raw["samples"] as? [[String: Any]] else {
+            throw EvalError.dataset("\(id).json is not a dataset")
+        }
+        let quick = Set((raw["quick"] as? [String]) ?? [])
+        return Dataset(id: id, raw: raw, samples: size == "quick" ? all.filter { quick.contains(($0["id"] as? String) ?? "") } : all)
+    }
+}
+
+public enum EvalError: Error, CustomStringConvertible {
+    case dataset(String), subject(String), unavailable(String)
+    public var description: String {
+        switch self { case .dataset(let s), .subject(let s), .unavailable(let s): return s }
+    }
+}
+
+/// One answer from a subject, with its timings (milliseconds).
+public struct Answer: Sendable {
+    public var text: String
+    public var firstMs: Double?
+    public var totalMs: Double
+    public var refused: Bool = false
+    public var toolCalls: [ToolCallRecord] = []
+}
+public struct ToolCallRecord: Sendable { public let name: String; public let arguments: String }
+
+/// What is being checked. Apple and Qwen answer prompts; the router subject makes the typed decision.
+public protocol EvalSubject: Sendable {
+    var id: String { get }
+    func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer
+}
+
+public func makeSubject(_ id: String, qwenURL: URL) throws -> EvalSubject {
+    switch id {
+    case "apple", "router-apple": return AppleSubject(id: id)
+    case "qwen": return QwenSubject(url: qwenURL)
+    default: throw EvalError.subject("Unknown subject \(id)")
+    }
+}
+
+func nowMs() -> Double { Date().timeIntervalSince1970 * 1000 }
+
+public struct AppleSubject: EvalSubject {
+    public let id: String
+    public func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer {
+        guard case .available = SystemLanguageModel.default.availability else { throw EvalError.unavailable("Apple's on-device model is not available on this Mac.") }
+        let session = LanguageModelSession(instructions: instructions)
+        if prewarm { session.prewarm() }
+        // Earlier turns of a scripted conversation go through the same session, so the model keeps its own history.
+        for t in turns { _ = try? await session.respond(to: t) }
+        let started = nowMs()
+        var first: Double?
+        var text = ""
+        do {
+            for try await snapshot in session.streamResponse(to: prompt) {
+                if first == nil, !snapshot.content.isEmpty { first = nowMs() - started }
+                text = snapshot.content
+            }
+        } catch let e as LanguageModelSession.GenerationError {
+            if case .guardrailViolation = e { return Answer(text: "", firstMs: nil, totalMs: nowMs() - started, refused: true) }
+            if case .refusal = e { return Answer(text: "", firstMs: nil, totalMs: nowMs() - started, refused: true) }
+            throw e
+        }
+        return Answer(text: text, firstMs: first, totalMs: nowMs() - started)
+    }
+
+    /// The router's typed decision with the router's own schema (from the dataset).
+    public func decide(_ prompt: String, schema: [String: Any], instructions: String) async throws -> [String: String] {
+        guard let name = schema["name"] as? String, let fields = schema["fields"] as? [[String: Any]] else { throw EvalError.dataset("router schema missing") }
+        let props: [DynamicGenerationSchema.Property] = fields.compactMap { f in
+            guard let n = f["name"] as? String, let k = f["kind"] as? String else { return nil }
+            let s: DynamicGenerationSchema = k == "enum" ? DynamicGenerationSchema(name: "\(name)_\(n)", anyOf: (f["choices"] as? [String]) ?? []) : k == "boolean" ? DynamicGenerationSchema(type: Bool.self) : DynamicGenerationSchema(type: String.self)
+            return DynamicGenerationSchema.Property(name: n, description: f["description"] as? String, schema: s)
+        }
+        let gs = try GenerationSchema(root: DynamicGenerationSchema(name: name, properties: props), dependencies: [])
+        let session = LanguageModelSession(instructions: instructions)
+        let content = try await session.respond(to: prompt, schema: gs).content
+        var out: [String: String] = [:]
+        for f in fields {
+            guard let n = f["name"] as? String else { continue }
+            if (f["kind"] as? String) == "boolean" { out[n] = (try? content.value(Bool.self, forProperty: n)).map { $0 ? "true" : "false" } ?? "" }
+            else { out[n] = (try? content.value(String.self, forProperty: n)) ?? "" }
+        }
+        return out
+    }
+}
+
+/// Qwen through LocAI's own worker: the launcher's loopback route, same header the app sends. NDJSON text events.
+public struct QwenSubject: EvalSubject {
+    public let id = "qwen"
+    let url: URL
+    public func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer {
+        var messages: [[String: String]] = [["role": "system", "content": instructions]]
+        for (i, t) in turns.enumerated() { messages.append(["role": "user", "content": t]); messages.append(["role": "assistant", "content": i % 2 == 0 ? "Okay." : "Noted."]) }
+        messages.append(["role": "user", "content": prompt])
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("locai-app", forHTTPHeaderField: "x-locai-client")
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["requestId": "eval-\(UUID().uuidString.prefix(12))", "messages": messages, "maxTokens": 400, "temperature": 0])
+        req.timeoutInterval = 120
+        let started = nowMs()
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw EvalError.unavailable("Qwen is not ready (HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)).") }
+        var text = "", first: Double?
+        for try await line in bytes.lines {
+            guard let obj = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any], let type = obj["type"] as? String else { continue }
+            if type == "text", let t = obj["text"] as? String { if first == nil { first = nowMs() - started }; text += t }
+            if type == "error" { throw EvalError.unavailable("Qwen: \((obj["message"] as? String) ?? "error")") }
+        }
+        return Answer(text: text, firstMs: first, totalMs: nowMs() - started)
+    }
+}
+
+/// One scored sample, as the launcher stores it (scripts/tai-native/evals.mjs).
+public struct Row: Sendable {
+    public var id: String, input: String, expected: String, actual: String
+    public var pass: Bool, grade: String
+    public var ms: Double?
+    public var scores: [String: Double] = [:]
+    var json: [String: Any] {
+        var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(600)), "pass": pass, "grade": grade]
+        if let ms { o["ms"] = Int(ms) }
+        if !scores.isEmpty { o["scores"] = scores }
+        return o
+    }
+}
+
+/// Progress for the launcher (one line per sample) and the result file it reads.
+public enum Report {
+    public static func progress(_ done: Int, _ total: Int) { print("LOCAI-EVAL {\"done\":\(done),\"total\":\(total)}"); fflush(stdout) }
+    public static func write(_ c: EvalConfig, rows: [Row], engine: String, judge: String?, metrics: [String: Double] = [:]) throws {
+        guard let path = c.outPath else { return }
+        var graded: [String: Int] = [:]
+        for r in rows { graded[r.grade, default: 0] += 1 }
+        var summary: [String: Any] = ["skillId": c.skillId, "subject": c.subject, "samples": rows.count, "passed": rows.filter(\.pass).count, "graded": graded]
+        if !metrics.isEmpty { summary["metrics"] = metrics }
+        var out: [String: Any] = ["engine": engine, "summary": summary, "samples": rows.map(\.json)]
+        if let judge { out["judge"] = judge }
+        try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys]).write(to: URL(fileURLWithPath: path))
+    }
+}

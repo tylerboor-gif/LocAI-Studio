@@ -214,7 +214,7 @@ proves({ claim: ['plan.35.6','v682.governor.v681_integrity_preserved'], id: "v68
   assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a")]), ["interact", "projects", "hub"], "one model: no Compare, no Roundtable");
   assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("openai:a")]), ["interact", "projects", "hub"], "the same model twice is not two participants");
   assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("gemini:b")]), ["interact", "projects", "compare", "roundtable", "hub"]);
-  assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("ollama:l", "local", ["hub"])]), ["interact", "projects", "hub"], "a local Hub-only worker is not a conversational participant");
+  assert.deepEqual(eligibleDestinationsFor(text, [w("openai:a"), w("local:l", "local", ["hub"])]), ["interact", "projects", "hub"], "a local Hub-only worker is not a conversational participant");
   // End-to-end: v6.8.0 offered Compare/Roundtable with a single eligible model.
   const one = materializeEvidence(text, ctx([]), T0);
   assert.equal(one.eligibleModels.filter((m) => m.location === "cloud").length, 1);

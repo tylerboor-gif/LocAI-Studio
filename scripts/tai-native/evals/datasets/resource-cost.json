@@ -1,0 +1,8 @@
+{
+ "id": "resource-cost",
+ "version": 2,
+ "source": "bench/runner.ts resource-cost (v1): footprint and memory pressure while answering.",
+ "prompt": "Describe a good vocal chain in two sentences.",
+ "quick": ["answer"],
+ "samples": [{"id": "answer", "repeats": 1}]
+}

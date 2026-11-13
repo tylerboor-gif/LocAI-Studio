@@ -80,9 +80,6 @@ function authorityBlock(args: {
   task?: HubTask;
   connections: Array<{ id: string; credentialPresent?: boolean; configComplete?: boolean; connected?: boolean }>;
 }): string | undefined {
-  if (args.provider === 'ollama') {
-    return args.role.resource === 'ollama' ? undefined : 'local Ollama failover is not wired for this role';
-  }
   const rich = args.connections.filter(c => 'credentialPresent' in c) as ProviderConnection[];
   if (!rich.length) return undefined;
   const provider = registryKeyFor(args.provider);
@@ -126,9 +123,10 @@ export function eligibleReplacements(args: {
       if (!args.includeCurrent && (args.current?.executionRoleId ? seat.id === args.current.executionRoleId : provider === args.current?.provider && m.id === args.current?.model)) continue;
       let rate: [number, number] | undefined; let assumed: boolean;
       try { const r = rateFor(provider as never, m.id) as unknown as { rate: [number, number]; assumed: boolean }; rate = r.rate; assumed = r.assumed; } catch { rate = undefined; assumed = true; }
-      const connected = provider === 'ollama' ? seat.resource === 'ollama' : connectedOf(provider);
+      if (seat.resource === 'ollama') continue; // retired local seat from an old job: never offered
+      const connected = connectedOf(provider);
       const authority = authorityBlock({ job: args.job, role: seat, provider, model: m.id, connections: args.connections, task:args.task });
-      const blocked = !connected ? (provider === 'ollama' ? 'local Ollama failover is not wired for this role' : 'provider not connected')
+      const blocked = !connected ? 'provider not connected'
         : args.job.settings.jobCeilingUsd > 0 && args.remainingUsd <= 0 ? 'job ceiling reached'
         : authority;
       const remaining=Math.min(args.remainingUsd,seat.ceilingUsd>0?Math.max(0,seat.ceilingUsd-(args.job.spendByRole[seat.id]??0)):Infinity);

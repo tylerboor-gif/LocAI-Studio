@@ -18,7 +18,6 @@ import {
   type Evaluation,
   type Question,
   type Judgment,
-  type WorkerChoice,
 } from "../utils/governor/protocol";
 import {
   getLabState,
@@ -41,7 +40,6 @@ import {
   getTelemetrySnapshot,
   eraseRequestClassification,
 } from "../utils/telemetry";
-import { ollamaTextReadiness } from "../utils/ollama";
 import { decisionsRates } from "../utils/governor/luna";
 import { RoutingLab } from "../components/RoutingLab";
 import { AppleProbePanel, BenchmarksPanel } from "../components/TaiBenchPanels";
@@ -154,9 +152,7 @@ export function DecisionLab({
   // Store refreshes recreate objects. Only a policy value change invalidates approved evidence.
   const policyIdentity=JSON.stringify(prefs.policy);
   useEffect(()=>setPreview(null),[policyIdentity]);
-  const [localWorkers, setLocalWorkers] = useState<WorkerChoice[]>([]),
-    [localStatus, setLocalStatus] = useState("Local readiness not inspected");
-  const evidenceContext = { ...context, localWorkers: context.localWorkers ?? localWorkers };
+  const evidenceContext = { ...context, localWorkers: context.localWorkers ?? [] };
   const candidates = lab.candidates,
     /* v6.8.3.3 GOV-03 — only ACTIVE candidates can be selected for a new audition; retired ones are history. */
     candidate = activeCandidates(candidates).find((c) => c.id === candidateId) ?? LUNA;
@@ -788,44 +784,7 @@ export function DecisionLab({
               <GovernorPreferences/>
               <section className="gp-card" aria-label="Advanced local evidence controls">
                 <h3>Advanced local evidence controls</h3>
-                <p className="gp-why">Local readiness and the routing labels LocAI keeps as future Governor evidence.</p>
-                <div className="gp-row"><span>{localStatus}</span>
-              <button className="locai-pill"
-                onClick={() =>
-                  void ollamaTextReadiness().then((s) => {
-                    setPreview(null);
-                    setLocalWorkers(
-                      s.online
-                        ? s.verifiedTextModels.map((m) => ({
-                            id: `ollama::${m.name}`,
-                            provider: "ollama",
-                            model: m.name,
-                            label: m.name,
-                            location: "local" as const,
-                            rates: [0, 0] as [number, number],
-                            readinessAsOf: s.inspectedAt,
-                            capabilities: {
-                              text: true,
-                              workspaceWrite: "unsupported" as const,
-                              hostedExecution: false,
-                            },
-                            reasons: [
-                              "Installed model on currently running local Ollama; text only; no write/execution permission",
-                            ],
-                          }))
-                        : [],
-                    );
-                    setLocalStatus(
-                      s.online
-                        ? `${s.verifiedTextModels.length} verified text models / ${s.models.length} installed · inspected ${new Date(s.inspectedAt).toLocaleTimeString()}`
-                        : (s.error ?? "Ollama unavailable"),
-                    );
-                  })
-                }
-              >
-                Inspect local readiness
-              </button>
-                </div>
+                <p className="gp-why">The routing labels LocAI keeps as future Governor evidence.</p>
                 <PolicySwitch title="Keep routing labels" aria="Retain a short erasable request classification locally" consequence="Keeps a short, erasable task classification locally so future auditions can use it as evidence." checked={prefs.retainClassification} onChange={(v) => changePrefs({ retainClassification: v })} />
                 <div className="gp-danger">
                   <div><strong>Clear retained routing labels</strong>

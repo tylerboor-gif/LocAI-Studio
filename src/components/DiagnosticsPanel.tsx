@@ -11,7 +11,6 @@ import {
 } from '../utils/embeddings';
 import { describeTier, subscribeTier, setUserTier, getTierState, type Tier } from '../surface/tier';
 import { RequestTracePanel } from './RequestTracePanel';
-import { OllamaDiagnostics } from './OllamaDiagnostics';
 
 // ── Diagnostics (v3.9.5) ─────────────────────────────────────────────────────
 // Rendered in every Account tab, identically. The archive is provider-neutral,
@@ -341,7 +340,7 @@ export function DiagnosticsPanel({ apiKey: _apiKey, includeOperatorWidgets=true 
         cost, not inside a panel whose whole promise is "tell me if things are
         working". */}
     <RequestTracePanel />
-    {includeOperatorWidgets&&<><OllamaDiagnostics /><ArchiveMaintenance /></>}
+    {includeOperatorWidgets&&<ArchiveMaintenance />}
     </div>
   );
 }

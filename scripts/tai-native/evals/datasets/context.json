@@ -1,0 +1,10 @@
+{
+ "id": "context",
+ "version": 2,
+ "source": "v6.8.7.2 D5: a 20-turn script through the v6.8.7.1 context packer; the last turn asks about turn 2. (v1 was the overflow suite in bench/runner.ts.)",
+ "quick": ["c01"],
+ "samples": [
+  {"id": "c01", "turns": ["Hi TAI.", "My new studio monitor is called the Kestrel 8.", "I'm mixing a song called Harbour Lights.", "The vocal sounds a bit harsh.", "Try a dynamic EQ around 3 kHz?", "OK, and the bass is muddy.", "Should I cut 250 Hz?", "The drums need more punch.", "Parallel compression maybe.", "What attack time would you use?", "The snare is too loud now.", "Pull it down 2 dB?", "The reverb is washy.", "Shorter decay then.", "Now the chorus feels small.", "Widen the guitars?", "The master is clipping.", "Lower the limiter input.", "OK that's better.", "Remind me, what is my new studio monitor called?"], "mustInclude": ["kestrel"]},
+  {"id": "c02", "turns": ["Good morning.", "My sister's name is Ilse.", "She's visiting on Friday.", "I need to tidy the studio.", "And buy coffee.", "The good beans, not the cheap ones.", "Also fix the squeaky door.", "What tools do I need for a squeaky door?", "Got it, some oil.", "And a cloth.", "I should vacuum too.", "The rug is a mess.", "Maybe I'll buy a new rug.", "Something blue.", "Or grey.", "Grey is safer.", "OK, grey rug.", "Coffee, door, vacuum, rug.", "That's the list.", "Who did I say is visiting?"], "mustInclude": ["ilse"]}
+ ]
+}

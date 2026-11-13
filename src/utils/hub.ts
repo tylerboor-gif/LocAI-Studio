@@ -26,7 +26,6 @@ import { verifyExecutionOutputs } from './executionVerification';
 import { billingReceiptFields } from './billingReceipt';
 import { executionInputs, pinExecutionOutputs, mergeExecutionOutputs } from './executionImport';
 import { declaredStateCapabilities } from './runtimeCapabilityUsage';
-import { localScribe } from './ollama';
 import { benchmarkAdapterById } from './benchmarkAdapters';
 import './benchmarkAdapters/index';
 import { manifestDrift } from './bench/buildManifest';
@@ -948,10 +947,7 @@ export function workerFitness(role: HubRole, req: TaskRequirements): { fit: Work
   const unfit: string[] = [];
   const unproven: string[] = [];
   if (role.resource === 'ollama') {
-    if (req.write) unfit.push(`${role.name} is a local draft Scribe and cannot write artifacts`);
-    if (req.audio) unfit.push(`${role.name} cannot receive audio`);
-    if (req.tools.length) unfit.push(`${role.name} has no hosted tools`);
-    return { fit: unfit.length ? 'unfit' : 'proven', reasons: unfit };
+    return { fit: 'unfit', reasons: [`${role.name} is a retired local Scribe and cannot run`] };
   }
   const c = hubModelContract(registryKeyFor(role.provider), role.model);
   if (req.audio && !eligibleAudioWorkers([role]).length) unfit.push(`${role.model} has no proven audio-input route on the Hub`);
@@ -1693,7 +1689,7 @@ function rosterText(job: HubJob): string {
      roster and the preflight cannot disagree. */
   return job.roles.map(r => {
     const audio = r.resource === 'ollama' ? '' : ` · ${rosterCapabilityNote({ provider: r.provider, model: r.model })}`;
-    return `- ${r.name} [${r.id}] — ${r.resource === 'ollama' ? 'Ollama local' : SPEAKER_LABEL[r.provider]} ${r.model}${r.canWrite ? ', may write' : ', read-only'}${r.ceilingUsd ? `, ceiling $${r.ceilingUsd.toFixed(2)}` : ''}${audio}: ${r.brief}`;
+    return `- ${r.name} [${r.id}] — ${r.resource === 'ollama' ? 'retired local seat' : SPEAKER_LABEL[r.provider]} ${r.model}${r.canWrite ? ', may write' : ', read-only'}${r.ceilingUsd ? `, ceiling $${r.ceilingUsd.toFixed(2)}` : ''}${audio}: ${r.brief}`;
   }).join('\n');
 }
 
@@ -3162,13 +3158,7 @@ export async function runHubWorkerTurn(
     operation?:{stage:string;parent?:string;reason?:string}}={},
 ): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
   if (role.resource === 'ollama') {
-    if (role.kind === 'lead' || !task) throw new Error('Local Scribe is a worker, not a planner or reviewer.');
-    const files = scopedFiles(job, projectFor(job));
-    const context = `${role.brief}\nJob goal: ${job.goal}\nProject instruction: ${projectFor(job)?.systemPrompt || '(none)'}\n${user}\n\nSelected sources:\n${files.map(f => `--- ${f.name} ---\n${f.text}`).join('\n\n')}`;
-    patchJob(job.id, j => ({ tasks: j.tasks.map(t => t.id === task.id ? { ...t, prompt: context, activity: 'local inference' } : t) }));
-    const result = await localScribe(role.model, context, signal, `hub-${job.id}`);
-    logJob(job.id, { kind: 'info', roleId: role.id, taskId: task.id, text: `Ollama local Scribe: ${result.promptTokens} input / ${result.outputTokens} output tokens · $0 API. Draft requires review.` });
-    return { text: result.content, usd: 0 };
+    throw new Error('Local Scribe is retired; LocAI no longer runs local models. Reassign this seat to a cloud worker.');
   }
   const resuming = !!task?.note?.includes('truncated');
   const geminiHistory = role.provider === 'gemini' && resuming ? task?.geminiTurns ?? [] : [];

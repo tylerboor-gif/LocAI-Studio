@@ -444,7 +444,7 @@ function fixtureToolRequests(prompt, s) {
   return out;
 }
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   async invoke(call) {
     const a = call.args, r = appleState();
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
@@ -512,6 +512,14 @@ const appleModel = {
         call.finish({ text: sent, chars: sent.length, estTokens: Math.ceil(sent.length / 4), estimate: 'characters / 4 (no public token count on Tahoe)', ttftMs: first == null ? null : first - started, totalMs: now() - started, prewarmed: s.prewarmed, turn: s.turns, compacted, overflowEvents: s.overflowEvents, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrails: s.permissive ? 'permissive-content-transformations' : 'default' }), fixture: true });
       };
       t = setTimeout(tick, step); return;
+    }
+    // v6.8.7.2 D10: by default the twin answers unsupported, as an SDK without the public count does, so fixture turns
+    // stay labelled estimate. Behave `apple-count` makes it count deterministically (words + punctuation), labelled fixture.
+    if (call.op === 'countTokens') {
+      const texts = a.texts;
+      if (!Array.isArray(texts) || !texts.length || texts.length > 64 || texts.some(t => typeof t !== 'string') || texts.reduce((n, t) => n + t.length, 0) > 200_000) return call.fail('invalid', 'countTokens needs 1–64 texts, 200,000 characters in all.', 'invalid');
+      if (!behave.has('apple-count')) return call.fail('unsupported', 'This macOS SDK has no public token count; LocAI estimates.', 'unavailable');
+      return call.finish({ counts: texts.map(t => (t.match(/[A-Za-z0-9]+|[^\sA-Za-z0-9]/g) ?? []).length), basis: 'fixture', fixture: true });
     }
     if (call.op === 'decide') {
       const schema = a.schema, prompt = String(a.prompt ?? '');

@@ -162,6 +162,7 @@ const V6864_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6864-gate4-corrections.ts',
   'tests/live-session/v6864-gate4-carry-forward.ts',
   'tests/mounted-ui/v6864-design-blocks.tsx',
+  'tests/mounted-ui/v6872-insight-blocks.tsx',
   'tests/live-session/v6864-pocket-voice.ts',
   'tests/live-session/v6864-qwen-retired.ts',
   'tests/live-session/v6864-readers.ts',
@@ -212,6 +213,8 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6871-show-me.tsx',
   'tests/live-session/v6871-web-lookup.ts',
   'tests/live-session/v6871-context-budget.ts',
+  'tests/live-session/v6872-exact-counts.ts',
+  'tests/live-session/v6872-eval-datasets.ts',
   'tests/live-session/v6871-browser-interact.ts',
 ];
 

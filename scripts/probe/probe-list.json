@@ -545,6 +545,33 @@
       "requires": [],
       "timeoutSec": 300,
       "detail": true
+    },
+    "evals-package-build": {
+      "title": "LocAIEvals package (TAI's check-ups) compiles with its tests against this Mac's SDK; whether Apple's Evaluations was visible",
+      "kind": "module",
+      "module": "scripts/probe/probes/evals-package-build.mjs",
+      "platform": "darwin",
+      "requires": [
+        "swiftc"
+      ],
+      "timeoutSec": 900,
+      "detail": true
+    },
+    "insights-apple-count": {
+      "title": "Exact token counts on the Apple route (LocAI Senses countTokens, macOS 27 SDK)",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-apple-count.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60,
+      "detail": true
+    },
+    "insights-hardware-sample": {
+      "title": "One hardware sample from the running launcher: memory pressure, heat, low-power mode, LocAI's own processes",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-hardware-sample.mjs",
+      "platform": "any",
+      "timeoutSec": 60,
+      "detail": true
     }
   },
   "stages": {
@@ -773,6 +800,7 @@
       "ci-build",
       "native-apps-build",
       "browser-sim-mac",
+      "evals-package-build",
       "ci-swift-tests",
       "ci-quick-lane",
       "capture-shield-gallery",
@@ -784,6 +812,7 @@
       "ci-build",
       "native-apps-build",
       "browser-sim-mac",
+      "evals-package-build",
       "ci-swift-tests",
       "ci-quick-lane",
       "design-lint"

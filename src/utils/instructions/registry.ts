@@ -76,7 +76,6 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/geminiInteractionsEngine.ts', what: 'Gemini Interactions engine: system instruction for agentic sessions.' },
   { source: 'src/utils/geminiTurn.ts', what: 'Gemini turn builder: system instruction per turn.' },
   { source: 'src/utils/hub.ts', what: 'Hub: lead, worker, reviewer and acceptance instructions for jobs (the lead brief is composed from the crew roster).' },
-  { source: 'src/utils/ollama.ts', what: 'Ollama: a local Scribe drafting instruction, and system messages for local models.' },
   { source: 'src/utils/openai.ts', what: 'OpenAI transport and built-in prompt presets (Advice, Research and others).' },
   { source: 'src/utils/projectChat.ts', what: 'Project chat: tells the model it is answering inside LocAI Studio, with the project files and instructions.' },
   { source: 'src/utils/projectModel.ts', what: 'Project model calls: the project base system text plus the attached-file manifest.' },

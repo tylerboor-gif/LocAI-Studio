@@ -18,6 +18,10 @@ final class BrowserCryptoKey: NSObject, @unchecked Sendable {
     let masterKey: Data
     private let lock = NSLock()
     private var requestCount = 0
+    /// v6.8.7.2 Gate 0: requests per route. On macOS 27.2.1 `_setDelegate:` is gone (Ty's ci/browse-b on 5ccacf9a:
+    /// storesAttached 0, storesMissingHook 1) yet WebKit asked twice; these say which route WebKit used.
+    private var storeDelegateRequests = 0
+    private var navigationRequests = 0
     private var attachedCount = 0
     private var missingCount = 0
 
@@ -47,18 +51,34 @@ final class BrowserCryptoKey: NSObject, @unchecked Sendable {
     /// _WKWebsiteDataStoreDelegate (SPI): WebKit asks for the master key. Always this launch's in-memory key.
     @objc(webCryptoMasterKey:)
     func webCryptoMasterKey(_ completionHandler: @escaping (NSData?) -> Void) {
-        lock.withLock { requestCount += 1 }
+        lock.withLock { requestCount += 1; storeDelegateRequests += 1 }
         completionHandler(masterKey as NSData)
     }
 
     /// The same answer for WebKit's older route (WKNavigationDelegatePrivate), called by the navigation delegates.
     func answer(_ completionHandler: @escaping (NSData?) -> Void) {
-        lock.withLock { requestCount += 1 }
+        lock.withLock { requestCount += 1; navigationRequests += 1 }
         completionHandler(masterKey as NSData)
     }
 
+    /// v6.8.7.2 Gate 0: which of WebKit's private selectors exist on this macOS (class checks only; nothing is called).
+    static var selectorFacts: [String: Bool] {
+        [
+            "cryptoSelStoreSetDelegate": WKWebsiteDataStore.instancesRespond(to: NSSelectorFromString("_setDelegate:")),
+            "cryptoSelStoreDelegateGetter": WKWebsiteDataStore.instancesRespond(to: NSSelectorFromString("_delegate")),
+            "cryptoSelStoreConfiguration": WKWebsiteDataStore.instancesRespond(to: NSSelectorFromString("_configuration")),
+            "cryptoSelWebViewNavigationDelegate": WKWebView.instancesRespond(to: NSSelectorFromString("_navigationDelegate")),
+        ]
+    }
+
     var facts: [String: Any] {
-        lock.withLock { ["cryptoKeyHook": BrowserCryptoKey.hookAvailable, "cryptoKeySource": "in-memory", "cryptoKeyRequests": requestCount, "cryptoKeyStoresAttached": attachedCount, "cryptoKeyStoresMissingHook": missingCount] }
+        lock.withLock {
+            var f: [String: Any] = ["cryptoKeyHook": BrowserCryptoKey.hookAvailable, "cryptoKeySource": "in-memory", "cryptoKeyRequests": requestCount,
+                                    "cryptoKeyRequestsStoreDelegate": storeDelegateRequests, "cryptoKeyRequestsNavigation": navigationRequests,
+                                    "cryptoKeyStoresAttached": attachedCount, "cryptoKeyStoresMissingHook": missingCount]
+            for (k, v) in BrowserCryptoKey.selectorFacts { f[k] = v }
+            return f
+        }
     }
 }
 

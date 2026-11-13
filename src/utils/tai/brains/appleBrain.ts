@@ -16,7 +16,8 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
-import { packContext, sliceChars } from '../context/budget';
+import { sliceChars } from '../context/budget';
+import { packContextExact } from '../context/appleCounts';
 import { nowLine } from '../now';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
@@ -252,10 +253,10 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
         lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
-        const contextManifest = packContext({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
+        const contextManifest = (await packContextExact({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
           ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
           ...(context.memory?.compact.text ? { memory: [{ id: 'tai-memory', text: context.memory.compact.text }] } : {}),
-          ...(catchUp ? { history: [{ id: 'catch-up', kind: 'turn', text: catchUp }] } : {}) }).manifest;
+          ...(catchUp ? { history: [{ id: 'catch-up', kind: 'turn', text: catchUp }] } : {}) }, invoke)).manifest;
         context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
           ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
         if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn

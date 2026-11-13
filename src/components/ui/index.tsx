@@ -171,3 +171,157 @@ export function ReadoutGrid({ children, className, ...rest }: HTMLAttributes<HTM
 export function PageColumns({ main, side, className, ...rest }: { main: ReactNode; side?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
   return <div className={cx('ui-page-columns', !side && 'is-single', className)} {...rest}><div className="ui-page-main">{main}</div>{side && <div className="ui-page-side">{side}</div>}</div>;
 }
+
+/* ── Insight blocks (v6.8.7.2 G0): Verdict, Meter, Trend, Donut, Tabs, Segmented ─────────────────────────────────────
+   Colour is never the only signal: a Verdict always carries its word and a distinct icon shape, a Meter's zones sit
+   beside a word and a spoken value, a Donut has a legend with counts. Motion is a one-time ease-in (78-ui-blocks.css). */
+export type VerdictLevel = 'good' | 'ok' | 'struggling' | 'unknown';
+export const VERDICT_WORDS: Readonly<Record<VerdictLevel, string>> = { good: 'Good', ok: 'OK', struggling: 'Struggling', unknown: 'Not measured yet' };
+const VERDICT_ICON: Record<VerdictLevel, string> = {
+  good: 'M3.5 8.5l3 3 6-7',                       // tick
+  ok: 'M3.5 8h9',                                  // dash
+  struggling: 'M8 3.5v5.5M8 12v.01',              // exclamation
+  unknown: 'M6 6.2a2 2 0 1 1 3 1.7c-.7.4-1 .8-1 1.6M8 12v.01', // question mark
+};
+/** The word, an icon and a tone: how well something is going. `label` overrides the default word. */
+export function Verdict({ verdict, meaning, label, className, ...rest }: { verdict: VerdictLevel; meaning?: ReactNode; label?: string } & Omit<HTMLAttributes<HTMLSpanElement>, 'children'>) {
+  return (
+    <span className={cx('ui-verdict', `is-${verdict}`, className)} data-verdict={verdict} {...rest}>
+      <svg className="ui-verdict-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false">
+        {verdict === 'good' ? null : <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.25" />}
+        <path d={VERDICT_ICON[verdict]} fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <span className="ui-verdict-word">{label ?? VERDICT_WORDS[verdict]}</span>
+      {meaning != null && meaning !== '' && <span className="ui-verdict-meaning">{meaning}</span>}
+    </span>
+  );
+}
+
+/** A horizontal gauge with three tinted zones, a value marker and an optional "your normal" marker. */
+export function Meter({ label, value, min, max, zones, normal, verdict, valueText, meaning, className, ...rest }: {
+  label: string; value: number | null; min: number; max: number;
+  zones: { good: [number, number]; ok: [number, number]; struggling: [number, number] };
+  normal?: number | null; verdict: VerdictLevel; valueText: string; meaning?: ReactNode;
+} & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  const id = useId();
+  const span = max - min || 1;
+  const pct = (n: number) => Math.round(Math.min(100, Math.max(0, ((n - min) / span) * 100)) * 100) / 100;
+  const shown: VerdictLevel = value == null || !Number.isFinite(value) ? 'unknown' : verdict;
+  const hasValue = shown !== 'unknown' && value != null;
+  const zoneEls = (['good', 'ok', 'struggling'] as const).map(z => {
+    const a = pct(Math.min(zones[z][0], zones[z][1])), b = pct(Math.max(zones[z][0], zones[z][1]));
+    return <span key={z} className={`ui-meter-zone is-${z}`} data-zone={z} style={{ left: `${a}%`, width: `${Math.max(0, b - a)}%` }} />;
+  });
+  const text = valueText ? `${VERDICT_WORDS[shown]}: ${valueText}` : VERDICT_WORDS[shown];
+  return (
+    <div className={cx('ui-meter', `is-${shown}`, className)} {...rest}>
+      <div className="ui-meter-head">
+        <span className="ui-meter-label" id={`${id}-l`}>{label}</span>
+        <Verdict verdict={shown} meaning={meaning} />
+      </div>
+      <div className="ui-meter-track" role="meter" aria-labelledby={`${id}-l`} aria-valuemin={min} aria-valuemax={max}
+        aria-valuenow={hasValue ? (value as number) : undefined} aria-valuetext={text}>
+        {zoneEls}
+        {normal != null && Number.isFinite(normal) && <span className="ui-meter-normal" data-meter-normal style={{ left: `${pct(normal)}%` }} title="Your normal" />}
+        {hasValue && <span className="ui-meter-marker" data-meter-marker style={{ ['--ui-pos' as string]: `${pct(value as number)}%` }} />}
+      </div>
+      <div className="ui-meter-value" aria-hidden="true">{valueText}{normal != null && Number.isFinite(normal) && <span className="ui-meter-normal-key"> · diamond marks your normal</span>}</div>
+    </div>
+  );
+}
+
+/** A small sparkline with its summary in words. Zero or one point draws nothing; the summary still shows. */
+export function Trend({ points, summary, label, className, ...rest }: { points: ReadonlyArray<number>; summary: string; label: string } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  const pts = points.filter(Number.isFinite);
+  const W = 100, H = 28, pad = 2;
+  let d = '', last: [number, number] | null = null;
+  if (pts.length >= 2) {
+    const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo;
+    const xy = pts.map((p, i): [number, number] => [pad + (i / (pts.length - 1)) * (W - 2 * pad), span === 0 ? H / 2 : H - pad - ((p - lo) / span) * (H - 2 * pad)]);
+    d = xy.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join('');
+    last = xy[xy.length - 1];
+  }
+  return (
+    <div className={cx('ui-trend', className)} {...rest}>
+      <svg className="ui-trend-svg" role="img" aria-label={`${label}: ${summary}`} viewBox={`0 0 ${W} ${H}`} width="96" height="28" preserveAspectRatio="none" focusable="false">
+        {d && <path className="ui-trend-line" d={d} pathLength={100} strokeDasharray="100 100" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
+        {last && <circle className="ui-trend-dot" cx={last[0]} cy={last[1]} r="1.8" fill="currentColor" />}
+      </svg>
+      <span className="ui-trend-summary">{summary}</span>
+    </div>
+  );
+}
+
+export type DonutTone = 'good' | 'ok' | 'bad' | 'unsafe' | 'neutral';
+/** A ring split into toned segments, with a legend of counts. Zero total draws an empty ring. */
+export function Donut({ segments, centre, label, className, ...rest }: { segments: ReadonlyArray<{ label: string; value: number; tone: DonutTone }>; centre?: ReactNode; label: string } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  const segs = segments.map(s => ({ ...s, value: Number.isFinite(s.value) && s.value > 0 ? s.value : 0 }));
+  const total = segs.reduce((n, s) => n + s.value, 0);
+  let acc = 0;
+  const arcs = total === 0 ? [] : segs.filter(s => s.value > 0).map(s => { const len = (s.value / total) * 100, start = acc; acc += len; return { ...s, len, start }; });
+  const spoken = segs.map(s => `${s.label} ${s.value}`).join(', ');
+  return (
+    <div className={cx('ui-donut', className)} {...rest}>
+      <div className="ui-donut-ring">
+        <svg viewBox="0 0 42 42" width="112" height="112" role="img" aria-label={`${label}: ${spoken || 'nothing yet'}`} focusable="false">
+          <circle className="ui-donut-track" cx="21" cy="21" r="15.915" fill="none" strokeWidth="6" />
+          <g transform="rotate(-90 21 21)">
+            {arcs.map(a => (
+              <circle key={a.label} className={`ui-donut-seg is-${a.tone}`} data-segment-tone={a.tone} cx="21" cy="21" r="15.915" fill="none" strokeWidth="6" pathLength={100}
+                strokeDasharray={`${Math.max(0, a.len - (arcs.length > 1 ? 0.6 : 0))} ${100 - Math.max(0, a.len - (arcs.length > 1 ? 0.6 : 0))}`} strokeDashoffset={-a.start} />
+            ))}
+          </g>
+        </svg>
+        {centre != null && <div className="ui-donut-centre">{centre}</div>}
+      </div>
+      <ul className="ui-donut-legend" aria-label={`${label} legend`}>
+        {segs.map(s => <li key={s.label} className="ui-donut-legend-item"><span className={`ui-donut-swatch is-${s.tone}`} aria-hidden="true" /><span className="ui-donut-legend-label">{s.label}</span><span className="ui-donut-legend-count">{s.value}</span></li>)}
+      </ul>
+    </div>
+  );
+}
+
+/** Shared roving-focus behaviour for Tabs and Segmented: Left/Right move and select (wrapping), Home/End jump. */
+function useRoving<T extends string>(items: ReadonlyArray<{ id: T }>, value: T, onChange: (id: T) => void) {
+  const refs = useRef<Array<HTMLButtonElement | null>>([]);
+  const found = items.findIndex(t => t.id === value);
+  const current = found < 0 ? 0 : found;
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
+    const n = items.length; if (!n) return;
+    let next = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (current + 1) % n;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (current - 1 + n) % n;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = n - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    onChange(items[next].id);
+    refs.current[next]?.focus();
+  };
+  return { refs, current, onKeyDown };
+}
+type ChoiceProps<T extends string> = { label: string; tabs: ReadonlyArray<{ id: T; label: string }>; value: T; onChange: (id: T) => void; className?: string };
+/** Pill tabs. role="tablist"; Left/Right/Home/End move and select; one tab stop (roving tabIndex). */
+export function Tabs<T extends string>({ label, tabs, value, onChange, className }: ChoiceProps<T>) {
+  const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
+  return (
+    <div role="tablist" aria-label={label} className={cx('ui-tabs', className)} onKeyDown={onKeyDown}>
+      {tabs.map((t, i) => (
+        <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="tab" data-tab={t.id} aria-selected={i === current}
+          tabIndex={i === current ? 0 : -1} className={cx('ui-tab', i === current && 'is-selected')} onClick={() => onChange(t.id)}>{t.label}</button>
+      ))}
+    </div>
+  );
+}
+/** A segmented control: one of a few choices. role="radiogroup"; same keys as Tabs. */
+export function Segmented<T extends string>({ label, tabs, value, onChange, className }: ChoiceProps<T>) {
+  const { refs, current, onKeyDown } = useRoving(tabs, value, onChange);
+  return (
+    <div role="radiogroup" aria-label={label} className={cx('ui-segmented', className)} onKeyDown={onKeyDown}>
+      {tabs.map((t, i) => (
+        <button key={t.id} ref={el => { refs.current[i] = el; }} type="button" role="radio" data-segment={t.id} aria-checked={i === current}
+          tabIndex={i === current ? 0 : -1} className={cx('ui-segment', i === current && 'is-selected')} onClick={() => onChange(t.id)}>{t.label}</button>
+      ))}
+    </div>
+  );
+}

@@ -48,6 +48,16 @@ export function firstAssertion(output) {
 }
 
 /**
+ * v6.8.7.2 Gate 0: what a timed-out wait waited for and where the session stood ("timed out: TAI speaking (state …;
+ * last events: …)"), taken from the FULL output, not the capped assertion line (whose 200-character cap cut apple-bridge's
+ * to "timed out: TAI" on Ty's ci receipt). Plain text, at most 400 characters, or null.
+ */
+export function timedOutWait(output) {
+  const m = /timed out: [^\n]*/i.exec(String(output ?? ''));
+  return m ? m[0].trim().replace(/\|/g, '\\|').slice(0, 400) : null;
+}
+
+/**
  * v6.8.7.1.2: the last line of the last Python traceback a run printed (the exception and its message, for example
  * "ModuleNotFoundError: No module named 'PIL'"), or null when there is none. Any prefix a test put before the worker's
  * lines is kept. Plain text, at most 200 characters.

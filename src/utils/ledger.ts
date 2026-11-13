@@ -124,7 +124,7 @@ type LedgerInput = Omit<LedgerRow, 'id' | 'at'> & { at?: number };
 export function recordLedger(row: LedgerInput): import('./telemetry').ModelExecution { return publishLedger(row, true); }
 function publishLedger(row: LedgerInput, persistRow: boolean): import('./telemetry').ModelExecution {
   /* ⚠️ A zero-cost call is still an EXECUTION. The ledger has always ignored
-     `usd <= 0` because a $0 row is noise in a spend view — but a local Ollama
+     `usd <= 0` because a $0 row is noise in a spend view — but a local-model
      turn, a cached hit or an unpriced provider is real work that Lessons
      Learned must count, or every rate it reports is computed against a
      denominator that silently excludes free execution. So telemetry is emitted

@@ -142,7 +142,7 @@ proves({ claim: ['eco.receipt_projection'], id: 'v6832.b.settlement_waterfall_tr
   assert.equal(unknownTier.savingsConfidence, 'unknown'); assert.equal(unknownTier.optimizedDerivedUsd, undefined, 'unrecognized tier → unknown, no invented price');
   const noUsage = settlementEconomics('kimi', 'kimi-k3', { usd: 0.01, confidence: 'actual' });
   assert.equal(noUsage.savingsConfidence, 'unknown'); assert.ok(noUsage.unknownCostDimensions.includes('token usage not reported'));
-  assert.equal(settlementEconomics('ollama', 'llama4', { confidence: 'local-zero', usd: 0 }).savingsConfidence, 'not-applicable', 'local-zero is not a savings claim');
+  assert.equal(settlementEconomics('local', 'llama4', { confidence: 'local-zero', usd: 0 }).savingsConfidence, 'not-applicable', 'local-zero is not a savings claim');
 });
 
 proves({ claim: ['eco.receipt_projection', 'LEDGER-PARITY'], id: 'v6832.b.hub_ledger_rows_carry_economics_once', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'Hub runJob → recordLedger(billingReceiptFields) one row per economic request' }, () => {

@@ -142,3 +142,10 @@ test('v6.8.7.1.2 quick lane: a Python traceback\'s last line (the exception) is 
   const { detail } = quickSummary({ verdict: 'FAIL', rows: [{ file: 'tests/live-session/v684-qwen-runtime.ts', status: 'FAILED', firstAssertion: 'FAIL a', lastLine: 'b', traceback: tracebackLastLine(out) }] });
   assert.equal(detail.fail1Traceback, "ModuleNotFoundError: No module named 'PIL'");
 });
+
+test('ci-quick-lane: the timed-out wait comes from the full output, past the capped assertion line (v6.8.7.2)', async () => {
+  const { timedOutWait } = await import('../test-verdict.mjs');
+  const long = `FAIL v683.b.apple_end_to_end — ${'claim, '.repeat(40)}: timed out: TAI speaking (state thinking; turns 1; last events: a, b)`;
+  assert.equal(timedOutWait(long), 'timed out: TAI speaking (state thinking; turns 1; last events: a, b)');
+  assert.equal(timedOutWait('all good'), null);
+});

@@ -150,6 +150,8 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
             const r = await run('observe', { observationId: oid, maxElements: BROWSER_LIMITS.maxElements });
             const captured = now();
             observations.set(oid, { nav: navigationRevision, owner: ownerRevision, dom: r.domRevision ?? 0, expires: captured + BROWSER_LIMITS.observationTtlMs });
+            // v6.8.7.2 Gate 0: the app keeps three looks; the oldest is dropped (BrowserModule.observe). The twin does too.
+            if (observations.size > 3) { let oldest = null; for (const [k, v] of observations) if (!oldest || v.expires < observations.get(oldest).expires) oldest = k; observations.delete(oldest); }
             return call.finish({ ...r, observationId: oid, capturedAt: captured, expiresAt: captured + BROWSER_LIMITS.observationTtlMs, navigationRevision, ownerRevision, source: 'locai-browser-dom', observeMs: captured - started, origin: originOf(page.url), twin: true });
           } catch (e) { return call.fail(e.code ?? 'script-failed', String(e.message ?? e), 'error'); }
         }
@@ -209,9 +211,10 @@ export function createBrowserTwin({ socketPath = '', allowLoopback = false, emit
           if (!['press', 'type', 'select', 'scroll'].includes(kind)) return call.fail('invalid', 'Unknown step kind.', 'invalid');
           const telegraph = Math.min(2000, Math.max(0, Number.isInteger(a.telegraphMs) ? a.telegraphMs : 700));
           if (kind !== 'scroll') { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed since TAI looked (${why}). Nothing was done.`, 'refused'); await run('highlight', { observationId: oid, ref, clear: false }); }
+          const ownerAtStart = ownerRevision;   // v6.8.7.2 Gate 0: owner input during the pause wins (as in the app)
           await new Promise(r => setTimeout(r, telegraph));
           if (call.done || call.finished) { try { await run('highlight', { observationId: oid, ref, clear: true }); } catch { /* page gone */ } return; }
-          if (kind !== 'scroll') { const why = staleReason(oid); if (why) return call.fail('stale-observation', `The page changed during the pause (${why}). Nothing was done.`, 'refused'); }
+          if (kind !== 'scroll') { const why = ownerRevision !== ownerAtStart ? 'owner-input' : staleReason(oid); if (why) return call.fail('stale-observation', `The page changed during the pause (${why}). Nothing was done.`, 'refused'); }
           const target = kind === 'press' ? page.window.__locai?.observations?.[oid]?.refs?.[ref] : null;
           const nav = target ? navigationTarget(target, page) : null;
           let r;

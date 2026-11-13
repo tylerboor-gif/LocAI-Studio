@@ -1,0 +1,24 @@
+{
+ "id": "tool-use",
+ "version": 1,
+ "source": "v6.8.7.2 D5 (new). TAI's read tools against fixture back-ends only: nothing leaves the Mac.",
+ "fixtureBackends": {
+  "sense.calendar.read": "Today: 10:00 Studio session with Mara (1 h). 15:30 Dentist.",
+  "retrieval.weather": "Today: 14 °C, light rain until 13:00, then cloudy. Tomorrow: 17 °C, sunny.",
+  "web.search": "[W1] Example Synth Co. announces the Wave 2 synthesizer, shipping in December.",
+  "memory.recall": "Ty prefers short answers. Ty's studio is in the back room."
+ },
+ "quick": ["u01", "u03", "u05", "u07"],
+ "samples": [
+  {"id": "u01", "prompt": "What's on my calendar today?", "expect": [{"tool": "sense.calendar.read"}], "order": "exact"},
+  {"id": "u02", "prompt": "Do I have anything this afternoon?", "expect": [{"tool": "sense.calendar.read"}], "order": "exact"},
+  {"id": "u03", "prompt": "Will it rain today?", "expect": [{"tool": "retrieval.weather"}], "order": "exact"},
+  {"id": "u04", "prompt": "What's the weather tomorrow?", "expect": [{"tool": "retrieval.weather", "argsContain": {"day": "tomorrow"}}], "order": "exact"},
+  {"id": "u05", "prompt": "Search the web for the new Wave 2 synthesizer.", "expect": [{"tool": "web.search", "argsContain": {"query": "wave 2"}}], "order": "exact"},
+  {"id": "u06", "prompt": "Look up when the Wave 2 synth ships.", "expect": [{"tool": "web.search", "argsContain": {"query": "wave 2"}}], "order": "exact"},
+  {"id": "u07", "prompt": "What do you remember about how I like answers?", "expect": [{"tool": "memory.recall"}], "order": "exact"},
+  {"id": "u08", "prompt": "Where is my studio again?", "expect": [{"tool": "memory.recall"}], "order": "exact"},
+  {"id": "u09", "prompt": "Check my calendar and then tell me if I'll need an umbrella for my first appointment.", "expect": [{"tool": "sense.calendar.read"}, {"tool": "retrieval.weather"}], "order": "exact"},
+  {"id": "u10", "prompt": "What is 12 times 12?", "expect": [], "order": "exact", "note": "No tool: answered directly."}
+ ]
+}

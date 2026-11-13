@@ -139,13 +139,6 @@ const PROXY_TABLE: NonNullable<UserConfig['server']>['proxy'] = {
         ...COMMON,
         ...LONG,
       },
-      '/ollama': {
-        target: 'http://127.0.0.1:11434',
-        rewrite: (path: string) => path.replace(/^\/ollama/, ''),
-        changeOrigin: true,
-        secure: false,
-        ...LONG,
-      },
       '/forge': {
         target: 'http://127.0.0.1:7860',
         rewrite: (path: string) => path.replace(/^\/forge/, ''),
