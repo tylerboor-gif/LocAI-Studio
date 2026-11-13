@@ -50,6 +50,9 @@ export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', '
 const SAMPLE_SOURCES = new Set(['turn', 'evaluation', 'probe']);
 const PRESSURES = new Set(['normal', 'warning', 'critical', 'unknown']);
 const THERMALS = new Set(['nominal', 'fair', 'serious', 'critical', 'unknown']);
+// v6.8.7.3 Gate 0: where available memory and a process's memory figure came from (scripts/tai-native/health.mjs).
+const AVAILABLE_BASES = new Set(['vm_stat', 'os']);
+const MEMORY_BASES = new Set(['footprint-top', 'footprint-vmmap', 'rss']);
 /** Adaptation defaults: visible and editable (POST /tai/telemetry/thresholds), never buried constants. */
 export const DEFAULT_THRESHOLDS = Object.freeze({ minSamples: 10, demoteRate: 0.3, windowTurns: 50 });
 const MAX_RECORD_BYTES = 256 * 1024;
@@ -212,10 +215,12 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[\w:.-]{1,120}$/.test(x.id) || !SAMPLE_SOURCES.has(x.source)) throw Object.assign(new Error('sample needs id and source (turn, evaluation, probe)'), { code: 'invalid' });
     const num = (v) => (Number.isFinite(v) && v >= 0 ? Number(v) : null);
     const processes = {};
-    for (const [k, v] of Object.entries(x.processes ?? {})) if (PROCESS_KEYS.has(k)) processes[k] = { running: v?.running === true, residentBytes: num(v?.residentBytes) };
+    for (const [k, v] of Object.entries(x.processes ?? {})) if (PROCESS_KEYS.has(k)) processes[k] = { running: v?.running === true, residentBytes: num(v?.residentBytes),
+      ...(MEMORY_BASES.has(v?.memoryBasis) ? { memoryBasis: v.memoryBasis, footprintBytes: num(v?.footprintBytes), rssBytes: num(v?.rssBytes) } : {}) };
     const clean = { id: x.id, at: Number(x.at) || now(), source: x.source, ...(typeof x.refId === 'string' ? { refId: x.refId.slice(0, 120) } : {}),
       memoryPressure: PRESSURES.has(x.memoryPressure) ? x.memoryPressure : 'unknown', thermalState: THERMALS.has(x.thermalState) ? x.thermalState : 'unknown',
       lowPowerMode: typeof x.lowPowerMode === 'boolean' ? x.lowPowerMode : null, totalMemBytes: num(x.totalMemBytes), freeMemBytes: num(x.freeMemBytes),
+      ...(Number.isFinite(x.availableMemBytes) ? { availableMemBytes: num(x.availableMemBytes), availableBasis: AVAILABLE_BASES.has(x.availableBasis) ? x.availableBasis : 'unknown' } : {}),
       load1: num(x.load1), otherBytes: num(x.otherBytes), processes, ...(typeof x.model === 'string' ? { model: x.model.slice(0, 40) } : {}), ...(typeof x.osBuild === 'string' ? { osBuild: x.osBuild.slice(0, 40) } : {}) };
     db.prepare('INSERT INTO samples(id,at,source,json) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(clean.id, clean.at, clean.source, JSON.stringify(clean));
     return { stored: clean.id };

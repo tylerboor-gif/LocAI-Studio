@@ -19,7 +19,7 @@ const GB = 1e9;
 
 const pts = (n: number, f: (i: number) => number, model: string): SpeedPoint[] => Array.from({ length: n }, (_, i) => ({ value: f(i), at: NOW - (n - i) * 3_600_000, model, mode: 'voice', macosBuild: '27A100' }));
 const sample = (over: Partial<HardwareSample> = {}): HardwareSample => ({
-  at: NOW, memoryPressure: 'warning', thermalState: 'nominal', lowPowerMode: true, totalMemBytes: 32 * GB, freeMemBytes: 4 * GB, otherBytes: 21.4 * GB, osBuild: '27A100',
+  at: NOW, memoryPressure: 'warning', thermalState: 'nominal', lowPowerMode: true, totalMemBytes: 32 * GB, freeMemBytes: 4 * GB, availableMemBytes: 6.6e9, availableBasis: 'vm_stat', otherBytes: 21.4 * GB, osBuild: '27A100',
   processes: { qwen: { running: true, residentBytes: 6.2 * GB }, voice: { running: true, residentBytes: 0.2 * GB }, senses: { running: true, residentBytes: 0.1 * GB }, browser: { running: false, residentBytes: null }, launcher: { running: true, residentBytes: 0.1 * GB } },
   systemSource: 'LocAI Senses', ...over,
 });
@@ -168,6 +168,9 @@ await provesAsync({ ...C, id: 'v6872.g4.health_side_column', sourceRef: "Insight
     assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Running.*6\.2 GB/); assert.match(q(m.host, '[data-ins-process="browser"]')!.textContent!, /Not running/);
     assert.match(q(m.host, '[data-ins-process="voice"]')!.textContent!, /0\.2 GB/);
     assert.equal(q(m.host, '[data-ins-everything-else]')!.textContent, 'Everything else on this Mac: about 21.4 GB.');
+    // v6.8.7.3 Gate 0: available (free plus what macOS can reclaim), never "free".
+    assert.equal(q(m.host, '[data-ins-available]')!.textContent, 'Memory available to apps: about 6.6 GB of 32.0 GB, counting what macOS can free up at once.');
+    assert.doesNotMatch(m.host.textContent!, /\bfree memory\b|\bGB free\b/i);
     const apple = q(m.host, '[data-ins-health-apple]')!.textContent!;
     assert.match(apple, /Ready/); assert.match(apple, /27A100/); assert.match(apple, /Low Power Mode.*On/);
     assert.match(q(m.host, '[data-ins-health-native] [data-native-apps]')!.textContent!, /LocAI Senses/, 'the native apps panel');
@@ -175,8 +178,8 @@ await provesAsync({ ...C, id: 'v6872.g4.health_side_column', sourceRef: "Insight
     assert.match(q(m.host, '[data-ins-senses-line]')!.textContent!, /LocAI Senses is running, 1 of 2 abilities ready/);
     takeRequestedTestLabView(); await click(q(m.host, '[data-ins-open-senses]'));
     assert.equal(takeRequestedTestLabView(), 'tai-native', 'the link asks Test Lab for Native capabilities'); assert.ok(q(m.host, '[data-ins-senses-note]'));
-    liveReply = sample({ otherBytes: null, processes: {} }); await m.update(props(summary(), { visible: false })); await m.update(props(summary(), { visible: true }));
-    assert.match(q(m.host, '[data-ins-everything-else]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Not measured/);
+    liveReply = sample({ otherBytes: null, availableMemBytes: null, processes: {} }); await m.update(props(summary(), { visible: false })); await m.update(props(summary(), { visible: true }));
+    assert.match(q(m.host, '[data-ins-everything-else]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-available]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Not measured/);
   } finally { await m.unmount(); }
   const gap = await mount(props(null, { error: "LocAI isn't answering." }));
   try { assert.match(gap.host.textContent!, /LocAI isn't answering/); } finally { await gap.unmount(); }

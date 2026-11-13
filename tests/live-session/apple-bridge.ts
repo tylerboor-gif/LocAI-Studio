@@ -9,10 +9,47 @@ import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import type { TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import fs, { writeFileSync as namedWriteFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
 
 const realFetch = globalThis.fetch;
 let foreign = 0;
-const services = createLocalServices({ selfRoot: process.cwd(), envValue: (k: string) => ({ LOCAI_TAI_SPEECH_FIXTURE: '1' } as Record<string, string>)[k] });
+/* v6.8.7.3 Gate 0: the services run in a temp root like their siblings, never on the checkout. On the owner's Mac the
+   checkout's `.locai` holds his live stores and settings while LocAI and LocAI Voice are running. The temp root sees the
+   repository's scripts (the fixture helper and broker) through a link; everything the services keep goes under it. */
+const REAL_ROOT = process.cwd();
+const ROOT = fs.mkdtempSync(join(tmpdir(), 'locai-apple-bridge-'));
+fs.symlinkSync(join(REAL_ROOT, 'scripts'), join(ROOT, 'scripts'), 'dir');
+/* Write guard: every fs write path is checked while the services run. A write under the checkout's `.locai` is recorded
+   (and the write still refused) so the test fails with REAL_STORE_WRITTEN and names the path. */
+const REAL_STORES = resolve(REAL_ROOT, '.locai') + sep;
+const realStoreWrites: string[] = [];
+const guardPath = (p: unknown) => {
+  if (typeof p !== 'string' && !(p instanceof URL) && !Buffer.isBuffer(p)) return;
+  const abs = resolve(String(p instanceof URL ? p.pathname : p));
+  if ((abs + sep).startsWith(REAL_STORES)) { realStoreWrites.push(abs.slice(REAL_ROOT.length)); throw new Error(`REAL_STORE_WRITTEN ${abs.slice(REAL_ROOT.length)}`); }
+};
+const WRITE_FNS = ['writeFileSync', 'appendFileSync', 'mkdirSync', 'renameSync', 'rmSync', 'unlinkSync', 'copyFileSync', 'mkdtempSync', 'writeFile', 'appendFile', 'mkdir', 'rename', 'rm', 'unlink', 'copyFile', 'createWriteStream'] as const;
+const OPEN_FNS = ['openSync', 'open'] as const;
+const restores: Array<() => void> = [];
+const patch = (target: Record<string, unknown>, name: string, check: (args: unknown[]) => void) => {
+  const orig = target[name];
+  if (typeof orig !== 'function') return;
+  restores.push(() => { target[name] = orig; });
+  target[name] = function guarded(this: unknown, ...args: unknown[]) { check(args); return (orig as (...a: unknown[]) => unknown).apply(this, args); };
+};
+const writes = (args: unknown[]) => guardPath(args[0]);
+const opens = (args: unknown[]) => { const flags = String(args[1] ?? 'r'); if (/[wa+]/.test(flags) || (typeof args[1] === 'number' && (args[1] & (fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_CREAT)))) guardPath(args[0]); };
+const twoPaths = (args: unknown[]) => { guardPath(args[0]); guardPath(args[1]); };
+for (const n of WRITE_FNS) patch(fs as unknown as Record<string, unknown>, n, /rename|copy/i.test(n) ? twoPaths : writes);
+for (const n of OPEN_FNS) patch(fs as unknown as Record<string, unknown>, n, opens);
+for (const n of ['writeFile', 'appendFile', 'mkdir', 'rm', 'unlink']) patch(fs.promises as unknown as Record<string, unknown>, n, writes);
+for (const n of ['rename', 'copyFile']) patch(fs.promises as unknown as Record<string, unknown>, n, twoPaths);
+patch(fs.promises as unknown as Record<string, unknown>, 'open', opens);
+syncBuiltinESMExports();
+const services = createLocalServices({ selfRoot: ROOT, envValue: (k: string) => ({ LOCAI_TAI_SPEECH_FIXTURE: '1' } as Record<string, string>)[k] });
 const server = createServer(async (req, res) => {
   res.setHeader('Content-Type', 'application/json');
   const url = new URL(req.url || '/', 'http://127.0.0.1');
@@ -34,6 +71,7 @@ let lastWords: () => string = () => '';
 const until = async (cond: () => boolean, what: string, ms = 4000) => { const t0 = Date.now(); while (!cond()) { if (Date.now() - t0 > ms) throw new Error(`timed out: ${what}${lastWords()}`); await new Promise((r) => setTimeout(r, 15)); } };
 
 await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.apple_natural_barge_in', 'v683.voice.same_session_redirect', 'v683.voice.heard_from_synthesizer_reported_ranges'], id: 'v683.b.apple_end_to_end', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'TaiSessionController ⇄ createAppleSpeechAdapter ⇄ HTTP /tai/speech/* ⇄ fixture helper child' }, async () => {
+  assert.ok(String(services.tai?.status().binary ?? '').startsWith(ROOT), 'the services run in a temp root, not the checkout');
   const bridge = launcherSpeechBridge(loopbackFetch);
   const seen: string[] = [];
   const controller = new TaiSessionController({ adapters: { 'apple-local': () => createAppleSpeechAdapter({ bridge }) }, observe: (e) => { seen.push(`${e.type}${'source' in e && e.source ? `(${String(e.source)})` : ''}`); if (seen.length > 50) seen.shift(); } });
@@ -66,6 +104,7 @@ await provesAsync({ claim: ['v683.voice.apple_local_roundtrip', 'v683.voice.appl
   await until(() => !services.tai?.status().owned, 'helper stopped');
   assert.equal(controller.audio.holder('microphone'), undefined);
   assert.equal(foreign, 0, 'no request left the machine');
+  assert.deepEqual(realStoreWrites, [], `REAL_STORE_WRITTEN: nothing is written under the checkout's .locai (${realStoreWrites.slice(0, 3).join(', ')})`);
   lastWords = () => '';
 });
 
@@ -122,4 +161,13 @@ await provesAsync({ claim: ['v683.voice.helper_build_once_cached', 'v683.voice.n
 globalThis.fetch = realFetch;
 services.shutdown();
 server.close();
+await provesAsync({ claim: 'v683.voice.apple_local_roundtrip', id: 'v6873.g0.apple_bridge_temp_root', evidence: ['production-behavior'], sourceRef: 'apple-bridge services on a temp root; fs write guard on the checkout .locai' }, async () => {
+  assert.deepEqual(realStoreWrites, [], `REAL_STORE_WRITTEN: ${realStoreWrites.slice(0, 3).join(', ')}`);
+  // A named import (as the services use) sees the guard too, so a write to the real stores is refused and recorded.
+  assert.throws(() => namedWriteFileSync(join(REAL_STORES, 'apple-bridge-guard-check'), 'x'), /REAL_STORE_WRITTEN/, 'the guard is live for named imports');
+  realStoreWrites.length = 0;
+});
+for (const r of restores.reverse()) r();
+syncBuiltinESMExports();
+fs.rmSync(ROOT, { recursive: true, force: true });
 finishEvidenceSuite('v6.8.3 Gate B — Apple local speech bridge (fixture helper; real Apple frameworks owner-live)');

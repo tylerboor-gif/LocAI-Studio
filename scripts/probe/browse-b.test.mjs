@@ -128,6 +128,9 @@ test('browse-fresh-answer: search, fetch, then first words on Apple and on Qwen;
   const r = await freshAnswer({ fetchImpl });
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'BOTH_ANSWERED'); assert.equal(r.metrics.pages, 1); assert.equal(r.metrics.contextCountingExact, false);
   assert.ok(r.metrics.appleFirstWordsMs >= 0 && r.metrics.qwenFirstWordsMs >= 0);
+  // v6.8.7.3 Gate 0: measured, not a constant: native counts for every text make it exact.
+  const exact = await freshAnswer({ fetchImpl: async (url, init) => { const b = init?.body ? JSON.parse(init.body) : {}; if (new URL(url).pathname === '/tai/native/invoke' && b.op === 'countTokens') return ndjson([{ t: 'result', result: { counts: b.args.texts.map(() => 5), basis: 'native' } }]); return fetchImpl(url, init); } });
+  assert.equal(exact.metrics.contextCountingExact, true); assert.ok(exact.metrics.countMs >= 0);
 });
 
 // v6.8.7.2 Gate 0 (Ty's browse-b on 5ccacf9a: WRONG_CODE, "stale-observation: … (unknown-observation)"): his clicks

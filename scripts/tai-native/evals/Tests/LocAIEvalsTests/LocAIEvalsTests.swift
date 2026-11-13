@@ -24,6 +24,7 @@ func engineName() -> String {
 func check(_ id: String) async throws {
     let c = EvalConfig.fromEnvironment()
     guard c.wants(id) else { return }
+    Report.started()
     let judge: String? = JUDGED.contains(id) ? "apple-on-device" : nil
     #if canImport(Evaluations)
     if #available(macOS 27.0, *) {

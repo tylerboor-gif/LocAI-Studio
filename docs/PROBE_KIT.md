@@ -153,6 +153,8 @@ Current stages:
 - `browse-a` (v6.8.7.1 Owner Checkpoint A): kit, launcher, native build, `browser-sim-mac`, `capture-shield-gallery`, design lint.
 - `ci` and `sandbox-ci` (v6.8.7.1): see "The `ci` stage" above.
 - `browse-b` (v6.8.7.1 Owner Checkpoint B): `browse-a` plus live search per engine (fixed query), three fixed public pages, first words on Apple and Qwen for a fresh question, each Commit rule on the real app, Stop during the telegraph delay, and Ty's takeover (asks you to click once in LocAI Browser). Needs LocAI running with web pages switched on.
+- `pickup-a` (v6.8.7.3 Owner Checkpoint A): kit, launcher, native builds and the check-up package, `insights-apple-bridge` (now in a temp root with a guard on the real stores; a failure is coded by its step, e.g. `WAIT_TAI_SPEAKING`, `REAL_STORE_WRITTEN`), `insights-evals` (time split per phase and sample, a reason for every missing judge score, a deadline per phase: 900 s to build and start, 150 s for the three samples), `insights-hardware-sample` (available memory from `vm_stat`, Qwen's footprint and its basis) and `pickup-web-count` (exact counting on the web-answer path). Later gates add their steps at the end. Start LocAI and Qwen first.
+- `pickup-b` (v6.8.7.3 Owner Checkpoint B): for now the same steps as `pickup-a`; Desk Lab and replicator steps are added later.
 - `fixture`: used by the Linux tests.
 
 **Tests:** `npm run probe:test` (also run by `.github/workflows/probe-kit.yml`).

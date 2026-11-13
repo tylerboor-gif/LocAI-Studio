@@ -53,6 +53,33 @@ public struct Answer: Sendable {
     public var totalMs: Double
     public var refused: Bool = false
     public var toolCalls: [ToolCallRecord] = []
+    /// v6.8.7.3 Gate 0: opening the model session (and the prewarm request) before the prompt is sent, milliseconds.
+    public var sessionMs: Double? = nil
+}
+
+/// v6.8.7.3 Gate 0: Apple's answers are capped like Qwen's (`maxTokens: 400` in QwenSubject). Before, Apple's stream had
+/// no cap, so an answer could run on until the context window filled. On Ty's Mac three samples took 214 s on Apple
+/// (Qwen, same harness and the same Apple judge: 20 s), and the sample that failed had no answer and so no judge score.
+public let ANSWER_MAX_TOKENS = 400
+
+/// v6.8.7.3 Gate 0: a short code for why a model or judge call failed (stored on the sample; never blank).
+public func failureCode(_ e: Error) -> String {
+    if let g = e as? LanguageModelSession.GenerationError {
+        if case .exceededContextWindowSize = g { return "answer-too-long" }
+        if case .guardrailViolation = g { return "guardrail" }
+        if case .refusal = g { return "refusal" }
+        let name = String(describing: g).lowercased()
+        if name.contains("ratelimit") { return "rate-limited" }
+        if name.contains("concurrent") { return "concurrent-requests" }
+        if name.contains("assets") { return "model-unavailable" }
+        if name.contains("decoding") { return "unparsable" }
+        return "generation-error"
+    }
+    if e is CancellationError { return "cancelled" }
+    if let x = e as? EvalError { if case .unavailable = x { return "unavailable" }; return "eval-error" }
+    let ns = e as NSError
+    if ns.domain == NSURLErrorDomain { return ns.code == NSURLErrorTimedOut ? "timeout" : "network" }
+    return "error"
 }
 public struct ToolCallRecord: Sendable { public let name: String; public let arguments: String }
 
@@ -76,24 +103,27 @@ public struct AppleSubject: EvalSubject {
     public let id: String
     public func answer(_ prompt: String, instructions: String, turns: [String], prewarm: Bool) async throws -> Answer {
         guard case .available = SystemLanguageModel.default.availability else { throw EvalError.unavailable("Apple's on-device model is not available on this Mac.") }
+        let opened = nowMs()
         let session = LanguageModelSession(instructions: instructions)
         if prewarm { session.prewarm() }
+        let sessionMs = nowMs() - opened
+        let options = GenerationOptions(maximumResponseTokens: ANSWER_MAX_TOKENS)
         // Earlier turns of a scripted conversation go through the same session, so the model keeps its own history.
-        for t in turns { _ = try? await session.respond(to: t) }
+        for t in turns { _ = try? await session.respond(to: t, options: options) }
         let started = nowMs()
         var first: Double?
         var text = ""
         do {
-            for try await snapshot in session.streamResponse(to: prompt) {
+            for try await snapshot in session.streamResponse(to: prompt, options: options) {
                 if first == nil, !snapshot.content.isEmpty { first = nowMs() - started }
                 text = snapshot.content
             }
         } catch let e as LanguageModelSession.GenerationError {
-            if case .guardrailViolation = e { return Answer(text: "", firstMs: nil, totalMs: nowMs() - started, refused: true) }
-            if case .refusal = e { return Answer(text: "", firstMs: nil, totalMs: nowMs() - started, refused: true) }
+            if case .guardrailViolation = e { return Answer(text: "", firstMs: nil, totalMs: nowMs() - started, refused: true, sessionMs: sessionMs) }
+            if case .refusal = e { return Answer(text: "", firstMs: nil, totalMs: nowMs() - started, refused: true, sessionMs: sessionMs) }
             throw e
         }
-        return Answer(text: text, firstMs: first, totalMs: nowMs() - started)
+        return Answer(text: text, firstMs: first, totalMs: nowMs() - started, sessionMs: sessionMs)
     }
 
     /// The router's typed decision with the router's own schema (from the dataset).
@@ -129,7 +159,7 @@ public struct QwenSubject: EvalSubject {
         req.httpMethod = "POST"
         req.setValue("locai-app", forHTTPHeaderField: "x-locai-client")
         req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["requestId": "eval-\(UUID().uuidString.prefix(12))", "messages": messages, "maxTokens": 400, "temperature": 0])
+        req.httpBody = try JSONSerialization.data(withJSONObject: ["requestId": "eval-\(UUID().uuidString.prefix(12))", "messages": messages, "maxTokens": ANSWER_MAX_TOKENS, "temperature": 0])
         req.timeoutInterval = 120
         let started = nowMs()
         let (bytes, response) = try await URLSession.shared.bytes(for: req)
@@ -150,6 +180,10 @@ public struct Row: Sendable {
     public var pass: Bool, grade: String
     public var ms: Double?
     public var scores: [String: Double] = [:]
+    /// v6.8.7.3 Gate 0: where this sample's time went (sessionMs, firstWordsMs, generationMs, judgeMs), milliseconds.
+    public var timing: [String: Double] = [:]
+    /// v6.8.7.3 Gate 0: for a judged skill, why there is no judge score (never left blank).
+    public var judgeMissing: String? = nil
     public init(id: String, input: String, expected: String, actual: String, pass: Bool, grade: String, ms: Double? = nil, scores: [String: Double] = [:]) {
         self.id = id; self.input = input; self.expected = expected; self.actual = actual; self.pass = pass; self.grade = grade; self.ms = ms; self.scores = scores
     }
@@ -157,6 +191,8 @@ public struct Row: Sendable {
         var o: [String: Any] = ["id": id, "input": String(input.prefix(300)), "expected": String(expected.prefix(300)), "actual": String(actual.prefix(600)), "pass": pass, "grade": grade]
         if let ms { o["ms"] = Int(ms) }
         if !scores.isEmpty { o["scores"] = scores }
+        if !timing.isEmpty { o["timing"] = timing.mapValues { Int($0.rounded()) } }
+        if let judgeMissing { o["judgeMissing"] = judgeMissing }
         return o
     }
 }
@@ -164,6 +200,9 @@ public struct Row: Sendable {
 /// Progress for the launcher (one line per sample) and the result file it reads.
 public enum Report {
     public static func progress(_ done: Int, _ total: Int) { print("LOCAI-EVAL {\"done\":\(done),\"total\":\(total)}"); fflush(stdout) }
+    /// v6.8.7.3 Gate 0: the check-up's own code has started (the package is built and the test process is up). The
+    /// launcher splits its time at this line: package build and test start before it, the samples after it.
+    public static func started() { print("LOCAI-EVAL {\"phase\":\"started\"}"); fflush(stdout) }
     public static func write(_ c: EvalConfig, rows: [Row], engine: String, judge: String?, metrics: [String: Double] = [:]) throws {
         guard let path = c.outPath else { return }
         var graded: [String: Int] = [:]
