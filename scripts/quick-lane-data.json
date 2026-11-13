@@ -92,6 +92,8 @@
     "tests/live-session/v6873-desk-tracker.ts": 3500,
     "tests/mounted-ui/v6873-desk-smooth.tsx": 5000,
     "tests/live-session/v6873-desk-rate-swift.ts": 300,
+    "tests/storage-integrity/v6873-kept-objects.ts": 400,
+    "tests/live-session/v6873-object-intents.ts": 400,
     "tests/live-session/v6834-behavior-runtime.tsx": 20245,
     "tests/live-session/v684-gemini-live.ts": 483,
     "tests/live-session/v684-local-text.ts": 200,
@@ -1402,6 +1404,12 @@
       "Governor"
     ],
     "tests/live-session/v6873-desk-tracker.ts": [
+      "Privacy"
+    ],
+    "tests/storage-integrity/v6873-kept-objects.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/v6873-object-intents.ts": [
       "Privacy"
     ]
   }
