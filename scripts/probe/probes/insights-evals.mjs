@@ -57,7 +57,10 @@ export function splitMetrics(prefix, row) {
 }
 
 async function runOne(ctx, subject, prefix) {
-  const started = await launcher(ctx, '/tai/evals/run', { skills: [SKILL], subjects: [subject], size: SIZE });
+  // Checkpoint A receipt (9ea94cd6): QWEN_RUN_HTTP_409 "A check-up is already running" — the Apple run had just reported
+  // done and its runner was still winding down. A 409 is waited out for a short while before it counts.
+  let started = await launcher(ctx, '/tai/evals/run', { skills: [SKILL], subjects: [subject], size: SIZE });
+  for (let i = 0; started.status === 409 && i < (ctx.busyRetries ?? 15); i++) { await sleep(ctx.pollMs ?? 2000); started = await launcher(ctx, '/tai/evals/run', { skills: [SKILL], subjects: [subject], size: SIZE }); }
   if (started.notRunning) return { notRun: true };
   if (!started.ok) return { code: started.body?.code === 'voice-active' ? 'VOICE_ACTIVE' : `RUN_HTTP_${started.status || 'ERROR'}`, detail: { error: String(started.body?.error ?? '(empty)').slice(0, 200) } };
   const runId = started.body.runId;

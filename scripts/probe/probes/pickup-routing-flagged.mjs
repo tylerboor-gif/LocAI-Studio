@@ -2,7 +2,8 @@
 // hybrid brain, Apple brain, typed router and Qwen responder (src/utils/tai/brains/hybridBrain.ts, appleBrain.ts,
 // router/router.ts, qwenResponder.ts) are bundled at run time with esbuild (as the test runner bundles tests) and run
 // against the running LocAI launcher, the real LocAI Senses (Apple's on-device model, the typed decision) and the real
-// Qwen. Arrangement: parallel (the shipped default). Fixed sentences only; the replies are never reported.
+// Qwen. Arrangement: pre-screen (the shipped default since pickup-routing-cost measured parallel at +739 ms). Fixed
+// sentences only; the replies are never reported.
 //   1. Ty's minor-key question (flagged by the pre-screen) reaches Qwen         → flaggedReachedQwen
 //   2. its follow-up carries the conversation                                   → followUpHistoryTokens, followUpHistoryTurns
 //   3. two light turns to Apple: what Apple's own session retains               → retainedTurns, retainedTokens
@@ -75,7 +76,7 @@ export async function run(ctx) {
   const qwen = app.createQwenResponder({ fetchImpl: lf, stopOnClose: false });
   const apple = app.createAppleBrain({ sessionPrefix: 'probe-pickup', refusalAsReply: false, tools: false, invoke });
   const route = app.createTypedRouter({ record: () => undefined });
-  const hybrid = app.createHybridBrain({ qwen, apple, route, assists: false, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }), arrangement: () => 'parallel' });
+  const hybrid = app.createHybridBrain({ qwen, apple, route, assists: false, localBrain: () => ({ preference: 'automatic', windowBasis: 'runtime-reported' }), arrangement: () => 'prescreen' });
   const history = []; let n = 0;
   const ask = async (text) => {
     const id = `probe-u${++n}`, at = Date.now();
@@ -96,10 +97,12 @@ export async function run(ctx) {
     const qwenSaw = followUp.receipt?.contextManifest?.supplied ?? [];
     followUp.carriesQuestion = qwenSaw.some(s => s.id === 'probe-u1');   // the question's turn id, never its text
     await hybrid.close(); history.length = 0; n = 0;
+    await hybrid.prepare(AbortSignal.timeout(120_000));   // Checkpoint A receipt (LIGHT_THREW): a closed brain must be prepared again before its next turn
     step.name = 'light'; ctx.event?.('two light turns');
     await ask(LIGHT_1);
     const light2 = await ask(LIGHT_2);
     await hybrid.close(); history.length = 0; n = 0;
+    await hybrid.prepare(AbortSignal.timeout(120_000));   // Checkpoint A receipt (LIGHT_THREW): a closed brain must be prepared again before its next turn
     step.name = 'non-answer'; ctx.event?.('a non-answer from Apple');
     scriptNonAnswer = true;
     const na = await ask(NON_ANSWER_QUESTION);
