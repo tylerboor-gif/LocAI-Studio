@@ -36,14 +36,14 @@ test('evals-package-build: NOT RUN off macOS', async () => {
 // v6.8.7.2 insights-a — the Evaluations probe: Apple three judged samples through Apple's framework, then Qwen.
 import { run as insightsEvals } from './probes/insights-evals.mjs';
 const evalsLauncher = (over = {}) => {
-  const results = { apple: { engine: 'apple-evaluations', judge: 'apple-on-device', samples: [{ scores: { correct: 1 } }, { scores: { correct: 0.5 } }, {}] }, qwen: { engine: 'apple-evaluations', judge: 'apple-on-device', samples: [{}, {}, {}] }, ...over.results };
+  const results = { apple: { engine: 'apple-evaluations', judge: 'apple-on-device', samples: [{ scores: { correct: 1 } }, { scores: { correct: 0.5 } }, { judgeMissing: 'answer-refused-or-empty' }] }, qwen: { engine: 'apple-evaluations', judge: 'apple-on-device', samples: [{ scores: { correct: 4 } }, { scores: { correct: 4 } }, { scores: { correct: 4 } }] }, ...over.results };
   let subject = 'apple', n = 0;
   return async (url, init) => {
     const u = String(url);
     if (u.endsWith('/tai/evals/status')) return json({ engine: over.engine ?? 'swift', ready: true });
     if (u.endsWith('/tai/evals/run')) { const b = JSON.parse(init.body); subject = b.subjects[0]; assert.equal(b.size, 'probe'); assert.deepEqual(b.skills, ['fast-lane-quality']); n++; return json({ runId: `r${n}`, state: 'running', done: 0 }, 202); }
-    if (u.includes('/tai/evals/progress')) return json({ runId: `r${n}`, state: over.state ?? 'done', done: 3 });
-    if (u.includes('/tai/evals/result')) { const r = results[subject]; return json({ results: [{ suiteId: 'fast-lane-quality', subject, engine: r.engine, judge: r.judge, summary: { samples: r.samples.length, passed: 2 }, samples: r.samples }] }); }
+    if (u.includes('/tai/evals/progress')) return json({ runId: `r${n}`, state: over.state ?? 'done', done: 3, ...(over.clock ? { clock: over.clock } : {}) });
+    if (u.includes('/tai/evals/result')) { const r = results[subject]; return json({ results: [{ suiteId: 'fast-lane-quality', subject, engine: r.engine, judge: r.judge, summary: { samples: r.samples.length, passed: 2 }, samples: r.samples, ...(r.timing ? { timing: r.timing } : {}) }] }); }
     return json({}, 404);
   };
 };
@@ -211,4 +211,28 @@ test('insights-apple-bridge: the failing wait, a real-store write or an assertio
   assert.equal(bad.status, 'fail'); assert.equal(bad.code, 'WAIT_SECOND_REPLY'); assert.match(bad.detail.wait, /second reply/); assert.equal(bad.metrics.tempRoot, true);
   const ok = await appleBridge({}, { runFile: async () => ({ exitCode: 0, output: '' }) });
   assert.equal(ok.code, 'OK');
+});
+
+// v6.8.7.3 Gate 0 (pickup-a) — the check-up's time split, a reason for every missing judge score, and a phase deadline.
+import { overDeadline, splitMetrics, SAMPLES_BUDGET_MS } from './probes/insights-evals.mjs';
+test('insights-evals: the time split and judge reasons reach the receipt; an unexplained missing score or a slow phase fails by name', async () => {
+  const timing = { buildMs: 900, startMs: 1200, samplesMs: 20000, sessionMs: 9, generationMs: 9000, judgeMs: 9000, unaccountedMs: 1991,
+    perSample: [{ id: 'f01', generationMs: 3000, firstWordsMs: 300, judgeMs: 3000 }, { id: 'f05', generationMs: 3000, judgeMs: 3000 }, { id: 'f09', generationMs: 3000 }] };
+  const ok = await insightsEvals({ platform: 'darwin', pollMs: 1, fetchImpl: evalsLauncher({ results: { apple: { engine: 'apple-evaluations', judge: 'apple-on-device', timing, samples: [{ scores: { correct: 4 } }, { scores: { correct: 4 } }, { judgeMissing: 'model-call-failed:answer-too-long' }] } } }) });
+  assert.equal(ok.code, 'EVALUATIONS_RAN');
+  assert.equal(ok.metrics.appleBuildMs, 900); assert.equal(ok.metrics.appleStartMs, 1200); assert.equal(ok.metrics.appleGenerationMs, 9000); assert.equal(ok.metrics.appleJudgeMs, 9000);
+  assert.equal(ok.metrics.appleS1GenMs, 3000); assert.equal(ok.metrics.appleS1FirstWordsMs, 300); assert.equal(ok.metrics.appleS2JudgeMs, 3000);
+  assert.equal(ok.metrics.appleJudgeMissing, 1); assert.equal(ok.metrics.appleJudgeMissing_MODEL_CALL_FAILED_ANSWER_TOO_L, true);
+  assert.equal(ok.metrics.appleSamplesBudgetMs, SAMPLES_BUDGET_MS);
+  for (const k of Object.keys(ok.metrics)) assert.match(k, /^[a-z][a-zA-Z0-9_]{0,47}$/, `${k} is a valid receipt metric name`);
+  assert.ok(Object.keys(ok.metrics).length <= 64, 'within the receipt\'s metric budget');
+  const blank = await insightsEvals({ platform: 'darwin', pollMs: 1, fetchImpl: evalsLauncher({ results: { apple: { engine: 'apple-evaluations', judge: 'apple-on-device', samples: [{ scores: { correct: 4 } }, {}, { judgeMissing: 'not-reported' }] } } }) });
+  assert.equal(blank.code, 'APPLE_JUDGE_SCORE_UNEXPLAINED'); assert.equal(blank.metrics.appleJudgeMissing, 2);
+  const slow = await insightsEvals({ platform: 'darwin', pollMs: 1, deadlines: { samples: 5 }, fetchImpl: evalsLauncher({ state: 'running', clock: { phase: 'samples', buildMs: 800, startMs: 1000, sinceSpawnMs: 9000, sinceStartedMs: 6 } }) });
+  assert.equal(slow.code, 'APPLE_RUN_TIMEOUT_SAMPLES'); assert.equal(slow.metrics.appleBuildMs, 800); assert.equal(slow.detail.phase, 'samples');
+  assert.equal(overDeadline({ clock: { phase: 'building', sinceSpawnMs: 10 } }, 10), null);
+  assert.equal(overDeadline({ clock: { phase: 'building', sinceSpawnMs: 901_000 } }, 0), 'BUILDING');
+  assert.equal(overDeadline({ clock: { phase: 'samples', sinceStartedMs: SAMPLES_BUDGET_MS + 1 } }, 0), 'SAMPLES');
+  assert.equal(overDeadline({}, 600_001), 'LEGACY');
+  assert.deepEqual(splitMetrics('qwen', { samples: [{ scores: { a: 1 } }] }).metrics, { qwenJudgeMissing: 0 });
 });

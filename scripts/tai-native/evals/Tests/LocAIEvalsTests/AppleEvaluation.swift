@@ -41,6 +41,10 @@ final class Store: @unchecked Sendable {
     private let lock = NSLock()
     private var outcomes: [Int: SampleOutcome] = [:]
     private var metrics: [Int: [Metric]] = [:]
+    // v6.8.7.3 Gate 0: per sample, why its model call or its judge call failed, and how long the judge took.
+    private var callErrors: [Int: String] = [:]
+    private var judgeErrors: [Int: String] = [:]
+    private var judgeTimes: [Int: Double] = [:]
     private var firstError: String?
     private var done = 0
     let total: Int
@@ -50,10 +54,14 @@ final class Store: @unchecked Sendable {
         let n: Int = lock.withLock { outcomes[i] = o; done += 1; return done }
         Report.progress(n, total)
     }
-    func failed(_ e: Error) {
-        let n: Int = lock.withLock { if firstError == nil { firstError = String(describing: e) }; done += 1; return done }
+    func failed(_ i: Int, _ e: Error) {
+        let n: Int = lock.withLock { if firstError == nil { firstError = String(describing: e) }; callErrors[i] = failureCode(e); done += 1; return done }
         Report.progress(n, total)
     }
+    func judged(_ i: Int, ms: Double, error: Error?) { lock.withLock { judgeTimes[i] = ms; if let error { judgeErrors[i] = failureCode(error) } } }
+    func callError(_ i: Int) -> String? { lock.withLock { callErrors[i] } }
+    func judgeError(_ i: Int) -> String? { lock.withLock { judgeErrors[i] } }
+    func judgeMs(_ i: Int) -> Double? { lock.withLock { judgeTimes[i] } }
     func add(_ i: Int, _ m: [Metric]) { lock.withLock { metrics[i, default: []] += m } }
     func outcome(_ i: Int) -> SampleOutcome? { lock.withLock { outcomes[i] } }
     func metricsFor(_ i: Int) -> [Metric] { lock.withLock { metrics[i] ?? [] } }
@@ -94,9 +102,17 @@ struct Recorded: EvaluatorProtocol {
             store.add(input.index, m)
             return m
         }
-        let m = try await inner.metrics(subject: subject, input: input)
-        store.add(input.index, m)
-        return m
+        // v6.8.7.3 Gate 0: the judge's time per sample, and its failure code when it throws (it is still rethrown).
+        let started = Date()
+        do {
+            let m = try await inner.metrics(subject: subject, input: input)
+            if !skipUnlessRule.isEmpty { store.judged(input.index, ms: Date().timeIntervalSince(started) * 1000, error: nil) }
+            store.add(input.index, m)
+            return m
+        } catch {
+            if !skipUnlessRule.isEmpty { store.judged(input.index, ms: Date().timeIntervalSince(started) * 1000, error: error) }
+            throw error
+        }
     }
 }
 
@@ -152,7 +168,7 @@ struct SkillEvaluation: Evaluation {
             store.put(i, o)
             return ModelSubject(value: o.row.actual, transcript: o.transcript?.structuredTranscript)
         } catch {
-            store.failed(error)
+            store.failed(i, error)
             throw error
         }
     }
@@ -193,17 +209,26 @@ func runWithAppleEvaluations(_ c: EvalConfig) async throws -> (rows: [Row], metr
     for i in ds.samples.indices {
         let id = (ds.samples[i]["id"] as? String) ?? "s\(i)"
         guard let o = store.outcome(i) else {
-            rows.append(Row(id: id, input: samples[i].question, expected: "an answer", actual: "(the model call failed)", pass: false, grade: "wrong"))
+            var failed = Row(id: id, input: samples[i].question, expected: "an answer", actual: "(the model call failed)", pass: false, grade: "wrong")
+            // v6.8.7.3 Gate 0: a sample whose model call failed says why, and (judged skills) why it has no judge score.
+            let code = store.callError(i) ?? "no-answer"
+            if JUDGE_DIMENSIONS[c.skillId] != nil { failed.judgeMissing = "model-call-failed:" + code }
+            rows.append(failed)
             continue
         }
         let got = store.metricsFor(i)
         var row = o.row
         if JUDGE_DIMENSIONS[c.skillId] != nil {
             var scores: [String: Double] = [:]
+            var declined = false
             for d in judgeDimensions(c.skillId) {
-                if let m = got.first(where: { $0.name == d.metric.name }), let v = m.doubleValue, m.value != .ignore { scores[d.name] = gradeFromJudge(v) }
+                if let m = got.first(where: { $0.name == d.metric.name }) {
+                    if let v = m.doubleValue, m.value != .ignore { scores[d.name] = gradeFromJudge(v) } else { declined = true }
+                }
             }
-            row = finishJudged(c.skillId, o, scores: scores)
+            let failure: String? = store.judgeError(i).map { "judge-error:" + $0 } ?? (declined && o.ruleOK ? "judge-declined" : nil)
+            row = finishJudged(c.skillId, o, scores: scores, judgeFailure: failure)
+            if let ms = store.judgeMs(i) { row.timing["judgeMs"] = ms }
         }
         if c.skillId == "tool-use" {
             if let all = got.first(where: { $0.name == Metric.toolsAllPass.name }), all.value == .failing { row.pass = false; row.grade = "wrong" }

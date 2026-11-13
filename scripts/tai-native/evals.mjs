@@ -28,6 +28,36 @@ export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qw
 /** quick · full · probe (the first three quick samples: the insights-a probe's three-sample evaluation). */
 const SIZES = new Set(['quick', 'full', 'probe']);
 const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
+/** SwiftPM's line when `swift test` has finished building the package (cached or not) and is about to run the tests. */
+const BUILD_DONE = /Build complete!|Build of product .* complete/;
+
+/**
+ * v6.8.7.3 Gate 0: where one check-up step's time went. `buildMs` is `swift test` building the package (seconds when it is
+ * already built; minutes the first time), `startMs` is the test process starting until the check-up's own code runs
+ * (its `LOCAI-EVAL {"phase":"started"}` line), `samplesMs` is the samples themselves. Per sample, from the result file:
+ * `sessionMs` (opening the model session), `generationMs` (the answer), `judgeMs` (Apple's judge). Sums are null when
+ * no sample reported them; `unaccountedMs` is samplesMs minus what the samples reported.
+ */
+export function timingSplit({ spawnAt, buildDoneAt = null, startedAt = null, endAt, rows = [] }) {
+  const of = (r, k) => (Number.isFinite(r?.timing?.[k]) ? r.timing[k] : k === 'generationMs' && Number.isFinite(r?.ms) ? r.ms : null);
+  const sum = (k) => { const v = rows.map(r => of(r, k)).filter(x => x !== null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0)) : null; };
+  const buildMs = buildDoneAt !== null ? buildDoneAt - spawnAt : null;
+  const startMs = startedAt !== null ? startedAt - (buildDoneAt ?? spawnAt) : null;
+  const samplesMs = startedAt !== null ? endAt - startedAt : null;
+  const sessionMs = sum('sessionMs'), generationMs = sum('generationMs'), judgeMs = sum('judgeMs');
+  return {
+    totalMs: endAt - spawnAt, buildMs, startMs, samplesMs, sessionMs, generationMs, judgeMs,
+    unaccountedMs: samplesMs !== null ? Math.max(0, samplesMs - (sessionMs ?? 0) - (generationMs ?? 0) - (judgeMs ?? 0)) : null,
+    perSample: rows.map(r => ({ id: String(r?.id ?? ''), sessionMs: of(r, 'sessionMs'), firstWordsMs: of(r, 'firstWordsMs'), generationMs: of(r, 'generationMs'), judgeMs: of(r, 'judgeMs') })),
+  };
+}
+
+/** v6.8.7.3 Gate 0: a judged sample without a judge score always says why. The engine names the reason; a row that came
+ * back with neither scores nor a reason is marked `not-reported` here, never left blank. */
+export function explainMissingJudge(rows, judged) {
+  if (!judged) return rows;
+  return rows.map(r => (r && !(r.scores && Object.keys(r.scores).length) && !r.judgeMissing ? { ...r, judgeMissing: 'not-reported' } : r));
+}
 
 /** The plan for a run: each (skill, subject) pair the owner asked for that the skill supports, in skill order. */
 export function planRun(skills, { skillIds, subjects, size }, dir) {
@@ -55,13 +85,24 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
-    reason: r.reason ?? null, results: r.results });
+    reason: r.reason ?? null, results: r.results, clock: clockOf(r) });
+  // v6.8.7.3 Gate 0: the running step's phase (building the package, starting the test, samples) and how long each took
+  // so far, so a waiting probe can set its deadline from the measured split instead of one fixed wait.
+  const clockOf = (r) => {
+    const c = r?.stepClock;
+    if (!c || r.state !== 'running') return null;
+    const t = now();
+    return { phase: c.startedAt !== null ? 'samples' : c.buildDoneAt !== null ? 'starting' : 'building',
+      buildMs: c.buildDoneAt !== null ? c.buildDoneAt - c.spawnAt : null, startMs: c.startedAt !== null ? c.startedAt - (c.buildDoneAt ?? c.spawnAt) : null,
+      sinceSpawnMs: t - c.spawnAt, sinceStartedMs: c.startedAt !== null ? t - c.startedAt : null };
+  };
 
   async function runSwiftStep(run, step) {
     const out = mkdtempSync(join(tmpdir(), 'locai-evals-'));
     const file = join(out, 'result.json');
     const skill = skillsList().find(s => s.id === step.skillId);
     run.preparing = !packageBuilt();   // a first run compiles the package: "Getting ready (first time only)"
+    const clock = run.stepClock = { spawnAt: now(), buildDoneAt: null, startedAt: null };
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
       // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
@@ -69,17 +110,24 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
     });
     run.child = child;
     let tail = '';
-    const onLine = (l) => { const m = PROGRESS.exec(l.trim()); if (!m) { tail = (tail + '\n' + l).slice(-2000); return; } try { const p = JSON.parse(m[1]); run.preparing = false; if (Number.isFinite(p.done)) run.stepDone = p.done; } catch { /* ignore */ } };
-    let buf = '';
+    const onLine = (l) => {
+      if (clock.buildDoneAt === null && BUILD_DONE.test(l)) clock.buildDoneAt = now();
+      const m = PROGRESS.exec(l.trim()); if (!m) { tail = (tail + '\n' + l).slice(-2000); return; }
+      try { const p = JSON.parse(m[1]); run.preparing = false; if (p.phase === 'started' && clock.startedAt === null) clock.startedAt = now(); if (Number.isFinite(p.done)) run.stepDone = p.done; } catch { /* ignore */ }
+    };
+    let buf = '', ebuf = '';
     child.stdout?.on('data', (d) => { buf += d; const lines = buf.split('\n'); buf = lines.pop(); lines.forEach(onLine); });
-    child.stderr?.on('data', (d) => { tail = (tail + String(d)).slice(-2000); });
+    child.stderr?.on('data', (d) => { tail = (tail + String(d)).slice(-2000); ebuf += d; const lines = ebuf.split('\n'); ebuf = lines.pop(); for (const l of lines) if (clock.buildDoneAt === null && BUILD_DONE.test(l)) clock.buildDoneAt = now(); });
     const code = await new Promise((resolve) => { child.on('exit', (c) => resolve(c)); child.on('error', () => resolve(-1)); });
+    clock.endAt = now();
     run.child = null;
     try {
       if (run.abort.signal.aborted) return { cancelled: true, rows: [], summary: null };
       if (!existsSync(file)) return { failed: true, reason: code === -1 ? 'swift-missing' : `swift test exited ${code} with no result`, tail: tail.split('\n').filter(l => /error|fail/i.test(l)).slice(-4).join('\n') };
       const r = JSON.parse(readFileSync(file, 'utf8'));
-      return { cancelled: false, rows: Array.isArray(r.samples) ? r.samples : [], summary: r.summary ?? null, frameworkEngine: r.engine ?? 'apple-evaluations', judge: r.judge ?? null };
+      const rows = explainMissingJudge(Array.isArray(r.samples) ? r.samples : [], skill?.judged === true);
+      return { cancelled: false, rows, summary: r.summary ?? null, frameworkEngine: r.engine ?? 'apple-evaluations', judge: r.judge ?? null,
+        timing: timingSplit({ spawnAt: clock.spawnAt, buildDoneAt: clock.buildDoneAt, startedAt: clock.startedAt, endAt: clock.endAt, rows }) };
     } finally { rmSync(out, { recursive: true, force: true }); }
   }
 
@@ -89,18 +137,22 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
       const step = run.steps[run.stepIndex];
       run.stepDone = 0;
       if (run.abort.signal.aborted) break;
+      const fixtureAt = now();
       const r = engine === 'swift'
         ? await runSwiftStep(run, step)
         : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, behave, now, onProgress: (p) => { run.stepDone = p.done; } });
+      // The twin has no package to build or test process to start: its split is the samples only.
+      if (engine !== 'swift' && !r.cancelled) r.timing = timingSplit({ spawnAt: fixtureAt, startedAt: fixtureAt, endAt: now(), rows: r.rows });
+      run.stepClock = null;
       run.done += step.samples;
       if (r.failed) { run.state = 'failed'; run.reason = r.reason; run.failTail = r.tail; break; }
       if (r.cancelled) break;
       const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, engine: engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
-        judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, at: now() };
-      run.results.push({ skillId: step.skillId, subject: step.subject, passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine });
+        judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now() };
+      run.results.push({ skillId: step.skillId, subject: step.subject, passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing });
       try {
         tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}`, kind: 'evaluation', suiteId: step.skillId, at: now(), runId: run.runId,
-          subject: step.subject, size: run.size, engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, fingerprint: fp, fingerprintId: fp?.id ?? null });
+          subject: step.subject, size: run.size, engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, fingerprint: fp, fingerprintId: fp?.id ?? null });
       } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
     }
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : 'done';

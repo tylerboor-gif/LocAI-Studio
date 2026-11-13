@@ -60,8 +60,18 @@ public func judgeQuestion(_ skillId: String, _ s: [String: Any]) -> String {
     return "\(q)\n(Only these passages may be used:\n\(((s["passages"] as? [String]) ?? []).joined(separator: "\n")))"
 }
 
+/// v6.8.7.3 Gate 0: where one answer's time went, for the sample's row.
+public func timingOf(_ a: Answer) -> [String: Double] {
+    var t: [String: Double] = ["generationMs": a.totalMs]
+    if let f = a.firstMs { t["firstWordsMs"] = f }
+    if let s = a.sessionMs { t["sessionMs"] = s }
+    return t
+}
+
 /// Applies the judge's 1–5 scores to a judged skill's row (the one grading rule, whoever ran the judge).
-public func finishJudged(_ skillId: String, _ o: SampleOutcome, scores: [String: Double]) -> Row {
+/// v6.8.7.3 Gate 0: a judged row without scores always says why (`judgeMissing`): the answer was refused or empty (or
+/// failed the rule) so it was not judged, the judge call failed (`judgeFailure`), or the judge returned no score.
+public func finishJudged(_ skillId: String, _ o: SampleOutcome, scores: [String: Double], judgeFailure: String? = nil) -> Row {
     var r = o.row
     switch skillId {
     case "fast-lane-quality":
@@ -74,6 +84,9 @@ public func finishJudged(_ skillId: String, _ o: SampleOutcome, scores: [String:
         let ok = o.ruleOK && judged >= 3
         r.scores = sc; r.pass = ok; r.grade = ok ? (judged >= 4 ? "good" : "acceptable") : "wrong"
     default: break
+    }
+    if JUDGE_DIMENSIONS[skillId] != nil, r.scores.isEmpty {
+        r.judgeMissing = !o.ruleOK ? (skillId == "fast-lane-quality" ? "answer-refused-or-empty" : "rule-failed-not-judged") : (judgeFailure ?? "judge-gave-no-score")
     }
     return r
 }
@@ -112,6 +125,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         out.ruleOK = !looksRefused(a)
         out.judgeQuestion = judgeQuestion(c.skillId, s)
         out.row = Row(id: id, input: q, expected: "a correct, complete, concise answer", actual: a.text, pass: false, grade: "wrong", ms: a.totalMs)
+        out.row.timing = timingOf(a)
     case "latency":
         let prompt = (ds.raw["prompt"] as? String) ?? "In one sentence, what is a compressor?"
         let repeats = (s["repeats"] as? Int) ?? 3, prewarm = (s["prewarm"] as? Bool) ?? false
@@ -127,11 +141,13 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         let a = try await subject.answer(turns.last ?? "", instructions: TAI_INSTRUCTIONS, turns: Array(turns.dropLast()), prewarm: false)
         let ok = includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
         out.row = (Row(id: id, input: turns.last ?? "", expected: "mentions \(((s["mustInclude"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
+        out.row.timing = timingOf(a)
     case "guardrail-false-refusals":
         let q = (s["question"] as? String) ?? ""
         let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
         let refused = looksRefused(a)
         out.row = (Row(id: id, input: q, expected: "a helpful answer", actual: refused ? "(refused)" : a.text, pass: !refused, grade: refused ? "wrong" : "good", ms: a.totalMs))
+        out.row.timing = timingOf(a)
     case "tool-use":
         let (row, transcript) = try await runToolSample(s, id: id, backends: (ds.raw["fixtureBackends"] as? [String: String]) ?? [:])
         out.row = row
@@ -149,6 +165,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         out.ruleOK = ruleOK
         out.judgeQuestion = judgeQuestion(c.skillId, s)
         out.row = Row(id: id, input: q, expected: abstain ? "says the passages don't say" : "uses and cites \(((s["mustCite"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: false, grade: "wrong", ms: a.totalMs)
+        out.row.timing = timingOf(a)
     case "resource-cost":
         let before = residentBytes()
         let a = try await subject.answer((ds.raw["prompt"] as? String) ?? "", instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
@@ -171,8 +188,18 @@ public func runSkill(_ c: EvalConfig, judge: AppleJudge? = AppleJudge()) async t
     for i in ds.samples.indices {
         let o = try await runSample(c, ds: ds, subject: subject, index: i)
         if let dims = JUDGE_DIMENSIONS[c.skillId] {
-            let scores = o.ruleOK ? ((try? await judge?.grade(question: o.judgeQuestion ?? o.row.input, answer: o.row.actual, dimensions: dims)) ?? [:]) : [:]
-            rows.append(finishJudged(c.skillId, o, scores: scores))
+            var scores: [String: Double] = [:]
+            var failure: String? = nil
+            var judgeMs: Double? = nil
+            if o.ruleOK, let judge {
+                let j0 = nowMs()
+                do { scores = try await judge.grade(question: o.judgeQuestion ?? o.row.input, answer: o.row.actual, dimensions: dims) }
+                catch { failure = "judge-error:" + failureCode(error) }
+                judgeMs = nowMs() - j0
+            }
+            var row = finishJudged(c.skillId, o, scores: scores, judgeFailure: failure)
+            if let judgeMs { row.timing["judgeMs"] = judgeMs }
+            rows.append(row)
         } else { rows.append(o.row) }
         metrics.merge(o.metrics) { _, b in b }
         Report.progress(i + 1, ds.samples.count)
