@@ -69,6 +69,17 @@ const mount = async (p: InsightsTabProps) => {
 };
 const q = (h: Element, sel: string) => h.querySelector(sel) as HTMLElement | null;
 const qa = (h: Element, sel: string) => [...h.querySelectorAll(sel)] as HTMLElement[];
+// v6.8.7.3: every series drawn in "Over time" (lines, the critical dot, each model's turn marks) has a legend entry with
+// a plain-word name and a mark in its own shape; returns series → label.
+const legendFor = (h: Element) => {
+  const plotted = new Set(qa(h, '[data-ins-overtime] svg [data-series]').map(e => e.dataset.series!));
+  const entries = qa(h, '[data-ins-overtime-legend] [data-legend-series]');
+  const key = new Map(entries.map(e => [e.dataset.legendSeries!, q(e, '.ui-legend-label')!.textContent!.trim()]));
+  for (const s of plotted) assert.ok(key.get(s), `plotted series "${s}" has a legend label`);
+  for (const e of entries) assert.equal(q(e, '.ui-legend-mark')?.getAttribute('aria-hidden'), 'true', 'the mark only repeats what the words say');
+  for (const s of key.keys()) assert.ok(plotted.has(s), `legend entry "${s}" is drawn in the chart`);
+  return key;
+};
 const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await settle(); }); };
 
 await provesAsync({ ...C, id: 'v6872.g4.health_live_only_while_visible', sourceRef: 'InsightsHealth → liveHealth (once a second, cleared when hidden or unmounted)' }, async () => {
@@ -129,9 +140,16 @@ await provesAsync({ ...C, id: 'v6872.g4.health_over_time', sourceRef: 'InsightsH
     assert.equal(qa(m.host, '[data-ins-turn-marks] .ins-ot-turn').length, 30, 'every Apple turn in range is marked'); assert.equal(qa(m.host, '[data-ins-turn-marks] .is-qwen').length, 0, 'Qwen turns are not marked when only Apple is shown');
     assert.match(svg.getAttribute('aria-label')!, /Memory, 6 readings: normal 4, tight 1, critical 1/); assert.match(svg.getAttribute('aria-label')!, /Heat, 6 readings: cool 3, warm 3, hot 0/); assert.match(svg.getAttribute('aria-label')!, /30 model turns marked/);
     assert.match(q(m.host, '[data-ins-overtime-text]')!.textContent!, /Memory, 6 readings/);
+    const key = legendFor(m.host);
+    assert.deepEqual([...key.keys()].sort(), ['critical', 'heat', 'memory', 'turns-apple'], 'Apple only: every plotted series, and nothing else, has a legend entry');
+    assert.match(key.get('memory')!, /^Memory/); assert.match(key.get('heat')!, /^Heat/); assert.match(key.get('critical')!, /critical/); assert.match(key.get('turns-apple')!, /Apple on-device turns/);
   } finally { await m.unmount(); }
   const both = await mount(props(summary()));
-  try { assert.equal(qa(both.host, '[data-ins-turn-marks] .is-qwen').length, 4); } finally { await both.unmount(); }
+  try {
+    assert.equal(qa(both.host, '[data-ins-turn-marks] .is-qwen').length, 4);
+    const key = legendFor(both.host);
+    assert.match(key.get('turns-qwen')!, /Qwen turns/); assert.match(key.get('turns-apple')!, /Apple on-device turns/);
+  } finally { await both.unmount(); }
   const thin = await mount(props(summary({ hardware: [sample()] })));
   try { assert.equal(q(thin.host, '[data-ins-overtime]'), null); assert.match(q(thin.host, '[data-ins-health-over-time]')!.textContent!, /Not enough readings yet/); } finally { await thin.unmount(); }
   assert.match(laneSummary([], { id: 'memory', label: 'Memory', levels: {}, words: ['a', 'b', 'c'] } as never), /not measured/);

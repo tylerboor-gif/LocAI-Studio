@@ -132,6 +132,8 @@ Each was re-run on Linux and diagnosed one by one. The network-call causes were 
 
 Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 
+Each section heading counts the test files in the tree at v6.8.7.3 (457 in all), with tiers as `suites.ts` assigns them; "delete" counts the rows below marked deleted. Files added since this table was approved that have no row below take their tier from `suites.ts`.
+
 ### artifact-contracts (13 files: 1 always-on, 12 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
@@ -199,7 +201,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `tablature.ts` | Keep | Change-impact | Privacy | 2.0 s | Protects: `$0` canary: Tablature benchmark plumbing. |
 | `website.tsx` | Keep | Change-impact | Governor | 0.9 s | Protects: `$0` canary: Tiny stateful website benchmark. |
 
-### exact-models (5 files: 0 always-on, 5 change-impact, 0 milestone, 0 delete)
+### exact-models (6 files: 0 always-on, 6 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -230,7 +232,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6821-contained-profile.ts` | Keep | Milestone | Security | 146.2 s | *Milestone: 146 s (whole-LocAI offline contained build). Its protected contract keeps change-impact coverage through `v6821-contained-large-build.ts` (10.7 s)..* Protects: full locai offline contained profile. |
 | `v6842-cold-hydration.ts` | Keep | Change-impact | Financial | 0.4 s | Protects: cold wallet readiness then noop notifications; stale async samples do not cross epochs. |
 
-### live-session (92 files: 11 always-on, 74 change-impact, 2 milestone, 5 delete)
+### live-session (139 files: 11 always-on, 114 change-impact, 1 milestone, 13 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -345,7 +347,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `supported-catalog-reconciliation.ts` | Keep | Change-impact | — | 0.2 s | Protects: exact roster. |
 | `v67-discovery-truth.tsx` | Keep | Change-impact | Financial, Privacy | 0.6 s | Protects: admission is not listing; sweep and indicator share raw truth; effort lock survives reload. |
 
-### mounted-ui (93 files: 0 always-on, 60 change-impact, 33 milestone, 0 delete)
+### mounted-ui (117 files: 0 always-on, 84 change-impact, 31 milestone, 2 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -470,7 +472,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `service-prices.ts` | Keep | Change-impact | Security, Financial | 0.0 s | Protects: runtime services; x item dimensions. |
 | `v6834-model-intake.ts` | Keep | Change-impact | Financial, Governor | 0.2 s | Protects: haiku whole request cache threshold; canonical bound and per request forecasts; accounts and registry share complete terms. |
 
-### provider-wire (52 files: 5 always-on, 47 change-impact, 0 milestone, 0 delete)
+### provider-wire (54 files: 5 always-on, 49 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -540,7 +542,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `owner-decision.tsx` | Keep | Change-impact | Governor | 5.5 s | Protects: owner decision lifecycle (H1). |
 | `return-to-plan-owner.ts` | Keep | Change-impact | — | 0.4 s | Protects: return preserves history. |
 
-### storage-integrity (19 files: 3 always-on, 16 change-impact, 0 milestone, 0 delete)
+### storage-integrity (30 files: 3 always-on, 27 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
