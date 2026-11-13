@@ -1,0 +1,89 @@
+// ── InsightsSkills (v6.8.7.2 D5) — is TAI any good? One card per skill, Apple beside Qwen ──
+// Run controls first (the time estimate is shown before anything starts; nothing starts without a click), then each skill:
+// verdict, pass rate, trend across runs, and the questions it got wrong so Ty can see why a skill dropped. "Understands
+// what you're asking" also shows LocAI's keyword rules, scored in this browser, beside Apple's decision.
+import { useMemo } from 'react';
+import { Button, ButtonRow, Surface, SurfaceHead, Trend, Verdict as VerdictBlock } from '../ui';
+import { overviewView } from '../../utils/tai/insights/view';
+import { agreementLine, engineLabel, judgeAgreementOf, keywordResult, skillRows, ROUTING_SKILL, type SkillColumn } from '../../utils/tai/insights/skillsView';
+import { useCheckup } from './useCheckup';
+import { Gap, WhatThisMeans, ago, levelOf } from './parts';
+import type { InsightsTabProps } from './types';
+
+const MAX_SHOWN = 8;
+
+function trendSummary(points: number[]) {
+  return points.length < 2 ? 'Only one run so far' : `${points[0]}% → ${points[points.length - 1]}% over ${points.length} runs`;
+}
+
+function Column({ col, open }: { col: SkillColumn; open: InsightsTabProps['open'] }) {
+  const v = col.view, run = v.latest, fails = run?.failures ?? [];
+  const engine = engineLabel(run?.engine);
+  return (
+    <div className="sk-col" data-sk-col={col.id} data-ins-verdict={v.verdict.word}>
+      <div className="ins-line-head"><span className="ins-line-label">{col.name}</span><VerdictBlock verdict={levelOf(v.verdict)} /></div>
+      <p className="ins-line-meaning">{v.verdict.meaning}</p>
+      <WhatThisMeans v={v.verdict} plain />
+      <p className="ins-line-value" data-sk-rate>{v.passRate == null ? 'Not measured' : `${v.passRate}% right · ${run!.passed} of ${run!.samples} questions`}</p>
+      <Trend label={`${col.name} across runs`} points={v.trend} summary={trendSummary(v.trend)} />
+      {run && <p className="ins-fine" data-sk-engine>Scored by {engine} · {ago(run.at)}{run.osBuild ? ` · macOS ${run.osBuild}` : ''}</p>}
+      {fails.length > 0 && (
+        <div className="sk-failures" data-sk-failures={col.id}>
+          <h4 className="ins-sub">{`Why it missed (${fails.length})`}</h4>
+          <ul className="sk-fails">
+            {fails.slice(0, MAX_SHOWN).map(f => (
+              <li key={f.id} data-sk-failure={f.id}>
+                <dl>
+                  <div><dt>The question</dt><dd>{f.input ?? 'Not recorded'}</dd></div>
+                  <div><dt>What was expected</dt><dd>{f.expected ?? 'Not recorded'}</dd></div>
+                  <div><dt>What came back</dt><dd>{f.actual || 'Nothing came back'}</dd></div>
+                </dl>
+                {f.input && <Button variant="quiet" size="sm" onClick={() => open('workbench', { prompt: f.input, expected: f.expected })} data-sk-open-workbench>Open in the Workbench</Button>}
+              </li>
+            ))}
+          </ul>
+          {fails.length > MAX_SHOWN && <p className="ins-fine">Showing {MAX_SHOWN} of {fails.length}.</p>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function InsightsSkills({ summary, error, reload, model, visible, open }: InsightsTabProps) {
+  const checkup = useCheckup(visible, reload);
+  const routingShown = !!summary && (checkup.list?.skills?.some(s => s.id === ROUTING_SKILL) ?? summary.skills.some(h => h.skillId === ROUTING_SKILL)) && model !== 'qwen';
+  const routingSize = summary?.skills.find(h => h.skillId === ROUTING_SKILL && h.subject === 'router-apple')?.runs[0]?.size ?? 'quick';
+  const keywords = useMemo(() => (visible && routingShown ? keywordResult(routingSize) : null), [visible, routingShown, routingSize]);
+  const rows = useMemo(() => (summary ? skillRows(summary, checkup.list, model, keywords) : []), [summary, checkup.list, model, keywords]);
+  const due = useMemo(() => (summary ? overviewView(summary, null, { currentOsBuild: summary.hardware[summary.hardware.length - 1]?.osBuild ?? null }).checkupDue : null), [summary]);
+  const agreement = agreementLine(judgeAgreementOf(summary));
+
+  if (error) return <Gap>{error}</Gap>;
+  if (!summary) return <Gap>Reading how each skill is doing…</Gap>;
+  const idle = !checkup.running;
+  return (
+    <div className="sk-page" data-ins-skills>
+      <Surface data-sk-run>
+        <SurfaceHead title="Check-up" help="Asks Apple's on-device model and Qwen a fixed set of questions on this Mac and scores the answers. Nothing leaves the Mac, and nothing starts until you click." />
+        {due && <p className="sk-due" role="status" data-sk-due>{due} A new check-up would show whether anything changed.</p>}
+        {!summary.lastCheckup && <p className="ins-fine">No check-up has run yet.</p>}
+        <ButtonRow>
+          <Button variant="primary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('quick')} data-sk-start-quick>Quick check-up · {checkup.estimate('quick')}</Button>
+          <Button variant="secondary" disabled={!idle || !checkup.status} onClick={() => void checkup.start('full')} data-sk-start-full>Full check-up · {checkup.estimate('full')}</Button>
+          {checkup.running && <Button variant="quiet" onClick={() => void checkup.cancel()} data-sk-cancel>Stop</Button>}
+        </ButtonRow>
+        {idle && checkup.status?.firstRun && <p className="ins-fine" data-sk-first>The first check-up gets ready first (first time only), so it takes longer.</p>}
+        {(checkup.stateLine || checkup.error) && <p className="ins-run-state" role="status" data-sk-state>{checkup.error ?? checkup.stateLine}</p>}
+        {checkup.running && checkup.run && <progress className="sk-progress" max={checkup.run.total ?? 0} value={checkup.run.done} aria-label="Check-up progress" data-sk-progress />}
+      </Surface>
+      {rows.length === 0 && <Gap>No skills checked yet. Run a check-up to see how TAI does.</Gap>}
+      {rows.map(r => (
+        <Surface key={r.skillId} data-sk-skill={r.skillId}>
+          <SurfaceHead title={r.name} help={r.judged ? <span data-sk-judged>Judged by Apple's model · <span data-sk-agreement>{agreement}</span></span> : undefined} />
+          {r.qwenNote && <Gap>{r.qwenNote}</Gap>}
+          <div className={`sk-cols${r.columns.length > 1 ? ' is-pair' : ''}`}>{r.columns.map(c => <Column key={c.id} col={c} open={open} />)}</div>
+        </Surface>
+      ))}
+    </div>
+  );
+}

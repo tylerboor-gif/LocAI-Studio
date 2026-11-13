@@ -14,5 +14,5 @@ export async function run(ctx) {
   if (res.status !== 200) return { status: 'fail', code: `HTTP_${res.status}`, metrics: { latencyMs }, detail: { url: LAUNCHER_URL } };
   let body = null; try { body = await res.json(); } catch { /* checked below */ }
   if (!body || body.repo !== true) return { status: 'fail', code: 'UNEXPECTED_STATUS_BODY', metrics: { latencyMs } };
-  return { status: 'pass', code: 'OK', metrics: { latencyMs } };   // v6.8.7.1.1: ollamaUp removed (LocAI no longer uses Ollama)
+  return { status: 'pass', code: 'OK', metrics: { latencyMs } };
 }

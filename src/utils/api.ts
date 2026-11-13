@@ -1609,7 +1609,11 @@ async function sendChatViaResponses(
     body.input = preserved.input;
     body.reasoning = { effort: preserved.effort };
   }
-  if (!isKimiResponses && !(opts.reasoningEffort && opts.reasoningEffort !== 'none')) {
+  /* v6.8.7 — GPT-6.1 exact contracts that list a `none` rung (Terra) state it explicitly: omitting `reasoning` would silently
+     fall back to the model's default (medium) when the user chose none. Their temperature is not confirmed, so none is sent. */
+  const exact61 = isOpenAi && /^gpt-6\.1-/.test(opts.model) ? exactContractFor('openai', opts.model) : undefined;
+  if (exact61?.efforts.includes('none') && opts.reasoningEffort === 'none') body.reasoning = { effort: 'none' };
+  if (!isKimiResponses && !(opts.reasoningEffort && opts.reasoningEffort !== 'none') && !(exact61 && exact61.params.temperature !== 'supported')) {
     body.temperature = opts.temperature;
   }
 

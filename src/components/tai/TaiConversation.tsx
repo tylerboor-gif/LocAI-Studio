@@ -1,3 +1,4 @@
+import { Disclosure } from '../ui';
 import {taiSessionPresentation} from './sessionPresentation';
 import { createPortal } from 'react-dom';
 /**
@@ -395,6 +396,17 @@ export function useTaiConversationParts(p: TaiConversationProps) {
           {last?.role === 'assistant' && last.playbackStartedAt != null && <p className="tai-fine">Response start → native playback-start receipt: {last.playbackStartedAt - last.startedAt} ms</p>}
           <p className="tai-fine">Measured runtime facts; UI delivery is not first audible playback or screen-paint timing. These are not owner hardware acceptance or an invoice.</p>
         </div></details> : null;
+      })()}
+      {/* v6.8.7.2 D9: the same fold for Apple's on-device replies (route facts the brain recorded; token counts estimated unless counted). */}
+      {showSessionFacts && (() => {
+        const last = [...s.turns].reverse().find(t => t.role === 'assistant' && t.route?.apple);
+        const a = last?.role === 'assistant' ? last.route?.apple : undefined;
+        return a ? <Disclosure title="Apple response metrics" className="tai-tools" data-tai-apple-diagnostics><div className="tai-tools-body">
+          <p className="tai-fine">Apple's on-device model · macOS {a.osBuild || 'Unknown'}{a.prewarmed ? ' · warmed up first' : ''}{a.compacted ? ' · earlier conversation was summarized to fit' : ''}</p>
+          <p className="tai-fine">First words: {a.ttftMs == null ? 'Unknown' : `${Math.round(a.ttftMs)} ms`} · whole reply: {Math.round(a.totalMs)} ms · {a.chars.toLocaleString()} characters · about {a.estTokens.toLocaleString()} tokens (estimate)</p>
+          <p className="tai-fine">Ran out of room: {a.overflowEvents} time{a.overflowEvents === 1 ? '' : 's'} · result: {a.resultClass}</p>
+          <p className="tai-fine">Measured on this Mac by LocAI; not screen-paint or first-audible timing.</p>
+        </div></Disclosure> : null;
       })()}
       {p.usagePanel&&<details className="taui-fold"><summary>Session usage &amp; diagnostics</summary><div data-tai-usage-context={showSessionFacts?'current-session':'previous-session'}>{!showSessionFacts&&<p className="tai-fine">Previous session usage · {s.mode}. These are retained facts, separate from the selected next transport.</p>}{p.usagePanel}</div></details>}
 

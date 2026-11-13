@@ -67,6 +67,16 @@ export const GEMINI_TEXT_PRICING: GeminiTextPricing[] = [
       {until:'2026-11-30',rates:{input:2,output:10,cache:0.10,storagePerMTokHour:0}},
       {from:'2026-12-01',rates:{input:4,output:20,cache:0.20,storagePerMTokHour:0}},
     ]},
+  /* v6.8.7.2 D11 — owner's reference, verified 2026-11-12. Carbon's rate doubles on 2026-12-01: usage is priced by the
+     date it happens and older receipts are never repriced. Grounding charges are not in the facts: no `grounding`, so a
+     grounded estimate is Unknown (and grounding tools are not qualified for these ids). */
+  {model:'gemini-4-carbon',label:'Gemini 4 Carbon',lifecycle:'active',verifiedOn:'2026-11-12',cacheMode:'implicit-only',
+    periods:[
+      {until:'2026-11-30',rates:{input:2,output:10,cache:0.10,storagePerMTokHour:0}},
+      {from:'2026-12-01',rates:{input:4,output:20,cache:0.20,storagePerMTokHour:0}},
+    ]},
+  {model:'gemini-4-hydrogen',label:'Gemini 4 Hydrogen',lifecycle:'active',verifiedOn:'2026-11-12',cacheMode:'implicit-only',
+    periods:[{rates:{input:1.50,output:7.50,cache:0.075,storagePerMTokHour:0}}]},
   FLASH_PROMO('gemini-3.8-flash', 'Gemini 3.8 Flash'),
   FLASH_PROMO('gemini-3.7-flash', 'Gemini 3.7 Flash'),
   FLASH_PROMO('gemini-3.6-flash', 'Gemini 3.6 Flash'),

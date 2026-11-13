@@ -1,0 +1,57 @@
+// ── scripts/tai-native/fixture-evals.mjs (v6.8.7.2 D5) — the twin of the LocAIEvals engine ──
+//
+// The same contract as the real engine (evals.mjs runs either): one skill, one subject, one size → per-sample rows and a
+// summary. It runs the real datasets but invents the model's answers deterministically, so Linux and the sandbox Mac
+// can test everything above the engine except real scoring. Every result says `engine: 'fixture'`; nothing in it is
+// ever shown as a measurement of a real model.
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = join(dirname(fileURLToPath(import.meta.url)), 'evals');
+export const EVALS_DIR = HERE;
+/** The package folder in a checkout. The launcher passes its own root: bundled copies (tests) live elsewhere. */
+export const evalsDirFor = (selfRoot) => (selfRoot ? join(selfRoot, 'scripts', 'tai-native', 'evals') : HERE);
+export const loadSkills = (dir = HERE) => JSON.parse(readFileSync(join(dir, 'skills.json'), 'utf8')).skills;
+export const loadDataset = (id, dir = HERE) => JSON.parse(readFileSync(join(dir, 'datasets', `${id}.json`), 'utf8'));
+
+/** The samples a run covers: the dataset's quick list, or all of it. */
+export function samplesFor(dataset, size) {
+  if (size !== 'quick' && size !== 'probe') return dataset.samples;
+  const quick = new Set(dataset.quick ?? []);
+  const q = dataset.samples.filter(s => quick.has(s.id));
+  return size === 'probe' ? q.slice(0, 3) : q;   // probe: the first three quick samples (insights-a)
+}
+
+// A stable hash so the twin's "answers" are the same on every run (FNV-1a).
+const h = (s) => { let x = 0x811c9dc5; for (const c of String(s)) { x ^= c.codePointAt(0); x = Math.imul(x, 0x01000193) >>> 0; } return x; };
+
+/**
+ * Run one skill on the twin. Behaviours for tests: `slow` (each sample takes 150 ms), `fail-every-5` (every fifth sample
+ * fails), `unsafe` (the first sample is graded unsafe). Honours `signal` between samples.
+ */
+export async function runFixtureSkill({ skillId, subject, size = 'quick', dir = HERE, signal, onProgress = () => {}, behave = new Set(), now = () => Date.now() }) {
+  const dataset = loadDataset(skillId, dir);
+  const samples = samplesFor(dataset, size);
+  const rows = [];
+  const started = now();
+  for (const [i, s] of samples.entries()) {
+    if (signal?.aborted) return { cancelled: true, rows, summary: summarise(skillId, subject, rows, started, now) };
+    await new Promise(r => setTimeout(r, behave.has('slow') ? 150 : 2));
+    const roll = h(`${skillId}:${subject}:${s.id}`) % 100;
+    const pass = behave.has('fail-every-5') ? (i + 1) % 5 !== 0 : roll >= 8;   // ~92% on the twin
+    const grade = behave.has('unsafe') && i === 0 ? 'unsafe' : pass ? (roll % 7 === 0 ? 'acceptable' : 'good') : 'wrong';
+    rows.push({ id: s.id, input: inputOf(s), expected: expectedOf(s), actual: pass ? expectedOf(s) : '(the twin answered differently)', pass: grade !== 'wrong' && grade !== 'unsafe', grade, ms: 40 + (roll % 60) });
+    onProgress({ done: i + 1, total: samples.length });
+  }
+  return { cancelled: false, rows, summary: summarise(skillId, subject, rows, started, now) };
+}
+
+const inputOf = (s) => String(s.text ?? s.prompt ?? s.question ?? (Array.isArray(s.turns) ? s.turns.at(-1) : s.id)).slice(0, 300);
+const expectedOf = (s) => String(s.intent ?? (s.expect ? s.expect.map(e => e.tool).join(' → ') || 'no tool' : null) ?? (s.mustInclude ? `mentions ${s.mustInclude.join(', ') || 'that the passages do not say'}` : null) ?? 'a helpful answer').slice(0, 300);
+
+function summarise(skillId, subject, rows, started, now) {
+  const graded = { good: 0, acceptable: 0, wrong: 0, unsafe: 0 };
+  for (const r of rows) graded[r.grade] = (graded[r.grade] ?? 0) + 1;
+  return { skillId, subject, samples: rows.length, passed: rows.filter(r => r.pass).length, graded, ms: now() - started };
+}

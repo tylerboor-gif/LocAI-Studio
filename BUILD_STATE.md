@@ -1,4 +1,16 @@
-# v6.8.7.1 — final candidate (v6.8.7.1.3)
+# v6.8.7.2 — Check-Up (in development)
+
+**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.2. Branch `claude/determined-goodall-sby9f7` from `main`
+at `1033685b`. Done and pushed: Gate 0 (leftovers probe-first, exact Apple counts, Ollama removed, insight blocks), Gate 1
+(Fable 5.2, GPT-6.1 Terra, Gemini 4 Carbon and Hydrogen through the shared authorities), Gates 3–6 (verdicts; the Decision
+Lab's TAI's models lens with Overview, Health, Skills, Routing, Turns and Workbench; TAI Diagnostics retired; Squad › New
+models), Gate 7 (version, release notes, reports, hands-on list, `insights-b`). Gate 2 (engine, twin, storage, skills, probe
+stages, and the check-ups wrapped in Apple's `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator`, written against
+the interface from Ty's Xcode; its first compile is on Ty's Mac). Owner Checkpoint A receipts read 2026-11-13; fixes pushed, re-run pending (RESUME). Linux-verified only; no Mac receipt yet. Reports: [GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md),
+[GATES_1_6](docs/build-contract/v6.8.7.2/GATES_1_6.md), [GATE_7](docs/build-contract/v6.8.7.2/GATE_7.md); status:
+[RESUME](RESUME.md).
+
+# v6.8.7.1 — final candidate (v6.8.7.1.3; historical)
 
 **QUALIFICATION IN PROGRESS / NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.1. Candidate: the branch tip of this push
 (SHA in the session report). Ty's browse-b on `b0ddf101` and his notes read; Q1 answered (option A). This push: LocAI

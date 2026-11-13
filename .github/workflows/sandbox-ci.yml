@@ -37,6 +37,57 @@ jobs:
           git rev-parse --verify --quiet origin/main >/dev/null || { echo '::error::origin/main missing from the checkout (the quick lane plans against it)'; exit 2; }
           sw_vers || true
           swiftc --version || echo 'swiftc missing: native steps will report TOOLCHAIN_MISSING'
+      # v6.8.7.2 Gate 0: the plan's pre-flight (is Apple's Evaluations framework usable from the command line?) and the
+      # SDK dump the evaluation engine is coded against. Both print to this log only and never fail the job.
+      - name: Evaluations pre-flight (swift test, writes only to the runner's temp folder)
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e; set -uo pipefail   # GitHub's bash runs with -e; a failed check must still print its verdict line
+          echo "xcode-select -p: $(xcode-select -p 2>&1)"
+          XC="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -1)"; echo "Installed Xcode: ${XC:-(none)}"
+          case "$(xcode-select -p 2>/dev/null)" in *CommandLineTools*) [ -n "$XC" ] && export DEVELOPER_DIR="$XC/Contents/Developer";; esac
+          echo "DEVELOPER_DIR for this check: ${DEVELOPER_DIR:-(empty)}"
+          P="$RUNNER_TEMP/evalcheck"; rm -rf "$P"; mkdir -p "$P/Tests/CheckTests"; cd "$P"
+          printf '%s\n' '// swift-tools-version:6.0' 'import PackageDescription' \
+            'let package = Package(name: "Check", platforms: [.macOS("27.0")], targets: [.testTarget(name: "CheckTests")])' > Package.swift
+          printf '%s\n' 'import Testing' 'import Evaluations' '@Test func evaluationsIsHere() { #expect(Bool(true)) }' > Tests/CheckTests/Check.swift
+          swift test 2>&1 | tail -15; code=${PIPESTATUS[0]}
+          echo "===== LOCAI EVALUATIONS PREFLIGHT: $([ "$code" -eq 0 ] && echo PASS || echo "FAIL (exit $code)") · toolchain ${DEVELOPER_DIR:-$(xcode-select -p 2>&1)} ====="
+          exit 0
+      - name: SDK dump — Evaluations and the Foundation Models language-model protocol
+        continue-on-error: true
+        shell: bash
+        run: |
+          set +e; set -uo pipefail   # GitHub's bash runs with -e; a missing module must not end the dump
+          XC="$(ls -d /Applications/Xcode*.app 2>/dev/null | head -1)"
+          case "$(xcode-select -p 2>/dev/null)" in *CommandLineTools*) [ -n "$XC" ] && export DEVELOPER_DIR="$XC/Contents/Developer";; esac
+          echo "DEVELOPER_DIR: ${DEVELOPER_DIR:-$(xcode-select -p 2>&1)}"
+          SDK="$(xcrun --show-sdk-path 2>/dev/null || true)"; echo "SDK: ${SDK:-(empty)}"
+          PLAT="$(dirname "$(dirname "${SDK:-/x/x}")")/Developer/Library/Frameworks"
+          ARCH="$(uname -m)"; TARGET="${ARCH}-apple-macos27.0"
+          dump() {
+            local mod="$1"; echo "===== LOCAI SDK DUMP BEGIN $mod ====="
+            if xcrun --find swift-synthesize-interface >/dev/null 2>&1 && \
+               xcrun swift-synthesize-interface -module-name "$mod" -sdk "$SDK" -target "$TARGET" 2>/dev/null; then :
+            else
+              f=""
+              for d in "$SDK/System/Library/Frameworks/$mod.framework" "$PLAT/$mod.framework" "${DEVELOPER_DIR:-/x}/Library/Frameworks/$mod.framework"; do
+                [ -z "$f" ] && f=$(find "$d" -name "*${ARCH}*.swiftinterface" 2>/dev/null | head -1)
+                [ -z "$f" ] && f=$(find "$d" -name '*.swiftinterface' 2>/dev/null | head -1)
+              done
+              if [ -n "$f" ]; then echo "(from $f)"; cat "$f"; else echo "MODULE NOT IN THIS SDK: $mod"; fi
+            fi
+            echo "===== LOCAI SDK DUMP END $mod ====="
+          }
+          dump Evaluations
+          dump FoundationModels > "$RUNNER_TEMP/fm.txt" 2>&1
+          echo "===== LOCAI SDK DUMP BEGIN FoundationModels (language-model protocol excerpts) ====="
+          grep -n -E 'protocol [A-Za-z]*(LanguageModel|Model)[A-Za-z]*|struct SystemLanguageModel|class LanguageModelSession|func respond|func streamResponse|tokenCount|countTokens' "$RUNNER_TEMP/fm.txt" | head -120
+          awk '/protocol [A-Za-z]*LanguageModel[A-Za-z]* *[:{]/,/^}/' "$RUNNER_TEMP/fm.txt" | head -200
+          echo "===== LOCAI SDK DUMP END FoundationModels ====="
+          echo "Evaluations.framework copies on this runner:"; find /Applications/Xcode*.app /Library/Developer -maxdepth 9 -name 'Evaluations.framework' -type d 2>/dev/null | head -5
+          exit 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'

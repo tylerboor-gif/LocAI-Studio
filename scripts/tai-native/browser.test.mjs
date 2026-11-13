@@ -78,3 +78,16 @@ test('browser-sim against the twin: every step passes with its own code', async 
   const ids = out.steps.map(s => s.id);
   for (const id of ['launch', 'window', 'excluded-fields', 'extract-article', 'http-only-refused', 'download-refused', 'redirect-to-http-refused', 'dialogs-refused', 'injection-inert', 'mutating-stale', 'live-frame', 'evidence-frame', 'webcrypto-in-memory-key', 'back', 'close']) assert.ok(ids.includes(id), id);
 });
+
+// v6.8.7.2 Gate 0: the WebCrypto keychain check reads existence only and tells "absent" from "could not check".
+test('webCryptoKeychainItem: present, absent (exit 44) and unknown', async () => {
+  const { webCryptoKeychainItem } = await import('./browser-sim.mjs');
+  const calls = [];
+  const fail = (status, stderr = '') => Object.assign(new Error('x'), { status, stderr });
+  const present = webCryptoKeychainItem({ exec: (cmd, args) => { calls.push([cmd, ...args]); } });
+  assert.equal(present.state, 'present');
+  assert.ok(calls.every(c => c[0] === 'security' && c[1] === 'find-generic-password' && !c.includes('-g') && !c.includes('-w')), 'never reads the secret');
+  assert.equal(webCryptoKeychainItem({ exec: () => { throw fail(44); } }).state, 'absent');
+  const u = webCryptoKeychainItem({ exec: () => { throw fail(1, 'security: no default keychain'); } });
+  assert.equal(u.state, 'unknown'); assert.match(u.error, /no default keychain/);
+});

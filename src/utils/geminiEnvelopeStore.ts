@@ -98,7 +98,9 @@ async function load(key: string): Promise<EnvelopeRecord | undefined> {
 }
 
 /** Walk the prompt's turns in order and decide, per turn, whether its stored envelope may be replayed. */
-export async function planReplay(conversationKey: string | undefined, turns: readonly EnvelopeTurn[]): Promise<ReplayPlan> {
+/** v6.8.7.2 D11: `model` is the model this request goes to. An envelope another model produced (its thought signatures
+ *  belong to that model and that prefix) is withheld, so switching among Argon, Carbon and Hydrogen never replays them. */
+export async function planReplay(conversationKey: string | undefined, turns: readonly EnvelopeTurn[], model?: string): Promise<ReplayPlan> {
   const envelopes: ReplayPlan['envelopes'] = [];
   const notes: string[] = [];
   let digest = ROOT;
@@ -107,11 +109,14 @@ export async function planReplay(conversationKey: string | undefined, turns: rea
     const revision = turnRevision(t.user, t.assistant);
     const rec = await load(recordKey(conversationKey, t.id, revision));
     const same = !!rec && rec.revision === revision;
-    const valid = same && rec!.basis === digest;
+    // A served snapshot of the same model ("gemini-4-argon-001") is the same model.
+    const otherModel = !!model && !!rec?.env?.model && rec.env.model !== model && !rec.env.model.startsWith(`${model}-`);
+    const valid = same && rec!.basis === digest && !otherModel;
     if (valid) envelopes.push(rec!.env);
     else {
       envelopes.push(undefined);
       if (rec && !same) notes.push(`turn ${i + 1}: edited since it was generated — continuation withheld`);
+      else if (rec && otherModel) notes.push(`turn ${i + 1}: answered by ${rec.env.model}, not ${model} — its continuation is not replayed`);
       else if (rec) notes.push(`turn ${i + 1}: ${digest === ROOT ? 'earlier history is no longer in the prompt' : 'earlier context changed'} — fresh continuation chain started`);
     }
     digest = hash53(`${digest}|${t.id ?? ''}|${revision}|${valid ? 1 : 0}`);

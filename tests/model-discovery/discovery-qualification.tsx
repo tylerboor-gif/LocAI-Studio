@@ -11,6 +11,7 @@ import { fetchOpenAIModels } from '../../src/utils/openai';
 import { fetchClaudeCatalog } from '../../src/utils/anthropic';
 import { discoverXaiModels } from '../../src/utils/api';
 import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { BUILT_IN_JOB_PRESETS } from '../../src/utils/hub';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -68,37 +69,38 @@ proves({ claim: 'models.qualification_packet', id: 'v6665.e.packet_portable', ev
   assert.ok(preset && /Never infer from the model family/.test(preset.goal) && /exact-contract\.json/.test(preset.goal));
 });
 
-await provesAsync({ claim: 'models.new_model_indicator', id: 'v6665.d.indicator_mount', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx' }, async () => {
-  const routed: Array<[string, string]> = [];
+await provesAsync({ claim: 'models.new_model_indicator', id: 'v6665.d.indicator_mount', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx → Hub › Squad › New models (NewModelsSpace)' }, async () => {
+  let opened = 0;
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={(s, p) => routed.push([s, p.model])} />); });
+  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onOpen={() => { opened++; }} />); });
   const pill = r.root.findAll(n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog')[0];
   assert.match(String(pill.props.title), new RegExp(`${pendingDiscoveries().length} new model`));
   await act(async () => { pill.props.onClick(); });
   const key = 'xai:grok-5';
-  const item = r.root.findAll(n => n.type === 'li' && n.props['data-discovery'] === key)[0];
-  assert.ok(item, 'each discovery is listed with provider/model/time/state');
-  await act(async () => { item.findAll(n => n.type === 'button' && n.props['data-learn'] === key)[0].props.onClick(); });
-  const hub = r.root.findAll(n => n.type === 'button' && n.props['data-route'] === 'hub')[0];
-  assert.ok(hub, 'Learn & Integrate asks where qualification should run');
-  await act(async () => { hub.props.onClick(); });
+  assert.ok(r.root.findAll(n => n.type === 'li' && n.props['data-discovery'] === key)[0], 'each new model is listed with provider and time');
+  await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-open-new-models'] !== undefined)[0].props.onClick(); });
+  assert.equal(opened, 1, 'the popover opens New models');
+  r.unmount();
+  /* the research handoff lives on the model's card in the space: Gather facts → a packet → the surface */
+  const routed: Array<[string, string]> = [];
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace onRoute={(s, p) => routed.push([s, p.model])} />); });
+  const card = r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === key)[0];
+  await act(async () => { card.findAll(n => n.type === 'button' && n.props['data-route'] === 'hub')[0].props.onClick(); });
   assert.deepEqual(routed, [['hub', 'grok-5']]);
   assert.ok(packetFor('xai', 'grok-5'), 'a packet was created for the routed model');
   r.unmount();
 });
 
-await provesAsync({ claim: 'models.new_model_indicator', id: 'v6667.reissue.popover_actions_in_card', evidence: 'production-mount', sourceRef: 'NewModelsIndicator → nm-item / nm-actions; 40-v6666.css responsive grid' }, async () => {
+await provesAsync({ claim: 'models.new_model_indicator', id: 'v6667.reissue.popover_actions_in_card', evidence: 'production-mount', sourceRef: 'NewModelsSpace model card; 78-ui-blocks.css nm-entry' }, async () => {
   __resetDiscoveriesForTests();
   const model = `grok-${'extremely-long-id-'.repeat(6)}preview`;
   recordRawCatalog('xai', [model], { now: Date.now() });
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} />); });
-  await act(async () => { r.root.findByProps({ 'aria-haspopup': 'dialog' }).props.onClick(); });
-  const item = r.root.findAll(n => n.type === 'li' && n.props['data-discovery'] === `xai:${model}`)[0];
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
+  const item = r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === `xai:${model}`)[0];
   assert.ok(item, 'long exact model id is retained and visible');
-  const actions = item.findAll(n => n.type === 'div' && n.props.className === 'nm-actions')[0];
-  assert.deepEqual(actions.findAll(n => n.type === 'button').map(n => n.children.join('')), ['Dismiss', 'Learn & Integrate']);
-  await act(async () => { item.findAll(n => n.type === 'button' && n.props['data-learn'])[0].props.onClick(); });
+  assert.equal(item.findAll(n => n.type === 'h4')[0].children.join(''), model, 'the full id is the card\'s name');
+  assert.ok(item.findAll(n => n.type === 'button' && n.props['data-primary'] === 'gather').length, 'the one primary action stays on the card');
   assert.ok(item.findAll(n => n.type === 'button' && n.props['data-route'] === 'interact').length, 'destination actions remain inside this card');
   r.unmount();
 });

@@ -32,7 +32,8 @@ import { AUDIO_MIME } from './geminiContent';
 import type { BudgetInput } from './inferenceBroker';
 import type { ContextManifestItem, RequestKind } from './requestTrace';
 import type { Effort, GeminiThinkingLevel } from './modelCapabilities';
-import { GEMINI_ARGON } from '../data/geminiArgonContract';
+import { geminiExact } from '../data/geminiArgonContract';
+import { ensureTierNotice } from './geminiTierNotice';
 
 /** Stable local identity of a turn. All optional; see geminiEnvelopeStore for what each buys. */
 export interface TurnIdentity {
@@ -183,10 +184,25 @@ export function needsForTurn(o: GeminiTurnOptions): GeminiNeed[] {
 /* ── the turn ───────────────────────────────────────────────────────────────── */
 
 export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult> {
-  const inactiveArgonSampling = o.model === GEMINI_ARGON.id && o.temperature !== undefined;
+  const exact = geminiExact(o.model);
+  let toolsNote = '';
+  const inactiveArgonSampling = !!exact && o.temperature !== undefined;
   // Shared form preferences may retain another model's temperature. It is an
   // inactive control for Argon, never part of its effective request; record why.
-  if (o.model === GEMINI_ARGON.id) {
+  if (exact) {
+    // v6.8.7.2: a saved tool toggle from another model reaches Carbon or Hydrogen only when its contract names that tool
+    // (the Gemini 4 set without computer use); the trace says which were left off. Argon keeps its qualified tools.
+    if (exact.id !== 'gemini-4-argon') {
+      const offered = new Set(exact.tools);
+      const dropped: string[] = (['googleSearch','imageSearch','codeExecution','urlContext','fileSearchStore','mapsGrounding','computerUse'] as const).filter(k => !!o[k] && !offered.has(k));
+      if (o.functionDeclarations?.length && !offered.has('functions')) dropped.push('functions');
+      if (dropped.length) {
+        const off: Partial<GeminiTurnOptions> = Object.fromEntries(dropped.map(k => [k === 'functions' ? 'functionDeclarations' : k, undefined]));
+        o = { ...o, ...off, ...(dropped.includes('functions') ? { onFunctionCall: undefined } : {}) };
+        toolsNote = `${exact.label}: tools not offered (${dropped.join(', ')}).`;
+      }
+    }
+    await ensureTierNotice(o.model, o.key, o.credentialTier);   // v6.8.7.2: Hydrogen's free tier, said once per key
     assertGeminiArgonRequest({key:o.key,model:o.model,credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,
       generation:{thinkingLevel:o.thinkingLevel as GeminiThinkingLevel|undefined,maxOutputTokens:o.maxOutputTokens},
       tools:{googleSearch:o.googleSearch,imageSearch:o.imageSearch,codeExecution:o.codeExecution,urlContext:o.urlContext,fileSearchStore:o.fileSearchStore,mapsGrounding:o.mapsGrounding,computerUse:o.computerUse,functions:o.functionDeclarations},onFunctionCall:o.onFunctionCall});
@@ -241,10 +257,10 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
   /* Which stored envelopes may be replayed? Decided by walking the prompt's chain from the top: an edited turn, or
      trimmed/changed earlier context, withholds the affected envelopes and starts a fresh chain — RECORDED on the trace. */
   const conv = o.identity?.conversationKey;
-  const plan = await planReplay(conv, turnsOf(o.contents, o.identity?.turnIds));
+  const plan = await planReplay(conv, turnsOf(o.contents, o.identity?.turnIds), o.model);
   const history = withEnvelopes(history0, plan.envelopes);
   const lastUserText = (() => { for (let i = history.length - 1; i >= 0; i--) { const h = history[i]; if (h.role === 'user') return textOfContent(h.content); } return ''; })();
-  const traceNote = [plan.notes.length ? `Gemini continuation: ${plan.notes.join('; ')}` : '',inactiveArgonSampling?'Argon sampling control inactive by exact model contract; no sampling parameter sent.':''].filter(Boolean).join(' · ') || undefined;
+  const traceNote = [plan.notes.length ? `Gemini continuation: ${plan.notes.join('; ')}` : '',inactiveArgonSampling?`${exact!.id === 'gemini-4-argon' ? 'Argon' : exact!.label} sampling control inactive by exact model contract; no sampling parameter sent.`:'',toolsNote].filter(Boolean).join(' · ') || undefined;
 
   let prefix = '';
   const streaming = !!o.stream && !!o.onChunk;

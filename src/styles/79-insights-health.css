@@ -1,0 +1,23 @@
+/* v6.8.7.2 — TAI's models lens · health tab. Light and dark via the shared variables. */
+.ins-health-meters { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.ins-health-meter { display: grid; gap: 4px; align-content: start; min-width: 0; }
+.ins-health-model + .ins-health-model { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--ui-glass-border, rgba(127, 127, 127, 0.25)); }
+.ins-health-model-name { margin: 0 0 8px; font-size: 0.95rem; color: var(--text); }
+.ins-health-speed-row { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr) minmax(120px, 200px); align-items: start; margin-bottom: 12px; }
+@media (max-width: 640px) { .ins-health-speed-row { grid-template-columns: minmax(0, 1fr); } }
+.ins-overtime-svg { width: 100%; height: 150px; display: block; }
+.ins-ot-base { stroke: var(--text-dim); stroke-opacity: 0.35; stroke-width: 1; }
+.ins-ot-lane.is-memory { color: var(--ui-accent, #6aa7ff); }
+.ins-ot-lane.is-heat { color: var(--amber, #d99a2b); }
+.ins-ot-line { stroke: currentColor; stroke-width: 1.6; }
+.ins-ot-dot { fill: currentColor; }
+.ins-ot-dot.is-level-2 { fill: var(--red, #d0453b); }
+.ins-ot-turn { fill: var(--text); }
+.ins-ot-turn.is-qwen { fill: var(--green, #3aa56b); }
+.ins-ot-key { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-dim); font-size: 0.8rem; }
+.ins-ot-swatch { display: inline-block; width: 9px; height: 9px; background: var(--text); border-radius: 50%; vertical-align: -1px; }
+.ins-ot-swatch.is-qwen { background: var(--green, #3aa56b); border-radius: 1px; transform: rotate(45deg); }
+.ins-receipts, .ins-receipt-fails { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ins-receipts > li { padding-bottom: 10px; border-bottom: 1px solid var(--ui-glass-border, rgba(127, 127, 127, 0.2)); }
+.ins-receipt-fails { margin-top: 4px; gap: 2px; color: var(--text); font-size: 0.88rem; }
+@media (prefers-reduced-motion: reduce) { .ins-health * { transition: none !important; animation: none !important; } }

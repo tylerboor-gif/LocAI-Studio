@@ -17,8 +17,7 @@
 // generate no preset, and `runnableBenchmark` refuses them.
 //
 // A `$0` canary tests LocAI's plumbing with a deterministic fixture worker — the
-// same seat the local Dumbass (Ollama) model occupies when the owner runs it for
-// free. It never claims to measure model intelligence; `liveIntelligenceRequired`
+// same seat a local model once occupied. It never claims to measure model intelligence; `liveIntelligenceRequired`
 // marks which benchmarks need a live owner canary for that.
 
 import type { TaskCheck } from '../utils/hub';

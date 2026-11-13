@@ -1,0 +1,151 @@
+// v6.8.7.2 D5: the `evals` service contract on the fixture twin and with a stand-in `swift test`, and the telemetry
+// store's evaluation runs and resource samples (D10). $0; no model; nothing leaves the machine.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createEvalsService, planRun } from './evals.mjs';
+import { loadSkills, loadDataset, samplesFor } from './fixture-evals.mjs';
+import { createTelemetryStore } from '../tai-store/telemetry.mjs';
+
+const store = () => createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-evals-tel-')) });
+const H = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' };
+async function call(svc, method, path, body) {
+  const req = Object.assign(new EventEmitter(), { method, headers: H });
+  let out;
+  const done = svc.handle(new URL(`http://127.0.0.1${path}`), req, (code, b) => { out = { code, body: b }; });
+  if (method === 'POST') { req.emit('data', Buffer.from(JSON.stringify(body ?? {}))); req.emit('end'); }
+  assert.equal(await done, true);
+  return out;
+}
+
+test('the nine skills each have a dataset with a quick subset drawn from it', () => {
+  const skills = loadSkills();
+  assert.equal(skills.length, 9);
+  for (const s of skills) {
+    const d = loadDataset(s.id);
+    assert.equal(d.id, s.id);
+    const quick = samplesFor(d, 'quick');
+    assert.ok(quick.length > 0 && quick.length <= d.samples.length, `${s.id}: quick subset`);
+    assert.equal(quick.length, d.quick.length, `${s.id}: every quick id names a sample`);
+  }
+});
+
+test('planRun: Apple and Qwen by default; routing runs on Apple\'s decision (the app scores the keyword rules)', () => {
+  const steps = planRun(loadSkills(), { size: 'quick' });
+  assert.ok(steps.some(s => s.skillId === 'routing-accuracy' && s.subject === 'router-apple'));
+  assert.ok(!steps.some(s => s.subject === 'router-keywords'));
+  assert.ok(steps.every(s => s.subject !== 'qwen' || s.skillId !== 'tool-use'), 'tool use is an Apple skill');
+  const one = planRun(loadSkills(), { skillIds: ['context'], subjects: ['qwen'], size: 'full' });
+  assert.deepEqual(one.map(s => [s.skillId, s.subject]), [['context', 'qwen']]);
+});
+
+test('a quick check-up runs on the twin, reports progress, and stores each skill with its engine', async () => {
+  const tel = store();
+  const sampled = [];
+  const svc = createEvalsService({ engine: 'fixture', telemetry: tel, sampleNow: async (x) => { sampled.push(x); } });
+  const list = await call(svc, 'GET', '/tai/evals/list');
+  assert.equal(list.body.skills.length, 9); assert.ok(list.body.estimates.quick > 0);
+  const r = await call(svc, 'POST', '/tai/evals/run', { size: 'quick', skills: ['routing-accuracy', 'context'], subjects: ['apple'] });
+  assert.equal(r.code, 202); assert.equal(r.body.engine, 'fixture');
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).code, 409, 'one run at a time');
+  await svc.wait();
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.equal(p.body.state, 'done'); assert.equal(p.body.done, p.body.total);
+  const res = await call(svc, 'GET', `/tai/evals/result?runId=${r.body.runId}`);
+  assert.deepEqual(res.body.results.map(x => `${x.suiteId}/${x.subject}`).sort(), ['context/apple', 'routing-accuracy/router-apple']);
+  assert.deepEqual(res.body.results.map(x => `${x.skillId}/${x.subject}`).sort(), ['context/apple', 'routing-accuracy/router-apple'], 'stored rows name the skill as skillId too (the probes read it)');
+  assert.ok(res.body.results.every(x => x.kind === 'evaluation' && x.engine === 'fixture' && x.samples.length > 0));
+  assert.deepEqual(sampled, [{ source: 'evaluation', refId: r.body.runId }], 'one hardware sample per finished run');
+});
+
+test('cancel stops a run; a voice session makes it yield; a run cannot start during one', async () => {
+  let voice = false;
+  const svc = createEvalsService({ engine: 'fixture', behave: new Set(['slow']), voiceActive: () => voice });
+  const a = await call(svc, 'POST', '/tai/evals/run', { size: 'full', subjects: ['apple'] });
+  await new Promise(r => setTimeout(r, 200));
+  assert.equal((await call(svc, 'POST', '/tai/evals/cancel', { runId: a.body.runId })).body.cancelled, true);
+  await svc.wait();
+  const pa = await call(svc, 'GET', `/tai/evals/progress?runId=${a.body.runId}`);
+  assert.equal(pa.body.state, 'cancelled'); assert.ok(pa.body.done < pa.body.total, 'it stopped part way');
+  const b = await call(svc, 'POST', '/tai/evals/run', { size: 'full', subjects: ['apple'] });
+  await new Promise(r => setTimeout(r, 200));
+  voice = true; assert.equal(svc.yieldToVoice(), true);
+  await svc.wait();
+  assert.equal((await call(svc, 'GET', `/tai/evals/progress?runId=${b.body.runId}`)).body.state, 'yielded');
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).body.code, 'voice-active');
+});
+
+test('the swift engine runs `swift test --filter` per skill and reads its result file; a missing toolchain fails plainly', async () => {
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => {
+    seen.push({ cmd, args, env: opts.env });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => {
+      child.stdout.emit('data', 'Building…\nLOCAI-EVAL {"done":1,"total":1}\n');
+      writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'apple-evaluations', judge: 'apple-on-device', summary: { samples: 1, passed: 1, graded: { good: 1 } }, samples: [{ id: 'f01', pass: true, grade: 'good' }] }));
+      child.emit('exit', 0);
+    }, 5);
+    return child;
+  };
+  const tel = store();
+  const svc = createEvalsService({ engine: 'swift', telemetry: tel, spawnImpl });
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['fast-lane-quality'], subjects: ['apple'], size: 'quick' });
+  await svc.wait();
+  assert.equal(seen[0].cmd, 'swift'); assert.deepEqual(seen[0].args.slice(0, 1), ['test']); assert.ok(seen[0].args.includes('LocAIEvalsTests.fastLaneQuality'));
+  assert.equal(seen[0].env.LOCAI_EVALS_SUBJECT, 'apple'); assert.equal(seen[0].env.LOCAI_EVALS_SIZE, 'quick');
+  const stored = tel.benchByKind({ kind: 'evaluation' });
+  assert.equal(stored[0].engine, 'apple-evaluations'); assert.equal(stored[0].judge, 'apple-on-device'); assert.equal(stored[0].runId, r.body.runId);
+
+  const missing = createEvalsService({ engine: 'swift', spawnImpl: () => { const c = Object.assign(new EventEmitter(), { stdout: null, stderr: null, kill() {} }); setTimeout(() => c.emit('error', new Error('ENOENT')), 1); return c; } });
+  const m = await call(missing, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['apple'] });
+  await missing.wait();
+  const pm = await call(missing, 'GET', `/tai/evals/progress?runId=${m.body.runId}`);
+  assert.equal(pm.body.state, 'failed'); assert.equal(pm.body.reason, 'swift-missing');
+});
+
+test('routes need the LocAI client header; samples keep LocAI processes only and follow retention', async () => {
+  const svc = createEvalsService({ engine: 'fixture' });
+  const req = Object.assign(new EventEmitter(), { method: 'GET', headers: { host: '127.0.0.1' } });
+  let code; await svc.handle(new URL('http://127.0.0.1/tai/evals/status'), req, (c) => { code = c; });
+  assert.equal(code, 403);
+  let t = Date.parse('2026-11-12T12:00:00Z');
+  const tel = createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-evals-tel-')), now: () => t });
+  tel.putSample({ id: 's1', source: 'turn', memoryPressure: 'warning', thermalState: 'fair', processes: { qwen: { running: true, residentBytes: 5e9 }, Safari: { running: true, residentBytes: 1 } } });
+  assert.throws(() => tel.putSample({ id: 's2', source: 'live' }), /source/, 'live samples are never stored');
+  const [s] = tel.samples();
+  assert.deepEqual(Object.keys(s.processes), ['qwen'], 'no other app is named'); assert.equal(s.memoryPressure, 'warning');
+  t += 91 * 86400000; tel.prune();
+  assert.equal(tel.samples().length, 0, 'pruned with the telemetry retention (90 days by default)');
+});
+
+test('Ty\'s own test set: append one sample under .locai, count it, bound it, and refuse without the client header', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'locai-evals-owner-'));
+  const svc = createEvalsService({ selfRoot: root, engine: 'fixture' });
+  assert.deepEqual((await call(svc, 'GET', '/tai/evals/owner-set')).body, { count: 0 });
+  const ok = await call(svc, 'POST', '/tai/evals/owner-set', { prompt: ' What is the capital of France? ', expected: 'Says Paris', answer: 'Paris.' });
+  assert.equal(ok.code, 200); assert.deepEqual(ok.body, { added: true, count: 1 });
+  const file = join(root, '.locai', 'tai', 'evals', 'owner-set.jsonl');
+  assert.ok(existsSync(file), 'kept under the launcher\'s .locai folder');
+  const line = JSON.parse(readFileSync(file, 'utf8').trim());
+  assert.equal(line.prompt, 'What is the capital of France?'); assert.equal(line.expected, 'Says Paris'); assert.equal(line.answer, 'Paris.');
+  assert.equal((await call(svc, 'GET', '/tai/evals/owner-set')).body.count, 1);
+  assert.equal((await call(svc, 'POST', '/tai/evals/owner-set', { prompt: '' })).code, 422, 'a sample needs a prompt');
+  assert.equal((await call(svc, 'POST', '/tai/evals/owner-set', { prompt: 'x'.repeat(8001) })).code, 422, 'each part is bounded');
+  assert.equal((await call(svc, 'GET', '/tai/evals/owner-set')).body.count, 1, 'refused samples are not stored');
+  const req = Object.assign(new EventEmitter(), { method: 'POST', headers: { host: '127.0.0.1' } });
+  let code; await svc.handle(new URL('http://127.0.0.1/tai/evals/owner-set'), req, (c) => { code = c; });
+  assert.equal(code, 403);
+});
+
+test('size "probe" runs the first three quick samples (the insights-a three-sample evaluation)', async () => {
+  const svc = createEvalsService({ engine: 'fixture' });
+  const steps = planRun(loadSkills(), { skillIds: ['fast-lane-quality'], subjects: ['apple'], size: 'probe' });
+  assert.deepEqual(steps.map(s => [s.skillId, s.subject, s.samples]), [['fast-lane-quality', 'apple', 3]]);
+  assert.equal(steps[0].estimateMs, loadSkills().find(s => s.id === 'fast-lane-quality').quickMs, 'estimated like a quick run');
+  const quick = samplesFor(loadDataset('fast-lane-quality'), 'quick');
+  assert.deepEqual(samplesFor(loadDataset('fast-lane-quality'), 'probe').map(s => s.id), quick.slice(0, 3).map(s => s.id));
+  void svc;
+});

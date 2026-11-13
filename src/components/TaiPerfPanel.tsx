@@ -3,6 +3,7 @@
 // run against its baseline (median ms; regressed / improved / same), and lets the owner mark a run as the baseline.
 // Reads when opened (the rail mounts it lazily) and after a run; no polling.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Button, ButtonRow, Toggle } from './ui';
 import { TRANSPORT_LABEL } from '../utils/tai/host';
 import { PERF_MODES, REGRESSION_RULE, baselineFor, comparePerf, markPerfBaseline, perfRuns, runPerfMode, type PerfMode, type PerfRun } from '../utils/tai/perf/harness';
 
@@ -32,12 +33,12 @@ export function TaiPerfPanel({ sessionLive = false }: { sessionLive?: boolean })
     <div className="tn-panel" data-tai-perf>
       <p className="tai-fine">Times whole turns in each local option the way you use them: TAI starts, hears a typed question, thinks, and speaks. The first turn is “cold”, the others “warm”. TAI speaks aloud and listens like a normal session; about a minute per option. A metric is flagged when it is {Math.round((REGRESSION_RULE.slowerBy - 1) * 100)} % and {REGRESSION_RULE.minMs} ms slower than that option's baseline on this macOS build.</p>
       <div className="tn-row" role="group" aria-label="Options to time">
-        {PERF_MODES.map(m => <label key={m}><input type="checkbox" aria-label={`Time ${TRANSPORT_LABEL[m]}`} checked={chosen.has(m)} disabled={running} onChange={e => { const n = new Set(chosen); if (e.target.checked) n.add(m); else n.delete(m); setChosen(n); }} /> {TRANSPORT_LABEL[m]}</label>)}
+        {PERF_MODES.map(m => <span key={m} className="tn-row"><Toggle label={`Time ${TRANSPORT_LABEL[m]}`} showState={false} checked={chosen.has(m)} disabled={running} onChange={on => { const n = new Set(chosen); if (on) n.add(m); else n.delete(m); setChosen(n); }} /> {TRANSPORT_LABEL[m]}</span>)}
       </div>
-      <div className="locai-pill-group">
-        <button type="button" className="btn btn-ghost" disabled={running || sessionLive || !chosen.size} onClick={() => void run()}>Run speed pass</button>
-        {running && <button type="button" className="btn btn-ghost" onClick={() => stop.current?.abort()}>Stop after this turn</button>}
-      </div>
+      <ButtonRow>
+        <Button variant="primary" disabled={running || sessionLive || !chosen.size} onClick={() => void run()}>Run speed pass</Button>
+        {running && <Button variant="quiet" onClick={() => stop.current?.abort()}>Stop after this turn</Button>}
+      </ButtonRow>
       {sessionLive && <p className="tai-fine">Stop the live session first: the speed pass uses LocAI Voice too.</p>}
       {progress && <p className="tai-fine" role="status">{progress}</p>}
       {error && <p className="tn-error" role="alert">{error}</p>}
@@ -54,12 +55,12 @@ export function TaiPerfPanel({ sessionLive = false }: { sessionLive?: boolean })
                 <td>{f.verdict === 'regressed' ? 'Slower' : f.verdict === 'improved' ? 'Faster' : f.verdict === 'same' ? 'Same' : base?.id === latest.id ? 'Baseline' : '—'}</td></tr>)}
             </tbody></table>
             {latest.result.notes.map(n => <p key={n} className="tai-fine">{n}</p>)}
-            {latest.status === 'complete' && base?.id !== latest.id && <button type="button" className="tai-pill" onClick={() => void markPerfBaseline(latest).then(refresh)}>Use latest as baseline</button>}
+            {latest.status === 'complete' && base?.id !== latest.id && <Button variant="secondary" size="sm" onClick={() => void markPerfBaseline(latest).then(refresh)}>Use latest as baseline</Button>}
           </section>
         );
       })}
       {build && <p className="tai-fine">Baselines are per macOS build ({build}); after a macOS update the first run becomes the new baseline.</p>}
-      <button type="button" className="btn btn-ghost" onClick={() => void refresh()}>Refresh</button>
+      <Button variant="quiet" onClick={() => void refresh()}>Refresh</Button>
     </div>
   );
 }

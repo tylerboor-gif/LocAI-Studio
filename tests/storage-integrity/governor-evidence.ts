@@ -122,9 +122,9 @@ proves(
         ...governorContext,
         localWorkers: [
           {
-            id: "ollama::verified",
+            id: "local::verified",
             model: "verified",
-            provider: "ollama",
+            provider: "local",
             label: "Installed local model",
             location: "local",
             rates: [0, 0],

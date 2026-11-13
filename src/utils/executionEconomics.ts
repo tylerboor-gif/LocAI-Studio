@@ -132,8 +132,6 @@ export const ECONOMIC_LANES: EconomicLane[] = [
       'implicit-cache': S('SUPPORTED', 'Cached-input prices in registry; LocAI records reported cache usage only.', 'https://z.ai/pricing'),
       batch: S('UNVERIFIED', 'No exact first-party Batch endpoint/account availability.', 'https://z.ai/pricing'),
     } },
-  { id: 'ollama.local', provider: 'ollama', apiFamily: 'Local Ollama', endpoint: /ollama|11434|\/api\/(chat|generate)/, modality: 'text', interactive: true, surfaces: ['Interact', 'Projects', 'Roundtable', 'Hub', 'TAI (Laya)'],
-    strategies: { local: S('SUPPORTED', '$0 provider API (not $0 total cost): local machine time/compute only.', 'LocAI local services'), batch: S('NOT_APPLICABLE', 'Local grouping is not a provider Batch discount.') } },
   { id: 'local.speech', provider: 'local', apiFamily: 'Apple/local speech', endpoint: /launcher|apple|local-speech|tai/, modality: 'audio', interactive: true, surfaces: ['TAI Test Lab'],
     strategies: { local: S('SUPPORTED', 'Local speech: $0 provider API; no audio leaves the machine.', 'LocAI TAI services'), batch: S('NOT_APPLICABLE', 'Live voice is never queued.') } },
   { id: 'provider.execution', provider: '*', apiFamily: 'Hosted shell / code execution / containers', endpoint: /containers|\/shell|code_interpreter|sandbox/, modality: 'execution', interactive: false, surfaces: ['Hub'],

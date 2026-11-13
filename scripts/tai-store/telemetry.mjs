@@ -37,7 +37,19 @@ const MIGRATIONS = [
     CREATE TABLE rule_changes (id TEXT PRIMARY KEY, at INTEGER NOT NULL, intent TEXT NOT NULL, change TEXT NOT NULL, by TEXT NOT NULL, reason TEXT NOT NULL, evidence TEXT);
     CREATE INDEX rule_changes_at ON rule_changes(at);
   `),
+  // v6.8.7.2 D10 — resource samples: one per model turn and per evaluation run (live samples are never stored). LocAI's
+  // own processes and system totals only; no other app is named. Same retention as turns.
+  (db) => db.exec(`
+    CREATE TABLE samples (id TEXT PRIMARY KEY, at INTEGER NOT NULL, source TEXT NOT NULL, json TEXT NOT NULL);
+    CREATE INDEX samples_at ON samples(at);
+    CREATE INDEX bench_kind_at ON bench(kind, at);
+  `),
 ];
+/** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
+export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation']);
+const SAMPLE_SOURCES = new Set(['turn', 'evaluation', 'probe']);
+const PRESSURES = new Set(['normal', 'warning', 'critical', 'unknown']);
+const THERMALS = new Set(['nominal', 'fair', 'serious', 'critical', 'unknown']);
 /** Adaptation defaults: visible and editable (POST /tai/telemetry/thresholds), never buried constants. */
 export const DEFAULT_THRESHOLDS = Object.freeze({ minSamples: 10, demoteRate: 0.3, windowTurns: 50 });
 const MAX_RECORD_BYTES = 256 * 1024;
@@ -61,6 +73,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     db.prepare("DELETE FROM bench WHERE at < ? AND kind = 'probe'").run(cutoff);
     // v6.8.6.4 Gate 4 (D03): routing decision records carry the turn's raw text, so they follow the same retention.
     db.prepare('DELETE FROM decisions WHERE at < ?').run(cutoff);
+    db.prepare('DELETE FROM samples WHERE at < ?').run(cutoff);   // v6.8.7.2 D10
   }
   prune();
   let lastPrune = now();
@@ -120,6 +133,66 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     };
   }
 
+  /** v6.8.7.2 D10 — raw aggregates for the TAI's models lens (`GET /tai/insights/summary?range=`). No verdicts here:
+   *  the browser turns these into words with insights/verdicts.ts. Range: today | 7d | 30d. Each per-turn speed point
+   *  carries model, mode and macOS build so "your normal" compares like with like. */
+  const RANGES = { today: 0, '7d': 7, '30d': 30 };
+  function insightsSummary({ range = '7d' } = {}) {
+    const r = Object.hasOwn(RANGES, range) ? range : '7d';
+    const t = now();
+    const since = r === 'today' ? new Date(new Date(t).setHours(0, 0, 0, 0)).getTime() : t - RANGES[r] * 86_400_000;
+    const normalSince = Math.min(since, t - 14 * 86_400_000);   // "your normal" always looks back 14 days
+    const osOf = new Map(db.prepare('SELECT id, os_build FROM fingerprints').all().map((x) => [x.id, x.os_build]));
+    const rows = db.prepare('SELECT record FROM turns WHERE at >= ? ORDER BY at ASC LIMIT 5000').all(normalSince).map((x) => JSON.parse(x.record));
+    const modelOf = (rec) => (rec.answeredBy === 'apple' ? 'apple' : rec.answeredBy === 'qwen' || rec.answeredBy === 'apple-then-qwen' ? 'qwen' : null);
+    const models = { apple: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 0, lastUsed: null, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } };
+    const routing = { apple: 0, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 };
+    let inRange = 0;
+    const byIntent = {};
+    for (const rec of rows) {
+      const m = modelOf(rec);
+      const point = (value) => ({ value, at: rec.at, model: m, mode: rec.mode, macosBuild: osOf.get(rec.fingerprintId) ?? 'unknown' });
+      if (m) {
+        const fw = firstWordMs(rec); if (fw != null && fw >= 0) models[m].firstWordsMs.push(point(fw));
+        const s = rec.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart;
+        if (Number.isFinite(start) && Number.isFinite(s.turnEnd) && s.turnEnd >= start) models[m].wholeTurnMs.push(point(s.turnEnd - start));
+        const tps = m === 'qwen' ? rec.qwen?.tokensPerSecond : rec.apple?.tokensPerSecond;
+        if (Number.isFinite(tps) && tps > 0) models[m].wordsPerSecond.push({ ...point(Math.round(tps * 0.75 * 10) / 10), estimate: true });
+      }
+      if (rec.at < since) continue;
+      inRange++;
+      const intent = typeof rec.route?.intent === 'string' ? rec.route.intent : 'unknown';
+      const b = (byIntent[intent] ??= { n: 0, apple: 0, qwen: 0, web: 0, cloud: 0, reasked: 0, rated: 0, ratingSum: 0, interact: 0 });
+      b.n++; if (m) b[m]++; if (rec.answeredBy === 'cloud') b.cloud++; if (intent === 'web') b.web++; if (intent === 'browser-interact') b.interact++;
+      if (rec.outcome?.reaskedWithin30s) b.reasked++;
+      if (Number.isFinite(rec.outcome?.ownerRating)) { b.rated++; b.ratingSum += rec.outcome.ownerRating; }
+      if (m) { models[m].turns++; models[m].lastUsed = rec.at; }
+      if (rec.answeredBy === 'cloud') routing.cloud++;
+      else if (rec.route?.intent === 'web') routing.web++;
+      else if (rec.answeredBy === 'apple') routing.apple++;
+      else if (m === 'qwen' && (rec.assists ?? []).length) routing.appleAssisted++;
+      else if (m === 'qwen') routing.qwen++;
+      else routing.none++;
+    }
+    const evals = benchByKind({ kind: 'evaluation', limit: 1000 });
+    const skills = {};
+    for (const run of evals) {
+      const k = `${run.suiteId}|${run.subject}`;
+      (skills[k] ??= { skillId: run.suiteId, subject: run.subject, runs: [] }).runs.push({ runId: run.runId, at: run.at, size: run.size, engine: run.engine, judge: run.judge ?? null,
+        samples: run.summary?.samples ?? 0, passed: run.summary?.passed ?? 0, graded: run.summary?.graded ?? {}, osBuild: run.fingerprint?.macOS?.build ?? null,
+        failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20) });
+    }
+    const latest = evals[0] ?? null;
+    const lastCheckup = latest ? (() => {
+      const inRun = evals.filter((x) => x.runId === latest.runId);
+      const graded = {};
+      for (const x of inRun) for (const [g, n] of Object.entries(x.summary?.graded ?? {})) graded[g] = (graded[g] ?? 0) + n;
+      return { runId: latest.runId, at: latest.at, size: latest.size, osBuild: latest.fingerprint?.macOS?.build ?? null, graded, skills: inRun.length };
+    })() : null;
+    return { generatedAt: t, range: r, since, turns: inRange, models, routing, byIntent, skills: Object.values(skills), lastCheckup,
+      hardware: samples({ since, limit: 2000 }), retentionDays: setting('retentionDays', null) };
+  }
+
   function putFingerprint(fp) {
     if (!fp || typeof fp !== 'object') throw Object.assign(new Error('fingerprint required'), { code: 'invalid' });
     const json = JSON.stringify(fp);
@@ -128,11 +201,27 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     return { id };
   }
   function putBench(run) {
-    if (!run || typeof run !== 'object' || typeof run.id !== 'string' || typeof run.suiteId !== 'string' || !['benchmark', 'probe', 'micro-bench', 'perf'].includes(run.kind)) throw Object.assign(new Error('run needs id, kind and suiteId'), { code: 'invalid' });
+    if (!run || typeof run !== 'object' || typeof run.id !== 'string' || typeof run.suiteId !== 'string' || !BENCH_KINDS.includes(run.kind)) throw Object.assign(new Error('run needs id, kind and suiteId'), { code: 'invalid' });
     if (Buffer.byteLength(JSON.stringify(run)) > 4 * 1024 * 1024) throw Object.assign(new Error('run exceeds 4 MiB'), { code: 'invalid' });
     db.prepare('INSERT INTO bench(id,kind,suite_id,suite_hash,at,fingerprint_id,json) VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(run.id, run.kind, run.suiteId, run.suiteHash ?? null, Number(run.at) || now(), run.fingerprintId ?? null, JSON.stringify(run));
     return { stored: run.id };
   }
+  /** v6.8.7.2 D10: one resource sample. Numbers, booleans and fixed words only; process names are LocAI's own. */
+  const PROCESS_KEYS = new Set(['qwen', 'voice', 'senses', 'browser', 'launcher']);
+  function putSample(x) {
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[\w:.-]{1,120}$/.test(x.id) || !SAMPLE_SOURCES.has(x.source)) throw Object.assign(new Error('sample needs id and source (turn, evaluation, probe)'), { code: 'invalid' });
+    const num = (v) => (Number.isFinite(v) && v >= 0 ? Number(v) : null);
+    const processes = {};
+    for (const [k, v] of Object.entries(x.processes ?? {})) if (PROCESS_KEYS.has(k)) processes[k] = { running: v?.running === true, residentBytes: num(v?.residentBytes) };
+    const clean = { id: x.id, at: Number(x.at) || now(), source: x.source, ...(typeof x.refId === 'string' ? { refId: x.refId.slice(0, 120) } : {}),
+      memoryPressure: PRESSURES.has(x.memoryPressure) ? x.memoryPressure : 'unknown', thermalState: THERMALS.has(x.thermalState) ? x.thermalState : 'unknown',
+      lowPowerMode: typeof x.lowPowerMode === 'boolean' ? x.lowPowerMode : null, totalMemBytes: num(x.totalMemBytes), freeMemBytes: num(x.freeMemBytes),
+      load1: num(x.load1), otherBytes: num(x.otherBytes), processes, ...(typeof x.model === 'string' ? { model: x.model.slice(0, 40) } : {}), ...(typeof x.osBuild === 'string' ? { osBuild: x.osBuild.slice(0, 40) } : {}) };
+    db.prepare('INSERT INTO samples(id,at,source,json) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(clean.id, clean.at, clean.source, JSON.stringify(clean));
+    return { stored: clean.id };
+  }
+  const samples = ({ since = 0, limit = 2000 } = {}) => db.prepare('SELECT json FROM samples WHERE at >= ? ORDER BY at ASC LIMIT ?').all(Number(since) || 0, Math.min(5000, limit)).map((r) => JSON.parse(r.json));
+  const benchByKind = ({ kind, since = 0, limit = 200 }) => db.prepare('SELECT json FROM bench WHERE kind = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(kind, Number(since) || 0, Math.min(1000, limit)).map((r) => JSON.parse(r.json));
   const bench = ({ suite = null, limit = 50 } = {}) => (suite
     ? db.prepare('SELECT json FROM bench WHERE suite_id = ? ORDER BY at DESC LIMIT ?').all(suite, Math.min(500, limit))
     : db.prepare('SELECT json FROM bench ORDER BY at DESC LIMIT ?').all(Math.min(500, limit))).map((r) => JSON.parse(r.json));
@@ -197,12 +286,13 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
 
   function clear(kind) {
     if (kind === 'bench') db.exec('DELETE FROM bench');
+    else if (kind === 'samples') db.exec('DELETE FROM samples');
     else if (kind === 'turns') db.exec('DELETE FROM turns');
     // v6.8.6.4 Gate 4 (D03): "clear all" also removes routing decision records (raw turn text) and the evidence copied
     // into rule changes. Owner pins and demotions (routing_rules) are settings, not telemetry, and stay.
     else if (kind === 'decisions') db.exec('DELETE FROM decisions;');
-    else if (kind === 'all') db.exec('DELETE FROM bench; DELETE FROM turns; DELETE FROM fingerprints; DELETE FROM decisions; UPDATE rule_changes SET evidence = NULL;');
-    else throw Object.assign(new Error("kind must be 'bench', 'turns', 'decisions' or 'all'"), { code: 'invalid' });
+    else if (kind === 'all') db.exec('DELETE FROM bench; DELETE FROM turns; DELETE FROM fingerprints; DELETE FROM decisions; DELETE FROM samples; UPDATE rule_changes SET evidence = NULL;');
+    else throw Object.assign(new Error("kind must be 'bench', 'turns', 'decisions', 'samples' or 'all'"), { code: 'invalid' });
     // v6.8.6.5 Gate 4d (R64-05): the clear's epoch. Records made before it are refused if they arrive later.
     const at = now();
     if (kind === 'turns' || kind === 'all') setSetting('clearedAt:turns', at);
@@ -233,6 +323,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if (p === 'summary') { json(200, summary()); return true; }
         if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50 }), fingerprints: fingerprints() }); return true; }
         if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
+        if (p === 'samples') { json(200, { samples: samples({ since: url.searchParams.get('since'), limit: Number(url.searchParams.get('limit')) || 2000 }) }); return true; }
         if (p === 'environment') { json(200, environment()); return true; }
         if (p === 'decisions') { json(200, { decisions: decisions({ limit: Number(url.searchParams.get('limit')) || 100, kind: url.searchParams.get('kind') }) }); return true; }
         if (p === 'rules') { json(200, rules({ changes: url.searchParams.get('changes') !== '0' })); return true; }
@@ -249,6 +340,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (p === 'turns') { json(200, putTurns(body?.records)); return true; }
       if (p === 'fingerprint') { json(200, putFingerprint(body?.fingerprint)); return true; }
       if (p === 'bench') { json(200, putBench(body?.run)); return true; }
+      if (p === 'samples') { json(200, putSample(body?.sample)); return true; }
       if (p === 'decisions') { json(200, putDecisions(body?.records)); return true; }
       if (p === 'rules') { json(200, setPin(body?.intent, body?.pin, typeof body?.reason === 'string' ? body.reason.slice(0, 300) : 'Owner pin')); return true; }
       if (p === 'thresholds') {
@@ -262,7 +354,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+  return { handle, insightsSummary, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
 }
 
 export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');

@@ -1,4 +1,5 @@
 import { exactContractFor } from '../data/exactModelContracts';
+import { geminiExact } from '../data/geminiArgonContract';
 // ── Tool capabilities (v4.5 / v5.2.8.1) ──────────────────────────────────────
 // ONE registry for what each provider's hosted tools can do, shaped like
 // utils/imageCapabilities.ts. Lineup and prices: artifacts/Research.md
@@ -296,10 +297,16 @@ export function toolsFor(provider: ProviderKey, model?: string): ToolSpec[] {
 export function toolAllowedOnModel(provider: ProviderKey, model: string, id: ToolId): boolean {
   const m = (model || '').toLowerCase();
   if(provider==='kimi') return TOOL_CAPABILITIES.kimi.find(t=>t.id===id)?.supportedModels?.includes(m) ?? false;
+  // v6.8.7.2: a Gemini model with an exact contract is offered exactly the tools its contract names (Carbon and Hydrogen:
+  // the Gemini 4 set without computer use, on Ty's direction 2026-11-13). Rail ids map to the engine's names.
+  { const c = geminiExact(m); if (provider === 'gemini' && c && m !== 'gemini-4-argon') {
+    const engine: Partial<Record<ToolId, string>> = { webSearch: 'googleSearch', codeInterpreter: 'codeExecution', urlContext: 'urlContext', mapsGrounding: 'mapsGrounding', computerUse: 'computerUse', fileSearch: 'fileSearchStore' };
+    return !!engine[id] && c.tools.includes(engine[id]!);
+  } }
   if (id === 'mapsGrounding') return provider === 'gemini' && ['gemini-4-argon','gemini-3.8-flash','gemini-3.7-flash','gemini-3.6-flash','gemini-3.5-flash-lite','gemini-3.5-flash','gemini-3.1-pro-preview','gemini-3.1-flash-lite','gemini-3-flash-preview','gemini-2.5-pro','gemini-2.5-flash','gemini-2.5-flash-lite'].includes(m);
   if (provider === 'gemini' && id === 'computerUse') return ['gemini-4-argon','gemini-3.8-flash','gemini-3.7-flash'].includes(m);
   if (id === 'attachmentSearch' || (provider === 'xai' && id === 'fileSearch')) return provider === 'xai' && m === 'grok-4.7';
-  if (provider === 'anthropic' && id === 'toolSearch') return ['claude-sonnet-5-5','claude-opus-5-5','claude-haiku-5-5'].includes(m);
+  if (provider === 'anthropic' && id === 'toolSearch') return ['claude-sonnet-5-5','claude-opus-5-5','claude-haiku-5-5','claude-fable-5-2'].includes(m);
   const exact = exactContractFor(provider, m);
   if (provider === 'anthropic' && exact?.hostedTools === 'unknown') return false;
   if (Array.isArray(exact?.hostedTools)) return exact.hostedTools.includes(id === 'browserUse' ? 'computerUse' : id);

@@ -19,22 +19,4 @@ provesStatic({ claim: 'ui.new_models_containment', id: 'v6669.h.grid_tracks_pinn
   assert.match(last('.nm-id b', '-webkit-line-clamp') ?? '', /^2$/, 'long ids clamp without resizing the card');
 });
 
-provesStatic({ claim: 'ui.new_models_containment', id: 'reissue.j.intro_copy_bounded', sourceRef: 'src/styles/42-v6669.css .nm-head / .nm-intro (final cascade)' }, () => {
-  const rules = new Map<string, string>();
-  for (const f of readdirSync('src/styles').filter(x => x.endsWith('.css')).sort())
-    for (const m of readFileSync(`src/styles/${f}`, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g))
-      for (const sel of m[1].split(',').map(x => x.trim())) rules.set(sel, `${rules.get(sel) ?? ''};${m[2]}`);
-  const last = (sel: string, prop: string) => [...(rules.get(sel) ?? '').matchAll(new RegExp(`(?:^|[;{\\s])${prop}\\s*:\\s*([^;]+)`, 'g'))].at(-1)?.[1].trim();
-  assert.equal(last('.nm-head', 'grid-template-columns'), 'minmax(0, 1fr)', 'the intro row cannot be wider than the popover');
-  assert.equal(last('.nm-head .nm-intro', 'min-width'), '0');
-  /* final recovery F1 — reversed: the intro wraps IN FULL. */
-  assert.equal(last('.nm-head .nm-intro', '-webkit-line-clamp'), 'unset', 'no line clamp');
-  assert.equal(last('.nm-head .nm-intro', 'white-space'), 'normal');
-  assert.equal(last('.nm-head .nm-intro', 'text-overflow'), 'clip', 'no ellipsis');
-  assert.equal(last('.nm-head .nm-intro', 'overflow'), 'visible', 'no truncation');
-  assert.equal(last('.nm-head .nm-intro', 'height'), 'auto');
-  assert.equal(last('.nm-head .nm-intro', 'overflow-wrap'), 'anywhere');
-  assert.match(readFileSync('src/components/NewModelsIndicator.tsx', 'utf8'), /data-nm-intro title="Seen in a provider/, 'the full copy stays available');
-});
-
 finishEvidenceSuite('v6.6.6.9 WS-H — New Models containment (layout contract)');

@@ -1,6 +1,5 @@
 import "../support/setup";
 import { projectEvidenceForCandidate } from "../../src/utils/governor/projection";
-import { ollamaTextReadiness } from "../../src/utils/ollama";
 import { strict as assert } from "node:assert";
 import { provesAsync, proves, finishEvidenceSuite } from "../support/evidence";
 import { governorContext, decisionFixture } from "../support/governorFixtures";
@@ -265,52 +264,6 @@ await provesAsync(
     });
     assert.equal(second.status, "blocked");
     assert.equal(calls, 1, "over-ceiling actuals prevent subsequent dispatch");
-  },
-);
-await provesAsync(
-  {
-    claim: 'governor.evidence',
-    id: "v680.local.capability_readiness",
-    evidence: "production-behavior",
-    sourceRef: "ollamaTextReadiness existing local status + show-model metadata",
-  },
-  async () => {
-    const routes: string[] = [];
-    globalThis.fetch = async (input, init) => {
-      routes.push(String(input));
-      const data =
-        input === "/launcher/status"
-          ? { ollama: true }
-          : input === "/ollama/api/version"
-            ? { version: "fixture" }
-            : input === "/ollama/api/tags"
-              ? {
-                  models: [
-                    { name: "text-worker" },
-                    { name: "embedding-only" },
-                    { name: "unknown-model" },
-                  ],
-                }
-              : JSON.parse(String(init?.body)).model === "text-worker"
-                ? {
-                    capabilities: ["completion", "tools"],
-                    modelfile: "private unprojected metadata",
-                  }
-                : JSON.parse(String(init?.body)).model === "embedding-only"
-                  ? { capabilities: ["embedding"] }
-                  : { other: "unknown" };
-      return new Response(JSON.stringify(data));
-    };
-    const inspected = await ollamaTextReadiness();
-    assert.deepEqual(
-      inspected.verifiedTextModels.map((m) => m.name),
-      ["text-worker"],
-    );
-    assert.equal(routes.length, 6);
-    assert.ok(
-      routes.every((r) => !r.includes("start") && !r.includes("/chat") && !r.includes("/generate")),
-    );
-    assert.ok(!JSON.stringify(inspected).includes("private unprojected metadata"));
   },
 );
 finishEvidenceSuite("v6.8.0 Governor Decisions protocol / production wire");

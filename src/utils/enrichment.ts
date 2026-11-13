@@ -8,9 +8,9 @@
 // the whole point, because an inferred "failure category" that reads like a
 // measurement will end up in Lessons Learned as if it were one.
 //
-// Ollama may be offered as $0 enrichment ONLY when it is already running. This
-// module never starts it, and never silently falls back to a paid cloud model:
-// if the chosen source is unavailable, enrichment is skipped.
+// A local source may be offered as $0 enrichment ONLY when it is already
+// available. This module never starts one, and never silently falls back to a
+// paid cloud model: if the chosen source is unavailable, enrichment is skipped.
 
 export type EnrichmentSource =
   | { kind: 'none' }
@@ -96,8 +96,8 @@ export function parseEnrichment(text: string, by: string): EnrichmentResult {
 /**
  * Whether enrichment may run right now.
  *
- * `localAvailable` must reflect an ALREADY-DISCOVERED Ollama. This module does
- * not probe for one, because probing is how "do not auto-start it" becomes
+ * `localAvailable` must reflect an ALREADY-AVAILABLE local source. This module
+ * does not probe for one, because probing is how "do not auto-start it" becomes
  * "started it anyway".
  */
 export function canEnrich(s: EnrichmentSettings, localAvailable: boolean): boolean {

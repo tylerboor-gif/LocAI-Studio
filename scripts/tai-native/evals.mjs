@@ -1,0 +1,194 @@
+// ── scripts/tai-native/evals.mjs (v6.8.7.2 D5) — the launcher's `evals` service: TAI's check-ups ──
+//
+// One contract whichever engine runs behind it:
+//   GET  /tai/evals/status                      engine, whether it is ready, the run in progress (if any)
+//   GET  /tai/evals/list                        the nine skills, their subjects and time estimates
+//   POST /tai/evals/run     {skills|skillId, subjects|subject, size}   owner-started only; one run at a time
+//   GET  /tai/evals/progress?runId=
+//   POST /tai/evals/cancel  {runId}
+//   GET  /tai/evals/result?runId=               the run's stored result (also from the telemetry store after a restart)
+//   POST /tai/evals/owner-set {prompt, expected, answer}   append one sample to Ty's private set (.locai/tai/evals/owner-set.jsonl)
+//   GET  /tai/evals/owner-set                   how many samples Ty's set holds (never their text)
+//
+// Engines: `swift` runs the LocAIEvals package (scripts/tai-native/evals) with `swift test --filter`, Apple's Evaluations
+// framework inside; `fixture` runs fixture-evals.mjs (Linux, the sandbox Mac, tests). The engine is named on every
+// result. A run never starts by itself, yields to a live voice session (`yieldToVoice`), and is cancellable. Nothing
+// leaves the Mac: Apple's model is on-device, Qwen is LocAI's loopback worker, tool and web skills use fixtures.
+import { spawn as nodeSpawn } from 'node:child_process';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
+import { swiftEnv } from './toolchain.mjs';
+import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
+
+export const SUBJECTS = Object.freeze(['apple', 'qwen', 'router-apple', 'router-keywords']);
+export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
+/** quick · full · probe (the first three quick samples: the insights-a probe's three-sample evaluation). */
+const SIZES = new Set(['quick', 'full', 'probe']);
+const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
+
+/** The plan for a run: each (skill, subject) pair the owner asked for that the skill supports, in skill order. */
+export function planRun(skills, { skillIds, subjects, size }, dir) {
+  const wantSkills = skillIds?.length ? new Set(skillIds) : null;
+  const wantSubjects = new Set(subjects?.length ? subjects : ['apple', 'qwen']);
+  const steps = [];
+  for (const s of skills) {
+    if (wantSkills && !wantSkills.has(s.id)) continue;
+    // A routing skill is about the router: asking for "Apple" or "Qwen" runs both router variants.
+    // The keyword fallback rules are LocAI's own TypeScript: the app scores them (insights/localChecker.ts), not this service.
+    const subs = s.subjects.filter(x => x !== 'router-keywords' && (wantSubjects.has(x) || (x === 'router-apple' && (wantSubjects.has('apple') || wantSubjects.has('qwen')))));
+    for (const subject of subs) steps.push({ skillId: s.id, subject, samples: samplesFor(loadDataset(s.id, dir), size).length, estimateMs: size === 'full' ? s.fullMs : s.quickMs });
+  }
+  return steps;
+}
+
+export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false } = {}) {
+  const DIR = evalsDirFor(selfRoot);
+  let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
+  const skillsList = () => (loaded ??= loadSkills(DIR));
+  const tel = () => { try { return typeof telemetry === 'function' ? telemetry() : telemetry; } catch { return null; } };   // lazy: the store opens on first use
+  let current = null;              // the run in progress
+  const recent = new Map();        // runId → finished run (memory; the store keeps them too)
+  const packageBuilt = () => existsSync(join(DIR, '.build'));
+
+  const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
+    done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
+    reason: r.reason ?? null, results: r.results });
+
+  async function runSwiftStep(run, step) {
+    const out = mkdtempSync(join(tmpdir(), 'locai-evals-'));
+    const file = join(out, 'result.json');
+    const skill = skillsList().find(s => s.id === step.skillId);
+    run.preparing = !packageBuilt();   // a first run compiles the package: "Getting ready (first time only)"
+    const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
+      cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
+      // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}) },
+    });
+    run.child = child;
+    let tail = '';
+    const onLine = (l) => { const m = PROGRESS.exec(l.trim()); if (!m) { tail = (tail + '\n' + l).slice(-2000); return; } try { const p = JSON.parse(m[1]); run.preparing = false; if (Number.isFinite(p.done)) run.stepDone = p.done; } catch { /* ignore */ } };
+    let buf = '';
+    child.stdout?.on('data', (d) => { buf += d; const lines = buf.split('\n'); buf = lines.pop(); lines.forEach(onLine); });
+    child.stderr?.on('data', (d) => { tail = (tail + String(d)).slice(-2000); });
+    const code = await new Promise((resolve) => { child.on('exit', (c) => resolve(c)); child.on('error', () => resolve(-1)); });
+    run.child = null;
+    try {
+      if (run.abort.signal.aborted) return { cancelled: true, rows: [], summary: null };
+      if (!existsSync(file)) return { failed: true, reason: code === -1 ? 'swift-missing' : `swift test exited ${code} with no result`, tail: tail.split('\n').filter(l => /error|fail/i.test(l)).slice(-4).join('\n') };
+      const r = JSON.parse(readFileSync(file, 'utf8'));
+      return { cancelled: false, rows: Array.isArray(r.samples) ? r.samples : [], summary: r.summary ?? null, frameworkEngine: r.engine ?? 'apple-evaluations', judge: r.judge ?? null };
+    } finally { rmSync(out, { recursive: true, force: true }); }
+  }
+
+  async function execute(run) {
+    const fp = await fingerprint().catch(() => null);
+    for (; run.stepIndex < run.steps.length; run.stepIndex++) {
+      const step = run.steps[run.stepIndex];
+      run.stepDone = 0;
+      if (run.abort.signal.aborted) break;
+      const r = engine === 'swift'
+        ? await runSwiftStep(run, step)
+        : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, behave, now, onProgress: (p) => { run.stepDone = p.done; } });
+      run.done += step.samples;
+      if (r.failed) { run.state = 'failed'; run.reason = r.reason; run.failTail = r.tail; break; }
+      if (r.cancelled) break;
+      const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, engine: engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
+        judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, at: now() };
+      run.results.push({ skillId: step.skillId, subject: step.subject, passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine });
+      try {
+        tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}`, kind: 'evaluation', suiteId: step.skillId, at: now(), runId: run.runId,
+          subject: step.subject, size: run.size, engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, fingerprint: fp, fingerprintId: fp?.id ?? null });
+      } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
+    }
+    if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : 'done';
+    run.endedAt = now();
+    if (run.state === 'done') { try { await sampleNow?.({ source: 'evaluation', refId: run.runId }); } catch { /* a missing sample is not a failed run */ } }
+    recent.set(run.runId, run); if (recent.size > 20) recent.delete(recent.keys().next().value);
+    if (current === run) current = null;
+  }
+
+  function start(body) {
+    if (current) return { code: 409, body: { error: 'A check-up is already running.', code: 'busy', runId: current.runId } };
+    const size = SIZES.has(body?.size) ? body.size : 'quick';
+    const skillIds = Array.isArray(body?.skills) ? body.skills.filter(x => typeof x === 'string') : typeof body?.skillId === 'string' ? [body.skillId] : [];
+    if (skillIds.some(id => !skillsList().some(s => s.id === id))) return { code: 422, body: { error: 'Unknown skill.' } };
+    const subjects = Array.isArray(body?.subjects) ? body.subjects : typeof body?.subject === 'string' ? [body.subject] : [];
+    if (subjects.some(x => !SUBJECTS.includes(x))) return { code: 422, body: { error: 'Unknown subject.' } };
+    if (voiceActive()) return { code: 409, body: { error: 'TAI is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
+    const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
+    if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
+    const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null };
+    current = run;
+    void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); });
+    return { code: 202, body: view(run) };
+  }
+
+  function cancel(runId, { yielded = false } = {}) {
+    const run = current;
+    if (!run || (runId && run.runId !== runId)) return false;
+    run.yielded = yielded;
+    run.abort.abort();
+    try { run.child?.kill('SIGTERM'); } catch { /* gone */ }
+    return true;
+  }
+
+  const progressOf = (r) => { const v = view(r); return { ...v, done: r.done + (r.state === 'running' ? r.stepDone : 0) }; };
+
+  // Ty's own set: one JSON line per sample under the launcher's .locai folder, never in git. Bounded per sample and in total.
+  const OWNER_DIR = selfRoot ? join(selfRoot, '.locai', 'tai', 'evals') : null, OWNER_FILE = OWNER_DIR && join(OWNER_DIR, 'owner-set.jsonl');
+  const OWNER_MAX_FIELD = 8000, OWNER_MAX_SAMPLES = 2000;
+  const ownerCount = () => { try { return OWNER_FILE && existsSync(OWNER_FILE) ? readFileSync(OWNER_FILE, 'utf8').split('\n').filter(Boolean).length : 0; } catch { return 0; } };
+  function ownerAdd(b) {
+    if (!OWNER_FILE) return { code: 503, body: { error: 'This launcher has no .locai folder to keep the set in.' } };
+    const field = (k) => (typeof b?.[k] === 'string' ? b[k].trim() : '');
+    const prompt = field('prompt'), expected = field('expected'), answer = field('answer'), model = field('model').slice(0, 40);
+    if (!prompt) return { code: 422, body: { error: 'A sample needs the prompt.' } };
+    if (prompt.length > OWNER_MAX_FIELD || expected.length > OWNER_MAX_FIELD || answer.length > OWNER_MAX_FIELD) return { code: 422, body: { error: `Each part must be ${OWNER_MAX_FIELD} characters or fewer.` } };
+    const n = ownerCount();
+    if (n >= OWNER_MAX_SAMPLES) return { code: 422, body: { error: `Your test set is full (${OWNER_MAX_SAMPLES} samples).` } };
+    mkdirSync(OWNER_DIR, { recursive: true });
+    appendFileSync(OWNER_FILE, `${JSON.stringify({ id: randomUUID(), at: now(), prompt, expected, answer, ...(model ? { model } : {}) })}\n`);
+    return { code: 200, body: { added: true, count: n + 1 } };
+  }
+
+  async function handle(url, req, json) {
+    if (!url.pathname.startsWith('/tai/evals/')) return false;
+    const isGet = req.method === 'GET';
+    const g = guardRequest(req, { mutating: !isGet });
+    if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    const p = url.pathname.slice('/tai/evals/'.length);
+    if (isGet) {
+      if (p === 'status') { json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null }); return true; }
+      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) } }); return true; }
+      if (p === 'progress') { const id = url.searchParams.get('runId'); const r = current?.runId === id ? current : recent.get(id); if (!r) { json(404, { error: 'No such run.' }); return true; } json(200, progressOf(r)); return true; }
+      if (p === 'result') {
+        const id = url.searchParams.get('runId') ?? '';
+        const r = recent.get(id);
+        const stored = tel()?.benchByKind?.({ kind: 'evaluation', limit: 1000 }).filter(x => x.runId === id) ?? [];
+        if (!r && !stored.length) { json(404, { error: 'No such run.' }); return true; }
+        // Stored rows key the skill as suiteId (the bench table); every reader of this route gets skillId too.
+        json(200, { runId: id, state: r?.state ?? 'done', reason: r?.reason ?? null, results: stored.map(x => ({ ...x, skillId: x.skillId ?? x.suiteId })) }); return true;
+      }
+      if (p === 'owner-set') { json(200, { count: ownerCount() }); return true; }
+      json(404, { error: 'unknown evals route' }); return true;
+    }
+    const { body, error } = await readBoundedJson(req, 64 * 1024);
+    if (error) { json(400, { error: 'Bad request.' }); return true; }
+    if (p === 'run') { const r = start(body); json(r.code, r.body); return true; }
+    if (p === 'owner-set') { const r = ownerAdd(body); json(r.code, r.body); return true; }
+    if (p === 'cancel') { json(200, { cancelled: cancel(typeof body?.runId === 'string' ? body.runId : '') }); return true; }
+    json(404, { error: 'unknown evals route' }); return true;
+  }
+
+  return {
+    handle, start, cancel, planRun: (o) => planRun(skillsList(), o, DIR),
+    /** A live voice session started: a running check-up stops and says it yielded. */
+    yieldToVoice: () => cancel(null, { yielded: true }),
+    current: () => (current ? progressOf(current) : null),
+    wait: async () => { while (current) await new Promise(r => setTimeout(r, 10)); },
+  };
+}

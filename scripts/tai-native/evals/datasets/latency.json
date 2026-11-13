@@ -1,0 +1,8 @@
+{
+ "id": "latency",
+ "version": 2,
+ "source": "bench/runner.ts latency (v1) plus the Speed pass: cold and warm first words, whole-turn time against your normal.",
+ "prompt": "In one sentence, what is a compressor?",
+ "quick": ["cold", "warm"],
+ "samples": [{"id": "cold", "prewarm": false, "repeats": 3}, {"id": "warm", "prewarm": true, "repeats": 5}]
+}

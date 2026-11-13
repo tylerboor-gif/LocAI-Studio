@@ -1,6 +1,6 @@
 // ── fakeProvider.ts (v6.2) ──────────────────────────────────────────────────
-// A deliberately boring, deterministic $0 test double. Ollama tests a *real*
-// inference server; this tests LocAI itself. If this harness becomes creative,
+// A deliberately boring, deterministic $0 test double. A real
+// inference server tests the model; this tests LocAI itself. If this harness becomes creative,
 // it has failed its job.
 
 import {

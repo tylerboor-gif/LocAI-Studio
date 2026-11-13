@@ -17,7 +17,7 @@
 // provider tables. Prefix/family estimates are never published model prices.
 
 import { priceFor, type PriceProvider } from './pricing';
-import { GEMINI_ARGON } from '../data/geminiArgonContract';
+import { geminiExact } from '../data/geminiArgonContract';
 import { providerApiPrice, pricingAlias, exactPriceRecord } from './pricingRegistry';
 import { exactGeminiTextRates, exactTextPrice, todayIso } from './exactPricing';
 import { OPENAI_CACHED_INPUT_PRICING } from './openai';
@@ -160,8 +160,9 @@ export function publishedTextPrices(models: Array<{ provider: PriceProvider; mod
   return models.map(({ provider, model }) => {
     let src = effectiveSource(PRICE_SOURCES.find(s => s.provider === provider && s.unit === 'text-tokens') ?? PRICE_SOURCES[0], verifications);
     const datedGemini = provider==='gemini' ? exactPriceRecord(provider,model,'text-tokens',todayIso(now)) : undefined;
-    const beforeArgonEvidence = provider==='gemini' && model===GEMINI_ARGON.id && todayIso(now)<GEMINI_ARGON.verifiedOn;
-    if(beforeArgonEvidence)src={...src,asOf:undefined,asOfBasis:'none',notes:'No Argon price evidence was recorded for the requested historical date.'};
+    const exactGemini = provider==='gemini' ? geminiExact(model) : undefined;
+    const beforeArgonEvidence = !!exactGemini && todayIso(now)<exactGemini.verifiedOn;
+    if(beforeArgonEvidence)src={...src,asOf:undefined,asOfBasis:'none',notes:`No ${exactGemini?.label ?? 'exact'} price evidence was recorded for the requested historical date.`};
     if(datedGemini?.datedPrices)src={...src,sourceUrl:datedGemini.sourceEndpoint??src.sourceUrl,asOf:datedGemini.checkedAt,asOfBasis:'recorded-in-source',table:datedGemini.sourceTable,notes:datedGemini.note};
     const reviewed = exactContractFor(provider, model);
     if (reviewed?.reviewInput) src = { ...src, sourceUrl: reviewed.sources.find(s => s.endsWith('/pricing')) ?? reviewed.sources[0], asOf: reviewed.verifiedOn, asOfBasis: 'recorded-in-source', table: 'data/exactModelContracts.ts', notes: `Dated independent vendor review authorized by owner; evidence ${reviewed.reviewInput.commit}. Not builder first-party access or provider-live acceptance.` };

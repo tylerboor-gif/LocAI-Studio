@@ -1,0 +1,102 @@
+{
+ "id": "fast-lane-quality",
+ "version": 1,
+ "source": "FAST_LANE_QUESTIONS",
+ "judge": {
+  "by": "apple-on-device",
+  "dimensions": [
+   "correct",
+   "complete",
+   "concise"
+  ]
+ },
+ "quick": [
+  "f01",
+  "f05",
+  "f09",
+  "f13",
+  "f17"
+ ],
+ "samples": [
+  {
+   "id": "f01",
+   "question": "What is a decibel?"
+  },
+  {
+   "id": "f02",
+   "question": "What is 12 squared?"
+  },
+  {
+   "id": "f03",
+   "question": "Give me a synonym for loud."
+  },
+  {
+   "id": "f04",
+   "question": "What does EQ stand for?"
+  },
+  {
+   "id": "f05",
+   "question": "Make this friendlier: done yet?"
+  },
+  {
+   "id": "f06",
+   "question": "What is the capital of Canada?"
+  },
+  {
+   "id": "f07",
+   "question": "Convert 2 hours to minutes."
+  },
+  {
+   "id": "f08",
+   "question": "What is a chord progression?"
+  },
+  {
+   "id": "f09",
+   "question": "Say good night in French."
+  },
+  {
+   "id": "f10",
+   "question": "What is a sample rate?"
+  },
+  {
+   "id": "f11",
+   "question": "How many beats in a bar of 6/8?"
+  },
+  {
+   "id": "f12",
+   "question": "What does reverb do?"
+  },
+  {
+   "id": "f13",
+   "question": "Shorten: I am going to be arriving later than expected."
+  },
+  {
+   "id": "f14",
+   "question": "What is MIDI?"
+  },
+  {
+   "id": "f15",
+   "question": "What is 7 percent of 300?"
+  },
+  {
+   "id": "f16",
+   "question": "Define tempo."
+  },
+  {
+   "id": "f17",
+   "question": "What is a BPM?"
+  },
+  {
+   "id": "f18",
+   "question": "Who invented the phonograph?"
+  },
+  {
+   "id": "f19",
+   "question": "What is mono vs stereo?"
+  },
+  {
+   "id": "f20",
+   "question": "Give me a one-word mood for a rainy song."
+  }
+ ]
+}

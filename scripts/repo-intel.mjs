@@ -155,14 +155,19 @@ export function searchRepo(index, query, { k = 6, lineBudget = 320, window = 6, 
     ex.score += 2 + uses.length; ex.reasons.add('references top symbol'); for (const u of uses) ex.hitLines.add(u);
   }
   /* style reference edge: CSS rules defining classes the top components USE. */
-  const usedByTop = new Set(scored.slice(0, 2).flatMap(x => x.f.classesUsed ?? []));
+  /* v6.8.7.2: only product components use styles (a test's selectors don't), and the top component's own classes weigh
+     most, so a page-wide shell's generic classes don't outvote the stylesheet that lays out the component asked about. */
+  const components = scored.slice(0, 4).filter(x => !/^tests\//.test(x.f.path) && (x.f.classesUsed ?? []).length).slice(0, 2);
+  const usedByFirst = new Set(components[0]?.f.classesUsed ?? []);
+  const usedByTop = new Set(components.flatMap(x => x.f.classesUsed ?? []));
   if (usedByTop.size) for (const f of index.files.values()) {
     if(!inScope(f))continue;
     if (!f.path.endsWith('.css')) continue;
     const defs = f.symbols.filter(x => x.kind === 'css-class' && usedByTop.has(x.name.slice(1)));
     if (!defs.length) continue;
+    const first = defs.filter(x => usedByFirst.has(x.name.slice(1))).length;
     const ex = scored.find(x => x.f === f) ?? (() => { const o = { f, score: 0, reasons: new Set(), hitLines: new Set(), priority: new Set() }; scored.push(o); return o; })();
-    ex.score += 3 + Math.min(defs.length, 6); ex.reasons.add('styles used by top component');
+    ex.score += 3 + Math.min(first, 6) + Math.min(defs.length - first, 6) * 0.25; ex.reasons.add('styles used by top component'); ex.styleFirst = first;
     for (const d of defs.slice(0, 4)) ex.priority.add(d.line);
   }
   scored.sort((a, b) => b.score - a.score || a.f.path.localeCompare(b.f.path));
@@ -173,6 +178,10 @@ export function searchRepo(index, query, { k = 6, lineBudget = 320, window = 6, 
     if (near && !top.has(s.f.path)) { s.score += 2; s.reasons.add('import neighbourhood'); }
   }
   scored.sort((a, b) => b.score - a.score || a.f.path.localeCompare(b.f.path));
+  /* v6.8.7.2: the style edge keeps one place among the k files, so lexical hits never crowd out the stylesheet. */
+  let styled = -1;
+  scored.forEach((x, i) => { if ((x.styleFirst ?? 0) > 0 && (styled < 0 || x.styleFirst > scored[styled].styleFirst)) styled = i; });
+  if (styled >= k) scored.splice(k - 1, 0, ...scored.splice(styled, 1));
   const hits = []; let used = 0;
   for (const s of scored.slice(0, k)) {
     const wins = [];

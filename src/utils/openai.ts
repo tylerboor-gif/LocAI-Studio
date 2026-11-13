@@ -29,6 +29,7 @@ export const OPENAI_CACHED_INPUT_PRICING: Record<string, number> = {
   'gpt-5.3-codex': 0.175,   // v6.6.6.4 live refresh 2026-09-22 (was Unknown)
   'gpt-6-astra': 1.00,
   'gpt-6.1-sol': 0.10, // owner-frozen first-party contract, 2026-10-01
+  'gpt-6.1-terra': 0.05, // owner facts, 2026-11-12
   'gpt-6-sol': 0.20,    // v6.6.6.5 Gate B (was Unknown)
   'gpt-6-luna': 0.01,   // v6.6.6.5 Gate B (was Unknown)
   'gpt-5.6-sol': 0.40,
@@ -60,6 +61,7 @@ export const OPENAI_CHAT_PRICING: Record<string, [number, number]> = {
      an edge case on a 1,050,000-token context window. */
   'gpt-6-astra':   [10, 50],
   'gpt-6.1-sol':   [2, 10], // exact registry owns write/read/tier rates
+  'gpt-6.1-terra': [1, 5],  // owner facts, 2026-11-12; exact registry owns write/read/tier rates
   'gpt-6-sol':     [2, 10],     // v6.6.6.5 Gate B — developers.openai.com/api/docs/pricing, 2026-09-23
   'gpt-6-luna':    [0.1, 0.5],  // v6.6.6.5 Gate B
   'gpt-5.6-sol':   [4, 20],
@@ -114,6 +116,7 @@ export function openaiLongPromptMultiplier(
 
 export const OPENAI_CHAT_FALLBACK: OpenAIModelInfo[] = [
   { id: 'gpt-6-astra',   label: 'GPT-6 Astra',   sublabel: 'most capable · 1.05M context · ~$10/$50 per 1M' },
+  { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', sublabel: 'efficient frontier · 1.05M context · $1/$5 per MTok · cache read $0.05' },
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', sublabel: 'frontier value · 1.05M context · $2/$10 per MTok · cache read $0.10' },
   { id: 'gpt-6-sol',     label: 'GPT-6 Sol',     sublabel: 'frontier value · 1.05M context · $2/$10 per 1M' },
   { id: 'gpt-6-luna',    label: 'GPT-6 Luna',    sublabel: 'fast & cheap · 1.05M context · $0.10/$0.50 per 1M' },
@@ -170,7 +173,7 @@ export function curateModels(ids: string[]): { chat: OpenAIModelInfo[]; image: O
   const live = new Set(ids.filter(id => !DATE_SNAPSHOT.test(id)));
   const chat: OpenAIModelInfo[] = [];
   const CHAT_ORDER = [
-    'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna',
+    'gpt-6-astra', 'gpt-6.1-sol', 'gpt-6.1-terra', 'gpt-6-sol', 'gpt-6-luna',
     'gpt-5.6-terra', 'gpt-5.6-sol', 'gpt-5.6-luna',
     'gpt-5.5', 'gpt-5.5-pro', 'gpt-5.4', 'gpt-5.4-mini',
     'gpt-5.3-codex', 'o4-mini', 'o3',

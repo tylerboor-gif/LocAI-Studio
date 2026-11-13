@@ -10,6 +10,10 @@ import { provesAsync, provesStatic, finishEvidenceSuite } from "../support/evide
 import { readFileSync } from "node:fs";
 import { getLedger } from "../../src/utils/ledger";
 import { until } from "../support/fixtures";
+import { switchByLabel, chooseOption } from "../support/uiBlocks";
+import { saveLabView } from "../../src/utils/tai/insights/labNav";
+// The Decision Lab opens on TAI's models, and the Governor remembers its last tab: every mount starts on the Governor overview.
+const openGovernor = () => saveLabView({ lens: "governor", tab: "overview" });
 type N = TestRenderer.ReactTestInstance;
 const text = (n: N | string): string => (typeof n === "string" ? n : n.children.map(text).join(""));
 const settle = async () => {
@@ -50,6 +54,7 @@ await provesAsync(
       return new Response(JSON.stringify(decisionFixture(run.results[0].questions)));
     };
     await act(async () => {
+      openGovernor();
       r = TestRenderer.create(
         <><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>,
       );
@@ -58,10 +63,8 @@ await provesAsync(
     assert.equal(calls, 0);
     assert.match(text(r.root), /No .*auditions yet/ /* v6.8.3.1 DL-01: the empty state names the selected candidate */);
     assert.equal(r.root.findAll((n) => n.type === "tr").length, 26);
-    const check = r.root.findAll(
-      (n) => n.type === "input" && n.props["aria-label"] === "Select Quick question",
-    )[0];
-    await act(async () => check.props.onChange());
+    const check = switchByLabel(r.root, "Select Quick question");
+    await act(async () => check.props.onClick());
     await click("Preview audition");
     assert.equal(calls, 0);
     assert.ok(r.root.findAll(n=>n.type==='article' && n.props?.className==='dl-evidence-summary').length);
@@ -72,10 +75,9 @@ await provesAsync(
       "strict unknown output policy blocks owner approval",
     );
     assert.match(text(r.root), /no hard provider cap/);
-    const exposure = r.root
-      .findAll((n) => n.type === "input" && n.props.type === "checkbox")
-      .find((n) => text(n.parent!).includes("Approve unknown output exposure"))!;
-    await act(async () => exposure.props.onChange({ target: { checked: true } }));
+    const exposure = switchByLabel(r.root, "Approve unknown output exposure (no hard provider cap)");
+    assert.equal(exposure.props["aria-checked"], false);
+    await act(async () => exposure.props.onClick());
     await settle();
     assert.ok(!button("Approve evidence and run"), "changing config invalidates old preview");
     await click("Preview selected cases");
@@ -99,9 +101,8 @@ await provesAsync(
     for (const b of r.root.findAll((n) => n.type === "button" && text(n) === "Something's wrong")) await act(async () => b.props.onClick());
     await settle();
     assert.match(text(r.root), /Native distribution/);
-    const grade = r.root.findByProps({ "aria-label": "Grade route" });
-    await act(async () => grade.props.onChange({ target: { value: "Wrong" } }));
-    await act(async()=>r.root.findByProps({"aria-label":"Correction category route"}).props.onChange({target:{value:"route"}}));
+    await chooseOption(r.root, "Grade route", "Wrong", act);
+    await chooseOption(r.root, "Correction category route", "route", act);
     const note = r.root.findByProps({ "aria-label": "Note route" });
     await act(async () => note.props.onChange({ target: { value: "Local owner rationale" } }));
     await click("Save local grade");
@@ -121,6 +122,7 @@ await provesAsync(
     resetLabProjectionForTests();
     await loadLab();
     await act(async () => {
+      openGovernor();
       r = TestRenderer.create(
         <><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>,
       );
@@ -145,6 +147,7 @@ await provesAsync(
   },
   async () => {
     await act(async () => {
+      openGovernor();
       r = TestRenderer.create(
         <><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>,
       );
@@ -192,6 +195,7 @@ provesStatic(
   },
 );
 await provesAsync({claim:['v682.decision_lab.preferences.explained','v682.decision_lab.preferences.retention_copy','v682.decision_lab.progressive_disclosure','v682.ui.disclosure_rule'],id:'v682.preferences.owner_controls',evidence:'production-mount',sourceRef:'DecisionLab Preferences real policy cards and confirmed local label clear'},async()=>{
+ openGovernor();
  await act(async()=>{r=TestRenderer.create(<><BannerSlot/><DecisionLab active apiKey="fixture" context={governorContext}/></>);});await settle();await click('Preferences');
  const content=text(r.root);for(const phrase of ['How should the Governor optimize?','When should it spend more?','Clear retained routing labels','does not delete chats'])assert.ok(content.includes(phrase),phrase);
  const clear=button('Clear retained routing labels');assert.ok(clear);assert.equal(r.root.findAll(n=>n.props?.['data-confirm-clear-labels']).length,0,'first click cannot erase');

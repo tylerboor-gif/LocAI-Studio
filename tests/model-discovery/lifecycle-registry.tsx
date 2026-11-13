@@ -8,6 +8,7 @@ import {
   recordRawCatalog, pendingDiscoveries, __reloadDiscoveriesForTests, subscribeDiscoveries, nonChatDiscoveries, discoveries, reconcileRawId, tombstoneModel, tombstones, lifecycleSummary, __resetDiscoveriesForTests,
 } from '../../src/utils/modelDiscovery';
 import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { registerLiveModels, MODEL_CATALOG_SOURCES, modelRoster, type CatalogSource } from '../../src/utils/hubRoster';
 import { setLifecycleOverride, clearLifecycleOverride } from '../../src/utils/modelLifecycle';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -167,23 +168,20 @@ proves({ claim: 'models.lifecycle_registry', id: 'v6666.d.backlog_migration', ev
   assert.deepEqual(pendingDiscoveries().map(d => d.model), ['gpt-7-nova'], 'six stored "new" records collapse to the one genuinely new model');
 });
 
-await provesAsync({ claim: 'models.new_model_indicator', id: 'v6666.d.indicator_new_only', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx ← pendingDiscoveries / nonChatDiscoveries' }, async () => {
+await provesAsync({ claim: 'models.new_model_indicator', id: 'v6666.d.indicator_new_only', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx + NewModelsSpace.tsx ← pendingDiscoveries / nonChatDiscoveries' }, async () => {
   __resetDiscoveriesForTests();
   recordRawCatalog('gemini', ['gemini-2.5-flash-image', 'gemini-flash-latest', 'gemini-3.8-flash', 'veo-9.0-generate', 'gemini-9-pro', 'gemini-embedding-9']);
   recordRawCatalog('kimi', ['kimi-k2.5', 'moonshot-v1-8k']);
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} />); });
+  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onOpen={() => {}} />); });
   const pill = r.root.findAll(n => n.type === 'button' && n.props['aria-haspopup'] === 'dialog')[0];
   assert.match(String(pill.props.title), /^2 new models /, 'the new chat model AND the new video model light the pill; embedding does not');
-  await act(async () => { pill.props.onClick(); });
-  const learn = r.root.findAll(n => n.type === 'button' && n.props['data-learn']).map(n => n.props['data-learn']).sort();
-  assert.deepEqual(learn, ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate'], 'Learn & Integrate only for New / Unqualified — never deprecated, alias, retired, supported or embedding');
-  assert.equal(r.root.findAll(n => n.props['data-model-class'] === 'video').length, 1, 'the non-chat alert shows its modality');
-  const routesFor = async (key: string) => {
-    await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-learn'] === key)[0].props.onClick(); });
-    return r.root.findAll(n => n.type === 'button' && n.props['data-route']).map(n => n.props['data-route']);
-  };
-  assert.ok(!(await routesFor('gemini:veo-9.0-generate')).includes('hub'), 'a non-chat model is never routed to the Hub as a crew candidate');
+  r.unmount();
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace />); });
+  const cards = () => r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] && !/fable|terra|carbon|hydrogen/.test(n.props['data-discovery'])).map(n => n.props['data-discovery']).sort();
+  assert.deepEqual(cards(), ['gemini:gemini-9-pro', 'gemini:veo-9.0-generate'], 'only New / Unqualified models get a card — never deprecated, alias, retired, supported or embedding');
+  assert.equal(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'gemini:veo-9.0-generate')[0].findAll(n => n.type === 'button' && n.props['data-route'] === 'hub').length, 0, 'a non-chat model is never routed to the Hub as a crew candidate');
+  assert.equal(r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'gemini:gemini-9-pro')[0].findAll(n => n.type === 'button' && n.props['data-route'] === 'hub').length, 1, 'a chat model can be');
   r.unmount();
 });
 

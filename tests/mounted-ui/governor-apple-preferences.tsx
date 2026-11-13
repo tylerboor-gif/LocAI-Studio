@@ -5,6 +5,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import TestRenderer, { act } from 'react-test-renderer';
 import { GovernorPreferences } from '../../src/components/GovernorPreferences';
+import { switchByLabel } from '../support/uiBlocks';
 import { getLabState, loadLab, resetLabProjectionForTests, applePromotionOf } from '../../src/utils/governor/store';
 import { governorFirstPass } from '../../src/utils/governor/protocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -20,7 +21,7 @@ await provesAsync({ claim: ['v685.governor_preferences', 'v685.apple_governor'],
   assert.equal(radio('Governor first pass', 'Qwen').props['aria-checked'], true, 'stated default: Qwen');
   assert.equal(radio('When the first pass is unsure', 'Ask me').props['aria-checked'], true, 'stated default: ask');
   assert.match(text(r.root.findAll(n => n.props['data-gp-fresh'])[0]), /existing tools and approval cards only/);
-  for (const k of ['calendar', 'screen', 'files']) assert.equal(r.root.findAll(n => n.props['aria-label'] === `Apple data access: ${k}`)[0].props.checked, false, `${k} off by default`);
+  for (const k of ['calendar', 'screen', 'files']) assert.equal(switchByLabel(r.root, `Apple data access: ${k}`).props['aria-checked'], false, `${k} off by default`);
   // Apple cannot be the first pass before its promotion.
   await act(async () => { radio('Governor first pass', 'Apple on-device').props.onClick(); }); await settle();
   assert.equal(governorFirstPass(getLabState().preferences.policy).firstPass, 'qwen');
@@ -28,11 +29,11 @@ await provesAsync({ claim: ['v685.governor_preferences', 'v685.apple_governor'],
   // Promotion: the button needs the tick.
   const promote = () => r.root.findAll(n => n.type === 'button' && /^Promote to/.test(text(n)))[0];
   assert.equal(promote().props.disabled, true);
-  await act(async () => { r.root.findAll(n => n.props['aria-label'] === 'Accept promotion to shadow')[0].props.onChange({ target: { checked: true } }); });
+  await act(async () => { switchByLabel(r.root, 'Accept promotion to shadow').props.onClick(); });
   await act(async () => { promote().props.onClick(); }); await settle(60);
   assert.equal(applePromotionOf(getLabState()).stage, 'shadow');
   assert.equal(r.root.findAll(n => n.props['data-apple-stage'])[0].props['data-apple-stage'], 'shadow');
-  await act(async () => { r.root.findAll(n => n.props['aria-label'] === 'Accept promotion to default-first-pass')[0].props.onChange({ target: { checked: true } }); });
+  await act(async () => { switchByLabel(r.root, 'Accept promotion to default-first-pass').props.onClick(); });
   await act(async () => { promote().props.onClick(); }); await settle(60);
   await act(async () => { radio('Governor first pass', 'Apple on-device').props.onClick(); }); await settle(60);
   assert.equal(governorFirstPass(getLabState().preferences.policy).firstPass, 'apple-on-device', 'now it can be chosen');

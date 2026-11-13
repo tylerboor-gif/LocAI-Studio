@@ -210,13 +210,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let r = appleModelReadiness()
         let context = appleRuntimeContextSize()
         return ["id": id, "version": version,
-                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult"],
+                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "countTokens"],
                 "tools": ["supported": true, "maxTools": AppleToolLimits.maxTools, "maxDescriptionChars": AppleToolLimits.maxDescriptionChars,
                           "maxCallsPerTurn": AppleToolLimits.maxCallsPerTurn, "maxResultChars": AppleToolLimits.maxResultChars, "defaultDeadlineMs": AppleToolLimits.defaultDeadlineMs],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
                 "permission": "not-required", "osGating": ["minimum": "26.0"], "guardrailModes": appleGuardrailModes,
                 "model": ["identity": "apple-on-device", "version": "macos-\(brokerOSBuild())",
-                          "contextTokens": context.map { $0 as Any } ?? NSNull(), "contextBasis": context == nil ? "verify-on-mac" : "runtime-reported", "tokenCount": "estimate-chars-div-4"]]
+                          "contextTokens": context.map { $0 as Any } ?? NSNull(), "contextBasis": context == nil ? "verify-on-mac" : "runtime-reported", "tokenCount": appleCanCountTokens() ? "native" : "estimate-chars-div-4"]]
     }
 
     private func refuseUnlessReady(_ call: BrokerCall) -> Bool {
@@ -340,6 +340,22 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             tasks[call.id] = task
             call.onCancel = { task.cancel(); broker.endTurn(sid) }
+        case "countTokens":
+            // v6.8.7.2 D10: exact token counts from Apple's model for the context packer (macOS 27 SDK). Up to 64 texts,
+            // 200,000 characters in all. Without the SDK the call says so (unsupported); the packer then estimates.
+            guard let texts = a["texts"] as? [String], !texts.isEmpty, texts.count <= 64, texts.reduce(0, { $0 + $1.count }) <= 200_000 else {
+                call.fail("invalid", "countTokens needs 1–64 texts, 200,000 characters in all.", .invalid); return
+            }
+            if refuseUnlessReady(call) { return }
+            tasks[call.id] = Task { @MainActor [weak self] in
+                defer { self?.tasks[call.id] = nil }
+                do {
+                    guard let counts = try await appleSDKCountTokens(texts) else { call.fail("unsupported", "This macOS SDK has no public token count; LocAI estimates.", .unavailable); return }
+                    if call.finished { return }
+                    call.finish(["counts": counts, "basis": "native"])
+                } catch is CancellationError { if !call.finished { call.fail("cancelled", "Counting was cancelled.", .refused) } }
+                catch { if !call.finished { call.fail("count-failed", "Apple's model could not count: \(error.localizedDescription)", .error) } }
+            }
         case "decide":
             if refuseUnlessReady(call) { return }
             guard let prompt = a["prompt"] as? String, !prompt.isEmpty, prompt.count <= AppleModelModule.maxPromptChars,
@@ -424,6 +440,19 @@ func appleRuntimeContextSize() -> Int? {
     }
     return nil
 }
+func appleCanCountTokens() -> Bool {
+    if #available(macOS 27.0, *) { return true }
+    return false
+}
+@MainActor func appleSDKCountTokens(_ texts: [String]) async throws -> [Int]? {
+    if #available(macOS 27.0, *) {
+        let model = SystemLanguageModel.default
+        var out: [Int] = []
+        for t in texts { try Task.checkCancellation(); out.append(try await model.tokenCount(for: t)) }
+        return out
+    }
+    return nil
+}
 func appleSDKContextOverflow(_ error: Error) -> Bool {
     if #available(macOS 27.0, *), let value = error as? LanguageModelError {
         if case .contextSizeExceeded = value { return true }
@@ -431,6 +460,8 @@ func appleSDKContextOverflow(_ error: Error) -> Bool {
     return false
 }
 #else
+func appleCanCountTokens() -> Bool { false }
+@MainActor func appleSDKCountTokens(_ texts: [String]) async throws -> [Int]? { nil }
 func appleRuntimeContextSize() -> Int? { nil }
 func appleSDKContextOverflow(_ error: Error) -> Bool { false }
 @MainActor func appleSDKRequestCounts(prompt: String, instructions: String, tools: [any Tool]) async throws -> [String: Any]? { nil }

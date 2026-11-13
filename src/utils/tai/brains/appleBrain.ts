@@ -16,7 +16,8 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { lookRequest, lookUnsupportedReason } from '../senses/look';
 import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '../modelConfig';
 import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
-import { packContext, sliceChars } from '../context/budget';
+import { sliceChars } from '../context/budget';
+import { packContextExact } from '../context/appleCounts';
 import { nowLine } from '../now';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
@@ -63,10 +64,12 @@ export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. 
 /** v6.8.6.3 Gate S round 3 (TOOLS-01): the one line that tells Apple's model which tools this turn may use. A simple turn
  *  (no date line either: round 2 R.2 answered "12 plus 30" with date and memory commentary first) and a turn no offered tool
  *  is relevant to answer directly; a calendar question routed to the tool reads the calendar now, not from earlier turns. */
+export const NO_TOOLS_LINE = 'Answer the owner\'s question directly from what you know. Do not use any tools, and do not offer to check the calendar, reminders or other data unless the owner asks for it.';
 export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boolean, anyEligible: boolean): string {
   if (scope === 'none') return 'Answer directly. No tools are needed for this.\n\n';
   if (scope === 'calendar') return 'Read the calendar with the calendar_read tool for this question; earlier turns may be out of date.\n\n';
-  return offered && !anyEligible ? 'Answer directly from what you know. Do not use any tools for this question.\n\n' : '';
+  // v6.8.7.2: and no unasked offers to read the owner's data (Ty, 2026-11-13: three answers offered the calendar instead).
+  return offered && !anyEligible ? `${NO_TOOLS_LINE}\n\n` : '';
 }
 /** v6.8.6.4 Gate 4 (TAI09): Apple's native session keeps its own transcript, which only holds the turns Apple answered.
  *  In Qwen + Apple, turns Qwen (or a cloud lane, or a rule) answered, and every turn before a session reopen, were missing
@@ -252,10 +255,10 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
         lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
         brain.onMetrics?.(lastMetrics);
-        const contextManifest = packContext({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
+        const contextManifest = (await packContextExact({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
           ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
           ...(context.memory?.compact.text ? { memory: [{ id: 'tai-memory', text: context.memory.compact.text }] } : {}),
-          ...(catchUp ? { history: [{ id: 'catch-up', kind: 'turn', text: catchUp }] } : {}) }).manifest;
+          ...(catchUp ? { history: [{ id: 'catch-up', kind: 'turn', text: catchUp }] } : {}) }, invoke)).manifest;
         context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
           ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
         if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn

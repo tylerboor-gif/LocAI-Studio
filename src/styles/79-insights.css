@@ -1,0 +1,38 @@
+/* v6.8.7.2 — the Decision Lab's "TAI's models" lens: shared layout and the Overview. Light and dark via the shared
+   variables; motion comes from the blocks (one-time ease-in, reduced motion respected). */
+.dl-lens { margin-right: 10px; flex-shrink: 0; }
+.ins-toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+.ins-grid { display: grid; gap: var(--ui-gap, 14px); grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); align-items: start; }
+.ins-wide { grid-column: 1 / -1; }
+.ins-gap { margin: 6px 0; color: var(--text-dim); }
+.ins-fine { margin: 6px 0 0; font-size: 12px; color: var(--text-dim); }
+.ins-run-state { margin: 8px 0 0; font-size: 13px; color: var(--text); }
+
+.ins-headline-text { margin: 0 0 6px; font-size: 17px; font-weight: 620; line-height: 1.4; color: var(--text); }
+
+.ins-line { padding: 10px 0; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.ins-line:first-of-type { border-top: 0; }
+.ins-line-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ins-line-label { font-weight: 600; color: var(--text); }
+.ins-line-meaning { margin: 4px 0 2px; color: var(--text-dim); line-height: 1.45; }
+.ins-line-value { margin: 0 0 4px; font-variant-numeric: tabular-nums; color: var(--text); }
+.ins-why-plain { margin: 8px 0; }
+.ins-why p { margin: 0 0 6px; line-height: 1.45; color: var(--text-dim); }
+
+.ins-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ins-bars li { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(60px, 1fr) auto 3.6em; gap: 10px; align-items: center; }
+.ins-bar-label { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.ins-bar { position: relative; height: 8px; border-radius: 999px; background: color-mix(in srgb, var(--text) 9%, transparent); overflow: hidden; }
+.ins-bar-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--ui-accent); }
+.ins-bar-fill.is-good { background: var(--green); }
+.ins-bar-fill.is-ok { background: var(--ui-accent); }
+.ins-bar-fill.is-struggling { background: var(--amber); }
+.ins-bar-fill.is-unknown { background: transparent; }
+.ins-bar-value { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-dim); }
+
+.ins-meters { display: grid; gap: 14px 22px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); }
+.ins-changes { margin: 0; padding-left: 18px; display: grid; gap: 6px; color: var(--text); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ins-bar-fill { transition: width 600ms cubic-bezier(0.2, 0.7, 0.2, 1); }
+}

@@ -1,5 +1,5 @@
 import { exactContractFor } from '../data/exactModelContracts';
-import { GEMINI_ARGON } from '../data/geminiArgonContract';
+import { GEMINI_ARGON, GEMINI_CARBON, GEMINI_HYDROGEN, geminiExact } from '../data/geminiArgonContract';
 /* ── Model capabilities (v5.0.2) ──────────────────────────────────────────────
  *
  * Which request parameters a given model will actually accept.
@@ -186,13 +186,17 @@ export function temperatureFor(provider: Provider, model: string, opts?: { think
  * ONE source for what a Gemini model may be sent. Pages and wires ASK; they do not
  * hold their own copy (the pre-v6.7 Gemini rail hard-coded Temperature and a max-token
  * ceiling, and the wire defaulted `temperature ?? 0.7`). */
-export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 export interface GeminiThinkingRow { levels: readonly GeminiThinkingLevel[]; defaultLevel: GeminiThinkingLevel | 'off' }
 
 /** Google's official per-model thinking matrix — https://ai.google.dev/gemini-api/docs/thinking (updated 2026-09-25). */
 export const GEMINI_THINKING_SOURCE = { url: 'https://ai.google.dev/gemini-api/docs/thinking', verifiedOn: '2026-09-25' } as const;
 export const GEMINI_THINKING_MATRIX: Readonly<Record<string, GeminiThinkingRow>> = {
   [GEMINI_ARGON.id]: { levels:GEMINI_ARGON.thinkingLevels, defaultLevel:GEMINI_ARGON.defaultThinking },
+  /* v6.8.7.2 D11 — owner's reference 2026-11-12. Hydrogen does not inherit Carbon's ladder: low, medium, high (default)
+     and xhigh (offered on Ty's direction, 2026-11-13; sent as thinking_level "xhigh", the first live send proves it). */
+  [GEMINI_CARBON.id]: { levels: GEMINI_CARBON.thinkingLevels, defaultLevel: GEMINI_CARBON.defaultThinking },
+  [GEMINI_HYDROGEN.id]: { levels: GEMINI_HYDROGEN.thinkingLevels, defaultLevel: GEMINI_HYDROGEN.defaultThinking },
   'gemini-3.8-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.7-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },
   'gemini-3.6-flash':            { levels: ['minimal', 'low', 'medium', 'high'],     defaultLevel: 'medium' },
@@ -216,6 +220,7 @@ const GEMINI_NO_SAMPLING = /^gemini-3\.(6|7|8)-/;
 /** What may Gemini be sent as a sampling parameter? Aliases and 3.6+ get none. */
 function geminiTemperature(id: string): TemperaturePolicy {
   if (id === GEMINI_ARGON.id) return {supported:false,basis:'documented',reason:'Gemini 4 Argon ignores temperature, top_p and top_k. Use Low/Medium/High thinking instead.'};
+  { const c = geminiExact(id); if (c && c.id !== GEMINI_ARGON.id) return { supported: false, basis: 'documented', reason: `${c.label} takes thinking_level only; LocAI sends it no temperature, top_p or top_k.` }; }
   if (isGeminiAlias(id)) return { supported: false, basis: 'transport', reason: 'A dynamic alias is re-pointed by Google, so LocAI sends it no sampling parameters.' };
   if (/^gemini-3\.8-/.test(id)) return { supported: false, basis: 'documented', reason: 'Gemini 3.8 removed temperature, top_p and top_k — use Thinking instead.' };
   if (GEMINI_NO_SAMPLING.test(id)) return { supported: false, basis: 'family-rule', reason: 'Google’s migration guides remove temperature, top_p and top_k from Gemini 3.6+ — use Thinking instead.' };

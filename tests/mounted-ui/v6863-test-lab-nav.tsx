@@ -29,7 +29,8 @@ const settle = async (ms = 60) => { await act(async () => { await new Promise(r 
 const click = async (el: Element | null | undefined) => { assert.ok(el, 'element to click'); await act(async () => { (el as HTMLElement).click(); }); await settle(); };
 
 provesStatic({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.retired_ids_and_deep_links_map', sourceRef: 'utils/tai/hostBridge resolveTestLabView / settingsAreaFor / TAI_SETTINGS_VIEWS' }, () => {
-  assert.deepEqual(TAI_SETTINGS_VIEWS.map(v => v.name), ['TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities', 'Desk Lab']);
+  assert.deepEqual(TAI_SETTINGS_VIEWS.map(v => v.name), ['TAI Voice', 'What TAI can do', 'TAI Activity', 'Native capabilities', 'Desk Lab']);
+  assert.equal(resolveTestLabView('tai-diagnostics'), null, 'v6.8.7.2 D9: TAI Diagnostics is retired; its links open Decision Lab › Health (insights/labNav)');
   assert.equal(resolveTestLabView('tai-desk-lab'), 'tai-desk-lab');
   assert.equal(resolveTestLabView('tai-tuning'), 'tai-voice', 'the retired TAI Tuning pill lands on TAI Voice');
   assert.equal(resolveTestLabView('tai-personality'), 'tai-voice'); assert.equal(resolveTestLabView('tai-appearance'), 'tai-voice');
@@ -47,7 +48,7 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
   try {
     await act(async () => root.render(page())); await settle(150);
     const nav = host.querySelector('.studio-banner [data-page-header-nav="test-lab"]')!;
-    assert.deepEqual([...nav.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent), ['TAI Companion', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'TAI Diagnostics', 'Native capabilities', 'Desk Lab']);
+    assert.deepEqual([...nav.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent), ['TAI Companion', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'Native capabilities', 'Desk Lab']);
     assert.equal(nav.querySelector('[aria-selected="true"]')!.getAttribute('data-tl-experiment'), 'tai-voice', 'saved "TAI Tuning" opens TAI Voice');
     assert.equal(nav.querySelectorAll('[aria-selected="true"]').length, 1);
     assert.ok(!/TAI Tuning|Personality|Appearance|planned/i.test(nav.textContent!), 'retired and placeholder pills are gone');
@@ -55,7 +56,7 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
     assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'voice');
     assert.ok(host.querySelector('[data-tai-tuning] [data-tai-voice-engines-home]'), 'Voice engines live in TAI Voice');
     assert.equal(document.querySelector('[data-tai-voice-engines-fold]'), null, 'and not also in the siderail');
-    for (const [id, area, mark] of [['tai-capabilities', 'capabilities', null], ['tai-activity', 'activity', null], ['tai-diagnostics', 'diagnostics', '[data-tai-reliability]'], ['tai-native', 'native', '[data-native-capabilities]']] as const) {
+    for (const [id, area, mark] of [['tai-capabilities', 'capabilities', null], ['tai-activity', 'activity', null], ['tai-native', 'native', '[data-native-capabilities]']] as const) {
       await click(nav.querySelector(`[data-tl-experiment="${id}"]`)); await settle(80);
       const ws = host.querySelector('[data-tai-tuning]')!;
       assert.equal(ws.getAttribute('data-ttune-view'), area, `${id} → ${area}`);
@@ -87,7 +88,8 @@ await provesAsync({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.header_pills_o
 provesStatic({ claim: ['v6863.c_test_lab_nav'], id: 'v6863.c.native_moved_not_copied_and_pills_never_wrap', sourceRef: 'src/pages/DecisionLab.tsx · src/App.tsx · src/styles/76-v6863-stage1.css' }, () => {
   const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), app = readFileSync('src/App.tsx', 'utf8'), css = readFileSync('src/styles/76-v6863-stage1.css', 'utf8');
   assert.doesNotMatch(lab, /<NativeCapabilitiesLab/, 'Decision Lab no longer mounts its own copy');
-  assert.match(lab, /data-dl-open-native[\s\S]{0,80}onOpenTestLabView\?\.\("tai-native"\)/, 'Decision Lab keeps a link to the new home');
+  const health = readFileSync('src/components/insights/InsightsHealth.tsx', 'utf8');
+  assert.match(health, /data-ins-open-senses[\s\S]{0,80}requestTestLabView\('tai-native'\)/, 'Decision Lab keeps a link to the new home (TAI\'s models › Health)');
   assert.match(app, /onOpenTestLabView=\{view => \{ requestTestLabView\(view\); navigate\('hub-test-lab'\); \}\}/);
   const rule = css.slice(css.indexOf('Stage 2 Gate C'));
   assert.match(rule, /\.page-header-nav\[data-page-header-nav="test-lab"\] \{ flex-wrap: nowrap; overflow-x: auto;/, 'one row that scrolls inside itself');

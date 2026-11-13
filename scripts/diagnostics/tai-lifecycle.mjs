@@ -38,7 +38,7 @@ try{
   await context.route('**/*',async route=>{
    const u=new URL(route.request().url());
    if(u.origin!==url.origin){blocked.push('nonlocal');return route.abort();}
-   if(/^\/(gemini|xai|openai|anthropic|kimi|deepseek|zai|alibaba|ollama|launcher)(\/|$)/.test(u.pathname))return route.fulfill({status:503,contentType:'application/json',body:'{"error":"RCA blocks all transport requests"}'});
+   if(/^\/(gemini|xai|openai|anthropic|kimi|deepseek|zai|alibaba|launcher)(\/|$)/.test(u.pathname))return route.fulfill({status:503,contentType:'application/json',body:'{"error":"RCA blocks all transport requests"}'});
    const instrument=['/src/utils/tai/host.ts','/src/components/tai/taiScene.ts','/src/components/tai/horizon/horizonCanvas.ts','/src/pages/TestLab.tsx'].includes(u.pathname);
    if(!instrument)return route.continue();
    const response=await route.fetch();let body=await response.text();

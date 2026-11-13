@@ -42,7 +42,7 @@ let log = ''; child.stdout.on('data', c => { log += c; }); child.stderr.on('data
 try {
   const end = Date.now() + 20000;
   while (!/listening on 127\.0\.0\.1:/.test(log)) { if (Date.now() > end || child.exitCode != null) throw new Error(`launcher did not start: ${log.slice(-800)}`); await new Promise(r => setTimeout(r, 50)); }
-  const ROUTES = ['/status', '/repo/status', '/source/status', '/bench/runs', '/bench/input?path=docs/build-contract/v6.8.6.3/PROGRESS.md', '/workspace/list', '/heal/status', '/tai/tts/status', '/governor/status', '/github/status', '/launch/ollama', '/no-such-route'];
+  const ROUTES = ['/status', '/repo/status', '/source/status', '/bench/runs', '/bench/input?path=docs/build-contract/v6.8.6.3/PROGRESS.md', '/workspace/list', '/heal/status', '/tai/tts/status', '/governor/status', '/github/status', '/launch/forge', '/no-such-route'];
 
   await provesAsync({ claim: 'v6863.d0_launcher_boundary', id: 'v6863.d0.canary_outside_approved_inputs_unreadable', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'dev-local.mjs /bench/input → launcher-boundary.benchInputPath (approved roots, realpath)' }, async () => {
     for (const p of [`.locai/zz-d0-canary-${process.pid}.md`, `../${outside.split('/').pop()}/canary.md`, canaryOutside, `.locai/bench-inputs/zz-d0-link-${process.pid}.md`, 'package.json', '.locai/tai/consent/standing.json', 'docs/build-contract/../../.locai/zz-d0-canary-' + process.pid + '.md']) {
@@ -66,7 +66,7 @@ try {
     for (const route of ROUTES) for (const headers of [{}, { 'X-LocAI-Client': 'other' }, { 'X-LocAI-Client': '' }]) {
       const r = await call(route, { headers }); assert.equal(r.status, 403, `${route} ${JSON.stringify(headers)}`); assert.match(r.body, /"boundary":"client"/);
     }
-    const post = await call('/launch/ollama', { method: 'POST', body: '{}' }); assert.equal(post.status, 403, 'a mutating legacy route too');
+    const post = await call('/launch/forge', { method: 'POST', body: '{}' }); assert.equal(post.status, 403, 'a mutating legacy route too');
   });
 
   await provesAsync({ claim: 'v6863.d0_launcher_boundary', id: 'v6863.d0.forged_identity_headers_never_establish_authority', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'launcher-boundary REMOTE_MARKERS / X-Forwarded-*' }, async () => {
@@ -94,7 +94,7 @@ try {
   });
 
   await provesAsync({ claim: 'v6863.d0_launcher_boundary', id: 'v6863.d0.cors_preflight_refused_without_grant', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'launcher-boundary OPTIONS' }, async () => {
-    for (const route of ['/status', '/tai/tts/status', '/launch/ollama']) {
+    for (const route of ['/status', '/tai/tts/status', '/launch/forge']) {
       const r = await call(route, { method: 'OPTIONS', headers: { Origin: 'https://evil.example', 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'x-locai-client' } });
       assert.equal(r.status, 403); assert.equal(r.headers['access-control-allow-origin'], undefined);
     }

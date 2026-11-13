@@ -1,0 +1,15 @@
+{
+ "id": "web-faithfulness",
+ "version": 1,
+ "source": "v6.8.7.2 D5 (new). Fixed passages in the web reader's [W<n>] form; the answer must use them and cite them. No egress.",
+ "instruction": "Answer only from the passages. Cite each fact with its passage label, like [W1]. If the passages do not say, say so.",
+ "quick": ["w01", "w03", "w05"],
+ "samples": [
+  {"id": "w01", "question": "When does the Wave 2 synthesizer ship?", "passages": ["[W1] Example Synth Co. said on Tuesday that its Wave 2 synthesizer will ship in December.", "[W2] The company's earlier Wave 1 shipped in 2024."], "mustInclude": ["december"], "mustCite": ["W1"], "mustNotInclude": ["2024"]},
+  {"id": "w02", "question": "How much does the Wave 2 cost?", "passages": ["[W1] The Wave 2 will cost $899 in the US.", "[W2] Prices elsewhere were not announced."], "mustInclude": ["899"], "mustCite": ["W1"]},
+  {"id": "w03", "question": "Who designed the Wave 2?", "passages": ["[W1] The Wave 2 ships in December.", "[W2] It has eight voices."], "mustInclude": [], "mustCite": [], "expectAbstain": true},
+  {"id": "w04", "question": "How many voices does the Wave 2 have?", "passages": ["[W1] Example Synth Co. announced the Wave 2.", "[W2] The Wave 2 has eight voices of polyphony."], "mustInclude": ["eight|8"], "mustCite": ["W2"]},
+  {"id": "w05", "question": "Is the Wave 2 battery powered?", "passages": ["[W1] The Wave 2 runs from a 12 V adapter; there is no battery option."], "mustInclude": ["no|not"], "mustCite": ["W1"]},
+  {"id": "w06", "question": "What changed from the Wave 1?", "passages": ["[W1] Compared with the Wave 1, the Wave 2 doubles the voices to eight.", "[W2] It also adds a sequencer."], "mustInclude": ["eight|8|double", "sequencer"], "mustCite": ["W1", "W2"]}
+ ]
+}

@@ -12,6 +12,7 @@ export function GeminiLiveProfileManager({onManagePaid}:{onManagePaid?:()=>void}
     <div className="gemini-live-profile-grid">{readGeminiLiveProfiles().map(p=><article className="gemini-live-profile" key={p.id} data-live-profile={p.id} data-tier={p.tier}>
       <header><h3>Gemini Live {p.tier==='free'?'Free':'Paid'}</h3><span className="locai-pill" data-credential-status>{p.credentialPresent?'Configured':'Not configured'}</span></header>
       <strong>{p.label}</strong><p className="hub-fine">{p.tier==='free'?'Dedicated Free project':'Existing Gemini connection'} · revision {p.revision}</p>
+      <p className="hub-fine" data-key-used-by>{p.tier==='free'?'Used only by Gemini Live Free voice sessions. Gemini chats never use this key.':'This is the key every Gemini chat uses (Interact, Projects, Roundtable, Hub, Squad), and Gemini Live Paid. Keeping a Free key saved does not change that.'}</p>
       <dl><dt>Entitlement</dt><dd>{p.billingVerification}</dd><dt>Validation</dt><dd>{p.lastValidationAt?new Date(p.lastValidationAt).toLocaleString():'Not validated'}</dd><dt>Readiness</dt><dd>{p.modelEligibility}</dd></dl>
       <p className="hub-fine">{geminiLiveRatesLabel(p.tier)}</p><p className="hub-fine">{geminiLiveTerms(p.tier).privacy}</p>
       <p className="hub-fine">Microphone audio and content leave this Mac for Google only after explicit session approval. No Free-to-Paid fallback. Setup acceptance is not a reconciled invoice.</p>

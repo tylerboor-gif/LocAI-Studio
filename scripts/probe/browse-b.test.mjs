@@ -129,3 +129,18 @@ test('browse-fresh-answer: search, fetch, then first words on Apple and on Qwen;
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'BOTH_ANSWERED'); assert.equal(r.metrics.pages, 1); assert.equal(r.metrics.contextCountingExact, false);
   assert.ok(r.metrics.appleFirstWordsMs >= 0 && r.metrics.qwenFirstWordsMs >= 0);
 });
+
+// v6.8.7.2 Gate 0 (Ty's browse-b on 5ccacf9a: WRONG_CODE, "stale-observation: … (unknown-observation)"): his clicks
+// landed while the look left the three-slot cache. Owner input during the pause must still end as a takeover.
+test('browse-takeover: owner input wins even when the look was dropped during the pause (twin)', async () => {
+  const click = (call) => setTimeout(async () => { await call('fixture-owner-input'); for (let i = 0; i < 4; i++) await call('observe'); }, 2600);
+  const r = await takeover({ ...twin, ask: async () => '', twin: { click } });
+  assert.equal(r.status, 'pass', JSON.stringify(r)); assert.equal(r.code, 'TAKEOVER_PAUSED_STEP');
+  assert.equal(r.metrics.takeover, true);
+});
+
+test('browse-fresh-answer pageOutcomes: names the route that ended each read and the page readiness (v6.8.7.2)', () => {
+  const m = pageOutcomes([{ docId: 'a', readOn: 'ready-complete', readyState: 'complete', fetchMs: 900 }, { docId: 'b', partial: true, readOn: 'deadline', readyState: 'interactive', fetchMs: 12000 }]);
+  assert.equal(m.page1ReadOn_READY_COMPLETE, true); assert.equal(m.page1ReadyState_COMPLETE, true);
+  assert.equal(m.page2ReadOn_DEADLINE, true); assert.equal(m.page2Partial, true); assert.equal(m.page2ReadyState_INTERACTIVE, true);
+});

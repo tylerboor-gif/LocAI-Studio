@@ -415,9 +415,13 @@ final class BrowserController: NSObject, WKNavigationDelegate, WKUIDelegate, NSW
                 if let why = await self.staleReason(oid) { call.fail("stale-observation", "The page changed since TAI looked (\(why)). Nothing was done.", .refused, details: ["stale": why]); return }
                 _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": false])
             }
+            // v6.8.7.2 Gate 0: owner input during the pause wins over every other staleness reason. On Ty's browse-b
+            // (5ccacf9a) his clicks landed, but the look had meanwhile left the observation cache, so the step ended as
+            // "unknown-observation" instead of a takeover. The owner's revision is compared directly, not through the look.
+            let ownerAtStart = self.ownerRevision
             try? await Task.sleep(nanoseconds: UInt64(telegraph) * 1_000_000)
             if call.finished { _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": true]); return }   // Stop during the delay: nothing happens
-            if kind != "scroll", let why = await self.staleReason(oid) {
+            if kind != "scroll", let why = self.ownerRevision != ownerAtStart ? "owner-input" : await self.staleReason(oid) {
                 _ = try? await self.runScript("highlight", ["observationId": oid, "ref": ref, "clear": true])
                 call.fail("stale-observation", "The page changed during the pause (\(why)). Nothing was done.", .refused, details: ["stale": why]); return
             }

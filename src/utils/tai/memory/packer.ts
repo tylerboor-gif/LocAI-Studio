@@ -14,7 +14,7 @@ export const MEMORY_BUDGETS: Readonly<Record<'compact' | 'full', { chars: number
 });
 // Gate S R2: memories describe the past; they are never the current calendar, notes or state (Round 2: Qwen, with calendar
 // reading off, recalled a deleted smoke event as if it were on the calendar).
-const HEADER = "What you remember about the owner (TAI's memory on this Mac): past notes that may be out of date, never the current state; only LocAI's reads this turn say what is there now:";
+const HEADER = "What you remember about the owner (TAI's memory on this Mac): past notes, maybe stale, not tasks, never the current state; only LocAI's reads this turn say what is there now:";
 
 // v6.8.6.2 Gate S R4 (FINAL-01): LocAI's own verified action records are not "past notes that may be out of date": they
 // say what LocAI did, with the verifier's proof. They come first, under their own header, with each record's Activity

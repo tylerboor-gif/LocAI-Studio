@@ -74,7 +74,7 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
             let late = Int(brokerNowMs() - self.started) - BROWSER_LOAD_DEADLINE_MS
             // v6.8.7.1.3 (browse-b b0ddf101: page 3 "stalled after page arrived", main thread not blocked): the page is
             // here but something on it never finished loading. Read what has arrived, marked partial, instead of nothing.
-            if self.phase == "committed", let wv = self.webView { self.readPage(wv, partial: true, lateMs: max(0, late)); return }
+            if self.phase == "committed", let wv = self.webView { self.readPage(wv, partial: true, lateMs: max(0, late), readOn: "deadline"); return }
             self.report(["url": raw, "code": "load-timeout", "phase": self.phase, "lateMs": max(0, late)])
         }
     }
@@ -102,7 +102,30 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
         d(r)
     }
 
-    private func readPage(_ wv: WKWebView, partial: Bool = false, lateMs: Int = 0) {
+    /// v6.8.7.2 Gate 0 (Ty's browse-b on 5ccacf9a: all three parallel pages partial at ~12.7 s, while the same pages load
+    /// in about a second in the visible view): a hidden reader is not in a window, and WebKit may never report "finished
+    /// loading" for it (subresources and timers of an unseen page are throttled). The text is there once the document is
+    /// parsed, so after commit the reader also watches `document.readyState`: "complete" reads at once; "interactive"
+    /// held for 1.5 s reads too. `readOn` says which route ended each read (did-finish, ready-complete, dom-interactive,
+    /// deadline) and `readyState` what the page said, so the receipt names the cause per page.
+    private func watchReadiness(_ wv: WKWebView) {
+        Task { @MainActor [weak self, weak wv] in
+            var interactiveSince: Double? = nil
+            while let self, let wv, self.done != nil, self.phase == "committed" {
+                let state = (try? await wv.callAsyncJavaScript("return document.readyState", arguments: [:], in: nil, contentWorld: self.world)) as? String
+                guard self.done != nil, self.phase == "committed" else { return }
+                if state == "complete" { self.readPage(wv, readOn: "ready-complete", readyState: "complete"); return }
+                if state == "interactive" {
+                    let t = brokerNowMs(); interactiveSince = interactiveSince ?? t
+                    if t - (interactiveSince ?? t) >= 1500 { self.readPage(wv, readOn: "dom-interactive", readyState: "interactive"); return }
+                }
+                try? await Task.sleep(nanoseconds: 250_000_000)
+            }
+        }
+    }
+
+    private func readPage(_ wv: WKWebView, partial: Bool = false, lateMs: Int = 0, readOn: String = "did-finish", readyState: String? = nil) {
+        guard phase != "finished" else { return }   // one read per page, whichever route gets there first
         phase = "finished"
         let loadMs = Int(brokerNowMs() - started)
         // Reading never waits more than 4 s: a page whose script keeps the reader busy is reported, not waited on.
@@ -117,6 +140,9 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
                 guard var r = value as? [String: Any] else { self.report(["url": self.requested, "code": "script-result"]); return }
                 r["loadMs"] = loadMs
                 if partial { r["partial"] = true; r["lateMs"] = lateMs }
+                r["readOn"] = readOn
+                if let readyState { r["readyState"] = readyState }
+                else if let rs = (try? await wv.callAsyncJavaScript("return document.readyState", arguments: [:], in: nil, contentWorld: self.world)) as? String { r["readyState"] = rs }
                 r["origin"] = browserOrigin(wv.url)
                 if r["url"] == nil { r["url"] = wv.url?.absoluteString ?? self.requested }
                 if r["title"] == nil { r["title"] = wv.title ?? "" }
@@ -174,6 +200,7 @@ final class BrowserReader: NSObject, WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         guard navigation === self.navigation else { return }
         phase = "committed"
+        watchReadiness(webView)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

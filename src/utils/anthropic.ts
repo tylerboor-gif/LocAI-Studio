@@ -82,6 +82,7 @@ export const CLAUDE_PRICING: Record<string, [number, number]> = {
   'claude-sonnet-5-5': [2, 10],   // v6.7 — platform.claude.com, 2026-09-29 (mirrors its exact contract)
   'claude-haiku-4-5-20251001': [1, 5],
   'claude-haiku-4-5': [1, 5],
+  'claude-fable-5-2': [8, 40],   // v6.8.7 — owner facts 2026-11-12 (mirrors its exact contract)
   'claude-fable-5-1': [10, 50],
   'claude-fable-5': [10, 50],
 
@@ -105,6 +106,8 @@ export const CLAUDE_CACHE_WRITE_1H_MULTIPLIER = 2;
 export function claudeCacheReadMultiplier(model: string): number {
   /* v6.6.6.5 — Opus 5.5 cache read $0.20 on $4 input = 0.05×. */
   if (/opus-5-5/i.test(model)) return 0.05;
+  /* Fable 5.2 cache read $0.20 on $8 input = 0.025×. */
+  if (/fable-5-2/i.test(model)) return 0.025;
   return /fable-5-1|mythos-5-1/i.test(model) ? 0.025 : CLAUDE_CACHE_READ_MULTIPLIER;
 }
 
@@ -150,6 +153,10 @@ export const FALLBACK_CLAUDE_CHAT: ClaudeModel[] = [
   {
     id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', context: 1_000_000, thinking: true,
     blurb: 'Published 2026-10-07 · adaptive default / medium effort · 1M context, 128K output. Built-in contract; account entitlement and live generation unverified. Tools remain unverified.',
+  },
+  {
+    id: 'claude-fable-5-2', label: 'Claude Fable 5.2', context: 1_000_000, thinking: true,
+    blurb: 'Available 2026-11-09 · 1M context, 128K output. Thinking always on (no manual budget, no temperature). Anthropic requires 30-day data retention for this model. Tools remain unverified.',
   },
   {
     /* v5.2.7.5 — released 1 Sep 2026. Listed ABOVE Fable 5 because a catalogue

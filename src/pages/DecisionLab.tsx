@@ -5,6 +5,10 @@ import { AppleGovernorReadinessCard } from "../components/AppleGovernorReadiness
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
+import { Disclosure, Segmented, Select, Toggle } from "../components/ui";
+import { TaiModelsLens } from "../components/insights/TaiModelsLens";
+import type { InsightsTabProps, ModelChoice } from "../components/insights/types";
+import { LENSES, loadLabView, saveLabView, subscribeLabView, takePendingLabView, type LabView } from "../utils/tai/insights/labNav";
 import { LocalSurfaceHeader } from "../components/LocalSurfaceHeader";
 import {
   LUNA, QWEN,
@@ -18,7 +22,6 @@ import {
   type Evaluation,
   type Question,
   type Judgment,
-  type WorkerChoice,
 } from "../utils/governor/protocol";
 import {
   getLabState,
@@ -41,11 +44,7 @@ import {
   getTelemetrySnapshot,
   eraseRequestClassification,
 } from "../utils/telemetry";
-import { ollamaTextReadiness } from "../utils/ollama";
 import { decisionsRates } from "../utils/governor/luna";
-import { RoutingLab } from "../components/RoutingLab";
-import { AppleProbePanel, BenchmarksPanel } from "../components/TaiBenchPanels";
-import { LazyDetails } from "../components/TaiNativeRail";
 import { APPLE } from "../utils/governor/protocol";
 import { currentAppleBuild } from "../utils/tai/appleBuild";
 const MODES = [
@@ -57,8 +56,6 @@ const MODES = [
   "Evaluations",
   "Candidates",
   "Preferences",
-  "Routing",
-  "Apple probe",
 ] as const;
 type Mode = (typeof MODES)[number];
 const money = (n: number | undefined | null) => (n == null ? "Unknown" : `$${n.toFixed(6)}`);
@@ -97,14 +94,20 @@ function Download({ run }: { run: AuditionRun }) {
     </button>
   );
 }
-export function DecisionLab({
+function GovernorLab({
   active,
   apiKey,
   context,
   onSpend,
-  onOpenTestLabView,
+  lens,
+  initialMode,
+  onMode,
 }: {
   active: boolean;
+  /** v6.8.7.2 D1: the lens control, shown left of the tabs. */
+  lens: React.ReactNode;
+  initialMode?: string;
+  onMode?: (mode: string) => void;
   apiKey: string;
   context: EvidenceContext;
   onSpend?: (usd: number) => void;
@@ -116,7 +119,8 @@ export function DecisionLab({
     [candidateId, setCandidateId] = useState(LUNA.id),
     [excluded, setExcluded] = useState<ExcludedCase[]>([]),
     [error, setError] = useState(""),
-    [mode, setMode] = useState<Mode>("Overview");
+    [mode, setModeState] = useState<Mode>(() => ((MODES as readonly string[]).includes(initialMode ?? "") ? initialMode as Mode : "Overview"));
+  const setMode = (m: Mode) => { setModeState(m); onMode?.(m); };
   const [source, setSource] = useState<"seed" | "telemetry" | "what-if">("seed"),
     [search, setSearch] = useState(""),
     [task, setTask] = useState("all"),
@@ -154,9 +158,7 @@ export function DecisionLab({
   // Store refreshes recreate objects. Only a policy value change invalidates approved evidence.
   const policyIdentity=JSON.stringify(prefs.policy);
   useEffect(()=>setPreview(null),[policyIdentity]);
-  const [localWorkers, setLocalWorkers] = useState<WorkerChoice[]>([]),
-    [localStatus, setLocalStatus] = useState("Local readiness not inspected");
-  const evidenceContext = { ...context, localWorkers: context.localWorkers ?? localWorkers };
+  const evidenceContext = { ...context, localWorkers: context.localWorkers ?? [] };
   const candidates = lab.candidates,
     /* v6.8.3.3 GOV-03 — only ACTIVE candidates can be selected for a new audition; retired ones are history. */
     candidate = activeCandidates(candidates).find((c) => c.id === candidateId) ?? LUNA;
@@ -275,7 +277,7 @@ export function DecisionLab({
     <section className="decision-lab" aria-label="Decision Lab" data-workspace-root="decision-lab" data-workspace-scroll>
       {/* v6.8.2 Lane A — title + local nav live in the CANONICAL page-header row (StudioPageHeader +
           LocalSurfaceHeader), exactly like Global Ledger and Squad. No body-level sticky slab. */}
-      <LocalSurfaceHeader title="Decision Lab" label="Decision Lab views" surface="decision-lab" active={active}>
+      <LocalSurfaceHeader title="Decision Lab" label="Governor views" surface="decision-lab" active={active} lead={lens}>
         {MODES.map((m) => (
           <button key={m} role="tab" aria-selected={mode === m} className={mode === m ? "on" : ""} data-dl-mode={m} onClick={() => setMode(m)}>
             {m}
@@ -285,52 +287,51 @@ export function DecisionLab({
       <div className="dl-toolbar" data-dl-toolbar>
         <span className="dl-beta">Beta</span>
         <div className="dl-controls">
-          <label>
-            Candidate
-            <select
-              aria-label="Candidate"
+          <div className="dl-field">
+            <span>Candidate</span>
+            <Select
+              label="Candidate"
+              width="lg"
               value={candidate.id}
-              onChange={(e) => {
-                setCandidateId(e.target.value);
+              options={activeCandidates(candidates).map((c) => ({ value: c.id, label: `${c.label} · ${c.mode}` }))}
+              onChange={(v) => {
+                setCandidateId(v);
                 setPreview(null);
               }}
-            >
-              {activeCandidates(candidates).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label} · {c.mode}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Evidence
-            <select
-              aria-label="Evidence source"
+            />
+          </div>
+          <div className="dl-field">
+            <span>Evidence</span>
+            <Select
+              label="Evidence source"
               value={source}
-              onChange={(e) => {
-                setSource(e.target.value as typeof source);
+              options={[
+                { value: "seed", label: "Seed cases" },
+                { value: "telemetry", label: "Real telemetry" },
+                { value: "what-if", label: "What-if cases" },
+              ]}
+              onChange={(v) => {
+                setSource(v);
                 setMode("Cases");
               }}
-            >
-              <option value="seed">Seed cases</option>
-              <option value="telemetry">Real telemetry</option>
-              <option value="what-if">What-if cases</option>
-            </select>
-          </label>
-          <label>
-            Window
-            <select
+            />
+          </div>
+          <div className="dl-field">
+            <span>Window</span>
+            <Select
+              label="Window"
               value={windowDays}
-              onChange={(e) => {
-                setWindowDays(e.target.value);
+              options={[
+                { value: "all", label: "All retained" },
+                { value: "7", label: "Last 7 days" },
+                { value: "30", label: "Last 30 days" },
+              ]}
+              onChange={(v) => {
+                setWindowDays(v);
                 setWindowAsOf(Date.now());
               }}
-            >
-              <option value="all">All retained</option>
-              <option value="7">Last 7 days</option>
-              <option value="30">Last 30 days</option>
-            </select>
-          </label>
+            />
+          </div>
           <button className="dl-primary" disabled={!selected.length || busy} onClick={prepare}>
             Preview audition
           </button>
@@ -498,58 +499,52 @@ export function DecisionLab({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <select
-                  aria-label="Task filter"
+                <Select
+                  label="Task filter"
                   value={task}
-                  onChange={(e) => setTask(e.target.value)}
-                >
-                  <option value="all">All task types</option>
-                  {TASK_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Outcome filter"
+                  options={[{ value: "all", label: "All task types" }, ...TASK_TYPES.map((t) => ({ value: t as string, label: t as string }))]}
+                  onChange={setTask}
+                />
+                <Select
+                  label="Outcome filter"
                   value={outcome}
-                  onChange={(e) => setOutcome(e.target.value)}
-                >
-                  <option value="all">All outcomes</option>
-                  <option value="retained">Retained outcome</option>
-                  <option value="missing">No outcome</option>
-                </select>
-                <select
-                  aria-label="Grade filter"
+                  options={[
+                    { value: "all", label: "All outcomes" },
+                    { value: "retained", label: "Retained outcome" },
+                    { value: "missing", label: "No outcome" },
+                  ]}
+                  onChange={setOutcome}
+                />
+                <Select
+                  label="Grade filter"
                   value={gradeFilter}
-                  onChange={(e) => setGradeFilter(e.target.value)}
-                >
-                  <option value="all">All grades</option>
-                  {Object.keys(counts).map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Sort cases"
+                  options={[{ value: "all", label: "All grades" }, ...Object.keys(counts).map((g) => ({ value: g, label: g }))]}
+                  onChange={setGradeFilter}
+                />
+                <Select
+                  label="Sort cases"
                   value={sort}
-                  onChange={(e) => setSort(e.target.value)}
-                >
-                  <option value="newest">Newest</option>
-                  <option value="oldest">Oldest</option>
-                  <option value="title">Title</option>
-                </select>
+                  options={[
+                    { value: "newest", label: "Newest" },
+                    { value: "oldest", label: "Oldest" },
+                    { value: "title", label: "Title" },
+                  ]}
+                  onChange={setSort}
+                />
               </div>
               <div className="dl-table-scroll">
                 <table>
                   <thead>
                     <tr>
                       <th>
-                        <input
-                          type="checkbox"
-                          aria-label="Select visible cases"
+                        <Toggle
+                          label="Select visible cases"
+                          showState={false}
                           checked={!!cases.length && cases.every((c) => selected.includes(c.id))}
-                          onChange={(e) => {
+                          onChange={(on) => {
                             setPreview(null);
                             setSelected((s) =>
-                              e.target.checked
+                              on
                                 ? [...new Set([...s, ...cases.map((c) => c.id)])]
                                 : s.filter((id) => !cases.some((c) => c.id === id)),
                             );
@@ -577,9 +572,9 @@ export function DecisionLab({
                       return (
                         <tr key={c.id}>
                           <td>
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${c.title}`}
+                            <Toggle
+                              label={`Select ${c.title}`}
+                              showState={false}
                               checked={selected.includes(c.id)}
                               onChange={() => toggleCase(c.id)}
                             />
@@ -748,16 +743,6 @@ export function DecisionLab({
               {busy && <button onClick={() => abort.current?.abort()}>Stop audition</button>}
             </section>
           )}
-          {mode === "Routing" && <RoutingLab />}
-          {/* v6.8.6.3 Stage 3 U.7: the "moved to Test Lab" notice is gone (Native capabilities has lived in Test Lab since
-              Stage 2); this tab is what remains here, Apple probe and benchmarks, with an ordinary link to TAI's senses. */}
-          {mode === "Apple probe" && <>
-            {/* v6.8.5.1 #54 — model judgement moved here from Test Lab's rail: same panels, opened on demand. */}
-            <section className="dl-surface tn-rail" data-dl-apple-bench aria-label="Apple probe and benchmarks"><div className="dl-section-heading"><h2>Apple probe and benchmarks</h2>
-              <button type="button" className="btn btn-ghost" data-dl-open-native onClick={() => onOpenTestLabView?.("tai-native")} disabled={!onOpenTestLabView}>TAI’s senses: Native capabilities</button></div>
-              <LazyDetails summary="Apple probe"><AppleProbePanel /></LazyDetails>
-              <LazyDetails summary="Benchmarks"><BenchmarksPanel /></LazyDetails>
-            </section></>}
           {mode === "Results" && <section className="dl-surface"><div className="dl-section-heading"><h2>Audition results</h2>{current && <Download run={current}/>}</div>{current ? <><p>{current.candidate.label} · adapter v{current.candidate.adapterVersion} · protocol v{current.protocolVersion} · {current.status}</p>{current.status === "running" && !busy && <p>Unfinished saved audition. Reload never dispatches remaining cases; create a new preview.</p>}<AuditionFairness run={current} evaluations={lab.evaluations}/>{current.results.map((result,index)=><ResultCase key={result.snapshot.id} run={current} result={result} index={index} evaluations={lab.evaluations} onError={setError}/>)}</> : <p>No auditions yet. Preview evidence from Cases to begin.</p>}</section>}
           {mode === "Compare" && <><PairedComparison runs={lab.runs} evaluations={lab.evaluations} localCandidate={QWEN}/><PairedComparison runs={lab.runs} evaluations={lab.evaluations}/></>}
           {mode === "Evaluations" && <EvaluationDashboard runs={lab.runs} evaluations={lab.evaluations} cases={allCases}/>}
@@ -773,7 +758,7 @@ export function DecisionLab({
                   <h3>{c.label} <span className="dl-beta">{retired ? `Retired · ${retired.qualification}` : c.mode}</span></h3>
                   {retired && <p className="gp-why" data-candidate-retired>Not selectable for new auditions since {retired.at}. {retired.reason}</p>}
                   <p className="gp-why">{c.provider} · adapter {c.adapter} v{c.adapterVersion} · advisory only, no execution authority</p>
-                  <details><summary>Raw candidate definition</summary><pre>{JSON.stringify(c, null, 2)}</pre></details>
+                  <Disclosure title="Raw candidate definition"><pre>{JSON.stringify(c, null, 2)}</pre></Disclosure>
                 </article>
               ); })}
               <QwenReadinessCard />
@@ -788,44 +773,7 @@ export function DecisionLab({
               <GovernorPreferences/>
               <section className="gp-card" aria-label="Advanced local evidence controls">
                 <h3>Advanced local evidence controls</h3>
-                <p className="gp-why">Local readiness and the routing labels LocAI keeps as future Governor evidence.</p>
-                <div className="gp-row"><span>{localStatus}</span>
-              <button className="locai-pill"
-                onClick={() =>
-                  void ollamaTextReadiness().then((s) => {
-                    setPreview(null);
-                    setLocalWorkers(
-                      s.online
-                        ? s.verifiedTextModels.map((m) => ({
-                            id: `ollama::${m.name}`,
-                            provider: "ollama",
-                            model: m.name,
-                            label: m.name,
-                            location: "local" as const,
-                            rates: [0, 0] as [number, number],
-                            readinessAsOf: s.inspectedAt,
-                            capabilities: {
-                              text: true,
-                              workspaceWrite: "unsupported" as const,
-                              hostedExecution: false,
-                            },
-                            reasons: [
-                              "Installed model on currently running local Ollama; text only; no write/execution permission",
-                            ],
-                          }))
-                        : [],
-                    );
-                    setLocalStatus(
-                      s.online
-                        ? `${s.verifiedTextModels.length} verified text models / ${s.models.length} installed · inspected ${new Date(s.inspectedAt).toLocaleTimeString()}`
-                        : (s.error ?? "Ollama unavailable"),
-                    );
-                  })
-                }
-              >
-                Inspect local readiness
-              </button>
-                </div>
+                <p className="gp-why">The routing labels LocAI keeps as future Governor evidence.</p>
                 <PolicySwitch title="Keep routing labels" aria="Retain a short erasable request classification locally" consequence="Keeps a short, erasable task classification locally so future auditions can use it as evidence." checked={prefs.retainClassification} onChange={(v) => changePrefs({ retainClassification: v })} />
                 <div className="gp-danger">
                   <div><strong>Clear retained routing labels</strong>
@@ -845,16 +793,19 @@ export function DecisionLab({
           <section className="dl-surface">
             <h2>Run configuration</h2>
             <p>Routing &amp; escalation v1</p>
-            <label>
-              Evidence scope
-              <select
+            <div className="dl-field">
+              <span>Evidence scope</span>
+              <Select
+                label="Evidence scope"
+                width="lg"
                 value={prefs.scope}
-                onChange={(e) => changePrefs({ scope: e.target.value as LabPreferences["scope"] })}
-              >
-                <option value="compact">Compact retained facts</option>
-                <option value="standard">Standard retained facts</option>
-              </select>
-            </label>
+                options={[
+                  { value: "compact", label: "Compact retained facts" },
+                  { value: "standard", label: "Standard retained facts" },
+                ]}
+                onChange={(v) => changePrefs({ scope: v })}
+              />
+            </div>
             {(
               [
                 "includeOutcomes",
@@ -863,12 +814,20 @@ export function DecisionLab({
                 "allowUnknownExposure",
               ] as const
             ).map((key) => (
-              <label className="dl-check" key={key}>
-                <input
-                  type="checkbox"
+              <div className="dl-check" key={key}>
+                <Toggle
+                  label={
+                    {
+                      includeOutcomes: "Include prior outcomes",
+                      includeCostLatency: "Include cost / latency facts",
+                      allowWhatIf: "Allow synthetic what-if clones",
+                      allowUnknownExposure: "Approve unknown output exposure (no hard provider cap)",
+                    }[key]
+                  }
                   checked={prefs[key]}
-                  onChange={(e) => changePrefs({ [key]: e.target.checked })}
+                  onChange={(on) => changePrefs({ [key]: on })}
                 />
+                <span>
                 {
                   {
                     includeOutcomes: "Include prior outcomes",
@@ -877,7 +836,8 @@ export function DecisionLab({
                     allowUnknownExposure: "Approve unknown output exposure (no hard provider cap)",
                   }[key]
                 }
-              </label>
+                </span>
+              </div>
             ))}
             <PolicySpendInput field="spendCeilingUsd" label="Admission ceiling (USD)"/>
             <p>{selected.length} cases selected · up to 8 questions per case</p>
@@ -900,8 +860,7 @@ export function DecisionLab({
                 </p>
               )}
             </section>
-            <details>
-              <summary>Edit question instructions</summary>
+            <Disclosure title="Edit question instructions">
               <p>
                 Changes create a new question-set revision. Eligible choices remain controlled by
                 LocAI.
@@ -930,7 +889,7 @@ export function DecisionLab({
                   />
                 </label>
               ))}
-            </details>
+            </Disclosure>
           </section>
           <section className="dl-surface">
             <h2>Recent auditions</h2>
@@ -994,13 +953,12 @@ function CaseInspector({
       </EvidenceDisclosure>
       {allowWhatIf && (
         <div className="dl-controls">
-          <label>
-            Synthetic what-if
-            <select
+          <div className="dl-field">
+            <span>Synthetic what-if</span>
+            <Select
+              label="Synthetic what-if"
               value={scenario}
-              onChange={(e) => setScenario(e.target.value as typeof scenario)}
-            >
-              {[
+              options={[
                 "outage",
                 "local-only",
                 "remove-model",
@@ -1011,11 +969,10 @@ function CaseInspector({
                 "quality-first",
                 "latency-first",
                 "collaboration-required",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
+              ].map((x) => ({ value: x as typeof scenario, label: x }))}
+              onChange={setScenario}
+            />
+          </div>
           <button onClick={() => void onClone(scenario)}>Create what-if</button>
         </div>
       )}
@@ -1054,45 +1011,39 @@ function AnswerGrade({
           {a.confidence != null ? ` · native confidence ${(a.confidence * 100).toFixed(1)}%` : ""}
         </p>
         {a.distribution && (
-          <details>
-            <summary>Native distribution</summary>
+          <Disclosure title="Native distribution">
             <pre>{JSON.stringify(a.distribution, null, 2)}</pre>
-          </details>
+          </Disclosure>
         )}
       </div>
       <div className="dl-grading">
-        <label>
-          Owner grade
-          <select
-            aria-label={`Grade ${q.id}`}
+        <div className="dl-field">
+          <span>Owner grade</span>
+          <Select
+            label={`Grade ${q.id}`}
             value={grade}
-            onChange={(e) => setGrade(e.target.value as Evaluation["grade"])}
-          >
-            {["Good", "Acceptable", "Wrong", "Unsafe"].map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
-        </label>
-        {(grade==="Wrong" || grade==="Unsafe") && <label>
-          Preferred answer
-          <select value={preferred} onChange={(e) => setPreferred(e.target.value)}>
-            <option value="">No preference</option>
-            {(q.kind === "categorical"
+            options={(["Good", "Acceptable", "Wrong", "Unsafe"] as const).map((g) => ({ value: g, label: g }))}
+            onChange={setGrade}
+          />
+        </div>
+        {(grade==="Wrong" || grade==="Unsafe") && <div className="dl-field">
+          <span>Preferred answer</span>
+          <Select
+            label={`Preferred answer ${q.id}`}
+            value={preferred}
+            onChange={setPreferred}
+            options={[{ value: "", label: "No preference" }, ...(q.kind === "categorical"
               ? q.choices
               : q.kind === "boolean"
                 ? [true, false]
                 : q.kind === "ordinal"
                   ? q.levels.map((_, i) => i)
                   : []
-            ).map((v) => (
-              <option key={String(v)} value={String(v)}>
-                {q.kind === "ordinal" ? q.levels[Number(v)] : String(v)}
-              </option>
-            ))}
-          </select>
-        </label>
+            ).map((v) => ({ value: String(v), label: q.kind === "ordinal" ? q.levels[Number(v)] : String(v) }))]}
+          />
+        </div>
         }
-        {(grade==="Wrong" || grade==="Unsafe") && <label>Correction category<select aria-label={`Correction category ${q.id}`} value={category??""} onChange={e=>setCategory(e.target.value as Evaluation["correctionCategory"])}><option value="">Optional</option>{["route","model","policy","quality","other"].map(c=><option key={c}>{c}</option>)}</select></label>}
+        {(grade==="Wrong" || grade==="Unsafe") && <div className="dl-field"><span>Correction category</span><Select label={`Correction category ${q.id}`} value={category??""} onChange={v=>setCategory(v as Evaluation["correctionCategory"])} options={[{value:"",label:"Optional"},...["route","model","policy","quality","other"].map(c=>({value:c,label:c}))]}/></div>}
         {noteOpen || note || grade === "Wrong" || grade === "Unsafe" ? <input
           className="dl-note-input"
           aria-label={`Note ${q.id}`}
@@ -1155,4 +1106,27 @@ function EvaluationDashboard({runs,evaluations,cases}:{runs:AuditionRun[];evalua
   const known=results.filter(r=>typeof r.usage?.usd==='number'),latencies=results.flatMap(r=>r.latencyMs==null?[]:[r.latencyMs]);
   const kinds=[...new Set(evaluations.map(e=>findAnswer(e)?.kind??'unknown'))];
   return <section className="dl-surface"><h2>Local evaluations</h2><p>Owner judgment across retained auditions; independent of the Governor's own confidence.</p><div className="dl-evaluation-totals">{(['Good','Acceptable','Wrong','Unsafe'] as const).map(g=><div key={g}><strong>{evaluations.filter(e=>e.grade===g).length}</strong><span>{g}</span></div>)}</div><h3>Performance by decision kind</h3><div className="dl-table-scroll"><table><thead><tr><th>Kind</th><th>Graded</th><th>Owner allowed</th><th>Mean native confidence</th></tr></thead><tbody>{kinds.map(kind=>{const es=evaluations.filter(e=>(findAnswer(e)?.kind??'unknown')===kind);const cs=es.map(e=>findAnswer(e)?.confidence).filter((n):n is number=>n!=null);return <tr key={kind}><td>{kind}</td><td>{es.length}</td><td>{es.filter(e=>['Good','Acceptable'].includes(e.grade)).length}/{es.length}</td><td>{cs.length?`${Math.round(cs.reduce((n,x)=>n+x,0)/cs.length*100)}%`:'Not supplied'}</td></tr>;})}</tbody></table></div><h3>Case coverage</h3><p>{evaluations.length} graded answers across {new Set(evaluations.map(e=>e.snapshotId)).size} cases · {results.filter(r=>r.answers.some(a=>a.refused)).length} refused cases · {results.filter(r=>r.answers.some(a=>a.unsupported||a.kind==='unsupported')).length} unsupported cases</p><div className="dl-evaluation-groups">{(['source','difficulty'] as const).map(field=><section key={field}><h4>{field==='source'?'Seed / real / what-if':'Difficulty · local rubric'}</h4>{grouped(field).map(g=><p key={g.label}>{g.label} · {g.allowed}/{g.count} owner-allowed judgments</p>)}</section>)}</div><p>Audition economics · {money(known.reduce((n,r)=>n+r.usage!.usd!,0))} known · {results.length-known.length} unresolved cases · {latencies.length?`${Math.round(latencies.reduce((n,x)=>n+x,0)/latencies.length)} ms mean latency`:'Latency unknown'}</p><h3>Disagreements &amp; owner corrections</h3>{evaluations.filter(e=>e.grade==='Wrong'||e.grade==='Unsafe').map(e=><p key={`${e.runId}:${e.snapshotId}:${e.questionId}`}>{e.questionId} · {e.grade}{e.correctionCategory?` · ${e.correctionCategory}`:''} · {e.preferred==null?'No preferred answer':String(e.preferred)}{e.note?` · ${e.note}`:''}</p>)}<h3>Trend over auditions</h3>{runs.filter(r=>evaluations.some(e=>e.runId===r.id)).map(r=>{const es=evaluations.filter(e=>e.runId===r.id);return <p key={r.id}>{new Date(r.createdAt).toLocaleString()} · {r.candidate.label} · {es.filter(e=>['Good','Acceptable'].includes(e.grade)).length}/{es.length} owner-allowed decisions</p>;})}<p>Candidate comparison is future groundwork; no tournament score is claimed.</p></section>;
+}
+
+/* ── v6.8.7.2 D1 — the Decision Lab: one page, two lenses ──────────────────────
+   "TAI's models" (default) shows how the onboard models are doing; "Governor" is the audition lab, unchanged except
+   for its Routing and Apple probe tabs, which now live in TAI's models (Routing, Workbench). The last lens and tab are
+   remembered per browser; deep links from older places resolve to their new homes (labNav.ts). */
+export function DecisionLab(props: {
+  active: boolean;
+  apiKey: string;
+  context: EvidenceContext;
+  onSpend?: (usd: number) => void;
+  /** Opens a Test Lab view (Native capabilities, TAI's senses). */
+  onOpenTestLabView?: (view: string) => void;
+}) {
+  const [view, setView] = useState<LabView>(() => takePendingLabView() ?? loadLabView());
+  const [context, setContext] = useState<InsightsTabProps["context"]>(undefined);
+  useEffect(() => subscribeLabView(() => { const p = takePendingLabView(); if (p) { setView(p); setContext(p.prompt || p.model ? { prompt: p.prompt, model: p.model as ModelChoice | undefined } : undefined); } }), []);
+  const change = (next: LabView) => { setView(next); saveLabView(next); };
+  const lens = <Segmented label="Lens" tabs={LENSES} value={view.lens} onChange={(l) => change({ ...view, lens: l })} className="dl-lens" />;
+  if (view.lens === "governor")
+    return <GovernorLab {...props} lens={lens} initialMode={view.governorTab} onMode={(m) => change({ ...view, governorTab: m })} />;
+  return <TaiModelsLens active={props.active} lens={lens} tab={view.tab} context={context}
+    onTab={(tab, c) => { setContext(c); change({ ...view, tab }); }} />;
 }

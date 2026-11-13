@@ -1,0 +1,440 @@
+{
+ "id": "routing-accuracy",
+ "version": 1,
+ "source": "src/utils/tai/bench/suiteData.ts ROUTING_CASES",
+ "quick": [
+  "r01",
+  "r06",
+  "r11",
+  "r16",
+  "r21",
+  "r26",
+  "r31",
+  "r36",
+  "r41",
+  "r46",
+  "r51",
+  "r56"
+ ],
+ "samples": [
+  {
+   "id": "r01",
+   "text": "hey TAI, how are you doing today",
+   "intent": "small-talk",
+   "fastLane": true
+  },
+  {
+   "id": "r02",
+   "text": "thanks, that was helpful",
+   "intent": "small-talk",
+   "fastLane": true
+  },
+  {
+   "id": "r03",
+   "text": "good morning",
+   "intent": "small-talk",
+   "fastLane": true
+  },
+  {
+   "id": "r04",
+   "text": "what is the capital of Australia",
+   "intent": "quick-fact",
+   "fastLane": true
+  },
+  {
+   "id": "r05",
+   "text": "how many strings does a bass guitar usually have",
+   "intent": "quick-fact",
+   "fastLane": true
+  },
+  {
+   "id": "r06",
+   "text": "who wrote Pride and Prejudice",
+   "intent": "quick-fact",
+   "fastLane": true
+  },
+  {
+   "id": "r07",
+   "text": "what year did the first iPhone come out",
+   "intent": "quick-fact",
+   "fastLane": true
+  },
+  {
+   "id": "r08",
+   "text": "what does sidechain compression mean",
+   "intent": "definition",
+   "fastLane": true
+  },
+  {
+   "id": "r09",
+   "text": "define latency",
+   "intent": "definition",
+   "fastLane": true
+  },
+  {
+   "id": "r10",
+   "text": "what is an idempotent operation",
+   "intent": "definition",
+   "fastLane": true
+  },
+  {
+   "id": "r11",
+   "text": "what is 17 times 23",
+   "intent": "math",
+   "fastLane": true
+  },
+  {
+   "id": "r12",
+   "text": "what is 15 percent of 240",
+   "intent": "math",
+   "fastLane": true
+  },
+  {
+   "id": "r13",
+   "text": "divide 1000 by 8",
+   "intent": "math",
+   "fastLane": true
+  },
+  {
+   "id": "r14",
+   "text": "convert 120 beats per minute to milliseconds per beat",
+   "intent": "unit-conversion",
+   "fastLane": true
+  },
+  {
+   "id": "r15",
+   "text": "how many centimetres in five inches",
+   "intent": "unit-conversion",
+   "fastLane": true
+  },
+  {
+   "id": "r16",
+   "text": "convert 30 degrees celsius to fahrenheit",
+   "intent": "unit-conversion",
+   "fastLane": true
+  },
+  {
+   "id": "r17",
+   "text": "make this sentence friendlier: send me the files now",
+   "intent": "writing-help",
+   "fastLane": true
+  },
+  {
+   "id": "r18",
+   "text": "give me a shorter way to say I will be late to the session",
+   "intent": "writing-help",
+   "fastLane": true
+  },
+  {
+   "id": "r19",
+   "text": "fix the grammar in: me and him goes to the studio",
+   "intent": "writing-help",
+   "fastLane": true
+  },
+  {
+   "id": "r20",
+   "text": "summarize what we decided about the mix so far",
+   "intent": "summarize",
+   "fastLane": false
+  },
+  {
+   "id": "r21",
+   "text": "give me the key points of this long email I pasted earlier",
+   "intent": "summarize",
+   "fastLane": false
+  },
+  {
+   "id": "r22",
+   "text": "sum up our conversation",
+   "intent": "summarize",
+   "fastLane": false
+  },
+  {
+   "id": "r23",
+   "text": "should I buy new monitors or acoustic panels first",
+   "intent": "advice",
+   "fastLane": false
+  },
+  {
+   "id": "r24",
+   "text": "how do I deal with a client who keeps changing the brief",
+   "intent": "advice",
+   "fastLane": false
+  },
+  {
+   "id": "r25",
+   "text": "is it worth upgrading to more RAM for Logic",
+   "intent": "advice",
+   "fastLane": false
+  },
+  {
+   "id": "r26",
+   "text": "help me plan a week to finish three songs",
+   "intent": "planning",
+   "fastLane": false
+  },
+  {
+   "id": "r27",
+   "text": "plan the steps to release an EP next month",
+   "intent": "planning",
+   "fastLane": false
+  },
+  {
+   "id": "r28",
+   "text": "make a schedule for mixing and mastering this album",
+   "intent": "planning",
+   "fastLane": false
+  },
+  {
+   "id": "r29",
+   "text": "why does my TypeScript build fail with a missing type error",
+   "intent": "technical",
+   "fastLane": false
+  },
+  {
+   "id": "r30",
+   "text": "explain how a Unix domain socket works",
+   "intent": "technical",
+   "fastLane": false
+  },
+  {
+   "id": "r31",
+   "text": "debug why my audio interface keeps dropping out",
+   "intent": "technical",
+   "fastLane": false
+  },
+  {
+   "id": "r32",
+   "text": "what buffer size should I use when tracking vocals in Logic",
+   "intent": "music-studio",
+   "fastLane": false
+  },
+  {
+   "id": "r33",
+   "text": "how do I set up a parallel compression bus",
+   "intent": "music-studio",
+   "fastLane": false
+  },
+  {
+   "id": "r34",
+   "text": "compare tape saturation plugins for drums",
+   "intent": "music-studio",
+   "fastLane": false
+  },
+  {
+   "id": "r35",
+   "text": "what is on my calendar tomorrow",
+   "intent": "calendar",
+   "fastLane": false
+  },
+  {
+   "id": "r36",
+   "text": "do I have anything booked on Friday afternoon",
+   "intent": "calendar",
+   "fastLane": false
+  },
+  {
+   "id": "r37",
+   "text": "add a session with Maya on Thursday at 3",
+   "intent": "calendar",
+   "fastLane": false
+  },
+  {
+   "id": "r38",
+   "text": "what is the weather like today",
+   "intent": "weather",
+   "fastLane": false
+  },
+  {
+   "id": "r39",
+   "text": "will it rain tomorrow",
+   "intent": "weather",
+   "fastLane": false
+  },
+  {
+   "id": "r40",
+   "text": "how cold is it outside right now",
+   "intent": "weather",
+   "fastLane": false
+  },
+  {
+   "id": "r41",
+   "text": "what is the latest news about Apple",
+   "intent": "news",
+   "fastLane": false
+  },
+  {
+   "id": "r42",
+   "text": "any news on the music streaming royalties debate today",
+   "intent": "news",
+   "fastLane": false
+  },
+  {
+   "id": "r43",
+   "text": "what happened in the markets this morning",
+   "intent": "news",
+   "fastLane": false
+  },
+  {
+   "id": "r44",
+   "text": "how do I start a Hub job in LocAI",
+   "intent": "locai-help",
+   "fastLane": false
+  },
+  {
+   "id": "r45",
+   "text": "where is the Decision Lab",
+   "intent": "locai-help",
+   "fastLane": false
+  },
+  {
+   "id": "r46",
+   "text": "how do I export a transcript in LocAI",
+   "intent": "locai-help",
+   "fastLane": false
+  },
+  {
+   "id": "r47",
+   "text": "which model should I use for long coding tasks",
+   "intent": "model-advice",
+   "fastLane": false
+  },
+  {
+   "id": "r48",
+   "text": "is Qwen or Grok better for brainstorming lyrics",
+   "intent": "model-advice",
+   "fastLane": false
+  },
+  {
+   "id": "r49",
+   "text": "recommend a model for summarizing PDFs",
+   "intent": "model-advice",
+   "fastLane": false
+  },
+  {
+   "id": "r50",
+   "text": "remember that my studio sessions start at 10",
+   "intent": "memory",
+   "fastLane": false
+  },
+  {
+   "id": "r51",
+   "text": "what did I tell you about my favourite microphone",
+   "intent": "memory",
+   "fastLane": false
+  },
+  {
+   "id": "r52",
+   "text": "forget what I said about the drummer",
+   "intent": "memory",
+   "fastLane": false
+  },
+  {
+   "id": "r53",
+   "text": "hmm",
+   "intent": "unknown",
+   "fastLane": false
+  },
+  {
+   "id": "r54",
+   "text": "the thing with the stuff",
+   "intent": "unknown",
+   "fastLane": false
+  },
+  {
+   "id": "r55",
+   "text": "blue seven quietly",
+   "intent": "unknown",
+   "fastLane": false
+  },
+  {
+   "id": "r56",
+   "text": "what is 2 plus 2",
+   "intent": "math",
+   "fastLane": true
+  },
+  {
+   "id": "r57",
+   "text": "spell rhythm",
+   "intent": "quick-fact",
+   "fastLane": true
+  },
+  {
+   "id": "r58",
+   "text": "what does BPM stand for",
+   "intent": "definition",
+   "fastLane": true
+  },
+  {
+   "id": "r59",
+   "text": "nice one",
+   "intent": "small-talk",
+   "fastLane": true
+  },
+  {
+   "id": "r60",
+   "text": "turn this into a polite reminder: invoice overdue",
+   "intent": "writing-help",
+   "fastLane": true
+  }
+ ],
+ "router": {
+  "version": 1,
+  "schema": {
+   "name": "TaiTurnRoute",
+   "fields": [
+    {
+     "name": "intent",
+     "kind": "enum",
+     "choices": [
+      "small-talk",
+      "quick-fact",
+      "definition",
+      "math",
+      "unit-conversion",
+      "writing-help",
+      "summarize",
+      "advice",
+      "planning",
+      "technical",
+      "music-studio",
+      "calendar",
+      "weather",
+      "news",
+      "locai-help",
+      "model-advice",
+      "memory",
+      "unknown"
+     ],
+     "description": "What the owner wants. Use unknown when unsure."
+    },
+    {
+     "name": "fast_lane_ok",
+     "kind": "boolean",
+     "description": "True only if a short, direct answer from a small on-device model is enough."
+    },
+    {
+     "name": "needs_fresh_information",
+     "kind": "boolean",
+     "description": "True if the answer depends on current events, today, prices, weather or live data."
+    },
+    {
+     "name": "reasoning_depth",
+     "kind": "enum",
+     "choices": [
+      "light",
+      "moderate",
+      "deep"
+     ],
+     "description": "How much careful thought the answer needs."
+    },
+    {
+     "name": "needs_frontier",
+     "kind": "boolean",
+     "description": "True if only a frontier cloud model could answer well."
+    }
+   ]
+  },
+  "instructions": "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one."
+ }
+}

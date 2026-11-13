@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { recordRawCatalog, pendingDiscoveries, packetFor, __resetDiscoveriesForTests } from '../../src/utils/modelDiscovery';
-import { NewModelsIndicator } from '../../src/components/NewModelsIndicator';
+import { NewModelsSpace } from '../../src/components/NewModelsSpace';
 import { BUILT_IN_JOB_PRESETS, BUILT_IN_ROLE_PRESETS, recoverBatchWalletHolds, type HubJob } from '../../src/utils/hub';
 import {
   prepareIntegrationBatch, approveIntegrationBatch, batchApprovalSummary, buildBatchJob, setBatchConcurrency, integrationBatch,
@@ -57,21 +57,20 @@ function fixtureOps(opts: { failPlan?: (job: HubJob) => boolean; holdRun?: boole
 }
 const statesOf = (b: IntegrationBatch, jobs: Map<string, HubJob>) => b.models.map(m => batchModelState(m, m.jobId ? jobs.get(m.jobId) : undefined).state);
 
-await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.multi_select', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx nm-select / Learn & Integrate selected → prepareIntegrationBatch' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.multi_select', evidence: 'production-mount', sourceRef: 'src/components/NewModelsSpace.tsx pick toggles / Send to Model Integration → prepareIntegrationBatch' }, async () => {
   fresh();
   discovered(['gpt-terra-6.1', 'gpt-terra-6.1-mini', 'gpt-image-9']);
   const got: IntegrationBatch[] = [];
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={() => {}} onBatch={b => got.push(b)} />); });
-  await act(async () => { r.root.findByProps({ 'aria-haspopup': 'dialog' }).props.onClick(); });
-  const boxes = () => r.root.findAll(n => n.type === 'input' && n.props['data-nm-select']);
-  assert.deepEqual(boxes().map(b => b.props['data-nm-select']).sort(), ['openai:gpt-terra-6.1', 'openai:gpt-terra-6.1-mini'], 'only Hub (chat) candidates can be ticked; the image model cannot');
-  assert.equal(r.root.findAll(n => n.props['data-learn-selected']).length, 0, 'no batch action until something is selected');
-  await act(async () => { for (const b of boxes()) b.props.onChange(); });
-  assert.ok(boxes().every(b => b.props.checked), 'selection state is reflected on the cards');
-  const learn = r.root.findAll(n => n.type === 'button' && n.props['data-learn'] === 'openai:gpt-terra-6.1')[0];
-  assert.match(String(learn.props.className), /btn-ghost/, 'one primary action: per-card Learn & Integrate steps back while a selection exists');
-  await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-learn-selected'])[0].props.onClick(); });
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace onBatch={b => got.push(b)} />); });
+  const picks = () => r.root.findAll(n => n.type === 'button' && n.props['data-nm-select']);
+  assert.deepEqual(picks().map(b => b.props['data-nm-select']).sort(), ['openai:gpt-image-9', 'openai:gpt-terra-6.1', 'openai:gpt-terra-6.1-mini'], 'every new model can be picked (for Not for LocAI)');
+  assert.equal(r.root.findAll(n => n.props['data-learn-selected']).length, 0, 'no batch action until something is picked');
+  for (const b of picks()) await act(async () => { b.props.onClick(); });
+  assert.ok(picks().every(b => b.props['aria-checked']), 'selection state is reflected on the cards');
+  const send = r.root.findAll(n => n.type === 'button' && n.props['data-learn-selected'])[0];
+  assert.match(send.children.join(''), /Send 2 to Model Integration/, 'only chat (Hub candidate) models are counted; the image model cannot be sent');
+  await act(async () => { send.props.onClick(); });
   assert.equal(got.length, 1, 'one batch for the whole selection');
   assert.deepEqual(got[0].models.map(m => m.model).sort(), ['gpt-terra-6.1', 'gpt-terra-6.1-mini']);
   assert.equal(got[0].approval, undefined, 'nothing is approved by selecting');
@@ -240,18 +239,18 @@ provesStatic({ claim: 'v6862.batch_integration', id: 'v6862.i.batch_wallet_wired
   assert.match(hub, /\.\.\.\(job\.integrationBatch\?\[\{id:`hub:integration-batch:\$\{job\.integrationBatch\.batchId\}`,mode:'hard' as const,ceilingUsd:job\.integrationBatch\.batchCeilingUsd\}\]:\[\]\),\n {2}\]\.map\(ref=>/, 'every paid Hub turn of a batch job is admitted against the batch wallet too');
 });
 
-await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.single_model_flow_unchanged', evidence: 'production-mount', sourceRef: 'src/components/NewModelsIndicator.tsx (no onBatch) → Learn & Integrate → onRoute' }, async () => {
+await provesAsync({ claim: 'v6862.batch_integration', id: 'v6862.i.single_model_flow_unchanged', evidence: 'production-mount', sourceRef: 'src/components/NewModelsSpace.tsx (no onBatch) → Gather facts / More ways to do this → onRoute' }, async () => {
   fresh();
   discovered(['gpt-terra-solo']);
   const routed: string[] = [];
   let r!: TestRenderer.ReactTestRenderer;
-  await act(async () => { r = TestRenderer.create(<NewModelsIndicator onRoute={(s, p) => routed.push(`${s}:${p.model}`)} />); });
-  await act(async () => { r.root.findByProps({ 'aria-haspopup': 'dialog' }).props.onClick(); });
-  assert.equal(r.root.findAll(n => n.type === 'input' && n.props['data-nm-select']).length, 0, 'no checkboxes without a batch handler');
-  const learn = r.root.findAll(n => n.type === 'button' && n.props['data-learn'] === 'openai:gpt-terra-solo')[0];
-  assert.match(String(learn.props.className), /btn-primary/);
-  await act(async () => { learn.props.onClick(); });
-  await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-route'] === 'hub')[0].props.onClick(); });
+  await act(async () => { r = TestRenderer.create(<NewModelsSpace onRoute={(s, p) => routed.push(`${s}:${p.model}`)} />); });
+  assert.equal(r.root.findAll(n => n.props['data-learn-selected']).length, 0, 'no batch action without a batch handler');
+  assert.equal(r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox').length, 0, 'no raw checkboxes');
+  const card = r.root.findAll(n => n.type === 'article' && n.props['data-discovery'] === 'openai:gpt-terra-solo')[0];
+  const primary = card.findAll(n => n.type === 'button' && n.props['data-primary'])[0];
+  assert.match(String(primary.props.className), /ui-button--primary/);
+  await act(async () => { card.findAll(n => n.type === 'button' && n.props['data-route'] === 'hub')[0].props.onClick(); });
   assert.deepEqual(routed, ['hub:gpt-terra-solo']);
   assert.equal(packetFor('openai', 'gpt-terra-solo')!.routedTo.length, 0, 'routing is the App\'s job, exactly as before');
   await act(async () => { r.unmount(); });

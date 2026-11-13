@@ -28,7 +28,8 @@ import { emitBrowserEvent, newBrowserTaskId, onBrowserTaskStop } from './browser
 import { BROWSER_CONSENT_OFF } from './browserIntent';
 import { rankHybrid, words as rankWords, minSimilarityFor, type RankChunk } from '../../knowing/hybridRank';
 import type { SuppliedItem } from '../../knowing/modelSaw';
-import { packContext, type ContextManifest } from '../context/budget';
+import { type ContextManifest } from '../context/budget';
+import { packContextExact } from '../context/appleCounts';
 import { withPriority } from '../../knowing/workPriority';
 
 export const LOOKING = 'Looking that up. ';
@@ -234,8 +235,8 @@ async function lookUpTask(responder: TaiResponder, question: string, query: stri
 }
 
 /** Pack ranked passages into the smallest window that might answer (Apple's), best first (context/budget.ts). */
-export function packPassages(question: string, passages: readonly WebPassage[], instruction = WEB_INSTRUCTION): { kept: WebPassage[]; manifest: ContextManifest } {
-  const packed = packContext({ route: 'apple', instructions: instruction, message: question, passages: passages.map((p, i) => ({ id: p.label, kind: 'web-passage', rank: i, text: webDataBlock([p]) })) });
+export async function packPassages(question: string, passages: readonly WebPassage[], instruction = WEB_INSTRUCTION): Promise<{ kept: WebPassage[]; manifest: ContextManifest }> {
+  const packed = await packContextExact({ route: 'apple', instructions: instruction, message: question, passages: passages.map((p, i) => ({ id: p.label, kind: 'web-passage', rank: i, text: webDataBlock([p]) })) });
   const keep = new Set(packed.passages.map(p => p.id));
   return { kept: passages.filter(p => keep.has(p.label)), manifest: packed.manifest };
 }
@@ -243,7 +244,7 @@ export function packPassages(question: string, passages: readonly WebPassage[], 
 /** Rank, pack and answer from fetched pages (tools off); LocAI's sources line is appended. Returns the full reply. */
 export async function answerFromDocs(responder: TaiResponder, question: string, docs: readonly WebDoc[], context: Turn, o: { notes?: string[]; why: string }): Promise<string> {
   const ranked = await rankWebPassages(question, docs, { signal: context.signal });
-  const { kept: passages, manifest } = packPassages(question, ranked.passages);
+  const { kept: passages, manifest } = await packPassages(question, ranked.passages);
   const items: SuppliedItem[] = passages.map(p => ({ id: `${p.label} ${p.doc.url}`.slice(0, 200), kind: 'web-passage', revision: p.doc.textSha256, span: { unit: 'chars', start: p.start, end: p.end }, chars: p.text.length, extent: 'partial' }));
   const onRoute: Turn['onRoute'] = r => context.onRoute?.({ ...r, intent: 'web', read: 'host-first' } as Parameters<NonNullable<Turn['onRoute']>>[0]);
   onRoute({ answeredBy: 'none', tier: 'rules', contextManifest: manifest, reason: `${o.why}; ${passages.length} passage(s) by ${ranked.mode}${manifest.omitted.length ? ` (${manifest.omitted.length} left out by the context budget)` : ''}; a local brain answers from them with tools off.` } as Parameters<NonNullable<Turn['onRoute']>>[0]);

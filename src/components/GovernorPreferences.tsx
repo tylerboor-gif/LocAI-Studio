@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useSyncExternalStore } from "react";
 import { CLOUD_PROVIDER_ORDER } from "../globalNavigation";
+import { Toggle } from "./ui";
 import { APPLE, DEFAULT_POLICY, governorFirstPass, type GovernorPolicy } from "../utils/governor/protocol";
 import { APPLE_PROMOTION_ORDER, applePromotionOf, getLabState, setApplePromotion, subscribeLab, syncAppleCandidate, updateLab, type ApplePromotionStage } from "../utils/governor/store";
 import { appleBuildOf } from "../utils/governor/protocol";
@@ -32,7 +33,7 @@ function Segments<T extends string>({ label, value, options, onPick }: { label: 
   return <><div className="locai-pill-group" role="radiogroup" aria-label={label}>{options.map(([id, name]) => <button type="button" key={id} role="radio" aria-checked={value === id} aria-pressed={value === id} className={`locai-pill${value === id ? ' on' : ''}`} onClick={() => onPick(id)}>{name}</button>)}</div>{current && <p className="gp-effect" data-gp-effect={label}>{current[2]}</p>}</>;
 }
 export function PolicySwitch({ label, checked, onChange, title, consequence, aria }: { label?: string; title: string; consequence: string; checked: boolean; onChange: (v: boolean) => void; aria?: string }) {
-  return <label className="gp-switch"><input type="checkbox" role="switch" aria-label={aria ?? label ?? title} checked={checked} onChange={e => onChange(e.target.checked)} /><span className="gp-switch-track" aria-hidden /><span><strong>{title}</strong><small>{consequence}</small></span></label>;
+  return <div className="gp-switch"><Toggle label={aria ?? label ?? title} checked={checked} onChange={onChange} /><span><strong>{title}</strong><small>{consequence}</small></span></div>;
 }
 export function GovernorPreferences({ disabled = false }: { disabled?: boolean }) {
   const lab = useSyncExternalStore(subscribeLab, getLabState), policy = { ...DEFAULT_POLICY, ...lab.preferences.policy };
@@ -70,8 +71,8 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
         <div className="gp-providers">{CLOUD_PROVIDER_ORDER.map(provider => { const blocked = policy.blockedProviders?.includes(provider) ?? false, preferred = policy.preferredProviders?.includes(provider) ?? false; return (
           <div key={provider} className="gp-provider" data-state={blocked ? 'blocked' : preferred ? 'preferred' : 'allowed'}><strong>{provider}</strong>
             <span className="locai-pill-group">
-              <label className={`locai-pill${preferred ? ' on' : ''}`}><input className="gp-hidden-input" aria-label={`Prefer ${provider}`} type="checkbox" checked={preferred} onChange={e => toggleProvider('preferredProviders', provider, e.target.checked)} />Prefer</label>
-              <label className={`locai-pill danger${blocked ? ' on' : ''}`}><input className="gp-hidden-input" aria-label={`Block ${provider}`} type="checkbox" checked={blocked} onChange={e => toggleProvider('blockedProviders', provider, e.target.checked)} />Block</label>
+              <span className={`locai-pill${preferred ? ' on' : ''}`}><Toggle showState={false} label={`Prefer ${provider}`} checked={preferred} onChange={on => toggleProvider('preferredProviders', provider, on)} />Prefer</span>
+              <span className={`locai-pill danger${blocked ? ' on' : ''}`}><Toggle showState={false} label={`Block ${provider}`} checked={blocked} onChange={on => toggleProvider('blockedProviders', provider, on)} />Block</span>
             </span></div>); })}</div>
       </Card>
       <Card title="When should it ask me first?" why="How often a recommendation is held for your review, and whether it may suggest several models.">
@@ -105,7 +106,7 @@ export function GovernorPreferences({ disabled = false }: { disabled?: boolean }
       </Card>
       <Card title="Apple on-device candidate" why="Apple's model earns trust in steps. Each step is yours: advisory (auditions only) → shadow (decides beside Qwen, acting on nothing) → default first pass.">
         <p className="gp-fact" data-apple-stage={promotion.stage}>Now: <strong>{promotion.stage === 'default-first-pass' ? 'default first pass' : promotion.stage}</strong> · macOS build {build}</p>
-        {nextStage && <label className="gp-switch"><input type="checkbox" checked={accept} onChange={e => setAccept(e.target.checked)} aria-label={`Accept promotion to ${nextStage}`} /><span><strong>I accept moving Apple to {nextStage === 'default-first-pass' ? 'default first pass' : nextStage}</strong><small>{nextStage === 'shadow' ? 'Apple will answer the same Governor questions beside Qwen; its answers are recorded in Decision Lab and act on nothing.' : 'Apple can then be chosen as the first pass above.'}</small></span></label>}
+        {nextStage && <div className="gp-switch"><Toggle checked={accept} onChange={setAccept} label={`Accept promotion to ${nextStage}`} /><span><strong>I accept moving Apple to {nextStage === 'default-first-pass' ? 'default first pass' : nextStage}</strong><small>{nextStage === 'shadow' ? 'Apple will answer the same Governor questions beside Qwen; its answers are recorded in Decision Lab and act on nothing.' : 'Apple can then be chosen as the first pass above.'}</small></span></div>}
         <div className="gp-pair">
           {nextStage && <button type="button" className="locai-pill" disabled={!accept} onClick={() => void setApplePromotion(nextStage, { ownerAccepted: accept }).then(() => setAccept(false)).catch(e => setError(String(e)))}>Promote to {nextStage === 'default-first-pass' ? 'default first pass' : nextStage}</button>}
           {prevStage && <button type="button" className="locai-pill" onClick={() => void setApplePromotion(prevStage, { ownerAccepted: true, note: 'Stepped back by the owner' }).then(() => promotion.stage === 'default-first-pass' && first.firstPass === 'apple-on-device' ? patch({ firstPass: 'qwen' }) : undefined).catch(e => setError(String(e)))}>Step back to {prevStage}</button>}

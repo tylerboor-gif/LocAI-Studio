@@ -5,6 +5,7 @@
 // Launcher answers are scripted; no microphone, WebGL pixels or Mac layout is claimed.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
+import { TAI_TABS, subscribeLabView, takePendingLabView } from '../../src/utils/tai/insights/labNav';
 import { readFileSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -35,7 +36,7 @@ const summaries = (el: Element) => [...el.querySelectorAll('summary')].map(s => 
 // v6.8.6.5 Gate 4b (rewrite): "What the model saw" joins the diagnostics, after Telemetry data.
 const DIAGNOSTICS = ['Intelligence · last 50 turns', 'TAI activity', 'TAI memory', 'Native apps', 'Telemetry data', 'What the model saw', 'Speed pass · whole turns', 'Acceptance'];
 
-await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_controls_diagnostics_in_tuning', evidence: ['production-mount'], sourceRef: 'TestLab usage-rail portal (TaiSessionUsage, BackgroundPresenceRetiredNotice, TaiRailStatus) · TaiTuningWorkspace areas (Voice calibration | Diagnostics → TaiNativeRail)' }, async () => {
+await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_controls_diagnostics_in_tuning', evidence: ['production-mount'], sourceRef: 'TestLab usage-rail portal (TaiSessionUsage, BackgroundPresenceRetiredNotice, TaiRailStatus) · TaiTuningWorkspace areas; status line → Decision Lab (insights/labNav)' }, async () => {
   await idbPutStrict('test-lab:experiments:v1', JSON.stringify([{ id: 'tai-companion', status: 'experiment', note: '', updatedAt: 0 }]));
   const host = document.createElement('div'), rail = document.createElement('div'), usage = document.createElement('div'); document.body.append(host, rail, usage);
   const root = createRoot(host);
@@ -63,39 +64,38 @@ await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.e.rail_keeps_live_c
     assert.equal(label.querySelector('[data-switch-state]')!.textContent, 'On');
     assert.equal(label.getAttribute('data-switch-on'), 'true');
     await toggle(heyTy, false);
-    // The status line opens TAI Tuning on Diagnostics: the same panels, unchanged.
+    // v6.8.7.2 D9 (rewrite): the status line opens model health in the Decision Lab (TAI's models › Overview); TAI
+    // Diagnostics is retired, so no Test Lab area holds a diagnostics stack.
+    let asked = 0; const off = subscribeLabView(() => { asked++; });
     await click(usage.querySelector('[data-open-diagnostics]'));
-    const tuning = host.querySelector('[data-tai-tuning]')!;
-    assert.equal(tuning.getAttribute('data-ttune-view'), 'diagnostics');
-    const diag = tuning.querySelector('[data-tai-native-rail]')!;
-    assert.ok(diag, 'diagnostics are in TAI Tuning');
-    assert.deepEqual(summaries(diag), ['Speed · main-thread stalls', ...DIAGNOSTICS]);
-    assert.ok(!summaries(diag).includes('Apple probe'), 'model judgement is in Decision Lab, not duplicated here');
-    // v6.8.6.3 Gate C (R-13): the Test Lab header pills choose the area (TAI Voice ↔ TAI Diagnostics); the status line
-    // selected the TAI Diagnostics pill. Only the open area is mounted; switching to the Companion and back keeps it.
-    assert.equal(host.querySelector('[data-tl-experiment="tai-diagnostics"]')!.getAttribute('aria-selected'), 'true', 'the TAI Diagnostics pill is selected');
+    off();
+    assert.equal(asked, 1, 'one request to open the Decision Lab');
+    assert.deepEqual(takePendingLabView(), { lens: 'tai', tab: 'overview' });
+    assert.equal(host.querySelector('[data-tl-experiment="tai-diagnostics"]'), null, 'no TAI Diagnostics pill');
+    assert.equal(host.querySelector('[data-tai-native-rail]'), null, 'no diagnostics stack anywhere in Test Lab');
+    // The Test Lab header pills choose the area; only the open area is mounted; switching to the Companion and back keeps it.
     assert.equal(host.querySelector('[data-ttune-area]'), null, 'no second row of area pills inside the view');
     await click(host.querySelector('[data-tl-experiment="tai-voice"]'));
     assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'voice');
-    assert.equal(host.querySelector('[data-tai-tuning] [data-tai-native-rail]'), null, 'only the open area is mounted');
-    await click(host.querySelector('[data-tl-experiment="tai-diagnostics"]'));
+    await click(host.querySelector('[data-tl-experiment="tai-activity"]'));
+    assert.equal(host.querySelectorAll('[data-tai-tuning]').length, 1, 'only the open area is mounted');
     await click(host.querySelector('[data-tl-experiment="tai-companion"]'));
     assert.equal(host.querySelector('[data-tai-tuning]'), null);
-    await click(host.querySelector('[data-tl-experiment="tai-diagnostics"]'));
-    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'diagnostics', 'the area is its pill');
+    await click(host.querySelector('[data-tl-experiment="tai-activity"]'));
+    assert.equal(host.querySelector('[data-tai-tuning]')!.getAttribute('data-ttune-view'), 'activity', 'the area is its pill');
+    assert.ok(host.querySelector('[data-tai-activity-memory]'), "TAI's memory is the third panel of TAI Activity");
     assert.ok(rail.querySelector('[data-tai-contextual-settings]'), 'and the rail still holds the session settings');
   } finally { await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove(); }
 });
 
-provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/pages/DecisionLab.tsx (Native capabilities view) · src/components/TaiNativeRail.tsx' }, () => {
-  const lab = readFileSync('src/pages/DecisionLab.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
-  // v6.8.6.3 Gate C (R-13): Native capabilities itself moved to Test Lab (Decision Lab keeps a link); Apple probe and
-  // benchmarks compare models, so they stay in Decision Lab, once. Stage 3 U.7 (rewrite R-22): the "moved" notice is gone,
-  // the tab is named for what it holds ("Apple probe"), and the link to Native capabilities stays in its heading.
-  assert.match(lab, /mode === "Apple probe" && <>[\s\S]{0,300}data-dl-apple-bench[\s\S]{0,300}data-dl-open-native[\s\S]{0,300}<LazyDetails summary="Apple probe"><AppleProbePanel \/><\/LazyDetails>\s*<LazyDetails summary="Benchmarks"><BenchmarksPanel \/><\/LazyDetails>/);
-  assert.doesNotMatch(lab, /data-dl-native-moved|moved to Test Lab<\/h2>/, 'no transitional notice');
-  assert.doesNotMatch(lab, /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
-  assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel/, 'one home, not two');
+provesStatic({ claim: ['v6851.rail_rehome'], id: 'v6851.e.model_judgement_lives_in_decision_lab', sourceRef: 'src/utils/tai/insights/labNav.ts TAI_TABS · src/components/insights/TaiModelsLens.tsx · src/components/TaiNativeRail.tsx' }, () => {
+  // v6.8.7.2 D8/D9 (rewrite): model judgement — trying a prompt (Workbench) and check-ups (Skills) — lives in the
+  // Decision Lab's TAI's models lens, once. Behaviour is proven in v6872-insights-workbench / -skills; this keeps one home.
+  const lens = readFileSync('src/components/insights/TaiModelsLens.tsx', 'utf8'), rail = readFileSync('src/components/TaiNativeRail.tsx', 'utf8');
+  assert.deepEqual(TAI_TABS.map(t => t.id).filter(t => t === 'workbench' || t === 'skills'), ['skills', 'workbench']);
+  assert.match(lens, /workbench: <InsightsWorkbench/); assert.match(lens, /skills: <InsightsSkills/);
+  assert.doesNotMatch(rail, /AppleProbePanel|BenchmarksPanel|InsightsWorkbench/, 'one home, not two');
+  assert.doesNotMatch(readFileSync('src/pages/DecisionLab.tsx', 'utf8'), /<NativeCapabilitiesLab/, 'one Native capabilities component, in Test Lab');
 });
 
 await provesAsync({ claim: ['v6851.rail_rehome'], id: 'v6851.r1.native_build_202_observed_until_finished_or_failed', evidence: ['production-mount'], sourceRef: 'NativeAppsPanel → one POST → status-only observation → terminal status, no polling after done/unmount' }, async () => {

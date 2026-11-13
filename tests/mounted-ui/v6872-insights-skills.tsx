@@ -1,0 +1,149 @@
+// v6.8.7.2 Gate 4 — the Skills tab, mounted with the real tab props and a stubbed launcher.
+// Behaviour only: what Ty reads before and after a click, why a skill dropped, and where a failure opens.
+import '../support/setup';
+import { strict as assert } from 'node:assert';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { InsightsSkills } from '../../src/components/insights/InsightsSkills';
+import type { InsightsTabProps } from '../../src/components/insights/types';
+import { setInsightsTransportForTests, type InsightsSummary, type SkillRun } from '../../src/utils/tai/insights/client';
+import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+const domWindow = document.defaultView!;
+Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
+const C = { claim: 'v6872.g4_insights_skills', evidence: 'production-mount' as const };
+const settle = (ms = 30) => new Promise(r => setTimeout(r, ms));
+const DAY = 86_400_000, NOW = Date.UTC(2026, 10, 12);
+
+const run = (at: number, passed: number, samples: number, extra: Partial<SkillRun> = {}): SkillRun => ({ runId: `r${at}`, at, size: 'quick', engine: 'apple-evaluations', judge: null, samples, passed, graded: {}, osBuild: '27A100', failures: [], ...extra });
+const summary = (o: { lastAt: number; osBuild?: string; agreement?: { agreed: number; rated: number } }): InsightsSummary & { judgeAgreement?: unknown } => ({
+  generatedAt: NOW, range: '7d', since: NOW - 7 * DAY, turns: 10, retentionDays: 30,
+  models: { apple: { turns: 5, lastUsed: NOW, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] }, qwen: { turns: 5, lastUsed: NOW, firstWordsMs: [], wordsPerSecond: [], wholeTurnMs: [] } },
+  routing: { apple: 1, appleAssisted: 0, qwen: 0, web: 0, cloud: 0, none: 0 },
+  lastCheckup: { runId: 'r2', at: o.lastAt, size: 'quick', osBuild: o.osBuild ?? '27A100', graded: {}, skills: 3 },
+  hardware: [{ at: NOW, memoryPressure: 'normal', thermalState: 'nominal', lowPowerMode: false, totalMemBytes: null, freeMemBytes: null, otherBytes: null, processes: {}, osBuild: '27A100' }],
+  skills: [
+    { skillId: 'routing-accuracy', subject: 'router-apple', runs: [
+      run(NOW - DAY, 8, 10, { failures: [{ id: 'r06', input: 'what is the weather in Lisbon', expected: 'weather', actual: 'quick-fact', grade: 'wrong' }, { id: 'r07', input: 'play something calm', expected: 'music-studio', actual: 'unknown', grade: 'wrong' }] }),
+      run(NOW - 3 * DAY, 9, 10)] },
+    { skillId: 'fast-lane-quality', subject: 'apple', runs: [run(NOW - DAY, 19, 20, { judge: 'apple' })] },
+    { skillId: 'fast-lane-quality', subject: 'qwen', runs: [run(NOW - DAY, 12, 20, { judge: 'apple' })] },
+  ],
+  ...(o.agreement ? { judgeAgreement: o.agreement } : {}),
+});
+const LIST = { subjects: {}, estimates: { quick: 120_000, full: 600_000 }, skills: [
+  { id: 'routing-accuracy', name: "Understands what you're asking", subjects: ['router-apple', 'router-keywords'], judged: false, quickMs: 15000, fullMs: 70000 },
+  { id: 'fast-lane-quality', name: 'Answers quick questions well', subjects: ['apple', 'qwen'], judged: true, quickMs: 25000, fullMs: 100000 },
+] };
+
+const calls: Array<{ path: string; method: string; body?: string }> = [];
+let runningState: Record<string, unknown> | null = null;
+setInsightsTransportForTests((async (url: string, init?: RequestInit) => {
+  const path = String(url).replace('/launcher', ''); calls.push({ path, method: init?.method ?? 'GET', body: init?.body as string | undefined });
+  const ok = (b: unknown) => ({ ok: true, status: 200, json: async () => b }) as Response;
+  if (path === '/tai/evals/status') return ok({ engine: 'swift', ready: false, firstRun: true, running: null });
+  if (path === '/tai/evals/list') return ok(LIST);
+  if (path === '/tai/evals/run') { runningState = { runId: 'e1', state: 'running', size: JSON.parse(init!.body as string).size, engine: 'swift', preparing: true, done: 0 }; return ok(runningState); }
+  if (path.startsWith('/tai/evals/progress')) return ok({ ...runningState, state: 'cancelled' });
+  if (path === '/tai/evals/cancel') return ok({ cancelled: true });
+  return { ok: false, status: 404, json: async () => ({}) } as Response;
+}) as typeof fetch);
+
+const opened: Array<[string, unknown]> = [];
+const mount = async (s: InsightsSummary, over: Partial<InsightsTabProps> = {}) => {
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const props: InsightsTabProps = { summary: s, error: null, reload: () => undefined, model: 'both', range: '7d', visible: true, open: (t, c) => { opened.push([t, c]); }, ...over };
+  await act(async () => { root.render(<InsightsSkills {...props} />); await settle(); });
+  return { host, unmount: async () => { await act(async () => root.unmount()); host.remove(); } };
+};
+const q = (h: Element, sel: string) => h.querySelector(sel) as HTMLElement | null;
+const text = (h: Element, sel: string) => q(h, sel)?.textContent ?? '';
+const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await settle(); }); };
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.controls_estimate_before_click', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  const m = await mount(summary({ lastAt: NOW - DAY }));
+  try {
+    assert.match(text(m.host, '[data-sk-start-quick]'), /Quick check-up · about 2 minutes/); assert.match(text(m.host, '[data-sk-start-full]'), /Full check-up · about 10 minutes/);
+    assert.match(text(m.host, '[data-sk-first]'), /first time only/i);
+    assert.equal(calls.some(c => c.path === '/tai/evals/run'), false, 'nothing starts by itself');
+    assert.equal(q(m.host, '[data-sk-cancel]'), null);
+    await click(q(m.host, '[data-sk-start-quick]'));
+    const posted = calls.find(c => c.path === '/tai/evals/run')!; assert.equal(JSON.parse(posted.body!).size, 'quick');
+    assert.match(text(m.host, '[data-sk-state]'), /Getting ready \(first time only\)/);
+    assert.equal((q(m.host, '[data-sk-start-quick]') as HTMLButtonElement).disabled, true, 'one run at a time');
+    await click(q(m.host, '[data-sk-cancel]'));
+    assert.ok(calls.some(c => c.path === '/tai/evals/cancel'), 'Stop cancels the run');
+    assert.match(text(m.host, '[data-sk-state]'), /stopped/i);
+  } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.apple_beside_qwen_and_keywords', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  const m = await mount(summary({ lastAt: NOW - DAY }));
+  try {
+    const fast = q(m.host, '[data-sk-skill="fast-lane-quality"]')!;
+    assert.equal(fast.querySelectorAll('[data-sk-col]').length, 2); assert.match(text(fast, '[data-sk-col="apple"]'), /95% right · 19 of 20/); assert.match(text(fast, '[data-sk-col="apple"]'), /Good/);
+    assert.match(text(fast, '[data-sk-col="qwen"]'), /60% right/); assert.match(text(fast, '[data-sk-col="qwen"]'), /Struggling/);
+    assert.match(text(fast, '[data-sk-col="apple"] [data-sk-engine]'), /Scored by Apple's Evaluations/);
+    const route = q(m.host, '[data-sk-skill="routing-accuracy"]')!;
+    assert.match(text(route, '[data-sk-col="apple"]'), /Apple's decision/); assert.match(text(route, '[data-sk-col="apple"]'), /80% right/);
+    assert.match(text(route, '[data-sk-col="keywords"]'), /Keyword fallback rules/); assert.match(text(route, '[data-sk-col="keywords"] [data-sk-engine]'), /Scored by LocAI's own checker/);
+    assert.match(text(route, '[data-sk-col="keywords"] [data-sk-rate]'), /\d+(\.\d)?% right · \d+ of \d+ questions/, 'the keyword rules are scored in the browser');
+    assert.equal(route.querySelector('[data-sk-col="qwen"]'), null, 'Qwen does not make the routing decision');
+    assert.equal(q(route, '[data-sk-col="apple"] [role="img"]')!.getAttribute('aria-label'), 'Apple\'s decision across runs: 90% → 80% over 2 runs');
+  } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.failures_open_in_workbench', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  const m = await mount(summary({ lastAt: NOW - DAY }));
+  try {
+    const apple = q(m.host, '[data-sk-skill="routing-accuracy"] [data-sk-col="apple"]')!;
+    const fails = [...apple.querySelectorAll('[data-sk-failure]')]; assert.equal(fails.length, 2);
+    // Why it missed is simply on the page: no caret, nothing hidden, nothing to open.
+    const box = q(apple, '[data-sk-failures="apple"]')!;
+    assert.match(box.textContent ?? '', /Why it missed \(2\)/);
+    assert.equal(box.querySelector('button.ui-disclosure-button'), null, 'no caret to open it');
+    assert.equal(box.closest('[hidden]'), null, 'not inside a collapsed section');
+    assert.equal(apple.querySelectorAll('[aria-expanded="false"]').length, 0, 'the card has no collapsed folds at all');
+    const f = fails[0]; assert.match(f.textContent ?? '', /what is the weather in Lisbon/); assert.match(f.textContent ?? '', /What was expected/); assert.match(f.textContent ?? '', /weather/); assert.match(f.textContent ?? '', /What came back/); assert.match(f.textContent ?? '', /quick-fact/);
+    await click(q(f, '[data-sk-open-workbench]'));
+    assert.deepEqual(opened.at(-1), ['workbench', { prompt: 'what is the weather in Lisbon', expected: 'weather' }]);
+  } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.what_this_means_shown', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  const m = await mount(summary({ lastAt: NOW - DAY }));
+  try {
+    const cols = [...m.host.querySelectorAll('[data-sk-col]')]; assert.ok(cols.length > 0);
+    for (const c of cols) {
+      const why = q(c, '[data-ins-why]')!; assert.ok(why, 'every skill card explains itself');
+      assert.match(why.textContent ?? '', /What this means/); assert.match(why.textContent ?? '', /Compared with/);
+      assert.equal(why.closest('[hidden]'), null, 'visible, not folded away');
+      const kids = [...c.children]; const head = kids.findIndex(k => k.classList.contains('ins-line-head')), at = kids.indexOf(why);
+      assert.ok(at > head && at <= head + 2, 'it sits right under the card header and its one-line meaning');
+    }
+    assert.equal(m.host.querySelector('.ins-why .ui-disclosure-button'), null, 'no caret anywhere on it');
+  } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.judged_honesty_figure', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  let m = await mount(summary({ lastAt: NOW - DAY }));
+  try {
+    const fast = q(m.host, '[data-sk-skill="fast-lane-quality"]')!;
+    assert.match(text(fast, '[data-sk-judged]'), /Judged by Apple's model/); assert.equal(text(fast, '[data-sk-agreement]'), 'Not enough of your ratings yet');
+    assert.equal(q(m.host, '[data-sk-skill="routing-accuracy"] [data-sk-judged]'), null, 'only judged skills carry the label');
+  } finally { await m.unmount(); }
+  m = await mount(summary({ lastAt: NOW - DAY, agreement: { agreed: 34, rated: 42 } }));
+  try { assert.equal(text(m.host, '[data-sk-agreement]'), 'Agrees with your ratings 8 times in 10, from 42 rated turns'); } finally { await m.unmount(); }
+});
+
+await provesAsync({ ...C, id: 'v6872.g4.skills.checkup_due_notice', sourceRef: 'src/components/insights/InsightsSkills.tsx' }, async () => {
+  let m = await mount(summary({ lastAt: NOW - DAY }));
+  try { assert.equal(q(m.host, '[data-sk-due]'), null, 'a recent check-up on the same macOS is not nagged about'); } finally { await m.unmount(); }
+  m = await mount(summary({ lastAt: NOW - 10 * DAY }));
+  try { assert.match(text(m.host, '[data-sk-due]'), /10 days ago/); assert.ok(q(m.host, '[data-sk-start-quick]')); } finally { await m.unmount(); }
+  m = await mount(summary({ lastAt: NOW - DAY, osBuild: '27A050' }));
+  try { assert.match(text(m.host, '[data-sk-due]'), /macOS changed since the last check-up/); } finally { await m.unmount(); }
+  m = await mount(null as never, { summary: null, error: "LocAI isn't answering." });
+  try { assert.match(m.host.textContent ?? '', /LocAI isn't answering/); assert.equal(q(m.host, '[data-sk-start-quick]'), null); } finally { await m.unmount(); }
+});
+
+finishEvidenceSuite('v6872-insights-skills');

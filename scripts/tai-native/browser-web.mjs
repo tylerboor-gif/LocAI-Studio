@@ -89,7 +89,7 @@ export function createBrowserWeb({ invoke, now = () => Date.now(), engineUrl = (
   /** Keep one extracted page in memory as a document. */
   function keep(x, { url, origin = '', title = '', loadMs = 0, fetchMs = 0 }) {
     const text = String(x.text ?? '');
-    const doc = { docId: `doc-${sha256(`${x.url ?? url}\n${text}`).slice(0, 16)}`, url: String(x.url ?? url), title: String(x.title ?? title ?? '').slice(0, 300), origin: String(x.origin ?? origin ?? ''), text, chars: text.length, fullChars: Number(x.fullChars ?? text.length), truncated: !!x.truncated, method: String(x.method ?? ''), textSha256: sha256(text), ...(x.partial ? { partial: true } : {}), fetchedAt: now(), loadMs: Number(x.loadMs ?? loadMs ?? 0), fetchMs: Number(x.fetchMs ?? fetchMs) };
+    const doc = { docId: `doc-${sha256(`${x.url ?? url}\n${text}`).slice(0, 16)}`, url: String(x.url ?? url), title: String(x.title ?? title ?? '').slice(0, 300), origin: String(x.origin ?? origin ?? ''), text, chars: text.length, fullChars: Number(x.fullChars ?? text.length), truncated: !!x.truncated, method: String(x.method ?? ''), textSha256: sha256(text), ...(x.partial ? { partial: true } : {}), ...(x.readOn ? { readOn: String(x.readOn).slice(0, 20) } : {}), ...(x.readyState ? { readyState: String(x.readyState).slice(0, 20) } : {}), fetchedAt: now(), loadMs: Number(x.loadMs ?? loadMs ?? 0), fetchMs: Number(x.fetchMs ?? fetchMs) };
     docs.delete(doc.docId); docs.set(doc.docId, { doc, at: now() }); prune();
     return doc;
   }

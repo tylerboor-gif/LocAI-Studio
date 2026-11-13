@@ -14,7 +14,7 @@ import { explicitCloudLane } from '../brains/cloudIntents';
 import { DROP_COPY, WORDS_ONLY_COPY, rememberShelfAnswer, reconcileShelfOnce, shelfCatchUp, searchShelfDetailed, shelfStatus, verifyPassages, type ShelfCitation, type ShelfPassage } from '../../knowing/shelf';
 import { sourceLocalNotice } from '../sourcePolicy';
 import type { SuppliedItem } from '../../knowing/modelSaw';
-import { packContext } from '../context/budget';
+import { packContextExact } from '../context/appleCounts';
 
 /** A question about the Shelf LocAI recognises (it names the Shelf). */
 export function shelfRequest(text: string): 'ask' | 'manage' | null {
@@ -65,7 +65,7 @@ export function withShelf<T extends TaiResponder>(responder: T): T {
     if (!kept.length) return say(context, found.length ? `The Shelf passages that matched couldn't be used right now.${droppedLine}${wordsLine}` : `I didn't find anything in your Shelf documents that answers that.${wordsLine}`, found.length ? 'Shelf passages failed their check before sending: LocAI said so; no model.' : `Shelf search found nothing close enough (${search.mode === 'hybrid' ? 'words and meaning' : `words only: ${search.why}`}): LocAI said so; no model.`);
     // v6.8.7.1 Gate 4 (D5): the passages go through the one packer, best first, into the smallest window that might
     // answer (Apple's); any it leaves out are named on the turn.
-    const packed = packContext({ route: 'apple', instructions: SHELF_INSTRUCTION, message: text, passages: kept.map((p, i) => ({ id: label(i), kind: 'shelf-passage', rank: i, text: shelfDataBlock([p]) })) });
+    const packed = await packContextExact({ route: 'apple', instructions: SHELF_INSTRUCTION, message: text, passages: kept.map((p, i) => ({ id: label(i), kind: 'shelf-passage', rank: i, text: shelfDataBlock([p]) })) });
     const fits = new Set(packed.passages.map(p => p.id));
     kept = kept.filter((_, i) => fits.has(label(i)));
     const items: SuppliedItem[] = kept.map((p, i) => ({ id: `${label(i)} ${p.rel}`, kind: 'shelf-passage', revision: p.digest, span: { unit: 'lines', start: p.range.start, end: p.range.end }, chars: p.text.length, extent: 'partial' }));
