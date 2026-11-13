@@ -1,7 +1,0 @@
-PASS v67.identity.viewIdsFor_aligned_with_viewFor — production-behavior @ utils/roundtable.viewIdsFor / viewFor
-PASS v67.identity.roundtable_seat_continues_by_turn_id — wire-request+production-callsite @ senders.makeRunRoundtableSpeaker + identity
-PASS v67.identity.projects_chat_continues_by_turn_id — wire-request+production-callsite @ senders.makeGeminiProjectSender + identity
-PASS v67.identity.one_shot_surfaces_record_nothing — production-behavior+production-callsite @ utils/geminiTurn identity.singleShot
-PASS v67.closure.real_hub_resume_replays_signed_steps — production-callsite+production-behavior+wire-request @ hub.runHubWorkerTurn → makeRunRoundtableSpeaker → geminiTurn → envelope store
-
-v6.7 Phase E — stable turn identity on Roundtable, Projects and Hub: all production assertions passed. $0 — no provider, no network.

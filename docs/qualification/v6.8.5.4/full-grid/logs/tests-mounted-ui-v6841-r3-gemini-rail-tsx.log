@@ -1,6 +1,0 @@
-PASS v6841r3.rail_free_paid_separate_cards — production-mount @ Actual shared TAI rail → tier card → explicit Start callback
-
-v6.8.4.1 R3 Gemini Live rail: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

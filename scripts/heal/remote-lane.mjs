@@ -35,8 +35,10 @@ export const REMOTE_ENVIRONMENTS = Object.freeze(['openai-shell', 'anthropic-man
  */
 export const SOURCE_TRANSFER_LIMITS = Object.freeze({ maxEntries: 2000, maxEntryBytes: 32 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024, maxCompressedBytes: 32 * 1024 * 1024 });
 export const CHECKPOINT_LIMITS = SOURCE_TRANSFER_LIMITS;
-/** Historical evidence and owner attachments never leave the Mac and can never be changed by a remote checkpoint. */
-export const TRANSFER_EXCLUDED_PREFIXES = Object.freeze(['docs/qualification/', 'docs/archive/', 'docs/owner-evidence/', 'attachments/', '.github/']);
+/** Historical evidence and owner attachments never leave the Mac and can never be changed by a remote checkpoint.
+ *  v6.8.7.3 (D10): the checkpoint zip also leaves out the archive-like material still in the tree (build plans and
+ *  reports, the first archive's ledgers, legacy artifacts), so a hosted gate never pays to upload history. */
+export const TRANSFER_EXCLUDED_PREFIXES = Object.freeze(['docs/qualification/', 'docs/archive/', 'docs/owner-evidence/', 'docs/build-contract/', 'docs/engineering/', 'artifacts/', 'attachments/', '.github/']);
 /** High-confidence credentials: any hit blocks the transfer or the checkpoint. */
 const STRICT_SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}/;
 /** Provider-key SHAPES also appear in fixtures/docs; they are disclosed in the report, not silently ignored. */

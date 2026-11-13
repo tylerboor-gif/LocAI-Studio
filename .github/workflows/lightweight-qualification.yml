@@ -56,16 +56,15 @@ jobs:
         run: npm run build
       - name: Preflight (metadata, claims, version)
         run: node scripts/preflight.mjs
-      - name: Current authority and historical evidence (pre-milestone gate)
-        run: python3 scripts/check-current-authority.py
-      - name: No evidence images or run artifacts under docs/ or tests/ (house rule 8)
+      - name: Repository hygiene (house rules 8 and 11; also the quick lane's first step)
         run: node scripts/check-no-artifacts.mjs
-      - name: Probe-kit, quick-lane, Vite denied-file and design-lint fixtures
+      - name: Probe-kit, quick-lane, Vite denied-file, design-lint and hygiene fixtures
         run: |
           node --test scripts/probe/probe.test.mjs
           node --test scripts/quick-lane.test.mjs
           node --test scripts/vite-denied-files.test.mjs
           node --test scripts/check-design-rules.test.mjs
+          node --test scripts/check-no-artifacts.test.mjs
       - name: Quick lane — always-on + change-impact (fails closed)
         shell: bash
         env:

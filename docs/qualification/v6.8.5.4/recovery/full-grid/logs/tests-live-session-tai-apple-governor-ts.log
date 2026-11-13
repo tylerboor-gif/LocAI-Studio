@@ -1,7 +1,0 @@
-PASS v685.m8.apple_candidate_record_and_typed_answers — production-behavior @ protocol.APPLE / adapterFor / apple.applePreview + parseAppleDecision + appleAnswerable
-PASS v685.m8.apple_audition_records_and_os_build — production-callsite+production-behavior @ previewAudition(APPLE) → runAudition → adapterFor → sendApple → nativeInvoke appleModel.decide (fixture) → lab store; syncAppleCandidate; appleRunNeedsRegrade
-PASS v685.m8.promotion_needs_owner_acceptance — production-behavior @ store.setApplePromotion / applePromotionOf; protocol.firstPassCandidate / governorFirstPass
-PASS v685.m8.conductor_shadow_and_first_pass — production-callsite+production-behavior @ qwenConductor governor branch → firstPassCandidate → previewAudition/runAudition (Qwen mocked wire, Apple fixture) → role first-pass | escalation | shadow
-PASS v685.m8.micro_benches_and_compose_test — production-callsite+production-behavior @ microbench.MICRO_BENCHES / composeVisionQuestion → nativeInvoke (fixture twins) → putBenchRun (micro-bench) in the telemetry store
-
-v6.8.5 M8 Apple Governor candidate, preferences and promotion, conductor shadow/first pass, micro-benches: all production assertions passed. $0 — no provider, no network.

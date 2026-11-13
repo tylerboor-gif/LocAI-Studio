@@ -1,4 +1,0 @@
-PASS resume.readiness.real_contained_preflight — production-callsite+production-behavior @ heal.session.preflightDependencies → runner.dependencyReadiness exact contained source/cache bytes
-PASS resume.readiness.actual_owner_control — production-mount+production-callsite+production-behavior @ CodeWorkspacePanel native click → healDependencyReadiness → actual contained Node preflight (HTTP edge substituted, no server/Self-Build)
-
-Contained source dependency readiness — read-only, no installs, no network, no Self-Build: all production assertions passed. $0 — no provider, no network.

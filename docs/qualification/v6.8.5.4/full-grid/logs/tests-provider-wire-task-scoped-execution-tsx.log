@@ -1,3 +1,0 @@
-PASS hub679.scheduler_task_contract_on_wire — production-callsite+production-behavior+wire-request @ Actual runJob → runHubWorkerTurn → shared sender → executeBinding → Managed Agent environment/session wire (Node fetch fixture)
-
-Hub real task-scoped execution wire: all production assertions passed. $0 — no provider, no network.

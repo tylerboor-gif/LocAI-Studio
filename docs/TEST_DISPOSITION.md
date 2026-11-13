@@ -1,3 +1,5 @@
+> v6.8.7.3 (D10) cleanup: the old evidence left the tree for the archive branch `archive/evidence-pre-v6873`. No test file was deleted. Three kept tests changed so they stand without the removed folders: `evidence-integrity.ts` reads a trimmed manifest from `tests/support/fixtures/qualification/`; `full-release-execution.ts` checks the retired runners stay out of `scripts/` instead of checking the archive copy; `v6843-evidence-hygiene.ts` (Privacy) now asserts nothing under `docs/qualification` is tracked or left in the work tree instead of hashing the historical tree (19.2 s to about 0.2 s). `remote-lane.ts` also checks that build plans and legacy artifacts stay out of the checkpoint zip. The paperwork script `scripts/check-current-authority.py` was removed. The repository hygiene check (`scripts/check-no-artifacts.mjs`) now runs first in the quick lane. Report: `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`.
+
 > v6.8.7 recovery: both #102 vision tests return to blocking status. Their launcher fixtures omitted `/tai/triggers/notices` and returned `{ok:true}`; the trigger wrapper failed before any look. Supplying the real empty `{notices:[]}` response restores all existing capture, hash-binding, Stop and retention assertions. Focused production-mounted checks pass; historical 404/411 evidence stays unchanged. The original disposition below is historical where it calls these tests held.
 
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
@@ -48,7 +50,7 @@ The fixed part runs on every build:
 | Typecheck (`tsc -b`, cold) | 46.2 s |
 | Build | 53.5 s |
 | Preflight (metadata, claims, version) | 4.6 s |
-| Probe-kit fixtures (`npm run probe:test`) | 1.3 s |
+| Probe-kit fixtures (`npm run probe:test`) | 1.3 s (84 s by v6.8.7.2; 24 s after the v6.8.7.3 fix) |
 | The 25 always-on tests (wall, sequential) | 11.7 s |
 | **Fixed total** | **about 117 s (2.0 min)** |
 
@@ -169,8 +171,8 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `amended-authoring-claims.ts` | **Delete** | — | — | 0.3 s | Paperwork: grades the frozen v6.7.9.1 amended plan's 59 claims. Historical contract text, not product behavior. |
 | `build-contract.ts` | Keep | Change-impact | — | 0.5 s | Owner (2026-11-07): Test Bench is still used and vital for end-to-end self-builds. LocAI's own Test Bench release contracts (plan + addendum). |
 | `candidate-download.tsx` | Keep | Change-impact | — | 0.7 s | Owner (2026-11-07): Test Bench is still used and vital for end-to-end self-builds. Build From Plan "Download candidate ZIP". |
-| `evidence-integrity.ts` | Keep | Always-on | Governor | 0.1 s | **Always-on:** Source-text checks are downgraded, never count as behavior. Protects the evidence harness: source-text checks are downgraded and never count as behavior. |
-| `full-release-execution.ts` | Keep | Change-impact | — | 1.5 s | Protects "a release run executes every suite it names; empty suites are UNQUALIFIED". Gate 3 changes which suites block a release; update in the same commit. |
+| `evidence-integrity.ts` | Keep | Always-on | Governor | 0.1 s | **Always-on:** Source-text checks are downgraded, never count as behavior. Protects the evidence harness: source-text checks are downgraded and never count as behavior. v6.8.7.3: its report-rendering check reads a trimmed manifest fixture (`tests/support/fixtures/qualification/`). |
+| `full-release-execution.ts` | Keep | Change-impact | — | 1.5 s | Protects "a release run executes every suite it names; empty suites are UNQUALIFIED". Gate 3 changes which suites block a release; update in the same commit. v6.8.7.3: checks the retired runners stay out of `scripts/` (the archive copy left the tree). |
 | `owner-plan-authority.ts` ✗ | **Delete** | — | — | 0.2 s | Paperwork (named in the plan): checks old build-plan and BUILD_STATE wording. Reads documents, not behavior. |
 | `package-hygiene.ts` | Keep | Change-impact | Privacy | 16.4 s | Protects the release package: no local state or secrets in the archive, fingerprint matches. |
 | `permanent-suites.ts` | Keep | Always-on | Test integrity | 0.2 s | **Always-on:** Suite registry valid; no version piles. Protects the suite registry (permanent suites, no version piles). Gate 3 edits `suites.ts`; update this test in the same commit. |
@@ -184,7 +186,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6842-engineering-handoff.ts` ✗ | **Delete** | — | — | 0.2 s | Paperwork (named in the plan): v6.8.4.2 handoff receipts; fails because `git show` of an old commit is absent from the clone. |
 | `v6842-evidence-packaging.ts` | Keep | Change-impact | — | 0.3 s | Owner (2026-11-07): Test Bench is still used and vital for end-to-end self-builds. engineering evidence packaging (engineering-package.py), used by the old handoff process. |
 | `v6842-r1-engineering-handoff.ts` ✗ | **Delete** | — | — | 0.2 s | Paperwork (named in the plan): v6.8.4.2 R1 handoff receipts; same `git show` failure. |
-| `v6843-evidence-hygiene.ts` | Keep | Change-impact | Privacy | 19.2 s | Protects house rule 8: new run output goes outside the tree; history stays byte-identical. |
+| `v6843-evidence-hygiene.ts` | Rewrite (v6.8.7.3) | Change-impact | Privacy | 0.2 s | Protects house rule 8: new run output goes outside the tree, and nothing under `docs/qualification` is tracked or left in the work tree. (Until v6.8.7.3 it hashed the historical tree, 19.2 s; that tree is now on the archive branch.) |
 
 ### benchmark-canaries (6 files: 0 always-on, 5 change-impact, 1 milestone, 0 delete)
 

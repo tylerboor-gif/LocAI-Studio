@@ -1,9 +1,0 @@
-{
-  "parent": "2f0bd88db559c416f338e82704b077284c0820a6",
-  "authorizedFile": "src/utils/durableBudget.ts",
-  "previousSha256": "f704c3cd4af5cea63f1d7299cefd8bfbb6f0977ab0f5243ea1b7759d0161b33a",
-  "correctedSha256": "8c77ca486d39724265389d035eaf0ddb76125d2a37fb4a6524d2b2ad708f51d6",
-  "contract": "docs/build-contract/v6.8.4.2/r1/OWNER_CORRECTIVE_CONTRACT_2026_10_16.md",
-  "contractSha256": "63e6a47d8316724a914b2f98382fdb4396952a64f02b2ac5dd66552f55f00b6b",
-  "reason": "Owner-authorized strict read-only unchanged-wallet hydration; existing admission, settlement, Unknown exposure, migration and cross-tab semantics preserved. Original frozen hash manifest remains unchanged."
-}

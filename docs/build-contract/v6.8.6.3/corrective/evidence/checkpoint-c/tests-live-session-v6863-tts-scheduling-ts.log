@@ -1,7 +1,0 @@
-PASS v6863.v.worker_cancel_is_step_level_and_job_scoped — production-callsite+production-behavior @ scripts/locai-tts-worker.py MlxAudioRuntime.generate (_sample_token guard) + /cancel {jobId}; tests/support/tts-worker-sched.py
-PASS v6863.v.next_sentence_never_meets_a_busy_worker — production-callsite+production-behavior @ locai-tts-service.mjs createWorkerBackend.synthesize (job cancel, waitIdle, busy retry) + synthesize queue receipts
-PASS v6863.v.apple_takes_whole_reply_and_cancels_its_prefetches — production-callsite+production-behavior @ locai-tai-services.mjs speakGenerated fallback → abortReplyJobs(reply-apple); ttsPrefetch replyId; prefetch() skips an Apple reply
-PASS v6863.v.never_apple_after_audible_qwen — production-callsite+production-behavior @ locai-tai-services.mjs speakGenerated appleAllowed (heardReplies) → hold as text
-PASS v6863.v.held_sentence_yields_and_first_of_reply_counts_held — production-callsite+production-behavior @ locai-tai-services.mjs dueReplies / yieldHeld / heldJobs; locai-tts-service.mjs fixture abortable first audio
-
-v6.8.6.3 Stage 2 checkpoint V — Qwen3-TTS scheduling and cancellation: all production assertions passed. $0 — no provider, no network.

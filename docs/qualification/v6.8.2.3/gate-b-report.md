@@ -1,7 +1,0 @@
-# Gate B — verification truth checkpoint
-
-Typed count/checked/string contracts reject malformed scripts before approval. Legacy malformed scripts produce INVALID evidence rather than a false artifact FAIL. DOM asset-tag checks are explicitly invalid after shared assembly; native checks inspect original references. No source bytes are edited by verification. Real Acorn parsing replaces dynamic Function compilation. Labels do not prove canvas motion; such criteria remain UNVERIFIED and require disclosed owner review. Independent source-blind preflight uses the configured read-only V&V role when present; preserved role/job wallets apply. V&V output separates artifact defects, test-contract defects, environment limits, unverified behavior and evidence-supported PASS.
-
-Evidence: captured revision 3 is byte-exact. Prior revision 2 failures and hash are retained; revision 2 bytes are unavailable. The documented head-placement variant is reconstructed and is not claimed as exact revision 2. Emulated production observer results are not live-browser/GPU evidence.
-
-Passed: new verification-truth tests, all eight artifact-runtime files, structured-protocol boundary, authority baseline, typecheck and production build. The baseline suite intentionally retains four later-gate failures (owner exception, attention, RT presentation, discovery); no final grid is claimed. Owner acceptance remains pending. No paid calls.

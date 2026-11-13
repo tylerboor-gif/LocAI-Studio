@@ -1,3 +1,0 @@
-Command: ONNXRUNTIME_NODE_INSTALL=skip npm ci --no-audit --no-fund --cache /workspace/.npm-cache
-Exit code: 0
-Result: added 265 packages. The environment variable skipped only the optional NuGet GPU runtime installer; npm used package-lock.json.

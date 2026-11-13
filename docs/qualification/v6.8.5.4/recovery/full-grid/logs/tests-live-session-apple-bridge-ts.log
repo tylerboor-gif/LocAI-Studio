@@ -1,5 +1,0 @@
-PASS v683.b.apple_end_to_end — production-behavior+production-callsite @ TaiSessionController ⇄ createAppleSpeechAdapter ⇄ HTTP /tai/speech/* ⇄ fixture helper child
-PASS v683.b.tai_route_guard — production-behavior @ locai-tai-services guard + VERBS allowlist over HTTP
-PASS v683.b.helper_build_cache — production-behavior @ locai-tai-services freshness() / startBuild() / launch()
-
-v6.8.3 Gate B — Apple local speech bridge (fixture helper; real Apple frameworks owner-live): all production assertions passed. $0 — no provider, no network.

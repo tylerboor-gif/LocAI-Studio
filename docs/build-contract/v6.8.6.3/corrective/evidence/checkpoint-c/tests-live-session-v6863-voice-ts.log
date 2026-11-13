@@ -1,8 +1,0 @@
-PASS v6863.voice.saved_voice_use_warms_and_persists — production-callsite+production-behavior @ TaiAppHost onUse → voicePrefs + ensureVoiceWarm → /tai/tts/warm + readiness; tts voice store
-PASS v6863.voice.saved_voice_survives_restart — production-behavior @ scripts/tai-store/voices.mjs (launcher TAI store) + readiness after a restart
-PASS v6863.voice.wait_mode_holds_reply_never_apple — production-callsite+production-behavior @ locai-tai-services.mjs speakGenerated whenNotReady=wait (holdSilent; Gate S round 3: held synthesis finishes in the background with a receipt, no reply-sticky silence)
-PASS v6863.voice.wait_within_limit_speaks_chosen_voice — production-callsite+production-behavior @ speakGenerated wait mode: first sentence waits up to waitMs
-PASS v6863.voice.apple_opt_in_is_reply_sticky — production-callsite+production-behavior @ speakGenerated whenNotReady=apple: replyVoice sticky apple
-PASS v6863.voice.adapter_policy_speed_lookahead_and_timing — production-callsite+production-behavior @ appleSpeechAdapter speakSegment voiceFields / prefetchNext(2) / ttsWarming+ttsHeld / response.speech-playback
-
-v6.8.6.3 Gate A §3.2/§3.2b — TAI’s voice: all production assertions passed. $0 — no provider, no network.

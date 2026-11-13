@@ -1,2 +1,0 @@
-# tests/mounted-ui/v6821-roundtable-conversation.tsx vs corrected source (exit 0)
-PASS v6821.r1.six_provider_conversation — production-mount+production-callsite+wire-request+production-behavior @ RoundtableWorkspace → makeRunRoundtableSpeaker → inferenceFetch/durable budget → native GPT/Grok/Kimi/GLM/Claude/Gemini wires (network edge replayed with streamed replies)

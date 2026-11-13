@@ -1,5 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-src/components/HubWorkerInspector.tsx(38,245): error TS2551: Property 'environment' does not exist on type 'ReplacementCandidate'. Did you mean 'environmentId'?
-src/components/HubWorkspace.tsx(1704,369): error TS2304: Cannot find name 'effectiveFailover'.
-src/utils/hub.ts(395,47): error TS2367: This comparison appears to be unintentional because the types '"ask" | "resume-same" | "cost-aware" | undefined' and '"auto-same-or-cheaper"' have no overlap.
-src/utils/hub.ts(409,35): error TS2367: This comparison appears to be unintentional because the types '"ask" | "resume-same" | "cost-aware" | undefined' and '"auto-same-or-cheaper"' have no overlap.

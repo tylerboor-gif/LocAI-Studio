@@ -1,8 +1,0 @@
-PASS v6854.d.compact_context_truthful_mutation_and_pending_draft — production-mount+production-behavior @ Actual HandoffBanner → real attachReplyAsDiagnosis → local ticket store; unavailable/partial/throw cases
-PASS v6854.d.roundtable_latest_reply_and_durable_unlink — production-mount+production-behavior @ Mounted real RoundtableWorkspace → HandoffBanner callback → ticket diagnoses; unlink → saved conversation
-
-v6.8.5.4 linked ticket context · local evidence only: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

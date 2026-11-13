@@ -1,6 +1,0 @@
-PASS v6852.c1.cards_replace_the_dropdown_with_truthful_per_model_controls — production-mount+production-callsite @ TestLab → TaiCompanion settings rail → TaiConversation model cards → TaiModelSettings (modelConfig)
-PASS v6852.c1.live_session_keeps_the_active_card_and_never_switches — production-mount+production-callsite @ TestLab live qwen-text session → cards: active marked; another card = next session only; TaiModelSettings pending for session-bound values
-PASS v6852.c2.a_live_approval_is_bound_to_its_settings — production-mount @ TaiConversation approvalKey includes the transport configId (TestLab startConfigId)
-PASS v6852.c1.provider_accents_are_scoped_to_the_settings_rail — source-static @ src/styles/70-v6852-tai-models.css
-
-v6.8.5.2 Gate C — TAI model cards, mounted (scripted launcher; no provider, microphone or Mac claim): all production assertions passed. $0 — no provider, no network.

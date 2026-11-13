@@ -1,9 +1,0 @@
-{
-  "source": "1cd0e37cc113a72b7fe01747e1e7275ca98ae5f3",
-  "baseline": "e4581437fc5fc24e5cc5dd5d851cedf13b95057b",
-  "qualifiedBaselineSource": "94815e9994ea1eb04b2b29730e02a56bacd049e9",
-  "vendorEvidenceOriginal": "ba2e6121b1e9d4c18ccd64433e65483c5780a94f",
-  "vendorEvidenceImported": "379f692d1b8d55786867fa6ea1e306ee3bdac29a",
-  "status": "DETERMINISTIC TARGETED PASS; OWNER/LIVE PENDING",
-  "full634QualificationRuns": 0
-}

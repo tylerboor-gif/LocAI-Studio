@@ -1,3 +1,0 @@
-PASS v6842.handoff.baseline_authority_registration_and_candidate_truth — source-static (downgraded: static check) @ Frozen owner contract + verified parent receipts + current version manifest + unchanged authority hashes
-
-Engineering candidate contract only; independent qualification and owner visuals remain pending: all production assertions passed (1 behavioural label downgraded to static/helper evidence). $0 — no provider, no network.

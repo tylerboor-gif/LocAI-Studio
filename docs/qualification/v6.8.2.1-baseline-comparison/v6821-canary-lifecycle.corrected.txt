@@ -1,2 +1,0 @@
-# tests/provider-wire/v6821-canary-lifecycle.tsx vs corrected source (exit 0)
-PASS v6821.canary.production_lifecycle — production-callsite+wire-request+production-behavior+artifact @ planJob → approvePlanRevision → runJob → makeRunRoundtableSpeaker (Gemini Interactions wire replayed) → write_file import → verifyArtifactAcceptance (emulated DOM) → reviewer truncation → Review → verifySavedOutput → acceptDespiteWarning → ownerAccept

@@ -47,7 +47,8 @@ proves({ claim: 'bench.evidence_kind_earned', id: 'v6664.l.helper_capped', evide
 
 proves({claim:undefined as never,id:'reissue.visual_reporting_honest',evidence:'artifact',mechanism:'artifact',sourceRef:'Production qualification report separates deterministic result from subjective owner acceptance'},()=>{
  const id='accounts.provider_chassis.visual_parity';assert.equal(qualificationClaimLabel(id,'PROVEN'),'PASS (deterministic) · PENDING (owner visual)');assert.equal(qualificationClaimLabel(id,'CONTRADICTED'),'CONTRADICTED');assert.equal(qualificationClaimLabel('hub.budget.single_durable_authority','PROVEN'),'PROVEN');
- const m=JSON.parse(readFileSync('docs/qualification/v6.7.9.1-qualification.json','utf8'));m.planCoverage.claims=[{...m.planCoverage.claims[0],id,required:true,verdict:'PROVEN',requiredEvidence:['production-mount'],emittedEvidence:['production-mount']}];const md=renderQualificationMarkdown(m);assert.match(md,/PASS \(deterministic\) · PENDING \(owner visual\)/);assert.doesNotMatch(md,/\| `accounts.provider_chassis.visual_parity` \| yes \| `PROVEN`/);
+ /* v6.8.7.3 D10: a trimmed copy (1 plan claim, 2 claims) of the old v6.7.9.1 manifest; only its shape is needed. */
+ const m=JSON.parse(readFileSync('tests/support/fixtures/qualification/manifest-v6791-trimmed.json','utf8'));m.planCoverage.claims=[{...m.planCoverage.claims[0],id,required:true,verdict:'PROVEN',requiredEvidence:['production-mount'],emittedEvidence:['production-mount']}];const md=renderQualificationMarkdown(m);assert.match(md,/PASS \(deterministic\) · PENDING \(owner visual\)/);assert.doesNotMatch(md,/\| `accounts.provider_chassis.visual_parity` \| yes \| `PROVEN`/);
 });
 
 // The harness itself: run a child suite whose "behaviour" check greps source, and

@@ -1,5 +1,0 @@
-cold-hydration measurement {"jobs":35,"elapsedMs":3.726994000000005,"noOpNotifications":10,"foreignNotifications":4}
-PASS v6842.hub.cold_wallet_readiness_then_noop_notifications — production-behavior @ ensureJobsLoaded sequential strict hydration waves → projectJobEconomics; populated fake IndexedDB
-PASS r1.startup_metrics.stale_async_samples_do_not_cross_epochs — production-behavior @ Bounded startup instrumentation generation guard
-
-v6.8.4.2 cold hydration readiness and projection no-op · provider-free: all production assertions passed. $0 — no provider, no network.

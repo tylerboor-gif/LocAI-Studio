@@ -1,8 +1,0 @@
-Actual locally resolved dependency tree: 14731 files. This proves local build access only, never Hosted Shell quota exemption.
-PASS v6821.large_build.permissioned_contained_vite_alternative — production-callsite+wire-request+production-behavior+artifact @ Hub scheduler → staged contained source → approved offline profile → REAL Vite/Three build using installed npm dependencies → candidate ZIP; provider responses replayed
-integration: 10/10 completed with fresh workspaces. Regression robustness only; no real-world probability estimate.
-PASS v6821.integration.ten_diversified_fresh_workspaces — production-callsite+wire-request+production-behavior+artifact @ 10 diversified contained production Hub runs per workflow; native provider edges replayed; real required profile, immutable source, packaging, reload and owner acceptance
-self-build: 10/10 completed with fresh workspaces. Regression robustness only; no real-world probability estimate.
-PASS v6821.self-build.ten_diversified_fresh_workspaces — production-callsite+wire-request+production-behavior+artifact @ 10 diversified contained production Hub runs per workflow; native provider edges replayed; real required profile, immutable source, packaging, reload and owner acceptance
-
-v6.8.2.1 corrective · real contained npm build and 20 diversified Hub workflow rehearsals · $0: all production assertions passed. $0 — no provider, no network.

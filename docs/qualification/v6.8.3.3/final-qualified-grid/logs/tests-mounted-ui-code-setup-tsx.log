@@ -1,9 +1,0 @@
-PASS v6667.reissue.source_selector_resumes — production-mount @ HubCodeJobUI.CodeWorkspacePanel → hub.patchJob codeJob.source
-PASS v6667.reissue.summary_matches_advanced — production-mount @ HubCodeJobUI.CodeWorkspacePanel required/advisory shared state
-
-v6.6.6.7 contained repository setup: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

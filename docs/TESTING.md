@@ -6,22 +6,23 @@ From v6.8.6.4 on, each test file has two independent labels in [`TEST_DISPOSITIO
 
 | Tier | Runs | Files | Time |
 |---|---|---|---|
-| **Always-on** | Every build, automatically | 25 | 11.7 s wall |
-| **Change-impact** | Automatically, but only the tests the change selects | 319 eligible | Measured plans: docs 0 files, a UI page or stylesheet 5–15 files (40–85 s), `sessionProtocol.ts` 61 files (~195 s). Over 240 s escalates. |
-| **Milestone** | Only in the milestone lane: before a merge, after an escalation, or on request | 38 | 257 s |
+| **Always-on** | Every build, automatically | 25 | 11.4 s wall (v6.8.7.3) |
+| **Change-impact** | Automatically, but only the tests the change selects | 382 eligible (v6.8.7.3) | Measured plans: docs 0 files, a UI page or stylesheet 5–15 files (40–85 s), `sessionProtocol.ts` 61 files (~195 s). Over 240 s escalates. |
+| **Milestone** | Only in the milestone lane: before a merge, after an escalation, or on request | 35 (v6.8.7.3) | 257 s for 38 files (v6.8.6.4) |
 
 ## Quick lane (the default for builds)
 
 Every build runs:
 
-1. `npm run typecheck` (46 s cold)
-2. `npm run build` (54 s)
-3. `node scripts/preflight.mjs` (5 s)
-4. `npm run probe:test` (1 s)
-5. The 25 always-on tests (12 s)
-6. The change-impact tests the change selects
+1. `npm run typecheck` (43 s cold)
+2. `npm run build` (50 s)
+3. `node scripts/preflight.mjs` (4 s)
+4. `npm run probe:test` (24 s; it had crept to 84 s by v6.8.7.2)
+5. Repository hygiene, `npm run check:artifacts` (under 1 s; the quick lane runs it first)
+6. The 25 always-on tests (11 s)
+7. The change-impact tests the change selects
 
-The fixed part takes about 2 minutes. A change to one of the two widest files (`sessionProtocol.ts`, `hub.ts`) takes about 4½–5 minutes. The measured breakdown is in `TEST_DISPOSITION.md`.
+The fixed part takes about 2¼ minutes (timed in the Linux container at v6.8.7.3). There are also 33 script tests (`scripts/**/*.test.mjs`, run with `node --test`). A change to one of the two widest files (`sessionProtocol.ts`, `hub.ts`) takes about 4½–5 minutes. The measured breakdown is in `TEST_DISPOSITION.md`.
 
 The quick lane never reports PASS for what it didn't run. Two rules run **more tests** and can still pass:
 
@@ -74,7 +75,14 @@ Linux CI can't build Swift helpers, launch the native apps or see notification b
 
 ## Evidence and artifacts
 
-- No screenshots, run reports or logs under `docs/` or `tests/` (house rule 8). `npm run check:artifacts` (`scripts/check-no-artifacts.mjs`) fails CI on any new image, video, archive, log, HAR or trace there. Files already committed when the guard landed are grandfathered in `scripts/artifact-guard-allowlist.json`, which only shrinks. Small test inputs under `tests/support/fixtures/` (256 KB at most) are allowed.
+- Evidence never goes in git (house rule 8). Old evidence and build contracts before v6.8.6 are on the archive branch `archive/evidence-pre-v6873` (v6.8.7.3 cleanup; report in `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`).
+- **Repository hygiene check:** `npm run check:artifacts` (`scripts/check-no-artifacts.mjs`). The quick lane runs it first, and the quick-lane workflow runs it too. It checks file types and sizes on the tracked tree, never a document's wording. It fails when:
+  - an image, video, audio file, archive, log, HAR, trace, packet capture, NDJSON/JSONL stream, PDF or office file is tracked anywhere except `public/`, `src/assets/` or a small fixture folder (`fixture*/` or `fixtures/` under `scripts/` or `tests/`, 256 KB per file at most);
+  - a JSON file sits in a run-output folder (`receipts/`, `evidence/`, `smoke/`, `screens/`, `screenshots/`, `traces/`, `runs/`) outside a fixture folder;
+  - a file under `docs/` is not a text document (`.md`, `.txt`; `.html` only inside a build folder or `docs/reference/`), or is larger than 512 KB;
+  - a file sits loose in `docs/build-contract/` instead of its version folder (house rule 11);
+  - a `docs/build-contract/<version>/` folder is over 400 KB in total.
+- `scripts/artifact-guard-allowlist.json` names the 13 files that predate the check (the first archive's ledgers in `docs/engineering/modernization/`, the TAI Wormhole reference source) and one larger folder limit (`v6.8.6.5`, 700 KB, for the owner's audit register). It only shrinks.
 - CI output goes to GitHub Actions artifacts with 14-day retention (every workflow).
 - Before-and-after screenshots for UI work go in the pull request description.
 
@@ -85,7 +93,7 @@ Linux CI can't build Swift helpers, launch the native apps or see notification b
 | Suites and release manifests | `src/utils/bench/suites.ts` |
 | Runner | `scripts/run-suites.mjs` (pass reuse and impact analysis: `scripts/test-impact.mjs`) |
 | Quick lane | `scripts/quick-lane.mjs`, `scripts/quick-lane-data.json`, workflow `lightweight-qualification.yml` |
-| Artifact guard | `scripts/check-no-artifacts.mjs`, `scripts/artifact-guard-allowlist.json` |
+| Repository hygiene check | `scripts/check-no-artifacts.mjs`, `scripts/artifact-guard-allowlist.json` |
 | Test files | `tests/<suite>/` (shared helpers in `tests/support/`) |
 | Disposition and tier of every test file | `docs/TEST_DISPOSITION.md` |
 | Probe kit (owner Mac) | `scripts/probe/`, `docs/PROBE_KIT.md` |

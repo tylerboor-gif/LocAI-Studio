@@ -1,7 +1,0 @@
-PASS v6666.c.behold_canary — production-behavior @ hub.ts planJob → benchmarkForJob producer checks → runJob verification
-PASS v6666.c.behold_canary_fails_honestly — production-behavior @ hub.ts runJob verification (countRegex 7)
-PASS v6666.c.provenance_bites — production-behavior @ tests/support/canary.ts fetch spy + assertFixtureProvenance
-PASS v6666.c.planned_not_runnable — production-behavior @ data/benchmarks.ts runnableBenchmark / launchableBenchmarks → hub.ts BUILT_IN_JOB_PRESETS
-PASS v6666.c.preset_set — production-behavior @ src/utils/hub.ts BUILT_IN_JOB_PRESETS
-
-v6.6.6.6 Gate C — Behold canary, canonical benchmark contract, preset rationalization: all production assertions passed. $0 — no provider, no network.

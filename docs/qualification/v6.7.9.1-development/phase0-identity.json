@@ -1,9 +1,0 @@
-{
-  "baselineCommit": "3471dfe4a4827014a0c1b793a867ff7a7637fa06",
-  "baselineZipSha256": "5c0dd3fd35dc3645a833a9896535710c05321b3eded2fee22bd8e3f0e7f845de",
-  "ownerPlanSha256": "e97bfb6555db92290e9cc4f2d277d1ba99ed47cf578b75d0afbaea0bb3ac07e8",
-  "supplementSha256": "f517ac03aab50ecc94cca450b0df00d17433670fc305e4f58b72799fa88e5044",
-  "archiveEntriesByteMatch": 1798,
-  "ownerPaidProviderCalls": 0,
-  "browserDevserver": false
-}

@@ -1,3 +1,5 @@
+> **v6.8.7.3 cleanup:** links below into `docs/qualification/`, `docs/archive/`, `docs/owner-evidence/`, the root-level `V6_*` files and build folders before v6.8.6 point at files that now live on the archive branch `archive/evidence-pre-v6873` (same paths). See `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`.
+
 ## v6.8.4.3 remote integration — engineering candidate / owner review pending
 
 Launcher boundary: scripts/github/{service,credentials,keychain.swift,routes,mutations,journal,publisher}. Remote data coordinator: scripts/heal/remote-coordinator.mjs → remote-lane.mjs; shipped verifier: heal/remote-verify/verify.mjs. GitHub POST /remote requires client/origin/capability and a native bounded grant; no naked heal remote mutation. Durable remote enrollment covers runner/session and generic job execution; local-lane publishing stays denied. guard.cjs unchanged; process tracking is not OS isolation.

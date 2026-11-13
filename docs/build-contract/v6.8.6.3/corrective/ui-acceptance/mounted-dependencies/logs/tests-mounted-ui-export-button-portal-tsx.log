@@ -1,8 +1,0 @@
-PASS v6851.e.menu_item_press_downloads_once_and_the_portal_stays — production-mount @ ExportButton (portaled menu) outside-press test now includes the menu; menu item → downloadConversation → anchor click
-PASS v6851.e.roundtable_bundle_complete_in_every_format — production-behavior @ exportMessageFrom → renderExport markdown/text/json for a five-message, four-seat Roundtable with a failed seat, receipts and a delivery warning
-PASS v6851.e.a_failed_export_says_so — production-mount @ ExportButton → bundle()/downloadConversation throws → role=alert beside the trigger, nothing downloaded
-
-v6.8.5.1 #61 — shared export menu (mounted; downloads recorded by the test DOM, not a real browser download): all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-`NaN` is an invalid value for the `left` css style property.

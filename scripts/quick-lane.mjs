@@ -11,6 +11,7 @@
 //   always-on      the 25 ALWAYS_ON_TESTS run on every build
 //   change-impact  a test runs when the change touches the test itself, a file it imports by name (or through a
 //                  tests/support helper), or a path it reads by name (incl. a folder it walks, e.g. 'src')
+//   hygiene        scripts/check-no-artifacts.mjs runs first; a hygiene problem fails the lane (house rules 8, 11)
 //   E1 broad       package files, runner, suites.ts, shared harness, tsconfig/vite config → ESCALATED (milestone run)
 //   E2 no direct   a changed code file no test imports directly → run its transitive set; none → UNCOVERED
 //   E3 protected   a protected module changed → also run its transitive protected tests
@@ -227,6 +228,16 @@ async function main(argv = process.argv.slice(2)) {
     } catch (e) { console.error(`  could not build ${f}: ${e?.message ?? e}`); return { exitCode: 1, output: `could not build ${f}: ${e?.message ?? e}` }; }
   };
   const statusOf = (f, r) => r.exitCode === 0 ? 'PASS' : requiresSwift(f) && !swift && onlySwiftMissing(r.output) ? NOT_RUN_MACOS : 'FAILED';
+  // v6.8.7.3 D10: repository hygiene first (house rules 8 and 11): a size-and-type check on the tracked tree, < 1 s.
+  {
+    const HYGIENE = 'scripts/check-no-artifacts.mjs';
+    console.log(`\n━━ ${HYGIENE} (repository hygiene) ━━`);
+    const h = spawnSync(process.execPath, [HYGIENE], { cwd: ROOT, encoding: 'utf8', timeout: 120_000, maxBuffer: 16 * 1024 * 1024 });
+    const output = `${h.stdout ?? ''}${h.stderr ?? ''}`;
+    process.stdout.write(output);
+    rows.push({ file: HYGIENE, status: h.status === 0 ? 'PASS' : 'FAILED', message: h.status === 0 ? undefined : output, exitCode: h.status ?? 1, timedOut: false });
+    if (h.status !== 0) failed.push(HYGIENE);
+  }
   for (const f of [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)]) {
     console.log(`\n━━ ${f} ━━`);
     let r = await runOnce(f), status = statusOf(f, r);

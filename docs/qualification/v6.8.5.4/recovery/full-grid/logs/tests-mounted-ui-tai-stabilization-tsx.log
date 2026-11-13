@@ -1,8 +1,0 @@
-PASS tai.stable_resize_and_compact_cadence — production-behavior @ TaiScene resize / real frame loop with recording renderer
-PASS tai.measured_workspace_destination — production-behavior @ taiDockLeft measured occupied workspace clamp
-PASS tai.pane_regions_include_visual_footprint — production-behavior @ Actual pane-region selector, viewport and glow-sized footprint
-PASS tai.voice_discovery_error_retry_empty_native_identity — production-mount @ Actual useTaiVoices hook → TaiConversation VoicePill
-PASS tai.ring_visibility_fade_not_replayed_by_energy — production-behavior @ Actual DockRing + Horizon bus; controlled WAAPI state, no GPU acceptance
-PASS tai.voice_menu_two_axis_viewport_bounds — production-behavior @ Actual popup rectangle function; measured trigger and visible viewport
-
-TAI stable renderer, measured docking, honest retryable native voice discovery; no GPU/Mac audible acceptance claimed: all production assertions passed. $0 — no provider, no network.

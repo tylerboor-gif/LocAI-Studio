@@ -91,8 +91,6 @@ jobs:
         run: |
           node scripts/run-suites.mjs --suite bench-integrity qualification-efficiency owner-plan-authority v6821-claim-traceability package-hygiene v684-engineering-handoff v6842-engineering-handoff v6842-r1-engineering-handoff v6843-evidence-hygiene --no-cache --report-dir "$RUNNER_TEMP/modernization-bench"
           node scripts/run-suites.mjs --suite artifact-contracts sim-not-run-fails-the-file --no-cache --report-dir "$RUNNER_TEMP/modernization-not-run"
-      - name: Current authority positive and exact negative controls
-        run: python3 scripts/check-current-authority.py
       - name: Current wallet and source-egress/publication safeguards
         if: env.FOCUSED == 'true'
         run: |

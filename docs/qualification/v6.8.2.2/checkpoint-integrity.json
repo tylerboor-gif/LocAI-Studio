@@ -1,8 +1,0 @@
-{
-  "checkpointCommit": "5f02a4aaccf065d08157967d3da662c498e4c36d",
-  "zipTreeEqualsBundleHead": true,
-  "zipFiles": 2331,
-  "zipSha256": "fed3cd8fca158b9c0c484826eb7e40f2b85c006cfbc3ddb8e1c31154eeb434ea",
-  "bundleSha256": "13f8e95eae27a16bdbef16d229997ab7ca0ef51c197e3a9b3834d99fedd03551",
-  "importedCommits": 9
-}

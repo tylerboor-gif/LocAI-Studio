@@ -1,9 +1,0 @@
-PASS v685.m1.frame_reader_caps_and_splits — production-behavior @ supervisor.mjs createFrameReader/encodeFrame
-PASS v685.m1.handshake_capabilities_and_receipts — production-behavior @ supervisor ↔ fixture-broker over a real Unix socket: token, hello, welcome, capabilities, invoke → result with receipt
-PASS v685.m1.error_codes_cancel_and_deadline — production-behavior @ unknown-module/unknown-op/args-too-large/invalid identifiers; AbortSignal cancel reaches the app; deadline cancels in the app with its own receipt
-PASS v685.m1.version_mismatch_and_bad_token_fail_closed — production-behavior @ fixture broker --behave old-protocol / bad-token: supervisor refuses, marks failed, never retries silently
-PASS v685.m1.crash_restart_backoff_and_limit — production-behavior @ SIGKILL of the app → in-flight calls fail with receipts → restart with doubling backoff → restart limit marks failed
-PASS v685.m1.heartbeat_loss_and_oversize_frame_restart — production-behavior @ fixture --behave no-pong: missed heartbeats → kill and restart; --behave huge-frame-on-echo: >1 MiB inbound frame closes the connection
-PASS v685.m1.bounded_in_flight — production-behavior @ MAX_IN_FLIGHT 32 per app: the 33rd concurrent call is refused as busy
-
-v6.8.5 M1 native broker protocol and supervision (fixture broker): all production assertions passed. $0 — no provider, no network.

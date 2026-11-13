@@ -1,7 +1,0 @@
-PASS argon.exact_contract_and_negative_transport — production-behavior @ Exact model intake → existing transport/capability authorities
-PASS argon.unsupported_configuration_and_free_key_refused_before_dispatch — production-behavior @ Real Interactions guard and facade before any file upload or provider dispatch
-PASS argon.shared_facade_exact_wire_effective_config_receipt — production-behavior+wire-request @ geminiTurn → real Interactions → canonical trace and usage receipt
-PASS argon.native_tools_signed_function_loop_approval_and_maps_receipt — wire-request+production-behavior @ Existing Interactions tool definitions → signed replay → actual approval broker / screenshot result → canonical tool receipt
-PASS argon.multimodal_input_stays_text_output_through_shared_facade — wire-request+production-behavior @ Existing geminiTurn content normalization → exact Interactions multimodal input, not native generation
-
-Argon deterministic exact-wire compatibility only; no provider-live or account entitlement claim; long decode explicitly gated: all production assertions passed. $0 — no provider, no network.

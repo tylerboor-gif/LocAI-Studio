@@ -1,4 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-src/components/HubWorkerInspector.tsx(38,245): error TS2551: Property 'environment' does not exist on type 'ReplacementCandidate'. Did you mean 'environmentId'?
-src/utils/hub.ts(2153,367): error TS2345: Argument of type 'BuildCrewSettings | undefined' is not assignable to parameter of type 'Partial<Pick<JobSettings, "failover" | "buildCrew">>'.
-  Type 'undefined' is not assignable to type 'Partial<Pick<JobSettings, "failover" | "buildCrew">>'.

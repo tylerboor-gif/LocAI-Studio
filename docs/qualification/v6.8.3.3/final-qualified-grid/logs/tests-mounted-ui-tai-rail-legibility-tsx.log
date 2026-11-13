@@ -1,7 +1,0 @@
-PASS v6833.d.grok_rail_terms_visible — production-mount+production-behavior @ TaiConversation session panel (Voice & Session rail)
-PASS v6833.d.mask_scope_and_rail_track — source-static @ 59-v6832-reissue.css
-
-v6.8.3.3 Gate D — Grok rail terms legible, consent intact, falloff on the visual layer only · $0: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

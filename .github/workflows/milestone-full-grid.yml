@@ -73,14 +73,13 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/locai-qualification-python"
           "$RUNNER_TEMP/locai-qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
           echo "$RUNNER_TEMP/locai-qualification-python/bin" >> "$GITHUB_PATH"
-      - name: Version, claim, authority and production readiness
+      - name: Version, claim and production readiness
         shell: bash
         run: |
           set -euo pipefail
           (
             node scripts/check-version.mjs
             node scripts/preflight.mjs
-            python3 scripts/check-current-authority.py
             npm run typecheck
             npm run build
           ) 2>&1 | tee "$REPORT/readiness.log"

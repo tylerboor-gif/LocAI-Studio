@@ -1,5 +1,0 @@
-
-── stderr ──
-FAIL v684.local.text_intelligence_independent_of_native_voice — v684.e02, v684.e05: Invalid state: Controller is already closed
-
-v6.8.4 independent local text intelligence; deterministic Qwen wire fixture only, no hardware/provider call: 1 production assertion failed.
