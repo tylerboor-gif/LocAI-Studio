@@ -57,3 +57,145 @@ test('insights-evals: Apple through the framework with a judge score, then Qwen,
   assert.equal(failed.code, 'APPLE_RUN_FAILED');
   assert.equal((await insightsEvals({ platform: 'linux' })).status, 'not-run');
 });
+
+// v6.8.7.2 insights-b — the check-up probes against a fake launcher (stateful: runs, samples, retention, voice).
+import { readFileSync } from 'node:fs';
+import { run as checkupQuick } from './probes/insights-checkup-quick.mjs';
+import { run as checkupCancel } from './probes/insights-checkup-cancel.mjs';
+import { run as checkupYield } from './probes/insights-checkup-yield.mjs';
+import { run as summaryRoute } from './probes/insights-summary-route.mjs';
+import { run as samplesRetention } from './probes/insights-samples-retention.mjs';
+import { run as liveStops } from './probes/insights-live-stops.mjs';
+import { run as noOllama } from './probes/insights-no-ollama.mjs';
+
+const fakeLauncher = (o = {}) => {
+  const st = { run: null, runs: 0, samples: o.samples ?? [{ at: Date.now() - 86_400_000 }], voice: false, sleepers: 0 };
+  const f = async (url, init = {}) => {
+    const u = String(url), post = init.method === 'POST', body = post ? JSON.parse(init.body) : null;
+    if (u.endsWith('/tai/evals/status')) return json({ engine: o.engine ?? 'swift', ready: true });
+    if (u.endsWith('/tai/evals/run')) {
+      if (o.busy) return json({ code: 'busy', error: 'busy' }, 409);
+      st.runs++; const total = body.size === 'full' ? 100 : 6;
+      st.run = { runId: `r${st.runs}`, state: 'running', done: 0, total, body, reads: 0 };
+      return json(st.run, 202);
+    }
+    if (u.includes('/tai/evals/progress')) {
+      const r = st.run; r.reads++;
+      if (r.state === 'running') {
+        if (o.finishFast || r.body.size !== 'full') r.state = o.endState ?? 'done', r.done = r.total;
+        else if (st.voice) r.state = 'yielded';
+        else r.done += 5;
+      }
+      return json({ ...r, body: undefined });
+    }
+    if (u.endsWith('/tai/evals/cancel')) { const was = st.run.state === 'running'; if (was) st.run.state = 'cancelled'; if (o.cancelKeepsRunning) st.run.state = 'running'; return json({ cancelled: was }); }
+    if (u.includes('/tai/evals/result')) {
+      const eng = o.resultEngine ?? 'apple-evaluations';
+      return json({ results: ['apple', 'qwen'].flatMap((subject) => ['routing-accuracy', 'latency'].map((skillId) => ({ skillId, subject, engine: eng, summary: { samples: 5, passed: 4 }, samples: [] }))).filter((r) => !(o.noQwen && r.subject === 'qwen')) });
+    }
+    if (u.endsWith('/tai/speech/status')) return json({ ok: true });
+    if (u.endsWith('/tai/speech/command')) { if (body.cmd === 'start') { if (o.voiceRefused) return json({ error: 'no voice' }, 409); st.voice = true; } if (body.cmd === 'stop') st.voice = false; return json({ ok: true }, 202); }
+    if (u.includes('/tai/telemetry/samples')) return json({ samples: st.samples });
+    if (u.endsWith('/tai/telemetry/retention')) return json({ days: o.retentionDays ?? 90 });
+    if (u.endsWith('/tai/insights/health')) { if (post) return json({ error: 'GET only.' }, 405); if (o.liveStores) st.samples.push({ at: Date.now() }); return json({ memoryPressure: 'normal' }); }
+    if (u.includes('/tai/insights/summary')) {
+      const range = new URL(u).searchParams.get('range');
+      const b = { range, turns: 4, models: { apple: {}, qwen: {} }, routing: {}, byIntent: {}, skills: [], lastCheckup: null, hardware: [{}], retentionDays: null };
+      if (o.dropSection) delete b[o.dropSection];
+      return json(b);
+    }
+    if (u.endsWith('/status')) return json({ comfy: false, forge: false, repo: true, ...(o.status ?? {}) });
+    return json({}, 404);
+  };
+  f.st = st;
+  // the evaluation run records one sample when it finishes
+  const inner = f; const wrapped = async (url, init) => { const r = await inner(url, init); if (String(url).includes('/tai/evals/progress') && st.run.state === 'done' && !st.run.stored && !o.noStore) { st.run.stored = true; st.samples.push({ at: Date.now() }); } return r; };
+  wrapped.st = st; return wrapped;
+};
+const ctxOf = (o, extra = {}) => ({ platform: 'darwin', pollMs: 1, sleep: async () => {}, fetchImpl: fakeLauncher(o), ...extra });
+
+test('insights-checkup-quick: both models complete with per-skill pass counts; each failure names its step', async () => {
+  const ok = await checkupQuick(ctxOf());
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'CHECKUP_DONE'); assert.equal(ok.metrics.routingAccuracyApplePassed, 4); assert.equal(ok.metrics.latencyQwenPassed, 4); assert.equal(ok.metrics.engineIsAppleEvaluations, true); assert.ok(ok.metrics.durationMs >= 0);
+  assert.equal((await checkupQuick(ctxOf({ engine: 'fixture' }))).code, 'ENGINE_NOT_SWIFT');
+  assert.equal((await checkupQuick(ctxOf({ resultEngine: 'fixture' }))).code, 'FRAMEWORK_NOT_USED');
+  assert.equal((await checkupQuick(ctxOf({ endState: 'failed' }))).code, 'CHECKUP_FAILED');
+  assert.equal((await checkupQuick(ctxOf({ noQwen: true }))).code, 'SUBJECT_NO_RESULT');
+  assert.equal((await checkupQuick(ctxOf({ busy: true }))).code, 'RUN_BUSY');
+  assert.equal((await checkupQuick({ platform: 'linux' })).status, 'not-run');
+  const down = await checkupQuick({ platform: 'darwin', fetchImpl: async () => { throw Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } }); } });
+  assert.equal(down.code, 'LOCAI_NOT_RUNNING');
+});
+
+test('insights-checkup-cancel: cancelled mid-way and done stops moving; a refused cancel or early finish fails by name', async () => {
+  const ok = await checkupCancel(ctxOf());
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'CANCELLED_AND_STOPPED'); assert.ok(ok.metrics.doneBeforeCancel > 0); assert.equal(ok.metrics.doneAfterCancel, ok.metrics.doneAfterSecondRead);
+  assert.equal((await checkupCancel(ctxOf({ finishFast: true }))).code, 'FINISHED_BEFORE_CANCEL');
+  assert.equal((await checkupCancel(ctxOf({ cancelKeepsRunning: true }, { cancelDeadlineMs: 20 }))).code, 'STILL_RUNNING_AFTER_CANCEL');
+  assert.equal((await checkupCancel(ctxOf({ busy: true }))).code, 'RUN_BUSY');
+});
+
+test('insights-checkup-yield: voice start yields the run; no owner is NOT RUN; refused voice start fails by name', async () => {
+  const ok = await checkupYield(ctxOf({}, { ask: async () => 'y' }));
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'YIELDED');
+  const twin = await checkupYield(ctxOf({}, { twin: true, platform: 'linux' }));
+  assert.equal(twin.code, 'YIELDED');
+  assert.equal((await checkupYield(ctxOf())).code, 'OWNER_CHECK_NEEDED');
+  assert.equal((await checkupYield(ctxOf({}, { ask: async () => 's' }))).code, 'OWNER_SKIPPED');
+  assert.equal((await checkupYield(ctxOf({ voiceRefused: true }, { ask: async () => 'y' }))).code, 'VOICE_START_409');
+  assert.equal((await checkupYield(ctxOf({ finishFast: true }, { ask: async () => 'y' }))).code, 'FINISHED_BEFORE_VOICE');
+});
+
+test('insights-summary-route: every section for today, 7d and 30d; a missing section is named', async () => {
+  const ok = await summaryRoute(ctxOf());
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.range30dHardwareSamples, 1); assert.equal(ok.metrics['range7dHasLastCheckup'], false);
+  const bad = await summaryRoute(ctxOf({ dropSection: 'lastCheckup' }));
+  assert.equal(bad.code, 'SECTION_MISSING'); assert.equal(bad.detail.missing, 'lastCheckup');
+  assert.equal((await summaryRoute(ctxOf({ dropSection: 'retentionDays' }))).detail.missing, 'retentionDays');
+});
+
+test('insights-samples-retention: a run adds a sample; an unpruned old sample or a missing sample fails by name', async () => {
+  const ok = await samplesRetention(ctxOf());
+  assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'STORED_AND_PRUNED'); assert.equal(ok.metrics.added, 1); assert.equal(ok.metrics.retentionDays, 90);
+  assert.equal((await samplesRetention(ctxOf({ noStore: true }))).code, 'SAMPLE_NOT_STORED');
+  const old = await samplesRetention(ctxOf({ samples: [{ at: Date.now() - 100 * 86_400_000 }] }));
+  assert.equal(old.code, 'NOT_PRUNED_TO_RETENTION'); assert.equal(old.metrics.olderThanRetention, 1);
+});
+
+test('insights-live-stops: three live reads store nothing and POST is refused; a stored read fails by name', async () => {
+  const ok = await liveStops(ctxOf());
+  assert.equal(ok.status, 'pass'); assert.equal(ok.metrics.reads, 3); assert.equal(ok.metrics.postRefused, true); assert.equal(ok.metrics.before, ok.metrics.after);
+  assert.equal((await liveStops(ctxOf({ liveStores: true }))).code, 'LIVE_READ_STORED');
+});
+
+test('insights-no-ollama: absent passes; an ollama field at any depth fails with where; LocAI down is NOT RUN', async () => {
+  assert.equal((await noOllama(ctxOf())).code, 'ABSENT');
+  const bad = await noOllama(ctxOf({ status: { backends: { Ollama: true } } }));
+  assert.equal(bad.code, 'OLLAMA_PRESENT'); assert.equal(bad.detail.at, 'backends.Ollama');
+  const down = await noOllama({ fetchImpl: async () => { throw Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } }); } });
+  assert.equal(down.code, 'LOCAI_NOT_RUNNING');
+});
+
+test('insights-b: the stage is insights-a plus the seven check-up probes (apple count stays), each with failure detail', () => {
+  const list = JSON.parse(readFileSync(new URL('./probe-list.json', import.meta.url), 'utf8'));
+  const added = ['insights-checkup-quick', 'insights-checkup-cancel', 'insights-checkup-yield', 'insights-summary-route', 'insights-samples-retention', 'insights-live-stops', 'insights-no-ollama'];
+  assert.deepEqual(list.stages['insights-b'], [...list.stages['insights-a'], ...added]);
+  assert.ok(list.stages['insights-b'].includes('insights-apple-count'));
+  for (const id of added) { assert.equal(list.probes[id].detail, true, id); assert.equal(list.probes[id].kind, 'module'); }
+});
+
+// v6.8.7.2 insights-a — fixed test files on the Mac: apple-bridge alone, and the four models' request shapes.
+import { runTestFiles } from './probes/test-files.mjs';
+import { run as appleBridge, FILES as BRIDGE_FILES } from './probes/insights-apple-bridge.mjs';
+import { run as modelShapes, FILES as SHAPE_FILES } from './probes/insights-model-shapes.mjs';
+test('test-files probes: each failing file names itself, its first assertion and last line; a pass runs every file', async () => {
+  const seen = [];
+  const ok = await runTestFiles({}, ['a.ts', 'b.ts'], { runFile: async f => { seen.push(f); return { exitCode: 0, output: '' }; } });
+  assert.deepEqual([ok.status, ok.code, ok.metrics.passed, seen.length], ['pass', 'OK', 2, 2]);
+  const bad = await runTestFiles({}, ['a.ts'], { runFile: async () => ({ exitCode: 1, timedOut: true, output: 'FAIL x — y: timed out: TAI waiting for heard\nlast line' }) });
+  assert.equal(bad.code, 'TESTS_FAILED'); assert.equal(bad.detail.file1, 'a.ts'); assert.equal(bad.detail.file1TimedOut, true); assert.ok(bad.detail.file1LastLine.length);
+  assert.deepEqual(BRIDGE_FILES, ['tests/live-session/apple-bridge.ts']);
+  assert.ok(SHAPE_FILES.some(f => f.includes('gemini-carbon-hydrogen')) && SHAPE_FILES.some(f => f.includes('fable52-terra')));
+  const ran = []; await appleBridge({}, { runFile: async f => { ran.push(f); return { exitCode: 0, output: '' }; } }); await modelShapes({}, { runFile: async f => { ran.push(f); return { exitCode: 0, output: '' }; } });
+  assert.deepEqual(ran, [...BRIDGE_FILES, ...SHAPE_FILES]);
+});

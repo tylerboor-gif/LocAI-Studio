@@ -453,3 +453,9 @@
     scroll-behavior: auto;
   }
 }
+
+/* Governor lens: shared Select/Toggle blocks inside the lab's own layout (conversion only). */
+.decision-lab .dl-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.decision-lab .dl-check { display: flex; align-items: center; gap: 8px; }
+.gp-switch { cursor: default; }
+.gp-provider .locai-pill { display: inline-flex; align-items: center; gap: 6px; }

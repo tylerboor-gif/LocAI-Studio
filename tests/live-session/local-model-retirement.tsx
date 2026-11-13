@@ -7,6 +7,7 @@ import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { DecisionLab } from '../../src/pages/DecisionLab';
+import { saveLabView } from '../../src/utils/tai/insights/labNav';
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { ensureJobsLoaded, setJobs, newJob, type HubEngineDeps } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
@@ -42,6 +43,7 @@ await provesAsync({ claim: ['v6833.ollama.no_paid_substitute'], id: 'v6833.e.hub
 await provesAsync({ claim: ['v6833.governor.laya_retired_visible', 'v6833.governor.history_preserved', 'v6833.governor.no_local_candidate_honest'], id: 'v6833.e.decision_lab_retired_card', evidence: ['production-mount'], sourceRef: 'DecisionLab Candidates tab (retired Laya card; no worker controls since v6.8.6.6 Gate 5e)' }, async () => {
   resetLabProjectionForTests(); await loadLab(true);
   await updateLab(s => { s.candidates = [structuredClone(LUNA), structuredClone(LAYA), structuredClone(QWEN)]; });
+  saveLabView({ lens: 'governor', tab: 'overview' }); // the Decision Lab opens on TAI's models by default
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="" context={governorContext} /></>); }); await settle();
   await act(async () => { r.root.findAll(n => n.type === 'button' && n.props['data-dl-mode'] === 'Candidates')[0].props.onClick(); }); await settle();

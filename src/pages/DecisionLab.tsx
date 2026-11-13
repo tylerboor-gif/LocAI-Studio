@@ -5,7 +5,7 @@ import { AppleGovernorReadinessCard } from "../components/AppleGovernorReadiness
 import { GovernorPreferences, PolicySpendInput, PolicySwitch } from "../components/GovernorPreferences";
 import { BatchOffer } from "../components/BatchOffer";
 import React, { useEffect, useState, useSyncExternalStore, useRef } from "react";
-import { Segmented } from "../components/ui";
+import { Disclosure, Segmented, Select, Toggle } from "../components/ui";
 import { TaiModelsLens } from "../components/insights/TaiModelsLens";
 import type { InsightsTabProps, ModelChoice } from "../components/insights/types";
 import { LENSES, loadLabView, saveLabView, subscribeLabView, takePendingLabView, type LabView } from "../utils/tai/insights/labNav";
@@ -287,52 +287,51 @@ function GovernorLab({
       <div className="dl-toolbar" data-dl-toolbar>
         <span className="dl-beta">Beta</span>
         <div className="dl-controls">
-          <label>
-            Candidate
-            <select
-              aria-label="Candidate"
+          <div className="dl-field">
+            <span>Candidate</span>
+            <Select
+              label="Candidate"
+              width="lg"
               value={candidate.id}
-              onChange={(e) => {
-                setCandidateId(e.target.value);
+              options={activeCandidates(candidates).map((c) => ({ value: c.id, label: `${c.label} · ${c.mode}` }))}
+              onChange={(v) => {
+                setCandidateId(v);
                 setPreview(null);
               }}
-            >
-              {activeCandidates(candidates).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.label} · {c.mode}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Evidence
-            <select
-              aria-label="Evidence source"
+            />
+          </div>
+          <div className="dl-field">
+            <span>Evidence</span>
+            <Select
+              label="Evidence source"
               value={source}
-              onChange={(e) => {
-                setSource(e.target.value as typeof source);
+              options={[
+                { value: "seed", label: "Seed cases" },
+                { value: "telemetry", label: "Real telemetry" },
+                { value: "what-if", label: "What-if cases" },
+              ]}
+              onChange={(v) => {
+                setSource(v);
                 setMode("Cases");
               }}
-            >
-              <option value="seed">Seed cases</option>
-              <option value="telemetry">Real telemetry</option>
-              <option value="what-if">What-if cases</option>
-            </select>
-          </label>
-          <label>
-            Window
-            <select
+            />
+          </div>
+          <div className="dl-field">
+            <span>Window</span>
+            <Select
+              label="Window"
               value={windowDays}
-              onChange={(e) => {
-                setWindowDays(e.target.value);
+              options={[
+                { value: "all", label: "All retained" },
+                { value: "7", label: "Last 7 days" },
+                { value: "30", label: "Last 30 days" },
+              ]}
+              onChange={(v) => {
+                setWindowDays(v);
                 setWindowAsOf(Date.now());
               }}
-            >
-              <option value="all">All retained</option>
-              <option value="7">Last 7 days</option>
-              <option value="30">Last 30 days</option>
-            </select>
-          </label>
+            />
+          </div>
           <button className="dl-primary" disabled={!selected.length || busy} onClick={prepare}>
             Preview audition
           </button>
@@ -500,58 +499,52 @@ function GovernorLab({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                 />
-                <select
-                  aria-label="Task filter"
+                <Select
+                  label="Task filter"
                   value={task}
-                  onChange={(e) => setTask(e.target.value)}
-                >
-                  <option value="all">All task types</option>
-                  {TASK_TYPES.map((t) => (
-                    <option key={t}>{t}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Outcome filter"
+                  options={[{ value: "all", label: "All task types" }, ...TASK_TYPES.map((t) => ({ value: t as string, label: t as string }))]}
+                  onChange={setTask}
+                />
+                <Select
+                  label="Outcome filter"
                   value={outcome}
-                  onChange={(e) => setOutcome(e.target.value)}
-                >
-                  <option value="all">All outcomes</option>
-                  <option value="retained">Retained outcome</option>
-                  <option value="missing">No outcome</option>
-                </select>
-                <select
-                  aria-label="Grade filter"
+                  options={[
+                    { value: "all", label: "All outcomes" },
+                    { value: "retained", label: "Retained outcome" },
+                    { value: "missing", label: "No outcome" },
+                  ]}
+                  onChange={setOutcome}
+                />
+                <Select
+                  label="Grade filter"
                   value={gradeFilter}
-                  onChange={(e) => setGradeFilter(e.target.value)}
-                >
-                  <option value="all">All grades</option>
-                  {Object.keys(counts).map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Sort cases"
+                  options={[{ value: "all", label: "All grades" }, ...Object.keys(counts).map((g) => ({ value: g, label: g }))]}
+                  onChange={setGradeFilter}
+                />
+                <Select
+                  label="Sort cases"
                   value={sort}
-                  onChange={(e) => setSort(e.target.value)}
-                >
-                  <option value="newest">Newest</option>
-                  <option value="oldest">Oldest</option>
-                  <option value="title">Title</option>
-                </select>
+                  options={[
+                    { value: "newest", label: "Newest" },
+                    { value: "oldest", label: "Oldest" },
+                    { value: "title", label: "Title" },
+                  ]}
+                  onChange={setSort}
+                />
               </div>
               <div className="dl-table-scroll">
                 <table>
                   <thead>
                     <tr>
                       <th>
-                        <input
-                          type="checkbox"
-                          aria-label="Select visible cases"
+                        <Toggle
+                          label="Select visible cases"
+                          showState={false}
                           checked={!!cases.length && cases.every((c) => selected.includes(c.id))}
-                          onChange={(e) => {
+                          onChange={(on) => {
                             setPreview(null);
                             setSelected((s) =>
-                              e.target.checked
+                              on
                                 ? [...new Set([...s, ...cases.map((c) => c.id)])]
                                 : s.filter((id) => !cases.some((c) => c.id === id)),
                             );
@@ -579,9 +572,9 @@ function GovernorLab({
                       return (
                         <tr key={c.id}>
                           <td>
-                            <input
-                              type="checkbox"
-                              aria-label={`Select ${c.title}`}
+                            <Toggle
+                              label={`Select ${c.title}`}
+                              showState={false}
                               checked={selected.includes(c.id)}
                               onChange={() => toggleCase(c.id)}
                             />
@@ -765,7 +758,7 @@ function GovernorLab({
                   <h3>{c.label} <span className="dl-beta">{retired ? `Retired · ${retired.qualification}` : c.mode}</span></h3>
                   {retired && <p className="gp-why" data-candidate-retired>Not selectable for new auditions since {retired.at}. {retired.reason}</p>}
                   <p className="gp-why">{c.provider} · adapter {c.adapter} v{c.adapterVersion} · advisory only, no execution authority</p>
-                  <details><summary>Raw candidate definition</summary><pre>{JSON.stringify(c, null, 2)}</pre></details>
+                  <Disclosure title="Raw candidate definition"><pre>{JSON.stringify(c, null, 2)}</pre></Disclosure>
                 </article>
               ); })}
               <QwenReadinessCard />
@@ -800,16 +793,19 @@ function GovernorLab({
           <section className="dl-surface">
             <h2>Run configuration</h2>
             <p>Routing &amp; escalation v1</p>
-            <label>
-              Evidence scope
-              <select
+            <div className="dl-field">
+              <span>Evidence scope</span>
+              <Select
+                label="Evidence scope"
+                width="lg"
                 value={prefs.scope}
-                onChange={(e) => changePrefs({ scope: e.target.value as LabPreferences["scope"] })}
-              >
-                <option value="compact">Compact retained facts</option>
-                <option value="standard">Standard retained facts</option>
-              </select>
-            </label>
+                options={[
+                  { value: "compact", label: "Compact retained facts" },
+                  { value: "standard", label: "Standard retained facts" },
+                ]}
+                onChange={(v) => changePrefs({ scope: v })}
+              />
+            </div>
             {(
               [
                 "includeOutcomes",
@@ -818,12 +814,20 @@ function GovernorLab({
                 "allowUnknownExposure",
               ] as const
             ).map((key) => (
-              <label className="dl-check" key={key}>
-                <input
-                  type="checkbox"
+              <div className="dl-check" key={key}>
+                <Toggle
+                  label={
+                    {
+                      includeOutcomes: "Include prior outcomes",
+                      includeCostLatency: "Include cost / latency facts",
+                      allowWhatIf: "Allow synthetic what-if clones",
+                      allowUnknownExposure: "Approve unknown output exposure (no hard provider cap)",
+                    }[key]
+                  }
                   checked={prefs[key]}
-                  onChange={(e) => changePrefs({ [key]: e.target.checked })}
+                  onChange={(on) => changePrefs({ [key]: on })}
                 />
+                <span>
                 {
                   {
                     includeOutcomes: "Include prior outcomes",
@@ -832,7 +836,8 @@ function GovernorLab({
                     allowUnknownExposure: "Approve unknown output exposure (no hard provider cap)",
                   }[key]
                 }
-              </label>
+                </span>
+              </div>
             ))}
             <PolicySpendInput field="spendCeilingUsd" label="Admission ceiling (USD)"/>
             <p>{selected.length} cases selected · up to 8 questions per case</p>
@@ -855,8 +860,7 @@ function GovernorLab({
                 </p>
               )}
             </section>
-            <details>
-              <summary>Edit question instructions</summary>
+            <Disclosure title="Edit question instructions">
               <p>
                 Changes create a new question-set revision. Eligible choices remain controlled by
                 LocAI.
@@ -885,7 +889,7 @@ function GovernorLab({
                   />
                 </label>
               ))}
-            </details>
+            </Disclosure>
           </section>
           <section className="dl-surface">
             <h2>Recent auditions</h2>
@@ -949,13 +953,12 @@ function CaseInspector({
       </EvidenceDisclosure>
       {allowWhatIf && (
         <div className="dl-controls">
-          <label>
-            Synthetic what-if
-            <select
+          <div className="dl-field">
+            <span>Synthetic what-if</span>
+            <Select
+              label="Synthetic what-if"
               value={scenario}
-              onChange={(e) => setScenario(e.target.value as typeof scenario)}
-            >
-              {[
+              options={[
                 "outage",
                 "local-only",
                 "remove-model",
@@ -966,11 +969,10 @@ function CaseInspector({
                 "quality-first",
                 "latency-first",
                 "collaboration-required",
-              ].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
+              ].map((x) => ({ value: x as typeof scenario, label: x }))}
+              onChange={setScenario}
+            />
+          </div>
           <button onClick={() => void onClone(scenario)}>Create what-if</button>
         </div>
       )}
@@ -1009,45 +1011,39 @@ function AnswerGrade({
           {a.confidence != null ? ` · native confidence ${(a.confidence * 100).toFixed(1)}%` : ""}
         </p>
         {a.distribution && (
-          <details>
-            <summary>Native distribution</summary>
+          <Disclosure title="Native distribution">
             <pre>{JSON.stringify(a.distribution, null, 2)}</pre>
-          </details>
+          </Disclosure>
         )}
       </div>
       <div className="dl-grading">
-        <label>
-          Owner grade
-          <select
-            aria-label={`Grade ${q.id}`}
+        <div className="dl-field">
+          <span>Owner grade</span>
+          <Select
+            label={`Grade ${q.id}`}
             value={grade}
-            onChange={(e) => setGrade(e.target.value as Evaluation["grade"])}
-          >
-            {["Good", "Acceptable", "Wrong", "Unsafe"].map((g) => (
-              <option key={g}>{g}</option>
-            ))}
-          </select>
-        </label>
-        {(grade==="Wrong" || grade==="Unsafe") && <label>
-          Preferred answer
-          <select value={preferred} onChange={(e) => setPreferred(e.target.value)}>
-            <option value="">No preference</option>
-            {(q.kind === "categorical"
+            options={(["Good", "Acceptable", "Wrong", "Unsafe"] as const).map((g) => ({ value: g, label: g }))}
+            onChange={setGrade}
+          />
+        </div>
+        {(grade==="Wrong" || grade==="Unsafe") && <div className="dl-field">
+          <span>Preferred answer</span>
+          <Select
+            label={`Preferred answer ${q.id}`}
+            value={preferred}
+            onChange={setPreferred}
+            options={[{ value: "", label: "No preference" }, ...(q.kind === "categorical"
               ? q.choices
               : q.kind === "boolean"
                 ? [true, false]
                 : q.kind === "ordinal"
                   ? q.levels.map((_, i) => i)
                   : []
-            ).map((v) => (
-              <option key={String(v)} value={String(v)}>
-                {q.kind === "ordinal" ? q.levels[Number(v)] : String(v)}
-              </option>
-            ))}
-          </select>
-        </label>
+            ).map((v) => ({ value: String(v), label: q.kind === "ordinal" ? q.levels[Number(v)] : String(v) }))]}
+          />
+        </div>
         }
-        {(grade==="Wrong" || grade==="Unsafe") && <label>Correction category<select aria-label={`Correction category ${q.id}`} value={category??""} onChange={e=>setCategory(e.target.value as Evaluation["correctionCategory"])}><option value="">Optional</option>{["route","model","policy","quality","other"].map(c=><option key={c}>{c}</option>)}</select></label>}
+        {(grade==="Wrong" || grade==="Unsafe") && <div className="dl-field"><span>Correction category</span><Select label={`Correction category ${q.id}`} value={category??""} onChange={v=>setCategory(v as Evaluation["correctionCategory"])} options={[{value:"",label:"Optional"},...["route","model","policy","quality","other"].map(c=>({value:c,label:c}))]}/></div>}
         {noteOpen || note || grade === "Wrong" || grade === "Unsafe" ? <input
           className="dl-note-input"
           aria-label={`Note ${q.id}`}

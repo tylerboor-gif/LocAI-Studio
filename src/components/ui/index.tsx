@@ -115,9 +115,11 @@ export function Select<T extends string>({ value, options, onChange, label, disa
 
 /* ── Disclosure ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 /** Replaces a bare "▶" details toggle: a labelled button with a chevron, and the region it opens. */
-export function Disclosure({ title, hint, defaultOpen = false, open: openProp, onOpenChange, children, className, ...rest }: { title: ReactNode; hint?: ReactNode; defaultOpen?: boolean; /** v6.8.7.1.1: optionally controlled */ open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) {
+export function Disclosure({ title, hint, defaultOpen = false, open: openProp, onOpenChange, children, className, lazy = false, ...rest }: { title: ReactNode; hint?: ReactNode; defaultOpen?: boolean; /** v6.8.7.2: mount the content only once first opened, so a closed fold reads nothing. */ lazy?: boolean; /** v6.8.7.1.1: optionally controlled */ open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode; className?: string } & HTMLAttributes<HTMLDivElement>) {
   const [openState, setOpenState] = useState(defaultOpen), id = useId();
   const open = openProp ?? openState;
+  const [everOpened, setEverOpened] = useState(open);
+  if (open && !everOpened) setEverOpened(true);
   const setOpen = (f: (o: boolean) => boolean) => { const next = f(open); if (openProp === undefined) setOpenState(next); onOpenChange?.(next); };
   return (
     <div className={cx('ui-disclosure', open && 'is-open', className)} {...rest}>
@@ -126,7 +128,7 @@ export function Disclosure({ title, hint, defaultOpen = false, open: openProp, o
         <span className="ui-disclosure-title">{title}</span>
         {hint && <span className="ui-disclosure-hint">{hint}</span>}
       </button>
-      <div id={id} className="ui-disclosure-body" hidden={!open}>{children}</div>
+      <div id={id} className="ui-disclosure-body" hidden={!open}>{lazy && !everOpened ? null : children}</div>
     </div>
   );
 }

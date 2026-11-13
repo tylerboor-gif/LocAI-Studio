@@ -15,7 +15,7 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
 |---|---|
 | 0 Ground | Done ([GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md)). |
 | 1 Four models | Done. Fable 5.2, Terra, Carbon, Hydrogen through the shared authorities; wire tests per transport. |
-| 2 Evaluation engine | **Blocked on the SDK interface** (see Pre-flight). Everything else is in: contract, twin, storage, the nine skills, the `insights-a` stage and its probes, Xcode toolchain selection. |
+| 2 Evaluation engine | **Blocked on the SDK interface** (see Pre-flight). Everything else is in: contract, twin, storage, the nine skills, the `insights-a` stage and its probes, Xcode toolchain selection. The `insights-b` stage (Gate 7) is in too. |
 | A | Not yet called (needs Gate 2's Swift wrapping). |
 | 3 Insight layer | Done: `verdicts.ts`, `bands.ts`, `view.ts`, the sampler, `/tai/insights/summary`. |
 | 4 TAI's models | Done: lenses; Overview, Health, Skills, Turns, Workbench; the D9 moves; the Apple metrics fold. |
@@ -46,7 +46,13 @@ points at the Command Line Tools (`scripts/tai-native/toolchain.mjs`); it never 
 
 1. **Xcode on the sandbox Mac.** The sandbox Mac (`locai-sandbox`) has only the Command Line Tools, whose SDK lacks
    Apple's Evaluations framework, so the VM can't show its interface. Either install Xcode in the sandbox Mac, or run
-   the plan's pre-flight on your Mac and the interface dump command below and paste the output.
+   the plan's pre-flight on your Mac and the interface dump below, then attach the two files it writes to your Desktop.
+   It only reads Xcode's SDK and writes those two files.
+
+   ```
+   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+   SDK=$(xcrun --show-sdk-path); for m in Evaluations FoundationModels; do xcrun swift-synthesize-interface -module-name $m -sdk "$SDK" -target arm64-apple-macos27.0 > ~/Desktop/$m.interface.txt 2>&1; done; wc -l ~/Desktop/*.interface.txt
+   ```
 2. **Hard ceilings (D2).** The plan says "hard ceilings always" but gives no numbers beyond the Struggling bands. Set
    so "your normal" can still help a model that's normally slow: first words 6 s, writing speed 3 words/s, stalls 10,
    skill pass 60%, refusals 30%. A value past these is Struggling whatever your normal is.
@@ -56,7 +62,9 @@ points at the Command Line Tools (`scripts/tai-native/toolchain.mjs`); it never 
 4. **Voice reliability.** The old Diagnostics "Reliability & speed" card is about the live voice session, which the
    Decision Lab can't see, so it moved to TAI Voice (a Disclosure) with Rehearsal sessions. Health has speed per model,
    stalls and the speed pass.
-5. **Judge agreement.** No record yet pairs Apple's judge grade with your own rating of the same turn, so judged skills
+5. **Check-up yields to voice (`insights-b`).** No route starts a voice session without the microphone, so
+   `insights-checkup-yield` asks you first and always stops the session afterwards; unattended it reports NOT RUN.
+6. **Judge agreement.** No record yet pairs Apple's judge grade with your own rating of the same turn, so judged skills
    say "Not enough of your ratings yet".
 
 ## Owner-accepted exceptions (carried unchanged from v6.8.7.1)

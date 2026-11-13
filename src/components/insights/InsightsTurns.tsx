@@ -143,7 +143,7 @@ export function InsightsTurns({ summary, visible, model }: InsightsTabProps) {
 
   // Every model call LocAI made, not only TAI's turns: Chat, Projects, Hub and Roundtable too (read when opened).
   const everyCall = (
-    <Disclosure title="Every model call" hint="What each model was given, across TAI, Chat, Projects, Hub and Roundtable" data-turns-every-call>
+    <Disclosure lazy title="Every model call" hint="What each model was given, across TAI, Chat, Projects, Hub and Roundtable" data-turns-every-call>
       <ModelSawPanel />
     </Disclosure>
   );

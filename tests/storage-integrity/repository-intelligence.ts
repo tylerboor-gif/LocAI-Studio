@@ -29,7 +29,7 @@ proves({ claim: 'repo.gate', id: 'v6669.b.locai_gate_matrix', evidence: 'product
 });
 
 const [status, again, pathsStatus, nm, def, rd, ...bads] = batch([{ op: 'status' }, { op: 'status' }, { op: 'status', withPaths: true },
-  { op: 'search', query: 'Why is the LocAI New Models popover text escaping its card?' }, { op: 'search', query: 'LocAI where is exactTextPrice implemented' },
+  /* v6.8.7.2: two components are now called New Models; the question names the popover */ { op: 'search', query: 'Why is the NewModelsIndicator popover text escaping its card?' }, { op: 'search', query: 'LocAI where is exactTextPrice implemented' },
   { op: 'read', path: 'src/types.ts', start: 1, end: 5000 }, ...['../package.json', '/etc/passwd', 'node_modules/react/index.js', 'src\\..\\..\\secret'].map(p => ({ op: 'read', path: p }))]);
 proves({ claim: 'repo.index', id: 'v6669.b.snapshot_identity', evidence: 'production-behavior', sourceRef: 'scripts/repo-intel.buildRepoIndex' }, () => {
   assert.match(status.snapshot, /^[0-9a-f]{12}$/); assert.ok(status.files > 300, `indexes the real tree (${status.files} files)`);

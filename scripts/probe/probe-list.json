@@ -596,6 +596,62 @@
       "platform": "any",
       "timeoutSec": 600,
       "detail": true
+    },
+    "insights-checkup-quick": {
+      "title": "A quick check-up for both models (Apple and Qwen, every skill): duration and per-skill pass counts, engine named",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-checkup-quick.mjs",
+      "platform": "darwin",
+      "timeoutSec": 2400,
+      "detail": true
+    },
+    "insights-checkup-cancel": {
+      "title": "A full check-up is cancelled mid-way: state becomes cancelled and its progress stops moving",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-checkup-cancel.mjs",
+      "platform": "any",
+      "timeoutSec": 900,
+      "detail": true
+    },
+    "insights-checkup-yield": {
+      "title": "A running check-up yields when a live voice session starts (asks you first: it starts a voice session for a few seconds)",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-checkup-yield.mjs",
+      "platform": "darwin",
+      "timeoutSec": 900,
+      "detail": true
+    },
+    "insights-summary-route": {
+      "title": "The Insights summary route answers for today, 7 days and 30 days with every section",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-summary-route.mjs",
+      "platform": "any",
+      "timeoutSec": 60,
+      "detail": true
+    },
+    "insights-samples-retention": {
+      "title": "Resource samples are stored by a small check-up and kept to your retention setting (read only, never changed)",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-samples-retention.mjs",
+      "platform": "any",
+      "timeoutSec": 900,
+      "detail": true
+    },
+    "insights-live-stops": {
+      "title": "Live health reads are read-only and not stored (the Health tab's hide-stops-polling half is the mounted test v6872-insights-health)",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-live-stops.mjs",
+      "platform": "any",
+      "timeoutSec": 60,
+      "detail": true
+    },
+    "insights-no-ollama": {
+      "title": "The launcher's health reply has no ollama field",
+      "kind": "module",
+      "module": "scripts/probe/probes/insights-no-ollama.mjs",
+      "platform": "any",
+      "timeoutSec": 30,
+      "detail": true
     }
   },
   "stages": {
@@ -844,6 +900,28 @@
       "insights-model-shapes",
       "evals-package-build",
       "insights-evals"
+    ],
+    "insights-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "browser-sim-mac",
+      "browse-live-fetch",
+      "browse-takeover",
+      "browse-fresh-answer",
+      "insights-apple-bridge",
+      "insights-apple-count",
+      "insights-hardware-sample",
+      "insights-model-shapes",
+      "evals-package-build",
+      "insights-evals",
+      "insights-checkup-quick",
+      "insights-checkup-cancel",
+      "insights-checkup-yield",
+      "insights-summary-route",
+      "insights-samples-retention",
+      "insights-live-stops",
+      "insights-no-ollama"
     ],
     "sandbox-ci": [
       "kit-self-check",

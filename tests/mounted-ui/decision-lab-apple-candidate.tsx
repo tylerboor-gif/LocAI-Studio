@@ -6,6 +6,8 @@ import { strict as assert } from 'node:assert';
 import React, { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { DecisionLab } from '../../src/pages/DecisionLab';
+import { switchByLabel, chooseOption, selectOptions, selectButton } from "../support/uiBlocks";
+import { saveLabView } from "../../src/utils/tai/insights/labNav";
 import { BannerSlot } from '../../src/components/TipsSlot';
 import { resetLabProjectionForTests, loadLab, getLabState, updateLab } from '../../src/utils/governor/store';
 import { APPLE, QWEN } from '../../src/utils/governor/protocol';
@@ -32,19 +34,18 @@ setNativeTransportForTests(((input: string, init?: RequestInit) => fetch(String(
 
 try {
   await provesAsync({ claim: ['v685.apple_governor'], id: 'v685.gate_c.decision_lab_shows_the_selected_candidates_readiness', evidence: ['production-mount', 'production-behavior'], sourceRef: 'DecisionLab Candidate select → AppleGovernorReadinessCard (appleModel.availability) | QwenReadinessCard' }, async () => {
-    resetLabProjectionForTests(); await loadLab(true);
+    saveLabView({ lens: 'governor', tab: 'overview' }); resetLabProjectionForTests(); await loadLab(true);
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>); }); await settle();
-    const select = () => r.root.findAll(n => n.type === 'select' && n.props['aria-label'] === 'Candidate')[0];
-    const card = (label: string) => r.root.findAll(n => n.type === 'section' && n.props['aria-label'] === label);
-    assert.ok(select().findAll(n => n.type === 'option' && n.props.value === APPLE.id).length, 'Apple is an active candidate');
-    await act(async () => { select().props.onChange({ target: { value: APPLE.id } }); }); await settle();
+        const card = (label: string) => r.root.findAll(n => n.type === 'section' && n.props['aria-label'] === label);
+    assert.ok((await selectOptions(r.root, 'Candidate', act)).includes(APPLE.id), 'Apple is an active candidate');
+    await chooseOption(r.root, 'Candidate', APPLE.id, act); await settle();
     assert.equal(card('Apple Intelligence local Governor readiness').length, 1, "Apple's own readiness");
     assert.equal(card('Qwen local Governor readiness').length, 0, "no Qwen readiness while Apple is selected");
     const apple = text(card('Apple Intelligence local Governor readiness')[0]);
     for (let i = 0; i < 100 && /Checking…/.test(text(card('Apple Intelligence local Governor readiness')[0])); i++) await settle(50);
     const appleNow = text(card('Apple Intelligence local Governor readiness')[0]); assert.match(appleNow, /Available · macOS /, appleNow); assert.match(apple, /nothing to start or stop/); assert.doesNotMatch(apple, /Qwen|90 s|Start Qwen/);
-    await act(async () => { select().props.onChange({ target: { value: QWEN.id } }); }); await settle();
+    await chooseOption(r.root, 'Candidate', QWEN.id, act); await settle();
     assert.equal(card('Qwen local Governor readiness').length, 1, "Qwen's readiness when Qwen is selected");
     assert.equal(card('Apple Intelligence local Governor readiness').length, 0);
     await act(async () => r.unmount());
@@ -57,12 +58,13 @@ try {
     const priced = exactPriceRecords().filter(x => x.unit === 'text-tokens');
     const catalogs: Record<string, Array<{ id: string; label: string }>> = {};
     for (const x of priced) { (catalogs[x.provider] ??= []).push({ id: x.model, label: x.model }); hubModelContract(x.provider, x.model); }
+    saveLabView({ lens: 'governor', tab: 'overview' });
     const big = { ...governorContext, catalogs, connections: Object.keys(catalogs).map(id => ({ ...governorContext.connections[0], id, name: id })) };
     const cases = getLabState().cases, chat = cases.find(c => c.taskType === 'general_chat')!, edit = cases.find(c => c.taskType === 'image_edit')!;
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="fixture-only" context={big as never} /></>); }); await settle();
-    await act(async () => { r.root.findAll(n => n.type === 'select' && n.props['aria-label'] === 'Candidate')[0].props.onChange({ target: { value: APPLE.id } }); }); await settle();
-    const pick = async (title: string) => { await act(async () => { r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === `Select ${title}`)[0].props.onChange(); }); };
+    await chooseOption(r.root, 'Candidate', APPLE.id, act); await settle();
+    const pick = async (title: string) => { await act(async () => { switchByLabel(r.root, `Select ${title}`).props.onClick(); }); };
     const previewBtn = () => r.root.findAll(n => n.type === 'button' && /^Preview (audition|selected cases)$/.test(text(n)))[0];
     // Only the oversized case: nothing is prepared, and the measurement says why.
     await pick(chat.title);

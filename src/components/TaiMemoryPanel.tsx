@@ -22,7 +22,8 @@ export function TaiMemoryPanel() {
   const refresh = useCallback(async () => {
     try {
       const [s, m, l] = await Promise.all([memoryStatus(), memoryList({ limit: 200 }), learnedLog(30)]);
-      setStatus(s); setMemories(m); setLog(l); setError('');
+      if (!s?.manifest) throw new Error('LocAI answered without a memory status');
+      setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setError('');   // an unexpected reply never breaks TAI Activity
       setBrowser(await browserMemorySources().catch(() => []));
     } catch (e) { setError(`TAI memory is not reachable: ${(e as Error).message}. Restart LocAI (npm run dev).`); }
   }, []);

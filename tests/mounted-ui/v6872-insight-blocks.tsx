@@ -4,7 +4,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { Verdict, Meter, Trend, Donut, Tabs, Segmented, VERDICT_WORDS } from '../../src/components/ui';
+import { Verdict, Meter, Trend, Donut, Tabs, Segmented, VERDICT_WORDS, Disclosure } from '../../src/components/ui';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
@@ -85,6 +85,21 @@ await provesAsync({ ...C, id: 'v6872.g0.tabs_and_segmented_keys', sourceRef: 'sr
     await key(seg('c'), 'Home'); assert.equal(seg('a').getAttribute('aria-checked'), 'true'); await key(seg('a'), 'End'); assert.equal(seg('c').getAttribute('aria-checked'), 'true');
     assert.deepEqual(seen, ['b', 'a', 'c', 'a', 'c']);
   } finally { await act(async () => root.unmount()); host.remove(); }
+});
+
+await provesAsync({ claim: ['v6872.d14.blocks'], id: 'v6872.g4.blocks.lazy_disclosure_reads_only_when_opened', evidence: 'production-mount', sourceRef: 'components/ui Disclosure lazy' }, async () => {
+  let mounted = 0;
+  function Reader() { useState(() => { mounted++; return 0; }); return <p data-reader>read</p>; }
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  await act(async () => root.render(<><Disclosure lazy title="Every model call"><Reader /></Disclosure><Disclosure title="Plain"><p data-plain>shown</p></Disclosure></>));
+  assert.equal(mounted, 0, 'a closed lazy fold mounts (and so reads) nothing');
+  assert.ok(host.querySelector('[data-plain]'), 'a plain fold keeps its content mounted, hidden');
+  const button = host.querySelector('.ui-disclosure-button') as HTMLButtonElement;
+  await act(async () => button.click());
+  assert.equal(mounted, 1); assert.equal(button.getAttribute('aria-expanded'), 'true');
+  await act(async () => button.click()); await act(async () => button.click());
+  assert.equal(mounted, 1, 'closing and reopening keeps it: it read once');
+  await act(async () => root.unmount()); host.remove();
 });
 
 finishEvidenceSuite('v6.8.7.2 G0 insight blocks · mounted · $0');

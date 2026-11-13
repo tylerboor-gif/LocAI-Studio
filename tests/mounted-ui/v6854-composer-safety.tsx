@@ -99,8 +99,10 @@ await provesAsync({claim:undefined as never,id:'v6854.c.real_session_emergency_s
   await act(async()=>window.dispatchEvent(emergency));await settle();
   assert.equal(emergency.defaultPrevented,true);assert.equal(taiStartAction().live,false,'keyboard emergency route ends the actual same controller session');
   assert.equal((host.querySelector('#tl-command') as HTMLTextAreaElement).value,'Keep this draft through emergency Stop');
-  await click('[data-tl-experiment=tai-diagnostics]');   // v6.8.6.3 Gate C (R-15): the TAI Diagnostics header pill
-  const diagnostics=host.querySelector('[data-tai-rehearsal]');assert.ok(diagnostics,'unique reaction previews are retained in Diagnostics');
+  // v6.8.7.2 D9 (rewrite): rehearsal sessions live in TAI Voice, in their own fold.
+  await click('[data-tl-experiment=tai-voice]');
+  await click('[data-ttune-fixtures] .ui-disclosure-button');
+  const diagnostics=host.querySelector('[data-tai-rehearsal]');assert.ok(diagnostics,'unique reaction previews are retained in Rehearsal sessions');
   assert.equal(diagnostics.querySelectorAll('button').length,6);
   const deliberate=[...diagnostics.querySelectorAll('button')].find(b=>b.textContent==='Deliberate')!;
   await act(async()=>deliberate.click());await settle();
