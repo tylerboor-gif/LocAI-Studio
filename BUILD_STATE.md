@@ -1,12 +1,15 @@
 # v6.8.7.3 — Pick It Up (in development)
 
 **IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version still reads 6.8.7.2 (bumped at Gate 7). Branch
-`claude/brave-fermat-w9igus` from `main` at `25e25e69`. Done and pushed, Linux-verified only: Gate 0 (repository cleanup
-with the archive branch `archive/evidence-pre-v6873`, the four debts), Gate 1 (conversation routing, private-cloud
-escalation and quota, barge-in matrix), Gate 2 (memory tiers and noticing, the Mac-side store, the memory screen, three
-check-up skills), Gate 3 (Say automations, source pills), Gate 4 (Desk Lab performance). Gate 5 (the replicator) is
-partly built; Gates 6 and 7 are not started. Owner Checkpoint A is ready to call and has not been called. No Mac receipt
-yet. Status, remaining work and questions: [RESUME](RESUME.md).
+`claude/brave-fermat-w9igus` from `main` at `25e25e69`. Done and pushed, Linux-verified only: Gates 0–4 (cleanup and
+debts, conversation routing, memory and the Mac-side store, Say and source pills, Desk Lab performance) and the store
+half of Gate 6 (kept objects). Owner Checkpoint A was run by Ty on `9ea94cd6` (pickup-a 12 pass, 4 fail; hands-on
+findings); the fixes are pushed and not yet proven on his Mac: "think hard" reaches Apple's private cloud, pre-screen
+routing is the default, "last time" answers with a date, talking over TAI no longer depends on the microphone's level,
+"Remind me" is delivered late like Say, chart legends, three probe fixes. This session's Swift change
+(`Voice/BargeIn.swift`) has not been compiled anywhere yet. Gate 5 (the replicator) is in progress on a helper branch;
+Gate 6's stage wiring and Gate 7 are not started. No candidate. Status, remaining work and questions:
+[RESUME](RESUME.md) · [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md).
 
 # v6.8.7.2 — Check-Up (in development)
 

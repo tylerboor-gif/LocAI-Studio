@@ -9,51 +9,47 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 | Gate | State |
 |---|---|
-| 0 Debts and housekeeping | Done on Linux. [Cleanup](docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md) · [debts](docs/build-contract/v6.8.7.3/GATE_0_DEBTS.md). Archive branch: `archive/evidence-pre-v6873`. |
+| 0 Debts and housekeeping | Done on Linux. [Cleanup](docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md) · [debts](docs/build-contract/v6.8.7.3/GATE_0_DEBTS.md). Archive branch: `archive/evidence-pre-v6873` (stays a branch; never merged). |
 | 1 Conversation (D1, D9) | Done on Linux. [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [barge-in and probes](docs/build-contract/v6.8.7.3/GATE_1_BARGEIN_AND_PROBES.md). |
 | 2 Memory and the Mac-side store (D2, D3) | Done on Linux. [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [screen and skills](docs/build-contract/v6.8.7.3/GATE_2_MEMORY_SCREEN_AND_SKILLS.md). |
 | 3 Say, and source pills (D4, D5) | Done on Linux. [Gate 3](docs/build-contract/v6.8.7.3/GATE_3.md). |
-| A | **Ready to call, not called yet.** Ty has not been given the command. See "Continue here" 1. |
+| A | **Run by Ty on `9ea94cd6`** (12 pass, 4 fail). Receipts read, fixes pushed: [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md). The fixes are not yet proven on Ty's Mac. |
 | 4 Desk Lab performance (D6) | Done on Linux. [Gate 4](docs/build-contract/v6.8.7.3/GATE_4.md). |
-| 5 The replicator (D7) | **Partly built.** See "Gate 5: what exists and what is left". |
-| 6 Keeping objects (D8) | Not started. |
+| 5 The replicator (D7) | **In progress** on helper branch `gate5-replicator` (worktree `.claude/worktrees/gate5-replicator`, not pushed). See "Gate 5". |
+| 6 Keeping objects (D8) | **Store half done** ([store](docs/build-contract/v6.8.7.3/GATE_6_STORE.md)): files under `.locai/tai/objects/`, routes, page client, phrases, `pickup-objects` probe. The Keep button, the drawer and the voice hooks wait for Gate 5's stage. |
 | 7 Close | Not started. |
 
-Nothing is proven on Ty's Mac. No candidate is named.
+Nothing new is proven on Ty's Mac. No candidate is named.
 
 ## Continue here (for a fresh session)
 
-1. **Call Owner Checkpoint A.** Tell Ty, in plain words: pull the branch in GitHub Desktop, restart LocAI, open LocAI in
-   the browser once (that copies his conversations and settings to the Mac), then run
-   `npm run probe -- --stage pickup-a --sha $(git rev-parse HEAD)`, try the hands-on list below, and type
-   "receipts are in". Then keep building; do not wait.
-2. **Read sandbox-ci** for the newest push (`.github/workflows/sandbox-ci.yml`, runner `locai-sandbox`; it may be queued
-   while Ty uses the Desk Lab). It is the first compile of this build's new Swift. Fix what it names, one thing at a time:
-   - `Senses/PrivateCloudQuotaModule.swift` (written from Apple's documentation, never compiled);
-   - `Senses/ObjectCutout.swift`, `Senses/ObjectLiftModule.swift` (never compiled);
-   - `Senses/AnalysisRate.swift` and the joints-only `HandPoseModule.swift`;
-   - the retained-turns count in `AppleModelModule.swift`; `voiceOnsetAt` in `Voice/BargeIn.swift`.
-   Known and inherited there: `evals-package-build` fails (the sandbox Mac has no Swift Testing macros).
-3. **Finish Gate 5, then Gate 6, then Gate 7** (below). Push at every gate. Run `npm run test:quick` before each push.
-4. **Read Ty's `pickup-a` receipt from issue #101** when he says "receipts are in" (`npm run probe:verify`).
-   `pickup-routing-cost` decides the routing arrangement: if `over150ms` is true, make `prescreen` the default in
-   `loadRoutingArrangement` (`src/utils/tai/localBrain.ts`) and record which arrangement shipped.
+1. **Merge Gate 5** when its helper branch is finished: `git merge gate5-replicator` (expect small conflicts in
+   `scripts/probe/probe-list.json`, `scripts/probe/pickup-desk.test.mjs` and `scripts/locai-tai-services.mjs`; the
+   Gate 6 store already added `pickup-objects` at the end of `pickup-b`). If the branch is gone, the list under
+   "Gate 5" is the work.
+2. **Wire Gate 6's UI** onto the stage: a Keep button on the expanded replica, "keep/save" by voice
+   (`objectIntentOf` in `src/utils/tai/objects/objectIntents.ts`), "show me my ⟨name⟩", "forget this object", and a
+   "Kept objects" drawer (delete each, "Clear all" with a confirm from the blocks) using
+   `src/utils/tai/objects/keptObjects.ts`. Mounted tests. Then `GATE_6.md`.
+3. **Gate 7** (below), then call Owner Checkpoint B.
+4. **Read sandbox-ci** for the newest push. It is the first compile of this session's Swift change
+   (`Voice/BargeIn.swift`, `recognitionLed`) and the first run of its Swift scenarios (`tests/support/voice-bargein/`:
+   Y5, Y12–Y14, and the `led` word probes compared with `interruption-words.mjs`). If a scenario disagrees, fix the
+   rule in one place and its twin. Known and inherited there: `evals-package-build` (no Swift Testing macros).
+5. Run `npm run test:quick` before each push (needs `git fetch --depth=200 origin main` once in a fresh clone).
 
-### Checkpoint A hands-on list (give this to Ty with the command)
+### What Ty should re-check after pulling (Checkpoint A, second pass)
 
-1. Ask TAI "What about a minor chord progression makes us the listener feel sad", then "Like a minor key in a song."
-   Both should get real answers.
-2. Say "think harder" on a question. The stage should say "Thinking harder (Apple's private cloud)".
-3. Decision Lab › Health and the Routing tab: a line says how much of Apple's private cloud is left.
-4. Tell TAI something about a project twice, in two sessions. Open TAI Activity › memory and look for it as "Noticed",
-   then "Known".
-5. Ask "what did we talk about last time?" and expect a date in the answer.
-6. Clear the browser's site data, reopen LocAI. Conversations and TAI's settings should still be there.
-7. Build an automation "Say 'stand up'" a minute ahead, in any order of When, If and Do. Hear it. Press Stop during one.
-8. Ask something that needs the web. Sources appear as pills under the reply; no web address is spoken.
-9. Talk over TAI under each interruption setting.
+1. Say "think hard about it" on a question: the stage says "Thinking harder (Apple's private cloud)".
+2. Have two short conversations, wait half a minute, then ask "what did we talk about last time?": the answer names
+   the date.
+3. Talk over TAI under each setting; say just "stop" or "wait". If it still fails, export that conversation: its
+   record now says how each attempt was decided.
+4. If Apple's voice still speaks first, export that conversation: "Reply voice" now says why Pocket was late.
+5. `npm run probe -- --stage pickup-a --sha $(git rev-parse HEAD)` once more (for the Say step, wait for the voice
+   before pressing Enter).
 
-## Gate 5: what exists and what is left
+## Gate 5: what existed at the start of this session, and what the helper branch is building
 
 **Built and tested on Linux**
 
@@ -98,15 +94,10 @@ Nothing is proven on Ty's Mac. No candidate is named.
 11. Release-notes line: edges around fingers are rough in this first version.
 12. Write `docs/build-contract/v6.8.7.3/GATE_5.md`.
 
-## Gate 6 (D8), not started
+## Gate 6 (D8): store half done
 
-- Keep: "keep this object", "save this object", "keep ⟨name⟩", or "save" / "keep" while a replica is expanded; a Keep
-  button on the expanded replica. "Remember…" always means a memory; "keep" and "save" always mean the object. The
-  memory side already ignores keep/save phrases (`scripts/tai-store/noticer.mjs`, `memory/usage.ts`).
-- Store under `.locai/tai/objects/` (cut-out, other side, name, TAI's notes, date). Never in git, never sent anywhere.
-- "Show me my capo" brings one back. A "Kept objects" drawer with delete each and "Clear all" with a confirm from the
-  blocks. "Forget this object" by voice. A delete removes the files.
-- Store tests, phrase tests (keep/save versus remember), and `pickup-b` steps: kept, recalled, deleted, files gone.
+What exists is in [GATE_6_STORE.md](docs/build-contract/v6.8.7.3/GATE_6_STORE.md). Left: the UI wiring in "Continue
+here" 2, and the `pickup-b` steps for kept, recalled, deleted on the real stage.
 
 ## Gate 7, not started
 
@@ -118,46 +109,34 @@ Nothing is proven on Ty's Mac. No candidate is named.
 
 ## Loose ends
 
-- Quick lane on `758dd3e9` (Gates 0–3): only the two inherited failures, `tests/mounted-ui/tai-tuning-workspace.tsx` and
-  `tests/mounted-ui/tai-companion.tsx` (both expect the "TAI Diagnostics" view v6.8.7.2 moved). Fix their expectations
-  or list them for Ty. The quick lane was **not** re-run after Gate 4 and the Gate 5 pieces were merged; run it.
-- `preflight` fails on about 30 undeclared v6.8.7.2-era test claims (inherited; Question 11).
-- `scripts/qualification/v6863-ui-interactions.cjs` drives the old stepped automation builder; it will fail if run.
-- `docs/TEST_DISPOSITION.md` section counts were not bumped for this build's new test files.
-- Helper worktrees under `.claude/worktrees/` are merged and can be ignored (not in git).
-- sandbox-ci run 18 (`01d5f798`): typecheck, build, native builds, browser sim and Swift tests PASS; `evals-package-build`
-  inherited failure; three stale expectations since fixed. Later runs were cancelled by newer pushes or still running.
+- Quick lane on `ded5ec8a` + the triggers-test fix: every selected test passes on Linux except the Swift-compiling
+  files (NOT RUN: no Swift here). Escalations: E1, E4, UNCOVERED (`pickup-store-import.mjs`,
+  `scripts/qualification/v687-desk-visual.mjs`).
+- `preflight` still fails on 5 "removed" claims from the v6.8.7.2 Ollama removal (Question 2 below). The 30 undeclared
+  claims are declared.
+- `scripts/qualification/v6863-ui-interactions.cjs` drives the old stepped automation builder. Nothing runs it.
+- `apple-bridge` is to be retired once Ty confirms talking over TAI works (his answer to the old question 6).
+- A Say with no LocAI window open: a later build (Ty's answer to the old question 7).
+- sandbox-ci for `9ea94cd6` ended with no log (the runner went away). No sandbox result exists for this session's pushes yet.
 
 ## Questions for Ty
 
-1. **The transcript `tai-mwf8qtxp-ppa32g` did not arrive with the plan** (only the plan file was attached). The replay
-   test uses the three turns the plan quotes. Attach it if you want the exact recorded wording.
-2. **Quota (D1).** Apple gives no percentage: only plenty left, running low or used up, plus a reset date. "Running low"
-   stands in for "under 15%". Say if you want a different rule.
-3. **Routing arrangement (D1).** Flagged turns are decided before Apple starts, in both arrangements (the decision
-   usually takes longer than the 600 ms hold). Light turns follow the plan. `pickup-routing-cost` measures the cost.
-4. **Barge-in (D9).** LocAI Voice ignores any single word spoken over TAI under both settings, so "mhm" or "yeah" never
-   stops him, while "mm-hm" does under immediate. Keep that, or let immediate stop on one word?
-5. **Barge-in (D9).** Under conversational, a redirect stops TAI only if it starts with his name or a correction word
-   ("no", "wait", "actually"). Plain "tell me about X instead" is treated as an aside. Acceptable?
-6. **`apple-bridge` (`v683.b.apple_end_to_end`).** It guards only the legacy speech helper, and the new matrix covers
-   barge-in, redirect and heard ranges. It meets the plan's condition for retiring. Retire it?
-7. **Say (D4).** A Say needs the LocAI window open. Now that the voice choice lives on the Mac, should the launcher
-   speak a Say with no window, in a later build?
-8. **Say (D4).** The plan says late reminders already existed; they did not. Next-conversation delivery was added for
-   Say only. Should "Remind me" get it too?
-9. **Say (D4).** Stop during a Say also stops any reply TAI is speaking. Acceptable?
-10. **Checkpoint zip (D10).** It now leaves out every build folder, so a remote job cannot read a plan. Narrow it to
-    older folders only?
-11. **Claims register.** `preflight` has failed since v6.8.7.2 on about 30 undeclared test claims. It is paperwork;
-    retire the register, or have it brought up to date?
-12. **Check-up (D2).** On the Mac the two memory skills are scored by LocAI's checker, with Apple's model choosing what
-    to keep, not by Apple's Evaluations. Do they count as check-up evidence?
-13. **Probe route.** `pickup-memory` uses a launcher route that can age a memory, only if it carries the probe marker.
-    Keep it in the shipping build, or only behind a setting?
-14. **Desk Lab (D6).** If the page and LocAI Senses can't share the desk webcam, the Desk Lab shows the lower-quality
-    Senses preview (about 12 a second). Acceptable as the normal view in that case?
-15. **Desk Lab (D6).** The first time, the page briefly opens the default camera to learn the cameras' names. Acceptable?
+1. **Apple's voice at the start of a session.** Not fixed yet, on purpose: the record didn't say why Pocket was late.
+   It does now. After pulling, if it happens again, export that conversation and attach it. Memory was tight during
+   your run (2.4 GB available), which is the likeliest cause; shutting the sandbox Mac down during voice use should help.
+2. **Five old Ollama claims.** The claims register still lists four `v6833.ollama.*` claims and `governor.evidence`
+   for test files that no longer make them (Ollama was removed in v6.8.7.2). Bringing the register fully up to date
+   means marking those five as retired. May I retire them? (It touches `suites.ts`, which the milestone run covers.)
+3. **The probe-only memory route (old question 13), in plain words.** To prove "an unused memory fades after 30 days"
+   without waiting 30 days, the memory probe asks LocAI to age one memory. LocAI only agrees for a memory the probe
+   itself just created and marked; it can't touch a real memory. Keeping it means every later check-up of memory can
+   prove fading on your Mac. Removing it means that proof needs a 30-day wait or a special build. It is left in, as
+   built. Say if you'd rather have it behind a setting.
+4. **Kept objects.** "Show me my ⟨name⟩" brings back a kept object only when one matches; otherwise it means what it
+   meant before ("show me my calendar"). And "forget this object" acts on the replica on the stage. Say if either
+   should differ.
+
+Answered at Checkpoint A (see the [report](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md)): the old questions 1 and 3–15.
 
 ## Owner-accepted exceptions (carried unchanged from v6.8.7.2)
 
@@ -180,5 +159,5 @@ Full text: [v6.8.7.1 RESUME at close](docs/build-contract/v6.8.7.1/RESUME_AT_CLO
 
 - **E1:** `src/utils/bench/suites.ts`, `scripts/quick-lane.mjs`.
 - **E4:** `sessionProtocol.ts` changed (answered model, context record, sources): the selection exceeds 240 s.
-- **E2/E3:** `scripts/tai-store/telemetry.mjs`, `scripts/tai-store/triggers.mjs` (the Say action), `scripts/tai-native/consent.mjs` (objectLift), cloud lanes, memory store, the quota read, preference modules.
+- **E2/E3:** `scripts/tai-store/telemetry.mjs`, `scripts/tai-store/triggers.mjs` (the Say action, late reminders), `scripts/tai-native/consent.mjs` (objectLift), `scripts/locai-tai-services.mjs` (kept-objects routes), `scripts/heal/remote-lane.mjs` (checkpoint zip), cloud lanes, memory store, the quota read, preference modules.
 - **Deleted code:** `scripts/check-current-authority.py` (paperwork script, D10).
