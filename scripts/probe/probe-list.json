@@ -660,6 +660,11 @@
       "platform": "darwin",
       "timeoutSec": 300
     },
+    "pickup-routing-cost": { "title": "Routing: what the typed decision alongside Apple's answer costs a light turn (5 alone vs 5 parallel; over 150 ms switches to the pre-screen)", "kind": "module", "module": "scripts/probe/probes/pickup-routing-cost.mjs", "platform": "darwin", "timeoutSec": 240, "detail": true },
+    "pickup-routing-flagged": { "title": "Routing through the app's own code: a flagged turn reaches Qwen, its follow-up carries history, Apple's retained session, a non-answer caught before speech", "kind": "module", "module": "scripts/probe/probes/pickup-routing-flagged.mjs", "platform": "darwin", "timeoutSec": 600, "detail": true },
+    "pickup-pcc-quota": { "title": "Apple's private cloud quota read through LocAI Senses without the entitlement (state 0/1/2, hours to reset)", "kind": "module", "module": "scripts/probe/probes/pickup-pcc-quota.mjs", "platform": "darwin", "timeoutSec": 30, "detail": true },
+    "pickup-pcc-escalation": { "title": "One real escalation through the TAI Cloud shortcut (asks first; fixed prompt; time, size, outcome)", "kind": "module", "module": "scripts/probe/probes/pickup-pcc-escalation.mjs", "platform": "darwin", "timeoutSec": 180, "detail": true },
+    "pickup-bargein": { "title": "Barge-in: time from Ty's voice to TAI's silence under conversational and immediate (Ty speaks when asked)", "kind": "module", "module": "scripts/probe/probes/pickup-bargein.mjs", "platform": "darwin", "timeoutSec": 300, "detail": true },
     "pickup-web-count": {
       "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
       "kind": "module",
@@ -973,6 +978,11 @@
       "insights-evals",
       "insights-hardware-sample",
       "pickup-web-count",
+      "pickup-routing-cost",
+      "pickup-routing-flagged",
+      "pickup-pcc-quota",
+      "pickup-pcc-escalation",
+      "pickup-bargein",
       "pickup-say-automation"
     ],
     "pickup-b": [
@@ -984,6 +994,11 @@
       "insights-evals",
       "insights-hardware-sample",
       "pickup-web-count",
+      "pickup-routing-cost",
+      "pickup-routing-flagged",
+      "pickup-pcc-quota",
+      "pickup-pcc-escalation",
+      "pickup-bargein",
       "pickup-say-automation"
     ]
   }

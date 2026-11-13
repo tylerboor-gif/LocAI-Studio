@@ -274,7 +274,7 @@ final class VoiceTurnEngine {
         if yieldReplyId != nil { endYield("reply-ended") }
         graceTimer?.cancel(); graceTimer = nil
         episodeId = nil; segmentId = nil; segmentEndedAt = nil; episodeComplete = false
-        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; voiceOnsetAt = nil; recentPlayback = []
     }
 
     // ── energy gate ───────────────────────────────────────────────────────────────────────────────────
@@ -282,6 +282,9 @@ final class VoiceTurnEngine {
     private(set) var lastThreshold: Float = 0
     private var loudSince: Double?
     private var qualifiedEnergyAt: Double?
+    /// v6.8.7.3 D9: when the loud run that qualified this reply's interruption evidence began (the owner's voice onset as
+    /// the energy gate saw it). Reported on bargeIn so the probe kit can time voice → silence; a scalar, no audio.
+    private var voiceOnsetAt: Double?
     private var peakPlaybackRms: Float = 0
     private var lastLoudAt: Double?
     /// The owner's own speaking level, learned while recognition hears them outside playback (not TAI, not the room).
@@ -359,6 +362,7 @@ final class VoiceTurnEngine {
         let first = (qualifiedEnergyAt ?? -1) < since
         qualifiedEnergyAt = t
         guard first else { return }
+        voiceOnsetAt = since
         bump("energyQualified")
         trace("energy-qualified", true, false, 0, false, 0, false)
         // Recognition may have arrived before the energy window qualified: join both facts for this reply.
@@ -408,13 +412,15 @@ final class VoiceTurnEngine {
         let afterYield = yieldReplyId != nil
         // bargeIn goes out before the stop, so the browser learns why the sentence ended before it learns that it
         // ended (AVSpeechSynthesizer may report the cancel synchronously; VERIFY on the Mac).
-        emit("bargeIn", ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
-                         "replyId": episodeId ?? "", "betweenSentences": gap, "afterYield": afterYield])
+        var fields: [String: Any] = ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
+                                     "replyId": episodeId ?? "", "betweenSentences": gap, "afterYield": afterYield]
+        if let onset = voiceOnsetAt { fields["voiceOnsetAt"] = Int(onset) }   // v6.8.7.3 D9: voice → silence on the Mac
+        emit("bargeIn", fields)
         if afterYield { endYield("barge-in") }   // then the held sentence is dropped: the owner is redirecting TAI
         stopAskedAt = t                                        // set first: the synthesizer may report the stop synchronously
         if stopSpeech(cause) { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
         bump(gap ? "bargeInBetweenSentences" : "bargeIn")
-        qualifiedEnergyAt = nil
+        qualifiedEnergyAt = nil; voiceOnsetAt = nil
         if gap { closeEpisode() }
     }
 
@@ -654,7 +660,7 @@ final class VoiceTurnEngine {
         if yieldReplyId != nil { endYield("stopped") }   // capture stopped: never resume a held sentence afterwards
         turnTimer?.cancel(); turnTimer = nil
         settleClosed("stopped"); lastClosed = nil
-        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []; recentLevels = []
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; voiceOnsetAt = nil; recentPlayback = []; recentLevels = []
         lastLevel = 0; lastChannels = []; lastChannelDc = []
     }
 

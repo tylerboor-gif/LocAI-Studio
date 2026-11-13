@@ -325,6 +325,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6863-tts-scheduling.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | Governor | 18.5 s | Protects: Qwen3-TTS scheduling, cancellation and queue recovery, from the owner's real-Mac receipts (tts-2..tts-5 held behind a slow first sentence; tts-8…. |
 | `v6863-u-corrections.tsx` | Keep | Change-impact | Privacy, Governor | 0.6 s | Protects: voice binding and truthful voice receipts (U.1), Stop reply vs End session and the microphone label (U.3), the remote-origin presence that drives…. |
 | `v6863-voice.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Milestone | — | 12.9 s | *Milestone: slow (12.9 s) and not protected.* Protects: TAI's voice: the saved-voice report, warm start, never switching voices inside a reply, the speed slider and sentence gaps. |
+| `v6873-bargein-matrix.ts` | Keep | Change-impact | Governor | 6.0 s | Protects: barge-in under both interruption settings (v6.8.7.3 D9): Ty speaking over TAI stops him, a backchannel stops him only under Immediate, a redirect is followed, and what was heard is exactly what LocAI Voice reported before the cut. |
 | `xai-realtime.ts` | Keep | Change-impact | Security | 0.2 s | Protects: Grok voice wire contract with a scripted socket and fake audio. |
 
 ### model-discovery (9 files: 0 always-on, 9 change-impact, 0 milestone, 0 delete)

@@ -88,6 +88,7 @@
     "tests/live-session/tai-voice-bargein.ts": 18928,
     "tests/live-session/tai-voice-tuning.ts": 5789,
     "tests/live-session/tai-voice-yield.ts": 19970,
+    "tests/live-session/v6873-bargein-matrix.ts": 6000,
     "tests/live-session/v6834-behavior-runtime.tsx": 20245,
     "tests/live-session/v684-gemini-live.ts": 483,
     "tests/live-session/v684-local-text.ts": 200,
@@ -608,6 +609,9 @@
     ],
     "tests/live-session/tai-voice-yield.ts": [
       "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6873-bargein-matrix.ts": [
       "Governor"
     ],
     "tests/live-session/v6834-behavior-runtime.tsx": [

@@ -342,7 +342,10 @@ const voice = {
         // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
         if (speaking && c.quiet === true) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
         const stopWord = /^\W*(stop|stop please|please stop)\W*$/i.test(words.join(' '));
-        if ((speaking || yielding) && words.length >= 2 && interruptionPolicy === 'conversational' && !stopWord && !addressedToTai(words.join(' '))) {
+        // v6.8.7.3 D9: words are counted as LocAI Voice counts them (words() in VoiceModule.swift: letters and digits, so
+        // "mm-hm" is two words and "mhm" one), not by spaces.
+        const count = String(c.text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).length;
+        if ((speaking || yielding) && count >= 2 && interruptionPolicy === 'conversational' && !stopWord && !addressedToTai(words.join(' '))) {
           // Speech TAI cannot attribute: finish the sentence, hold the next; the aside lasts `holdMs`, then TAI resumes.
           const reply = speaking?.reply ?? yielding.reply;
           if (!yielding) {
@@ -364,9 +367,12 @@ const voice = {
           }, Math.min(lasts, remaining));
           break;
         }
-        if ((speaking || yielding) && words.length >= 1 && (words.length >= 2 || stopWord)) {
+        // v6.8.7.3 D9, twin of interruptionDecision "too-few-words" + closeTurn: one word over TAI (not Stop) is no
+        // interruption under either policy, and a turn heard during playback without a confirmed interruption is dropped.
+        if ((speaking || yielding) && count < 2 && !stopWord) { bump('decision.too-few-words'); bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('playbackTurnsSuppressed'); voiceEvent('echoSuppressed', { turnId: id, chars: words.join(' ').length, reason: 'playback-turn-without-confirmed-interruption' }); break; }
+        if ((speaking || yielding) && (count >= 2 || stopWord)) {
           const reply = speaking?.reply ?? yielding.reply, u = speaking?.id ?? held?.utteranceId ?? '', afterYield = !!yielding;
-          bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: stopWord ? 'keyword' : 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: !speaking, afterYield });
+          bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: stopWord ? 'keyword' : 'speech', detectedAt: now(), voiceOnsetAt: now() - 200, utteranceId: u, replyId: reply, betweenSentences: !speaking, afterYield });   // twin: the 200 ms energy hold
           if (yielding) endYield('barge-in');
           stopSpeaking('speech');
         }
