@@ -25,6 +25,16 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.7.2',date:'Nov 13, 2026',label:'Check-Up · Owner smoke: exceptions recorded (v6.8.7.1’s carried; Checkpoints A and B pending) · Qualification in progress · Candidate, not released',changes:[
+    {type:'✨',text:'Decision Lab › TAI’s models: one sentence on how TAI is doing, then Overview, Health, Skills, Routing, Turns and Workbench. Every reading says a word (Good, OK, Struggling), what it means and the number, and compares with your normal once there are 20 turns to go on.'},
+    {type:'✨',text:'Check-ups: nine skills run through Apple’s Evaluations framework on this Mac, for Apple’s model and for Qwen. You see the time it will take before starting, can cancel, and each failure opens in the Workbench. Judged scores say they were judged. A check-up only starts when you click.'},
+    {type:'✨',text:'Health shows each model’s speed, stalls, and the Mac’s heat and memory, read once a second only while you are looking. Turns lists every turn with what each model saw, your rating and “Add to test set”. Nothing leaves your Mac.'},
+    {type:'✨',text:'Routing: who answered what, by kind of request, with the one place to pin a kind to a model; changes the adaptation rule made, with Keep or Undo; and how often Apple’s routing decision agrees with the keyword rules.'},
+    {type:'✨',text:'Four new models: Claude Fable 5.2, GPT-6.1 Terra, Gemini 4 Carbon and Gemini 4 Hydrogen, on the Hub, Squad, Interact, Projects and Roundtable, with the right price before you send. Carbon’s price doubles from Dec 1, 2026; earlier receipts keep their price.'},
+    {type:'✨',text:'Squad › New models: follow a model from Spotted to Proven in five steps, clear the backlog in a minute, and hand a builder a brief. The top-bar pill counts only new models.'},
+    {type:'💡',text:'TAI Diagnostics is retired; its links open Health. Memory is in TAI Activity, voice reliability and rehearsal sessions are in TAI Voice, and Apple’s response metrics fold under each answer.'},
+    {type:'⚠️',text:'Owner-accepted exceptions are carried from v6.8.7.1. The milestone grid has not been run on this version. This is a candidate, NOT RELEASED and NOT QUALIFIED.'},
+  ]},
   {version:'v6.8.7.1',date:'Nov 12, 2026',label:'Show Me, Look It Up, TAI’s Browser · Owner smoke: exceptions recorded (v6.8.7’s carried; apple-bridge accepted; final check pending) · Qualification in progress · Candidate, not released',changes:[
     {type:'✨',text:'LocAI Browser: TAI’s own WebKit window. It opens without taking focus, keeps no cookies between tasks, opens secure (https) pages only, and holds no macOS privacy permissions. Say “open apple.com” to watch a page load.'},
     {type:'✨',text:'Show me: MiniTAI shows a live thumbnail of what TAI is doing, with Pause, Stop and Take over. Every claimed step is backed by a frame LocAI captured from the page (with its hash), shown in TAI Activity. What TAI writes is labelled “TAI’s summary”.'},

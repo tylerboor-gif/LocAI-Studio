@@ -21,7 +21,7 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
 | 4 TAI's models | Done: lenses; Overview, Health, Skills, Turns, Workbench; the D9 moves; the Apple metrics fold. |
 | 5 Routing | Done: who answered, by kind of request with the one pin control, changes from results, accuracy, replay. |
 | 6 New models | Done: Squad › New models; the stepper; facts checklist; builder brief; backlog clearing; Proven after one real reply. |
-| 7 Close | Not started. |
+| 7 Close | Done: version 6.8.7.2, release notes, [GATE_7](docs/build-contract/v6.8.7.2/GATE_7.md) with the hands-on list, `insights-b`. |
 
 ## Continue here
 
@@ -30,28 +30,26 @@ Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_
    in `Evaluation` / `ModelJudgeEvaluator` / `ToolCallEvaluator` under `#if canImport(Evaluations)` and set the engine
    label to `apple-evaluations`.
 2. Call **Owner Checkpoint A** (plan text; stage `insights-a`).
-3. Gate 7: version, release notes, reports, hands-on list, `insights-b` stage.
+3. Owner Checkpoint B (stage `insights-b` and the hands-on list in GATE_7).
 
 ## Pre-flight: Apple's Evaluations framework
 
 | Where | Toolchain | Result |
 |---|---|---|
 | Sandbox Mac, run 10 (`7152ced`) | `/Library/Developer/CommandLineTools` (Swift 6.4.2, MacOSX27.2.sdk) | **FAIL**: `unable to resolve module dependency: 'Evaluations'`. The Command Line Tools SDK has no Evaluations. The step now selects an installed Xcode and prints which. |
-| Ty's Mac | — | not run yet (the plan's Terminal check) |
+| Ty's Mac (2026-11-13) | Xcode, macOS SDK | **PASS**: a Swift package test target with `import Evaluations` builds and runs. `swift-synthesize-interface` against the SDK can't find `Evaluations`: like Swift Testing it lives in the platform's developer frameworks, which only test targets see. LocAI's package already uses it from its test target. |
 
 LocAI now runs check-ups (and the package-build probe) with an installed Xcode's developer directory when `xcode-select`
 points at the Command Line Tools (`scripts/tai-native/toolchain.mjs`); it never runs `xcode-select -s`.
 
 ## Questions for Ty
 
-1. **Xcode on the sandbox Mac.** The sandbox Mac (`locai-sandbox`) has only the Command Line Tools, whose SDK lacks
-   Apple's Evaluations framework, so the VM can't show its interface. Either install Xcode in the sandbox Mac, or run
-   the plan's pre-flight on your Mac and the interface dump below, then attach the two files it writes to your Desktop.
-   It only reads Xcode's SDK and writes those two files.
+1. **Evaluations interface (blocks Gate 2).** `Evaluations` is a developer framework (beside Swift Testing), so the SDK
+   dump can't see it. Run this on your Mac and attach `~/Desktop/Evaluations.interface.txt`; it only reads Xcode and
+   writes that one file.
 
    ```
-   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-   SDK=$(xcrun --show-sdk-path); for m in Evaluations FoundationModels; do xcrun swift-synthesize-interface -module-name $m -sdk "$SDK" -target arm64-apple-macos27.0 > ~/Desktop/$m.interface.txt 2>&1; done; wc -l ~/Desktop/*.interface.txt
+   export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; OUT=~/Desktop/Evaluations.interface.txt; PLAT=$(xcrun --show-sdk-platform-path); { find "$DEVELOPER_DIR" -path '*Evaluations*' -name '*.swiftinterface' ! -name '*.private.*' ! -name 'x86_64*' 2>/dev/null | while read -r f; do echo "=== $f"; cat "$f"; done; echo "=== synthesized"; xcrun swift-synthesize-interface -module-name Evaluations -sdk "$(xcrun --show-sdk-path)" -F "$PLAT/Developer/Library/Frameworks" -I "$PLAT/Developer/usr/lib" -target arm64-apple-macos27.0 2>&1; } > "$OUT"; grep '^===' "$OUT"; wc -l "$OUT"
    ```
 2. **Hard ceilings (D2).** The plan says "hard ceilings always" but gives no numbers beyond the Struggling bands. Set
    so "your normal" can still help a model that's normally slow: first words 6 s, writing speed 3 words/s, stalls 10,

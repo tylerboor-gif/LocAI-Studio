@@ -1,13 +1,14 @@
 # v6.8.7.2 — Check-Up (in development)
 
-**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version still reads 6.8.7.1 until Gate 7. Branch
-`claude/determined-goodall-sby9f7` from `main` at `1033685b`. Done and pushed: Gate 0 (leftovers probe-first, exact Apple
-counts, Ollama removed, insight blocks), Gate 1 (Fable 5.2, GPT-6.1 Terra, Gemini 4 Carbon and Hydrogen through the shared
-authorities), Gates 3–6 (verdicts; the Decision Lab's TAI's models lens with Overview, Health, Skills, Routing, Turns and
-Workbench; TAI Diagnostics retired; Squad › New models). Gate 2's engine, twin, storage, skills and the `insights-a` /
-`insights-b` probe stages are in; its Swift wrapping in Apple's Evaluations waits for the SDK interface (the sandbox Mac has
-only the Command Line Tools). Linux-verified only; no Mac receipt yet. Reports:
-[GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md), [GATES_1_6](docs/build-contract/v6.8.7.2/GATES_1_6.md); status:
+**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.2. Branch `claude/determined-goodall-sby9f7` from `main`
+at `1033685b`. Done and pushed: Gate 0 (leftovers probe-first, exact Apple counts, Ollama removed, insight blocks), Gate 1
+(Fable 5.2, GPT-6.1 Terra, Gemini 4 Carbon and Hydrogen through the shared authorities), Gates 3–6 (verdicts; the Decision
+Lab's TAI's models lens with Overview, Health, Skills, Routing, Turns and Workbench; TAI Diagnostics retired; Squad › New
+models), Gate 7 (version, release notes, reports, hands-on list, `insights-b`). Gate 2's engine, twin, storage, skills and
+probe stages are in; its Swift wrapping in Apple's Evaluations waits for the framework's interface from Ty's Mac
+(Evaluations is a developer framework beside Swift Testing, not in the SDK, and the sandbox Mac has no Xcode). Owner
+Checkpoint A is not called yet. Linux-verified only; no Mac receipt yet. Reports: [GATE_0](docs/build-contract/v6.8.7.2/GATE_0.md),
+[GATES_1_6](docs/build-contract/v6.8.7.2/GATES_1_6.md), [GATE_7](docs/build-contract/v6.8.7.2/GATE_7.md); status:
 [RESUME](RESUME.md).
 
 # v6.8.7.1 — final candidate (v6.8.7.1.3; historical)
