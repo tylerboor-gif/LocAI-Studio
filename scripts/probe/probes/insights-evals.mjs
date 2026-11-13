@@ -19,7 +19,7 @@ async function runOne(ctx, subject, deadlineMs) {
   if (p.state === 'running') { await launcher(ctx, '/tai/evals/cancel', { runId }); return { code: 'RUN_TIMEOUT', metrics: { ms, done: p.done ?? 0 } }; }
   if (p.state !== 'done') return { code: `RUN_${String(p.state).toUpperCase()}`, metrics: { ms }, detail: { reason: String(p.reason ?? '(empty)').slice(0, 300) } };
   const res = await launcher(ctx, `/tai/evals/result?runId=${encodeURIComponent(runId)}`);
-  const row = (res.body?.results ?? []).find((x) => x.skillId === SKILL && x.subject === subject);
+  const row = (res.body?.results ?? []).find((x) => (x.skillId ?? x.suiteId) === SKILL && x.subject === subject);   // stored rows key the skill as suiteId
   if (!row) return { code: 'NO_RESULT', metrics: { ms } };
   const scored = (row.samples ?? []).filter((s) => s && s.scores && Object.keys(s.scores).length).length;
   return { ok: true, engine: row.engine, judge: row.judge ?? null, metrics: { ms, samples: row.summary?.samples ?? (row.samples ?? []).length, passed: row.summary?.passed ?? 0, judgeScored: scored } };

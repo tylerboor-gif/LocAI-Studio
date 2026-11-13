@@ -186,15 +186,15 @@ export function temperatureFor(provider: Provider, model: string, opts?: { think
  * ONE source for what a Gemini model may be sent. Pages and wires ASK; they do not
  * hold their own copy (the pre-v6.7 Gemini rail hard-coded Temperature and a max-token
  * ceiling, and the wire defaulted `temperature ?? 0.7`). */
-export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high';
+export type GeminiThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh';
 export interface GeminiThinkingRow { levels: readonly GeminiThinkingLevel[]; defaultLevel: GeminiThinkingLevel | 'off' }
 
 /** Google's official per-model thinking matrix — https://ai.google.dev/gemini-api/docs/thinking (updated 2026-09-25). */
 export const GEMINI_THINKING_SOURCE = { url: 'https://ai.google.dev/gemini-api/docs/thinking', verifiedOn: '2026-09-25' } as const;
 export const GEMINI_THINKING_MATRIX: Readonly<Record<string, GeminiThinkingRow>> = {
   [GEMINI_ARGON.id]: { levels:GEMINI_ARGON.thinkingLevels, defaultLevel:GEMINI_ARGON.defaultThinking },
-  /* v6.8.7.2 D11 — owner's reference 2026-11-12. Hydrogen does not inherit Carbon's ladder: it defaults to high, and its
-     documented xhigh is not offered until the Interactions syntax for it is confirmed (recorded Unknown in its contract). */
+  /* v6.8.7.2 D11 — owner's reference 2026-11-12. Hydrogen does not inherit Carbon's ladder: low, medium, high (default)
+     and xhigh (offered on Ty's direction, 2026-11-13; sent as thinking_level "xhigh", the first live send proves it). */
   [GEMINI_CARBON.id]: { levels: GEMINI_CARBON.thinkingLevels, defaultLevel: GEMINI_CARBON.defaultThinking },
   [GEMINI_HYDROGEN.id]: { levels: GEMINI_HYDROGEN.thinkingLevels, defaultLevel: GEMINI_HYDROGEN.defaultThinking },
   'gemini-3.8-flash':            { levels: ['low', 'medium', 'high'],                defaultLevel: 'medium' },

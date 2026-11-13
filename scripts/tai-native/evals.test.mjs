@@ -56,6 +56,7 @@ test('a quick check-up runs on the twin, reports progress, and stores each skill
   assert.equal(p.body.state, 'done'); assert.equal(p.body.done, p.body.total);
   const res = await call(svc, 'GET', `/tai/evals/result?runId=${r.body.runId}`);
   assert.deepEqual(res.body.results.map(x => `${x.suiteId}/${x.subject}`).sort(), ['context/apple', 'routing-accuracy/router-apple']);
+  assert.deepEqual(res.body.results.map(x => `${x.skillId}/${x.subject}`).sort(), ['context/apple', 'routing-accuracy/router-apple'], 'stored rows name the skill as skillId too (the probes read it)');
   assert.ok(res.body.results.every(x => x.kind === 'evaluation' && x.engine === 'fixture' && x.samples.length > 0));
   assert.deepEqual(sampled, [{ source: 'evaluation', refId: r.body.runId }], 'one hardware sample per finished run');
 });

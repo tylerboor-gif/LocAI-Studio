@@ -43,7 +43,7 @@ const evalsLauncher = (over = {}) => {
     if (u.endsWith('/tai/evals/status')) return json({ engine: over.engine ?? 'swift', ready: true });
     if (u.endsWith('/tai/evals/run')) { const b = JSON.parse(init.body); subject = b.subjects[0]; assert.equal(b.size, 'probe'); assert.deepEqual(b.skills, ['fast-lane-quality']); n++; return json({ runId: `r${n}`, state: 'running', done: 0 }, 202); }
     if (u.includes('/tai/evals/progress')) return json({ runId: `r${n}`, state: over.state ?? 'done', done: 3 });
-    if (u.includes('/tai/evals/result')) { const r = results[subject]; return json({ results: [{ skillId: 'fast-lane-quality', subject, engine: r.engine, judge: r.judge, summary: { samples: r.samples.length, passed: 2 }, samples: r.samples }] }); }
+    if (u.includes('/tai/evals/result')) { const r = results[subject]; return json({ results: [{ suiteId: 'fast-lane-quality', subject, engine: r.engine, judge: r.judge, summary: { samples: r.samples.length, passed: 2 }, samples: r.samples }] }); }
     return json({}, 404);
   };
 };
@@ -91,7 +91,7 @@ const fakeLauncher = (o = {}) => {
     if (u.endsWith('/tai/evals/cancel')) { const was = st.run.state === 'running'; if (was) st.run.state = 'cancelled'; if (o.cancelKeepsRunning) st.run.state = 'running'; return json({ cancelled: was }); }
     if (u.includes('/tai/evals/result')) {
       const eng = o.resultEngine ?? 'apple-evaluations';
-      return json({ results: ['apple', 'qwen'].flatMap((subject) => ['routing-accuracy', 'latency'].map((skillId) => ({ skillId, subject, engine: eng, summary: { samples: 5, passed: 4 }, samples: [] }))).filter((r) => !(o.noQwen && r.subject === 'qwen')) });
+      return json({ results: ['apple', 'qwen'].flatMap((subject) => ['routing-accuracy', 'latency'].map((suiteId) => ({ suiteId, subject, engine: eng, summary: { samples: 5, passed: 4 }, samples: [] }))).filter((r) => !(o.noQwen && r.subject === 'qwen')) });
     }
     if (u.endsWith('/tai/speech/status')) return json({ ok: true });
     if (u.endsWith('/tai/speech/command')) { if (body.cmd === 'start') { if (o.voiceRefused) return json({ error: 'no voice' }, 409); st.voice = true; } if (body.cmd === 'stop') st.voice = false; return json({ ok: true }, 202); }

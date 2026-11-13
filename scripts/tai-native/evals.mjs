@@ -170,7 +170,8 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
         const r = recent.get(id);
         const stored = tel()?.benchByKind?.({ kind: 'evaluation', limit: 1000 }).filter(x => x.runId === id) ?? [];
         if (!r && !stored.length) { json(404, { error: 'No such run.' }); return true; }
-        json(200, { runId: id, state: r?.state ?? 'done', reason: r?.reason ?? null, results: stored }); return true;
+        // Stored rows key the skill as suiteId (the bench table); every reader of this route gets skillId too.
+        json(200, { runId: id, state: r?.state ?? 'done', reason: r?.reason ?? null, results: stored.map(x => ({ ...x, skillId: x.skillId ?? x.suiteId })) }); return true;
       }
       if (p === 'owner-set') { json(200, { count: ownerCount() }); return true; }
       json(404, { error: 'unknown evals route' }); return true;

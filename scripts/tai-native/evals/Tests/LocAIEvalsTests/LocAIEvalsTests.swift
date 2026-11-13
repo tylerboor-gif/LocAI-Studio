@@ -11,6 +11,16 @@ import LocAIEvalsCore
 
 let JUDGED: Set<String> = Set(JUDGE_DIMENSIONS.keys)
 
+/// The engine a check-up on this Mac will use, decided the same way `check` decides it.
+func engineName() -> String {
+    #if canImport(Evaluations)
+    if #available(macOS 27.0, *) { return "apple-evaluations" }
+    return "locai-checker (macOS older than 27)"
+    #else
+    return "locai-checker (Evaluations not visible to the compiler)"
+    #endif
+}
+
 func check(_ id: String) async throws {
     let c = EvalConfig.fromEnvironment()
     guard c.wants(id) else { return }
@@ -27,6 +37,11 @@ func check(_ id: String) async throws {
 }
 
 @Suite(.serialized) struct LocAIEvalsTests {
+    /// The evals-package-build probe asks which engine is used (no model call): LOCAI_EVALS_ENGINE_OUT names the file.
+    @Test func engineCheck() throws {
+        guard let out = ProcessInfo.processInfo.environment["LOCAI_EVALS_ENGINE_OUT"] else { return }
+        try engineName().write(toFile: out, atomically: true, encoding: .utf8)
+    }
     @Test func routingAccuracy() async throws { try await check("routing-accuracy") }
     @Test func typedOutput() async throws { try await check("typed-output") }
     @Test func fastLaneQuality() async throws { try await check("fast-lane-quality") }

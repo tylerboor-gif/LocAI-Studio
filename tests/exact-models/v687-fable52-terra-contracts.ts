@@ -11,6 +11,7 @@ import { recordRawCatalog, reconcileRawId } from '../../src/utils/modelDiscovery
 import { claudeCacheReadMultiplier, CLAUDE_PRICING, FALLBACK_CLAUDE_CHAT } from '../../src/utils/anthropic';
 import { OPENAI_CACHED_INPUT_PRICING, OPENAI_CHAT_FALLBACK } from '../../src/utils/openai';
 import { defaultTextModel } from '../../src/utils/modelDefaults';
+import { toolsFor } from '../../src/utils/toolCapabilities';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
 const SURFACES = ['interact', 'projects', 'roundtable', 'hub', 'squad'] as const;
@@ -77,6 +78,13 @@ proves({ claim: 'v687.terra.contract', id: 'v687.terra.contract_and_admission', 
   for (const f of ['input', 'output', 'cached-input'] as const) assert.ok(PRICE_CHANGES.some(x => x.model === m && x.field === f && x.from === null && x.changedOn === '2026-11-12'), f);
   const base = exactTextPrice('openai', m, { inputTokens: 272_000 })!, long = exactTextPrice('openai', m, { inputTokens: 272_001 })!;
   assert.deepEqual([base.input, base.output], [1, 5]); assert.deepEqual([long.input, long.output], [2, 7.5]);
+});
+
+proves({ claim: 'v6872.models.tools_on_every_model', id: 'v6872.fable52.offers_opus55_server_tools', evidence: 'production-behavior', sourceRef: 'exactModelContracts.hostedTools → toolCapabilities.toolsFor' }, () => {
+  // Ty, 2026-11-13: Fable 5.2 showed no tools on the rail. It takes the same server tools as Opus 5.5.
+  const ids = (m: string) => toolsFor('anthropic', m).map(t => t.id).sort();
+  assert.deepEqual(ids('claude-fable-5-2'), ids('claude-opus-5-5'));
+  for (const t of ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch']) assert.ok(ids('claude-fable-5-2').includes(t as never), t);
 });
 
 finishEvidenceSuite('v6.8.7 — Claude Fable 5.2 and GPT-6.1 Terra exact contracts');

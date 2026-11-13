@@ -49,7 +49,8 @@ try {
         assert.equal('tools' in b, false);
       }
       // explicit levels, in range
-      for (const [m, lv] of [[CARBON, 'low'], [CARBON, 'high'], [HYDROGEN, 'low'], [HYDROGEN, 'medium']] as const) {
+      // Hydrogen's fourth level (Ty, 2026-11-13) is sent as thinking_level "xhigh"; Carbon has no xhigh.
+      for (const [m, lv] of [[CARBON, 'low'], [CARBON, 'high'], [HYDROGEN, 'low'], [HYDROGEN, 'medium'], [HYDROGEN, 'xhigh']] as const) {
         await runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { thinkingLevel: lv, maxOutputTokens: 1000 } });
         assert.deepEqual(c.sent.at(-1)!.body.generation_config, { thinking_level: lv, max_output_tokens: 1000 });
       }
@@ -58,7 +59,7 @@ try {
       for (const m of [CARBON, HYDROGEN]) {
         const lim = geminiExact(m)!.synchronousOutput;
         await assert.rejects(runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { thinkingLevel: 'minimal' as never } }), /thinking_level must be low, medium, high/);
-        await assert.rejects(runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { thinkingLevel: 'xhigh' as never } }), /thinking_level must be low, medium, high/);
+        if (m === CARBON) await assert.rejects(runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { thinkingLevel: 'xhigh' as never } }), /thinking_level must be low, medium, high\./);
         await assert.rejects(runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { temperature: 0.5 } }), /sampling/);
         await assert.rejects(runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { topP: 0.5 } }), /sampling/);
         await assert.rejects(runInteractions({ key: 'paid-key', model: m, credentialTier: 'paid', history: hist, generation: { topK: 5 } }), /sampling/);
@@ -70,11 +71,10 @@ try {
 
   await provesAsync({ claim: 'v6872.gemini.carbon_hydrogen', id: 'v6872.thinking_levels_and_turn_shape', evidence: ['wire-request', 'production-behavior'], sourceRef: 'modelCapabilities.effortFor + geminiTurn' }, async () => {
     assert.deepEqual(effortFor('gemini', CARBON).levels, ['low', 'medium', 'high']);
-    assert.deepEqual(effortFor('gemini', HYDROGEN).levels, ['low', 'medium', 'high']);
+    assert.deepEqual(effortFor('gemini', HYDROGEN).levels, ['low', 'medium', 'high', 'xhigh'], 'Hydrogen offers its four levels');
     assert.equal(effortFor('gemini', CARBON).providerDefault, 'medium');
     assert.equal(effortFor('gemini', HYDROGEN).providerDefault, 'high');
-    assert.ok(!effortFor('gemini', HYDROGEN).levels.includes('xhigh' as never));
-    assert.deepEqual(GEMINI_HYDROGEN.thinkingUnknown, ['xhigh']);
+    assert.ok(!effortFor('gemini', CARBON).levels.includes('xhigh' as never), 'Carbon has no xhigh');
     // The full turn path: a stale shared temperature never reaches the wire.
     const c = capture();
     try {
@@ -89,32 +89,28 @@ try {
     } finally { c.restore(); }
   });
 
-  /* 2 ── tools */
-  await provesAsync({ claim: 'v6872.gemini.carbon_hydrogen', id: 'v6872.tools_refused_and_stale_toggles_dropped', evidence: ['wire-request', 'production-callsite'], sourceRef: 'geminiInteractionsEngine.assertGeminiExactRequest + geminiTurn + toolCapabilities.toolAllowedOnModel' }, async () => {
+  /* 2 ── tools (Ty, 2026-11-13: every model gets its tools; Carbon and Hydrogen take the Gemini 4 set without computer use) */
+  await provesAsync({ claim: 'v6872.gemini.carbon_hydrogen', id: 'v6872.tools_offered_sent_and_computer_use_dropped', evidence: ['wire-request', 'production-callsite'], sourceRef: 'geminiInteractionsEngine.assertGeminiExactRequest + geminiTurn + toolCapabilities.toolAllowedOnModel' }, async () => {
     for (const m of [CARBON, HYDROGEN]) {
-      for (const t of ['googleSearch', 'codeExecution', 'urlContext', 'mapsGrounding', 'computerUse'] as const) assert.equal(toolAllowedOnModel('gemini', m, t), false, `${m} ${t}`);
-      // Engine level: requesting a tool is refused.
-      assert.throws(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { googleSearch: true } }), /tool is not qualified: googleSearch/);
-      assert.throws(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { codeExecution: true } }), /not qualified: codeExecution/);
+      for (const t of ['webSearch', 'codeInterpreter', 'urlContext', 'mapsGrounding', 'fileSearch'] as const) assert.equal(toolAllowedOnModel('gemini', m, t), true, `${m} offers ${t} on the rail`);
+      assert.equal(toolAllowedOnModel('gemini', m, 'computerUse'), false, `${m}: computer use is offered only on Google's named models`);
+      assert.doesNotThrow(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { googleSearch: true, codeExecution: true, urlContext: true, mapsGrounding: true } }));
+      assert.doesNotThrow(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { functions: [{ name: 'f', description: 'd', parameters: {} }] }, onFunctionCall: async () => 'x' }));
+      assert.throws(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { computerUse: true } }), /not qualified: computerUse/);
       assert.throws(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { imageSearch: true } }), /Image Search is not qualified/);
-      assert.throws(() => assertGeminiExactRequest({ key: 'k', model: m, credentialTier: 'paid', tools: { functions: [{ name: 'f', description: 'd', parameters: {} }] }, onFunctionCall: async () => 'x' }), /not qualified: functions/);
     }
     const c = capture();
     const unregister = registerTierConfirmer(async () => true);
     try {
       for (const m of [CARBON, HYDROGEN]) {
         const before = c.sent.length;
-        await turn(m, {
-          googleSearch: true, codeExecution: true, urlContext: true,
-          functionDeclarations: [{ name: 'f', description: 'd', parameters: { type: 'object', properties: {} } }], onFunctionCall: async () => 'x',
-        });
-        assert.equal(c.sent.length, before + 1, 'the turn is still sent');
-        const b = c.sent.at(-1)!.body;
-        assert.equal('tools' in b, false, 'stale tool toggles are dropped, not sent');
+        await turn(m, { googleSearch: true, codeExecution: true, urlContext: true, computerUse: true });
+        assert.equal(c.sent.length, before + 1, 'the turn is sent');
+        const sent = JSON.stringify(c.sent.at(-1)!.body.tools ?? []);
+        for (const w of ['google_search', 'code_execution', 'url_context']) assert.ok(sent.includes(w), `${m} sends ${w}`);
+        assert.ok(!sent.includes('computer_use'), 'a stale computer-use toggle is not sent');
         const row = getRequestTrace().filter(r => r.model === m).at(-1);
-        assert.ok(row, 'a trace row exists');
-        assert.match(String(row!.note), /tools not offered \(googleSearch, codeExecution, urlContext, functions\)/);
-        assert.match(String(row!.note), /none is proven for this model yet/);
+        assert.match(String(row?.note), /tools not offered \(computerUse\)/);
       }
     } finally { unregister(); c.restore(); }
   });
@@ -150,6 +146,7 @@ try {
       await ensureTierNotice(HYDROGEN, 'key-A', 'unknown');
       assert.equal(asked, 1);
       assert.match(shown, /free API tier/);
+      assert.match(shown, /uses your Gemini API key ending \(short key\), the one saved under Accounts › Gemini\. Gemini chats never use your Gemini Live Free key/, 'it says which key this send uses (Ty, 2026-11-13)');
       assert.equal(await tierNoticeSeen('key-A'), true);
       await ensureTierNotice(HYDROGEN, 'key-A', undefined);
       await ensureTierNotice(HYDROGEN, 'key-A', 'free');

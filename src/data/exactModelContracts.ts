@@ -112,7 +112,9 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     provider: 'anthropic', model: 'claude-fable-5-2', label: 'Claude Fable 5.2', released: '2026-11-09', retirement: 'not before 2027-11-09', lifecycle: 'active',
     contextWindow: 1_000_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
     thinking: 'adaptive-always-on', toolChoice: 'auto-only', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'high',
-    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: 'unknown',
+    // Ty's direction (2026-11-13) and Anthropic's API reference: Fable 5.2 takes the same server tools as Opus 5.5 (web search
+    // and fetch, code execution, tool search, computer use through computer_toolset_20260801, MCP).
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch', 'urlContext', 'codeInterpreter', 'toolSearch', 'computerUse', 'mcp'],
     pricing: { input: 8, output: 40, cachedInput: 0.20, cacheWrite: 10, cacheWrite1h: 16,
       batch: { status: 'unknown', reason: "Not in the owner's 2026-11-12 facts." },
       // Priced for the record only: no `request`, so LocAI does not expose Fast mode (Fable 5.1 has no exposed Fast mode).
@@ -128,7 +130,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
       'Published Batch discount (half base input/output) is pricing evidence only; Batch execution is not enabled for this model.',
     ],
     sources: ['https://platform.claude.com/docs/en/about-claude/models/overview', 'https://platform.claude.com/docs/en/about-claude/pricing'],
-    verifiedOn: '2026-11-12', unknowns: ['Tool matrix (hosted tools)', 'Batch pricing', 'Live account entitlement'],
+    verifiedOn: '2026-11-12', unknowns: ['Batch pricing', 'Live account entitlement'],
   },
   {
     provider: 'anthropic', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', released: '2026-10-07', lifecycle: 'active',

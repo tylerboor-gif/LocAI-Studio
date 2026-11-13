@@ -547,7 +547,7 @@
       "detail": true
     },
     "evals-package-build": {
-      "title": "LocAIEvals package (TAI's check-ups) compiles with its tests against this Mac's SDK; whether Apple's Evaluations was visible",
+      "title": "LocAIEvals package (TAI's check-ups) compiles with its tests against this Mac's SDK; the built package says which engine a check-up uses (must be Apple's Evaluations)",
       "kind": "module",
       "module": "scripts/probe/probes/evals-package-build.mjs",
       "platform": "darwin",

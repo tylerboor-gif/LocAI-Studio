@@ -20,6 +20,13 @@ export function registerTierConfirmer(fn: Confirmer): () => void { confirmer = f
 const read = (): Record<string, { answer: 'send'; at: string }> => { try { return JSON.parse(localStorage.getItem(STORE) ?? '{}') ?? {}; } catch { return {}; } };
 const fingerprint = async (key: string) => (await sha256Hex(`gemini-key:${key.trim()}`)).slice(0, 16);
 
+/** v6.8.7.2 (Ty, 2026-11-13): the notice says which key this send uses. Every Gemini chat (Interact, Projects, Roundtable,
+ *  the Hub, Squad) sends with the Gemini API key in Accounts › Gemini; the Gemini Live Free key is only for Live voice. */
+export function chatKeyLine(key: string): string {
+  const k = key.trim();
+  return `This message uses your Gemini API key ending ${k.length >= 8 ? `…${k.slice(-4)}` : '(short key)'}, the one saved under Accounts › Gemini. Gemini chats never use your Gemini Live Free key.`;
+}
+
 /** Whether the owner has already been told for this key. */
 export async function tierNoticeSeen(key: string): Promise<boolean> { return !!read()[await fingerprint(key)]; }
 
@@ -32,7 +39,7 @@ export async function ensureTierNotice(model: string, key: string, tier: 'free' 
   const fp = await fingerprint(key);
   if (read()[fp]) return;
   if (!confirmer) throw new Error(`${TIER_NOTICE_TEXT} Open Interact and send Gemini 4 Hydrogen one message to answer this once; nothing was sent.`);
-  const ok = await confirmer(TIER_NOTICE_TEXT);
+  const ok = await confirmer(`${chatKeyLine(key)} ${TIER_NOTICE_TEXT}`);
   if (!ok) throw new Error('Not sent: you chose not to use Gemini 4 Hydrogen with this key.');
   try { localStorage.setItem(STORE, JSON.stringify({ ...read(), [fp]: { answer: 'send', at: new Date().toISOString() } })); } catch { /* asked again next time */ }
 }

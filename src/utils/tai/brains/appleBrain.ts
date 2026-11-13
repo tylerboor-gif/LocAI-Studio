@@ -64,10 +64,12 @@ export const APPLE_REFUSAL_REPLY = 'Apple Intelligence declined to answer that. 
 /** v6.8.6.3 Gate S round 3 (TOOLS-01): the one line that tells Apple's model which tools this turn may use. A simple turn
  *  (no date line either: round 2 R.2 answered "12 plus 30" with date and memory commentary first) and a turn no offered tool
  *  is relevant to answer directly; a calendar question routed to the tool reads the calendar now, not from earlier turns. */
+export const NO_TOOLS_LINE = 'Answer the owner\'s question directly from what you know. Do not use any tools, and do not offer to check the calendar, reminders or other data unless the owner asks for it.';
 export function scopeLine(scope: 'none' | 'calendar' | undefined, offered: boolean, anyEligible: boolean): string {
   if (scope === 'none') return 'Answer directly. No tools are needed for this.\n\n';
   if (scope === 'calendar') return 'Read the calendar with the calendar_read tool for this question; earlier turns may be out of date.\n\n';
-  return offered && !anyEligible ? 'Answer directly from what you know. Do not use any tools for this question.\n\n' : '';
+  // v6.8.7.2: and no unasked offers to read the owner's data (Ty, 2026-11-13: three answers offered the calendar instead).
+  return offered && !anyEligible ? `${NO_TOOLS_LINE}\n\n` : '';
 }
 /** v6.8.6.4 Gate 4 (TAI09): Apple's native session keeps its own transcript, which only holds the turns Apple answered.
  *  In Qwen + Apple, turns Qwen (or a cloud lane, or a rule) answered, and every turn before a session reopen, were missing

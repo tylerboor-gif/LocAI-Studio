@@ -190,13 +190,17 @@ export async function geminiTurn(o: GeminiTurnOptions): Promise<GeminiTurnResult
   // Shared form preferences may retain another model's temperature. It is an
   // inactive control for Argon, never part of its effective request; record why.
   if (exact) {
-    // v6.8.7.2 D11: a saved tool toggle from another model never reaches Carbon or Hydrogen (none is proven for them);
-    // the trace says which were left off. Argon keeps its qualified tools.
+    // v6.8.7.2: a saved tool toggle from another model reaches Carbon or Hydrogen only when its contract names that tool
+    // (the Gemini 4 set without computer use); the trace says which were left off. Argon keeps its qualified tools.
     if (exact.id !== 'gemini-4-argon') {
-      const dropped: string[] = (['googleSearch','imageSearch','codeExecution','urlContext','fileSearchStore','mapsGrounding','computerUse'] as const).filter(k => !!o[k]);
-      if (o.functionDeclarations?.length) dropped.push('functions' as never);
-      if (dropped.length) o = { ...o, googleSearch: undefined, imageSearch: undefined, codeExecution: undefined, urlContext: undefined, fileSearchStore: undefined, mapsGrounding: undefined, computerUse: undefined, functionDeclarations: undefined, onFunctionCall: undefined };
-      if (dropped.length) toolsNote = `${exact.label}: tools not offered (${dropped.join(', ')}); none is proven for this model yet.`;
+      const offered = new Set(exact.tools);
+      const dropped: string[] = (['googleSearch','imageSearch','codeExecution','urlContext','fileSearchStore','mapsGrounding','computerUse'] as const).filter(k => !!o[k] && !offered.has(k));
+      if (o.functionDeclarations?.length && !offered.has('functions')) dropped.push('functions');
+      if (dropped.length) {
+        const off: Partial<GeminiTurnOptions> = Object.fromEntries(dropped.map(k => [k === 'functions' ? 'functionDeclarations' : k, undefined]));
+        o = { ...o, ...off, ...(dropped.includes('functions') ? { onFunctionCall: undefined } : {}) };
+        toolsNote = `${exact.label}: tools not offered (${dropped.join(', ')}).`;
+      }
     }
     await ensureTierNotice(o.model, o.key, o.credentialTier);   // v6.8.7.2: Hydrogen's free tier, said once per key
     assertGeminiArgonRequest({key:o.key,model:o.model,credentialTier:o.credentialTier,background:o.background,explicitCache:o.explicitCache,

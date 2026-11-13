@@ -219,6 +219,7 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/exact-models/v687-fable52-terra-contracts.ts',
   'tests/provider-wire/v687-fable52-terra.ts',
   'tests/provider-wire/v6872-gemini-carbon-hydrogen.ts',
+  'tests/live-session/v6872-apple-answers.ts',
   'tests/live-session/v6872-verdicts.ts',
   'tests/live-session/v6872-insights-view.ts',
   'tests/mounted-ui/v6872-insights-lens.tsx',

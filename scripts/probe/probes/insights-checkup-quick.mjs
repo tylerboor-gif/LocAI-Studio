@@ -30,7 +30,7 @@ export async function run(ctx) {
   const subjectsSeen = new Set(rows.map((r) => r.subject));
   for (const r of rows) {
     const sub = r.subject === 'apple' ? 'Apple' : r.subject === 'qwen' ? 'Qwen' : r.subject === 'router-apple' ? 'RouterApple' : cap(camel(String(r.subject)));
-    const k = `${camel(r.skillId)}${sub}`;
+    const k = `${camel(String(r.skillId ?? r.suiteId ?? "unknown"))}${sub}`;   // stored rows key the skill as suiteId
     metrics[`${k}Passed`] = r.summary?.passed ?? 0;
     metrics[`${k}Samples`] = r.summary?.samples ?? (r.samples ?? []).length;
   }
