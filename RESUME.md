@@ -44,6 +44,8 @@ v686-iphone-senses.ts and display capture cropped to the window. (7) Exceptions 
 
 ## Escalations for the one milestone run
 
-- E1: `src/utils/bench/suites.ts` (new test files), `scripts/quick-lane.mjs` (full timed-out wait line).
+- E1: `src/utils/bench/suites.ts` (new test files), `scripts/quick-lane.mjs` (full timed-out wait line), `vite.config.ts` (Ollama proxy removed).
+- E2/E3 from Gate 0: `hub.ts`, `ledger.ts`, `telemetry.mjs` (protected); 85 tests deferred by E4.
+- UNCOVERED: `scripts/diagnostics/tai-lifecycle.mjs`, `src/utils/enrichment.ts` (Ollama lines removed; no test reaches them).
 - E3: `scripts/tai-native/fixture-broker.mjs` and `Senses/AppleModelModule.swift` (`countTokens`), `Browser/*` (takeover,
   readers, WebCrypto facts).

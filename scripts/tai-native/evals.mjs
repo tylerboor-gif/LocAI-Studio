@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
-import { EVALS_DIR, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
+import { evalsDirFor, loadSkills, runFixtureSkill, samplesFor, loadDataset } from './fixture-evals.mjs';
 
 export const SUBJECTS = Object.freeze(['apple', 'qwen', 'router-apple', 'router-keywords']);
 export const SUBJECT_NAMES = Object.freeze({ apple: 'Apple on-device', qwen: 'Qwen', 'router-apple': "Apple's routing decision", 'router-keywords': 'Keyword fallback rules' });
@@ -26,7 +26,7 @@ const SIZES = new Set(['quick', 'full']);
 const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
 
 /** The plan for a run: each (skill, subject) pair the owner asked for that the skill supports, in skill order. */
-export function planRun(skills, { skillIds, subjects, size }) {
+export function planRun(skills, { skillIds, subjects, size }, dir) {
   const wantSkills = skillIds?.length ? new Set(skillIds) : null;
   const wantSubjects = new Set(subjects?.length ? subjects : ['apple', 'qwen']);
   const steps = [];
@@ -35,17 +35,19 @@ export function planRun(skills, { skillIds, subjects, size }) {
     // A routing skill is about the router: asking for "Apple" or "Qwen" runs both router variants.
     // The keyword fallback rules are LocAI's own TypeScript: the app scores them (insights/localChecker.ts), not this service.
     const subs = s.subjects.filter(x => x !== 'router-keywords' && (wantSubjects.has(x) || (x === 'router-apple' && (wantSubjects.has('apple') || wantSubjects.has('qwen')))));
-    for (const subject of subs) steps.push({ skillId: s.id, subject, samples: samplesFor(loadDataset(s.id), size).length, estimateMs: size === 'quick' ? s.quickMs : s.fullMs });
+    for (const subject of subs) steps.push({ skillId: s.id, subject, samples: samplesFor(loadDataset(s.id, dir), size).length, estimateMs: size === 'quick' ? s.quickMs : s.fullMs });
   }
   return steps;
 }
 
 export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = null, sampleNow = null, spawnImpl = nodeSpawn, now = () => Date.now(), log = () => {}, behave = new Set(), qwenUrl = '', fingerprint = async () => null, voiceActive = () => false } = {}) {
-  const skills = loadSkills();
+  const DIR = evalsDirFor(selfRoot);
+  let loaded = null;   // read on first use, so a launcher (or a bundled test copy) never fails at start-up over them
+  const skillsList = () => (loaded ??= loadSkills(DIR));
   const tel = () => { try { return typeof telemetry === 'function' ? telemetry() : telemetry; } catch { return null; } };   // lazy: the store opens on first use
   let current = null;              // the run in progress
   const recent = new Map();        // runId → finished run (memory; the store keeps them too)
-  const packageBuilt = () => existsSync(join(EVALS_DIR, '.build'));
+  const packageBuilt = () => existsSync(join(DIR, '.build'));
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
@@ -54,11 +56,11 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
   async function runSwiftStep(run, step) {
     const out = mkdtempSync(join(tmpdir(), 'locai-evals-'));
     const file = join(out, 'result.json');
-    const skill = skills.find(s => s.id === step.skillId);
+    const skill = skillsList().find(s => s.id === step.skillId);
     run.preparing = !packageBuilt();   // a first run compiles the package: "Getting ready (first time only)"
-    const child = spawnImpl('swift', ['test', '--package-path', EVALS_DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
-      cwd: EVALS_DIR, stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(EVALS_DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}) },
+    const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
+      cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -84,12 +86,12 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
       if (run.abort.signal.aborted) break;
       const r = engine === 'swift'
         ? await runSwiftStep(run, step)
-        : await runFixtureSkill({ skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, behave, now, onProgress: (p) => { run.stepDone = p.done; } });
+        : await runFixtureSkill({ dir: DIR, skillId: step.skillId, subject: step.subject, size: run.size, signal: run.abort.signal, behave, now, onProgress: (p) => { run.stepDone = p.done; } });
       run.done += step.samples;
       if (r.failed) { run.state = 'failed'; run.reason = r.reason; run.failTail = r.tail; break; }
       if (r.cancelled) break;
       const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, engine: engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
-        judge: (skills.find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, at: now() };
+        judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, at: now() };
       run.results.push({ skillId: step.skillId, subject: step.subject, passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine });
       try {
         tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}`, kind: 'evaluation', suiteId: step.skillId, at: now(), runId: run.runId,
@@ -107,11 +109,11 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
     if (current) return { code: 409, body: { error: 'A check-up is already running.', code: 'busy', runId: current.runId } };
     const size = SIZES.has(body?.size) ? body.size : 'quick';
     const skillIds = Array.isArray(body?.skills) ? body.skills.filter(x => typeof x === 'string') : typeof body?.skillId === 'string' ? [body.skillId] : [];
-    if (skillIds.some(id => !skills.some(s => s.id === id))) return { code: 422, body: { error: 'Unknown skill.' } };
+    if (skillIds.some(id => !skillsList().some(s => s.id === id))) return { code: 422, body: { error: 'Unknown skill.' } };
     const subjects = Array.isArray(body?.subjects) ? body.subjects : typeof body?.subject === 'string' ? [body.subject] : [];
     if (subjects.some(x => !SUBJECTS.includes(x))) return { code: 422, body: { error: 'Unknown subject.' } };
     if (voiceActive()) return { code: 409, body: { error: 'TAI is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
-    const steps = planRun(skills, { skillIds, subjects, size });
+    const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
       total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null };
@@ -139,7 +141,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
     const p = url.pathname.slice('/tai/evals/'.length);
     if (isGet) {
       if (p === 'status') { json(200, { engine, ready: engine === 'fixture' || packageBuilt(), firstRun: engine === 'swift' && !packageBuilt(), running: current ? progressOf(current) : null }); return true; }
-      if (p === 'list') { json(200, { skills: skills.map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skills, { size: 'quick' }).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skills, { size: 'full' }).reduce((n, s) => n + s.estimateMs, 0) } }); return true; }
+      if (p === 'list') { json(200, { skills: skillsList().map(s => ({ id: s.id, name: s.name, subjects: s.subjects, judged: s.judged, quickMs: s.quickMs, fullMs: s.fullMs })), subjects: SUBJECT_NAMES, estimates: { quick: planRun(skillsList(), { size: 'quick' }, DIR).reduce((n, s) => n + s.estimateMs, 0), full: planRun(skillsList(), { size: 'full' }, DIR).reduce((n, s) => n + s.estimateMs, 0) } }); return true; }
       if (p === 'progress') { const id = url.searchParams.get('runId'); const r = current?.runId === id ? current : recent.get(id); if (!r) { json(404, { error: 'No such run.' }); return true; } json(200, progressOf(r)); return true; }
       if (p === 'result') {
         const id = url.searchParams.get('runId') ?? '';
@@ -158,7 +160,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', telemetry = n
   }
 
   return {
-    handle, start, cancel, planRun: (o) => planRun(skills, o),
+    handle, start, cancel, planRun: (o) => planRun(skillsList(), o, DIR),
     /** A live voice session started: a running check-up stops and says it yielded. */
     yieldToVoice: () => cancel(null, { yielded: true }),
     current: () => (current ? progressOf(current) : null),

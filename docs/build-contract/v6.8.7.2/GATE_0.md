@@ -43,3 +43,15 @@ See [OLLAMA_INVENTORY](OLLAMA_INVENTORY.md).
 `Verdict`, `Meter`, `Trend`, `Donut`, `Tabs` and `Segmented` are in `src/components/ui`, styled only in
 `78-ui-blocks.css`. Each works in both themes, has keyboard and screen-reader support, eases in once, and honours reduced
 motion. The mounted test is `tests/mounted-ui/v6872-insight-blocks.tsx`.
+
+## Quick lane (Linux, `4d5c669` plus the evals path fix)
+
+- 25 always-on and 215 change-impact tests. E4 deferred 85 to the milestone run.
+- 24 files failed on the first run. 22 of them came from one cause: tests that bundle the launcher couldn't find
+  `evals/skills.json` next to the bundle. The evals service now reads the package from the launcher's root, on first use.
+  On re-run, 21 of those pass.
+- `tai-senses` is NOT RUN here (no Swift toolchain), so it counts as a failure. The sandbox Mac covers it.
+- `gallery-radial-preview` reads commit `94815e99`, which this shallow clone lacks. It fails the same way without this
+  build's changes (environment).
+- `apple-bridge` passes on Linux, as before.
+- `v6821-contained-profile` failed only while files were being edited (dirty tree). It passes on the clean tree.

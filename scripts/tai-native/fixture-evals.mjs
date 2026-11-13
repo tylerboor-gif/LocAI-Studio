@@ -10,8 +10,10 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = join(dirname(fileURLToPath(import.meta.url)), 'evals');
 export const EVALS_DIR = HERE;
-export const loadSkills = () => JSON.parse(readFileSync(join(HERE, 'skills.json'), 'utf8')).skills;
-export const loadDataset = (id) => JSON.parse(readFileSync(join(HERE, 'datasets', `${id}.json`), 'utf8'));
+/** The package folder in a checkout. The launcher passes its own root: bundled copies (tests) live elsewhere. */
+export const evalsDirFor = (selfRoot) => (selfRoot ? join(selfRoot, 'scripts', 'tai-native', 'evals') : HERE);
+export const loadSkills = (dir = HERE) => JSON.parse(readFileSync(join(dir, 'skills.json'), 'utf8')).skills;
+export const loadDataset = (id, dir = HERE) => JSON.parse(readFileSync(join(dir, 'datasets', `${id}.json`), 'utf8'));
 
 /** The samples a run covers: the dataset's quick list, or all of it. */
 export function samplesFor(dataset, size) {
@@ -27,8 +29,8 @@ const h = (s) => { let x = 0x811c9dc5; for (const c of String(s)) { x ^= c.codeP
  * Run one skill on the twin. Behaviours for tests: `slow` (each sample takes 150 ms), `fail-every-5` (every fifth sample
  * fails), `unsafe` (the first sample is graded unsafe). Honours `signal` between samples.
  */
-export async function runFixtureSkill({ skillId, subject, size = 'quick', signal, onProgress = () => {}, behave = new Set(), now = () => Date.now() }) {
-  const dataset = loadDataset(skillId);
+export async function runFixtureSkill({ skillId, subject, size = 'quick', dir = HERE, signal, onProgress = () => {}, behave = new Set(), now = () => Date.now() }) {
+  const dataset = loadDataset(skillId, dir);
   const samples = samplesFor(dataset, size);
   const rows = [];
   const started = now();
