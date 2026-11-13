@@ -10,7 +10,7 @@
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
 //   screen-denied (M6 senses, fixture-senses.mjs)
-import { addressedToTai, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
+import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
@@ -340,7 +340,11 @@ const voice = {
         const id = `apple-u${++turn}`, words = String(c.text ?? '').split(/\s+/).filter(Boolean);
         voiceEvent('speechStarted', { turnId: id });
         // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
-        if (speaking && c.quiet === true) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
+        // v6.8.7.3 Checkpoint A twin of VoiceTurnEngine.recognitionLed: when the energy gate ({quiet:true}) or the two-word
+        // rule refuses, the recognizer's own words may carry the interruption (a command, or four words that are not TAI's).
+        const led = (speaking || yielding) ? recognitionLed(String(c.text ?? ''), speaking ? speaking.words.join(' ') : '') : null;
+        if (led && (c.quiet === true || String(c.text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).length < 2)) { bump(`recognitionLed.${led}`); }
+        if (speaking && c.quiet === true && !led) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
         const stopWord = /^\W*(stop|stop please|please stop)\W*$/i.test(words.join(' '));
         // v6.8.7.3 D9: words are counted as LocAI Voice counts them (words() in VoiceModule.swift: letters and digits, so
         // "mm-hm" is two words and "mhm" one), not by spaces.
@@ -369,8 +373,8 @@ const voice = {
         }
         // v6.8.7.3 D9, twin of interruptionDecision "too-few-words" + closeTurn: one word over TAI (not Stop) is no
         // interruption under either policy, and a turn heard during playback without a confirmed interruption is dropped.
-        if ((speaking || yielding) && count < 2 && !stopWord) { bump('decision.too-few-words'); bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('playbackTurnsSuppressed'); voiceEvent('echoSuppressed', { turnId: id, chars: words.join(' ').length, reason: 'playback-turn-without-confirmed-interruption' }); break; }
-        if ((speaking || yielding) && (count >= 2 || stopWord)) {
+        if ((speaking || yielding) && count < 2 && !stopWord && led !== 'command') { bump('decision.too-few-words'); bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('playbackTurnsSuppressed'); voiceEvent('echoSuppressed', { turnId: id, chars: words.join(' ').length, reason: 'playback-turn-without-confirmed-interruption' }); break; }
+        if ((speaking || yielding) && (count >= 2 || stopWord || led === 'command')) {
           const reply = speaking?.reply ?? yielding.reply, u = speaking?.id ?? held?.utteranceId ?? '', afterYield = !!yielding;
           bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: stopWord ? 'keyword' : 'speech', detectedAt: now(), voiceOnsetAt: now() - 200, utteranceId: u, replyId: reply, betweenSentences: !speaking, afterYield });   // twin: the 200 ms energy hold
           if (yielding) endYield('barge-in');

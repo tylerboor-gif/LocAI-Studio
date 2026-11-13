@@ -146,16 +146,18 @@ export function episodeTranscript(session, maxChars = 12_000) {
   }
   let out = lines.join('\n');
   if (out.length > maxChars) out = out.slice(out.length - maxChars);
-  return { text: out, ownerTurns: lines.filter(l => l.startsWith('Owner:')).length };
+  return { text: out, ownerTurns: lines.filter(l => l.startsWith('Owner:')).length, hasReply: lines.some(l => l.startsWith('TAI:')) };
 }
 
-/** Save a finished session's summary as an episode (dated, linked to its transcript). Short sessions leave none. */
+/** Save a finished session's summary as an episode (dated, linked to its transcript). A session with no owner turn or no reply leaves none. */
 export async function saveEpisode(session, { decide, store, signal = null }) {
   if (!NOTICING_MODES.includes(session?.mode)) return { saved: false, reason: 'mode' };
   const sessionId = String(session?.sessionId ?? '').slice(0, 120);
   if (!sessionId) return { saved: false, reason: 'no-session' };
   const t = episodeTranscript(session);
-  if (t.ownerTurns < 2 || t.text.length < 160) return { saved: false, reason: 'too-short' };
+  // v6.8.7.3 Checkpoint A: a one-question conversation is still a conversation ("what did we talk about last time?"
+  // found nothing after the owner's single-question sessions). It needs one owner turn and a reply of some length.
+  if (t.ownerTurns < 1 || !t.hasReply || t.text.length < 80) return { saved: false, reason: 'too-short' };
   let summary = clean(session?.summary);
   if (!summary) {
     try { summary = clean((await decide(`Summarize this conversation in under 90 words. Keep what was asked, what was decided and what is still open.\n\n${t.text}`, EPISODE_INSTRUCTIONS, EPISODE_SCHEMA, signal)).values?.summary); }

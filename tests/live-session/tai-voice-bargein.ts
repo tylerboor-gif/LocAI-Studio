@@ -72,7 +72,7 @@ try {
     const said = c.say('Talk for a while.'); // resolves only when the reply ends
     await until(() => c.getSnapshot().turns.some(t => t.role === 'assistant' && (t as TaiAssistantTurnV1).delivery === 'playing'), 'playing');
     const reply = c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1;
-    assert.equal((await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'wait a moment', quiet: true })).ok, true);   // refused by the energy gate
+    assert.equal((await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'uh huh', quiet: true })).ok, true);   // refused by the energy gate (a short aside, not a command)
     assert.equal((c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1).delivery, 'playing', 'a refused interruption leaves TAI speaking');
     assert.equal((await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'wait hold on' })).ok, true);
     await until(() => (c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1).endedBy === 'barge-in', 'interrupted when the owner spoke');
@@ -197,9 +197,12 @@ else {
     for (const id of ['Y3-stereo-voice-on-channel-1', 'Y4-dc-offset-quiet-speech']) assert.equal(channel0(id).correct, false, `channel-0 gate reproduces: ${id}`);
     // Safeguards hold with no words, loud room noise, and TAI's own voice on speakers, also under a calibrated low threshold.
     for (const id of ['Y6-loud-room-noise-no-words', 'Y7-stereo-speakers-echo-calibrated', 'Y8-calibrated-cough-no-words']) assert.equal(engine(id).correct, true, `safeguard: ${id}`);
-    // A genuinely very quiet microphone is a calibration matter, not hidden: wrong at recommended values, right once calibrated.
-    assert.equal(engine('Y5-very-quiet-mic-defaults').knownLimit, true); assert.equal(engine('Y5-very-quiet-mic-defaults').correct, false);
+    // v6.8.7.3 Checkpoint A: a very quiet microphone no longer needs calibrating to stop TAI. The energy gate still refuses
+    // at recommended values; the recognizer's own words carry the interruption (a command, one word of the plain ones, or
+    // four words that are not TAI's). A short aside is still refused.
+    assert.equal(engine('Y5-very-quiet-mic-defaults').knownLimit, false); assert.equal(engine('Y5-very-quiet-mic-defaults').correct, true);
     assert.equal(engine('Y5-very-quiet-mic-calibrated').correct, true);
+    for (const id of ['Y12-very-quiet-mic-one-word-wait', 'Y13-very-quiet-mic-short-aside-held', 'Y14-very-quiet-mic-ordinary-speech']) assert.equal(engine(id).correct, true, id);
   });
   proves({ claim: ['v685.voice_closure_aligned_gate'], id: 'v685.closure.level_meter_layouts', evidence: 'artifact', sourceRef: 'SignalMeter.swift allChannelLevels / int16Level / floatLevel / combinedLevel with known sine answers' }, () => {
     const m = sim.meter as Record<string, boolean> | null;
@@ -213,11 +216,11 @@ else {
   });
   proves({ claim: ['v685.voice_closure_transcript_semantics'], id: 'v685.closure.unconfirmed_words_are_held', evidence: 'artifact', sourceRef: 'VoiceTurnEngine.result: partial {held:true} while TAI talks without a confirmed interruption' }, () => {
     const rows = sim.rows as Array<{ scenario: string; listener: string; unconfirmedShown: number; heldPartials: number }>;
-    for (const id of ['S3-speakers-own-voice-across-sentences-echo90', 'Q3-quiet-owner-speakers-own-voice', 'Y7-stereo-speakers-echo-calibrated', 'Y5-very-quiet-mic-defaults']) {
+    for (const id of ['S3-speakers-own-voice-across-sentences-echo90', 'Q3-quiet-owner-speakers-own-voice', 'Y7-stereo-speakers-echo-calibrated', 'Y13-very-quiet-mic-short-aside-held']) {
       const r = rows.find(x => x.scenario === id && x.listener === 'voice-turn-engine')!;
       assert.equal(r.unconfirmedShown, 0, `${id}: nothing shown as the owner's words that never became a turn`);
     }
-    assert.ok(rows.find(x => x.scenario === 'Y5-very-quiet-mic-defaults' && x.listener === 'voice-turn-engine')!.heldPartials > 0, 'refused interruption words were held, not dropped silently');
+    assert.ok(rows.find(x => x.scenario === 'Y13-very-quiet-mic-short-aside-held' && x.listener === 'voice-turn-engine')!.heldPartials > 0, 'refused interruption words were held, not dropped silently');
   });
   proves({ claim: ['v685.voice_closure_live_tuning'], id: 'v685.closure.tuning_allowlist_matches_swift', evidence: 'artifact', sourceRef: 'VoiceTurnEngine.parameters (BargeIn.swift) = voice-tuning.mjs = voiceTuning.ts' }, () => {
     const swift = (sim.spec as { spec: Array<{ key: string; min: number; max: number; default: number; integer: boolean }>; defaults: Record<string, number> } | null);

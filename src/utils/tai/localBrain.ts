@@ -33,11 +33,14 @@ export const appleFirstActive = (p: LocalBrainPolicy) => p.preference === 'apple
 /** Automatic on a Mac that reports Apple's window (macOS 27): the typed decision runs with Apple's answer (D1). */
 export const conversationRoutingActive = (p: LocalBrainPolicy) => p.preference === 'automatic' && p.windowBasis === 'runtime-reported';
 
-/** v6.8.7.3 D1: how the typed decision is taken on macOS 27 (router/conversation.ts). Parallel until the owner's Mac
- *  measures it costing a light turn more than 150 ms (probe pickup-routing-cost); then pre-screen. */
+/** v6.8.7.3 D1: how the typed decision is taken on macOS 27 (router/conversation.ts). The plan's rule: parallel unless
+ *  the owner's Mac measures it costing a light turn more than 150 ms. It did (pickup-routing-cost on 9ea94cd6: a light
+ *  turn's first words went from 434 ms alone to 1,173 ms, +739 ms; the decision itself took 1,134 ms, so the 600 ms
+ *  hold always ran out). Pre-screen ships as the default: only flagged turns are decided, light turns go straight to
+ *  Apple. `parallel` stays selectable for measurement. */
 const ARRANGEMENT_KEY = 'locai:tai:routing-arrangement:v1';
 export function loadRoutingArrangement(): 'parallel' | 'prescreen' {
-  try { return taiPrefGet(ARRANGEMENT_KEY) === 'prescreen' ? 'prescreen' : 'parallel'; } catch { return 'parallel'; }
+  try { return taiPrefGet(ARRANGEMENT_KEY) === 'parallel' ? 'parallel' : 'prescreen'; } catch { return 'prescreen'; }
 }
 export function saveRoutingArrangement(value: 'parallel' | 'prescreen') {
   if (value !== 'parallel' && value !== 'prescreen') throw new Error('Choose parallel or prescreen.');

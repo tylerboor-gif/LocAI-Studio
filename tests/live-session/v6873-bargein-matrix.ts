@@ -11,8 +11,11 @@
 //      word-for-word prefix of the reply, and nothing after the cut is reported heard.
 // Also stated as rows (rules that already hold, so a change shows up here): a one-token backchannel ("mhm") is below the
 // two-word rule and stops TAI under neither setting; under conversational, a redirect that neither names TAI nor starts
-// with a correction word is an aside (TAI resumes; it is not served). $0, loopback only, no audio, no model. Acoustic
-// timing on the owner's Mac is the `pickup-bargein` probe.
+// with a correction word is an aside (TAI resumes; it is not served).
+// Checkpoint A (owner's decisions on questions 4 and 5, and his Mac's levels): one word "stop" or "wait" stops TAI under
+// both settings; and when the energy gate refuses (a quiet microphone), the recognizer's own words carry the
+// interruption: a command, or four words that are not TAI's (which under conversational still only make him yield).
+// $0, loopback only, no audio, no model. Acoustic timing on the owner's Mac is the `pickup-bargein` probe.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
@@ -42,7 +45,7 @@ type Raw = { type?: string; utteranceId?: string; heardText?: string; completed?
 const raw: Raw[] = [];
 const base = launcherSpeechBridge(localFetch);
 const bridge: SpeechBridge = { ...base, events: (onEvent, signal) => base.events(e => { raw.push(e as Raw); onEvent(e); }, signal) };
-const simulate = (text: string, holdMs?: number) => base.post('/tai/speech/command', { cmd: 'simulate', text, ...(holdMs != null ? { holdMs } : {}) });
+const simulate = (text: string, holdMs?: number, quiet = false) => base.post('/tai/speech/command', { cmd: 'simulate', text, ...(holdMs != null ? { holdMs } : {}), ...(quiet ? { quiet: true } : {}) });
 
 const until = async (f: () => boolean, label: string, ms = 8000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await new Promise(r => setTimeout(r, 10)); } };
 const settle = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -164,6 +167,57 @@ for (const policy of ['conversational', 'immediate'] as const) {
     await s.c.stop();
   });
 }
+
+for (const policy of ['conversational', 'immediate'] as const) {
+  for (const word of ['stop', 'wait'] as const) {
+    await provesAsync({ ...C, id: `v6873.a.${policy}.one_word_${word}_stops_him`, sourceRef: `interruptionPolicy=${policy} → Voice twin: recognitionLed('${word}') = command (interruption-words.mjs COMMAND_SINGLE) → bargeIn` }, async () => {
+      const s = await session(policy);
+      await simulate(word);
+      await until(() => s.reply().endedBy === 'barge-in', 'TAI stopped');
+      await s.said.catch(() => undefined);
+      heardIsExact(s.reply());
+      await until(() => !s.c.getSnapshot().activeResponseId, 'idle', 15000);
+      await s.c.stop();
+    });
+  }
+  await provesAsync({ ...C, id: `v6873.a.${policy}.quiet_command_stops_him_without_energy`, sourceRef: `interruptionPolicy=${policy} → Voice twin {quiet}: energy gate refuses → recognitionLed('wait what about drums') = command → bargeIn → turn served` }, async () => {
+    const s = await session(policy);
+    await simulate('wait what about drums', undefined, true);
+    await until(() => s.reply().endedBy === 'barge-in', 'TAI stopped');
+    await s.said.catch(() => undefined);
+    heardIsExact(s.reply());
+    await until(() => userTurns(s.c).includes('wait what about drums'), 'what Ty said became his turn');
+    await until(() => assistants(s.c).length === 2 && assistants(s.c)[1].delivery === 'heard', 'and was answered');
+    await s.c.stop();
+  });
+  await provesAsync({ ...C, id: `v6873.a.${policy}.quiet_short_aside_is_still_refused`, sourceRef: `interruptionPolicy=${policy} → Voice twin {quiet}: "uh huh" is neither a command nor four words → energy-not-qualified → held, dropped` }, async () => {
+    const s = await session(policy);
+    await simulate('uh huh', undefined, true);
+    await s.said;
+    await until(() => s.reply().delivery === 'heard', 'the whole reply was heard');
+    assert.equal(s.reply().endedBy, undefined);
+    assert.deepEqual(userTurns(s.c), ['Tell me something long.'], 'not a turn');
+    await s.c.stop();
+  });
+}
+await provesAsync({ ...C, id: 'v6873.a.immediate.quiet_ordinary_speech_stops_him', sourceRef: 'interruptionPolicy=immediate → Voice twin {quiet}: four words that are not TAI\'s → recognitionLed = speech → bargeIn → served' }, async () => {
+  const s = await session('immediate');
+  await simulate('tell me about the weather instead', undefined, true);
+  await until(() => s.reply().endedBy === 'barge-in', 'TAI stopped');
+  await s.said.catch(() => undefined);
+  await until(() => userTurns(s.c).includes('tell me about the weather instead'), 'served');
+  await until(() => assistants(s.c).length === 2 && assistants(s.c)[1].delivery === 'heard', 'answered');
+  await s.c.stop();
+});
+await provesAsync({ ...C, id: 'v6873.a.conversational.quiet_ordinary_speech_makes_him_yield', sourceRef: 'interruptionPolicy=conversational → Voice twin {quiet}: recognitionLed = speech, not addressed → yield → resumed' }, async () => {
+  const s = await session('conversational');
+  await simulate('tell me about the weather instead', 200, true);
+  await until(() => kinds(s.reply()).includes('resumed'), 'TAI held a sentence, then resumed');
+  await s.said;
+  await until(() => s.reply().delivery === 'heard', 'the whole reply was heard');
+  assert.deepEqual(userTurns(s.c), ['Tell me something long.']);
+  await s.c.stop();
+});
 
 await provesAsync({ ...C, id: 'v6873.d9.conversational.unaddressed_redirect_is_an_aside', sourceRef: 'interruptionPolicy=conversational → Voice twin: no name, no correction word → yield → resumed; not served' }, async () => {
   const s = await session('conversational');

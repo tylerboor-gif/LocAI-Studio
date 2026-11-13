@@ -12,7 +12,7 @@ import { packMemory, CONFIRM_NOTE } from '../../src/utils/tai/memory/packer';
 import { usedMemories, correctionOf, pastConversationQuestion, noteRecall, takeRecall } from '../../src/utils/tai/memory/usage';
 import { createMemoryObserver, endedSession } from '../../src/utils/tai/memory/observer';
 import { learnFromOwnerText } from '../../src/utils/tai/memory/learner';
-import { recallFor } from '../../src/utils/tai/memory/withMemory';
+import { recallFor, episodeDateNote } from '../../src/utils/tai/memory/withMemory';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import type { MemoryHit, TaiMemory } from '../../src/utils/tai/contracts';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
@@ -184,6 +184,19 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.match(m!.full.text, /Past conversations with the owner/); assert.match(m!.full.text, /- Friday, November 6, 2026: You planned the desk projector and decided on a short-throw model/);
   assert.match(m!.compact.text, /November 6, 2026/);
   assert.equal(await recallFor('What is a short-throw projector?', undefined, search), null, 'no episode for an ordinary question');
+  // Checkpoint A: "last time" names no topic; the newest conversation comes along anyway, and a one-question session is one.
+  const one = { sessionId: 'tai-piano', mode: 'qwen-apple', startedAt: started + 86_400_000, summary: 'You asked why pianos count as percussion instruments; TAI explained the hammers striking the strings.',
+    turns: [turn('u1', 'Why were pianos designed as percussion instruments?'), turn('a1', 'Because hammers strike the strings, which is how percussion makes sound, the piano counts as percussion.', 'assistant')] };
+  assert.equal((await saveEpisode(one as never, { decide, store: s })).saved, true, 'a one-question conversation leaves an episode');
+  assert.equal((await s.search({ text: 'x', kinds: ['episode'], recent: true, limit: 1 })).hits[0].memory.sourceRefs[0], 'transcript:tai-piano', 'newest first, whatever the wording');
+  assert.equal((await s.search({ text: 'x', recent: true })).basis !== 'recent', true, 'recent only applies with kinds');
+  const last = await recallFor('What did we talk about last time?', undefined, search, { entry: async () => { throw new Error('none'); }, list: async () => [] }, 'u-last');
+  assert.match(last!.full.text.split('\n').filter(l => l.startsWith('- '))[0]!, /^- Saturday, November 7, 2026: You asked why pianos/, 'the newest conversation is listed first, dated');
+  assert.equal(last!.episodes![0]!.day, 'Saturday, November 7, 2026');
+  // The date is added when a reply answers from a conversation without saying when it was; never twice, never to an unrelated reply.
+  assert.equal(episodeDateNote('We talked about why pianos count as percussion instruments: the hammers striking strings.', last!.episodes), ' That conversation was on Saturday, November 7, 2026.');
+  assert.equal(episodeDateNote('On Saturday we talked about pianos as percussion instruments and hammers striking strings.', last!.episodes), '');
+  assert.equal(episodeDateNote("I don't have anything about that.", last!.episodes), '');
 });
 
 proves({ ...C, id: 'v6873.d2.using_a_memory_core_first_and_confirm_once', sourceRef: 'packer.packMemory (core first, CONFIRM_NOTE), usage.usedMemories/correctionOf, observer' }, async () => {

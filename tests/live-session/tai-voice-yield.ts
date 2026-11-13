@@ -10,7 +10,7 @@ import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { runSim } from '../../scripts/tai-native/bargein-sim.mjs';
-import { ADDRESS_NAMES, CORRECTION_FIRST, CORRECTION_PAIRS, MAX_YIELD_MS, addressedToTai } from '../../scripts/tai-native/interruption-words.mjs';
+import { ADDRESS_NAMES, CORRECTION_FIRST, CORRECTION_PAIRS, COMMAND_SINGLE, RECOGNITION_LED_WORDS, MAX_YIELD_MS, addressedToTai, recognitionLed } from '../../scripts/tai-native/interruption-words.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
@@ -44,6 +44,11 @@ else {
     assert.equal(w.maxYieldMs, MAX_YIELD_MS);
     for (const p of w.probes) assert.equal(addressedToTai(p.text), p.addressed, `twin = LocAI Voice for "${p.text}"`);
     assert.equal(w.probes.find(p => p.text === 'Thai food tonight')!.addressed, true, 'a known limit, stated: words only, no speaker identity');
+    // v6.8.7.3 Checkpoint A: the recognition-led rule is the same in LocAI Voice and in the twin.
+    const l = sim.interruptionWords as { single: string[]; ledWords: number; ledSpoken: string; led: Array<{ text: string; led: string }> };
+    assert.deepEqual(l.single, [...COMMAND_SINGLE].sort()); assert.equal(l.ledWords, RECOGNITION_LED_WORDS);
+    assert.ok(l.led.length >= 10);
+    for (const p of l.led) assert.equal(recognitionLed(p.text, l.ledSpoken) ?? '', p.led, `twin = LocAI Voice for "${p.text}"`);
   });
 }
 

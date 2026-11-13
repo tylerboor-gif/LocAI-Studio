@@ -29,8 +29,8 @@ export interface ActionRecord { id: string; line: string }
 /** v6.8.7.3 D2: the first time TAI uses a memory he merely noticed, he confirms it in passing, once (house rule 4: a
  *  noticed memory is not claimed as certain the first time). */
 export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it: if you use it, confirm it in passing, once, like "…, right?")';
-const EPISODES_HEADER = "Past conversations with the owner (TAI's own summaries, with their dates; say the date when you answer from one):";
-const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+const EPISODES_HEADER = "Past conversations with the owner (TAI's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
+export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
 export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[] }
 
 export interface PackedMemory { text: string; ids: string[]; chars: number; basis: 'embedding' | 'keyword' | 'none' }

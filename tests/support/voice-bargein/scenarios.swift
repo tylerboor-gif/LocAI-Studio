@@ -227,8 +227,30 @@ scenarios.append((yeti("Y3-stereo-voice-on-channel-0", "Stereo device, the voice
                        device: DeviceModel(channels: 2, voiceGain: [1, 0], noise: [0.001, 0.002], dc: [0, 0])), false))
 scenarios.append((yeti("Y4-dc-offset-quiet-speech", "Stereo device with a 0.004 DC offset on both channels and quiet speech (0.008 RMS): the offset dominates a raw RMS.", level: 0.008,
                        device: DeviceModel(channels: 2, voiceGain: [1, 1], noise: [0.0008, 0.0008], dc: [0.004, 0.004]), ambient: 0.0008), false))
-scenarios.append((yeti("Y5-very-quiet-mic-defaults", "Mono, very quiet microphone (0.005 RMS at the recognizer), recommended values: under the 0.006 lowest threshold. Needs calibration (TAI Tuning).", level: 0.005,
-                       device: DeviceModel(), ambient: 0.0006), true))
+// v6.8.7.3 Checkpoint A: on the very quiet microphone the energy gate still refuses at recommended values, and the
+// recognizer's own words now carry the interruption ("wait…" is a command). No longer a known limit.
+scenarios.append((yeti("Y5-very-quiet-mic-defaults", "Mono, very quiet microphone (0.005 RMS at the recognizer), recommended values: under the 0.006 lowest threshold, so the energy gate refuses; the recognised command (\"wait hold on\") stops TAI.", level: 0.005,
+                       device: DeviceModel(), ambient: 0.0006), false))
+do {   // one word is enough for a plain command, whatever the level
+    var s = yeti("Y12-very-quiet-mic-one-word-wait", "Very quiet microphone, recommended values. The owner says one word over TAI: \"wait\".", level: 0.005, device: DeviceModel(), ambient: 0.0006, words: false)
+    let at = s.replyAt + 1200
+    s.heard += [Heard(at: at + 600, text: "wait", final: false), Heard(at: at + 1400, text: "wait", final: true)]
+    s.expectBargeIn = true; s.expectFinals = 2
+    scenarios.append((s, false))
+}
+do {   // a short aside that is neither a command nor four words is still refused, and its words are held
+    var s = yeti("Y13-very-quiet-mic-short-aside-held", "Very quiet microphone, recommended values. Two words over TAI that are not a command (\"uh huh\"): refused and held.", level: 0.005, device: DeviceModel(), ambient: 0.0006, words: false)
+    let at = s.replyAt + 1200
+    s.heard += [Heard(at: at + 600, text: "uh", final: false), Heard(at: at + 1400, text: "uh huh", final: true)]
+    scenarios.append((s, false))
+}
+do {   // ordinary speech over TAI on the very quiet microphone: four words that are not his carry it (immediate policy)
+    var s = yeti("Y14-very-quiet-mic-ordinary-speech", "Very quiet microphone, recommended values. The owner talks over TAI without a command word: \"tell me about the weather instead\".", level: 0.005, device: DeviceModel(), ambient: 0.0006, words: false)
+    let at = s.replyAt + 1200
+    s.heard += [Heard(at: at + 600, text: "tell me", final: false), Heard(at: at + 900, text: "tell me about the weather", final: false), Heard(at: at + 1400, text: "tell me about the weather instead", final: true)]
+    s.expectBargeIn = true; s.expectFinals = 2
+    scenarios.append((s, false))
+}
 scenarios.append((yeti("Y5-very-quiet-mic-calibrated", "Same very quiet microphone, calibrated in TAI Tuning: starting threshold 5, lowest threshold 3 thousandths.", level: 0.005,
                        device: DeviceModel(), ambient: 0.0006, tuning: ["startThresholdMilli": 5, "minimumThresholdMilli": 3]), false))
 scenarios.append((yeti("Y6-loud-room-noise-no-words", "Stereo, loud steady room noise (0.03), owner silent during the reply, nothing recognised.", level: 0.03,
@@ -412,8 +434,12 @@ for c in yieldCases {
                 "expectYields": c.expectYields, "expectOutcomes": c.expectOutcomes, "expectSentences": c.expectSentences, "correct": ok]))
 }
 // The address words as LocAI Voice defines them (compared with scripts/tai-native/interruption-words.mjs by the tests).
+let ledSpoken = "Here are ten tips for recording vocals at home. First, pick a quiet room with soft furnishings."
 print(json(["interruptionWords": ["names": VoiceTurnEngine.addressNames.sorted(), "first": VoiceTurnEngine.correctionFirst.sorted(), "pairs": VoiceTurnEngine.correctionPairs.sorted(), "maxYieldMs": VoiceTurnEngine.maxYieldMs,
-            "probes": ["TAI wait", "um so TAI stop", "can I have a snack", "hold on a second", "no that is wrong", "the stop sign", "excuse me sir", "tell me more", "Thai food tonight"].map { ["text": $0, "addressed": VoiceTurnEngine.addressed($0)] }]]))
+            "probes": ["TAI wait", "um so TAI stop", "can I have a snack", "hold on a second", "no that is wrong", "the stop sign", "excuse me sir", "tell me more", "Thai food tonight"].map { ["text": $0, "addressed": VoiceTurnEngine.addressed($0)] },
+            // v6.8.7.3 Checkpoint A: the recognition-led rule, on the same reply text the twin's test uses.
+            "single": VoiceTurnEngine.commandSingle.sorted(), "ledWords": VoiceTurnEngine.recognitionLedWords, "ledSpoken": ledSpoken,
+            "led": ["wait", "stop", "no", "mhm", "uh huh", "no stop", "TAI", "wait what about drums", "tell me about the weather instead", "pick a quiet room", "first pick a quiet room with hard furnishings", "actually pick a quiet", "what is the room with soft"].map { ["text": $0, "led": VoiceTurnEngine.recognitionLed($0, spoken: ledSpoken) ?? ""] }]]))
 
 // Reissue III: continuous capture, cumulative recognizer ranges, completed replies between new questions.
 // Drives the real VoiceTurnEngine; no microphone, speech framework or paid responder.

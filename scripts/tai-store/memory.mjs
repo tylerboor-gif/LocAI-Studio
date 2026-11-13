@@ -378,12 +378,15 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     indexing = (indexing ?? Promise.resolve()).then(() => index(memories)).catch((e) => { log(`[tai-memory] embedding skipped: ${e.message}`); return { indexed: 0 }; });
   }
 
-  async function search({ text, limit = 8, kinds = null, vector = null, model = null } = {}) {
+  async function search({ text, limit = 8, kinds = null, vector = null, model = null, recent = false } = {}) {
     const q = String(text ?? '').slice(0, 2000);
     expire();
     // Past conversations (episodes) are recalled only when asked for by kind; ordinary recall never mixes them in.
     const live = list({ limit: MAX_MEMORIES }).filter(m => kinds ? kinds.includes(m.kind) : m.kind !== 'episode');
     const cap = Math.max(1, Math.min(Number(limit) || 8, 50));
+    // v6.8.7.3 Checkpoint A: "what did we talk about last time?" names no topic, so similarity finds nothing useful.
+    // `recent` (only with `kinds`) returns the newest of those kinds by date; no embedding is needed.
+    if (recent === true && kinds) return { basis: 'recent', model: null, hits: [...live].sort((x, y) => y.createdAt - x.createdAt).slice(0, cap).map(m => ({ memory: m, score: 1, basis: 'recent' })) };
     let qv = Array.isArray(vector) && model ? { v: vector, model } : null;
     let slow = false;
     if (!qv && backend() === 'apple-nl' && embedder && q.trim()) {
@@ -485,7 +488,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : body?.by === 'verifier' ? 'verifier' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
-      if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null })); return true; }
+      if (p === 'search') { json(200, await search({ text: body?.text, limit: body?.limit, kinds: Array.isArray(body?.kinds) ? body.kinds.filter(k => MEMORY_KINDS.includes(k)) : null, recent: body?.recent === true, vector: body?.vector ?? null, model: typeof body?.model === 'string' ? body.model : null })); return true; }
       if (p === 'used') { json(200, { memories: noteUse(body?.ids, { reinforce: body?.reinforce === true, confirmed: body?.confirmed === true, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null }) }); return true; }
       if (p === 'correct') { json(200, correct(String(body?.id ?? ''), { replacement: body?.replacement ?? null, turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'forget-noticed') { json(200, forgetNoticed()); return true; }
