@@ -59,7 +59,9 @@ await provesAsync({ ...C, id: 'v6866.g6.start_stop_and_no_run_without_grant', ev
     const run = startDeskRun({ deviceId: 'fixture-camera-1', fps: 15, onFrame: f => frames.push(f) });
     await until(() => frames.length >= 3, 'frames arrive');
     assert.equal(Object.keys(frames[0].hands[0].joints).length, 21, '21 joints');
-    assert.ok(frames[0].frame.length > 10 && frames[0].w > 0, 'the analyzed frame itself comes with its joints');
+    // v6.8.7.3 D6: joints only. The picture is the page's own video (or Senses' preview, never in this stream).
+    assert.equal(frames[0].frame, undefined, 'no picture rides along with the joints'); assert.equal(frames[0].preview, false, 'joints only by default');
+    assert.ok(frames[0].sourceWidth > 0 && frames[0].sourceHeight > 0 && (frames[0].rateFps ?? 0) > 0, 'the analysed frame size and rate come with the joints');
     run.stop();
     const end = await run.done;
     assert.equal(end.ended, 'stopped');

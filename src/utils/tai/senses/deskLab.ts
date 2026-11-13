@@ -1,8 +1,9 @@
 // ── senses/deskLab.ts (v6.8.6.6 Gate 6) — the Desk Lab: Ty's hand-tracking workbench in Test Lab ───────────────────────
 //
 // Not TAI watching. A run starts only from the Desk Lab's Start button: a per-use `desk-lab` grant (purpose set by the
-// launcher), then LocAI Senses' `handPose.track` streams each ANALYZED frame (the exact buffer Apple Vision saw, downscaled)
-// with up to two hands of 21 joints. Nothing is saved, nothing leaves the Mac, nothing goes to a model; no standing consent
+// launcher), then LocAI Senses' `handPose.track` streams, per analysed frame, up to two hands of 21 joints (v6.8.7.3 D6: the
+// joints only; the page shows the camera with its own live video, or with Senses' fallback preview, see deskPicture.ts).
+// Nothing is saved, nothing leaves the Mac, nothing goes to a model; no standing consent
 // is created. The run ends on Stop, when the page is left (unmount), when the tab is hidden, when the screen locks (Senses)
 // and when the camera disconnects, which is said and never replaced by another camera (the TAI12 rule).
 // The camera list is shared with Native capabilities (senses/cameraList.ts); the Desk Lab's choice is its own setting.
@@ -19,7 +20,9 @@ export const HAND_BONES: ReadonlyArray<[JointName, JointName]> = [
 /** x, y normalized to the analyzed frame (top-left origin), confidence 0–1. */
 export type Joint = [number, number, number];
 export interface TrackedHand { chirality: 'left' | 'right' | 'unknown'; confidence: number; joints: Partial<Record<JointName, Joint>> }
-export interface DeskFrame { seq: number; frame: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number }
+/** One analysed frame's joints message. v6.8.7.3 D6: no picture (`frame` is gone from LocAI Senses; kept optional for old
+ *  callers); `rateFps` is the analysis rate in force (5 with no hand, 15 with one); `preview` says a fallback preview is on. */
+export interface DeskFrame { seq: number; frame?: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number; rateFps?: number; preview?: boolean }
 
 /* ── the Desk Lab's own camera choice (separate from the desk look's) ── */
 const CAMERA_KEY = 'locai.deskLab.camera';
@@ -28,7 +31,7 @@ export function setDeskLabCamera(c: { id: string; label: string } | null): void 
 
 /* ── one run ── */
 export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'camera-gone' | 'screen-locked' | 'error'; frames: number; message?: string }> }
-export interface DeskRunOptions { deviceId: string; fps?: number; width?: number; onFrame: (f: DeskFrame) => void; signal?: AbortSignal }
+export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D6: ask Senses for the fallback preview (default false: joints only). */ preview?: boolean; onFrame: (f: DeskFrame) => void; signal?: AbortSignal }
 export function startDeskRun(o: DeskRunOptions): DeskRun {
   const ac = new AbortController();
   const abort = () => ac.abort();
@@ -40,7 +43,7 @@ export function startDeskRun(o: DeskRunOptions): DeskRun {
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
       const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
-      const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', 'track', { deviceId: o.deviceId, fps: o.fps ?? 10, width: o.width ?? 480 }, {
+      const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', 'track', { deviceId: o.deviceId, fps: o.fps ?? 15, preview: o.preview === true }, {
         consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
         onChunk: chunk => { if (!ac.signal.aborted) { frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() }); } },
       });

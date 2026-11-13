@@ -157,10 +157,10 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicit
     await click('[data-desk-start]'); assert.equal(host.querySelector('[aria-label="Gesture actions"]')!.getAttribute('aria-checked'), 'true', 'Start visibly arms the local controls');
     // Mirrored by default: raw decreasing x is right on the displayed image.
     for (let i = 0; i < 9; i++) await send('open', 0.5 - Math.max(0, i - 3) * 0.055);
-    assert.equal(host.querySelector('[data-desk-gesture-guide]')?.getAttribute('data-desk-gesture-guide'), '1');
+    assert.equal(host.querySelector('[data-desk-step="swipe-right"]')?.getAttribute('data-desk-step-state'), 'complete', 'the right swipe is accepted at once');
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 9; i++) await send('open', 0.5 + Math.max(0, i - 3) * 0.055);
-    assert.equal(host.querySelector('[data-desk-gesture-guide]')!.getAttribute('data-desk-gesture-guide'), '2', 'left swipe completes step two rather than moving backward');
+    assert.equal(host.querySelector('[data-desk-step="swipe-left"]')!.getAttribute('data-desk-step-state'), 'complete', 'the left swipe is accepted as its own gesture');
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 8; i++) await send('cup', 0.37 - i * 0.02, hand('cup', 0.63 + i * 0.02, 'left'));
     assert.ok(document.querySelector('[data-desk-expanded]'), 'expand opens the doubled view');

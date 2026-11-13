@@ -1,3 +1,13 @@
+# v6.8.7.3 — Pick It Up (in development)
+
+**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version still reads 6.8.7.2 (bumped at Gate 7). Branch
+`claude/brave-fermat-w9igus` from `main` at `25e25e69`. Done and pushed, Linux-verified only: Gate 0 (repository cleanup
+with the archive branch `archive/evidence-pre-v6873`, the four debts), Gate 1 (conversation routing, private-cloud
+escalation and quota, barge-in matrix), Gate 2 (memory tiers and noticing, the Mac-side store, the memory screen, three
+check-up skills), Gate 3 (Say automations, source pills), Gate 4 (Desk Lab performance). Gate 5 (the replicator) is
+partly built; Gates 6 and 7 are not started. Owner Checkpoint A is ready to call and has not been called. No Mac receipt
+yet. Status, remaining work and questions: [RESUME](RESUME.md).
+
 # v6.8.7.2 — Check-Up (in development)
 
 **IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.2. Branch `claude/determined-goodall-sby9f7` from `main`

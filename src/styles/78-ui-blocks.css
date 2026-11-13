@@ -188,10 +188,15 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-page-columns { display: grid; gap: var(--ui-gap); grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; }
 .ui-page-columns.is-single { grid-template-columns: minmax(0, 1fr); }
 .ui-page-main, .ui-page-side { display: grid; gap: var(--ui-gap); min-width: 0; align-content: start; }
-.desk-lab-canvas { display: block; background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); }
+/* Desk Lab stage (v6.8.7.3 D6): live video, the skeleton canvas over it, and an overlay layer; its aspect ratio is set by the renderer. */
+.desk-lab-stage { position: relative; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; overflow: hidden; background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); }
+.desk-lab-picture, .desk-lab-overlay { position: absolute; inset: 0; }
+.desk-lab-overlay { pointer-events: none; }
+.desk-lab-video, .desk-lab-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; }
+.desk-lab-video[hidden] { display: none; }
 .desk-lab-expanded { max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); padding: 0; border: 0; background: transparent; color: var(--text); }
 .desk-lab-expanded::backdrop { background: rgba(0, 0, 0, 0.65); }
-.desk-lab-expanded .desk-lab-canvas { max-height: calc(100dvh - 220px); object-fit: contain; }
+.desk-lab-expanded .desk-lab-stage { max-width: none; max-height: calc(100dvh - 180px); }
 @media (max-width: 1100px) { .ui-page-columns { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Plain lists inside a surface (device rows, receipts) ────────────────── */

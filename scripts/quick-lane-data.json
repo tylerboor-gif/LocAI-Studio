@@ -89,6 +89,9 @@
     "tests/live-session/tai-voice-tuning.ts": 5789,
     "tests/live-session/tai-voice-yield.ts": 19970,
     "tests/live-session/v6873-bargein-matrix.ts": 6000,
+    "tests/live-session/v6873-desk-tracker.ts": 3500,
+    "tests/mounted-ui/v6873-desk-smooth.tsx": 5000,
+    "tests/live-session/v6873-desk-rate-swift.ts": 300,
     "tests/live-session/v6834-behavior-runtime.tsx": 20245,
     "tests/live-session/v684-gemini-live.ts": 483,
     "tests/live-session/v684-local-text.ts": 200,
@@ -1397,6 +1400,9 @@
     ],
     "tests/live-session/v6873-say-automation.ts": [
       "Governor"
+    ],
+    "tests/live-session/v6873-desk-tracker.ts": [
+      "Privacy"
     ]
   }
 }

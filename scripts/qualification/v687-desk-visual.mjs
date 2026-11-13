@@ -80,12 +80,10 @@ async function exercise(page, app, outName) {
     for (let i = 0; i < 7; i++) { app.hands([syntheticHand('open', direction > 0 ? 0.65 - i * 0.045 : 0.35 + i * 0.045)]); await page.waitForTimeout(220); }
   };
   await stroke(1); await page.waitForFunction(() => document.querySelector('[data-desk-step="swipe-right"]')?.getAttribute('data-desk-step-state') === 'complete');
-  assert.equal(await page.locator('[data-desk-gesture-guide]').getAttribute('data-desk-gesture-guide'), '1');
   await rest(); await stroke(-1); await page.waitForFunction(() => document.querySelector('[data-desk-step="swipe-left"]')?.getAttribute('data-desk-step-state') === 'complete');
-  assert.equal(await page.locator('[data-desk-gesture-guide]').getAttribute('data-desk-gesture-guide'), '2');
   await rest();
   app.hands([syntheticHand('cup', 0.37, 'left'), syntheticHand('cup', 0.63)]);
-  await page.waitForFunction(() => document.querySelector('[data-desk-action-state]')?.textContent?.includes('Two hands · widen'));
+  await page.waitForFunction(() => document.querySelector('[data-gesture="expand"]')?.getAttribute('data-gesture-state') === 'tracking');   // v6.8.7.3: cards refresh twice a second
   for (let i = 0; i < 6; i++) { app.hands([syntheticHand('cup', 0.37 - i * 0.014, 'left'), syntheticHand('cup', 0.63 + i * 0.014)]); await page.waitForTimeout(220); }
   await page.locator('[data-desk-expanded]').waitFor().catch(async e => { await page.screenshot({path:join(out, outName+'-expand-failed.png')}); console.error(outName, await page.locator('[data-desk-lab]').evaluate(el=>({camera:el.querySelector('[data-desk-camera-state]')?.textContent,feedback:el.querySelector('[data-desk-action-state]')?.textContent,accepted:el.querySelector('[data-desk-accepted]')?.textContent,last:el.querySelector('[data-desk-last-action]')?.textContent}))); throw e; });
   if (outName === 'after-dark') await page.screenshot({ path: join(out, 'expanded-streamed-actions.png'), animations: 'disabled' });
@@ -244,10 +242,9 @@ try {
       await page.goto(app.url, { waitUntil: 'domcontentloaded', timeout: 45000 });
       await page.locator('[data-desk-lab]').waitFor({ timeout: 45000 });
       if (name !== 'before') {
-        await page.getByRole('button', { name: 'Next guide', exact: true }).focus(); await page.keyboard.press('Enter');
-        assert.equal(await page.locator('[data-desk-gesture-guide]').getAttribute('data-desk-gesture-guide'), '1');
-        await page.getByRole('button', { name: 'Previous guide', exact: true }).focus(); await page.keyboard.press('Enter');
-        assert.equal(await page.locator('[data-desk-gesture-guide]').getAttribute('data-desk-gesture-guide'), '0');
+        // v6.8.7.3 D6: the flipping guide is gone; one static line of help sits in a Disclosure.
+        await page.getByRole('button', { name: 'How to do the gestures', exact: true }).focus(); await page.keyboard.press('Enter');
+        assert.equal(await page.locator('[data-desk-gesture-help] p').count(), 1);
         assert.equal(await page.locator('[data-gesture="middle-finger"]').count(), 1);
         assert.equal(await page.locator('[data-gesture]').count(), 8, 'every pose and motion gesture has a card');
         assert.equal(await page.getByRole('switch', { name: 'Gesture actions', exact: true }).getAttribute('aria-checked'), 'false');

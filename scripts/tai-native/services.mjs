@@ -15,6 +15,9 @@
 //   POST /tai/native/consent/keep-on {capability}   v6.8.6.3: a read sense on temporarily stays on until the owner turns it off
 //   (arm with {standing: true} switches a read sense on until the owner turns it off; kept across restarts, local only)
 //   POST /tai/native/consent/grant   {capability, purpose?, bind?}     one call, two minutes, bound to what was approved
+//   GET  /tai/native/desk-preview    v6.8.7.3 D6: the Desk Lab's fallback preview, raw JPEG bytes, only while a Desk Lab run
+//                                    with `preview: true` is in flight (204 when there is no fresh picture); the one
+//                                    overwritten file is deleted when that run ends. Never stored, never sent anywhere.
 //   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
 //   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
 //   POST /tai/native/look            v6.8.5.1 {source: camera|screen, deviceId?|target?, consentRef} → one still for
@@ -43,6 +46,9 @@ import { createBrowserIdle } from './browser-idle.mjs';
 
 /** A look capture's exchange file name, as LocAI Senses (and its twin) writes it. Nothing else is ever read back. */
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
+/** v6.8.7.3 D6: the one Desk Lab preview file LocAI Senses overwrites in the exchange directory (fallback only). */
+export const DESK_PREVIEW_FILE = 'desk-preview.jpg';
+const DESK_PREVIEW_MAX_BYTES = 512 * 1024;
 export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
 
 /** v6.8.5.3 Gate E corrective — capture geometry from LocAI Senses: an allowlist of finite scalars (no titles, no pixels). */
@@ -75,6 +81,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     ...(fixtureEngines ? { engineUrl: (id, q) => `${fixtureEngines}/engine-${id}.html?q=${encodeURIComponent(q)}` } : {}),
   });
   let building = null, lastBuild = null, browserTask = '';
+  let deskPreviewRuns = 0;   // v6.8.7.3 D6: Desk Lab runs in flight that asked for the fallback preview
   // v6.8.7.1.1: LocAI Browser quits after 60 s unused (no task call, no frame watched, no owner input) and starts again
   // on demand. The live frames stop with it.
   const browserIdle = createBrowserIdle({ supervisor, log, onQuit: () => show.stop(), ...(supervisorOptions.browserIdleMs ? { idleMs: supervisorOptions.browserIdleMs } : {}) });
@@ -145,7 +152,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET');
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview';
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
@@ -155,6 +162,17 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       const e = show.readEvidence(url.searchParams.get('task'), url.searchParams.get('frame'));
       if (!e) { json(404, { error: 'No such evidence frame on this Mac.' }); return true; }
       res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-LocAI-Sha256': e.sha256 }); res.end(e.bytes); return true;
+    }
+    if (url.pathname === '/tai/native/desk-preview') {
+      // Served only while a preview run is in flight; a stale picture (over 2 s old) is never shown as live.
+      if (!deskPreviewRuns) { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); return true; }
+      try {
+        const path = join(await supervisor.exchangeDir(), DESK_PREVIEW_FILE), st = lstatSync(path);
+        if (!st.isFile() || st.size < 1 || st.size > DESK_PREVIEW_MAX_BYTES || Date.now() - st.mtimeMs > 2000) throw new Error('stale');
+        const bytes = readFileSync(path);
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': bytes.length }); res.end(bytes);
+      } catch { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); }
+      return true;
     }
     if (url.pathname === '/tai/native/gallery-shield/poll') {
       const ac = new AbortController(); res?.on?.('close', () => ac.abort());
@@ -286,6 +304,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       allowed.consume();
       const ac = new AbortController();
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
+      const deskPreview = module === 'handPose' && op === 'track' && allowed.args?.preview === true;
+      if (deskPreview) deskPreviewRuns++;
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();
       const line = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
@@ -294,7 +314,10 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         if ((module === 'calendar' || module === 'reminders') && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
-      finally { shield.afterCapture(shieldId); }   // the capture is over: a Gallery hidden with no PIN comes back
+      finally {
+        shield.afterCapture(shieldId);   // the capture is over: a Gallery hidden with no PIN comes back
+        if (deskPreview && --deskPreviewRuns === 0) { try { const dir = await supervisor.exchangeDir(); for (const f of [DESK_PREVIEW_FILE, 'desk-preview.tmp']) rmSync(join(dir, f), { force: true }); } catch { /* gone */ } }
+      }
       res.end();
       return true;
     }

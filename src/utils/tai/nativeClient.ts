@@ -131,6 +131,13 @@ export const nativeExchangeImage = (dataUri: string) => postJson<{ path: string;
 /** v6.8.5.1 — one look (Test Lab → Look): LocAI Senses captures once, the launcher hands the still to the local Qwen
  *  model's single-use slot and returns those exact bytes for the owner's transient preview. */
 export const nativeLook = <T>(body: { source: 'camera' | 'screen'; deviceId?: string; target?: string; consentRef: string }, signal?: AbortSignal) => postJson<T>('/tai/native/look', { app: 'senses', ...body }, signal);
+/** v6.8.7.3 D6 — the Desk Lab's fallback preview: the latest low-quality picture as raw JPEG bytes, or null when there is
+ *  no fresh one (204). Only while a Desk Lab run asked for `preview: true`; never stored. */
+export async function nativeDeskPreview(signal?: AbortSignal): Promise<Blob | null> {
+  const r = await fetchImpl('/launcher/tai/native/desk-preview', { headers: HEADERS, cache: 'no-store', signal });
+  if (r.status !== 200) return null;
+  return r.blob();
+}
 /** v6.8.5.1 — the same launcher transport for the local Qwen model's vision routes (status, readiness check, discard). */
 export const launcherGet = <T>(path: string) => getJson<T>(path);
 export const launcherPost = <T>(path: string, body: unknown, signal?: AbortSignal) => postJson<T>(path, body, signal);

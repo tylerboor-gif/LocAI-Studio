@@ -14,11 +14,12 @@
 //
 // --behave (tests only): no-camera · calendar-denied · screen-denied · blank-look ·
 //   shortcuts-no-folder · shortcuts-cli-missing · cloud-slow · cloud-fail · cloud-empty · cloud-hang · cloud-rtf · shortcuts-hb-fast
-import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, rmSync, readdirSync, statSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
+import { AnalysisRate } from './analysis-rate.mjs';
 
 /** Mirrors TAI_CAMERA_USE in ImageSources.swift and src/utils/tai/cameraPolicy.ts (a test asserts all three agree). */
 export const FIXTURE_TAI_CAMERA_USE = false;
@@ -382,6 +383,10 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // v6.8.6.6 Gate 6 — twin of HandPoseModule.swift (the Desk Lab). Streams synthetic analyzed frames: a tiny JPEG and one
   // hand of 21 joints whose fingertips move, so pinch / point / open palm come and go. behave: hand-camera-gone (the camera
   // disconnects after 3 frames). Same refusals and shapes as the Swift module; the purpose comes from the launcher's grant.
+  // v6.8.7.3 D6: joints only, no picture in the stream. The twin "captures" at 30 a second and analyses through the same
+  // adaptive rate as the Swift module (analysis-rate.mjs ↔ AnalysisRate.swift): 5 a second with no hand, 15 with one; each
+  // joints message reports the rate in force. behave: hand-absent (no hand in view). `preview: true` overwrites one tiny
+  // fixture JPEG as desk-preview.jpg in the exchange directory (temp file + rename), deleted when the run ends.
   const JOINTS = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
   const TINY_JPEG = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
   let handRun = null;
@@ -389,8 +394,14 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     const pinch = seq % 3 === 0, cx = 0.5, cy = 0.6, joints = {};
     JOINTS.forEach((n, i) => { const finger = Math.floor(Math.max(0, i - 1) / 4), k = i === 0 ? 0 : ((i - 1) % 4) + 1; joints[n] = [+(cx + (finger - 2) * 0.04).toFixed(4), +(cy - k * 0.05).toFixed(4), 0.9]; });
     if (pinch) { joints.thumbTip = [...joints.indexTip.slice(0, 2), 0.9]; }
-    return { seq, frame: TINY_JPEG, w: 1, h: 1, sourceWidth: 1920, sourceHeight: 1080, hands: [{ chirality: 'right', confidence: 0.95, joints }], analyzeMs: 12.5, captureToSendMs: 41.2, cpuPercent: 18.3, sentAt: now(), fixture: true };
+    return { seq, w: 1920, h: 1080, sourceWidth: 1920, sourceHeight: 1080, hands: behave.has('hand-absent') ? [] : [{ chirality: 'right', confidence: 0.95, joints }], analyzeMs: 12.5, captureToSendMs: 41.2, cpuPercent: 18.3, sentAt: now(), fixture: true };
   };
+  const PREVIEW_FILE = 'desk-preview.jpg', PREVIEW_TEMP = 'desk-preview.tmp';
+  const writePreview = () => {
+    if (!exchangeDir) return;
+    try { writeFileSync(join(exchangeDir, PREVIEW_TEMP), Buffer.from(TINY_JPEG, 'base64'), { mode: 0o600 }); renameSync(join(exchangeDir, PREVIEW_TEMP), join(exchangeDir, PREVIEW_FILE)); } catch { /* the exchange directory went away */ }
+  };
+  const removePreview = () => { if (exchangeDir) for (const f of [PREVIEW_FILE, PREVIEW_TEMP]) rmSync(join(exchangeDir, f), { force: true }); };
   const handPose = {
     manifest: () => ({ id: 'handPose', version: '1', operations: ['track'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: '', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', joints: 21, maxHands: 2, fixture: true }),
     invoke(call) {
@@ -398,17 +409,21 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.args.purpose !== 'desk-lab') return call.fail('consent', "Hand tracking runs only from the Desk Lab's Start button.", 'refused');
       if (handRun) return call.fail('busy', 'The Desk Lab is already tracking. Stop it first.', 'refused');
       if (!camera.some(c => c.id === call.args.deviceId)) return call.fail('camera-gone', "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", 'unavailable');
-      const fps = Math.max(1, Math.min(Number(call.args.fps) || 10, 15));
-      let seq = 0;
+      const rate = new AnalysisRate({ maxFps: Number(call.args.fps) || 10 }), preview = call.args.preview === true && !!exchangeDir;
+      let seq = 0, lastPreview = -Infinity;
       const timer = setInterval(() => {
+        const t = now();
+        if (preview && t - lastPreview >= 80) { lastPreview = t; writePreview(); }
+        if (!rate.admit(t)) return;   // dropped by timestamp before any analysis
         seq++;
-        if (behave.has('hand-camera-gone') && seq > 3) { clearInterval(timer); handRun = null; return call.fail('camera-gone', 'The camera you chose disconnected, so tracking stopped. The Desk Lab didn\'t switch to another camera.', 'unavailable'); }
-        call.chunk(handFrame(seq));
-      }, 1000 / fps);
+        if (behave.has('hand-camera-gone') && seq > 3) { clearInterval(timer); handRun = null; removePreview(); return call.fail('camera-gone', 'The camera you chose disconnected, so tracking stopped. The Desk Lab didn\'t switch to another camera.', 'unavailable'); }
+        const f = handFrame(seq);
+        call.chunk({ ...f, rateFps: rate.observe(f.hands.length, t), preview });
+      }, 1000 / 30);
       handRun = { timer };
-      call.onCancel = () => { clearInterval(timer); handRun = null; };
+      call.onCancel = () => { clearInterval(timer); handRun = null; removePreview(); };
     },
-    shutdown() { if (handRun) clearInterval(handRun.timer); handRun = null; },
+    shutdown() { if (handRun) clearInterval(handRun.timer); handRun = null; removePreview(); },
   };
 
   // v6.8.6.6 Gate 4a — twin of ContactsModule.swift (read only). Two people named Sam Rivera (different identifiers);
