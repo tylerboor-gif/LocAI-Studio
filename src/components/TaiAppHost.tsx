@@ -1,3 +1,4 @@
+import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
 import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
 import { TaiBoard } from './TaiWorkspaceFrame';
@@ -127,7 +128,7 @@ const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple
 const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
 const ENDED = ['idle', 'stopped', 'error'];
 /** The owner picked "System default" for this mode after TAI's default voice had been applied once (see the default-voice effect). */
-const systemDefaultChosen = (mode: string): boolean => { try { const a = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); return Array.isArray(a) && a.includes(mode); } catch { return false; } };
+const systemDefaultChosen = (mode: string): boolean => { try { const a = JSON.parse(taiPrefGet(DEFAULT_APPLIED_KEY) ?? '[]'); return Array.isArray(a) && a.includes(mode); } catch { return false; } };
 /** v6.8.6.3 Gate S round 3 (READY-01): the composer's words for the one Check Readiness report. */
 const REPORT_COPY: Record<ReadinessReport['overall'], string> = { ready: 'Ready · not listening', partial: 'Partly ready · see Readiness', 'not-ready': 'Not ready · see Readiness' };
 
@@ -484,7 +485,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* v6.8.6.4 Owner Stop B: Paul (Kyutai Pocket TTS) is TAI's default voice. Applied ONCE per local mode, only where no voice
      was chosen and Paul is installed (listed by the owner's manifest); choosing "System default" afterwards is respected. */
   useEffect(() => {
-    let applied: string[] = []; try { applied = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
+    let applied: string[] = []; try { applied = JSON.parse(taiPrefGet(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
     const next = { ...voiceIds }; let changed = false;
     for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) {
       if (applied.includes(mode) || (!voices[mode] && !pocketRoster)) continue;
@@ -492,7 +493,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       if (!next[mode] && dflt) { next[mode] = dflt; changed = true; applied.push(mode); }
       else if (next[mode]) applied.push(mode);
     }
-    try { globalThis.localStorage?.setItem(DEFAULT_APPLIED_KEY, JSON.stringify(applied)); } catch { /* page only */ }
+    try { taiPrefSet(DEFAULT_APPLIED_KEY, JSON.stringify(applied)); } catch { /* page only */ }
     if (changed) { setVoiceIds(next); saveVoicePrefs(next); }
   }, [voices, pocketRoster]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* The one place the voice is decided (effectiveVoice.ts): saved → manifest default → first installed Pocket voice. */

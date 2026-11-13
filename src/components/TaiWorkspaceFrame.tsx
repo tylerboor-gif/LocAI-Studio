@@ -1,3 +1,4 @@
+import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { createContext, useContext, useId, useState, type CSSProperties, type ReactNode } from 'react';
 import { Select } from './ui';
 
@@ -6,7 +7,7 @@ type Arrangement = { order: string[]; spans: Record<string, Span> };
 type Layout = { width: 'balanced' | 'wide'; density: 'comfortable' | 'compact'; boards?: Record<string, Arrangement> };
 const DEFAULT: Layout = { width: 'wide', density: 'comfortable' };
 function read(area: string): Layout {
-  try { const v = JSON.parse(localStorage.getItem(`locai.tai.workspace.${area}.v1`) ?? 'null'); return { width: v?.width === 'balanced' ? 'balanced' : 'wide', density: v?.density === 'compact' ? 'compact' : 'comfortable', boards: v?.boards && typeof v.boards === 'object' ? v.boards : {} }; } catch { return DEFAULT; }
+  try { const v = JSON.parse(taiPrefGet(`locai.tai.workspace.${area}.v1`) ?? 'null'); return { width: v?.width === 'balanced' ? 'balanced' : 'wide', density: v?.density === 'compact' ? 'compact' : 'comfortable', boards: v?.boards && typeof v.boards === 'object' ? v.boards : {} }; } catch { return DEFAULT; }
 }
 const BoardContext = createContext<{ layout: Layout; editing: boolean; arrange: (id: string, value: Arrangement) => void }>({ layout: DEFAULT, editing: false, arrange() {} });
 /** Per-subspace layout only. Save/Cancel never remount a widget or change its authority. */
@@ -20,7 +21,7 @@ export function TaiWorkspaceFrame({ area, children }: { area: string; children: 
       <p>Move panels earlier or later and choose their width using the controls above each panel. Nothing is hidden. Changes stay in preview until you save.</p>
       <SettingLine label="Canvas width"><Select label="Canvas width" value={layout.width} onChange={v => setDraft({ ...layout, width: v })} options={[{ value: 'wide', label: 'Use available space' }, { value: 'balanced', label: 'Centered workbench' }]} /></SettingLine>
       <SettingLine label="Panel spacing"><Select label="Panel spacing" value={layout.density} onChange={v => setDraft({ ...layout, density: v })} options={[{ value: 'comfortable', label: 'Comfortable' }, { value: 'compact', label: 'Compact' }]} /></SettingLine>
-      <div className="tl-actions"><button type="button" className="btn btn-primary" onClick={() => { try { localStorage.setItem(`locai.tai.workspace.${area}.v1`, JSON.stringify(layout)); setSaved(layout); setDraft(null); setNote('Layout saved for this workspace.'); } catch { setNote('This browser could not save the layout. Your preview is still here.'); } }}>Save layout</button><button type="button" className="btn btn-ghost" onClick={() => { setDraft(null); setNote('Layout changes cancelled.'); }}>Cancel</button><button type="button" className="btn btn-ghost" onClick={() => setDraft({ ...DEFAULT })}>Reset to default</button></div>
+      <div className="tl-actions"><button type="button" className="btn btn-primary" onClick={() => { try { taiPrefSet(`locai.tai.workspace.${area}.v1`, JSON.stringify(layout)); setSaved(layout); setDraft(null); setNote('Layout saved for this workspace.'); } catch { setNote('This browser could not save the layout. Your preview is still here.'); } }}>Save layout</button><button type="button" className="btn btn-ghost" onClick={() => { setDraft(null); setNote('Layout changes cancelled.'); }}>Cancel</button><button type="button" className="btn btn-ghost" onClick={() => setDraft({ ...DEFAULT })}>Reset to default</button></div>
     </div>
     {note && <p className="tai-fine" role="status">{note}</p>}
     <div className="tai-workspace-content">{children}</div>

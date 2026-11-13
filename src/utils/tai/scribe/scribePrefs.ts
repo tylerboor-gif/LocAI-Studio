@@ -1,5 +1,6 @@
 /** v6.8.6.1 Gate B/D — the owner's minutes settings (TAI settings › Listening & minutes). Kept locally like voicePrefs;
  *  storage failures degrade to the defaults and never throw. */
+import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { DEFAULT_TRANSCRIPT_RETENTION_DAYS, TRANSCRIPT_RETENTION_DAYS, type TranscriptRetentionDays } from '../library/taiLibrary';
 
 const KEY = 'locai:tai:minutes:v1';
@@ -37,16 +38,16 @@ function normalize(v: Partial<MinutesPrefs>): MinutesPrefs {
 export function loadMinutesPrefs(): MinutesPrefs {
   if (cache) return cache;
   let v: Partial<MinutesPrefs> = {};
-  try { const raw = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); if (raw && typeof raw === 'object') v = raw; } catch { v = {}; }
+  try { const raw = JSON.parse(taiPrefGet(KEY) ?? '{}'); if (raw && typeof raw === 'object') v = raw; } catch { v = {}; }
   return (cache = normalize(v));
 }
 export function saveMinutesPrefs(patch: Partial<MinutesPrefs>): MinutesPrefs {
   cache = normalize({ ...loadMinutesPrefs(), ...patch });
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(cache)); } catch { /* private mode: kept for this page */ }
+  try { taiPrefSet(KEY, JSON.stringify(cache)); } catch { /* private mode: kept for this page */ }
   for (const f of listeners) f();
   return cache;
 }
 export const subscribeMinutesPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
-export function resetMinutesPrefsForTests() { cache = null; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } }
+export function resetMinutesPrefsForTests() { cache = null; try { taiPrefSet(KEY, null); } catch { /* none */ } }
 /** Human text for the retention setting ("30 days", "Forever"). */
 export const retentionLabel = (days: number) => (days > 0 ? `${days} days` : 'Forever');

@@ -1,3 +1,4 @@
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 import {behaviorSnapshot,DEFAULT_TAI_BEHAVIOR,type TaiBehaviorPrefs} from './behaviorContract';
 import {TAI_PROFILE_STYLE,normalizeProfile,type TaiProfileId} from './communicationProfile';
 export * from './behaviorContract';
@@ -13,17 +14,17 @@ export const subscribeTaiBehavior=(f:()=>void)=>{listeners.add(f);return()=>{lis
 export const taiBehaviorVersion=()=>version;
 /** The owner's Custom style text. */
 export function loadTaiCustomStyle():string {
- try{const v=JSON.parse(globalThis.localStorage?.getItem(KEY)??'null');if(v?.version===1&&typeof v.text==='string')return behaviorSnapshot(v.text).text;}catch{/* local default */}
+ try{const v=JSON.parse(taiPrefGet(KEY)??'null');if(v?.version===1&&typeof v.text==='string')return behaviorSnapshot(v.text).text;}catch{/* local default */}
  return DEFAULT_TAI_BEHAVIOR;
 }
 /** The selected communication style. With nothing chosen yet, an owner who already wrote a style keeps it (Custom). */
 export function loadTaiProfile():TaiProfileId {
- try{const v=JSON.parse(globalThis.localStorage?.getItem(PROFILE_KEY)??'null');if(v?.version===1)return normalizeProfile(v.id);
-  if(globalThis.localStorage?.getItem(KEY))return 'custom';}catch{/* local default */}
+ try{const v=JSON.parse(taiPrefGet(PROFILE_KEY)??'null');if(v?.version===1)return normalizeProfile(v.id);
+  if(taiPrefGet(KEY))return 'custom';}catch{/* local default */}
  return 'casual';
 }
 export function saveTaiProfile(id:TaiProfileId):TaiBehaviorPrefs {
- try{globalThis.localStorage?.setItem(PROFILE_KEY,JSON.stringify({version:1,id:normalizeProfile(id)}));}catch{/* session memory still usable */}
+ try{taiPrefSet(PROFILE_KEY,JSON.stringify({version:1,id:normalizeProfile(id)}));}catch{/* session memory still usable */}
  notify();return loadTaiBehavior();
 }
 /** The EFFECTIVE style overlay: the selected profile's, or the owner's Custom text. */
@@ -34,11 +35,11 @@ export function loadTaiBehavior():TaiBehaviorPrefs {
 /** Saving owner style text edits Custom and selects it (the owner's own words are what they want applied). */
 export function saveTaiBehavior(text:string):TaiBehaviorPrefs {
  const p=behaviorSnapshot(text);
- try{globalThis.localStorage?.setItem(KEY,JSON.stringify(p));globalThis.localStorage?.setItem(PROFILE_KEY,JSON.stringify({version:1,id:'custom'}));}catch{/* session memory still usable */}
+ try{taiPrefSet(KEY,JSON.stringify(p));taiPrefSet(PROFILE_KEY,JSON.stringify({version:1,id:'custom'}));}catch{/* session memory still usable */}
  notify();return p;
 }
 /** Restore Defaults: Casual, and the default Custom text. */
 export function restoreTaiBehaviorDefaults():TaiBehaviorPrefs {
- try{globalThis.localStorage?.removeItem(KEY);globalThis.localStorage?.setItem(PROFILE_KEY,JSON.stringify({version:1,id:'casual'}));}catch{/* session memory still usable */}
+ try{taiPrefSet(KEY, null);taiPrefSet(PROFILE_KEY,JSON.stringify({version:1,id:'casual'}));}catch{/* session memory still usable */}
  notify();return loadTaiBehavior();
 }

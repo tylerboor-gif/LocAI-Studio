@@ -15,7 +15,8 @@
  * The Qwen worker's ~6 MiB transport limit and the owner's 32 MiB image acceptance limit are separate contracts and are
  * not changed here; a storage failure never affects an already-approved inference.
  */
-import { idbGetStrict, idbAtomicUpdate, type IdbValue } from '../idb';
+import type { IdbValue } from '../idb';
+import { taiStoreGetStrict as idbGetStrict, taiStoreAtomicUpdate as idbAtomicUpdate } from './macStore';   // v6.8.7.3 D3: on the Mac once imported
 
 export const LOOK_MEDIA_INDEX = 'tai:media:index:v1';
 export const lookMediaKey = (sessionId: string, sha256: string) => `tai:media:${sessionId}:${sha256}`;

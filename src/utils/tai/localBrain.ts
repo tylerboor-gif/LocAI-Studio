@@ -6,6 +6,7 @@
 // Qwen first sends every turn to Qwen. Qwen also answers a turn that carries an image, a packed request over Apple's
 // window, or when Apple is unavailable or fails — always stated on the reply's route receipt.
 // This is a routing preference only: it grants no tool, egress or execution authority.
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 export const LOCAL_BRAIN_OPTIONS = [
   { value: 'automatic', label: 'Automatic' }, { value: 'apple-first', label: 'Apple first' }, { value: 'qwen-first', label: 'Qwen first' },
 ] as const;
@@ -19,11 +20,11 @@ export const localBrainRevision = () => revision;
 export const subscribeLocalBrain = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 const valid = (v: unknown): v is LocalBrainPreference => LOCAL_BRAIN_OPTIONS.some(o => o.value === v);
 export function loadLocalBrainPreference(): LocalBrainPreference {
-  try { const v = localStorage.getItem(KEY); return valid(v) ? v : 'automatic'; } catch { return 'automatic'; }
+  try { const v = taiPrefGet(KEY); return valid(v) ? v : 'automatic'; } catch { return 'automatic'; }
 }
 export function saveLocalBrainPreference(value: LocalBrainPreference) {
   if (!valid(value)) throw new Error('Choose Automatic, Apple first or Qwen first.');
-  localStorage.setItem(KEY, value); revision++; for (const fn of listeners) fn();
+  taiPrefSet(KEY, value); revision++; for (const fn of listeners) fn();
 }
 
 /** Apple answers by default: the owner chose Apple first, or Automatic on a build that reports Apple's window (macOS 27). */
@@ -36,11 +37,11 @@ export const conversationRoutingActive = (p: LocalBrainPolicy) => p.preference =
  *  measures it costing a light turn more than 150 ms (probe pickup-routing-cost); then pre-screen. */
 const ARRANGEMENT_KEY = 'locai:tai:routing-arrangement:v1';
 export function loadRoutingArrangement(): 'parallel' | 'prescreen' {
-  try { return localStorage.getItem(ARRANGEMENT_KEY) === 'prescreen' ? 'prescreen' : 'parallel'; } catch { return 'parallel'; }
+  try { return taiPrefGet(ARRANGEMENT_KEY) === 'prescreen' ? 'prescreen' : 'parallel'; } catch { return 'parallel'; }
 }
 export function saveRoutingArrangement(value: 'parallel' | 'prescreen') {
   if (value !== 'parallel' && value !== 'prescreen') throw new Error('Choose parallel or prescreen.');
-  localStorage.setItem(ARRANGEMENT_KEY, value); revision++; for (const fn of listeners) fn();
+  taiPrefSet(ARRANGEMENT_KEY, value); revision++; for (const fn of listeners) fn();
 }
 
 /** Who answers an ordinary turn by the owner's own setting (after LocAI's image, file and calendar rules).

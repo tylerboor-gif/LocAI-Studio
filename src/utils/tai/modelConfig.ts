@@ -10,6 +10,7 @@
  * carry no LocAI authority: permissions, tools, data egress and spending are decided elsewhere and are unchanged here.
  * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
  */
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 import type { TaiSessionMode, TaiConfigReceiptV1 } from './sessionProtocol';
 
 export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
@@ -151,7 +152,7 @@ export function loadModelConfig(): { config: TaiModelConfigV1; restored: string[
   const values = clone(DEFAULT_VALUES) as TaiConfigValues, restored: string[] = [];
   let savedAt: number | null = null;
   try {
-    const raw = globalThis.localStorage?.getItem(STORAGE_KEY);
+    const raw = taiPrefGet(STORAGE_KEY);
     if (raw) {
       const doc = JSON.parse(raw) as Partial<TaiModelConfigV1>;
       if (doc.schema !== MODEL_CONFIG_SCHEMA || !doc.values) restored.push('all: unsupported record');
@@ -176,7 +177,7 @@ export function saveModelSection<S extends TaiConfigSection>(section: S, next: T
   const problems = sectionProblems(section, next as unknown as Record<string, unknown>);
   if (problems.length) throw new Error(`Not saved: ${problems.join('; ')}`);
   const values = { ...clone(modelConfigValues()), [section]: clone(next) } as TaiConfigValues;
-  globalThis.localStorage?.setItem(STORAGE_KEY, JSON.stringify({ schema: MODEL_CONFIG_SCHEMA, values, savedAt: at } satisfies TaiModelConfigV1));
+  taiPrefSet(STORAGE_KEY, JSON.stringify({ schema: MODEL_CONFIG_SCHEMA, values, savedAt: at } satisfies TaiModelConfigV1));
   emit();
 }
 export const restoreSectionDefaults = (section: TaiConfigSection, at = Date.now()) => saveModelSection(section, clone(DEFAULT_VALUES[section]), at);
@@ -219,4 +220,4 @@ export function geminiActivityDetection(v: GeminiVad): Record<string, string | n
 }
 
 /** Tests only. */
-export function resetModelConfigForTests() { cached = null; appleGuardrailModes = null; try { globalThis.localStorage?.removeItem(STORAGE_KEY); } catch { /* no storage */ } }
+export function resetModelConfigForTests() { cached = null; appleGuardrailModes = null; try { taiPrefSet(STORAGE_KEY, null); } catch { /* no storage */ } }

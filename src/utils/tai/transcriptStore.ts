@@ -1,5 +1,6 @@
 /** TAI text records in LocAI's existing strict IndexedDB KV substrate. No new database, audio or money authority. */
-import { idbGetStrict, idbAtomicUpdate, type IdbValue } from '../idb';
+import type { IdbValue } from '../idb';
+import { taiStoreGetStrict as idbGetStrict, taiStoreAtomicUpdate as idbAtomicUpdate } from './macStore';   // v6.8.7.3 D3: on the Mac once imported
 import type { TaiSessionV1, TaiSessionEvent, TaiTurnV1 } from './sessionProtocol';
 import { projectEvidence, type SessionEvidence, type TaiSessionEvidenceV1 } from './sessionEvidence';
 import { LOOK_MEDIA_INDEX, decodeLookMediaIndex, pruneLookMedia, saveLookImage, notifyLookMediaChanged, type LookMediaSaveRequest } from './lookMedia';

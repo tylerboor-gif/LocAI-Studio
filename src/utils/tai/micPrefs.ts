@@ -2,6 +2,7 @@
  *  start (LocAI Voice sets the device on its own engine; the macOS system input setting is never changed). Also keeps
  *  what the last capture actually used, combinations LocAI Voice reported it could not honour, and the fallback log.
  *  Storage failures degrade to "System default, echo cancellation off", never throw. */
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { nativeInvoke } from './nativeClient';
 
 export interface MicInput { uid: string; name: string; kind: 'iphone' | 'built-in' | 'usb' | 'bluetooth' | 'virtual' | 'aggregate' | 'other'; transport?: string; isDefault: boolean; channels: number }
@@ -26,7 +27,7 @@ let revision = 0, memory: MicPrefs | null = null;
 export function loadMicPrefs(): MicPrefs {
   if (memory) return memory;
   try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null') as Partial<MicPrefs> | null;
+    const v = JSON.parse(taiPrefGet(KEY) ?? 'null') as Partial<MicPrefs> | null;
     memory = v && typeof v === 'object' ? { ...DEFAULTS, ...v, inputUID: typeof v.inputUID === 'string' && v.inputUID.length <= 200 ? v.inputUID : null, echoCancellation: v.echoCancellation === true,
       fallbacks: Array.isArray(v.fallbacks) ? v.fallbacks.slice(-20) : [], known: Array.isArray(v.known) ? v.known.slice(0, 40) : [], blockedWithEcho: v.blockedWithEcho && typeof v.blockedWithEcho === 'object' ? v.blockedWithEcho : {} } : { ...DEFAULTS };
   } catch { memory = { ...DEFAULTS }; }
@@ -34,12 +35,12 @@ export function loadMicPrefs(): MicPrefs {
 }
 function save(next: MicPrefs) {
   memory = next; revision++;
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)); } catch { /* private mode */ }
+  try { taiPrefSet(KEY, JSON.stringify(next)); } catch { /* private mode */ }
   for (const f of listeners) f();
 }
 export const subscribeMicPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const micPrefsRevision = () => revision;
-export function resetMicPrefsForTests() { memory = null; revision++; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } }
+export function resetMicPrefsForTests() { memory = null; revision++; try { taiPrefSet(KEY, null); } catch { /* none */ } }
 
 export function chooseMic(uid: string | null, name: string | null = null) { save({ ...loadMicPrefs(), inputUID: uid, inputName: uid ? name : null }); }
 export function setEchoCancellation(on: boolean) { save({ ...loadMicPrefs(), echoCancellation: on }); }

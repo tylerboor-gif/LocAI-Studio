@@ -4,6 +4,7 @@
 // reaches every browser that opens LocAI, not only the one where the switch was last used; each browser shows it until
 // that browser dismisses it. The launcher is asked once, read only, when the notice mounts; if it cannot answer, the
 // browser hint decides. Nothing here creates a trigger or writes to the launcher.
+import { taiPrefGet, taiPrefSet } from '../prefsStore';
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
 export function setBackgroundRetiredTransportForTests(f: Fetch | null): void { fetchImpl = f ?? ((...a) => fetch(...a)); }
@@ -12,8 +13,8 @@ export const BACKGROUND_PRESENCE_RETIRED_NOTICE = 'Background presence was repla
 const LEGACY_HINT = 'locai.tai.alwaysOn';
 /** 'shown' once dismissed; 'off' once the launcher said it was never on (no read again). */
 const RESOLVED = 'locai.tai.backgroundPresenceRetired';
-const get = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
-const set = (k: string, v: string | null) => { try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* a convenience only */ } };
+const get = (k: string) => { try { return taiPrefGet(k); } catch { return null; } };
+const set = (k: string, v: string | null) => { try { if (v === null) taiPrefSet(k, null); else taiPrefSet(k, v); } catch { /* a convenience only */ } };
 
 /** Whether to show the notice: Background presence had been on (this browser's hint, or the launcher's saved state) and this
  *  browser has not dismissed it. One read-only launcher call, skipped once dismissed. */

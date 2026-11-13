@@ -38,7 +38,7 @@ export function browserTaiPrefs(): Record<string, string> {
   const out: Record<string, string> = {};
   try {
     const ls = globalThis.localStorage;
-    for (let i = 0; i < (ls?.length ?? 0); i++) { const k = ls!.key(i); if (k && /^locai[:.]tai[:.]/.test(k)) { const v = ls!.getItem(k); if (v != null) out[k] = v; } }
+    for (let i = 0; i < (ls?.length ?? 0); i++) { const k = ls!.key(i); if (k && /^locai(?:[:.]tai[:.]|:test-lab:tai:)/.test(k)) { const v = ls!.getItem(k); if (v != null) out[k] = v; } }
   } catch { /* unreadable storage imports nothing */ }
   return out;
 }

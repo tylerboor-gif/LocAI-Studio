@@ -1,4 +1,5 @@
 // Working state is independent of communication style and never grants capability authority.
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 export const WORKING_MODES = [
   { value: 'auto', label: 'Auto' }, { value: 'conversation', label: 'Conversation' },
   { value: 'research', label: 'Review sources' }, { value: 'planning', label: 'Planning' },
@@ -12,12 +13,12 @@ let revision = 0; const listeners = new Set<() => void>();
 export const workingModeRevision = () => revision;
 export const subscribeWorkingMode = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 export function loadWorkingMode(): WorkingMode {
-  try { const value = localStorage.getItem(KEY); return WORKING_MODES.some(m => m.value === value) ? value as WorkingMode : 'auto'; }
+  try { const value = taiPrefGet(KEY); return WORKING_MODES.some(m => m.value === value) ? value as WorkingMode : 'auto'; }
   catch { return 'auto'; }
 }
 export function saveWorkingMode(value: WorkingMode) {
   if (!WORKING_MODES.some(m => m.value === value)) throw new Error('Choose a supported working mode.');
-  localStorage.setItem(KEY, value); revision++; for (const fn of listeners) fn();
+  taiPrefSet(KEY, value); revision++; for (const fn of listeners) fn();
 }
 export function workingProfileFor(text: string, preference = loadWorkingMode()): WorkingProfile {
   if (preference !== 'auto') return preference;
