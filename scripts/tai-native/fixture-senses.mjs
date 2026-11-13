@@ -20,6 +20,7 @@ import { dirname, join, resolve, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
 import { AnalysisRate } from './analysis-rate.mjs';
+import { deflateSync } from 'node:zlib';
 
 /** Mirrors TAI_CAMERA_USE in ImageSources.swift and src/utils/tai/cameraPolicy.ts (a test asserts all three agree). */
 export const FIXTURE_TAI_CAMERA_USE = false;
@@ -426,6 +427,33 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() { if (handRun) clearInterval(handRun.timer); handRun = null; removePreview(); },
   };
 
+  // v6.8.7.3 D7 — twin of ObjectLiftModule.swift (the replicator's lift). `lift` returns a small synthetic cut-out: a PNG
+  // with transparency made here (no owner content, no file), a different one on each lift so a front and a back differ.
+  // Same refusals and shapes as the Swift module; the purpose comes from the launcher's grant. behave: lift-nothing (no
+  // object in hand on any camera), lift-iphone-nothing (the iPhone's still finds nothing; the desk webcam's does),
+  // lift-camera-gone (the camera disconnected), lift-slow (a cold camera takes 400 ms for its still).
+  let liftStandby = '', lifts = 0;
+  const objectLift = {
+    manifest: () => ({ id: 'objectLift', version: '1', operations: ['standby', 'release', 'lift'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: camera.length ? '' : 'No camera is connected.', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', standby: liftStandby, fixture: true }),
+    invoke(call) {
+      if (call.op === 'release') { liftStandby = ''; return call.finish({ released: true }); }
+      if (call.op !== 'standby' && call.op !== 'lift') return call.fail('unsupported', `objectLift has no operation ${call.op}.`, 'invalid');
+      if (call.args.purpose !== 'desk-lab') return call.fail('consent', 'Lifting an object runs only from the Desk Lab.', 'refused');
+      const deviceId = String(call.args.deviceId ?? '');
+      if (!deviceId) return call.fail('invalid', 'Choose a camera first.', 'invalid');
+      const device = camera.find(c => c.id === deviceId);
+      if (!device || behave.has('lift-camera-gone')) return call.fail('camera-gone', "That camera isn't connected.", 'unavailable');
+      if (call.op === 'standby') { const already = liftStandby === deviceId; liftStandby = deviceId; return call.finish({ standby: true, already }); }
+      const warm = liftStandby === deviceId, phone = device.kind === 'continuity' || device.kind === 'desk-view';
+      const base = { stillWidth: phone ? 4032 : 1920, stillHeight: phone ? 3024 : 1080, hands: 1, warm, camera: device.kind, stillMs: warm ? 40 : behave.has('lift-slow') ? 400 : 120, fixture: true };
+      const answer = (result) => { const t = setTimeout(() => call.finish({ ...result, totalMs: base.stillMs + (result.analyzeMs ?? 30) }), warm ? 5 : behave.has('lift-slow') ? 400 : 20); call.onCancel = () => clearTimeout(t); };
+      if (behave.has('lift-nothing') || (phone && behave.has('lift-iphone-nothing'))) return answer({ ...base, found: false, reason: 'no-object-near-hand', instances: 1 });
+      const n = ++lifts, w = 48, h = 32, png = fixtureCutoutPng(w, h, n);
+      answer({ ...base, found: true, instances: 2, cutout: png.toString('base64'), width: w, height: h, bytes: png.length, box: { x: 0.4, y: 0.35, w: 0.2, h: 0.25 }, analyzeMs: 30 });
+    },
+    shutdown() { liftStandby = ''; },
+  };
+
   // v6.8.6.6 Gate 4a — twin of ContactsModule.swift (read only). Two people named Sam Rivera (different identifiers);
   // behave: contacts-denied.
   const people = [
@@ -461,7 +489,25 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     shutdown() {},
   };
 
-  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, contacts, privateCloud };
+  return { imageSource, vision, language, calendar, spotlight, shortcuts: createShortcutsTwin({ behave, exchangeDir }), reminders, mail, volume, handPose, objectLift, contacts, privateCloud };
+}
+
+/** v6.8.7.3 D7 — a small synthetic cut-out for the objectLift twin: an ellipse on a transparent ground, its colour set
+ *  by `n` (so two lifts differ), as PNG bytes. No owner content. */
+export function fixtureCutoutPng(w, h, n = 1) {
+  const raw = Buffer.alloc((w * 4 + 1) * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const inside = ((x - w / 2) / (w / 2 - 2)) ** 2 + ((y - h / 2) / (h / 2 - 2)) ** 2 <= 1, o = y * (w * 4 + 1) + 1 + x * 4;
+    if (inside) { raw[o] = (60 + n * 53) % 256; raw[o + 1] = (140 + n * 29) % 256; raw[o + 2] = (200 + n * 17) % 256; raw[o + 3] = 255; }
+  }
+  const table = fixtureCutoutPng.crc ??= Array.from({ length: 256 }, (_, k) => { let c = k; for (let i = 0; i < 8; i++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]), out = Buffer.alloc(body.length + 8);
+    let c = 0xffffffff; for (const b of body) c = table[(c ^ b) & 0xff] ^ (c >>> 8);
+    out.writeUInt32BE(data.length, 0); body.copy(out, 4); out.writeUInt32BE((c ^ 0xffffffff) >>> 0, body.length + 4); return out;
+  };
+  const head = Buffer.alloc(13); head.writeUInt32BE(w, 0); head.writeUInt32BE(h, 4); head[8] = 8; head[9] = 6;
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', head), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /* ── shortcuts (v6.8.6 Gate A) ─────────────────────────────────────────────────────────────────── */

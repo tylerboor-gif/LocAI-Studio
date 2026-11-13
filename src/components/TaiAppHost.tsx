@@ -64,7 +64,7 @@ import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { Disclosure } from './ui';
 import { requestLabView } from '../utils/tai/insights/labNav';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
-import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
+import { discardLook, lookState, lookUnsupportedReason, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
 import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { MicPill } from './TaiMicPill';
@@ -397,6 +397,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const lookSessionLive = !ENDED.includes(session.state);
   const look = useSyncExternalStore(subscribeLook, lookState);
   const vision = useMemo(() => lookVision(look), [look]);
+  // v6.8.7.3 D7: the Desk Lab asks TAI to look at an enlarged copy through this conversation (the existing look path).
+  const deskTai = useMemo(() => ({
+    unavailable: () => !lookSessionLive ? 'Start a conversation with TAI and he’ll look at what you enlarge.' : lookUnsupportedReason(session.mode),
+    ask: (text: string) => controller.say(text),
+  }), [lookSessionLive, session.mode, controller]);
   const lookOwner = useRef({ epoch: session.epoch, mode: session.mode });
   useEffect(() => {
     const changed = lookOwner.current.epoch !== session.epoch || lookOwner.current.mode !== session.mode;
@@ -663,7 +668,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}
-        deskLab={<DeskLab />} />, facts.tuningEl)}
+        deskLab={<DeskLab tai={deskTai} />} />, facts.tuningEl)}
     </>
   );
 }

@@ -197,6 +197,35 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-lab-expanded { max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); padding: 0; border: 0; background: transparent; color: var(--text); }
 .desk-lab-expanded::backdrop { background: rgba(0, 0, 0, 0.65); }
 .desk-lab-expanded .desk-lab-stage { max-width: none; max-height: calc(100dvh - 180px); }
+/* The replicator (v6.8.7.3 D7): a copy of a held object on the stage's overlay. Sizes are shares of the stage, so the copy
+   keeps its place when the stage is enlarged. Only the things a person can press take pointer events. */
+.replica { position: absolute; transform: translate(-50%, -50%); transition: width 0.35s ease, left 0.14s linear, top 0.14s linear; }
+.replica-turn { width: 100%; height: 100%; transition: transform 0.14s linear; }
+.replica-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45)); user-select: none; }
+.replica[data-replica-mode]:not([data-replica-mode=""]) .replica-image { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--ui-accent) 80%, transparent)); }
+.replica.is-arriving .replica-image { animation: replica-peel 1.1s ease-out both; }
+@keyframes replica-peel {
+  0% { opacity: 0; transform: scale(0.55); filter: drop-shadow(0 0 0 transparent); }
+  45% { opacity: 1; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ui-accent) 90%, white)); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes replica-fade { from { opacity: 0; } to { opacity: 1; } }
+.replica-scan { position: absolute; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ui-accent) 60%, transparent); border-radius: 4px; }
+.replica-scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ui-accent); filter: drop-shadow(0 0 6px var(--ui-accent)); animation: replica-scan 0.7s ease-in-out both; }
+@keyframes replica-scan { from { top: 0; } to { top: 100%; } }
+.replica-callout { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+.replica-loupe { position: absolute; aspect-ratio: 1; transform: translate(-50%, -110%); overflow: hidden; border-radius: 50%; border: 2px solid var(--ui-accent); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); }
+.replica-loupe img { position: absolute; max-width: none; user-select: none; }
+.replica-shelf { position: absolute; top: 6px; right: 6px; bottom: 6px; width: 14%; display: grid; grid-template-rows: repeat(3, 1fr); gap: 6px; pointer-events: auto; }
+.replica-shelf-item { height: 100%; min-height: 0; padding: 4px; }
+.replica-shelf-item img { width: 100%; height: 100%; object-fit: contain; }
+.replica-inset { position: absolute; left: 6px; bottom: 6px; width: 20%; margin: 0; padding: 4px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); font-size: 11px; color: var(--text-dim); }
+.replica-inset img { display: block; width: 100%; max-height: 80px; object-fit: contain; }
+@media (prefers-reduced-motion: reduce) {
+  .replica, .replica-turn { transition: none; }
+  .replica.is-arriving .replica-image { animation: replica-fade 0.4s ease-out both; }
+  .replica-scan::after { animation: none; top: 50%; }
+}
 @media (max-width: 1100px) { .ui-page-columns { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Plain lists inside a surface (device rows, receipts) ────────────────── */

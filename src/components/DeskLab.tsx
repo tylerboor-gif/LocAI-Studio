@@ -9,7 +9,7 @@
 // the picture is the browser's own live video, or Senses' preview when the two can't share the camera (desklab/DeskStage).
 // Seams for the replicator (D7): `session.onGesture` (accepted gestures, after this page's handling), the stage's overlay
 // layer (DeskStage children), `session.latestFrame()` (the joints at the moment of a gesture).
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Surface, SurfaceHead, Select, SettingRow, Toggle, Button, ButtonRow, PageColumns, Disclosure } from './ui';
 import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraList } from '../utils/tai/senses/cameraList';
@@ -20,6 +20,10 @@ import { liveHealth } from '../utils/tai/insights/client';
 import { contextFlags } from '../utils/tai/insights/view';
 import { DeskStage } from './desklab/DeskStage';
 import { DeskReadouts, DeskGestureCards, ACTIONS } from './desklab/DeskReadouts';
+import { ReplicaLayer, ReplicaPanel } from './desklab/ReplicaLayer';
+import { ReplicaStage, type ReplicaTai } from '../utils/tai/senses/replicaStage';
+import { liftCueOn, playLiftCue, setLiftCue } from '../utils/tai/senses/replicaCue';
+import { readDroppedImageText } from '../utils/tai/senses/vision';
 
 const SENSITIVITY = [{ value: '0.25', label: 'Strict' }, { value: '0.5', label: 'Normal' }, { value: '0.75', label: 'Loose' }];
 const ENDED_WORDS: Record<string, string> = {
@@ -27,6 +31,15 @@ const ENDED_WORDS: Record<string, string> = {
   'screen-locked': 'Stopped because the screen locked. The camera is off.', hidden: 'Stopped because this tab was hidden. The camera is off.', error: 'Tracking stopped.',
 };
 export const GESTURE_HELP = 'Swipe: move one open hand sideways across the view. Expand: frame a shape with both hands, then widen them. Collapse: with the view enlarged, bring both hands slowly together. Stop: hold up only your middle finger for under a second. Rest your hands briefly between gestures.';
+export const REPLICA_HELP = 'Hold something up and make the Expand gesture to lift a copy of it onto the stage. Pinch and drag moves the copy. Two pinched hands turning rotates it. Pinch and hold opens a magnifier. Drag it to a side edge and let go to put it on the shelf. Push an open palm toward the camera to let it go. To see the other side, turn the object over and lift again, then turn your open hand over to flip the copy. With nothing in your hand, Expand enlarges the copy for you and TAI, and Collapse shrinks it back.';
+export const DESK_PRIVACY = 'Frames stay on this Mac and aren’t saved. TAI sees a still only when you enlarge an object you lifted. Nothing is kept unless you say to keep it.';
+/* The close-up camera: the Desk Lab's own choice (the desk webcam when unset), and whether the iPhone is held ready. */
+const CLOSE_UP_KEY = 'locai.deskLab.closeUp', CLOSE_UP_READY_KEY = 'locai.deskLab.closeUpReady';
+export function deskCloseUp(): { id: string; label: string } | null { try { const v = JSON.parse(globalThis.localStorage?.getItem(CLOSE_UP_KEY) ?? 'null'); return v && typeof v.id === 'string' && typeof v.label === 'string' ? { id: v.id, label: v.label } : null; } catch { return null; } }
+export function setDeskCloseUp(c: { id: string; label: string } | null): void { try { if (c) localStorage.setItem(CLOSE_UP_KEY, JSON.stringify(c)); else localStorage.removeItem(CLOSE_UP_KEY); } catch { /* a convenience */ } }
+const closeUpReady = () => { try { return globalThis.localStorage?.getItem(CLOSE_UP_READY_KEY) !== 'off'; } catch { return true; } };
+const setCloseUpReady = (on: boolean) => { try { if (on) localStorage.removeItem(CLOSE_UP_READY_KEY); else localStorage.setItem(CLOSE_UP_READY_KEY, 'off'); } catch { /* a convenience */ } };
+const isPhone = (kind: string) => kind === 'continuity';
 export const MEMORY_TIGHT_LINE = 'The Mac is short on memory. Shutting the sandbox Mac down helps.';
 const MEMORY_POLL_MS = 5000;
 
@@ -47,7 +60,7 @@ function useMemoryTight(): boolean {
   return tight;
 }
 
-function ExpandedCamera({ session, mirror, width, onClose, onStop }: { session: DeskSession; mirror: boolean; width: number; onClose: () => void; onStop: () => void }) {
+function ExpandedCamera({ session, mirror, width, onClose, onStop, children }: { session: DeskSession; mirror: boolean; width: number; onClose: () => void; onStop: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -57,14 +70,22 @@ function ExpandedCamera({ session, mirror, width, onClose, onStop }: { session: 
   return createPortal(<dialog ref={dialog} className="desk-lab-expanded" aria-label="Expanded camera view" data-desk-expanded style={{ width }} onCancel={e => { e.preventDefault(); onClose(); }}>
     <Surface>
       <SurfaceHead title="Camera view · 2×" help="Slowly bring your two framed hands inward to return to the lab. Escape also returns; the camera stays on." />
-      <DeskStage session={session} mirror={mirror} label="Expanded camera view with hand joints" />
+      <DeskStage session={session} mirror={mirror} label="Expanded camera view with hand joints">{children}</DeskStage>
       <ButtonRow><Button onClick={onClose} data-desk-restore>Return to lab</Button><Button variant="danger" onClick={onStop}>Stop camera</Button></ButtonRow>
     </Surface>
   </dialog>, document.body);
 }
 
-export function DeskLab() {
+/** `tai`: how the Desk Lab asks TAI to look at an enlarged copy (the host passes the conversation's own controls).
+ *  `keepSlot`: a control for the enlarged copy's panel (keeping objects mounts its "Keep" button here). */
+export function DeskLab({ tai = null, keepSlot }: { tai?: ReplicaTai | null; keepSlot?: (stage: ReplicaStage) => ReactNode } = {}) {
   const [session] = useState(() => new DeskSession());
+  const [replicas] = useState(() => new ReplicaStage({
+    cue: () => { playLiftCue(); },
+    aspect: () => { const r = session.renderer.stage?.getBoundingClientRect(); return r && r.height > 0 ? r.width / r.height : 16 / 9; },
+    readText: async dataUri => (await readDroppedImageText(dataUri)).lines.map(l => l.text),
+  }));
+  const [closeUp, setCloseUp] = useState(deskCloseUp), [phoneReady, setPhoneReady] = useState(closeUpReady), [liftSound, setLiftSound] = useState(liftCueOn);
   const st = useSyncExternalStore(session.subscribe, session.state, session.state);
   const cams = useSyncExternalStore(subscribeCameraList, cameraListState, cameraListState);
   const [chosen, setChosen] = useState(deskLabCamera);
@@ -81,11 +102,31 @@ export function DeskLab() {
   useEffect(() => { session.configure({ mirror, sensitivity: Number(sensitivity) }); }, [session, mirror, sensitivity]);
   const expand = () => { session.configure({ expanded: true }); setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2)); };
   const collapse = () => { session.configure({ expanded: false }); setExpandedWidth(null); };
+  const mirrorNow = useRef(mirror); mirrorNow.current = mirror;
+  useEffect(() => { replicas.setTai(tai); }, [replicas, tai]);
+  // The replica's own gestures read every analysed frame, outside React.
+  useEffect(() => session.onFrame((f, c) => replicas.frame(f, c)), [session, replicas]);
   useEffect(() => session.onGesture(action => {
-    if (action === 'expand') setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2));
-    else if (action === 'collapse' || action === 'stop-camera') setExpandedWidth(null);
-  }), [session]);
-  useEffect(() => { if (!st.running) setExpandedWidth(null); }, [st.running]);
+    if (action === 'expand') {
+      // Expand lifts what is held. With nothing in hand it enlarges the copy on the stage, or, with no copy, the view (as before).
+      void replicas.expandGesture({ mirror: mirrorNow.current }).then(outcome => {
+        if (!session.state().running) return;
+        if (outcome === 'nothing') setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2));
+        else if (outcome !== 'enlarged') session.configure({ expanded: false });   // a lift leaves nothing enlarged, so Expand works again
+      });
+    } else if (action === 'collapse' || action === 'stop-camera') { replicas.collapse(); setExpandedWidth(null); }
+  }), [session, replicas]);
+  // An enlarged copy (by gesture or by its button) counts as "expanded" for the Collapse gesture.
+  const replicaExpanded = useSyncExternalStore(replicas.subscribe, () => replicas.state().expanded, () => false);
+  useEffect(() => { session.configure({ expanded: replicaExpanded || expandedWidth !== null }); }, [session, replicaExpanded, expandedWidth]);
+  // A run starts: the close-up camera is held ready. A run ends: it is released and every copy goes.
+  const startedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (st.running && chosen && startedFor.current !== chosen.id) { startedFor.current = chosen.id; void replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand'); }
+    else if (!st.running && startedFor.current) { startedFor.current = null; replicas.clear(); }
+    if (!st.running) setExpandedWidth(null);
+  }, [st.running]);   // eslint-disable-line react-hooks/exhaustive-deps -- the choices are fixed while a run is on
+  useEffect(() => () => replicas.clear(), [replicas]);
   // Leaving the page, or hiding the tab, turns the camera off.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden' && (session.state().running || compareAc.current)) { session.stop('hidden'); compareAc.current?.abort(); } };
@@ -108,15 +149,19 @@ export function DeskLab() {
   const pageOptions = [{ value: '', label: 'Match by name' }, ...pageCams.filter(c => c.label).map(c => ({ value: c.deviceId, label: c.label }))];
   const pictureNote = st.picture.reason ? PICTURE_WORDS[st.picture.reason] : running && st.picture.pageVideoLive ? 'Live video from this page. LocAI Senses sends only the hand joints.' : null;
   const allDone = ACTIONS.every(a => st.completed.includes(a.action));
+  const phones = (cams.cameras ?? []).filter(c => isPhone(c.kind));
+  const closeUpOptions = [{ value: '', label: 'Desk webcam' }, ...phones.map(c => ({ value: c.id, label: 'iPhone', hint: c.label })), ...(closeUp && !phones.some(c => c.id === closeUp.id) ? [{ value: closeUp.id, label: 'iPhone (not connected)' }] : [])];
+  const layer = <ReplicaLayer stage={replicas} />;
 
   const main = <>
     <Surface data-desk-lab-live aria-labelledby="desk-live-h">
       <SurfaceHead id="desk-live-h" level={3} title="Camera and hand tracking" help="The camera's live picture, with the joints and hand outlines Apple Vision finds drawn over it." />
       <p className="ui-note" role="status" data-desk-camera-state={running ? 'on' : 'off'}>{running ? <strong>● Camera on · tracking {chosen?.label}</strong> : st.ended ? ENDED_WORDS[st.ended] ?? ENDED_WORDS.error : 'Camera off. Choose a camera and press Start.'}</p>
       {memoryTight && <p className="ui-note" role="status" data-desk-memory-tight>{MEMORY_TIGHT_LINE}</p>}
-      {expandedWidth !== null && running ? <p className="ui-note" data-desk-stage-away>Shown enlarged. Return to the lab to see it here.</p> : <DeskStage session={session} mirror={mirror} label="Camera picture with hand joints" />}
+      {expandedWidth !== null && running ? <p className="ui-note" data-desk-stage-away>Shown enlarged. Return to the lab to see it here.</p> : <DeskStage session={session} mirror={mirror} label="Camera picture with hand joints">{layer}</DeskStage>}
       {pictureNote && <p className="ui-note" data-desk-picture={st.picture.previewFallback ? 'preview' : 'live'} data-desk-picture-reason={st.picture.reason ?? ''}>{pictureNote}</p>}
       <ButtonRow><Button variant="quiet" disabled={!running} onClick={expand} data-desk-expand>Expand view 2×</Button></ButtonRow>
+      <ReplicaPanel stage={replicas} running={running} mirror={mirror} keepSlot={keepSlot} />
       <DeskReadouts session={session} />
     </Surface>
     <Surface data-desk-gestures aria-labelledby="desk-gestures-h">
@@ -125,6 +170,7 @@ export function DeskLab() {
       <p className="ui-note" data-desk-gesture-feedback data-desk-action-state={running && armed ? 'armed' : 'off'} data-desk-guide-complete={allDone}>{running && armed ? 'Gesture actions on' : 'Gesture actions off'} · <span data-desk-accepted>{st.accepted}</span> accepted{allDone ? ' · all five action gestures accepted' : ''}</p>
       <p className="ui-note" data-desk-last-action>Last gesture: {st.lastAction}</p>
       <Disclosure title="How to do the gestures" data-desk-gesture-help><p className="ui-note">{GESTURE_HELP}</p></Disclosure>
+      <Disclosure title="How to lift and handle an object" data-desk-replica-help><p className="ui-note">{REPLICA_HELP}</p></Disclosure>
     </Surface>
   </>;
 
@@ -137,6 +183,12 @@ export function DeskLab() {
       <SettingRow label="Picture" help="The page shows this camera itself. Found by name; choose it here if the names differ."
         control={<Select label="Picture camera" width="md" value={pageChoice ?? ''} options={pageOptions} disabled={running || !chosen} data-desk-page-camera
           onChange={v => { if (!chosen) return; setPageCameraChoice(chosen.id, v || null); setPageChoice(v || null); }} />} />
+      <SettingRow label="Close-ups" help={closeUp && !phones.some(c => c.id === closeUp.id) ? 'Your iPhone isn’t connected, so close-ups come from the desk webcam.' : 'The camera that takes the still when you lift an object. The iPhone is sharper; its picture shows only during a lift and while a copy is enlarged.'}
+        control={<Select label="Close-ups" width="md" value={closeUp?.id ?? ''} options={closeUpOptions} disabled={running} data-desk-close-up
+          onChange={v => { const c = phones.find(x => x.id === v); const next = c ? { id: c.id, label: c.label } : null; setCloseUp(next); setDeskCloseUp(next); }} />} />
+      {closeUp && <SettingRow label="Keep the iPhone ready" help="On: it stays connected during a run, so a lift is quick. Off: it starts when you lift, which takes a moment longer."
+        control={<Toggle label="Keep the iPhone ready" checked={phoneReady} disabled={running} onChange={v => { setPhoneReady(v); setCloseUpReady(v); }} data-desk-close-up-ready />} />}
+      <SettingRow label="Sound on a lift" help="A quiet sound when a copy lifts off." control={<Toggle label="Sound on a lift" checked={liftSound} onChange={v => { setLiftSound(v); setLiftCue(v); }} data-desk-lift-sound />} />
       <SettingRow label="Mirror" help="Flip the view like a mirror. Vision’s frames are not changed." control={<Toggle label="Mirror" checked={mirror} onChange={setMirror} />} />
       <SettingRow label="Gesture sensitivity" help="Looser accepts rougher shapes." control={<Select label="Gesture sensitivity" width="sm" value={sensitivity} options={SENSITIVITY} onChange={setSensitivity} />} />
       <SettingRow label="Gesture actions" help="Start turns these local controls on. Turn Off for tracking only." control={<Toggle label="Gesture actions" checked={armed} disabled={!running} onChange={value => session.configure({ armed: value })} />} />
@@ -145,7 +197,7 @@ export function DeskLab() {
           : <Button variant="primary" disabled={!connected || !!comparing} onClick={start} data-desk-start>Start</Button>}
         <Button variant="quiet" size="sm" disabled={cams.loading || running} onClick={() => void refreshCameraList()}>List cameras again</Button>
       </ButtonRow>
-      <p className="ui-note" data-desk-privacy>Frames stay on this Mac and aren’t saved. Nothing goes to a model, and TAI has no access to the Desk Lab.</p>
+      <p className="ui-note" data-desk-privacy>{DESK_PRIVACY}</p>
     </Surface>
     <Surface data-desk-compare aria-labelledby="desk-compare-h">
       <SurfaceHead id="desk-compare-h" level={3} title="Compare two cameras" help="The same 5-second test on each, one after the other. Numbers only." />
@@ -156,5 +208,5 @@ export function DeskLab() {
         <tbody>{compare.map(r => <tr key={r.deviceId}><td>{r.label}{r.ended !== 'stopped' ? ` (${r.ended})` : ''}</td><td>{r.fps}</td><td>{r.delayMs ?? '—'}</td><td>{r.detectionRate == null ? '—' : Math.round(r.detectionRate * 100)}%</td><td>{r.meanConfidence == null ? '—' : Math.round(r.meanConfidence * 100)}%</td></tr>)}</tbody></table>}
     </Surface>
   </>;
-  return <><PageColumns data-desk-lab main={main} side={side} />{expandedWidth !== null && running && <ExpandedCamera session={session} mirror={mirror} width={expandedWidth} onClose={collapse} onStop={() => session.stop()} />}</>;
+  return <><PageColumns data-desk-lab main={main} side={side} />{expandedWidth !== null && running && <ExpandedCamera session={session} mirror={mirror} width={expandedWidth} onClose={collapse} onStop={() => session.stop()}>{layer}</ExpandedCamera>}</>;
 }
