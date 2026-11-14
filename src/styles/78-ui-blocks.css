@@ -197,6 +197,27 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-lab-expanded { max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); padding: 0; border: 0; background: transparent; color: var(--text); }
 .desk-lab-expanded::backdrop { background: rgba(0, 0, 0, 0.65); }
 .desk-lab-expanded .desk-lab-stage { max-width: none; max-height: calc(100dvh - 180px); }
+/* Desk Lab rework: the status line stays on one line (it must not push the preview down); the state chip sits at its end. */
+.desk-lab-status { display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+.desk-lab-status > strong { overflow: hidden; text-overflow: ellipsis; }
+.desk-chip { flex: none; margin-left: auto; padding: 1px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ui-accent) 55%, transparent); color: var(--text); font-weight: 600; }
+/* The desk over the preview: the marked work area, each known object's outline and number tag, the ring that fills while a finger points. */
+.desk-objects { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.desk-objects polygon, .desk-objects polyline { fill: none; vector-effect: non-scaling-stroke; }
+.desk-area { stroke: rgba(255, 255, 255, 0.75); stroke-width: 1.5; stroke-dasharray: 8 6; }
+.desk-area.is-marking { stroke: var(--ui-accent); stroke-dasharray: none; stroke-width: 2; }
+.desk-outline { stroke: var(--ui-accent); stroke-width: 2; stroke-linejoin: round; }
+.desk-outline.is-unsure { stroke-dasharray: 6 5; }
+.desk-outline.is-selected { stroke-width: 4; stroke: #ffd24a; }
+.desk-outline.is-quiet { opacity: 0.35; }
+.desk-ring { stroke: #ffffff; stroke-width: 5; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: desk-ring linear forwards; }
+@keyframes desk-ring { to { stroke-dashoffset: 0; } }
+.desk-tag { position: absolute; transform: translate(0, -100%); display: inline-flex; gap: 4px; pointer-events: auto; white-space: nowrap; }
+.desk-tag .ui-button { min-width: 0; padding: 0 8px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.desk-tag.is-selected .ui-button:first-child { background: #ffd24a; color: #111; }
+.desk-marking { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; background: rgba(0, 0, 0, 0.25); }
+.desk-corner { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; background: var(--ui-accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 12px; }
+.desk-marking-ask { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.75); color: #fff; font-weight: 600; white-space: nowrap; }
 /* The replicator (v6.8.7.3 D7): a copy of a held object on the stage's overlay. Sizes are shares of the stage, so the copy
    keeps its place when the stage is enlarged. Only the things a person can press take pointer events. */
 .replica { position: absolute; transform: translate(-50%, -50%); transition: width 0.35s ease, left 0.14s linear, top 0.14s linear; }
@@ -233,7 +254,7 @@ h4.ui-surface-title { font-size: 13.5px; }
   .replica, .replica-turn { transition: none; }
   .replica.is-arriving .replica-image { animation: replica-fade 0.4s ease-out both; }
   .replica-scan::after { animation: none; top: 50%; }
-  .replica-spot { transition: none; }
+  .desk-ring { animation: none; stroke-dashoffset: 0; }
 }
 @media (max-width: 1100px) { .ui-page-columns { grid-template-columns: minmax(0, 1fr); } }
 

@@ -18,6 +18,12 @@
 //   GET  /tai/native/desk-preview    v6.8.7.3 D6: the Desk Lab's fallback preview, raw JPEG bytes, only while a Desk Lab run
 //                                    with `preview: true` is in flight (204 when there is no fresh picture); the one
 //                                    overwritten file is deleted when that run ends. Never stored, never sent anywhere.
+//   GET  /tai/native/desk-debug      v6.8.7.3 D9 "Seeing what it saw": what is saved in the Desk Lab's debug folder
+//                                    (`.locai/tai/desk-debug/`, on this Mac only, never sent anywhere) → {snapshots, clips,
+//                                    newestClip, dir}. POST {kind: snapshot, data, png?} saves what desk memory saw (20 at
+//                                    most); {kind: clip} moves LocAI Senses' recorded clip out of the exchange directory,
+//                                    gzipped (3 at most); {kind: replay} puts the newest clip back for `handPose.replay`;
+//                                    {kind: clear} empties the folder.
 //   POST /tai/native/exchange        {dataUri} → {path}: a dropped image into the 0700 exchange directory (read once)
 //   POST /tai/native/smoke-file      writes one file into locai-spotlight-smoke/ for the Spotlight smoke → {dir, name}
 //   POST /tai/native/look            v6.8.5.1 {source: camera|screen, deviceId?|target?, consentRef} → one still for
@@ -32,6 +38,7 @@ import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { execFileSync } from 'node:child_process';
 import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from './supervisor.mjs';
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { gzipSync, gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
@@ -53,6 +60,29 @@ export const LIFT_KEEP = 8;
 /** The most base64 characters one cut-out may arrive as (about 6 MB of PNG). */
 export const LIFT_MAX_BASE64 = 8 * 1024 * 1024;
 const DESK_PREVIEW_MAX_BYTES = 512 * 1024;
+/** v6.8.7.3 D9: the one clip file LocAI Senses records into (and replays from) the exchange directory. */
+export const DESK_CLIP_FILE = 'desk-clip.ldc';
+/** What the Desk Lab's debug folder keeps: the newest 20 snapshots and 3 clips. */
+export const DESK_DEBUG_KEEP = { snapshots: 20, clips: 3 };
+/** A snapshot's picture (PNG) is at most this many bytes; the request body allows it as base64 with the grids. */
+export const DESK_DEBUG_PNG_MAX = 3 * 1024 * 1024;
+const DESK_DEBUG_BODY_MAX = 6 * 1024 * 1024;
+const DESK_CLIP_MAX_BYTES = 64 * 1024 * 1024;
+export const deskDebugDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'desk-debug');
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+/** True when the bytes start with the 8-byte PNG signature. */
+export const isPng = (bytes) => Buffer.isBuffer(bytes) && bytes.length > 8 && bytes.subarray(0, 8).equals(PNG_SIGNATURE);
+/** True when the bytes are a Desk Lab clip ("LDC1", desk-memory.mjs encodeClip). */
+export const isDeskClip = (bytes) => Buffer.isBuffer(bytes) && bytes.length >= 8 && bytes.toString('latin1', 0, 4) === 'LDC1';
+/** The debug folder's files by kind, oldest first (names carry a sortable timestamp). */
+export function deskDebugFiles(dir) {
+  let names = [];
+  try { names = readdirSync(dir).sort(); } catch { names = []; }
+  return { all: names, snapshots: names.filter(n => /^snap-[0-9TZ-]+\.json$/.test(n)), clips: names.filter(n => /^clip-[0-9TZ-]+\.ldc\.gz$/.test(n)) };
+}
+/** A file-name timestamp: ISO time with ':' and '.' as '-', strictly increasing within this process (sorts by age). */
+let lastDeskStamp = 0;
+export function deskDebugStamp(t = Date.now()) { lastDeskStamp = Math.max(t, lastDeskStamp + 1); return new Date(lastDeskStamp).toISOString().replace(/[:.]/g, '-'); }
 export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
 
 /** v6.8.5.3 Gate E corrective — capture geometry from LocAI Senses: an allowlist of finite scalars (no titles, no pixels). */
@@ -92,6 +122,13 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   // and the close-up camera is released.
   let deskRuns = 0;
   const lifts = new Map();
+  // v6.8.7.3 D9: the Desk Lab's debug folder (env LOCAI_DESK_DEBUG_DIR for tests; a temp folder in fixture mode).
+  let deskDebugRoot = null;
+  const deskDebugDir = () => {
+    if (!deskDebugRoot) deskDebugRoot = envValue('LOCAI_DESK_DEBUG_DIR') || (fixture ? mkdtempSync(join(tmpdir(), 'locai-desk-debug-')) : deskDebugDirFor(selfRoot));
+    mkdirSync(deskDebugRoot, { recursive: true, mode: 0o700 });
+    return deskDebugRoot;
+  };
   const dropLifts = () => { for (const l of lifts.values()) l.bytes.fill(0); lifts.clear(); };
   // v6.8.7.1.1: LocAI Browser quits after 60 s unused (no task call, no frame watched, no owner input) and starts again
   // on demand. The live frames stop with it.
@@ -163,7 +200,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
 
   async function handle(url, req, json, res) {
     if (!url.pathname.startsWith('/tai/native/')) return false;
-    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview';
+    const isGet = url.pathname === '/tai/native/status' || url.pathname === '/tai/native/capabilities' || url.pathname === '/tai/native/receipts' || (url.pathname === '/tai/native/consent' && req.method === 'GET') || url.pathname === '/tai/native/gallery-shield/poll' || url.pathname === '/tai/native/browser/frame' || (url.pathname === '/tai/native/browser/evidence' && req.method === 'GET') || url.pathname === '/tai/native/desk-preview' || (url.pathname === '/tai/native/desk-debug' && req.method === 'GET');
     const g = guardRequest(req, { mutating: !isGet });
     if (!g.ok) { json(g.code, { error: g.error }); return true; }
     const fail = (e) => json(e instanceof NativeError ? (e.code === 'unsupported-platform' ? 424 : e.code === 'busy' ? 429 : 503) : 500, { error: String(e?.message ?? e), code: e?.code ?? 'error' });
@@ -184,6 +221,62 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', 'Content-Length': bytes.length }); res.end(bytes);
       } catch { res.writeHead(204, { 'Cache-Control': 'no-store' }); res.end(); }
       return true;
+    }
+    if (url.pathname === '/tai/native/desk-debug') {
+      // v6.8.7.3 D9 "Seeing what it saw": files on this Mac only, never sent anywhere. Read before the general body limit:
+      // a snapshot's picture is larger than other requests.
+      try {
+        const dir = deskDebugDir();
+        if (req.method === 'GET') { const f = deskDebugFiles(dir); json(200, { snapshots: f.snapshots.length, clips: f.clips.length, newestClip: f.clips.at(-1) ?? null, dir }); return true; }
+        const { body: dbg, error: dbgErr } = await readBoundedJson(req, DESK_DEBUG_BODY_MAX);
+        if (dbgErr) { json(dbgErr === 'too-large' ? 413 : 400, { error: dbgErr === 'too-large' ? 'That is too large to save.' : 'Bad request.', code: dbgErr }); return true; }
+        const kind = String(dbg?.kind ?? '');
+        if (kind === 'snapshot') {
+          if (!dbg.data || typeof dbg.data !== 'object' || Array.isArray(dbg.data)) { json(422, { error: 'A snapshot needs its data.', code: 'invalid' }); return true; }
+          let png = null;
+          if (dbg.png != null) {
+            if (typeof dbg.png !== 'string' || !/^[A-Za-z0-9+/=]+$/.test(dbg.png)) { json(422, { error: 'The picture must be a PNG.', code: 'not-png' }); return true; }
+            png = Buffer.from(dbg.png, 'base64');
+            if (!isPng(png)) { json(422, { error: 'The picture must be a PNG.', code: 'not-png' }); return true; }
+            if (png.length > DESK_DEBUG_PNG_MAX) { json(413, { error: 'That picture is too large to save.', code: 'too-large' }); return true; }
+          }
+          const name = `snap-${deskDebugStamp()}`;
+          writeFileSync(join(dir, `${name}.json`), JSON.stringify(dbg.data, null, 2), { mode: 0o600 });
+          if (png) writeFileSync(join(dir, `${name}.png`), png, { mode: 0o600 });
+          const snaps = deskDebugFiles(dir).snapshots;
+          for (const old of snaps.slice(0, Math.max(0, snaps.length - DESK_DEBUG_KEEP.snapshots))) for (const f of [old, old.replace(/\.json$/, '.png')]) rmSync(join(dir, f), { force: true });
+          json(200, { saved: true, name: `${name}.json`, snapshots: deskDebugFiles(dir).snapshots.length }); return true;
+        }
+        if (kind === 'clip') {
+          const from = join(await supervisor.exchangeDir(), DESK_CLIP_FILE);
+          let st = null;
+          try { st = lstatSync(from); } catch { st = null; }
+          if (!st || !st.isFile() || st.size < 8) { json(404, { error: 'No recorded clip is waiting.', code: 'no-clip' }); return true; }
+          if (st.size > DESK_CLIP_MAX_BYTES) { rmSync(from, { force: true }); json(413, { error: 'That clip is too large to keep.', code: 'too-large' }); return true; }
+          const bytes = readFileSync(from);
+          rmSync(from, { force: true });
+          if (!isDeskClip(bytes)) { json(422, { error: 'That is not a Desk Lab clip.', code: 'not-a-clip' }); return true; }
+          const name = `clip-${deskDebugStamp()}.ldc.gz`, packed = gzipSync(bytes);
+          writeFileSync(join(dir, name), packed, { mode: 0o600 });
+          const clips = deskDebugFiles(dir).clips;
+          for (const old of clips.slice(0, Math.max(0, clips.length - DESK_DEBUG_KEEP.clips))) rmSync(join(dir, old), { force: true });
+          json(200, { saved: true, name, bytes: bytes.length, stored: packed.length, clips: deskDebugFiles(dir).clips.length }); return true;
+        }
+        if (kind === 'replay') {
+          const name = deskDebugFiles(dir).clips.at(-1);
+          if (!name) { json(404, { error: 'No saved clip to replay.', code: 'no-clip' }); return true; }
+          const bytes = gunzipSync(readFileSync(join(dir, name)));
+          if (!isDeskClip(bytes)) { json(422, { error: 'That saved clip is not a Desk Lab clip.', code: 'not-a-clip' }); return true; }
+          writeFileSync(join(await supervisor.exchangeDir(), DESK_CLIP_FILE), bytes, { mode: 0o600 });
+          json(200, { ready: true, name, file: DESK_CLIP_FILE }); return true;
+        }
+        if (kind === 'clear') {
+          const names = deskDebugFiles(dir).all;
+          for (const n of names) rmSync(join(dir, n), { force: true, recursive: true });
+          json(200, { cleared: names.length }); return true;
+        }
+        json(422, { error: 'kind must be snapshot, clip, replay or clear.', code: 'invalid' }); return true;
+      } catch (e) { json(500, { error: String(e?.message ?? e), code: 'desk-debug-failed' }); return true; }
     }
     if (url.pathname === '/tai/native/gallery-shield/poll') {
       const ac = new AbortController(); res?.on?.('close', () => ac.abort());
@@ -309,6 +402,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
       if (module === 'objectLift' && (op === 'lift' || op === 'standby') && !deskRuns) { json(403, { error: 'Lifting an object works only while the Desk Lab is running.', code: 'desk-lab-off' }); return true; }
+      if (module === 'handPose' && op === 'desk' && !deskRuns) { json(403, { error: "The Desk Lab isn't running.", code: 'desk-lab-off' }); return true; }
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
       let shieldId = null;
@@ -318,7 +412,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
       const deskPreview = module === 'handPose' && op === 'track' && allowed.args?.preview === true;
       if (deskPreview) deskPreviewRuns++;
-      const deskRun = module === 'handPose' && op === 'track';
+      // v6.8.7.3 D9: a replayed clip is a Desk Lab run like the camera's (lifts work during it and are dropped after).
+      const deskReplay = module === 'handPose' && op === 'replay', deskRun = module === 'handPose' && (op === 'track' || deskReplay);
       if (deskRun) deskRuns++;
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();
@@ -348,6 +443,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       finally {
         if (deskRun && --deskRuns === 0) { dropLifts(); void supervisor.invoke(app, 'objectLift', 'release', {}, { deadlineMs: 4000 }).catch(() => undefined); }   // the close-up camera never outlives the run
         shield.afterCapture(shieldId);   // the capture is over: a Gallery hidden with no PIN comes back
+        if (deskReplay && !deskRuns) { try { rmSync(join(await supervisor.exchangeDir(), DESK_CLIP_FILE), { force: true }); } catch { /* gone */ } }   // the replay's copy goes with it
         if (deskPreview && --deskPreviewRuns === 0) { try { const dir = await supervisor.exchangeDir(); for (const f of [DESK_PREVIEW_FILE, 'desk-preview.tmp']) rmSync(join(dir, f), { force: true }); } catch { /* gone */ } }
       }
       res.end();

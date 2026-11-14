@@ -7,6 +7,7 @@
 //                                nothing is analysed and nothing is sent to the page. Starting it cold at lift time
 //                                would cost a second or more.
 //   release {}                   ends standby (the camera indicator turns off).
+//   lift {object, purpose}       v6.8.7.3 Desk Lab rework: the picture desk memory took of a known object at rest.
 //   lift {deviceId, purpose, focus?, mode?, boxOnly?}
 //                                one still → cut-out. Uses the standby camera when it is the same one; otherwise opens
 //                                the camera for this one still. The cut-out (base64 PNG) is streamed in pieces before
@@ -269,6 +270,20 @@ final class ObjectLiftModule: BrokerModule {
         if call.op == "release" { standby?.stop(); standby = nil; call.finish(["released": true]); return }
         guard call.op == "standby" || call.op == "lift" else { call.fail("unsupported", "objectLift has no operation \(call.op).", .invalid); return }
         guard (call.args["purpose"] as? String) == DESK_LAB_PURPOSE else { call.fail("consent", "Lifting an object runs only from the Desk Lab.", .refused); return }
+        // v6.8.7.3 Desk Lab rework (D5): the copy of an object the desk already knows comes from the picture desk memory
+        // took of it at rest, with no hand on it (DeskVision.swift). No camera is opened and no still is taken.
+        if call.op == "lift", let object = (call.args["object"] as? NSNumber)?.intValue {
+            guard let p = DeskPictures.shared.get(object) else { call.finish(["found": false, "reason": "no-picture", "stillWidth": 0, "stillHeight": 0, "hands": 0, "stillMs": 0, "totalMs": 0, "warm": true, "camera": "desk-memory"]); return }
+            let cutout = p.png.base64EncodedString()
+            var count = 0, start = cutout.startIndex
+            while start < cutout.endIndex {
+                let end = cutout.index(start, offsetBy: LIFT_PIECE_CHARS, limitedBy: cutout.endIndex) ?? cutout.endIndex
+                call.chunk(["cutout": String(cutout[start..<end]), "piece": count]); count += 1; start = end
+            }
+            call.finish(["found": true, "cutoutPieces": count, "width": p.width, "height": p.height, "bytes": p.png.count, "box": p.box, "stillWidth": p.stillWidth, "stillHeight": p.stillHeight,
+                         "hands": 0, "stillMs": 0, "analyzeMs": 0, "totalMs": 0, "warm": true, "camera": "desk-memory"], receiptExtra: ["count": 1])
+            return
+        }
         guard let deviceId = call.args["deviceId"] as? String, !deviceId.isEmpty else { call.fail("invalid", "Choose a camera first.", .invalid); return }
         guard let device = cameraDevices().first(where: { $0.uniqueID == deviceId }) else {
             call.fail("camera-gone", "That camera isn't connected.", .unavailable); return

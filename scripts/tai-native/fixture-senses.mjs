@@ -21,6 +21,8 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomBytes } from 'node:crypto';
 import { AnalysisRate } from './analysis-rate.mjs';
 import { deflateSync } from 'node:zlib';
+import { DeskMemory, deskHandZones, encodeClip, decodeClip } from './desk-memory.mjs';
+import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 
 /** Mirrors TAI_CAMERA_USE in ImageSources.swift and src/utils/tai/cameraPolicy.ts (a test asserts all three agree). */
 export const FIXTURE_TAI_CAMERA_USE = false;
@@ -403,28 +405,183 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     try { writeFileSync(join(exchangeDir, PREVIEW_TEMP), Buffer.from(TINY_JPEG, 'base64'), { mode: 0o600 }); renameSync(join(exchangeDir, PREVIEW_TEMP), join(exchangeDir, PREVIEW_FILE)); } catch { /* the exchange directory went away */ }
   };
   const removePreview = () => { if (exchangeDir) for (const f of [PREVIEW_FILE, PREVIEW_TEMP]) rmSync(join(exchangeDir, f), { force: true }); };
+  // v6.8.7.3 Desk Lab rework (D1–D3, D8, D9) — desk memory, as HandPoseModule.swift keeps it. With `desk.corners` the
+  // twin's "camera" is a generated desk scene (desk-fixtures.mjs: brightness grids and the joints of its hands), run
+  // through the real JavaScript mirror of desk memory (desk-memory.mjs); the joints message carries the scene's hands and
+  // `desk`, and each event is followed ~30 ms later by `deskObject` (the twin's stand-in for Apple's instance mask). The
+  // object pictures are fixture PNGs held in memory for the lift, forgotten when the run ends. Scene time runs at the
+  // wall clock (behave desk-fast: ten times faster, for tests). behave: desk-quiet · desk-colour-shift · desk-bumped (the
+  // scene) · desk-low-agreement (the instance mask disagrees) · desk-point-nothing · desk-point-too-big · desk-clip-fast
+  // (a clip is 0.3 s of scene time).
+  const DESK_CLIP_FILE = 'desk-clip.ldc', DESK_SCENE_MS = 10000, DESK_CAMERA_FPS = 30, DESK_PICTURES_KEEP = 24, DESK_OBJECT_DELAY_MS = 30;
+  const deskSpeed = behave.has('desk-fast') ? 10 : 1;
+  const deskPictures = new Map();   // object id → { png, width, height, box, stillWidth, stillHeight } (DeskPictures.shared)
+  const putPicture = (id, p) => { deskPictures.delete(id); deskPictures.set(id, p); while (deskPictures.size > DESK_PICTURES_KEEP) deskPictures.delete(deskPictures.keys().next().value); };
+  const r4 = x => Math.round(x * 10000) / 10000, r1 = x => Math.round(x * 10) / 10;
+  /** deskCorners (HandPoseModule.swift): four [x, y] pairs, each within −0.2…1.2 of the frame, or null. */
+  const deskCorners = (v) => Array.isArray(v) && v.length === 4 && v.every(p => Array.isArray(p) && p.length >= 2 && [p[0], p[1]].every(n => typeof n === 'number' && Number.isFinite(n) && n >= -0.2 && n <= 1.2)) ? v.map(p => [p[0], p[1]]) : null;
+  /** deskEventInfo (HandPoseModule.swift): 0–1 of the frame, outline points at pixel centres, four places. */
+  const deskEventInfo = (e, gw, gh) => ({ id: e.id, kind: e.kind, box: { x: r4(e.box[0] / gw), y: r4(e.box[1] / gh), w: r4((e.box[2] - e.box[0]) / gw), h: r4((e.box[3] - e.box[1]) / gh) },
+    outline: e.hull.map(p => [r4((p[0] + 0.5) / gw), r4((p[1] + 0.5) / gh)]), share: r4(e.share), cells: e.cells, live: e.live, ref: e.ref });
+  const deskStatusInfo = (r, events) => ({ state: r.state, noise: r4(r.noise), changed: r4(r.changedShare), recalibrate: r.suggestRecalibrate, relearned: r.relearned, events });
+  const NO_AREA = () => ({ state: 'no-area', noise: 0, changed: 0, recalibrate: false, relearned: false, events: [] });
+  const deskScene = () => SCENES[behave.has('desk-quiet') ? 'quiet' : behave.has('desk-colour-shift') ? 'colourShift' : behave.has('desk-bumped') ? 'cameraBumped' : 'threeObjects'];
+  /** Camera frame k of the scene at scene time t: after DESK_SCENE_MS the last frame's desk is held, with no hands. */
+  const sceneFrame = (script, t, k) => { const s = t < DESK_SCENE_MS ? script(t) : { ...script(DESK_SCENE_MS - 1), hands: [] }; return fixtureClip(() => s, { seconds: 1, fps: 1, seed: k + 1 }).frames[0]; };
+  let replayRun = null;
+
+  function endHandRun(r) {
+    if (r.ended) return;
+    r.ended = true; clearInterval(r.timer); for (const t of r.timers) clearTimeout(t); r.timers.clear();
+    if (handRun === r) handRun = null;
+    removePreview();
+    // desk memory, the object pictures and an unfinished clip are forgotten with the run
+    r.desk = null; deskPictures.clear();
+    if (r.clip) { const c = r.clip; r.clip = null; c.done({ recorded: false }); }
+  }
+  function startScene(r) { r.scene = { script: deskScene(), startWall: now(), cam: 0 }; r.rate = new AnalysisRate({ maxFps: r.maxFps }); r.lastWrists = []; }
+  /** One analysed scene frame through desk memory (HandTracker.deskFrame). */
+  function deskFrame(r, fr, t) {
+    if (!r.desk) r.desk = new DeskMemory(FIX_W, FIX_H, r.corners);
+    const d = r.desk;
+    if (!d.usable) return NO_AREA();
+    const step = d.step(fr.luma, t, deskHandZones(fr.hands, FIX_W, FIX_H));
+    r.lastStep = step;
+    if (r.clip) { if (t <= r.clip.until) r.clip.frames.push({ t, hands: fr.hands, luma: fr.luma }); else finishClip(r); }
+    const events = step.events.map(e => deskEventInfo(e, FIX_W, FIX_H));
+    for (const e of events) {
+      const timer = setTimeout(() => {
+        r.timers.delete(timer);
+        if (r.ended) return;
+        const low = behave.has('desk-low-agreement'), png = fixtureCutoutPng(48, 32, e.id);
+        putPicture(e.id, { png, width: 48, height: 32, box: e.box, stillWidth: 1920, stillHeight: 1080 });
+        r.call.chunk({ deskObject: { id: e.id, found: true, fromInstance: !low, instances: 2, inside: low ? 0.3 : 0.9, cover: low ? 0.2 : 0.85, score: low ? 0.2 : 0.85, picture: true, box: e.box, outline: e.outline, width: 48, height: 32, bytes: png.length } });
+      }, DESK_OBJECT_DELAY_MS);
+      r.timers.add(timer);
+    }
+    return deskStatusInfo(step, events);
+  }
+  function finishClip(r) {
+    const c = r.clip; r.clip = null;
+    if (!c) return;
+    try {
+      const bytes = encodeClip({ w: FIX_W, h: FIX_H, corners: r.corners, frames: c.frames });
+      writeFileSync(join(exchangeDir, DESK_CLIP_FILE), bytes, { mode: 0o600 });
+      c.done({ recorded: true, file: DESK_CLIP_FILE, frames: c.frames.length, bytes: bytes.length });
+    } catch { c.done({ recorded: false }); }
+  }
+  function analyseScene(r, k, t) {
+    const fr = sceneFrame(r.scene.script, t, k), hands = fr.hands;
+    const wrists = hands.map(h => h.joints.wrist).filter(Boolean);
+    let moving = wrists.length !== r.lastWrists.length;
+    for (const w of wrists) { if (r.lastWrists.length && Math.min(...r.lastWrists.map(q => Math.hypot(q[0] - w[0], q[1] - w[1]))) > 0.006) moving = true; }
+    r.lastWrists = wrists; r.lastT = t;
+    const fps = r.rate.observe(hands.length, t, moving, true);
+    r.seq++;
+    const frame = { seq: r.seq, w: 1920, h: 1080, sourceWidth: 1920, sourceHeight: 1080, hands, analyzeMs: 12.5, rateFps: fps, moving, preview: r.preview };
+    if (r.corners) { const t1 = performance.now(); frame.desk = deskFrame(r, fr, t); frame.deskMs = r1(performance.now() - t1); }
+    Object.assign(frame, { captureToSendMs: 41.2, cpuPercent: 18.3, sentAt: now(), fixture: true });
+    r.call.chunk(frame);
+  }
+  /** `desk {do: …}` on the running track (HandPoseModule.deskOp). Each answers once. */
+  function deskOp(call) {
+    const r = handRun;
+    if (!r) return call.fail('desk-lab-off', "The Desk Lab isn't running.", 'refused');
+    const what = typeof call.args.do === 'string' ? call.args.do : '';
+    if (what === 'corners') {
+      const c = call.args.corners == null ? null : deskCorners(call.args.corners);
+      if (call.args.corners != null && !c) return call.fail('invalid', 'The work area needs four corners.', 'invalid');
+      r.corners = c; r.desk = null; r.lastStep = null;
+      if (c && !r.scene) startScene(r);   // the twin's camera turns to the desk scene
+      return call.finish({ corners: !!c });
+    }
+    if (what === 'relearn') { r.desk?.relearn(); return call.finish({ relearning: !!r.desk }); }
+    if (what === 'point') {
+      const { x, y } = call.args;
+      if (typeof x !== 'number' || typeof y !== 'number' || !(x >= 0 && x <= 1 && y >= 0 && y <= 1)) return call.fail('invalid', 'Point at a place in the picture.', 'invalid');
+      const id = ++r.pointed, miss = behave.has('desk-point-nothing') ? 'nothing-there' : behave.has('desk-point-too-big') ? 'too-big' : '';
+      if (miss) return call.finish({ id, found: false, fromInstance: false, instances: 1, inside: 0, cover: 0, score: 0, picture: false, reason: miss, calm: true });
+      const bw = 0.12, bh = 0.1, bx = Math.max(0, Math.min(1 - bw, x - bw / 2)), by = Math.max(0, Math.min(1 - bh, y - bh / 2));
+      const box = { x: r4(bx), y: r4(by), w: bw, h: bh }, png = fixtureCutoutPng(48, 32, id);
+      putPicture(id, { png, width: 48, height: 32, box, stillWidth: 1920, stillHeight: 1080 });
+      return call.finish({ id, found: true, fromInstance: true, instances: 2, inside: 0, cover: 0, score: 0, picture: true, box,
+        outline: [[r4(bx), r4(by)], [r4(bx + bw), r4(by)], [r4(bx + bw), r4(by + bh)], [r4(bx), r4(by + bh)]], width: 48, height: 32, bytes: png.length, calm: true });
+    }
+    if (what === 'snapshot') {
+      const st = r.lastStep, d = r.desk;
+      const out = { desk: !!d, state: st?.state ?? 'learning', noise: r4(st?.noise ?? 0), changed: r4(st?.changedShare ?? 0), corners: (r.corners ?? []).map(p => [r4(p[0]), r4(p[1])]) };
+      if (d) Object.assign(out, { w: d.w, h: d.h, cols: d.cols, rows: d.rows, maskCells: d.maskCells, frames: d.frames, brightness: Buffer.from(d.brightness()).toString('base64'), cells: Buffer.from(d.cellStates(r.lastT)).toString('base64') });
+      return call.finish(out);
+    }
+    if (what === 'clip') {
+      if (!r.desk || r.clip || !exchangeDir) return call.finish({ recorded: false });
+      const seconds = behave.has('desk-clip-fast') ? 0.3 : Math.max(1, Math.min(12, Number.isFinite(call.args.seconds) ? call.args.seconds : 10));
+      r.clip = { frames: [], until: r.lastT + seconds * 1000, done: (res) => call.finish(res) };
+      call.onCancel = () => { if (r.clip) r.clip = null; };
+      return;
+    }
+    return call.fail('unsupported', `The Desk Lab has no action ${what}.`, 'invalid');
+  }
+  /** `replay {file}`: a saved clip through a fresh desk memory instead of the camera (DeskReplay), quickly. */
+  function replay(call) {
+    const name = typeof call.args.file === 'string' ? call.args.file : DESK_CLIP_FILE;
+    let clip = null;
+    if (exchangeDir && !name.includes('/') && !name.includes('..')) { try { clip = decodeClip(readFileSync(join(exchangeDir, name))); } catch { clip = null; } }
+    if (!clip || !clip.frames.length || !(clip.w > 0 && clip.h > 0)) return call.fail('invalid', "That clip can't be read.", 'invalid');
+    const d = new DeskMemory(clip.w, clip.h, clip.corners), rr = { timer: null };
+    let i = 0;
+    const step = () => {
+      if (replayRun !== rr) return;
+      if (i >= clip.frames.length) { replayRun = null; return call.finish({ stopped: 'replay-ended', frames: i }); }
+      const f = clip.frames[i], r = d.step(f.luma, f.t, deskHandZones(f.hands, clip.w, clip.h));
+      i++;
+      call.chunk({ seq: i, w: clip.w, h: clip.h, sourceWidth: clip.w, sourceHeight: clip.h, hands: f.hands, analyzeMs: 0, captureToSendMs: 0, cpuPercent: 0, rateFps: 15, moving: false, preview: false, replay: true, sentAt: now(),
+        desk: deskStatusInfo(r, r.events.map(e => deskEventInfo(e, clip.w, clip.h))), fixture: true });
+      rr.timer = setTimeout(step, 2);
+    };
+    replayRun = rr;
+    call.onCancel = () => { clearTimeout(rr.timer); if (replayRun === rr) replayRun = null; };
+    rr.timer = setTimeout(step, 2);
+  }
+
   const handPose = {
-    manifest: () => ({ id: 'handPose', version: '1', operations: ['track'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: '', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', joints: 21, maxHands: 2, fixture: true }),
+    manifest: () => ({ id: 'handPose', version: '2', operations: ['track', 'desk', 'replay'], readiness: camera.length ? 'ready' : 'not-applicable', readinessReason: '', permission: { camera: 'granted' }, osGating: { minimum: '26.0' }, writes: 'none', joints: 21, maxHands: 2, deskMemory: true, fixture: true }),
     invoke(call) {
-      if (call.op !== 'track') return call.fail('unsupported', `handPose has no operation ${call.op}.`, 'invalid');
+      if (call.op !== 'track' && call.op !== 'desk' && call.op !== 'replay') return call.fail('unsupported', `handPose has no operation ${call.op}.`, 'invalid');
       if (call.args.purpose !== 'desk-lab') return call.fail('consent', "Hand tracking runs only from the Desk Lab's Start button.", 'refused');
-      if (handRun) return call.fail('busy', 'The Desk Lab is already tracking. Stop it first.', 'refused');
+      if (call.op === 'desk') return deskOp(call);
+      if (handRun || replayRun) return call.fail('busy', 'The Desk Lab is already tracking. Stop it first.', 'refused');
+      if (call.op === 'replay') return replay(call);
       if (!camera.some(c => c.id === call.args.deviceId)) return call.fail('camera-gone', "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", 'unavailable');
-      const rate = new AnalysisRate({ maxFps: Number(call.args.fps) || 10 }), preview = call.args.preview === true && !!exchangeDir;
-      let seq = 0, lastPreview = -Infinity;
-      const timer = setInterval(() => {
+      const maxFps = Number(call.args.fps) || 10, preview = call.args.preview === true && !!exchangeDir;
+      const corners = deskCorners(call.args.desk && typeof call.args.desk === 'object' ? call.args.desk.corners : null);
+      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, clip: null, ended: false };
+      if (corners) startScene(r);
+      r.timer = setInterval(() => {
         const t = now();
-        if (preview && t - lastPreview >= 80) { lastPreview = t; writePreview(); }
-        if (!rate.admit(t)) return;   // dropped by timestamp before any analysis
-        seq++;
-        if (behave.has('hand-camera-gone') && seq > 3) { clearInterval(timer); handRun = null; removePreview(); return call.fail('camera-gone', 'The camera you chose disconnected, so tracking stopped. The Desk Lab didn\'t switch to another camera.', 'unavailable'); }
-        const f = handFrame(seq);
-        call.chunk({ ...f, rateFps: rate.observe(f.hands.length, t), preview });
+        if (r.preview && t - r.lastPreview >= 80) { r.lastPreview = t; writePreview(); }
+        const cameraGone = () => { endHandRun(r); call.fail('camera-gone', 'The camera you chose disconnected, so tracking stopped. The Desk Lab didn\'t switch to another camera.', 'unavailable'); };
+        if (r.scene) {
+          // the camera delivers the scene at 30 frames a second of scene time; some are analysed (the adaptive rate)
+          const sceneNow = (t - r.scene.startWall) * deskSpeed;
+          while (!r.ended && r.scene && r.scene.cam * 1000 / DESK_CAMERA_FPS <= sceneNow) {
+            const k = r.scene.cam++, tc = k * 1000 / DESK_CAMERA_FPS;
+            if (!r.rate.admit(tc)) continue;
+            if (behave.has('hand-camera-gone') && r.seq >= 3) return cameraGone();
+            analyseScene(r, k, tc);
+          }
+          return;
+        }
+        if (!r.rate.admit(t)) return;   // dropped by timestamp before any analysis
+        r.seq++;
+        if (behave.has('hand-camera-gone') && r.seq > 3) return cameraGone();
+        const f = handFrame(r.seq);
+        call.chunk({ ...f, rateFps: r.rate.observe(f.hands.length, t), moving: false, preview: r.preview });
       }, 1000 / 30);
-      handRun = { timer };
-      call.onCancel = () => { clearInterval(timer); handRun = null; removePreview(); };
+      handRun = r;
+      call.onCancel = () => endHandRun(r);
     },
-    shutdown() { if (handRun) clearInterval(handRun.timer); handRun = null; removePreview(); },
+    shutdown() { if (handRun) endHandRun(handRun); if (replayRun) { clearTimeout(replayRun.timer); replayRun = null; } },
   };
 
   // v6.8.7.3 D7 — twin of ObjectLiftModule.swift (the replicator's lift). `lift` returns a small synthetic cut-out: a PNG
@@ -439,6 +596,15 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (call.op === 'release') { liftStandby = ''; return call.finish({ released: true }); }
       if (call.op !== 'standby' && call.op !== 'lift') return call.fail('unsupported', `objectLift has no operation ${call.op}.`, 'invalid');
       if (call.args.purpose !== 'desk-lab') return call.fail('consent', 'Lifting an object runs only from the Desk Lab.', 'refused');
+      // v6.8.7.3 Desk Lab rework (D5): the picture desk memory took of a known object at rest (no camera, no still).
+      if (call.op === 'lift' && typeof call.args.object === 'number' && Number.isFinite(call.args.object)) {
+        const p = deskPictures.get(Math.trunc(call.args.object));
+        if (!p) return call.finish({ found: false, reason: 'no-picture', stillWidth: 0, stillHeight: 0, hands: 0, stillMs: 0, totalMs: 0, warm: true, camera: 'desk-memory', fixture: true });
+        const b64 = p.png.toString('base64'), pieces = Math.ceil(b64.length / 300);
+        for (let i = 0; i < pieces; i++) call.chunk({ cutout: b64.slice(i * 300, (i + 1) * 300), piece: i });
+        return call.finish({ found: true, cutoutPieces: pieces, width: p.width, height: p.height, bytes: p.png.length, box: p.box, stillWidth: p.stillWidth, stillHeight: p.stillHeight,
+          hands: 0, stillMs: 0, analyzeMs: 0, totalMs: 0, warm: true, camera: 'desk-memory', fixture: true });
+      }
       const deviceId = String(call.args.deviceId ?? '');
       if (!deviceId) return call.fail('invalid', 'Choose a camera first.', 'invalid');
       const device = camera.find(c => c.id === deviceId);

@@ -141,7 +141,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
       : ['open', 'navigate', 'back', 'observe', 'extract', 'results', 'highlight', 'snapshot'].includes(op) ? 'browser-read'
       : op === 'act' ? (String(args?.kind ?? '') === 'scroll' ? 'browser-read' : 'browser-interact')
       : { refuse: `LocAI Browser has no ${String(op).slice(0, 20)} step in the Read tier.` };
-    case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
+    case 'handPose': return op === 'track' || op === 'desk' || op === 'replay' ? 'desk-lab' :{ refuse: `handPose has no governed operation ${op}.` };
     // v6.8.7.3 D7: the replicator's lift and the close-up camera's standby belong to the Desk Lab run (its per-use grant);
     // release only ever turns a camera off.
     // `look` is the launcher's own step (services.mjs /tai/native/lift-look): the lifted cut-out the owner enlarged goes to

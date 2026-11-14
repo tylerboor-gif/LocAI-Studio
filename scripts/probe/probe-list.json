@@ -673,6 +673,15 @@
     "pickup-replica-gestures": { "title": "The copy's six gestures each recognised once: move, rotate, magnifier, flip, shelf, let go (Ty performs them)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-gestures.mjs", "platform": "darwin", "timeoutSec": 600 },
     "pickup-replica-look": { "title": "TAI is shown a lifted object only when Ty enlarges it: no look while lifting or handling, one when enlarged (Ty lifts, handles, then enlarges with a Qwen conversation on)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-look.mjs", "platform": "darwin", "timeoutSec": 600 },
     "pickup-objects": { "title": "Keeping an object (D8) through the running launcher: a probe-marked 1x1 PNG kept, a non-PNG refused, found by name, read back byte for byte, deleted with its files gone; the owner's kept objects only counted; counts, true/false and codes", "kind": "module", "module": "scripts/probe/probes/pickup-objects.mjs", "platform": "any", "timeoutSec": 60, "detail": true },
+    "desk-calibration": { "title": "Desk Lab: the four corners of Ty's work area marked and saved (Ty marks them)", "kind": "module", "module": "scripts/probe/probes/desk-calibration.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-reference-noise": { "title": "Desk Lab: how much the empty desk shimmers on its own over 12 seconds with no hands in view, and whether it re-learned (Ty keeps his hands out)", "kind": "module", "module": "scripts/probe/probes/desk-reference-noise.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-objects": { "title": "Desk Lab: three different things set down are each outlined and numbered, with how well the outline agrees (Ty sets them down)", "kind": "module", "module": "scripts/probe/probes/desk-objects.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-select": { "title": "Desk Lab: each of the three selected by pointing, and one by closing an open hand over it (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk-select.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-pickup": { "title": "Desk Lab: picking a selected object up peels a copy off where it lay, and how long that took (Ty picks one up)", "kind": "module", "module": "scripts/probe/probes/desk-pickup.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-handling": { "title": "Desk Lab: grab, move, turn, two hands, shove and the side shelf each recognised on a copy (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk-handling.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-hold-rates": { "title": "Desk Lab: how steadily a pinch and a fist keep hold of a copy while Ty carries it, three times each", "kind": "module", "module": "scripts/probe/probes/desk-hold-rates.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-speed": { "title": "Desk Lab speed while a hand moves: analysed frames a second, joints delay, processor use and desk time over 20 seconds (Ty moves a hand)", "kind": "module", "module": "scripts/probe/probes/desk-speed.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-replay": { "title": "Desk Lab: a 10-second test clip recorded, saved and replayed, with what the replay found (Ty records and replays)", "kind": "module", "module": "scripts/probe/probes/desk-replay.mjs", "platform": "darwin", "timeoutSec": 300 },
     "pickup-web-count": {
       "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
       "kind": "module",
@@ -1027,6 +1036,7 @@
       "pickup-replica-gestures",
       "pickup-replica-look",
       "pickup-objects"
-    ]
+    ],
+    "desk-1": ["kit-self-check", "locai-launcher", "native-apps-build", "desk-calibration", "desk-reference-noise", "desk-objects", "desk-select", "desk-pickup", "desk-handling", "desk-hold-rates", "desk-speed", "desk-replay"]
   }
 }

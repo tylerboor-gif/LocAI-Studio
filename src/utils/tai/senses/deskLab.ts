@@ -7,7 +7,8 @@
 // is created. The run ends on Stop, when the page is left (unmount), when the tab is hidden, when the screen locks (Senses)
 // and when the camera disconnects, which is said and never replaced by another camera (the TAI12 rule).
 // The camera list is shared with Native capabilities (senses/cameraList.ts); the Desk Lab's choice is its own setting.
-import { nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
+import { launcherGet, launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
+import type { DeskCorners, DeskObjectInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
 
 export type JointName = 'wrist' | 'thumbCMC' | 'thumbMP' | 'thumbIP' | 'thumbTip' | 'indexMCP' | 'indexPIP' | 'indexDIP' | 'indexTip' | 'middleMCP' | 'middlePIP' | 'middleDIP' | 'middleTip' | 'ringMCP' | 'ringPIP' | 'ringDIP' | 'ringTip' | 'littleMCP' | 'littlePIP' | 'littleDIP' | 'littleTip';
 export const JOINT_NAMES: readonly JointName[] = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
@@ -22,7 +23,9 @@ export type Joint = [number, number, number];
 export interface TrackedHand { chirality: 'left' | 'right' | 'unknown'; confidence: number; joints: Partial<Record<JointName, Joint>> }
 /** One analysed frame's joints message. v6.8.7.3 D6: no picture (`frame` is gone from LocAI Senses; kept optional for old
  *  callers); `rateFps` is the analysis rate in force (5 with no hand, 15 with one); `preview` says a fallback preview is on. */
-export interface DeskFrame { seq: number; frame?: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number; rateFps?: number; preview?: boolean }
+export interface DeskFrame { seq: number; frame?: string; w: number; h: number; sourceWidth: number; sourceHeight: number; hands: TrackedHand[]; analyzeMs: number; captureToSendMs: number; cpuPercent: number; sentAt: number; receivedAt: number; rateFps?: number; preview?: boolean;
+  /** v6.8.7.3 Desk Lab rework: a hand moved since the frame before; desk memory's status and events (with a marked work area); what desk memory cost this frame; the frame comes from a replayed clip */
+  moving?: boolean; desk?: DeskStatus; deskMs?: number; replay?: boolean }
 
 /* ── the Desk Lab's own camera choice (separate from the desk look's) ── */
 const CAMERA_KEY = 'locai.deskLab.camera';
@@ -30,8 +33,11 @@ export function deskLabCamera(): { id: string; label: string } | null { try { co
 export function setDeskLabCamera(c: { id: string; label: string } | null): void { try { if (c) localStorage.setItem(CAMERA_KEY, JSON.stringify(c)); else localStorage.removeItem(CAMERA_KEY); } catch { /* a convenience */ } }
 
 /* ── one run ── */
-export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'camera-gone' | 'screen-locked' | 'error'; frames: number; message?: string }> }
-export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D6: ask Senses for the fallback preview (default false: joints only). */ preview?: boolean; onFrame: (f: DeskFrame) => void; signal?: AbortSignal }
+export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'camera-gone' | 'screen-locked' | 'replay-ended' | 'error'; frames: number; message?: string }> }
+export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D6: ask Senses for the fallback preview (default false: joints only). */ preview?: boolean; onFrame: (f: DeskFrame) => void; signal?: AbortSignal;
+  /** the marked work area (0–1 of the analysed frame): desk memory runs and frames carry `desk` */ corners?: DeskCorners | null;
+  /** Apple's foreground mask has looked at one desk event's part of the picture */ onDeskObject?: (o: DeskObjectInfo) => void;
+  /** play this clip from the exchange directory instead of opening the camera */ replayFile?: string }
 export function startDeskRun(o: DeskRunOptions): DeskRun {
   const ac = new AbortController();
   const abort = () => ac.abort();
@@ -43,11 +49,18 @@ export function startDeskRun(o: DeskRunOptions): DeskRun {
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
       const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
       if (ac.signal.aborted) return { ended: 'stopped' as const, frames };
-      const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', 'track', { deviceId: o.deviceId, fps: o.fps ?? 15, preview: o.preview === true }, {
+      const args = o.replayFile ? { file: o.replayFile } : { deviceId: o.deviceId, fps: o.fps ?? 30, preview: o.preview === true, ...(o.corners ? { desk: { corners: o.corners } } : {}) };
+      const out = await nativeInvoke<{ stopped?: string; frames?: number }>('senses', 'handPose', o.replayFile ? 'replay' : 'track', args, {
         consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
-        onChunk: chunk => { if (!ac.signal.aborted) { frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() }); } },
+        onChunk: chunk => {
+          if (ac.signal.aborted) return;
+          const c = chunk as { deskObject?: DeskObjectInfo; seq?: number };
+          if (c.deskObject) { o.onDeskObject?.(c.deskObject); return; }
+          if (typeof c.seq !== 'number') return;
+          frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() });
+        },
       });
-      return { ended: out.result.stopped === 'screen-locked' ? 'screen-locked' as const : 'stopped' as const, frames };
+      return { ended: out.result.stopped === 'screen-locked' ? 'screen-locked' as const : out.result.stopped === 'replay-ended' ? 'replay-ended' as const : 'stopped' as const, frames };
     } catch (e) {
       if (ac.signal.aborted || (e instanceof NativeCallError && e.code === 'cancelled')) return { ended: 'stopped' as const, frames };
       if (e instanceof NativeCallError && e.code === 'camera-gone') return { ended: 'camera-gone' as const, frames, message: e.message };
@@ -56,6 +69,26 @@ export function startDeskRun(o: DeskRunOptions): DeskRun {
   })();
   return { stop: () => ac.abort(), done };
 }
+
+/* ── asking the running track about the desk (each call takes its own one-use desk-lab grant) ── */
+async function deskOp<T>(args: Record<string, unknown>, deadlineMs = 10_000): Promise<T> {
+  const g = await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' });
+  return (await nativeInvoke<T>('senses', 'handPose', 'desk', args, { consentRef: g.consentRef, deadlineMs, trace: false })).result;
+}
+/** Mark the work area again on the running track (null: desk memory off). */
+export const deskSetCorners = (corners: DeskCorners | null) => deskOp<{ corners: boolean }>({ do: 'corners', corners });
+export const deskRelearn = () => deskOp<{ relearning: boolean }>({ do: 'relearn' });
+/** What is at this spot of the frame (Ty points at it)? Never throws: a failure is `found: false`. */
+export async function deskPointAt(x: number, y: number, avoid: [number, number] | null): Promise<DeskObjectInfo> {
+  try { return await deskOp<DeskObjectInfo>({ do: 'point', x, y, ...(avoid ? { avoid } : {}) }, 8000); }
+  catch { return { id: -1, found: false, reason: 'vision-failed', fromInstance: false, instances: 0, inside: 0, cover: 0, score: 0, picture: false }; }
+}
+export const deskSnapshot = () => deskOp<DeskSnapshot>({ do: 'snapshot' });
+export const deskRecordClip = (seconds = 10) => deskOp<{ recorded: boolean; file?: string; frames?: number; bytes?: number }>({ do: 'clip', seconds }, (seconds + 8) * 1000);
+/* "Seeing what it saw" (D9): the launcher keeps snapshots and clips in .locai/tai/desk-debug/ on this Mac, never in git, never sent anywhere. */
+export interface DeskDebugState { snapshots: number; clips: number; newestClip: string | null }
+export const deskDebugState = () => launcherGet<DeskDebugState>('/tai/native/desk-debug');
+export const deskDebugSave = (body: { kind: 'snapshot'; data: unknown; png?: string } | { kind: 'clip' } | { kind: 'replay' } | { kind: 'clear' }) => launcherPost<{ saved?: boolean; ready?: boolean; cleared?: number; name?: string; bytes?: number; snapshots?: number; clips?: number }>('/tai/native/desk-debug', body);
 
 /* ── measurements ── */
 export interface DeskStats { fps: number; delayMs: number | null; analyzeMs: number | null; cpuPercent: number | null; detectionRate: number; meanConfidence: number | null; frames: number }

@@ -1,0 +1,58 @@
+// ── senses/deskProtocol.ts (v6.8.7.3 Desk Lab rework) — what LocAI Senses tells the page about the desk, and what the page records ──
+//
+// LocAI Senses (Senses/HandPoseModule.swift, DeskMemory.swift, DeskVision.swift; twin: scripts/tai-native/fixture-senses.mjs)
+// keeps desk memory and sends, through `handPose`:
+//   track  {deviceId, fps, preview, desk?: {corners}}   the joints stream. With `desk.corners` (the marked work area: four
+//          [x, y] pairs, 0–1 of the analysed frame, in the order near-left, near-right, far-right, far-left) every frame
+//          message carries `desk: DeskStatus`, and after each event a separate message `{ deskObject: DeskObjectInfo }`
+//          follows (same `id` as the event) once Apple's foreground mask has looked at that part of the picture.
+//   desk   {do: 'corners', corners | null}   mark the work area again (null: desk memory off)        → { corners: boolean }
+//          {do: 'relearn'}                   learn the desk again                                     → { relearning: boolean }
+//          {do: 'point', x, y, avoid?}       what is at this spot of the frame (Ty points at it)      → DeskObjectInfo (id ≥ 100000)
+//          {do: 'snapshot'}                  what desk memory sees now, grids at analysis size        → DeskSnapshot
+//          {do: 'clip', seconds}             record brightness grids and joints to the exchange dir   → { recorded, file, frames, bytes }
+//   replay {file}                            play a saved clip through desk memory instead of the camera (same messages, `replay: true`)
+// and through `objectLift`:
+//   lift   {object: id}                      the picture desk memory took of that object at rest      → the usual lift result
+// All coordinates are 0–1 of the analysed frame, top-left origin, not mirrored.
+import type { LiftBox } from './objectLift';
+
+export type DeskCorners = [[number, number], [number, number], [number, number], [number, number]];
+export type DeskMemoryState = 'learning' | 'watching' | 'relearning' | 'no-area';
+export interface DeskEventInfo { id: number; kind: 'appeared' | 'removed' | 'changed'; box: LiftBox; outline: Array<[number, number]>; /** the outline's share of the work area */ share: number; cells: number; live: number; ref: number }
+export interface DeskStatus { state: DeskMemoryState; /** referenceNoise: share of the area that "changed" on its own over 10 s with no hand in view */ noise: number; changed: number; recalibrate: boolean; relearned: boolean; events: DeskEventInfo[] }
+export interface DeskObjectInfo {
+  id: number; found: boolean; reason?: 'nothing-there' | 'too-big' | 'your-hand' | 'vision-failed' | 'stopped';
+  /** the outline and the picture follow Apple's instance (it agreed with the region, or it was pointed at) */ fromInstance: boolean;
+  instances: number; inside: number; cover: number; /** how well the best instance and the changed region overlap, 0–1 */ score: number;
+  /** a picture of it at rest is held in LocAI Senses for the lift */ picture: boolean; box?: LiftBox; outline?: Array<[number, number]>; width?: number; height?: number; bytes?: number;
+}
+export interface DeskSnapshot { desk: boolean; state: DeskMemoryState; noise: number; changed: number; corners: Array<[number, number]>; w?: number; h?: number; cols?: number; rows?: number; maskCells?: number; frames?: number;
+  /** base64 of w*h brightness bytes */ brightness?: string; /** base64 of cols*rows cell states: 0 outside, 1 calm, 2 changed, 3 hand near, 4 not learned */ cells?: string;
+  /** base64 of the last foreground-instance label grid Vision made (labelsWidth × labelsHeight) */ labels?: string; labelsWidth?: number; labelsHeight?: number }
+
+/* ── what the page records in LocAI's local telemetry store (suite hands-workspace; numbers and flags only, never a
+ *    picture or a name). The probe stage `desk-1` reads these back. ── */
+export interface DeskRecords {
+  /** the work area was marked and saved */
+  'desk-calibrated': { saved: boolean; areaShare: number; recalibrated: boolean };
+  /** once a second while desk memory is on */
+  'desk-sample': { watching: boolean; learning: boolean; relearning: boolean; noise: number; changed: number; objects: number; deskMs: number; rateFps: number; hands: number; replay: boolean };
+  /** the desk was learned again */
+  'desk-relearn': { suggestedRecalibrate: boolean; byButton: boolean };
+  /** an object was outlined and numbered, or its outline was refined, or it came back */
+  'desk-object': { number: number; appeared: boolean; removed: boolean; pointed: boolean; returned: boolean; moved: boolean; refined: boolean; agreement: number; instanceScore: number; outlineShare: number; fromInstance: boolean; dashed: boolean; picture: boolean };
+  /** an object was selected */
+  'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number };
+  /** a copy was asked for: by picking the object up, by pointing longer, or with the Lift button */
+  'desk-lift': { number: number; byPickup: boolean; byPointHold: boolean; byButton: boolean; found: boolean; /** from the object leaving (or the ring filling, or the press) to the copy on the stage */ ms: number; cutoutWidth: number; cutoutHeight: number; cutoutBytes: number };
+  /** the first frame of each way of handling a copy (one flag true) */
+  'replica-gesture': { grab: boolean; grabPinch: boolean; grabFist: boolean; move: boolean; turn: boolean; twoHand: boolean; resize: boolean; enlarged: boolean; drop: boolean; dock: boolean; shovePush: boolean; shoveSwipe: boolean; hover: boolean; twoHandsInView: boolean };
+  /** when a grab ends: frames held while moving and frames the closed shape was not read, for the shape that grabbed */
+  'desk-hold': { pinch: boolean; fist: boolean; held: number; missed: number; ms: number };
+  /** "Save what the Desk Lab saw" / "Record a test clip" */
+  'desk-debug': { snapshot: boolean; clip: boolean; saved: boolean; frames: number; bytes: number };
+  /** a replayed clip ended */
+  'desk-replay': { frames: number; events: number; objects: number; selections: number; noise: number; relearns: number };
+}
+export type DeskRecordName = keyof DeskRecords;

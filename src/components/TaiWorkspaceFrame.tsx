@@ -11,12 +11,13 @@ function read(area: string): Layout {
 }
 const BoardContext = createContext<{ layout: Layout; editing: boolean; arrange: (id: string, value: Arrangement) => void }>({ layout: DEFAULT, editing: false, arrange() {} });
 /** Per-subspace layout only. Save/Cancel never remount a widget or change its authority. */
-export function TaiWorkspaceFrame({ area, children }: { area: string; children: ReactNode }) {
+/** `arrangeable` false: the page has no panels to arrange (the Desk Lab), so it shows no Customize control. */
+export function TaiWorkspaceFrame({ area, children, arrangeable = true }: { area: string; children: ReactNode; arrangeable?: boolean }) {
   const [saved, setSaved] = useState(() => read(area)), [draft, setDraft] = useState<Layout | null>(null), [note, setNote] = useState('');
   const id = useId(), layout = draft ?? saved;
   const arrange = (board: string, value: Arrangement) => setDraft(d => d ? { ...d, boards: { ...d.boards, [board]: value } } : d);
   return <BoardContext.Provider value={{ layout, editing: !!draft, arrange }}><div className="tai-workspace" data-tai-workspace={area} data-layout-width={layout.width} data-layout-density={layout.density} data-customizing={!!draft}>
-    <div className="tai-workspace-tools"><span>{draft ? 'Arrange your workbench' : 'Your workspace'}</span><button type="button" className="locai-pill" aria-expanded={!!draft} aria-controls={id} disabled={!!draft} onClick={() => { setDraft(structuredClone(saved)); setNote(''); }}>Customize</button></div>
+    {arrangeable && <div className="tai-workspace-tools"><span>{draft ? 'Arrange your workbench' : 'Your workspace'}</span><button type="button" className="locai-pill" aria-expanded={!!draft} aria-controls={id} disabled={!!draft} onClick={() => { setDraft(structuredClone(saved)); setNote(''); }}>Customize</button></div>}
     <div className="tai-workspace-customize" id={id} hidden={!draft}>
       <p>Move panels earlier or later and choose their width using the controls above each panel. Nothing is hidden. Changes stay in preview until you save.</p>
       <SettingLine label="Canvas width"><Select label="Canvas width" value={layout.width} onChange={v => setDraft({ ...layout, width: v })} options={[{ value: 'wide', label: 'Use available space' }, { value: 'balanced', label: 'Centered workbench' }]} /></SettingLine>

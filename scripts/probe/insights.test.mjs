@@ -213,6 +213,22 @@ test('insights-apple-bridge: the failing wait, a real-store write or an assertio
   assert.equal(ok.code, 'OK');
 });
 
+// v6.8.7.3 D15 (probe first) — the receipt names the error class and the hosts of refused foreign requests on their own.
+import { bridgeFacts } from './probes/insights-apple-bridge.mjs';
+import { sanitizeResult } from './receipt.mjs';
+test('insights-apple-bridge: the error class, foreign hosts and count survive as their own receipt fields', async () => {
+  const line = 'FAIL v683.b.apple_end_to_end — a, b, c, d: timed out: TAI speaking (state stopped; turns 2; error GENERATED_VOICE_NEEDS_LOCAI_VOICE; foreign requests 2 [launcher-proxy x2]; last events: response.generated, response.completed, error, spend.updated, session.stopped)';
+  assert.deepEqual(bridgeFacts(line), { foreignRequests: 2, foreignHosts: 'launcher-proxy x2', error: 'GENERATED_VOICE_NEEDS_LOCAI_VOICE' });
+  assert.deepEqual(bridgeFacts('timed out: x (state idle; turns 0; error none; foreign requests 0; last events: none)'), { foreignRequests: 0 });
+  assert.deepEqual(bridgeFacts('foreign requests 1 [127.0.0.1:11434 x1]').foreignHosts, '127.0.0.1:11434 x1');
+  const bad = await appleBridge({}, { runFile: async () => ({ exitCode: 1, output: line }) });
+  assert.equal(bad.code, 'WAIT_TAI_SPEAKING'); assert.equal(bad.metrics.foreignRequests, 2);
+  const kept = sanitizeResult('insights-apple-bridge', bad, { allowDetail: true });
+  assert.equal(kept.detail.error, 'GENERATED_VOICE_NEEDS_LOCAI_VOICE'); assert.equal(kept.detail.foreignHosts, 'launcher-proxy x2'); assert.equal(kept.metrics.foreignRequests, 2);
+  const leak = await appleBridge({}, { runFile: async () => ({ exitCode: 1, output: "FAIL v683.b.apple_end_to_end — AssertionError: the fixture lists only the helper's Apple voices (a Pocket voice here came from outside the temp root: 1 listed)" }) });
+  assert.equal(leak.code, 'POCKET_VOICE_LEAKED');
+});
+
 // v6.8.7.3 Gate 0 (pickup-a) — the check-up's time split, a reason for every missing judge score, and a phase deadline.
 import { overDeadline, splitMetrics, SAMPLES_BUDGET_MS } from './probes/insights-evals.mjs';
 test('insights-evals: the time split and judge reasons reach the receipt; an unexplained missing score or a slow phase fails by name', async () => {

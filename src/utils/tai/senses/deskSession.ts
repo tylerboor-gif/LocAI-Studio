@@ -18,6 +18,7 @@ import { DeskGestureTracker, type DeskGestureAction, type DeskGestureReading } f
 import { DeskSummary, HandSmoother, type DeskPictureReason, type DeskPictureStatus } from './deskTracker';
 import { PagePicture } from './deskPicture';
 import { DeskRenderer, type DeskStageElements } from './deskRenderer';
+import type { DeskCorners, DeskObjectInfo } from './deskProtocol';
 
 export const READOUT_MS = 500;
 export const FRAME_PAUSE_MS = 650;
@@ -40,7 +41,11 @@ export class DeskSession {
   private frameFns = new Set<(f: DeskFrame, config: Readonly<DeskConfig>) => void>();
   private config: DeskConfig = { armed: false, mirror: true, sensitivity: 0.5, expanded: false };
   private tracker = new DeskGestureTracker();
-  private smoother = new HandSmoother();
+  private smoother = new HandSmoother(true);
+  private deskObjectFns = new Set<(o: DeskObjectInfo) => void>();
+  private corners: DeskCorners | null = null;
+  private replayFile: string | null = null;
+  private cursorFn: (() => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null) | null = null;
   private meter = new DeskMeter();
   private summary: DeskSummary;
   private picture: PagePicture | null = null;
@@ -59,7 +64,9 @@ export class DeskSession {
   readonly renderer: DeskRenderer;
   constructor(private deps: DeskSessionDeps = {}) {
     this.summary = new DeskSummary(this.now());
-    this.renderer = new DeskRenderer({ smoother: this.smoother, picture: () => this.picture?.source() ?? { video: null, bitmap: null, aspect: null }, now: () => this.now() });
+    this.renderer = new DeskRenderer({ smoother: this.smoother, picture: () => this.picture?.source() ?? { video: null, bitmap: null, aspect: null }, now: () => this.now(),
+      // the copy's hand cursor is kept "as shown"; the canvas is flipped with the picture, so un-mirror it here
+      cursor: () => { const c = this.cursorFn?.(); return c ? { ...c, x: this.config.mirror ? 1 - c.x : c.x } : null; } });
   }
   private now() { return (this.deps.now ?? (() => Date.now()))(); }
   private emit(...a: Parameters<typeof emitHandsEvent>) { void (this.deps.emit ?? emitHandsEvent)(...a); }
@@ -73,6 +80,13 @@ export class DeskSession {
   onGesture(fn: DeskGestureListener) { this.gestureFns.add(fn); return () => { this.gestureFns.delete(fn); }; }
   /** Seam (D7): every analysed frame, after the Desk Lab's own handling, with the settings in force. Outside React. */
   onFrame(fn: (f: DeskFrame, config: Readonly<DeskConfig>) => void) { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
+  /** Seam (Desk Lab rework): Apple's foreground mask has looked at one desk event's part of the picture. */
+  onDeskObject(fn: (o: DeskObjectInfo) => void) { this.deskObjectFns.add(fn); return () => { this.deskObjectFns.delete(fn); }; }
+  /** Seam: where the small hand cursor is, as shown on the stage (0–1), read every drawn frame. */
+  setCursor(fn: (() => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null) | null) { this.cursorFn = fn; }
+  /** A point of the analysed frame on the stage as shown (mirrored when the view is), and a stage point in the frame. */
+  toStage(x: number, y: number): [number, number] { const [px, py] = this.renderer.frameToPicture(x, y); return [this.config.mirror ? 1 - px : px, py]; }
+  fromStage(x: number, y: number): [number, number] { return this.renderer.pictureToFrame(this.config.mirror ? 1 - x : x, y); }
   /** The id this run's records carry (empty before the first Start). */
   currentRunId(): string { return this.runId; }
   /** Seam: the newest analysed frame's joints (null when frames are paused or no run is on). */
@@ -91,8 +105,11 @@ export class DeskSession {
   }
 
   /* ── a run ── */
-  async start(camera: { id: string; label: string }, pageCamera: string | null = null) {
+  /** `desk.corners`: the marked work area, so LocAI Senses runs desk memory. `desk.replayFile`: play a saved clip
+   *  through desk memory instead of opening the camera (no picture; the skeleton and the outlines are drawn alone). */
+  async start(camera: { id: string; label: string }, pageCamera: string | null = null, desk: { corners?: DeskCorners | null; replayFile?: string | null } = {}) {
     if (this.st.running) return;
+    this.corners = desk.corners ?? null; this.replayFile = desk.replayFile ?? null;
     this.camera = camera; this.runId = crypto.randomUUID(); this.firstFrame = false; this.stopWhy = null; this.relaunches = 0;
     this.emit('camera-request', this.runId);
     this.meter = new DeskMeter(); this.summary = new DeskSummary(this.now()); this.tracker.reset(); this.smoother.reset(); this.latest = null; this.reading = IDLE;
@@ -104,7 +121,7 @@ export class DeskSession {
     this.set({ running: true, ended: null, armed: true, accepted: 0, completed: [], lastAction: 'None yet', picture: NO_PICTURE });
     this.renderer.start();
     this.tickTimer = setInterval(() => this.tick(), this.deps.readoutMs ?? READOUT_MS);
-    const live = await this.picture.open(camera, pageCamera);
+    const live = this.replayFile ? true : await this.picture.open(camera, pageCamera);
     if (gen !== this.gen) return;
     if (!live) this.picture.startPreview();
     this.set({ picture: this.picture.status });
@@ -112,13 +129,14 @@ export class DeskSession {
   }
   private launch(preview: boolean, gen: number) {
     if (!this.camera || gen !== this.gen) return;
-    const r = (this.deps.startRun ?? startDeskRun)({ deviceId: this.camera.id, fps: 15, preview, onFrame: f => this.frame(f, gen) });
+    const r = (this.deps.startRun ?? startDeskRun)({ deviceId: this.camera.id, fps: 30, preview, corners: this.corners, replayFile: this.replayFile ?? undefined, onFrame: f => this.frame(f, gen),
+      onDeskObject: o => { if (gen === this.gen) for (const fn of [...this.deskObjectFns]) { try { fn(o); } catch { /* a listener never breaks tracking */ } } } });
     this.run = r;
     void r.done.then(end => this.runEnded(r, end, preview, gen));
   }
   /** The page's own video failed while running: ask Senses for the preview (one restart of the tracking). */
   private fallBack(_reason: DeskPictureReason, gen: number) {
-    if (gen !== this.gen || !this.st.running) return;
+    if (gen !== this.gen || !this.st.running || this.replayFile) return;
     this.picture?.startPreview();
     this.set({ picture: this.picture?.status ?? NO_PICTURE });
     const old = this.run;

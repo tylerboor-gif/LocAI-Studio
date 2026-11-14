@@ -18,7 +18,12 @@ export class DeskRenderer {
   private aspect = '';
   private sourceAspect = 16 / 9;
   framesDrawn = 0;
-  constructor(private o: { smoother: HandSmoother; picture: () => PictureSource; now?: () => number; raf?: Raf; cancelRaf?: (h: number) => void }) {}
+  private pictureAspect = 16 / 9;
+  constructor(private o: { smoother: HandSmoother; picture: () => PictureSource; now?: () => number; raf?: Raf; cancelRaf?: (h: number) => void;
+    /** v6.8.7.3 Desk Lab rework D6: the small hand cursor, in frame coordinates as analysed (not mirrored) */ cursor?: () => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null }) {}
+  /** A point of the analysed frame (0–1) on the picture as laid out on the stage (not mirrored), and back. */
+  frameToPicture(x: number, y: number): [number, number] { return pictureMap(this.sourceAspect, this.pictureAspect)(x, y); }
+  pictureToFrame(x: number, y: number): [number, number] { return pictureMap(this.pictureAspect, this.sourceAspect)(x, y); }
   private raf(): Raf { return this.o.raf ?? (globalThis.requestAnimationFrame?.bind(globalThis) as Raf | undefined) ?? (cb => setTimeout(() => cb(Date.now()), 16) as unknown as number); }
   private cancel(h: number) { (this.o.cancelRaf ?? globalThis.cancelAnimationFrame?.bind(globalThis) ?? ((x: number) => clearTimeout(x as unknown as ReturnType<typeof setTimeout>)))(h); }
   attach(els: DeskStageElements) { this.els = els; this.aspect = ''; this.loop(); }
@@ -39,6 +44,7 @@ export class DeskRenderer {
     const { stage, video, canvas } = this.els;
     const src = this.o.picture();
     const pictureAspect = src.aspect ?? this.sourceAspect;
+    this.pictureAspect = pictureAspect;
     const ar = `${Math.round(pictureAspect * 1000)} / 1000`;
     if (stage && ar !== this.aspect) { stage.style.aspectRatio = ar; this.aspect = ar; }
     if (video && video.hidden !== !src.video) video.hidden = !src.video;
@@ -59,6 +65,13 @@ export class DeskRenderer {
       for (const n of JOINT_NAMES) { const pj = p(n); if (!pj) continue; ctx.fillStyle = `rgba(255,255,255,${0.35 + 0.65 * pj[2]})`; ctx.beginPath(); ctx.arc(pj[0], pj[1], 3.5 * Math.max(1, scale), 0, Math.PI * 2); ctx.fill(); }
     }
     ctx.globalAlpha = 1;
+    const c = this.o.cursor?.();
+    if (c) {
+      const [x, y] = map(c.x, c.y), r = (c.shape === 'closed' ? 7 : 10) * Math.max(1, scale);
+      ctx.lineWidth = 2.5 * Math.max(1, scale); ctx.strokeStyle = '#ffffff'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath(); ctx.arc(x * cw, y * ch, r, 0, Math.PI * 2);
+      if (c.shape === 'closed') ctx.fill(); else ctx.stroke();
+    }
     this.framesDrawn++;
     return true;
   }

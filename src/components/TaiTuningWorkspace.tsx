@@ -52,7 +52,7 @@ export function TaiTuningWorkspace({ session, tuningSession, capabilities, activ
   if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} voiceDelivery={voiceDelivery} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
   return (
-    <TaiWorkspaceFrame key={area} area={area}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
+    <TaiWorkspaceFrame key={area} area={area} arrangeable={area !== 'desk-lab'}><section className="ttune" aria-label={meta.title} data-tai-tuning data-ttune-view={area}>
       <header className="ttune-head">
         <div className="ttune-title">
           <p className="ttune-eyebrow">Test Lab · TAI settings</p>

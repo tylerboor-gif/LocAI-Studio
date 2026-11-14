@@ -1,7 +1,7 @@
 // LocAI v6.8.6.6 Gate 6 — module "handPose" in LocAI Senses.app: the Desk Lab's hand tracking (Test Lab). Ty's workbench
 // for Apple Vision's hand-pose detection, ahead of a projected desk workspace. It is NOT TAI watching: only the owner's
 // Start click (a per-use `desk-lab` grant, purpose set by the launcher) opens a run, and TAI has no route to it.
-//   track  {deviceId, fps ≤ 15, preview?, purpose}: runs VNDetectHumanHandPoseRequest (up to 2 hands, 21
+//   track  {deviceId, fps ≤ 30, preview?, desk?, purpose}: runs VNDetectHumanHandPoseRequest (up to 2 hands, 21
 //          joints each) on live frames from the chosen camera and streams, per analyzed frame, the joints only (normalized
 //          to the camera frame, top-left origin), confidences, analysis time, capture-to-send delay, this process's CPU use
 //          and the analysis rate in force. Ends on cancel (Stop / leaving the page / hidden tab), when the screen locks,
@@ -12,6 +12,18 @@
 // itself does it ask for `preview: true`: then a low-quality preview JPEG (480 px, about 12 a second) is overwritten in
 // place in the 0700 exchange directory (`desk-preview.jpg`, written through a temp file and renamed), which the launcher
 // serves to the page as raw bytes. Both files are deleted when the run ends. Nothing else is written; nothing is kept.
+// v6.8.7.3 Desk Lab rework (D1–D3, D8, D9): with a marked work area (`desk.corners`) every analysed frame also goes, as a
+// small brightness grid, through desk memory (DeskMemory.swift): the frame's message then carries `desk` (state, noise,
+// and the events: something appeared, was removed or changed, with its outline). For each event Apple's foreground
+// instance mask looks at that part of the picture only and a second message `deskObject` says whether it agrees; the
+// object's picture, taken at rest, is held in memory for the lift (DeskVision.swift). Analysis runs 30 times a second
+// while a hand moves, 15 at rest, 5 with none, and no faster than 15 when the Mac isn't cool.
+//   desk   {do: corners | relearn | point | snapshot | clip, …}  acts on the running track: mark the work area again,
+//          learn the desk again, find what Ty points at, report what desk memory sees now (grids at analysis size, for
+//          "Save what the Desk Lab saw"), or record ten seconds of brightness grids and joints to one file in the
+//          exchange directory, which the launcher moves to the Desk Lab's debug folder.
+//   replay {file}  plays such a clip from the exchange directory through desk memory as if it were the camera (no
+//          camera opens, no pictures are made).
 // VERIFY on the owner's Mac (macOS 26): Desk View and the built-in camera both stream; the camera indicator turns off on
 // every end; `com.apple.screenIsLocked` ends the run.
 import AVFoundation
@@ -25,6 +37,10 @@ let DESK_PREVIEW_TEMP = "desk-preview.tmp"
 let DESK_PREVIEW_MAX_SIDE = 480
 let DESK_PREVIEW_QUALITY = 0.5
 let DESK_PREVIEW_GAP_MS = 80.0
+let DESK_CLIP_FILE = "desk-clip.ldc"
+let DESK_CLIP_MAX_SECONDS = 12.0
+let DESK_POINT_CROP_SHARE = 0.3
+let DESK_REGION_PAD = 0.2
 let HAND_JOINTS: [(VNHumanHandPoseObservation.JointName, String)] = [
     (.wrist, "wrist"), (.thumbCMC, "thumbCMC"), (.thumbMP, "thumbMP"), (.thumbIP, "thumbIP"), (.thumbTip, "thumbTip"),
     (.indexMCP, "indexMCP"), (.indexPIP, "indexPIP"), (.indexDIP, "indexDIP"), (.indexTip, "indexTip"),
@@ -46,23 +62,51 @@ final class CPUMeter {
     }
 }
 
+/// The work area's corners from a call's arguments: four [x, y] pairs, 0–1 of the frame.
+func deskCorners(_ value: Any?) -> [DeskPoint]? {
+    guard let list = value as? [[NSNumber]], list.count == 4, list.allSatisfy({ $0.count >= 2 }) else { return nil }
+    let pts = list.map { DeskPoint(x: $0[0].doubleValue, y: $0[1].doubleValue) }
+    return pts.allSatisfy({ $0.x.isFinite && $0.y.isFinite && $0.x >= -0.2 && $0.x <= 1.2 && $0.y >= -0.2 && $0.y <= 1.2 }) ? pts : nil
+}
+func deskRound4(_ x: Double) -> Double { (x * 10000).rounded() / 10000 }
+/// One desk memory event as the page gets it (0–1 of the frame, top-left origin).
+func deskEventInfo(_ e: DeskEvent, gridWidth gw: Int, gridHeight gh: Int) -> [String: Any] {
+    ["id": e.id, "kind": e.kind, "box": ["x": deskRound4(Double(e.x0) / Double(gw)), "y": deskRound4(Double(e.y0) / Double(gh)), "w": deskRound4(Double(e.x1 - e.x0) / Double(gw)), "h": deskRound4(Double(e.y1 - e.y0) / Double(gh))],
+     "outline": e.hull.map { [deskRound4(($0.x + 0.5) / Double(gw)), deskRound4(($0.y + 0.5) / Double(gh))] }, "share": deskRound4(e.share), "cells": e.cells, "live": e.live, "ref": e.ref]
+}
+func deskStatusInfo(_ r: DeskStep, events: [[String: Any]]) -> [String: Any] {
+    ["state": r.state, "noise": deskRound4(r.noise), "changed": deskRound4(r.changedShare), "recalibrate": r.suggestRecalibrate, "relearned": r.relearned, "events": events]
+}
+
 final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
     private let session = AVCaptureSession()
     private let output = AVCaptureVideoDataOutput()
     private let queue = DispatchQueue(label: "locai.senses.handpose")
+    private let visionQueue = DispatchQueue(label: "locai.senses.deskvision")
     private let request: VNDetectHumanHandPoseRequest = { let r = VNDetectHumanHandPoseRequest(); r.maximumHandCount = 2; return r }()
     private let context = CIContextHolder()
+    private let gridContext = CIContext()
     private let cpu = CPUMeter()
     private var rate = AnalysisRate()
     private var preview = false, lastPreviewAt = 0.0, seq = 0, ended = false
     private var observers: [NSObjectProtocol] = []
+    // desk memory (all touched on `queue` only)
+    private var desk: DeskMemory?
+    private var corners: [DeskPoint] = []
+    private var lastWrists: [DeskPoint] = []
+    private var calmImage: CGImage?, calmAt = 0.0
+    private var lastStep = DeskStep()
+    private var wantStill: [(CGImage?) -> Void] = []
+    private var pointed = 100000
+    private var clipFrames: [Data] = [], clipUntil = 0.0, clipDone: (([String: Any]) -> Void)?
+    private var lastLabels: [UInt8] = [], lastLabelsWidth = 0, lastLabelsHeight = 0
     var onFrame: (([String: Any]) -> Void)?
     var onEnd: ((String) -> Void)?
     let deviceId: String
 
     init(deviceId: String) { self.deviceId = deviceId }
 
-    func start(device: AVCaptureDevice, fps: Double, preview: Bool) throws {
+    func start(device: AVCaptureDevice, fps: Double, preview: Bool, corners: [DeskPoint]?) throws {
         let input = try AVCaptureDeviceInput(device: device)
         guard session.canAddInput(input) else { throw ImageSourceError.unavailable("The camera could not be opened.") }
         session.addInput(input)
@@ -71,6 +115,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         guard session.canAddOutput(output) else { throw ImageSourceError.unavailable("The camera gave no video output.") }
         session.addOutput(output)
         rate = AnalysisRate(maxFps: fps); self.preview = preview && !sensesExchangeDir.isEmpty
+        self.corners = corners ?? []
         // The chosen camera going away ends the run; another camera is never used instead.
         observers.append(NotificationCenter.default.addObserver(forName: AVCaptureDevice.wasDisconnectedNotification, object: device, queue: .main) { [weak self] _ in self?.end("camera-gone") })
         observers.append(DistributedNotificationCenter.default().addObserver(forName: NSNotification.Name("com.apple.screenIsLocked"), object: nil, queue: .main) { [weak self] _ in self?.end("screen-locked") })
@@ -83,8 +128,83 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         ended = true
         for o in observers { NotificationCenter.default.removeObserver(o); DistributedNotificationCenter.default().removeObserver(o) }
         observers = []
-        queue.async { self.session.stopRunning(); self.removePreview() }   // the camera indicator turns off; the preview goes
+        queue.async {
+            self.session.stopRunning(); self.removePreview()   // the camera indicator turns off; the preview goes
+            // desk memory, the object pictures and an unfinished clip are forgotten with the run
+            self.desk = nil; self.calmImage = nil; self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil
+            self.wantStill.forEach { $0(nil) }; self.wantStill = []
+            DeskPictures.shared.clear()
+        }
         DispatchQueue.main.async { self.onEnd?(reason) }
+    }
+
+    // ── what the page can ask of the running track (HandPoseModule `desk`) ──
+    /// Mark the work area (again). Nil turns desk memory off. Answers on the main queue.
+    func setCorners(_ c: [DeskPoint]?, _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            self.corners = c ?? []; self.desk = nil; self.calmImage = nil; self.lastStep = DeskStep()
+            self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil   // a clip of the old work area ends here
+            DispatchQueue.main.async { done(["corners": self.corners.count == 4]) }
+        }
+    }
+    func relearn(_ done: @escaping ([String: Any]) -> Void) {
+        queue.async { self.desk?.relearn(); self.calmImage = nil; DispatchQueue.main.async { done(["relearning": self.desk != nil]) } }
+    }
+    /// What is at (x, y) of the frame (0–1), where Ty points? Looked for in the last picture of the calm desk (no hand
+    /// in it), or, with none yet, in the next frame, where an instance under his wrist is refused as his hand.
+    func point(x: Double, y: Double, avoid: DeskPoint?, _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            guard !self.ended else { DispatchQueue.main.async { done(["found": false, "reason": "stopped"]) }; return }
+            self.pointed += 1
+            let id = self.pointed, area = self.desk.map { Double($0.maskCells) / Double(max(1, $0.cols * $0.rows)) } ?? 1
+            let look: (CGImage?, Bool) -> Void = { image, calm in
+                guard let image = image else { DispatchQueue.main.async { done(["found": false, "reason": "vision-failed"]) }; return }
+                self.visionQueue.async {
+                    let W = Double(image.width), H = Double(image.height), side = W * DESK_POINT_CROP_SHARE
+                    let crop = CGRect(x: x * W - side / 2, y: y * H - side / 2, width: side, height: side)
+                    let found = deskFindObject(in: image, crop: crop, ask: .point(DeskPoint(x: x * W, y: y * H), avoid: calm ? nil : avoid.map { DeskPoint(x: $0.x * W, y: $0.y * H) }), workAreaPixels: area * W * H)
+                    var info = deskObjectInfo(id: id, found: found, imageWidth: image.width, imageHeight: image.height)
+                    info["calm"] = calm
+                    let answer = info
+                    self.queue.async { self.lastLabels = found.labels; self.lastLabelsWidth = found.labelsWidth; self.lastLabelsHeight = found.labelsHeight }
+                    DispatchQueue.main.async { done(answer) }
+                }
+            }
+            if let calm = self.calmImage { look(calm, true) } else { self.wantStill.append { look($0, false) } }
+        }
+    }
+    /// What desk memory sees now: the grids at analysis size and its numbers (never a camera picture).
+    func snapshot(_ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            var out: [String: Any] = ["desk": self.desk != nil, "state": self.lastStep.state, "noise": deskRound4(self.lastStep.noise), "changed": deskRound4(self.lastStep.changedShare),
+                                      "corners": self.corners.map { [deskRound4($0.x), deskRound4($0.y)] }]
+            if let d = self.desk {
+                out["w"] = d.w; out["h"] = d.h; out["cols"] = d.cols; out["rows"] = d.rows; out["maskCells"] = d.maskCells; out["frames"] = d.frames
+                out["brightness"] = Data(d.brightness()).base64EncodedString()
+                out["cells"] = Data(d.cellStates(tMs: Date().timeIntervalSince1970 * 1000)).base64EncodedString()
+            }
+            if !self.lastLabels.isEmpty { out["labels"] = Data(self.lastLabels).base64EncodedString(); out["labelsWidth"] = self.lastLabelsWidth; out["labelsHeight"] = self.lastLabelsHeight }
+            DispatchQueue.main.async { done(out) }
+        }
+    }
+    /// Record `seconds` of brightness grids and joints, then write them as one clip file in the exchange directory.
+    func recordClip(seconds: Double, _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            guard self.desk != nil, self.clipDone == nil, !sensesExchangeDir.isEmpty else { DispatchQueue.main.async { done(["recorded": false]) }; return }
+            self.clipFrames = []; self.clipUntil = Date().timeIntervalSince1970 * 1000 + max(1, min(DESK_CLIP_MAX_SECONDS, seconds)) * 1000
+            self.clipDone = { r in DispatchQueue.main.async { done(r) } }
+        }
+    }
+    private func finishClip() {
+        guard let done = clipDone, let d = desk else { return }
+        clipDone = nil
+        var data = deskClipHeader(width: d.w, height: d.h, corners: corners, count: clipFrames.count)
+        for f in clipFrames { data.append(f) }
+        let frames = clipFrames.count
+        clipFrames = []
+        let path = URL(fileURLWithPath: sensesExchangeDir).appendingPathComponent(DESK_CLIP_FILE).path
+        let ok = FileManager.default.createFile(atPath: path, contents: data, attributes: [.posixPermissions: 0o600])
+        done(["recorded": ok, "file": DESK_CLIP_FILE, "frames": frames, "bytes": data.count])
     }
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
@@ -92,11 +212,12 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         let now = Date().timeIntervalSince1970 * 1000
         guard let buffer = CMSampleBufferGetImageBuffer(sample) else { return }
         if preview && now - lastPreviewAt >= DESK_PREVIEW_GAP_MS { lastPreviewAt = now; writePreview(buffer) }
+        if !wantStill.isEmpty { let image = context.cgImage(buffer), asked = wantStill; wantStill = []; asked.forEach { $0(image) } }
         guard rate.admit(now) else { return }   // dropped by timestamp before any analysis
         let captured = CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sample))
         let hostNow = CMTimeGetSeconds(CMClockGetTime(CMClockGetHostTimeClock()))
         let t0 = Date().timeIntervalSince1970 * 1000
-        var hands: [[String: Any]] = []
+        var hands: [[String: Any]] = [], jointsOnly: [[String: [Double]]] = [], wrists: [DeskPoint] = []
         do {
             try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up, options: [:]).perform([request])
             for obs in request.results ?? [] {
@@ -106,16 +227,69 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 }
                 let chirality = obs.chirality == .left ? "left" : obs.chirality == .right ? "right" : "unknown"
                 hands.append(["chirality": chirality, "confidence": round4(Double(obs.confidence)), "joints": joints])
+                jointsOnly.append(joints)
+                if let w = joints["wrist"] { wrists.append(DeskPoint(x: w[0], y: w[1])) }
             }
         } catch { /* a failed analysis is a frame with no hands */ }
         let analyzeMs = Date().timeIntervalSince1970 * 1000 - t0
-        let fps = rate.observe(hands: hands.count, nowMs: now)
+        // Is a hand moving? (its wrist against the nearest wrist of the frame before; position only, never size)
+        var moving = wrists.count != lastWrists.count
+        for w in wrists { if let d = lastWrists.map({ hypot($0.x - w.x, $0.y - w.y) }).min(), d > 0.006 { moving = true } }
+        lastWrists = wrists
+        let fps = rate.observe(hands: hands.count, nowMs: now, moving: moving, cool: ProcessInfo.processInfo.thermalState == .nominal)
         let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
         seq += 1
-        let frame: [String: Any] = ["seq": seq, "w": w, "h": h, "sourceWidth": w, "sourceHeight": h, "hands": hands, "analyzeMs": round1(analyzeMs),
-                                    "captureToSendMs": round1(max(0, (hostNow - captured) * 1000) + analyzeMs), "cpuPercent": round1(cpu.sample()),
-                                    "rateFps": fps, "preview": preview, "sentAt": Date().timeIntervalSince1970 * 1000]
-        DispatchQueue.main.async { if !self.ended { self.onFrame?(frame) } }
+        var frame: [String: Any] = ["seq": seq, "w": w, "h": h, "sourceWidth": w, "sourceHeight": h, "hands": hands, "analyzeMs": round1(analyzeMs),
+                                    "rateFps": fps, "moving": moving, "preview": preview]
+        if corners.count == 4, w > 0, h > 0 {
+            let t1 = Date().timeIntervalSince1970 * 1000
+            frame["desk"] = deskFrame(buffer, width: w, height: h, now: now, joints: jointsOnly, handsJSON: hands)
+            frame["deskMs"] = round1(Date().timeIntervalSince1970 * 1000 - t1)
+        }
+        let spent = Date().timeIntervalSince1970 * 1000 - t0
+        frame["captureToSendMs"] = round1(max(0, (hostNow - captured) * 1000) + spent)
+        frame["cpuPercent"] = round1(cpu.sample()); frame["sentAt"] = Date().timeIntervalSince1970 * 1000
+        let message = frame
+        DispatchQueue.main.async { if !self.ended { self.onFrame?(message) } }
+    }
+    /// One analysed frame through desk memory: its status and events for the page; each event's part of the picture
+    /// then goes to Vision on another queue (a `deskObject` message follows).
+    private func deskFrame(_ buffer: CVPixelBuffer, width W: Int, height H: Int, now: Double, joints: [[String: [Double]]], handsJSON: [[String: Any]]) -> [String: Any] {
+        let gw = DESK_W, gh = max(DESK_CELL * 4, (DESK_W * H / W) / DESK_CELL * DESK_CELL)
+        if desk == nil || desk!.h != gh { desk = DeskMemory(width: gw, height: gh, corners: corners); calmImage = nil }
+        guard let d = desk, d.usable, let luma = deskBrightness(buffer, width: gw, height: gh, context: gridContext) else { return ["state": "no-area", "noise": 0, "changed": 0, "recalibrate": false, "relearned": false, "events": [[String: Any]]()] }
+        let r = d.step(luma, tMs: now, zones: deskHandZones(joints, width: gw, height: gh))
+        lastStep = r
+        if clipDone != nil {
+            if now <= clipUntil { clipFrames.append(deskClipFrame(t: now, handsJSON: (try? JSONSerialization.data(withJSONObject: handsJSON)) ?? Data("[]".utf8), luma: luma)) }
+            else { finishClip() }
+        }
+        var events: [[String: Any]] = []
+        if !r.events.isEmpty {
+            // Something set down is pictured as it lies now; something taken away, from the last picture of the calm desk.
+            let live = context.cgImage(buffer), before = calmImage
+            let area = Double(d.maskCells) / Double(max(1, d.cols * d.rows))
+            for e in r.events {
+                events.append(deskEventInfo(e, gridWidth: gw, gridHeight: gh))
+                guard let image = e.kind == "removed" ? (before ?? live) : live else { continue }
+                let fx = Double(image.width) / Double(gw), fy = Double(image.height) / Double(gh)
+                let hull = e.hull.map { DeskPoint(x: ($0.x + 0.5) * fx, y: ($0.y + 0.5) * fy) }
+                let bw = Double(e.x1 - e.x0) * fx, bh = Double(e.y1 - e.y0) * fy, pad = max(bw, bh) * DESK_REGION_PAD + 12
+                let crop = CGRect(x: Double(e.x0) * fx - pad, y: Double(e.y0) * fy - pad, width: bw + pad * 2, height: bh + pad * 2)
+                let id = e.id
+                visionQueue.async {
+                    let found = deskFindObject(in: image, crop: crop, ask: .region(hull), workAreaPixels: area * Double(image.width * image.height))
+                    let info = deskObjectInfo(id: id, found: found, imageWidth: image.width, imageHeight: image.height)
+                    self.queue.async { self.lastLabels = found.labels; self.lastLabelsWidth = found.labelsWidth; self.lastLabelsHeight = found.labelsHeight }
+                    DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskObject": info]) } }
+                }
+            }
+            calmImage = nil
+        }
+        // The calm desk, pictured at most once a second: no hand in view and nothing differing from the reference.
+        if r.state == "watching" && joints.isEmpty && r.events.isEmpty && r.changedShare < 0.002 && now - calmAt >= 1000 { calmImage = context.cgImage(buffer); calmAt = now }
+        if r.relearned { calmImage = nil }
+        return deskStatusInfo(r, events: events)
     }
     /// Overwrites the one preview file (temp file, then rename, so the launcher never reads half a picture).
     private func writePreview(_ buffer: CVPixelBuffer) {
@@ -134,29 +308,65 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     private func round1(_ x: Double) -> Double { (x * 10).rounded() / 10 }
 }
 
+/// A saved clip played through desk memory as if it were the camera: the same messages, at the clip's own pace.
+final class DeskReplay: @unchecked Sendable {
+    private let clip: DeskClip
+    private let queue = DispatchQueue(label: "locai.senses.deskreplay")
+    private var stopped = false
+    var onFrame: (([String: Any]) -> Void)?
+    var onEnd: ((Int) -> Void)?
+    init(clip: DeskClip) { self.clip = clip }
+    func stop() { stopped = true }   // read between frames by the loop below
+    func start() {
+        queue.async {
+            let d = DeskMemory(width: self.clip.w, height: self.clip.h, corners: self.clip.corners)
+            let began = Date().timeIntervalSince1970 * 1000, first = self.clip.frames.first?.t ?? 0
+            var sent = 0
+            for (i, f) in self.clip.frames.enumerated() {
+                if self.stopped { break }
+                let wait = (f.t - first) - (Date().timeIntervalSince1970 * 1000 - began)
+                if wait > 1 { Thread.sleep(forTimeInterval: min(1, wait / 1000)) }
+                let r = d.step(f.luma, tMs: f.t, zones: deskHandZones(f.hands, width: self.clip.w, height: self.clip.h))
+                let hands = ((try? JSONSerialization.jsonObject(with: f.handsJSON)) as? [[String: Any]]) ?? []
+                let frame: [String: Any] = ["seq": i + 1, "w": self.clip.w, "h": self.clip.h, "sourceWidth": self.clip.w, "sourceHeight": self.clip.h, "hands": hands, "analyzeMs": 0,
+                                            "captureToSendMs": 0, "cpuPercent": 0, "rateFps": 15, "moving": false, "preview": false, "replay": true, "sentAt": Date().timeIntervalSince1970 * 1000,
+                                            "desk": deskStatusInfo(r, events: r.events.map { deskEventInfo($0, gridWidth: self.clip.w, gridHeight: self.clip.h) })]
+                sent += 1
+                DispatchQueue.main.async { self.onFrame?(frame) }
+            }
+            let total = sent
+            DispatchQueue.main.async { self.onEnd?(total) }
+        }
+    }
+}
+
 final class HandPoseModule: BrokerModule {
     let id = "handPose"
-    let version = "1"
+    let version = "2"
     private var running: HandTracker?
+    private var replaying: DeskReplay?
 
     func manifest() -> [String: Any] {
-        ["id": id, "version": version, "operations": ["track"], "readiness": cameraDevices().isEmpty ? "not-applicable" : "ready",
+        ["id": id, "version": version, "operations": ["track", "desk", "replay"], "readiness": cameraDevices().isEmpty ? "not-applicable" : "ready",
          "readinessReason": cameraDevices().isEmpty ? "No camera is connected." : "", "permission": ["camera": cameraPermission()],
-         "osGating": ["minimum": "26.0"], "writes": "none", "joints": HAND_JOINTS.count, "maxHands": 2]
+         "osGating": ["minimum": "26.0"], "writes": "none", "joints": HAND_JOINTS.count, "maxHands": 2, "deskMemory": true]
     }
 
-    func shutdown() { running?.end("shutdown") }
+    func shutdown() { running?.end("shutdown"); replaying?.stop() }
 
     func invoke(_ call: BrokerCall) {
-        guard call.op == "track" else { call.fail("unsupported", "handPose has no operation \(call.op).", .invalid); return }
+        guard call.op == "track" || call.op == "desk" || call.op == "replay" else { call.fail("unsupported", "handPose has no operation \(call.op).", .invalid); return }
         guard (call.args["purpose"] as? String) == DESK_LAB_PURPOSE else { call.fail("consent", "Hand tracking runs only from the Desk Lab's Start button.", .refused); return }
-        guard running == nil else { call.fail("busy", "The Desk Lab is already tracking. Stop it first.", .refused); return }
+        if call.op == "desk" { deskOp(call); return }
+        guard running == nil, replaying == nil else { call.fail("busy", "The Desk Lab is already tracking. Stop it first.", .refused); return }
+        if call.op == "replay" { replay(call); return }
         guard let deviceId = call.args["deviceId"] as? String, !deviceId.isEmpty else { call.fail("invalid", "Choose a camera first.", .invalid); return }
         guard let device = cameraDevices().first(where: { $0.uniqueID == deviceId }) else {
             call.fail("camera-gone", "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", .unavailable); return
         }
         let fps = (call.args["fps"] as? Double) ?? Double((call.args["fps"] as? Int) ?? 10)
         let preview = (call.args["preview"] as? Bool) ?? false   // default: joints only
+        let corners = deskCorners((call.args["desk"] as? [String: Any])?["corners"])
         Task { @MainActor in
             if cameraPermission() == "not-requested" { _ = await AVCaptureDevice.requestAccess(for: .video) }
             guard cameraPermission() == "granted" else { call.fail("permission", "Camera permission is off for LocAI Senses.", .denied); return }
@@ -169,8 +379,43 @@ final class HandPoseModule: BrokerModule {
                 else { call.finish(["stopped": reason, "frames": frames], receiptExtra: ["count": frames]) }
             }
             call.onCancel = { tracker.end("stopped") }
-            do { try tracker.start(device: device, fps: fps, preview: preview); self.running = tracker }
+            do { try tracker.start(device: device, fps: fps, preview: preview, corners: corners); self.running = tracker }
             catch { call.fail("camera", "\(error)", .unavailable) }
         }
+    }
+
+    /// Something asked of the running track. Each answers once.
+    private func deskOp(_ call: BrokerCall) {
+        guard let tracker = running else { call.fail("desk-lab-off", "The Desk Lab isn't running.", .refused); return }
+        let what = (call.args["do"] as? String) ?? ""
+        let answer: ([String: Any]) -> Void = { result in call.finish(result) }
+        switch what {
+        case "corners":
+            if call.args["corners"] is NSNull || call.args["corners"] == nil { tracker.setCorners(nil, answer) }
+            else if let c = deskCorners(call.args["corners"]) { tracker.setCorners(c, answer) }
+            else { call.fail("invalid", "The work area needs four corners.", .invalid) }
+        case "relearn": tracker.relearn(answer)
+        case "point":
+            guard let x = (call.args["x"] as? NSNumber)?.doubleValue, let y = (call.args["y"] as? NSNumber)?.doubleValue, x >= 0, x <= 1, y >= 0, y <= 1 else { call.fail("invalid", "Point at a place in the picture.", .invalid); return }
+            let avoid = (call.args["avoid"] as? [NSNumber]).flatMap { $0.count >= 2 ? DeskPoint(x: $0[0].doubleValue, y: $0[1].doubleValue) : nil }
+            tracker.point(x: x, y: y, avoid: avoid, answer)
+        case "snapshot": tracker.snapshot(answer)
+        case "clip": tracker.recordClip(seconds: (call.args["seconds"] as? NSNumber)?.doubleValue ?? 10, answer)
+        default: call.fail("unsupported", "The Desk Lab has no action \(what).", .invalid)
+        }
+    }
+
+    private func replay(_ call: BrokerCall) {
+        let name = (call.args["file"] as? String) ?? DESK_CLIP_FILE
+        guard !sensesExchangeDir.isEmpty, !name.contains("/"), !name.contains(".."),
+              let data = FileManager.default.contents(atPath: URL(fileURLWithPath: sensesExchangeDir).appendingPathComponent(name).path), let clip = deskDecodeClip(data), !clip.frames.isEmpty else {
+            call.fail("invalid", "That clip can't be read.", .invalid); return
+        }
+        let r = DeskReplay(clip: clip)
+        r.onFrame = { frame in call.chunk(frame) }
+        r.onEnd = { [weak self] frames in self?.replaying = nil; call.finish(["stopped": "replay-ended", "frames": frames], receiptExtra: ["count": frames]) }
+        call.onCancel = { r.stop() }
+        replaying = r
+        r.start()
     }
 }

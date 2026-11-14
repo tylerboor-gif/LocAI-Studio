@@ -247,6 +247,8 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6873-desk-tracker.ts',
   'tests/mounted-ui/v6873-desk-smooth.tsx',
   'tests/live-session/v6873-desk-rate-swift.ts',
+  'tests/live-session/v6873-desk-memory.ts',
+  'tests/live-session/v6873-desk-senses.ts',
   'tests/storage-integrity/v6873-kept-objects.ts',
   'tests/live-session/v6873-object-intents.ts',
   'tests/live-session/v6873-object-lift.ts',
@@ -416,6 +418,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v686-shortcuts.ts',
   'tests/live-session/v6873-object-cutout.ts',
   'tests/live-session/v6873-desk-rate-swift.ts',
+  'tests/live-session/v6873-desk-memory.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

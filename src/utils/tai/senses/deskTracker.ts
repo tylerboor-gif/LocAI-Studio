@@ -13,15 +13,19 @@ import type { DeskFrame, Joint, JointName, TrackedHand } from './deskLab';
 
 export const SMOOTH_MS = 45;
 export const FADE_MS = 200;
+/** The furthest a joint is drawn ahead of where it was last seen (share of the picture). */
+export const PREDICT_MAX = 0.04;
 
 export interface DrawnHand { chirality: TrackedHand['chirality']; alpha: number; joints: Partial<Record<JointName, Joint>> }
-interface Track { chirality: TrackedHand['chirality']; target: Partial<Record<JointName, Joint>>; shown: Partial<Record<JointName, Joint>>; seenAt: number; goneAt: number | null }
+interface Track { chirality: TrackedHand['chirality']; target: Partial<Record<JointName, Joint>>; /** the newest analysed joints, unpredicted */ last: Partial<Record<JointName, Joint>>; shown: Partial<Record<JointName, Joint>>; seenAt: number; goneAt: number | null }
 
 const wristOf = (j: Partial<Record<JointName, Joint>>) => j.wrist ?? j.middleMCP ?? null;
 
 export class HandSmoother {
   private tracks: Track[] = [];
   private lastStep: number | null = null;
+  /** `predict` (v6.8.7.3 Desk Lab rework D8): draw the joints one analysed frame ahead by their velocity. */
+  constructor(private predict = false) {}
   reset() { this.tracks = []; this.lastStep = null; }
   /** A new analysed frame (its hands, at local time `now`). Hands are matched to tracks by side, then by nearest wrist. */
   push(hands: readonly TrackedHand[], now: number) {
@@ -34,8 +38,17 @@ export class HandSmoother {
         const tw = wristOf(t.target), d = w && tw ? Math.hypot(w[0] - tw[0], w[1] - tw[1]) : 0.5;
         if (d < bestD && d < 0.35) { best = t; bestD = d; }
       }
-      if (best) { free.delete(best); best.target = { ...h.joints }; best.chirality = h.chirality; best.seenAt = now; }
-      else this.tracks.push({ chirality: h.chirality, target: { ...h.joints }, shown: structuredCloneJoints(h.joints), seenAt: now, goneAt: null });
+      if (best) {
+        free.delete(best);
+        // D8: aim one analysed frame ahead along each joint's own movement, so the drawn hand doesn't trail the real one.
+        const prev = best.last, dt = now - best.seenAt, next: Partial<Record<JointName, Joint>> = {};
+        for (const [name, p] of Object.entries(h.joints) as Array<[JointName, Joint]>) {
+          const q = this.predict && dt > 0 && dt < 250 ? prev[name] : undefined, lead = (c: number, d: number) => c + Math.max(-PREDICT_MAX, Math.min(PREDICT_MAX, c - d));
+          next[name] = q ? [lead(p[0], q[0]), lead(p[1], q[1]), p[2]] : [...p];
+        }
+        best.last = { ...h.joints }; best.target = next; best.chirality = h.chirality; best.seenAt = now;
+      }
+      else this.tracks.push({ chirality: h.chirality, target: { ...h.joints }, last: { ...h.joints }, shown: structuredCloneJoints(h.joints), seenAt: now, goneAt: null });
     }
     for (const t of free) t.goneAt = now;
   }

@@ -13,7 +13,7 @@ import { launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from 
 import { liftedCapture, type LookCapture } from './look';
 
 export const DESK_LAB_PURPOSE = 'desk-lab';
-export type LiftMiss = 'no-hand' | 'no-object-near-hand' | 'only-the-hand' | 'no-clear-object' | 'vision-failed';
+export type LiftMiss = 'no-hand' | 'no-object-near-hand' | 'only-the-hand' | 'no-clear-object' | 'vision-failed' | 'no-picture';
 export interface LiftBox { x: number; y: number; w: number; h: number }
 interface LiftFacts { stillWidth: number; stillHeight: number; hands: number; stillMs: number; totalMs: number; warm: boolean; camera: string }
 /** What a lift reports besides the picture: numbers only (the probes read these). */
@@ -38,7 +38,7 @@ export async function liftObject(deviceId: string, opts: { signal?: AbortSignal;
   try {
     const { result: r } = await nativeInvoke<RawLift>('senses', 'objectLift', 'lift', { deviceId, ...(opts.aim ? { focus: opts.aim.focus, mode: opts.aim.mode } : {}) }, { consentRef: await grant(), deadlineMs: 15_000, signal: opts.signal, trace: false });
     if (r.found !== true || typeof r.cutout !== 'string' || typeof r.sha256 !== 'string') {
-      const reason = (['no-hand', 'no-object-near-hand', 'only-the-hand', 'no-clear-object', 'vision-failed'] as const).find(x => x === r.reason) ?? 'no-object-near-hand';
+      const reason = (['no-hand', 'no-object-near-hand', 'only-the-hand', 'no-clear-object', 'vision-failed', 'no-picture'] as const).find(x => x === r.reason) ?? 'no-object-near-hand';
       return { found: false, reason, ...facts(r) };
     }
     const png = pngBytes(r.cutout), b = r.box ?? { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
@@ -47,6 +47,20 @@ export async function liftObject(deviceId: string, opts: { signal?: AbortSignal;
   } catch (e) {
     const code = e instanceof NativeCallError ? e.code : '';
     return { found: false, reason: code === 'camera-gone' ? 'camera-gone' : code === 'desk-lab-off' ? 'desk-lab-off' : 'failed', message: String((e as Error)?.message ?? e).slice(0, 200) };
+  }
+}
+/** v6.8.7.3 Desk Lab rework (D5): the copy of an object the desk knows comes from the picture desk memory took of it at
+ *  rest, with no hand on it (`objectId`: the id LocAI Senses knows that picture by). No still is taken. Never throws. */
+export async function liftKnownObject(objectId: number, opts: { signal?: AbortSignal } = {}): Promise<LiftResult> {
+  try {
+    const { result: r } = await nativeInvoke<RawLift>('senses', 'objectLift', 'lift', { object: objectId }, { consentRef: await grant(), deadlineMs: 10_000, signal: opts.signal, trace: false });
+    if (r.found !== true || typeof r.cutout !== 'string' || typeof r.sha256 !== 'string') return { found: false, reason: 'no-picture', ...facts(r) };
+    const png = pngBytes(r.cutout), b = r.box ?? { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
+    return { found: true, png, dataUri: `data:image/png;base64,${r.cutout}`, sha256: r.sha256, width: Number(r.width) || 0, height: Number(r.height) || 0, bytes: png.length,
+      box: { x: unit(b.x), y: unit(b.y), w: unit(b.w), h: unit(b.h) }, analyzeMs: Number(r.analyzeMs) || 0, ...facts(r) };
+  } catch (e) {
+    const code = e instanceof NativeCallError ? e.code : '';
+    return { found: false, reason: code === 'desk-lab-off' ? 'desk-lab-off' : 'failed', message: String((e as Error)?.message ?? e).slice(0, 200) };
   }
 }
 /** Where is the object? One still, no picture made or sent: only its box (0–1 of the still), for the border the Desk Lab
