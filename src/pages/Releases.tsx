@@ -25,6 +25,21 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.7.3',date:'Nov 14, 2026',label:'Pick It Up · Owner smoke: exceptions recorded (v6.8.7.2’s carried; Checkpoint B pending) · Qualification in progress · Candidate, not released',changes:[
+    {type:'✨',text:'Conversations go to the right model. Apple’s on-device model answers quick things, Qwen answers anything that needs explaining, and Apple’s private cloud comes third, never first. Say “think hard” or “think harder” to send a question straight there. Health and Routing show how much of the private cloud’s quota is left.'},
+    {type:'✨',text:'Memory: TAI picks up things worth keeping as you talk, without asking you to approve each one, and lets them go when they stop coming up. What you ask him to remember stays. Ask “what did we talk about last time?” and he answers from past conversations, with their dates.'},
+    {type:'✨',text:'Your conversations and TAI’s settings are now stored on the Mac by LocAI, not in the browser, so clearing site data doesn’t lose them.'},
+    {type:'✨',text:'Automations: a new “Say” action has TAI say something aloud at the time you set, and the builder shows every section at once, in any order. If LocAI wasn’t running when a Say or a “Remind me” was due, TAI tells you at the start of your next conversation.'},
+    {type:'🎨',text:'Sources show as pills under an answer: the site’s name, and the page, when it was read and the passage used when you open one. TAI no longer reads web addresses aloud.'},
+    {type:'🎨',text:'The Desk Lab is smoother: the picture is the camera’s own live video, LocAI Senses sends only the hand joints, and the numbers refresh twice a second.'},
+    {type:'✨',text:'The replicator, in the Desk Lab: hold something up and make the Expand gesture to lift a copy of it onto the stage. Move it, rotate it, magnify it, put it on the shelf (up to three), and flip it once you’ve lifted the other side. TAI looks at it only when you enlarge it.'},
+    {type:'⚠️',text:'First version of lifting an object: the edges of the cut-out are rough around your fingers.'},
+    {type:'✨',text:'Keeping objects: press Keep on the enlarged copy, or say “keep this object”. Kept objects stay on the Mac until you delete them. Say “show me my …” to bring one back, “forget this object” to delete it, or use “Kept objects” in the Desk Lab.'},
+    {type:'🐛',text:'Talking over TAI now works on a quiet microphone, and one word, “stop” or “wait”, stops him.'},
+    {type:'🎨',text:'Charts in Health and Routing now have legends that name every colour and marker.'},
+    {type:'💡',text:'The repository was cleaned up: old evidence and build papers moved to an archive branch, and a check stops new ones being added.'},
+    {type:'⚠️',text:'Owner-accepted exceptions are carried from v6.8.7.2. Nothing new in this version has been checked on your Mac yet, and the milestone grid has not been run on it. This is a candidate, NOT RELEASED and NOT QUALIFIED.'},
+  ]},
   {version:'v6.8.7.2',date:'Nov 13, 2026',label:'Check-Up · Owner smoke: exceptions recorded (v6.8.7.1’s carried; Checkpoints A and B pending) · Qualification in progress · Candidate, not released',changes:[
     {type:'✨',text:'Decision Lab › TAI’s models: one sentence on how TAI is doing, then Overview, Health, Skills, Routing, Turns and Workbench. Every reading says a word (Good, OK, Struggling), what it means and the number, and compares with your normal once there are 20 turns to go on.'},
     {type:'✨',text:'Check-ups: nine skills run through Apple’s Evaluations framework on this Mac, for Apple’s model and for Qwen. You see the time it will take before starting, can cancel, and each failure opens in the Workbench. Judged scores say they were judged. A check-up only starts when you click.'},
