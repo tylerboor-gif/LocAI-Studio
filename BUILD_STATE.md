@@ -11,7 +11,7 @@ Pocket voice that is still loading instead of using Apple's voice. **Desk Checkp
 camera picture; the desk as one of TAI's senses (a demonstrative about what Ty indicates, or the routing decision's new
 `needs_desk_look`, takes one picture for the on-device model only; a flash and a TAI Activity entry each time; one
 switch, on by default); highlighting by number; handing a copy to TAI; names; more sides of a picked-up object; probe
-stage `desk-2`. Verified on Linux; the sandbox Mac result is in the report. **Never run on a real camera or with Ty's
+stage `desk-2`. Verified on Linux and by the sandbox Mac on `9e2410e9` (Senses compiles, Swift tests 10 of 10, quick lane 166 of 166). **Never run on a real camera or with Ty's
 models.** No candidate.
 Status and next steps: [RESUME](RESUME.md) · [Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md) ·
 [Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md).

@@ -74,7 +74,12 @@ pointing would have been refused every time; and a name suggestion was recorded 
 
 ## The sandbox Mac
 
-SANDBOX_PLACEHOLDER
+`sandbox-ci` on `9e2410e9` (the same Swift as this checkpoint; the commits after it change only TypeScript, tests and
+documents): typecheck PASS, production build PASS, **LocAI Senses built from these Swift sources** (the numbered desk
+picture and "more sides" compile), the Swift-only test files 10 of 10 PASS, quick lane 166 of 166 files passed
+(ESCALATED, as on Linux), design lint PASS. `evals-package-build` fails there only, as before.
+
+What the sandbox cannot show: it has no camera and no models. The new camera code compiles but has never seen a frame.
 
 ## Measured, not known (the `desk-2` receipt answers these)
 

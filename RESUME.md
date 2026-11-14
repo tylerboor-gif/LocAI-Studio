@@ -17,7 +17,7 @@ Ty ran Desk Checkpoint 1 on `c90d681b` (`desk-1`: 8 pass, 1 fail, 3 not run; "mi
 |---|---|
 | Gates 0–7, Checkpoints A and B | Done. Reports in [the build's folder](docs/build-contract/v6.8.7.3/). Checkpoint B's Desk Lab answers are replaced by the rework. |
 | Desk Checkpoint 1 (D1–D9, D13–D15) | Run by Ty. Receipt read; its findings and fixes are in the Checkpoint 2 report. |
-| Desk Checkpoint 2 (D5 "more sides", D10–D12) | Built. Verified on Linux; the sandbox Mac compiles the Swift (see the report). **Never run on a real camera or with Ty's models.** Needs Ty's `desk-2` receipt. |
+| Desk Checkpoint 2 (D5 "more sides", D10–D12) | Built. Verified on Linux and by the sandbox Mac on `9e2410e9` (Senses compiles; Swift tests 10 of 10; quick lane 166 of 166). **Never run on a real camera or with Ty's models.** Needs Ty's `desk-2` receipt. |
 | Owner Checkpoint B again (`pickup-b`, hands-on list, candidate) | After Ty's Desk Checkpoint 2 review. `pickup-b`'s two old replica steps are replaced by `desk-pickup` and `desk-handling`. |
 
 ## Continue here (for a fresh session)
