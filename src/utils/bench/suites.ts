@@ -384,12 +384,19 @@ export const RETIRED_TESTS: readonly RetiredTest[] = [
   { file: 'tests/live-session/laya-result-truth.tsx', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
 ];
 /** v6.8.6.5 Gate 1b: claims whose feature was removed. A baseline test may stop proving one, and a suite may stop declaring
- *  it, only while it is listed here with the owner's authorization (preflight checks both). */
-export interface RetiredClaim { claim: string; retiredIn: string; authorization: string; reason: string }
+ *  it, only while it is listed here with the owner's authorization (preflight checks both).
+ *  v6.8.7.3: with `file`, the claim is retired for that one test file only (the part of it that file proved is gone);
+ *  other files still make it, and no suite may stop declaring it. */
+export interface RetiredClaim { claim: string; retiredIn: string; authorization: string; reason: string; file?: string }
 export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
   { claim: 'v685.always_on_background', retiredIn: '6.8.6.5', authorization: "Ty, 2026-11-07 (v6.8.6.5 build plan, Gate 1b): tests that only cover Background presence may be retired, reason \"feature removed\"", reason: 'Feature removed: Background presence is replaced by calendar-relative triggers (v6.8.6.3 Gate G).' },
+  { claim: 'v6833.ollama.hub_unavailable_honest', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'v6833.ollama.late_install_listed', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'v6833.ollama.stale_seat_never_dispatched', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'v6833.ollama.text_capability_required', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'governor.evidence', file: 'tests/provider-wire/governor-decisions.ts', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: "Feature removed: this file's one governor.evidence check was Ollama's text readiness (v6.8.7.2 Gate 0). tests/storage-integrity/governor-evidence.ts still makes the claim." },
 ];
-export const isRetiredClaim = (claim: string) => RETIRED_CLAIMS.some(r => r.claim === claim);
+export const isRetiredClaim = (claim: string, file?: string) => RETIRED_CLAIMS.some(r => r.claim === claim && (!r.file || r.file === file?.replace(/\\/g, '/')));
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
 
 /**

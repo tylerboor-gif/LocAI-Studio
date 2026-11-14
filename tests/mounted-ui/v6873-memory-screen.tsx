@@ -95,6 +95,33 @@ try {
     assert.ok(!(await memoryList({ includeDeleted: true })).some(m => m.id === episode.id && m.text), 'its text is gone');
     await act(async () => r.unmount());
   });
+
+  // Checkpoint B: the switch for the memory probe's aging step. It is a shared Toggle in a SettingRow, on by default;
+  // turning it off is kept by the launcher's memory store, which then refuses to age even a probe's own memory.
+  await provesAsync({ ...C, id: 'v6873.cb.memory_probe_aging_switch', sourceRef: 'TaiMemoryPanel → memory/client → /tai/memory/probe-aging → createMemoryStore.setProbeAging / probeExpire' }, async () => {
+    const store = tai.memory() as { put: (m: Record<string, unknown>, o?: Record<string, unknown>) => { memory: { id: string } }; status: () => { probeAging: boolean }; probeExpire: (id: string) => { expired: boolean }; get: (id: string) => { deletedAt?: number; text: string } };
+    let r!: TestRenderer.ReactTestRenderer;
+    await act(async () => { r = TestRenderer.create(<TaiMemoryPanel />); });
+    await until(() => r.root.findAll(n => n.props['data-memory-list']).length > 0, 'panel read');
+    const toggle = () => r.root.findAll(n => n.type === 'button' && n.props['data-tai-probe-aging'])[0];
+    assert.equal(toggle().props.role, 'switch'); assert.equal(toggle().props['aria-checked'], true, 'allowed until you turn it off');
+    const row = r.root.findAll(n => typeof n.type === 'string' && /ui-setting-row/.test(String(n.props.className ?? '')) && n.findAll(x => x === toggle()).length > 0)[0];
+    assert.equal(row.findAll(n => typeof n.type === 'string' && /ui-setting-help/.test(String(n.props.className ?? ''))).length, 1, 'one line of help');
+    assert.match(text(row), /never touch yours/);
+    const mine = () => store.put({ text: `A probe line about the cobalt drawer ${Math.random()}.`, kind: 'fact', source: 'tai-noticed', category: 'about-you', sourceRefs: ['turn:locai-probe-memory-ui-u1', 'session:locai-probe-memory-ui'] }, { by: 'noticer' }).memory;
+
+    await act(async () => { toggle().props.onClick(); });
+    await until(() => store.status().probeAging === false && toggle().props['aria-checked'] === false, 'off is kept by LocAI and shown');
+    assert.ok(paths.some(p => p.endsWith('/tai/memory/probe-aging')));
+    const a = mine();
+    assert.throws(() => store.probeExpire(a.id), (e: Error & { code?: string }) => e.code === 'probe-aging-off');
+    assert.equal(store.get(a.id).deletedAt, undefined, 'not aged');
+
+    await act(async () => { toggle().props.onClick(); });
+    await until(() => store.status().probeAging === true && toggle().props['aria-checked'] === true, 'on again');
+    assert.equal(store.probeExpire(a.id).expired, true);
+    await act(async () => r.unmount());
+  });
 } finally { setNativeTransportForTests(null); setMemoryTransportForTests(null); await tai.native.shutdown(); tai.shutdown(); await new Promise<void>(r => server.close(() => r())); }
 
 finishEvidenceSuite('v6.8.7.3 D2 TAI memory screen, mounted');

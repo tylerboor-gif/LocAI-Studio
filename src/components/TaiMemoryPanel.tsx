@@ -7,8 +7,8 @@
 // a memory. Built from the shared blocks. Reads once when opened, on Refresh and when the log filter changes; no polling.
 import { useCallback, useEffect, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
-import { learnedLog, memoryExport, memoryForgetNoticed, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
-import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, TextArea, Verdict } from './ui';
+import { learnedLog, memoryExport, memoryForgetNoticed, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
+import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict } from './ui';
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
 
 const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted' };
@@ -140,6 +140,9 @@ export function TaiMemoryPanel() {
           control={<Select label="Match memories by" value={(status.manifest.embedding?.backend === 'apple-nl' ? 'apple-nl' : 'keyword') as 'apple-nl' | 'keyword'} width="lg"
             options={[{ value: 'apple-nl', label: 'Apple NaturalLanguage (on this Mac)' }, { value: 'keyword', label: 'Keywords only' }]}
             onChange={v => void act(() => memorySetBackend(v), 'Changed; memories are re-indexed.')} />} />
+        <SettingRow label="Let the memory probe age its own test memory" help="The probe makes one memory of its own fade early to prove fading works; it can never touch yours. Off: LocAI refuses, and that step is reported as not run."
+          control={<Toggle label="Let the memory probe age its own test memory" checked={status.probeAging !== false} data-tai-probe-aging
+            onChange={on => void act(() => memorySetProbeAging(on), on ? 'The memory probe may age its own test memory.' : 'LocAI now refuses to age a memory for the probe.')} />} />
         <ButtonRow><Button onClick={() => void download()}>Export TAI memory</Button></ButtonRow>
         <p className="tai-fine">Stored at {status.path}.</p>
       </Disclosure>
