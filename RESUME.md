@@ -9,29 +9,38 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 Version 6.8.7.3. Every gate of the original plan is built. The Desk Lab was **reworked** from
 [Desk Lab rework](docs/build-contract/v6.8.7.3/LocAI_v6_8_7_3_DESK_LAB_REWORK_2026-11-14.md) in two checkpoints.
-Ty ran Desk Checkpoint 1 on `c90d681b` (`desk-1`: 8 pass, 1 fail, 3 not run; "miles ahead of where we started").
-**Desk Checkpoint 2 (TAI) is built and waiting for Ty**:
+Ty ran Desk Checkpoint 1 on `c90d681b` and Desk Checkpoint 2 on `37df728c` (`desk-2`: 4 pass, 1 fail, 5 not run).
+**The fixes from his `desk-2` run are built and waiting for him**; see "After Ty's `desk-2` run" in
 [Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md). No candidate is named.
 
 | Part | State |
 |---|---|
 | Gates 0–7, Checkpoints A and B | Done. Reports in [the build's folder](docs/build-contract/v6.8.7.3/). Checkpoint B's Desk Lab answers are replaced by the rework. |
-| Desk Checkpoint 1 (D1–D9, D13–D15) | Run by Ty. Receipt read; its findings and fixes are in the Checkpoint 2 report. |
-| Desk Checkpoint 2 (D5 "more sides", D10–D12) | Built. Verified on Linux and by the sandbox Mac on `9e2410e9` (Senses compiles; Swift tests 10 of 10; quick lane 166 of 166). **Never run on a real camera or with Ty's models.** Needs Ty's `desk-2` receipt. |
-| Owner Checkpoint B again (`pickup-b`, hands-on list, candidate) | After Ty's Desk Checkpoint 2 review. `pickup-b`'s two old replica steps are replaced by `desk-pickup` and `desk-handling`. |
+| Desk Checkpoint 1 (D1–D9, D13–D15) | Run by Ty. Receipt read and acted on. |
+| Desk Checkpoint 2 (D5 "more sides", D10–D12) | Run by Ty once. The main failure (every desk look refused: the vision check was never run) is fixed with its cause proven; his other notes are fixed or instrumented. **The fixes have not run on his Mac.** Needs a second `desk-2` receipt. |
+| Owner Checkpoint B again (`pickup-b`, hands-on list, candidate) | After Desk Checkpoint 2 is clean or sorted. |
 
 ## Continue here (for a fresh session)
 
-1. **Wait for Ty.** He runs `npm run probe -- --stage desk-2 --sha $(git rev-parse HEAD)` and reviews.
+1. **Wait for Ty.** He runs `npm run probe -- --stage desk-2 --sha $(git rev-parse HEAD)` again.
 2. **Read the `desk-2` receipt** from issue #101 (last comment; `get_comments` with `perPage: 1` and the last page).
    Fix one thing at a time, the receipt naming the cause (house rule 15). What to look for:
-   - `desk2-what-is-this`: `NO_DEMONSTRATIVE_LOOK` → the pointing rule didn't fire (was something indicated? `deskSense.fact()`), `LOOK_NOT_ATTACHED` → the picture path (`senses/deskLook.ts take`).
-   - `desk2-where-to-start`: `NO_DESK_LOOK_RECORDED` → Apple's routing decision didn't set `needs_desk_look` (the field's description and `deskRouterInstructions` in `router/intents.ts`); `NO_HIGHLIGHT` → Qwen didn't answer with "number N" (the note in `deskLook.ts`).
-   - `desk2-sides`: `NO_SIDE_ADDED` → `deskFindSide` (`Senses/DeskVision.swift`) and `deskSideCut` (`DeskMemory.swift` and its twin).
-   - `desk2-tai-preview`: `TAI_OVER_A_CONTROL`, `TAI_DID_NOT_MOVE_ASIDE` → `senses/deskPresence.ts`.
-   - The desk-1 steps that came back "not run" (`desk-objects`, `desk-pickup`, `desk-replay`) and `desk-select` are worth one more `desk-1` run: the probes now count the whole run.
+   - `desk2-what-is-this`: `LOOK_REFUSED_VISION_NOT_READY` → Qwen isn't started or fails its vision check on his Mac
+     (TAI's own sentence says which; `ensureVisionReady` in `senses/look.ts`). `LOOK_REFUSED_NO_PICTURE` → the object
+     has no at-rest picture. `medianMs` is the time to arm the look; a slow ANSWER after that is Qwen, and the question
+     becomes memory (his Mac is short of it with the Desk Lab on).
+   - `desk2-where-to-start`: `DECISION_SAID_NO_DESK_LOOK` → Apple's decision answered none (the field's description and
+     `deskRouterInstructions` in `router/intents.ts`); `DECISION_NOT_ANSWERED` → it failed; `NO_DESK_LOOK_RECORDED`
+     with no decisions → the turn wasn't flagged by the pre-screen or Apple wasn't ready; `NO_HIGHLIGHT` → Qwen
+     didn't say "number N".
+   - `desk2-sides`: the reason counts and `medianRatio` say which bound to move (`deskSideCut` in `DeskMemory.swift`
+     and its twin; `deskFindSide` in `DeskVision.swift`).
+   - `desk2-tai-preview`: `underHandRows`, `movedAside`.
+   - If conversations still drop out: ask for the export of one that did; read `record.evidence.timeline.events`
+     (the stop event's reason, its time against the start, any error on the first reply).
+   - The desk-1 steps that came back "not run" are still worth one more `desk-1` run.
 3. **A clip Ty attaches can be replayed here:** `node -e "import('./scripts/tai-native/desk-memory.mjs').then(async m => { const { gunzipSync } = await import('node:zlib'); const { readFileSync } = await import('node:fs'); console.log(m.replayClip(m.decodeClip(gunzipSync(readFileSync(process.argv[1])))).lines.join('\n')); })" <clip.ldc.gz>`.
-   Never commit a snapshot or a clip.
+   Never commit a snapshot, a clip or an exported conversation.
 4. **Then** Owner Checkpoint B as the original plan has it (full `pickup-b`, hands-on list, candidate named only when clean or sorted).
 5. Run `npm run test:quick` and `npm run typecheck` before each push (a fresh clone needs
    `git fetch --depth=200 origin main` first). Never dispatch the grid or merge.
@@ -71,7 +80,8 @@ Ty ran Desk Checkpoint 1 on `c90d681b` (`desk-1`: 8 pass, 1 fail, 3 not run; "mi
 - Same number on return is by size only (Ty: fine for now).
 - Person segmentation is not used to keep arms out; the joints and a forearm brush are.
 - An object lying across the edge of the work area is never outlined.
-- Turning a copy over by rolling the wrist is not a gesture (out of the rework's scope). Question 1 below.
+- Mini TAI's fallback spot on the picture ignores controls, so with no free corner he could sit over the shelf. Not seen; not fixed.
+- Conversations dropping out at the start (Ty, desk-2 run): no cause found.
 - Extra sides are not saved with a kept object (front and back only).
 - A hand-over with no conversation answers only if Qwen is already loaded.
 - With a Qwen-only option there is no routing decision, so only the pointing rule and naming work.
@@ -87,23 +97,15 @@ Ty ran Desk Checkpoint 1 on `c90d681b` (`desk-1`: 8 pass, 1 fail, 3 not run; "mi
 
 ## Questions for Ty
 
-1. **Turning a copy with your wrist.** What felt wrong: it turned too little for how far you turned, the wrong way,
-   in jumps, or you expected it to flip over to its other side? Today a hand turning flat on the desk (like a dial)
-   turns the copy; rolling the wrist over does nothing.
-2. **TAI's size on the picture.** He is at his smallest allowed size (128 px). If he is in the way at the normal
-   preview size, should he be smaller there, or sit just outside the picture until the 2× view?
-3. **"It".** "What is this" looks by rule. "What is it" is left to Apple's routing decision so that "what time is it"
-   never looks. If "what is it" often fails to look, should "it" join the rule and take the occasional wrong look?
-4. **Still open from before:** "Ty" as TAI's name while talking over him (if a receipt says `…_YIELDED`); a full shelf
+1. **Conversations dropping out.** If it happens again, export that conversation and attach it to the session. Did it
+   happen with the Desk Lab stopped as well, or only while it was running?
+2. **"It".** Still open: "what is this" looks by rule; "what is it" is left to Apple's routing decision.
+3. **Still open from before:** "Ty" as TAI's name while talking over him (if a receipt says `…_YIELDED`); a full shelf
    refuses a lift; an unnamed object is kept as "Object kept ⟨date⟩".
 
-Answered on 2026-11-14: corners in a fixed order (yes, worked well); a pick-up while tidying (yes: see below);
-same number by size (yes, for now); Swift for Linux (yes); `apple-bridge` (keep it).
-
-**Not yet done from those answers:** Ty answered "Yes" to "should a pick-up need the object to be selected first".
-Today a known object leaving under a closed hand still lifts a copy without being selected first. Changing it is one
-line (`DeskWatch.left`), held back so his Checkpoint 2 review tests the same pick-up he approved in Checkpoint 1; ask
-him to confirm before changing it.
+Answered on 2026-11-14: corners in a fixed order (yes); same number by size (yes, for now); Swift for Linux (yes);
+`apple-bridge` (keep it); a wrist turn should flip the copy over (built); TAI's size on the picture is right;
+"a pick-up needs the object selected first": hold off.
 
 ## Owner-accepted exceptions (carried unchanged from v6.8.7.2)
 

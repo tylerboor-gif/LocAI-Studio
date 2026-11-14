@@ -81,6 +81,40 @@ picture and "more sides" compile), the Swift-only test files 10 of 10 PASS, quic
 
 What the sandbox cannot show: it has no camera and no models. The new camera code compiles but has never seen a frame.
 
+## After Ty's `desk-2` run on `37df728c` (2026-11-14)
+
+Receipt (issue #101): 4 pass, 1 fail, 5 not run. Ty also attached one exported conversation and seven notes.
+
+| What Ty saw | Cause | Done |
+|---|---|---|
+| "What is this" did nothing; answers took very long or never came (`desk2-what-is-this` FAIL `LOOK_NOT_ATTACHED`: 2 looks, both refused) | **Proven from the receipt, the conversation's consent rows and the code.** The pointing rule fired both times and the object's picture was fetched. The launcher shows a picture to Qwen only after Qwen's vision check has passed in this run of the worker, and the desk look never ran that check (a spoken "look" does). So both looks were refused, the turn went on with no picture, and Apple's model was left to answer "What is this?" with nothing to see: a minute of silence and a reminders read in the export. | A desk look runs the vision check first (once per worker). If he still can't look, **TAI says why** himself and no model answers blind. The record and the probe now name the reason (`LOOK_REFUSED_VISION_NOT_READY`, `LOOK_REFUSED_NO_PICTURE`). |
+| Slow turns with the Desk Lab on | With the desk live, every turn LocAI didn't recognise waited for an extra routing decision (seconds on Ty's Mac), even under his "pre-screen" arrangement that normally skips it. Whether Qwen itself is slow while the camera runs is **not measured**. | The decision is asked about the desk only for turns the pre-screen flags (questions, long or specialist turns, follow-ups). While Qwen reads a desk picture the hand analysis holds at 15 a second instead of 30 (it lets go by itself after 45 s). |
+| "Where do I start?" recorded no desk look | Unknown: the receipt couldn't say whether the decision was asked or what it answered. | A `desk-decision` row each time; the probe reports them (`DECISION_SAID_NO_DESK_LOOK`, `DECISION_NOT_ANSWERED`). |
+| Conversations dropping out at the start | **No cause found** in today's changes (TAI's move onto the picture, the 2× view, the voice wait). One unproven possibility: Mini TAI's End-session button now sits on the picture. | Nothing changed. An export of a conversation that dropped would settle it (the timeline's stop event and its reason). |
+| A copy can't be dropped on TAI because he moves away from the hand | By design he moved aside from any hand. | While a copy is held he stays put and shows a quiet ring; a drop counts within his orb plus 40%. |
+| The probe said no hand was over TAI, though he moved aside | A row was written only when he switched corners. | A row whenever his place changes with a hand near, and when a hand covers him and he stays. Which shift moved him on Ty's Mac is not proven. |
+| Mini TAI loses his event horizon on the picture and doesn't get it back | **Proven.** The ring was put into the dock's element once; moving the dock into the 2× view and back makes a new element, and the ring stayed in the old one. | The ring, the dock's placement and the scene follow the element. A mounted test fails on the old code. |
+| "More sides" didn't seem to work (`desk2-sides`: 26 tries, 1 added) | Unknown without his camera: a failed try gave no reason. | Every failed try has a reason, on the copy's panel and in the receipt (mostly hand, too small, too big, couldn't pick it out) with the size ratio. No threshold was loosened. Sides need a copy: grab the object with a closed hand (or select it) and lift it clear. A copy made with Lift or by pointing now opens to sides when its object is picked up, and says so until then. |
+| Shelf items can't be selected | Not unclickable in the code. A copy shelved at the right edge came back at that same spot, under the shelf, so a click looked like nothing; and no hand gesture reached the shelf. | It comes back clear of the shelf. An open hand over a shelf item highlights it; closing the hand brings it back already held. |
+| Ty expected a wrist turn to flip the copy over | It only turned in the picture's plane. | Rolling the hand over (palm down ↔ palm up) while holding a copy flips it: to the next side when it has several, to its mirror image when it has one. Read from which way the knuckles run, never from the hand's size. |
+
+Ty's answers: TAI's size on the picture is right; hold off on "a pick-up needs selecting first".
+
+Checked on Linux after these changes: typecheck, the full quick lane (every file that ran passed; ESCALATED as
+before), `npm run probe:test` 117 of 117, the design lint. New or extended tests: the vision check before a look and
+the refusal sentence through the hybrid brain, the cloud wrapper and the Qwen-only wrapper (no model called); each
+sides reason in JavaScript and Swift; the roll flip (a roll flips once, a wobble at edge-on doesn't, no spin during
+the roll, two hands don't flip); the shelf by click and by hand; TAI's ring through the 2× view and back; the
+hand-over wait.
+
+The sandbox Mac on `525a877a` (the code of these fixes): typecheck PASS, production build PASS, **LocAI Senses built
+from these Swift sources** (the vision yield, the side reasons), Swift-only tests 10 of 10 PASS, quick lane 166 of 166
+files passed (ESCALATED), design lint PASS. `evals-package-build` fails there only, as before (this time with the code
+`ENGINE_CHECK_FAILED` instead of `FRAMEWORK_NOT_USED`; nothing in this work touches it).
+
+**Not verified anywhere:** that the vision check passes on Ty's Mac and Qwen then answers in reasonable time; the roll
+flip and the shelf gestures on a real hand; the reasons "more sides" will give.
+
 ## Measured, not known (the `desk-2` receipt answers these)
 
 - Whether Apple's routing model sets `needs_desk_look` sensibly on Ty's questions ("where do I start?").
