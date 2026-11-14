@@ -34,7 +34,7 @@ import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from 
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, APPS, outDirFor } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
@@ -48,6 +48,10 @@ import { createBrowserIdle } from './browser-idle.mjs';
 export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
 /** v6.8.7.3 D6: the one Desk Lab preview file LocAI Senses overwrites in the exchange directory (fallback only). */
 export const DESK_PREVIEW_FILE = 'desk-preview.jpg';
+/** v6.8.7.3 D7: how many lifted cut-outs the launcher remembers during a Desk Lab run (stage, shelf of three, fronts and backs). */
+export const LIFT_KEEP = 8;
+/** The most base64 characters one cut-out may arrive as (about 6 MB of PNG). */
+export const LIFT_MAX_BASE64 = 8 * 1024 * 1024;
 const DESK_PREVIEW_MAX_BYTES = 512 * 1024;
 export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
 
@@ -82,6 +86,13 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   });
   let building = null, lastBuild = null, browserTask = '';
   let deskPreviewRuns = 0;   // v6.8.7.3 D6: Desk Lab runs in flight that asked for the fallback preview
+  // v6.8.7.3 D7 (the replicator): a lift and the close-up camera's standby work only while a Desk Lab run is on. The
+  // cut-outs LocAI Senses returned during the run are remembered here by their SHA-256 (memory only, at most LIFT_KEEP),
+  // so that the one a look sends to the local model is one Senses itself made. When the last run ends they are zeroed
+  // and the close-up camera is released.
+  let deskRuns = 0;
+  const lifts = new Map();
+  const dropLifts = () => { for (const l of lifts.values()) l.bytes.fill(0); lifts.clear(); };
   // v6.8.7.1.1: LocAI Browser quits after 60 s unused (no task call, no frame watched, no owner input) and starts again
   // on demand. The live frames stop with it.
   const browserIdle = createBrowserIdle({ supervisor, log, onQuit: () => show.stop(), ...(supervisorOptions.browserIdleMs ? { idleMs: supervisorOptions.browserIdleMs } : {}) });
@@ -297,6 +308,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       if (app === 'browser' && op === 'close' && browserTask) { consent.endTask(browserTask); browserTask = ''; }
       try { await ready(app); } catch (e) { fail(e); return true; }
       const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      if (module === 'objectLift' && (op === 'lift' || op === 'standby') && !deskRuns) { json(403, { error: 'Lifting an object works only while the Desk Lab is running.', code: 'desk-lab-off' }); return true; }
       const allowed = consent.authorize(module, op, body?.args ?? {}, consentRef, { taiCameraUse: taiCameraUse() });
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
       let shieldId = null;
@@ -306,19 +318,59 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       res.on('close', () => { if (!res.writableFinished) ac.abort(); });
       const deskPreview = module === 'handPose' && op === 'track' && allowed.args?.preview === true;
       if (deskPreview) deskPreviewRuns++;
+      const deskRun = module === 'handPose' && op === 'track';
+      if (deskRun) deskRuns++;
       res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
       res.flushHeaders?.();
       const line = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
       try {
-        const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk: (chunk, seq) => line({ t: 'stream', seq, chunk }) });
+        // v6.8.7.3 D7: a lifted cut-out is larger than one broker frame, so LocAI Senses sends it ahead in pieces. They are
+        // joined here (memory only, bounded) and never forwarded as a stream.
+        const lifting = module === 'objectLift' && op === 'lift', pieces = []; let pieceChars = 0;
+        const onChunk = lifting
+          ? (chunk) => { if (typeof chunk?.cutout === 'string' && (pieceChars += chunk.cutout.length) <= LIFT_MAX_BASE64) pieces.push(chunk.cutout); }
+          : (chunk, seq) => line({ t: 'stream', seq, chunk });
+        const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk });
+        if (lifting && out.result?.found === true && typeof out.result.cutout !== 'string') {
+          if (pieceChars > LIFT_MAX_BASE64 || pieces.length !== Number(out.result.cutoutPieces)) throw Object.assign(new Error('The cut-out did not arrive whole.'), { code: 'lift-incomplete' });
+          out.result.cutout = pieces.join('');
+        }
         if ((module === 'calendar' || module === 'reminders') && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
+        if (module === 'objectLift' && op === 'lift' && out.result?.found === true && typeof out.result.cutout === 'string' && deskRuns) {
+          const bytes = Buffer.from(out.result.cutout, 'base64'), sha256 = createHash('sha256').update(bytes).digest('hex');
+          lifts.delete(sha256); lifts.set(sha256, { bytes, width: Number(out.result.width) || null, height: Number(out.result.height) || null });
+          while (lifts.size > LIFT_KEEP) { const [oldest, l] = lifts.entries().next().value; l.bytes.fill(0); lifts.delete(oldest); }
+          out.result.sha256 = sha256;
+        }
         line({ t: 'result', result: out.result, receipt: out.receipt });
       } catch (e) { line({ t: 'error', code: e?.code ?? 'error', message: String(e?.message ?? e), receipt: e?.receipt ?? null }); }
       finally {
+        if (deskRun && --deskRuns === 0) { dropLifts(); void supervisor.invoke(app, 'objectLift', 'release', {}, { deadlineMs: 4000 }).catch(() => undefined); }   // the close-up camera never outlives the run
         shield.afterCapture(shieldId);   // the capture is over: a Gallery hidden with no PIN comes back
         if (deskPreview && --deskPreviewRuns === 0) { try { const dir = await supervisor.exchangeDir(); for (const f of [DESK_PREVIEW_FILE, 'desk-preview.tmp']) rmSync(join(dir, f), { force: true }); } catch { /* gone */ } }
       }
       res.end();
+      return true;
+    }
+    if (url.pathname === '/tai/native/lift-look') {
+      // v6.8.7.3 D7: the owner enlarged a replica. The cut-out LocAI Senses made for that lift (named by its SHA-256) goes
+      // into the local model's single-use slot, exactly as a look's still does; the page then confirms the hash of what it
+      // shows before the model can receive it. Nothing is captured here, and bytes the page supplies are never accepted.
+      if (app !== 'senses') { json(422, { error: 'Looks come from LocAI Senses.' }); return true; }
+      if (!lookSink) { json(424, { error: 'This launcher has no local vision model; nothing was shown to TAI.', code: 'unsupported-model' }); return true; }
+      const sha256 = String(body?.sha256 ?? ''), lift = /^[0-9a-f]{64}$/.test(sha256) ? lifts.get(sha256) : null;
+      if (!deskRuns || !lift) { json(410, { error: 'That object is no longer on the stage; nothing was shown to TAI.', code: 'lift-gone' }); return true; }
+      if (lift.bytes.length > LOOK_MAX_BYTES) { json(413, { error: 'That cut-out is too large to show TAI.', code: 'too-large' }); return true; }
+      const vision = await lookSink.ready();
+      if (!vision.ready) { json(409, { error: vision.reason, code: 'vision-not-ready' }); return true; }
+      const consentRef = typeof body?.consentRef === 'string' ? body.consentRef.slice(0, 120) : null;
+      const allowed = consent.authorize('objectLift', 'look', {}, consentRef, { taiCameraUse: taiCameraUse() });
+      if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
+      allowed.consume();
+      try {
+        const held = lookSink.holdImage({ bytes: Buffer.from(lift.bytes), format: 'png', source: 'camera', meta: { width: lift.width, height: lift.height } });
+        json(200, { ...held, source: 'camera', width: lift.width, height: lift.height, bytes: lift.bytes.length, kept: false, fixture: vision.fixture === true });
+      } catch (e) { json(422, { error: String(e?.message ?? e), code: 'invalid' }); }
       return true;
     }
     if (url.pathname === '/tai/native/look') {

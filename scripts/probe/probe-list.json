@@ -668,6 +668,10 @@
     "pickup-store-import": { "title": "TAI's saved conversations and preferences copied from the browser to the Mac, counts matching", "kind": "module", "module": "scripts/probe/probes/pickup-store-import.mjs", "platform": "any", "timeoutSec": 30, "detail": true },
     "pickup-desk-camera-share": { "title": "Desk Lab: whether the page's own video and LocAI Senses share the desk webcam at once (Ty starts the Desk Lab; shareWorks, reason flags, frame rates)", "kind": "module", "module": "scripts/probe/probes/pickup-desk-camera-share.mjs", "platform": "darwin", "timeoutSec": 300 },
     "pickup-desk-performance": { "title": "Desk Lab speed after Gate 4: picture and analysis frames per second, joints delay and LocAI Senses' processor use over a 20-second run, and whether it looked smooth (\"before\" is the earlier receipts)", "kind": "module", "module": "scripts/probe/probes/pickup-desk-performance.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "pickup-replica-closeup": { "title": "The iPhone as close-up camera: what holding it ready costs (processor, thermal state), the desk webcam's frame rate with and without it, and the time from gesture to still for each camera (Ty makes two short Desk Lab runs)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-closeup.mjs", "platform": "darwin", "timeoutSec": 600 },
+    "pickup-replica-lift": { "title": "A lift on Ty's desk: still taken, object found in hand, cut-out size, time from the Expand gesture to the copy on the stage (Ty holds something up)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-lift.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "pickup-replica-gestures": { "title": "The copy's six gestures each recognised once: move, rotate, magnifier, flip, shelf, let go (Ty performs them)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-gestures.mjs", "platform": "darwin", "timeoutSec": 600 },
+    "pickup-replica-look": { "title": "TAI is shown a lifted object only when Ty enlarges it: no look while lifting or handling, one when enlarged (Ty lifts, handles, then enlarges with a Qwen conversation on)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-look.mjs", "platform": "darwin", "timeoutSec": 600 },
     "pickup-objects": { "title": "Keeping an object (D8) through the running launcher: a probe-marked 1x1 PNG kept, a non-PNG refused, found by name, read back byte for byte, deleted with its files gone; the owner's kept objects only counted; counts, true/false and codes", "kind": "module", "module": "scripts/probe/probes/pickup-objects.mjs", "platform": "any", "timeoutSec": 60, "detail": true },
     "pickup-web-count": {
       "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
@@ -1018,6 +1022,10 @@
       "pickup-store-import",
       "pickup-desk-camera-share",
       "pickup-desk-performance",
+      "pickup-replica-closeup",
+      "pickup-replica-lift",
+      "pickup-replica-gestures",
+      "pickup-replica-look",
       "pickup-objects"
     ]
   }

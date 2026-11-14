@@ -15,7 +15,7 @@ export const TAI_SETTINGS_VIEWS = [
   { id: 'tai-activity', area: 'activity', name: 'TAI Activity', description: 'What TAI created, sent or deleted for you, whether it was checked, and how to undo it.' },
   { id: 'tai-native', area: 'native', name: 'Native capabilities', description: "TAI's senses and permissions on this Mac: macOS permission, LocAI consent, last used and one-tap revoke." },
   // v6.8.6.6 Gate 6: Ty's workbench for hand tracking, ahead of the projected desk. Not TAI watching: TAI has no access.
-  { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose and see exactly what it analyzes. Nothing is saved or sent to a model.' },
+  { id: 'tai-desk-lab', area: 'desk-lab', name: 'Desk Lab', description: 'Track your hands with Apple Vision on the camera you choose, and lift a copy of an object you hold up onto the stage. Frames stay on this Mac and aren’t saved; TAI sees a still only when you enlarge an object.' },
 ] as const satisfies ReadonlyArray<{ id: string; area: TaiSettingsArea; name: string; description: string }>;
 export type TaiSettingsViewId = (typeof TAI_SETTINGS_VIEWS)[number]['id'];
 /** Retired ids (deep links, saved navigation) → their new home. Unknown ids → null (the caller keeps its default).

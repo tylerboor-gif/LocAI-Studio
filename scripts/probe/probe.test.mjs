@@ -5,6 +5,7 @@ import './pickup.test.mjs';
 import './pickup-memory.test.mjs';
 import './pickup-desk.test.mjs';
 import './pickup-objects.test.mjs';
+import './pickup-replica.test.mjs';
 // v6.8.6.4 Gate 1b — probe kit and verifier, against fixtures (Linux CI; no Mac, no network, no GitHub).
 //   node --test scripts/probe/
 import { test } from 'node:test';

@@ -94,6 +94,9 @@
     "tests/live-session/v6873-desk-rate-swift.ts": 300,
     "tests/storage-integrity/v6873-kept-objects.ts": 400,
     "tests/live-session/v6873-object-intents.ts": 400,
+    "tests/live-session/v6873-object-lift.ts": 13000,
+    "tests/live-session/v6873-replica-stage.ts": 500,
+    "tests/mounted-ui/v6873-replicator.tsx": 6600,
     "tests/live-session/v6834-behavior-runtime.tsx": 20245,
     "tests/live-session/v684-gemini-live.ts": 483,
     "tests/live-session/v684-local-text.ts": 200,
@@ -1410,6 +1413,15 @@
       "Privacy"
     ],
     "tests/live-session/v6873-object-intents.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/v6873-object-lift.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/v6873-replica-stage.ts": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6873-replicator.tsx": [
       "Privacy"
     ]
   }

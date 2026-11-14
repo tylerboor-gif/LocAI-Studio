@@ -8,7 +8,7 @@
 //  • the readouts: one small snapshot twice a second (READOUT_MS);
 //  • telemetry: `gesture-accepted` per accepted gesture and one numbers-only `gesture-sample` summary a second (with
 //    pageVideoLive, sensesTracking, previewFallback and the frame rates the pickup-b probes read). Nothing per frame.
-// Seams for later work: `onGesture` (extra gesture listeners), `latestFrame()` (the newest joints, e.g. to find what is
+// Seams for later work: `onGesture` (extra gesture listeners), `onFrame` (every analysed frame: the replica's gestures), `latestFrame()` (the newest joints, e.g. to find what is
 // held at an Expand), `renderer.stage` (the element an overlay layer can sit on) — see DeskLab's components.
 import { emitHandsEvent } from '../hands/events';
 import { pauseHandsForOwnerAction } from '../hands/pilot';
@@ -37,6 +37,7 @@ export class DeskSession {
   private stateFns = new Set<() => void>();
   private readFns = new Set<() => void>();
   private gestureFns = new Set<DeskGestureListener>();
+  private frameFns = new Set<(f: DeskFrame, config: Readonly<DeskConfig>) => void>();
   private config: DeskConfig = { armed: false, mirror: true, sensitivity: 0.5, expanded: false };
   private tracker = new DeskGestureTracker();
   private smoother = new HandSmoother();
@@ -70,6 +71,10 @@ export class DeskSession {
   subscribeReadings = (fn: () => void) => { this.readFns.add(fn); return () => { this.readFns.delete(fn); }; };
   /** Seam: every accepted gesture, after the Desk Lab's own handling. Returns an unsubscribe. */
   onGesture(fn: DeskGestureListener) { this.gestureFns.add(fn); return () => { this.gestureFns.delete(fn); }; }
+  /** Seam (D7): every analysed frame, after the Desk Lab's own handling, with the settings in force. Outside React. */
+  onFrame(fn: (f: DeskFrame, config: Readonly<DeskConfig>) => void) { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
+  /** The id this run's records carry (empty before the first Start). */
+  currentRunId(): string { return this.runId; }
   /** Seam: the newest analysed frame's joints (null when frames are paused or no run is on). */
   latestFrame(): DeskFrame | null { return this.latest; }
   private set(patch: Partial<DeskState>) { this.st = { ...this.st, ...patch }; for (const f of [...this.stateFns]) f(); }
@@ -175,6 +180,7 @@ export class DeskSession {
     this.reading = next;
     if (next.action) this.accept({ ...next, action: next.action }, f);
     else if (first) this.snapshot();   // the first numbers appear at once, then twice a second
+    if (this.frameFns.size) for (const fn of [...this.frameFns]) { try { fn(f, this.config); } catch { /* a listener never breaks tracking */ } }
   }
   private accept(next: DeskGestureReading & { action: DeskGestureAction }, f: DeskFrame) {
     pauseHandsForOwnerAction();

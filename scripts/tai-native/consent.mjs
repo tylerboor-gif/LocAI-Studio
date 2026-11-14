@@ -45,9 +45,10 @@ export const CONSENT_CAPABILITIES = Object.freeze({
   // v6.8.5.1 (#59): the owner shows TAI one image from Test Lab → Look. TAI still cannot use the camera on his own.
   'camera-look':     { kind: 'per-use',  label: 'Show TAI one camera still you asked for', how: 'Only when you click Look in Test Lab: one still, the camera stops, and the still is discarded after TAI answers', purposes: ['owner-look'] },
   'screen-look':     { kind: 'per-use',  label: 'Show TAI one window or display you chose', how: 'Asked every time: one capture, discarded after TAI answers' },
-  // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click; nothing saved, nothing to any model, TAI
-  // has no access. Per use, never standing: it ends on Stop, leaving the page, a hidden tab or a locked screen.
-  'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands on the camera you chose', how: 'Only when you press Start in the Desk Lab; it stops on Stop, when you leave, or when the screen locks. Nothing is saved or sent to a model', purposes: ['desk-lab'] },
+  // v6.8.6.6 Gate 6: the Desk Lab (Test Lab). One tracking run per Start click. Per use, never standing: it ends on Stop,
+  // leaving the page, a hidden tab or a locked screen. v6.8.7.3 D7: each lift, standby and look takes its own grant; a
+  // lifted cut-out reaches the local model only when the owner enlarges it.
+  'desk-lab':        { kind: 'per-use',  label: 'Desk Lab: track your hands and lift an object you hold up', how: 'Only while the Desk Lab is running; it stops on Stop, when you leave, or when the screen locks. Frames stay on this Mac and aren’t saved. TAI sees a still only when you enlarge an object you lifted', purposes: ['desk-lab'] },
   'language':        { kind: 'standing', label: 'Recognise language and names in text TAI already has', how: 'On until you turn it off', defaultArmed: true },
   'calendar-read':   { kind: 'standing', label: 'Read upcoming calendar events', how: 'You turn it on for today, or until you turn it off' },
   'calendar-create': { kind: 'per-use',  label: 'Create one calendar event you confirmed', how: 'Only after you confirm a preview card' },
@@ -143,7 +144,9 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     case 'handPose': return op === 'track' ? 'desk-lab' : { refuse: `handPose has no governed operation ${op}.` };
     // v6.8.7.3 D7: the replicator's lift and the close-up camera's standby belong to the Desk Lab run (its per-use grant);
     // release only ever turns a camera off.
-    case 'objectLift': return op === 'release' ? null : op === 'lift' || op === 'standby' ? 'desk-lab' : { refuse: `objectLift has no governed operation ${op}.` };
+    // `look` is the launcher's own step (services.mjs /tai/native/lift-look): the lifted cut-out the owner enlarged goes to
+    // the local model's single-use slot. It never reaches LocAI Senses.
+    case 'objectLift': return op === 'release' ? null : op === 'lift' || op === 'standby' || op === 'look' ? 'desk-lab' : { refuse: `objectLift has no governed operation ${op}.` };
     case 'language': return 'language';
     // Gate S R1: createdStatus reads only events LocAI Senses itself created (existence and times), for the undo and the
     // cleanup check; no consent beyond macOS's permission, and no other event is read.
