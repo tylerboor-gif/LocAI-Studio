@@ -1,7 +1,7 @@
 import { putBenchRun } from '../telemetry/client';
 
 export type HandsEvent = 'intent' | 'receipt' | 'started' | 'observed' | 'proposed' | 'approved' | 'dispatch' | 'result' | 'reconciled' | 'mail' | 'paused' | 'step' | 'denied' | 'restored' | 'camera-request' | 'camera-on' | 'camera-off' | 'gesture-sample' | 'gesture-accepted'
-  /* v6.8.7.3 D7, the replicator (numbers and flags only; the pickup-b probes read these) */ | 'replica-standby' | 'replica-lift' | 'replica-gesture' | 'replica-look';
+  /* v6.8.7.3 D7, the replicator (numbers and flags only; the pickup-b probes read these) */ | 'replica-standby' | 'replica-lift' | 'replica-spot' | 'replica-gesture' | 'replica-look';
 /** Existing local telemetry store, fixed labels/numbers only. No image, terms or owner text. */
 export function emitHandsEvent(event: HandsEvent, runId: string, metrics: Record<string, number | boolean> = {}, suiteId: 'hands-workspace' | 'hands-native' = 'hands-workspace') {
   const source = typeof __LOCAI_SOURCE__ === 'undefined' ? { commit: 'unknown', tree: 'unknown', dirty: true } : __LOCAI_SOURCE__;

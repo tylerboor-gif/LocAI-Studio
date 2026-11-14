@@ -7,7 +7,8 @@ reports it). The Desk Lab was reworked from his receipt and notes: the lift look
 around the hand or between two framing hands (the receipt's cut-out was the whole picture), a border around what was
 found, raise to lift, one-hand gestures with the other hand in view, Keep beside the copy, a larger picture. Two probe
 faults fixed, five old claims retired (`preflight` passes), a switch for the memory probe's aging route. All of this
-is Linux-verified only; the changed Swift has not been compiled. No candidate.
+is Linux-verified; the sandbox Mac compiled the changed Swift and passed its Swift tests and quick-lane files on
+`2c927ab4`. Nothing is re-run on Ty's Mac yet. No candidate.
 Status and next steps: [RESUME](RESUME.md) · [Checkpoint B](docs/build-contract/v6.8.7.3/CHECKPOINT_B.md).
 
 # v6.8.7.2 — Check-Up (in development)

@@ -9,7 +9,8 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 Version 6.8.7.3. Every gate is built. **Owner Checkpoint B was run by Ty on `c34e6835` (17 pass, 4 fail, 2 not run)**
 and its fixes are pushed, verified on Linux only: [Checkpoint B](docs/build-contract/v6.8.7.3/CHECKPOINT_B.md). The
-Swift in LocAI Senses changed (`ObjectLiftModule.swift`, `ObjectCutout.swift`) and has **not been compiled** since.
+Swift in LocAI Senses changed (`ObjectLiftModule.swift`, `ObjectCutout.swift`); the sandbox Mac compiled it, but it
+has never run against a real camera.
 No candidate is named.
 
 | Gate | State |
@@ -21,9 +22,8 @@ No candidate is named.
 
 ## Continue here (for a fresh session)
 
-1. **Read `sandbox-ci` for the branch tip** (GitHub tools). It must show the native apps building and
-   `v6873-object-cutout.ts` passing ("OK 9 cases"): that is the first compile of the new Swift. Fix what it names. If
-   there is no run or no log, the sandbox Mac was off; say so and let Ty's Mac compile it.
+1. **Read `sandbox-ci` for the branch tip** (GitHub tools): typecheck and build should now pass; only
+   `evals-package-build` should fail. Fix anything else it names.
 2. **Ty re-runs `pickup-b`**: pull, restart LocAI, `npm run probe -- --stage pickup-b --sha $(git rev-parse HEAD)`,
    then hands-on steps 3 and 8–10 in [Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md), then "receipts are in".
 3. **Read the receipt** from issue #101 (last comment; `get_comments` with `perPage: 1` and the last page). Fix one
@@ -39,9 +39,11 @@ No candidate is named.
 
 ## What the sandbox Mac has shown
 
-On `1a590077` (Gates 0–5): typecheck, build, the three native apps, the Swift-only tests and every quick-lane test
-PASS; `evals-package-build` fails there only (that Mac's toolchain; it passes on Ty's Mac). No readable result for
-`c34e6835` (the Mac was shut down for the checkpoint). Nothing yet for the Checkpoint B changes.
+On `2c927ab4` (the Checkpoint B changes): **the changed Swift compiles** (LocAI Senses built from these sources), the
+Swift-only tests pass 9 of 9 (the cut-out planner's 9 cases among them), and all 160 quick-lane files pass (ESCALATED:
+E1, E4, UNCOVERED, for the milestone run). It failed on one TypeScript error that `tsc -b` catches and
+`tsc --noEmit -p .` does not (`replica-spot` missing from `HandsEvent`), fixed in the next push: **use
+`npm run typecheck`**. `evals-package-build` fails there only (that Mac's toolchain; it passes on Ty's Mac).
 
 ## Loose ends
 
