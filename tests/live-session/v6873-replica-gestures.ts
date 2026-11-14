@@ -289,6 +289,11 @@ proves({ ...C, id: 'v6873.d6.rolling_the_holding_wrist_over_flips_it_once', sour
   // A twist after the roll has settled still turns it.
   r.hold((i, n) => [hand('fist', 0.5, 0.5, { deg: 30 * i / n })], 600);
   assert.ok(Math.abs(r.sum('rotate').degrees - 30) <= 1.5, `turning works again afterwards (${r.sum('rotate').degrees})`);
+  // A part roll that comes back without going edge-on: the twist made meanwhile was held back, not lost.
+  const half = grabbed('fist'); half.hold(() => [hand('fist')], 300);
+  half.hold((i, n) => [hand('fist', 0.5, 0.5, { roll: 1 - 0.5 * i / n, deg: 20 * i / n })], 300);
+  half.hold((i, n) => [hand('fist', 0.5, 0.5, { roll: 0.5 + 0.5 * i / n, deg: 20 })], 300); half.hold(() => [hand('fist', 0.5, 0.5, { deg: 20 })], 300);
+  assert.equal(half.of('flip').length, 0); assert.ok(Math.abs(half.sum('rotate').degrees - 20) <= 1.5, `the twist is kept (${half.sum('rotate').degrees})`);
   // Over and straight back: the second face change comes inside the gap, so it is one flip, not two.
   const quick = grabbed('fist'); quick.hold(() => [hand('fist')], 300);
   roll(quick, 1, -1, 130, 200, 0); roll(quick, -1, 1, 130, 200, 0);

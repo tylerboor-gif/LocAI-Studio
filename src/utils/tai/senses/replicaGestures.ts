@@ -80,9 +80,10 @@ export const SHOVE_DISTANCE = 0.14, SHOVE_WITHIN_MS = 450, SHOVE_SPEED = 0.9, SH
 /** The roll (flip): |handShape.roll| under ROLL_FLOOR is edge-on (no sign); a face counts once seen ROLL_SETTLE_MS; at
  *  most one flip per FLIP_GAP_MS. A hand square to the camera reads about 0.6–0.8. SHELF_REACH widens a shelf slot. */
 export const ROLL_FLOOR = 0.15, ROLL_SETTLE_MS = 150, FLIP_GAP_MS = 600, SHELF_REACH = 0.03;
-/** The twist is also not trusted while |roll| has fallen under ROLL_TILT of its recent level on the settled face (the
- *  start of a roll; an in-plane twist never changes |roll|). That level fades by e per ROLL_FADE_MS. */
-export const ROLL_TILT = 0.7, ROLL_FADE_MS = 1000;
+/** While |roll| has fallen under ROLL_TILT of its recent level on the settled face (perhaps the start of a roll; an
+ *  in-plane twist never changes |roll|) the twist is held back: dropped if the hand then goes edge-on, applied if it
+ *  comes back. That level fades by e per ROLL_FADE_MS, so a hand that simply rests tilted is soon its new level. */
+export const ROLL_TILT = 0.85, ROLL_FADE_MS = 2000;
 
 type Pt = { x: number; y: number };
 type Closed = 'pinch' | 'fist';
@@ -123,6 +124,8 @@ interface Grab {
   pair: { mid: Pt; angle: number; span: number } | null;
   turn: number; size: number;
   flipAt: number;
+  /** twist held back while the hand is tilted toward edge-on */
+  heldTurn: number;
 }
 
 export class ReplicaGestureTracker {
@@ -220,7 +223,7 @@ export class ReplicaGestureTracker {
       const t = ready[0];
       if (t) {
         const shape = t.now!.kind as Closed;
-        this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0, rolls: t.rolls }, b: null, pair: null, turn: 0, size: 1, flipAt: -Infinity };
+        this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0, rolls: t.rolls }, b: null, pair: null, turn: 0, size: 1, flipAt: -Infinity, heldTurn: 0 };
         for (const u of this.tracks) u.hoverSince = null, u.rest = null;
         events.push({ type: 'grab', shape });
         this.join(now, copy);
@@ -266,7 +269,7 @@ export class ReplicaGestureTracker {
     } else t.tilted = true;
   }
   /** Is the hand rolling (edge-on, or a face not yet settled)? Its twist reading is not trusted then. */
-  private rolling(t: Track, now: number) { return t.edgeOn || t.tilted || (t.face !== 0 && t.faceNow !== t.face) || now - t.faceSince < ROLL_SETTLE_MS; }
+  private rolling(t: Track, now: number) { return t.edgeOn || (t.face !== 0 && t.faceNow !== t.face) || now - t.faceSince < ROLL_SETTLE_MS; }
   /** A hand that has just closed over a shelf slot (seen not closed over the shelf moments ago): that copy comes back,
    *  held by this hand. */
   private unshelve(now: number, shelfN: number): ReplicaEvent | null {
@@ -275,7 +278,7 @@ export class ReplicaGestureTracker {
       const index = shelfItemAt(t.grip.x, t.grip.y, shelfN, SHELF_REACH);
       if (index === null) continue;
       const shape = t.now!.kind as Closed;
-      this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0, rolls: t.rolls }, b: null, pair: null, turn: 0, size: 1, flipAt: -Infinity };
+      this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0, rolls: t.rolls }, b: null, pair: null, turn: 0, size: 1, flipAt: -Infinity, heldTurn: 0 };
       for (const u of this.tracks) { u.hoverSince = null; u.rest = null; u.shelfSlot = null; u.shelfSince = null; }
       this.needRelease = false;
       return { type: 'unshelve', index, shape, x: t.grip.x, y: t.grip.y };
@@ -348,8 +351,10 @@ export class ReplicaGestureTracker {
     if (moved > JUMP) { g.a.base = { grip: r.grip, angle: r.angle, kind: base.kind }; return events; }   // a tracking swap
     if (moved >= JITTER) { events.push({ type: 'move', dx, dy }); base.grip = r.grip; }
     const d = wrap(r.angle - base.angle); base.angle = r.angle;
-    if (this.rolling(a, now)) g.turn = 0;
-    else if (Math.abs(d) <= TWIST_JUMP_DEG) g.turn += d;
+    const step = Math.abs(d) <= TWIST_JUMP_DEG ? d : 0;
+    if (this.rolling(a, now)) { g.turn = 0; g.heldTurn = 0; }
+    else if (a.tilted) g.heldTurn += step;
+    else { g.turn += g.heldTurn + step; g.heldTurn = 0; }
     events.push(...this.flush(g));
     return events;
   }

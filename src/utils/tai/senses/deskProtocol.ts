@@ -9,7 +9,7 @@
 //          More sides (D5, Desk Checkpoint 2): after a "removed" event, while the hand holding that object is in view and
 //          steady, LocAI Senses may try up to four closer views of it (at least 1.2 s apart, within 30 s, until it is set
 //          down again); each try sends `{ deskSide: DeskSideInfo }` (`object` = the removed event's id). A found view's
-//          picture is held under `side` for the lift; a try that found nothing adds nothing. No model decides.
+//          picture is held under `side` for the lift; a try that found nothing adds nothing and says why (`reason`, `ratio`). No model decides.
 //   desk   {do: 'corners', corners | null}   mark the work area again (null: desk memory off)        → { corners: boolean }
 //          {do: 'relearn'}                   learn the desk again                                     → { relearning: boolean }
 //          {do: 'point', x, y, avoid?}       what is at this spot of the frame (Ty points at it)      → DeskObjectInfo (id ≥ 100000)

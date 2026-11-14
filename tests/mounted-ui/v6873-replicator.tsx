@@ -17,7 +17,9 @@ import { setNativeTransportForTests, nativeInvoke } from '../../src/utils/tai/na
 import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
 import { lookState, resetLookForTests } from '../../src/utils/tai/senses/look';
 import type { DeskCorners } from '../../src/utils/tai/senses/deskProtocol';
-import { ReplicaStage, sidesLine, PICK_UP_FOR_SIDES, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import type { TrackedHand } from '../../src/utils/tai/senses/deskLab';
+import { shelfSlot, SHELF } from '../../src/utils/tai/senses/replicaShelf';
+import { ReplicaStage, replicaWidth, sidesLine, PICK_UP_FOR_SIDES, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { ReplicaLayer, ReplicaPanel } from '../../src/components/desklab/ReplicaLayer';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
@@ -172,7 +174,13 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     assert.equal(q('[data-replica-sides]')!.textContent, sidesLine(1), 'offered right after a pick-up');
     assert.equal(q('[data-replica-sides]')!.textContent, 'Hold it still and turn it to add sides · 1 of 5');
     assert.equal(q('[data-replica-sides-why]'), null, 'no reason before a try'); assert.equal(q('[data-replica-sides-off]'), null);
-    assert.equal(q('[data-replica-flip]'), null, 'one view: nothing to turn to');
+    // One view: Flip shows its other side as the picture mirrored (the same as rolling the holding wrist over), with a short turn.
+    const mirrored = () => q('[data-replica] img')!.getAttribute('data-replica-mirrored');
+    assert.equal(q('[data-replica-flip]')!.textContent, 'Flip'); assert.equal(mirrored(), 'no'); assert.equal(q('.replica-face.is-flipping'), null, 'no turn on arrival');
+    await act(async () => { (q('[data-replica-flip]') as HTMLButtonElement).click(); });
+    assert.equal(mirrored(), 'yes'); assert.ok(q('[data-replica] img.is-mirrored'), 'drawn mirrored'); assert.ok(q('.replica-face.is-flipping'), 'with the turn');
+    await act(async () => { (q('[data-replica-flip]') as HTMLButtonElement).click(); });
+    assert.equal(mirrored(), 'no', 'and back');
     await act(async () => { stage.sideMissed(3, 'only-hand'); });
     assert.equal(q('[data-replica-sides-why]')!.textContent, 'I mostly saw your hand. Hold it by the edges.', 'a try that found nothing says why');
     await act(async () => { stage.sideMissed(3, 'sliver'); });
@@ -202,6 +210,55 @@ await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] 
     assert.equal(q('[data-replica-sides]')!.textContent, sidesLine(1)); assert.equal(q('[data-replica-sides-off]'), null);
     await act(async () => { stage.closeSides(4); });
     assert.equal(q('[data-replica-sides]'), null);
+  } finally { await act(async () => root.unmount()); host.remove(); stage.clear(); }
+});
+
+await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v6873.replicator.a_shelf_item_clicked_comes_back', sourceRef: 'ReplicaLayer shelf (slots from replicaShelf.ts) → click → ReplicaStage.undock: back on the stage clear of the shelf; with a copy out the two swap; the hand-hover highlight' }, async () => {
+  const picture = (id: number): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(40, 32, id)); return { found: true, png, dataUri: pngDataUri(png), sha256: String(id).padStart(64, '0'), width: 40, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 0, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 0, warm: true, camera: 'desk-memory' }; };
+  const stage = new ReplicaStage({ lift: async id => picture(id), momentMs: 1 });
+  stage.runStarted('desk', null);
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const q = (sel: string) => host.querySelector(sel);
+  const click = async (sel: string) => { const b = q(sel) as HTMLButtonElement; assert.ok(b, sel); assert.equal(b.disabled, false); await act(async () => { b.click(); }); };
+  try {
+    await act(async () => root.render(<><ReplicaLayer stage={stage} /><ReplicaPanel stage={stage} onSelectAnother={() => stage.dock()} /></>));
+    // Docked at the right edge (where the shelf is drawn), as a hand releasing it there does.
+    await act(async () => { await stage.liftObject({ number: 1, pictureId: 1, box: { x: 0.9, y: 0.4, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
+    const a = stage.state().stage!.id;
+    await click('[data-replica-dock]');
+    assert.equal(q('[data-replica]'), null);
+    const item = q(`[data-replica-docked="${a}"]`) as HTMLElement;
+    assert.ok(item && item.tagName === 'BUTTON', 'a button on the shelf');
+    const slot = shelfSlot(0);
+    assert.deepEqual([item.style.left, item.style.top, item.style.width], [`${Math.round(slot.x * 10000) / 100}%`, `${Math.round(slot.y * 10000) / 100}%`, `${Math.round(slot.w * 10000) / 100}%`], 'placed from the shared shelf geometry');
+    await click(`[data-replica-docked="${a}"]`);
+    assert.equal(q('[data-replica]')!.getAttribute('data-replica'), a, 'clicked: it is back on the stage'); assert.equal(q('[data-replica-shelf]'), null);
+    const left = parseFloat((q('[data-replica]') as HTMLElement).style.left) / 100;
+    assert.ok(left + replicaWidth(stage.state().stage!, false) / 2 < SHELF.left, `clear of the shelf, not under it (${left})`);
+    // The swap: a copy is out, and another is clicked on the shelf.
+    await click('[data-replica-dock]');
+    await act(async () => { await stage.liftObject({ number: 2, pictureId: 2, box: { x: 0.3, y: 0.3, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
+    const b = stage.state().stage!.id;
+    await click(`[data-replica-docked="${a}"]`);
+    assert.equal(q('[data-replica]')!.getAttribute('data-replica'), a); assert.deepEqual([...host.querySelectorAll('[data-replica-docked]')].map(e => e.getAttribute('data-replica-docked')), [b], 'the one that was out took its place');
+    // A full shelf still gives one back.
+    for (const n of [3, 4]) await act(async () => { await stage.liftObject({ number: n, pictureId: n, box: { x: 0.3, y: 0.3, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
+    assert.equal(host.querySelectorAll('[data-replica-docked]').length, 3);
+    await click(`[data-replica-docked="${b}"]`);
+    assert.equal(stage.state().stage!.id, b, 'a full shelf: still swaps'); assert.equal(host.querySelectorAll('[data-replica-docked]').length, 3);
+    // An open hand resting on a shelf item highlights it (the stage says which).
+    const target = stage.state().shelf[1]!.id, s1 = shelfSlot(1), A = 16 / 9;
+    /** An open hand, palm centre at (x, y), fingers up the picture (as in v6873-replica-gestures.ts). */
+    const openHand = (x: number, y: number): TrackedHand => {
+      const at = (dx: number, dy: number): [number, number, number] => [x + dx, y + dy + 0.12, 0.95];
+      const joints: TrackedHand['joints'] = { wrist: at(0, 0), thumbCMC: at(-0.05, -0.05), thumbMP: at(-0.09, -0.1), thumbIP: at(-0.12, -0.14), thumbTip: at(-0.15, -0.18) };
+      (['index', 'middle', 'ring', 'little'] as const).forEach((f, i) => { const px = (i - 1.5) * 0.035; joints[`${f}MCP`] = at(px, -0.15); joints[`${f}PIP`] = at(px, -0.24); joints[`${f}DIP`] = at(px, -0.31); joints[`${f}Tip`] = at(px, -0.37); });
+      return { chirality: 'right', confidence: 0.95, joints };
+    };
+    let now = 50_000;
+    await act(async () => { for (let i = 1; i <= 5; i++) { now += 50; stage.frame({ seq: i, hands: [openHand(s1.x + s1.w / 2, s1.y + s1.h / 2)], receivedAt: now }, { armed: true, mirror: false, sensitivity: 0.5, aspect: A }, now); } });
+    assert.equal(q('[data-replica-shelf-hover="yes"]')!.getAttribute('data-replica-docked'), target, 'an open hand resting on it highlights it');
+    assert.ok(q(`[data-replica-docked="${target}"]`)!.classList.contains('is-hovered'));
   } finally { await act(async () => root.unmount()); host.remove(); stage.clear(); }
 });
 
