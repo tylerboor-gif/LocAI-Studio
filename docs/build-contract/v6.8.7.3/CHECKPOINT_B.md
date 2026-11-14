@@ -2,7 +2,8 @@
 
 Ty ran `pickup-b` on `c34e6835` (2026-11-14: 17 pass · 4 fail · 2 not run), tried the Desk Lab by hand and sent a
 screenshot. Everything below is verified on Linux only unless it says otherwise. The Swift in LocAI Senses was changed
-and **has not been compiled here**; the sandbox Mac compiles it.
+and cannot be compiled on Linux; the sandbox Mac compiled it on `2c927ab4` and its Swift tests passed. It has not run
+against a real camera.
 
 ## The Desk Lab (Ty's five observations)
 
