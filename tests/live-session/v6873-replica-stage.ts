@@ -127,10 +127,13 @@ await provesAsync({ ...C, id: 'v6873.replica.second_lift_is_the_other_side', sou
 
 await provesAsync({ ...C, id: 'v6873.replica.iphone_close_up_with_webcam_fallback', sourceRef: 'ReplicaStage.runStarted (warm standby or on demand) → expandGesture (iPhone still, else the desk webcam with one line) → inset only during a lift and while enlarged → clear releases' }, async () => {
   const a = rig();
-  await a.stage.runStarted('desk', { id: 'phone', label: 'Ty’s iPhone Camera' });
-  assert.deepEqual(a.calls.standby, ['phone']); assert.equal(a.stage.state().closeUp!.standby, 'warm'); assert.equal(a.stage.state().inset, null, 'standby shows no picture');
+  a.stage.runStarted('desk', { id: 'phone', label: 'Ty’s iPhone Camera' });
+  assert.deepEqual(a.calls.standby, [], 'not before the run is tracking');
+  a.feed([hand('fist')]); a.feed([hand('fist')]); await tick();
+  assert.deepEqual(a.calls.standby, ['phone'], 'held ready from the first joints, once'); assert.equal(a.stage.state().closeUp!.standby, 'warm'); assert.equal(a.stage.state().inset, null, 'standby shows no picture');
   await a.stage.expandGesture({ mirror: true });
   assert.deepEqual(a.calls.lift, ['phone'], 'the still comes from the iPhone alone');
+  assert.equal(a.stage.state().stage!.closeUp, true);
   assert.equal(a.stage.state().inset!.label, 'Ty’s iPhone Camera'); assert.match(a.stage.state().inset!.dataUri!, /^data:image\/png/);
   assert.equal(a.calls.lines.includes(GETTING_CLOSE_UP), false, 'a warm iPhone needs no waiting line');
   await tick(40); assert.equal(a.stage.state().inset, null, 'the inset goes when the lift is over');
@@ -143,7 +146,7 @@ await provesAsync({ ...C, id: 'v6873.replica.iphone_close_up_with_webcam_fallbac
   assert.equal(b.stage.state().inset, null); assert.equal(b.stage.lastLift!.fellBack, true);
   // Not connected: the same fallback, with its own line. And on demand: the waiting line while the iPhone starts.
   const c = rig({ lifts: { gone: () => ({ found: false, reason: 'camera-gone', message: 'That camera isn’t connected.' }) } });
-  await c.stage.runStarted('desk', { id: 'gone', label: 'iPhone' });
+  c.stage.runStarted('desk', { id: 'gone', label: 'iPhone' }); c.feed([hand('fist')]); await tick();
   assert.equal(c.stage.state().closeUp!.standby, 'on-demand'); assert.match(c.calls.lines.at(-1) ?? '', /isn’t connected, so close-ups come from the desk webcam/);
   assert.equal(await c.stage.expandGesture({ mirror: false }), 'lifted');
   assert.ok(c.calls.lines.includes(GETTING_CLOSE_UP)); assert.match(c.stage.state().line ?? '', /isn’t connected, so this close-up is from the desk webcam\./);

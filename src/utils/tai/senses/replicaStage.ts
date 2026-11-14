@@ -39,6 +39,7 @@ export interface Replica {
   /** centre on the stage, 0–1 of its width and height; scale 1 is the resting size; rotation in degrees */
   x: number; y: number; scale: number; rotation: number;
   name: string | null; notes: string | null; callouts: Callout[]; look: ReplicaLook; origin: 'lift' | 'kept'; liftedAt: number;
+  /** its still came from the close-up camera (the iPhone): that picture is the inset while it is enlarged */ closeUp: boolean;
 }
 export interface ReplicaMoment { id: string; box: LiftBox; side: 'front' | 'back'; at: number }
 export interface ReplicaState {
@@ -108,21 +109,28 @@ export class ReplicaStage {
   setTai(tai: ReplicaTai | null) { this.tai = tai; }
 
   /* ── the run ── */
-  /** A Desk Lab run started on `deskCamera`. With a close-up camera chosen, hold it warm (frames dropped in Senses). */
-  async runStarted(deskCamera: string, closeUp: { id: string; label: string } | null, standby: 'warm' | 'on-demand' = 'warm') {
-    this.deskCamera = deskCamera; const gen = ++this.gen;
+  /** A Desk Lab run started on `deskCamera`. With a close-up camera chosen and `standby` warm, it is held ready from the
+   *  run's first joints on (the launcher allows standby only while the run is tracking); frames are dropped in Senses. */
+  runStarted(deskCamera: string, closeUp: { id: string; label: string } | null, standby: 'warm' | 'on-demand' = 'warm') {
+    this.deskCamera = deskCamera; this.gen++;
     this.unsubLook ??= subscribeLook(s => this.onLook(s));
     if (!closeUp || closeUp.id === deskCamera) { this.set({ closeUp: null }); return; }
     this.set({ closeUp: { ...closeUp, standby: standby === 'warm' ? 'off' : 'on-demand' } });
-    if (standby !== 'warm') { this.record('replica-standby', { warm: false, onDemand: true, standbyMs: -1 }); return; }
+    if (standby !== 'warm') this.record('replica-standby', { warm: false, onDemand: true, standbyMs: -1 });
+    else this.wantStandby = true;
+  }
+  private wantStandby = false;
+  private async warmUp() {
+    const closeUp = this.st.closeUp, gen = this.gen;
+    if (!closeUp) return;
     const r = await (this.deps.standby ?? liftStandby)(closeUp.id);
     if (gen !== this.gen) return;
     this.record('replica-standby', { warm: r.ok, onDemand: false, standbyMs: r.ok ? r.ms : -1 });
-    this.set({ closeUp: { ...closeUp, standby: r.ok ? 'warm' : 'on-demand' }, ...(r.ok ? {} : { line: `${closeUp.label} isn’t connected, so close-ups come from the desk webcam.` }) });
+    this.set({ closeUp: { id: closeUp.id, label: closeUp.label, standby: r.ok ? 'warm' : 'on-demand' }, ...(r.ok ? {} : { line: `${closeUp.label} isn’t connected, so close-ups come from the desk webcam.` }) });
   }
   /** The run stopped: the close-up camera is released and every replica goes (nothing was saved). */
   clear() {
-    this.gen++; this.deskCamera = null;
+    this.gen++; this.deskCamera = null; this.wantStandby = false;
     if (this.st.closeUp) void (this.deps.release ?? liftRelease)();
     this.dropLook(); this.unsubLook?.(); this.unsubLook = null;
     if (this.momentTimer) clearTimeout(this.momentTimer); this.momentTimer = null;
@@ -163,13 +171,13 @@ export class ReplicaStage {
     const current = this.st.stage;
     // Flip pairing: a replica is on the stage with one side only, so this lift is its other side.
     if (current && !current.back && !this.st.expanded) {
-      this.patchReplica(current.id, { back: side, showing: 'back' });
+      this.patchReplica(current.id, { back: side, showing: 'back', closeUp: current.closeUp || !!inset });
       this.moment(current.id, box, 'back'); this.deps.cue?.();
       return finish('paired', { inset, line: line ?? 'That’s the other side. Turn your hand over to flip it.' });
     }
     if (current && this.st.shelf.length >= SHELF_MAX) return finish('nothing', { inset: null, line: SHELF_FULL });
     if (this.st.expanded) this.collapse();
-    const rep: Replica = { id: `replica-${++ids}`, front: side, back: null, showing: 'front', x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: null, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now() };
+    const rep: Replica = { id: `replica-${++ids}`, front: side, back: null, showing: 'front', x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: null, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: !!inset };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null });
     this.moment(rep.id, box, 'front'); this.deps.cue?.();
     return finish('lifted', { inset, line });
@@ -183,6 +191,7 @@ export class ReplicaStage {
   /* ── handling with the hands ── */
   /** Every analysed frame while the run is on. Does nothing (and costs nothing) without a replica on the stage. */
   frame(f: HandsFrame, o: { armed: boolean; mirror: boolean; sensitivity: number }, now = this.now()) {
+    if (this.wantStandby) { this.wantStandby = false; void this.warmUp(); }
     const active = o.armed && !!this.st.stage && !this.st.busy;
     if (!active && this.st.mode === null && !this.st.loupe) { this.tracker.update(f, { active: false, mirror: o.mirror, sensitivity: o.sensitivity }, now); return; }
     const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity }, now);
@@ -248,7 +257,7 @@ export class ReplicaStage {
   async expand() {
     const rep = this.st.stage;
     if (!rep || this.st.expanded) return;
-    this.set({ expanded: true, loupe: null, line: null, inset: this.st.closeUp && rep.origin === 'lift' ? { dataUri: this.side(rep).dataUri, label: this.st.closeUp.label } : null });
+    this.set({ expanded: true, loupe: null, line: null, inset: this.st.closeUp && rep.closeUp ? { dataUri: this.side(rep).dataUri, label: this.st.closeUp.label } : null });
     if (rep.notes && rep.origin === 'kept') return;   // a kept object comes back with the notes it was kept with
     await this.ask(FIRST_QUESTION, true);
   }
@@ -338,7 +347,7 @@ export class ReplicaStage {
     if (this.st.expanded) this.collapse();
     const size = pngSize(o.front), side = (png: Uint8Array): ReplicaSide => { const s = pngSize(png); return { png, dataUri: pngDataUri(png), width: s.width, height: s.height, sha256: null }; };
     const rep: Replica = { id: `replica-${++ids}`, front: { ...side(o.front), width: o.width ?? size.width, height: o.height ?? size.height }, back: o.back ? side(o.back) : null, showing: 'front', x: 0.5, y: 0.5, scale: 1, rotation: 0,
-      name: o.name ?? null, notes: o.notes ?? null, callouts: [], look: { phase: 'none' }, origin: 'kept', liftedAt: this.now() };
+      name: o.name ?? null, notes: o.notes ?? null, callouts: [], look: { phase: 'none' }, origin: 'kept', liftedAt: this.now(), closeUp: false };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null, line: null });
     return rep.id;
   }

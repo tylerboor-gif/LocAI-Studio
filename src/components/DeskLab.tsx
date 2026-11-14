@@ -124,7 +124,7 @@ export function DeskLab({ tai = null, keepSlot }: { tai?: ReplicaTai | null; kee
   // A run starts: the close-up camera is held ready. A run ends: it is released and every copy goes.
   const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (st.running && chosen && startedFor.current !== chosen.id) { startedFor.current = chosen.id; void replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand'); }
+    if (st.running && chosen && startedFor.current !== chosen.id) { startedFor.current = chosen.id; replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand'); }
     else if (!st.running && startedFor.current) { startedFor.current = null; replicas.clear(); }
     if (!st.running) setExpandedWidth(null);
   }, [st.running]);   // eslint-disable-line react-hooks/exhaustive-deps -- the choices are fixed while a run is on

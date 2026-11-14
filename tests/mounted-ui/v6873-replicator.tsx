@@ -14,7 +14,8 @@ import { Button } from '../../src/components/ui';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { setDeskLabCamera, type DeskFrame, type TrackedHand } from '../../src/utils/tai/senses/deskLab';
 import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
-import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
+import { setNativeTransportForTests, nativeInvoke } from '../../src/utils/tai/nativeClient';
+import { ttsLauncher, until } from '../support/v6861-tts-launcher';
 import { finishLook, lookProgress, lookState, resetLookForTests, takeLook } from '../../src/utils/tai/senses/look';
 import { FIRST_QUESTION, LOOKING_LINE, NOTHING_IN_HAND, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -147,8 +148,8 @@ await provesAsync({ ...C, id: 'v6873.replicator.close_up_camera_and_nothing_in_h
     await act(async () => { (select.querySelector('button') as HTMLElement).click(); });
     assert.deepEqual([...select.querySelectorAll('[role="option"]')].map(o => o.textContent!.replace(/Ty’s iPhone Camera/, '').trim()), ['Desk webcam', 'iPhone']);
     await act(async () => { (select.querySelector('button') as HTMLElement).click(); });
-    await D.click('[data-desk-start]'); await D.settle(60);
-    assert.deepEqual(seen.standby, ['phone'], 'the iPhone is held ready when the run starts');
+    await D.click('[data-desk-start]'); await D.send([hand('fist')]); await D.settle(60);
+    assert.deepEqual(seen.standby, ['phone'], 'the iPhone is held ready once the run is tracking');
     assert.equal(host.querySelector('[data-replica-inset]'), null, 'and shows no picture while it waits');
     await D.click('[data-replica-lift]');
     assert.deepEqual(seen.lift, ['phone'], 'the still comes from the iPhone');
@@ -163,6 +164,35 @@ await provesAsync({ ...C, id: 'v6873.replicator.close_up_camera_and_nothing_in_h
     await D.click('[data-desk-stop]'); await D.settle(60);
     assert.ok(seen.release >= 1, 'Stop releases the close-up camera');
   } finally { await D.close(); }
+});
+
+await provesAsync({ ...C, id: 'v6873.replicator.through_the_real_launcher_and_twin', sourceRef: 'DeskLab → the launcher\'s real routes (grants, handPose.track, objectLift standby/lift/release) → the fixture LocAI Senses twin' }, async () => {
+  resetLookForTests(); Date.now = realNow;
+  const L = await ttsLauncher('all-downloaded', { LOCAI_TAI_NATIVE_FIXTURE_BEHAVE: 'iphone-continuity' });
+  const lifts: string[] = [];
+  setNativeTransportForTests((async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith('/tai/native/invoke')) { const b = JSON.parse(String(init?.body ?? '{}')); if (b.module === 'objectLift') lifts.push(`${b.op}:${b.args?.deviceId ?? ''}`); }
+    return L.fetcher(input, init);
+  }) as typeof fetch);
+  __setCameraListerForTests(async () => (await nativeInvoke<{ cameras: Array<{ id: string; label: string; kind: string }> }>('senses', 'imageSource', 'cameras', {})).result.cameras);
+  setDeskLabCamera({ id: 'fixture-camera-1', label: 'FaceTime HD Camera (fixture)' }); setDeskCloseUp({ id: 'fixture-continuity', label: 'Ty’s iPhone Camera (fixture)' });
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  const settle = async (ms = 60) => { await act(async () => { await new Promise(r => setTimeout(r, ms)); }); };
+  const standby = async () => { await L.services.tai!.native.supervisor.refreshCapabilities('senses'); return (L.services.tai!.native.supervisor.status().apps.senses.manifest.find((m: { id: string }) => m.id === 'objectLift') as { standby: string }).standby; };
+  try {
+    await act(async () => root.render(<DeskLab />)); await act(async () => { await refreshCameraList(); }); await settle(200);
+    await act(async () => { (host.querySelector('[data-desk-start]') as HTMLElement).click(); });
+    await until(() => lifts.includes('standby:fixture-continuity'), 'the close-up camera is asked to stand by once joints stream'); await settle(200);
+    assert.equal(await standby(), 'fixture-continuity', 'the twin holds the iPhone warm');
+    assert.equal(host.querySelector('[data-replica-line]'), null, 'and nothing claims it is not connected');
+    await act(async () => { (host.querySelector('[data-replica-lift]') as HTMLElement).click(); });
+    await until(() => !!host.querySelector('[data-desk-overlay] [data-replica] img'), 'a copy from the twin is on the stage'); await settle();
+    assert.ok(lifts.includes('lift:fixture-continuity')); assert.match(host.querySelector('[data-replica] img')!.getAttribute('src')!, /^data:image\/png;base64,/);
+    assert.match(host.querySelector('[data-replica-inset]')?.textContent ?? '', /iPhone/);
+    await act(async () => { (host.querySelector('[data-desk-stop]') as HTMLElement).click(); });
+    await until(() => !host.querySelector('[data-replica]'), 'Stop clears the stage'); await settle(300);
+    assert.equal(await standby(), '', 'and the iPhone is released');
+  } finally { await act(async () => root.unmount()); host.remove(); setNativeTransportForTests(null); await L.close(); }
 });
 
 finishEvidenceSuite('v6.8.7.3 D7 — the replicator mounted on the Desk Lab stage: lift, handle, look only on expand, the close-up camera');
