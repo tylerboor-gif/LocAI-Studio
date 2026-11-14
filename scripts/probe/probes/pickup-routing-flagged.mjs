@@ -5,7 +5,7 @@
 // Qwen. Arrangement: pre-screen (the shipped default since pickup-routing-cost measured parallel at +739 ms). Fixed
 // sentences only; the replies are never reported.
 //   1. Ty's minor-key question (flagged by the pre-screen) reaches Qwen         → flaggedReachedQwen
-//   2. its follow-up carries the conversation                                   → followUpHistoryTokens, followUpHistoryTurns
+//   2. its follow-up carries the conversation (Qwen's generation receipt)       → followUpHistoryTokens, followUpHistoryTurns, followUpSentMessages
 //   3. two light turns to Apple: what Apple's own session retains               → retainedTurns, retainedTokens
 //   4. a non-answer from Apple is caught before a word is shown or spoken and Qwen answers → nonAnswerCaughtBeforeSpeech.
 //      Apple's real reply to a light question is replaced by a fixed non-answer ("I'm not sure what you mean.") at the
@@ -29,24 +29,36 @@ const ENTRY = [
   "export { nativeInvoke, setNativeTransportForTests as setNativeTransport } from './src/utils/tai/nativeClient';",
 ].join('\n');
 
-/** The receipt from what each turn's route said. Pure: tested on Linux. */
+/** The receipt from what each turn's route and generation receipt said. Pure: tested on Linux.
+ *  Checkpoint B receipt (FOLLOW_UP_WITHOUT_HISTORY with followUpHistoryTokens -1): a Qwen turn reports what its request
+ *  carried on the generation receipt (qwenResponder.ts: context.onReceipt → contextManifest, history), never on the
+ *  route; only Apple puts its manifest on the route (appleBrain.ts). The probe read the route for both.
+ *  Same receipt (nonAnswerCaughtBeforeSpeech false): a turn Qwen answers after Apple's caught non-answer is routed
+ *  'apple-then-qwen' (hybridBrain.ts), never plain 'qwen'. Each part of the catch is now its own flag. */
 export function score({ flagged, followUp, light2, nonAnswer }) {
-  const hist = followUp?.receipt?.contextManifest?.slices?.history;
-  const supplied = (followUp?.receipt?.contextManifest?.supplied ?? []).filter(s => s.kind === 'turn').length;
+  const manifest = followUp?.generation?.contextManifest;
+  const hist = manifest?.slices?.history;
+  const supplied = (manifest?.supplied ?? []).filter(s => s.kind === 'turn').length;
+  const sent = followUp?.generation?.history?.messages, workerKept = followUp?.generation?.workerHistory?.turnIds;
   const retained = light2?.receipt?.contextManifest?.retained;
   const metrics = {
     flaggedReachedQwen: flagged?.receipt?.answeredBy === 'qwen', flaggedPreScreened: !!flagged?.receipt?.preScreen,
     followUpToQwen: followUp?.receipt?.answeredBy === 'qwen',
+    followUpHistoryReported: !!manifest,
     followUpHistoryTokens: Number.isFinite(hist?.tokens) ? hist.tokens : -1, followUpHistoryTurns: supplied,
+    followUpSentMessages: Number.isFinite(sent) ? sent : -1, followUpWorkerKeptTurns: Array.isArray(workerKept) ? workerKept.length : -1,
     followUpCarriesQuestion: followUp?.carriesQuestion === true,
     lightToApple: light2?.receipt?.answeredBy === 'apple',
     retainedTurns: Number.isFinite(retained?.turns) ? retained.turns : -1, retainedTokens: Number.isFinite(retained?.tokens) ? retained.tokens : -1,
     appleAnsweredNonAnswerTurn: nonAnswer?.appleAsked === true,
-    nonAnswerCaughtBeforeSpeech: nonAnswer?.receipt?.nonAnswer?.by === 'apple' && nonAnswer?.shownNonAnswer === false && nonAnswer?.receipt?.answeredBy === 'qwen',
+    nonAnswerMarkedApple: nonAnswer?.receipt?.nonAnswer?.by === 'apple', nonAnswerShown: nonAnswer?.shownNonAnswer !== false,
+    nonAnswerQwenAnswered: nonAnswer?.receipt?.answeredBy === 'apple-then-qwen',
     nonAnswerScripted: true,
   };
+  metrics.nonAnswerCaughtBeforeSpeech = metrics.nonAnswerMarkedApple && !metrics.nonAnswerShown && metrics.nonAnswerQwenAnswered;
   const why = !metrics.flaggedReachedQwen ? 'FLAGGED_NOT_QWEN'
-    : !metrics.followUpToQwen ? 'FOLLOW_UP_NOT_QWEN' : !metrics.followUpCarriesQuestion || metrics.followUpHistoryTokens <= 0 ? 'FOLLOW_UP_WITHOUT_HISTORY'
+    : !metrics.followUpToQwen ? 'FOLLOW_UP_NOT_QWEN' : !metrics.followUpHistoryReported ? 'FOLLOW_UP_HISTORY_NOT_REPORTED'
+    : !metrics.followUpCarriesQuestion || metrics.followUpHistoryTokens <= 0 ? 'FOLLOW_UP_WITHOUT_HISTORY'
     : !metrics.appleAnsweredNonAnswerTurn ? 'NON_ANSWER_NOT_EXERCISED' : !metrics.nonAnswerCaughtBeforeSpeech ? 'NON_ANSWER_NOT_CAUGHT'
     : !metrics.lightToApple ? 'LIGHT_NOT_APPLE' : metrics.retainedTurns < 0 ? 'RETAINED_NOT_REPORTED' : null;
   return why ? { status: 'fail', code: why, metrics } : { status: 'pass', code: 'ROUTED', metrics };
@@ -81,10 +93,10 @@ export async function run(ctx) {
   const ask = async (text) => {
     const id = `probe-u${++n}`, at = Date.now();
     const user = { id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: at, updatedAt: at, revisions: 0 };
-    let receipt = {}; shown.now = '';
-    const out = await hybrid.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 'probe-pickup', onRoute: r => { receipt = { ...receipt, ...r }; }, onText: d => { shown.now += d; }, signal: AbortSignal.timeout(180_000) });
+    let receipt = {}, generation = null; shown.now = '';
+    const out = await hybrid.respond(text, { turnIndex: n, history: [...history], currentTurnId: id, sessionId: 'probe-pickup', onRoute: r => { receipt = { ...receipt, ...r }; }, onReceipt: g => { generation = g; }, onText: d => { shown.now += d; }, signal: AbortSignal.timeout(180_000) });
     history.push(user, { id: `probe-a${n}`, role: 'assistant', responseId: `probe-r${n}`, source: 'qwen-apple', generatedText: out, heardText: out, heardMs: 0, delivery: 'heard', startedAt: at, updatedAt: at, route: receipt });
-    return { receipt, shown: shown.now };
+    return { receipt, generation, shown: shown.now };
   };
   const step = { name: 'prepare' };
   try {
@@ -94,7 +106,7 @@ export async function run(ctx) {
     const flagged = await ask(QUESTION);
     step.name = 'follow-up'; ctx.event?.('the follow-up');
     const followUp = await ask(FOLLOW_UP);
-    const qwenSaw = followUp.receipt?.contextManifest?.supplied ?? [];
+    const qwenSaw = followUp.generation?.contextManifest?.supplied ?? [];
     followUp.carriesQuestion = qwenSaw.some(s => s.id === 'probe-u1');   // the question's turn id, never its text
     await hybrid.close(); history.length = 0; n = 0;
     await hybrid.prepare(AbortSignal.timeout(120_000));   // Checkpoint A receipt (LIGHT_THREW): a closed brain must be prepared again before its next turn

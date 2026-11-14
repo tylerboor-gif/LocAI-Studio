@@ -8,7 +8,7 @@ import { KIT_ROOT } from './kit.mjs';
 import { LAUNCHER } from './probes/launcher-client.mjs';
 import { median, quotaStateCode, resetInHours, availabilityCode, bundleApp, routerSpec } from './probes/pickup-lib.mjs';
 import { run as routingCost, summarize } from './probes/pickup-routing-cost.mjs';
-import { run as routingFlagged, score, QUESTION } from './probes/pickup-routing-flagged.mjs';
+import { run as routingFlagged, score, QUESTION, FOLLOW_UP, NON_ANSWER_QUESTION, SCRIPTED_NON_ANSWER } from './probes/pickup-routing-flagged.mjs';
 import { run as pccQuota, quotaResult } from './probes/pickup-pcc-quota.mjs';
 import { run as pccEscalation, escalationResult, PROMPT } from './probes/pickup-pcc-escalation.mjs';
 import { run as bargein, timing } from './probes/pickup-bargein.mjs';
@@ -26,7 +26,10 @@ async function twinLauncher() {
   });
   await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  const fetchImpl = (u, init) => fetch(String(u).replace(LAUNCHER, `http://127.0.0.1:${port}`), init);
+  // The network fetch is captured here: pickup-routing-flagged points globalThis.fetch at the launcher while it runs,
+  // and a twin that looked fetch up late called itself and never reached LocAI Senses (Apple was never exercised).
+  const netFetch = globalThis.fetch;
+  const fetchImpl = (u, init) => netFetch(String(u).replace(LAUNCHER, `http://127.0.0.1:${port}`), init);
   fixture = { fetchImpl, simulate: (text) => fetchImpl(`${LAUNCHER}/tai/speech/command`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, body: JSON.stringify({ cmd: 'simulate', text }) }),
     close: async () => { await services.tai?.native.shutdown(); services.shutdown(); await new Promise(r => server.close(() => r())); } };
   return fixture;
@@ -61,17 +64,26 @@ test('pickup-routing-cost: through the launcher and the LocAI Senses twin, with 
 
 test('pickup-routing-flagged: the verdict names the first behaviour that failed', () => {
   const route = (answeredBy, extra = {}) => ({ receipt: { answeredBy, ...extra } });
-  const good = { flagged: route('qwen', { preScreen: 'question-word' }), followUp: { ...route('qwen', { contextManifest: { slices: { history: { tokens: 180 } }, supplied: [{ id: 'probe-u1', kind: 'turn', tokens: 20 }, { id: 'probe-a1', kind: 'turn', tokens: 160 }] } }), carriesQuestion: true },
+  // A Qwen turn reports its request on the generation receipt (onReceipt); Apple reports its manifest on the route.
+  const generation = { history: { messages: 2 }, workerHistory: { turnIds: ['probe-u1', 'probe-a1'] }, contextManifest: { slices: { history: { tokens: 180 } }, supplied: [{ id: 'probe-u1', kind: 'turn', tokens: 20 }, { id: 'probe-a1', kind: 'turn', tokens: 160 }] } };
+  const good = { flagged: route('qwen', { preScreen: 'question-word' }), followUp: { ...route('qwen'), generation, carriesQuestion: true },
     light2: route('apple', { contextManifest: { retained: { turns: 2, tokens: 31, basis: 'session-turns-counted' } } }),
-    nonAnswer: { ...route('qwen', { nonAnswer: { by: 'apple', kind: 'wording' } }), appleAsked: true, shownNonAnswer: false } };
+    nonAnswer: { ...route('apple-then-qwen', { nonAnswer: { by: 'apple', kind: 'wording' } }), appleAsked: true, shownNonAnswer: false } };
   const ok = score(good);
   assert.equal(ok.status, 'pass'); assert.equal(ok.code, 'ROUTED');
-  assert.deepEqual([ok.metrics.followUpHistoryTokens, ok.metrics.followUpHistoryTurns, ok.metrics.retainedTurns, ok.metrics.retainedTokens], [180, 2, 2, 31]);
+  assert.deepEqual([ok.metrics.followUpHistoryTokens, ok.metrics.followUpHistoryTurns, ok.metrics.followUpSentMessages, ok.metrics.followUpWorkerKeptTurns, ok.metrics.retainedTurns, ok.metrics.retainedTokens], [180, 2, 2, 2, 2, 31]);
   assert.equal(ok.metrics.nonAnswerScripted, true, 'the scripted non-answer is said on the receipt');
   assert.equal(score({ ...good, flagged: route('apple') }).code, 'FLAGGED_NOT_QWEN');
-  assert.equal(score({ ...good, nonAnswer: { ...good.nonAnswer, shownNonAnswer: true } }).code, 'NON_ANSWER_NOT_CAUGHT', 'shown or spoken first is not caught');
+  const shown = score({ ...good, nonAnswer: { ...good.nonAnswer, shownNonAnswer: true } });
+  assert.equal(shown.code, 'NON_ANSWER_NOT_CAUGHT', 'shown or spoken first is not caught');
+  assert.deepEqual([shown.metrics.nonAnswerMarkedApple, shown.metrics.nonAnswerShown, shown.metrics.nonAnswerQwenAnswered], [true, true, true], 'the receipt says which part of the catch failed');
+  assert.equal(score({ ...good, nonAnswer: { ...good.nonAnswer, receipt: { answeredBy: 'apple' } } }).code, 'NON_ANSWER_NOT_CAUGHT', 'Apple kept the turn');
   assert.equal(score({ ...good, nonAnswer: { ...good.nonAnswer, appleAsked: false } }).code, 'NON_ANSWER_NOT_EXERCISED', 'never a pass for what did not run');
   assert.equal(score({ ...good, followUp: { ...good.followUp, carriesQuestion: false } }).code, 'FOLLOW_UP_WITHOUT_HISTORY');
+  // The Checkpoint B receipt: Qwen answered and nothing said what its request carried. Not the same as "no history".
+  const blind = score({ ...good, followUp: { ...route('qwen', { contextManifest: generation.contextManifest }), carriesQuestion: false } });
+  assert.equal(blind.code, 'FOLLOW_UP_HISTORY_NOT_REPORTED', 'a manifest on the route is not where Qwen reports');
+  assert.deepEqual([blind.metrics.followUpHistoryReported, blind.metrics.followUpHistoryTokens, blind.metrics.followUpSentMessages], [false, -1, -1]);
 });
 
 test('pickup-routing-flagged: the app\'s routing code bundles; LocAI down is NOT RUN', async () => {
@@ -81,21 +93,52 @@ test('pickup-routing-flagged: the app\'s routing code bundles; LocAI down is NOT
   assert.deepEqual(await routingFlagged({ platform: 'linux' }), { status: 'not-run', code: 'PLATFORM' });
 });
 
-test('pickup-routing-flagged: the whole harness runs the production brains against the twin launcher (Qwen scripted)', async () => {
+/* A scripted Qwen worker behind the launcher's /tai/local routes, so the app's real Qwen responder builds the request
+   and its generation receipt (what the follow-up carried). Everything else goes to the twin launcher. */
+function scriptedQwenWorker(inner) {
+  const identity = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: 'a'.repeat(64), fixture: false, contextTokens: 16384 };
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    const at = String(url).indexOf('/tai/local/');
+    if (at < 0) return inner(url, init);
+    const path = String(url).slice(at + '/tai/local/'.length);
+    if (path === 'status') return Response.json({ state: 'ready', health: { identity }, configured: { pythonExists: true, modelExists: true } });
+    if (path !== 'generate') return Response.json({ ok: true }, { status: 202 });
+    const body = JSON.parse(String(init.body)); requests.push(body);
+    const id = body.requestId, kept = body.messages.slice(1, -1).map((_, i) => i + 1);
+    return new Response([{ type: 'started', requestId: id, identity }, { type: 'context', requestId: id, promptTokens: 40, droppedMessages: 0, retainedIndexes: kept },
+      { type: 'text', requestId: id, text: 'A scripted answer.' }, { type: 'completed', requestId: id, metrics: {} }].map(l => JSON.stringify(l)).join('\n') + '\n', { status: 200 });
+  };
+  return { fetchImpl, requests, identity };
+}
+
+test('pickup-routing-flagged: the whole harness runs the production brains against the twin launcher (Qwen worker scripted)', async () => {
   const L = await twinLauncher();
   const real = await bundleApp(KIT_ROOT, [
     "export { createAppleBrain } from './src/utils/tai/brains/appleBrain';", "export { createHybridBrain } from './src/utils/tai/brains/hybridBrain';",
-    "export { createTypedRouter } from './src/utils/tai/router/router';", "export { nativeInvoke, setNativeTransportForTests as setNativeTransport } from './src/utils/tai/nativeClient';"].join('\n'), 'routing-twin');
-  const qwenSaw = [];
-  const app = { ...real, createQwenResponder: () => ({ source: 'qwen-local', label: 'Qwen (test)', streaming: true, model: { requested: 'qwen', resolved: 'qwen' },
-    async respond(text, c) { qwenSaw.push({ text, turns: (c.history ?? []).length }); c.onRoute?.({ contextManifest: { slices: { history: { tokens: 12 * (c.history ?? []).length } }, supplied: (c.history ?? []).map(t => ({ id: t.id, kind: 'turn', tokens: 12 })) } }); const a = `An answer about: ${text}`; c.onText?.(a); return a; } }) };
-  const r = await routingFlagged({ platform: 'linux', twin: true, root: KIT_ROOT, fetchImpl: L.fetchImpl, app, event: () => {} });
-  // The twin's Apple model is not Apple's classifier: whatever it decided, the harness ran every step and reported numbers.
-  assert.ok(['pass', 'fail'].includes(r.status), JSON.stringify(r)); assert.ok(!/_THREW$/.test(r.code), JSON.stringify(r));
-  for (const k of ['flaggedReachedQwen', 'nonAnswerCaughtBeforeSpeech', 'followUpHistoryTokens', 'retainedTurns']) assert.ok(k in r.metrics, k);
+    "export { createTypedRouter } from './src/utils/tai/router/router';", "export { createQwenResponder } from './src/utils/tai/qwenResponder';",
+    "export { QWEN_LOCAL_MODEL } from './src/utils/tai/qwenResponder';",
+    "export { nativeInvoke, setNativeTransportForTests as setNativeTransport } from './src/utils/tai/nativeClient';"].join('\n'), 'routing-twin');
+  const W = scriptedQwenWorker(L.fetchImpl); W.identity.id = real.QWEN_LOCAL_MODEL;
+  const r = await routingFlagged({ platform: 'linux', twin: true, root: KIT_ROOT, fetchImpl: W.fetchImpl, app: real, event: () => {} });
+  // The twin's Apple model is not Apple's classifier and its session reports no retained turns, so the last step may
+  // fail here; every step before it runs the production code and is checked.
+  assert.ok(['ROUTED', 'RETAINED_NOT_REPORTED'].includes(r.code), JSON.stringify(r));
   assert.equal(r.metrics.nonAnswerScripted, true);
-  if (r.metrics.appleAnsweredNonAnswerTurn) assert.equal(r.metrics.nonAnswerCaughtBeforeSpeech, true, "Apple's non-answer is caught before a word is shown");
-  assert.ok(qwenSaw.some(q => q.text === QUESTION) || r.code === 'FLAGGED_NOT_QWEN');
+  assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedPreScreened, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
+  assert.ok(W.requests.some(q => q.messages.at(-1).content === QUESTION));
+  // Checkpoint B (FOLLOW_UP_WITHOUT_HISTORY): the real Qwen responder sent the first question with the follow-up, and
+  // the probe reads that from Qwen's generation receipt.
+  const followUp = W.requests.find(q => q.messages.at(-1).content === FOLLOW_UP);
+  assert.ok(followUp.messages.some(m => m.role === 'user' && m.content === QUESTION), 'the follow-up request carries the question');
+  assert.deepEqual([r.metrics.followUpHistoryReported, r.metrics.followUpCarriesQuestion, r.metrics.followUpHistoryTurns, r.metrics.followUpSentMessages, r.metrics.followUpWorkerKeptTurns], [true, true, 2, 2, 2], JSON.stringify(r));
+  assert.ok(r.metrics.followUpHistoryTokens > 0);
+  // Checkpoint B (nonAnswerCaughtBeforeSpeech false): Apple's scripted non-answer is caught before a word is shown and
+  // Qwen answers; that turn is routed 'apple-then-qwen', and Qwen was sent the question, never the non-answer.
+  assert.deepEqual([r.metrics.appleAnsweredNonAnswerTurn, r.metrics.nonAnswerMarkedApple, r.metrics.nonAnswerShown, r.metrics.nonAnswerQwenAnswered, r.metrics.nonAnswerCaughtBeforeSpeech], [true, true, false, true, true], JSON.stringify(r));
+  const handedUp = W.requests.find(q => q.messages.at(-1).content === NON_ANSWER_QUESTION);
+  assert.ok(handedUp, 'Qwen was asked the question Apple did not answer');
+  assert.ok(!JSON.stringify(handedUp.messages).includes(SCRIPTED_NON_ANSWER), "Apple's non-answer is not in Qwen's request");
 });
 
 test('pickup-pcc-quota: Apple\'s three states and the reset date as numbers; each failure names its code', async () => {
