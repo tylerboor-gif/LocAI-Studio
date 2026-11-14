@@ -93,7 +93,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.7.3 D1: how the typed decision is taken on macOS 27 (default parallel), and the hold for Apple's first words. */
   arrangement?: () => RoutingArrangement; decisionHoldMs?: number;
   /** v6.8.7.3 Desk Lab rework (D11): the desk as a sense (default: the Desk Lab's own, senses/deskSense.ts). */
-  desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest'> }): HybridBrain {
+  desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided'>> }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -192,13 +192,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       if (deskFact) {
         let want = deskPreScreen(text, deskFact), by: 'demonstrative' | 'router' = 'demonstrative';
-        // A greeting or sum LocAI recognises itself never needs the desk: no decision is asked for it.
-        if (want === 'none' && appleReady && !deterministicIntent(text)) {
+        // The decision is asked about the desk only for a turn LocAI's pre-screen flags (a question, a long or specialist
+        // turn, a follow-up). A light remark gets no extra decision: on Ty's Mac one costs seconds, and with the desk on
+        // every turn was paying it (his desk-2 run: answers took very long).
+        if (want === 'none' && appleReady && !deterministicIntent(text) && preScreen(text, { previousAnsweredBy: lastAnsweredBy }).flagged) {
           deskRouted = await route(text, context, { appleReady, deskFact: deskFactLine(deskFact) }).catch(e => { if (context.signal?.aborted) throw e; return null; });
           want = deskRouted?.needsDeskLook ?? 'none'; by = 'router';
+          desk.decided?.(want, !deskRouted || deskRouted.tier !== 'apple-model', Math.round(deskRouted?.routeMs ?? -1));
           if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
         }
-        if (want !== 'none') await desk.look(want, text, by);
+        if (want !== 'none' && !(await desk.look(want, text, by))) {
+          // Ty's desk-2 run: a refused look left Apple's model to answer "what is this?" with nothing to see (a minute of
+          // silence and a reminders read). LocAI says why he couldn't look instead; no model answers blind.
+          const why = desk.refusal();
+          if (why) {
+            context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'look', reason: 'A question about the desk, and the look could not be taken: LocAI said why; no model.' });
+            context.onText?.(why);
+            return why;
+          }
+        }
       }
       const routeOnce: TurnRouter = (t, c, s) => deskRouted ? Promise.resolve(deskRouted) : route(t, c, s);
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)

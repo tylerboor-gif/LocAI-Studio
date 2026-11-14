@@ -12,9 +12,9 @@
 // From the answer: a name for the object (a suggestion until Ty accepts it, D12) and, for a desk look, the number TAI
 // points to, which LocAI outlines if that number exists (`desk.highlight`).
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
-import { confirmLook, discardCapture, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
+import { confirmLook, discardCapture, ensureVisionReady, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
 import { liftKnownObject, liftLook } from './objectLift';
-import { deskLookPicture } from './deskLab';
+import { deskLookPicture, deskYield } from './deskLab';
 import { DESK_SEE_LABEL, deskSeeAllowed, type DeskLookBy, type DeskLooker, type IndicatedHow } from './deskSense';
 import type { DeskObject } from './deskObjects';
 import type { DeskRecords } from './deskProtocol';
@@ -46,6 +46,8 @@ export interface DeskLookDeps {
   record: <K extends 'desk-look' | 'desk-highlight' | 'desk-name'>(event: K, metrics: DeskRecords[K]) => void;
   allowed?: () => boolean; now?: () => number;
   lift?: typeof liftKnownObject; hold?: typeof liftLook; deskPicture?: typeof deskLookPicture; activity?: typeof activityAppend;
+  /** the on-device model that sees must be started and have passed its vision check (run here the first time) */ ready?: () => Promise<unknown>;
+  /** hold the camera analysis back while the model reads the picture, and let it go after */ yieldCamera?: (on: boolean) => unknown;
   request?: typeof requestLook; show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardCapture;
 }
 
@@ -65,9 +67,13 @@ export function nameInAnswer(text: string): string | null {
   return words.length >= 1 && words.length <= 5 && cut.length <= 40 && !/^(?:not sure|unclear|unsure|something|nothing|i\b|hard to|difficult)\b/i.test(cut) ? cut : null;
 }
 
+/** An error's own sentence, without the parts that only make sense on a capture ("nothing was captured"). */
+const cleanWhy = (e: unknown) => String((e as Error)?.message ?? e).replace(/\s*Nothing was (?:captured|shown to TAI)[^.]*\.?/gi, '').replace(/;\s*nothing was (?:captured|shown to TAI)[^.]*\.?/gi, '.').trim().slice(0, 200) || 'the model that sees isn’t ready.';
 interface Pending { op: number; kind: 'object' | 'desk'; number: number }
 export class DeskLooks {
   private pending: Pending | null = null;
+  /** Why the last look wasn't taken, in TAI's words (null after one that was). The turn code says it instead of answering blind. */
+  whyNot: string | null = null;
   private unsub: () => void;
   private now: () => number;
   constructor(private deps: DeskLookDeps) {
@@ -75,11 +81,14 @@ export class DeskLooks {
     this.unsub = subscribeLook(s => {
       const p = this.pending, answer = s.evidence?.answer;
       if (!p || s.operationId !== p.op) return;
-      if (s.phase === 'answered' && answer) { this.pending = null; this.read(p, answer); }
-      else if (['refused', 'failed', 'cancelled', 'discarded', 'idle'].includes(s.phase)) this.pending = null;
+      if (s.phase === 'answered' && answer) { this.pending = null; this.ease(false); this.read(p, answer); }
+      else if (['answered', 'refused', 'failed', 'cancelled', 'discarded', 'idle'].includes(s.phase)) { this.pending = null; this.ease(false); }
     });
   }
-  dispose() { this.unsub(); this.pending = null; }
+  dispose() { this.unsub(); this.pending = null; this.ease(false); }
+  private easing = false;
+  /** The camera analysis eases off while TAI's model reads a picture (they share the chip), and comes back after. */
+  private ease(on: boolean) { if (on === this.easing) return; this.easing = on; try { void (this.deps.yieldCamera ?? (this.deps.hold ? () => undefined : deskYield))(on); } catch { /* best effort */ } }
   /** For senses/deskSense.ts: the turn code asks for a look through this. */
   readonly looker: DeskLooker = (kind, text, by, number) => this.take(kind, text, by, { number });
 
@@ -102,9 +111,10 @@ export class DeskLooks {
     const t0 = this.now(), objects = this.deps.objects().filter(x => x.state === 'resting' || x.number === o.number), talk = this.deps.conversation();
     const target = kind === 'object' ? this.deps.objects().find(x => x.number === o.number) ?? null : null;
     const row = (m: Partial<DeskRecords['desk-look']>) => this.deps.record('desk-look', { object: kind === 'object', desk: kind === 'desk', number: kind === 'object' ? o.number ?? -1 : -1, objects: kind === 'desk' ? objects.length : 1,
-      byDemonstrative: by === 'demonstrative', byRouter: by === 'router', byHandOver: by === 'hand-over', byButton: by === 'button', attached: false, flashed: false, activity: false, conversation: talk.live, refused: false, ms: Math.round(this.now() - t0), ...m });
-    if (!(this.deps.allowed ?? deskSeeAllowed)()) { row({ refused: true }); return false; }
-    if (talk.live && talk.cantSee) { row({ refused: true }); return false; }
+      byDemonstrative: by === 'demonstrative', byRouter: by === 'router', byHandOver: by === 'hand-over', byButton: by === 'button', attached: false, flashed: false, activity: false, conversation: talk.live, refused: false, noVision: false, noPicture: false, ms: Math.round(this.now() - t0), ...m });
+    const no = (why: string, m: Partial<DeskRecords['desk-look']> = {}) => { this.whyNot = why; row({ refused: true, ...m }); return false; };
+    if (!(this.deps.allowed ?? deskSeeAllowed)()) return no(SWITCH_OFF_LINE);
+    if (talk.live && talk.cantSee) return no(`I can’t look: ${talk.cantSee}`, { noVision: true });
     let capture: LookCapture | null = null;
     try {
       let side: PictureSide | null = o.side ?? null;
@@ -113,20 +123,23 @@ export class DeskLooks {
         const lifted = id == null ? null : await (this.deps.lift ?? liftKnownObject)(id);
         side = lifted && lifted.found ? { sha256: lifted.sha256, dataUri: lifted.dataUri, width: lifted.width, height: lifted.height, bytes: lifted.bytes } : null;
       }
-      if (!side || !side.sha256) { row({ refused: true }); return false; }
+      if (!side || !side.sha256) return no(NO_PICTURE_LINE, { noPicture: true });
+      // Ty's desk-2 receipt (37df728c): both looks were refused. The launcher shows a picture to the local model only after
+      // that model's vision check has passed, and nothing here had run it (a spoken "look" does, lookDirect.ts).
+      try { await (this.deps.ready ?? (this.deps.hold ? async () => undefined : ensureVisionReady))(); }
+      catch (e) { return no(`I couldn’t look: ${cleanWhy(e)}`, { noVision: true }); }
       capture = await (this.deps.hold ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.bytes });
       const op = (this.deps.request ?? requestLook)('camera', text, { direct: true, ...(kind === 'desk' ? { subject: 'desk' as const } : {}) });
-      if (!(this.deps.show ?? showCapture)(capture, { targetLabel: kind === 'desk' ? 'your desk' : target?.name ?? `object ${o.number ?? ''}`.trim(), operationId: op })) { row({ refused: true }); return false; }
+      if (!(this.deps.show ?? showCapture)(capture, { targetLabel: kind === 'desk' ? 'your desk' : target?.name ?? `object ${o.number ?? ''}`.trim(), operationId: op })) return no('I couldn’t look: the picture expired before I could see it. Ask again.');
       await (this.deps.confirm ?? confirmLook)({ question: text, note: this.note(kind, target, objects) });
       this.pending = { op, kind, number: o.number ?? -1 };
-      this.deps.flash();
+      this.deps.flash(); this.whyNot = null; this.ease(true);
       const activity = await this.toActivity(kind, o.number ?? -1, objects.length, by, side, talk.live);
       row({ attached: true, flashed: true, activity, ms: Math.round(this.now() - t0) });
       return true;
-    } catch {
+    } catch (e) {
       if (capture) void (this.deps.discard ?? discardCapture)(capture.imageRef).catch(() => undefined);
-      row({ refused: true });
-      return false;
+      return no(`I couldn’t look: ${cleanWhy(e)}`);
     }
   }
   private note(kind: 'object' | 'desk', target: DeskObject | null, objects: readonly DeskObject[]): string {
@@ -154,7 +167,7 @@ export class DeskLooks {
   async report(number: number, side: PictureSide, by: 'button' | 'hand-over') {
     this.deps.flash();
     const activity = await this.toActivity('object', number, 1, by, side, true);
-    this.deps.record('desk-look', { object: true, desk: false, number, objects: 1, byDemonstrative: false, byRouter: false, byHandOver: by === 'hand-over', byButton: by === 'button', attached: true, flashed: true, activity, conversation: true, refused: false, ms: 0 });
+    this.deps.record('desk-look', { object: true, desk: false, number, objects: 1, byDemonstrative: false, byRouter: false, byHandOver: by === 'hand-over', byButton: by === 'button', attached: true, flashed: true, activity, conversation: true, refused: false, noVision: false, noPicture: false, ms: 0 });
   }
   /** Ty dropped a copy on TAI, or pressed the enlarged copy's button: a look at that object. */
   async handOver(rep: { objectNumber: number | null; side: PictureSide }, by: 'hand-over' | 'button', text = WHAT_IS_THIS): Promise<void> {
@@ -163,7 +176,7 @@ export class DeskLooks {
     if (!rep.side.sha256) { this.deps.bubble('This copy came back from your kept objects. I have the notes I made then, not a picture.'); return; }
     if (talk.live && talk.cantSee) { await this.take('object', text, by, { number, side: rep.side }); this.deps.bubble(talk.cantSee); return; }
     const armed = await this.take('object', text, by, { number, side: rep.side });
-    if (!armed) { this.deps.bubble(NO_VISION_LINE); return; }
+    if (!armed) { this.deps.bubble(this.whyNot ?? NO_VISION_LINE); return; }
     if (talk.live) { await this.deps.say(text); return; }
     // No conversation: one answer in text beside him. No session starts.
     this.deps.bubble('Looking…');

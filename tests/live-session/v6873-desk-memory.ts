@@ -112,15 +112,17 @@ proves(id('sides_hand_must_be_in_view_and_steady_again_after_leaving'), () => {
 });
 // The cut of what is in the hand (the Swift side prints the same "M" lines from the same grids).
 const inSideZone = (x: number, y: number) => { const px = x + 0.5, py = y + 0.5, t = Math.max(0, Math.min(1, (px - 10) / 20)), ex = px - (10 + t * 20), ey = py - 30; return ex * ex + ey * ey <= 36; };
-const sideCases: Array<[string, [number, number, number, number]]> = [['only-hand', [0, 0, 0, 0]], ['hand-and-object', [28, 22, 48, 40]], ['sliver', [26, 35, 58, 45]], ['too-big', [20, 2, 59, 58]], ['too-small', [34, 26, 40, 34]]];
-const cuts = Object.fromEntries(sideCases.map(([name, [x0, y0, x1, y1]]) => {
+// The last number of each case is the hand's own label (0: Apple's mask did not see the hand as a thing).
+const sideCases: Array<[string, [number, number, number, number, number]]> = [['only-hand', [0, 0, 0, 0, 1]], ['hand-and-object', [28, 22, 48, 40, 1]], ['sliver', [26, 35, 58, 45, 1]], ['too-big', [20, 2, 59, 58, 1]], ['too-small', [34, 26, 40, 34, 1]],
+  ['nothing-in-the-grip', [45, 5, 55, 15, 0]], ['small-alone', [30, 26, 36, 34, 0]]];
+const cuts = Object.fromEntries(sideCases.map(([name, [x0, y0, x1, y1, hand]]) => {
   const g = new Uint8Array(60 * 60);
-  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) g[y * 60 + x] = inSideZone(x, y) ? 1 : x >= x0 && x < x1 && y >= y0 && y < y1 ? 2 : 0;
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 60; x++) g[y * 60 + x] = inSideZone(x, y) ? hand : x >= x0 && x < x1 && y >= y0 && y < y1 ? 2 : 0;
   return [name, deskSideCut(g, 60, 60, [[10, 30, 30, 30, 6]], 80, 0.5)];
 }));
 const back = new DeskSides(1, 40, 32, 32, 0);
 back.setDown(300); const farBefore = back.ended; back.setDown(50);
-small.push(...sideCases.map(([n]) => { const c = cuts[n]; return `M ${c.found} ${c.count} ${c.instances} ${c.box.join(' ')}`; }), `R ${farBefore} ${back.ended}`);
+small.push(...sideCases.map(([n]) => { const c = cuts[n]; return `M ${c.found} ${c.count} ${c.instances} ${c.box.join(' ')} ${c.reason || '-'} ${Math.round(c.ratio * 100)}`; }), `R ${farBefore} ${back.ended}`);
 proves(id('side_cut_keeps_what_is_in_the_hand_not_the_hand'), () => {
   assert.deepEqual([cuts['only-hand'].found, cuts['only-hand'].count], [false, 0], 'a mask that is only the hand is no view');
   assert.equal(cuts['hand-and-object'].found, true);
@@ -129,6 +131,15 @@ proves(id('side_cut_keeps_what_is_in_the_hand_not_the_hand'), () => {
   assert.deepEqual([cuts.sliver.found, cuts['too-big'].found, cuts['too-small'].found], [false, false, false], 'a sliver, a much bigger and a much smaller thing are no view');
   assert.ok(cuts.sliver.count * 0.25 >= 20, 'the sliver is refused for its shape, not its area');
   assert.deepEqual([farBefore, back.ended], [false, true], 'only something of about its size set down ends the views');
+});
+proves(id('side_cut_says_why_it_found_no_view'), () => {
+  const why = Object.fromEntries(sideCases.map(([n]) => [n, cuts[n].reason]));
+  assert.deepEqual(why, { 'only-hand': 'only-hand', 'hand-and-object': '', sliver: 'sliver', 'too-big': 'too-big', 'too-small': 'only-hand', 'nothing-in-the-grip': 'no-foreground', 'small-alone': 'too-small' },
+    'a big hand with a speck in it is "mostly your hand"; the same speck with no hand seen is too small; nothing reaching into the grip is no foreground');
+  assert.equal(cuts['only-hand'].ratio, 0); assert.equal(cuts['nothing-in-the-grip'].ratio, 0);
+  for (const n of ['too-big', 'sliver', 'small-alone', 'hand-and-object']) assert.equal(cuts[n].ratio, Math.round(cuts[n].count * 0.25 / 80 * 100) / 100, `${n}: kept area against the area at rest`);
+  assert.ok(cuts['too-big'].ratio > 6 && cuts['small-alone'].ratio < 0.25 && cuts.sliver.ratio >= 0.25, JSON.stringify(why));
+  assert.equal(deskSideCut(new Uint8Array(4), 2, 2, [], 0, 1).ratio, -1, 'no size at rest: no ratio');
 });
 
 const S = id('swift_matches_the_twin');

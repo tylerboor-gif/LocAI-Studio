@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { DeskSense, INDICATED_MS, deskPreScreen, deskFactLine, setDeskSeeAllowed, deskSeeAllowed, type DeskFact, type DeskLooker } from '../../src/utils/tai/senses/deskSense';
-import { DeskLooks, numberInAnswer, nameInAnswer, SWITCH_OFF_LINE, NO_VISION_LINE, WHAT_IS_THIS, type DeskLookDeps, type PictureSide } from '../../src/utils/tai/senses/deskLook';
+import { DeskLooks, numberInAnswer, nameInAnswer, SWITCH_OFF_LINE, NO_VISION_LINE, NO_PICTURE_LINE, WHAT_IS_THIS, type DeskLookDeps, type PictureSide } from '../../src/utils/tai/senses/deskLook';
 import { DeskWatch } from '../../src/utils/tai/senses/deskWatch';
 import { ReplicaStage } from '../../src/utils/tai/senses/replicaStage';
 import { confirmLook, finishLook, lookInstruction, lookProgress, lookState, resetLookForTests, takeLook, type LookCapture } from '../../src/utils/tai/senses/look';
@@ -44,10 +44,10 @@ function obj(number: number, o: Partial<DeskObject> = {}): DeskObject {
 
 /** DeskLooks over the production look state machine; LocAI Senses, the launcher's slot and TAI Activity are stand-ins that record. */
 function looks(o: { objects?: DeskObject[]; allowed?: boolean; live?: boolean; cantSee?: string | null; activityFails?: boolean; noPicture?: boolean; deskPicture?: number | null;
-  oneShot?: (text: string) => Promise<string>; suggest?: DeskLookDeps['suggest']; highlight?: DeskLookDeps['highlight']; objectsFn?: () => readonly DeskObject[] } = {}) {
+  ready?: () => Promise<unknown>; oneShot?: (text: string) => Promise<string>; suggest?: DeskLookDeps['suggest']; highlight?: DeskLookDeps['highlight']; objectsFn?: () => readonly DeskObject[] } = {}) {
   resetLookForTests(); launcherCalls.length = 0;
   const calls = { lift: [] as number[], hold: [] as string[], deskPicture: [] as Array<Array<[number, number, number]>>, activity: [] as ActivityEntryInput[], said: [] as string[], oneShot: [] as string[],
-    bubble: [] as Array<string | null>, flash: 0, suggest: [] as Array<[number, string]>, highlight: [] as Array<[number, string | null]>, records: [] as Array<{ event: string; metrics: Record<string, unknown> }>, confirm: [] as Array<{ question?: string; note?: string }>, discard: [] as string[] };
+    bubble: [] as Array<string | null>, flash: 0, suggest: [] as Array<[number, string]>, highlight: [] as Array<[number, string | null]>, records: [] as Array<{ event: string; metrics: Record<string, unknown> }>, confirm: [] as Array<{ question?: string; note?: string }>, discard: [] as string[], order: [] as string[] };
   const objects = o.objects ?? [obj(1), obj(2), obj(3)];
   const state = { allowed: o.allowed ?? true };
   let refs = 0;
@@ -63,7 +63,8 @@ function looks(o: { objects?: DeskObject[]; allowed?: boolean; live?: boolean; c
     allowed: () => state.allowed, now: () => 1_000,
     lift: async id => { calls.lift.push(id); await tick(); return o.noPicture ? { found: false, reason: 'no-picture', stillWidth: 0, stillHeight: 0, hands: 0, stillMs: 0, totalMs: 1, warm: false, camera: '' } : picture().lift; },
     deskPicture: async tags => { calls.deskPicture.push(tags); return o.deskPicture === undefined ? 800001 : o.deskPicture; },
-    hold: async side => { calls.hold.push(side.sha256); return { imageRef: `img-${++refs}`, expiresAt: Date.now() + 120_000, sha256: side.sha256, preview: side.dataUri, source: 'camera', width: side.width, height: side.height, bytes: side.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true } satisfies LookCapture; },
+    ...(o.ready ? { ready: async () => { calls.order.push('ready'); return o.ready!(); } } : {}),
+    hold: async side => { calls.order.push('hold'); calls.hold.push(side.sha256); return { imageRef: `img-${++refs}`, expiresAt: Date.now() + 120_000, sha256: side.sha256, preview: side.dataUri, source: 'camera', width: side.width, height: side.height, bytes: side.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true } satisfies LookCapture; },
     confirm: opts => { calls.confirm.push({ question: opts?.question, note: opts?.note }); return confirmLook(opts, async () => ({ ok: true, confirmed: true })); },
     discard: async ref => { calls.discard.push(ref); return { ok: true as const, discarded: true }; },
     activity: async entry => { calls.activity.push(entry); if (o.activityFails) throw new Error('the ledger is unavailable'); return entry as never; },
@@ -176,7 +177,8 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.object_look_arms_its_at_rest_pic
   assert.equal(R.calls.flash, 1);
   assert.equal(R.calls.activity.length, 1); const a = R.calls.activity[0]!;
   assert.equal(a.capabilityId, 'sense.desk.look'); assert.equal(a.effect, 'read'); assert.equal(a.evidence!.sha256, R.calls.hold[0]); assert.equal(a.evidence!.onDevice, true);
-  assert.deepEqual(R.of('desk-look'), [{ object: true, desk: false, number: 2, objects: 1, byDemonstrative: true, byRouter: false, byHandOver: false, byButton: false, attached: true, flashed: true, activity: true, conversation: false, refused: false, ms: 0 }]);
+  assert.deepEqual(R.of('desk-look'), [{ object: true, desk: false, number: 2, objects: 1, byDemonstrative: true, byRouter: false, byHandOver: false, byButton: false, attached: true, flashed: true, activity: true, conversation: false, refused: false, noVision: false, noPicture: false, ms: 0 }]);
+  assert.equal(R.L.whyNot, null, 'a look that was taken leaves no reason behind');
   assert.deepEqual(launcherCalls, [], 'nothing else went to the launcher');
 });
 
@@ -217,6 +219,30 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.refused_looks_fetch_and_hold_not
   assert.deepEqual([blind.calls.lift, blind.calls.hold, blind.calls.flash], [[], [], 0], 'the conversation’s model cannot see: nothing fetched');
   assert.deepEqual([blind.of('desk-look')[0]!.refused, blind.of('desk-look')[0]!.conversation], [true, true]);
   assert.equal(lookState().armed, null);
+});
+
+await provesAsync({ ...C, id: 'v6873.desk_sense.refusal_says_why_and_the_vision_check_runs_before_the_picture_is_held', sourceRef: 'DeskLooks.take: deps.ready awaited before hold; whyNot (TAI’s words) + noVision/noPicture; DeskSense.refusal() only while live' }, async () => {
+  const ok = looks({ ready: async () => undefined });
+  assert.equal(await ok.L.take('object', 'What is this?', 'demonstrative', { number: 1 }), true);
+  assert.deepEqual(ok.calls.order, ['ready', 'hold'], 'the vision check is awaited before the picture is held'); assert.equal(ok.L.whyNot, null);
+  const bad = looks({ ready: async () => { throw new Error('Run the vision readiness check first; nothing was captured.'); } });
+  assert.equal(await bad.L.take('object', 'What is this?', 'demonstrative', { number: 1 }), false);
+  assert.deepEqual(bad.calls.hold, [], 'nothing held'); assert.equal(lookState().armed, null);
+  const row = bad.of('desk-look')[0]!; assert.deepEqual([row.refused, row.noVision, row.noPicture], [true, true, false]);
+  assert.ok(bad.L.whyNot!.startsWith('I couldn’t look:')); assert.ok(bad.L.whyNot!.includes('Run the vision readiness check first')); assert.ok(!/nothing was captured/i.test(bad.L.whyNot!), bad.L.whyNot!);
+  const nop = looks({ noPicture: true });
+  assert.equal(await nop.L.take('object', 'What is this?', 'demonstrative', { number: 1 }), false);
+  assert.equal(nop.of('desk-look')[0]!.noPicture, true); assert.equal(nop.L.whyNot, NO_PICTURE_LINE);
+  const off = looks({ allowed: false });
+  assert.equal(await off.L.take('desk', 'Where do I start?', 'router'), false); assert.equal(off.L.whyNot, SWITCH_OFF_LINE);
+  off.state.allowed = true; assert.equal(await off.L.take('desk', 'Where do I start?', 'router'), true); assert.equal(off.L.whyNot, null, 'cleared by a successful look');
+  // DeskSense.refusal() hands the looker's sentence on only while the Desk Lab runs.
+  const s = new DeskSense(() => 1, () => true);
+  assert.equal(s.refusal(), null);
+  s.setLive(true, null, null, () => 'I couldn’t look: no.'); assert.equal(s.refusal(), 'I couldn’t look: no.');
+  s.setLive(true, null, null, () => null); assert.equal(s.refusal(), null);
+  s.setLive(true, null, null, () => { throw new Error('x'); }); assert.equal(s.refusal(), null, 'a failing reader is no sentence');
+  s.setLive(true, null, null, () => 'again'); s.setLive(false); assert.equal(s.refusal(), null, 'not live: no sentence');
 });
 
 await provesAsync({ ...C, id: 'v6873.desk_sense.activity_failure_still_attaches', sourceRef: 'DeskLooks.toActivity throws → the look stays armed, desk-look activity:false' }, async () => {

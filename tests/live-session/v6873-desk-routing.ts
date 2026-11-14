@@ -20,6 +20,7 @@ import { LANE_SHORTCUTS, type ShortcutRunResult } from '../../src/utils/tai/sens
 import { resetPccQuotaForTests, type PccQuota } from '../../src/utils/tai/brains/pccQuota';
 import type { LocalBrainPolicy } from '../../src/utils/tai/localBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
+import { withDesk } from '../../src/utils/tai/senses/withDesk';
 import { DeskSense } from '../../src/utils/tai/senses/deskSense';
 import { DeskLooks } from '../../src/utils/tai/senses/deskLook';
 import { confirmLook, finishLook, lookInstruction, lookProgress, lookState, resetLookForTests, takeLook, type LookCapture } from '../../src/utils/tai/senses/look';
@@ -51,6 +52,8 @@ interface RigOpts {
   /** the Desk Lab: live, Ty's switch, what he is indicating */
   live?: boolean; allowed?: boolean; indicated?: number | null;
   prefs?: Partial<CloudPrefs>;
+  /** the on-device model that sees fails its vision readiness check, so no look can be taken */
+  visionFails?: boolean;
 }
 function rig(o: RigOpts = {}) {
   resetCloudLaneReadinessForTests(); resetPccQuotaForTests(); resetLookForTests(); launcherCalls.length = 0;
@@ -92,12 +95,13 @@ function rig(o: RigOpts = {}) {
     allowed: () => o.allowed ?? true, now: () => 1_000,
     lift: async id => { seen.lifts.push(id); const png = new Uint8Array(fixtureCutoutPng(48, 32, ++made)); return { found: true, png, dataUri: pngDataUri(png), sha256: createHash('sha256').update(png).digest('hex'), width: 48, height: 32, bytes: png.length, box: { x: 0, y: 0, w: 1, h: 1 }, analyzeMs: 1, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 1, warm: false, camera: 'desk-memory' }; },
     deskPicture: async tags => { seen.deskTags.push(tags.map(t => t[0])); return 800001; },
+    ...(o.visionFails ? { ready: async () => { throw new Error('Run the vision readiness check first; nothing was captured.'); } } : {}),
     hold: async side => { seen.holds.push(side.sha256); return { imageRef: `img-${++refs}`, expiresAt: Date.now() + 120_000, sha256: side.sha256, preview: side.dataUri, source: 'camera', width: side.width, height: side.height, bytes: side.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true } satisfies LookCapture; },
     confirm: opts => confirmLook(opts, async () => ({ ok: true, confirmed: true })),
     activity: async e => e as never,
   });
   if (o.live !== false) {
-    sense.setLive(true, looks.looker, (n, name) => { seen.named.push([n, name]); });
+    sense.setLive(true, looks.looker, (n, name) => { seen.named.push([n, name]); }, () => looks.whyNot);
     sense.setObjects(objects.map(x => ({ number: x.number, name: x.name })));
     if (o.indicated != null) sense.indicate(o.indicated, 'pointing');
   }
@@ -208,6 +212,44 @@ await provesAsync({ ...C, id: 'v6873.desk_routing.apple_not_ready_pre_screen_sti
   await R.ask('Where do I start?');
   assert.equal(R.seen.qwen[1]!.look, false, 'no router: no desk look'); assert.deepEqual(R.seen.decided, []);
   await R.close();
+});
+
+await provesAsync({ ...C, id: 'v6873.desk_routing.refused_look_is_answered_with_the_reason_and_no_model', sourceRef: 'hybridBrain.respond (D11) / withDesk: desk.look false + desk.refusal() sentence → onRoute {none, rules, look} + onText(why); no Apple, Qwen, router decide or cloudAuto' }, async () => {
+  // The hybrid brain: something indicated, the vision check fails.
+  const R = rig({ indicated: 2, visionFails: true }); await R.ready();
+  const appleBefore = R.seen.applePrompts.length;
+  const cloudAuto: string[] = [];
+  const routes: Array<Record<string, unknown>> = [], shown: string[] = [];
+  const out = await R.hybrid.respond('What is this?', { turnIndex: 1, history: [], currentTurnId: 'u1', sessionId: 's', onRoute: r => { routes.push(r as never); }, onText: d => shown.push(d), cloudAuto: async (_d: unknown, why?: string) => { cloudAuto.push(why ?? 'route'); return null; } } as never);
+  assert.ok(out.startsWith('I couldn’t look:')); assert.match(out, /Run the vision readiness check first/); assert.doesNotMatch(out, /nothing was captured/i);
+  assert.equal(shown.join(''), out, 'said as the turn’s text');
+  assert.ok(routes.some(r => r.answeredBy === 'none' && r.tier === 'rules' && r.intent === 'look'), JSON.stringify(routes));
+  assert.deepEqual([R.seen.qwen.length, R.seen.applePrompts.length - appleBefore, R.seen.decided.length, cloudAuto.length, R.seen.cloudRuns.length], [0, 0, 0, 0, 0], 'no model, no router decision, no cloud');
+  assert.deepEqual(R.seen.holds, [], 'nothing held'); assert.equal(lookRows(R)[0]!.refused, true); assert.equal(lookRows(R)[0]!.noVision, true);
+  // The same through the wrapped brain (the cloud lane around it).
+  const W = await R.ask('What is that?');
+  assert.match(W.out, /^I couldn’t look:/); assert.equal(R.seen.qwen.length, 0); assert.equal(R.seen.cloudRuns.length, 0);
+  assert.ok(W.routes.some(r => r.answeredBy === 'none' && r.intent === 'look'));
+  await R.close();
+  // withDesk (the Qwen-only options): the responder must not be called.
+  const Q = rig({ indicated: 2, visionFails: true });
+  let called = 0;
+  const responder: TaiResponder = { source: 'qwen-local', label: 'Qwen', streaming: true, model: { requested: 'q', resolved: 'q' }, async respond() { called++; return 'blind answer'; } };
+  const wr: Array<Record<string, unknown>> = [], wt: string[] = [];
+  const wrapped = withDesk(responder, Q.sense);
+  const wo = await wrapped.respond('What is this?', { turnIndex: 1, history: [], currentTurnId: 'w1', sessionId: 's', onRoute: r => { wr.push(r as never); }, onText: d => wt.push(d) } as never);
+  assert.equal(called, 0, 'the responder was not asked'); assert.match(wo, /^I couldn’t look:.*Run the vision readiness check first/); assert.equal(wt.join(''), wo);
+  assert.ok(wr.some(r => r.answeredBy === 'none' && r.tier === 'rules' && r.intent === 'look'));
+  await Q.close();
+  // When the look succeeds the model IS called, as before (hybrid and withDesk).
+  const G = rig({ indicated: 2 }); await G.ready();
+  const g = await G.ask('What is this?');
+  assert.equal(G.seen.qwen.length, 1); assert.equal(G.seen.qwen[0]!.look, true); assert.match(g.out, /Sharpie/);
+  await G.close();
+  const H = rig({ indicated: 2 }); let hc = 0;
+  const hr: TaiResponder = { ...responder, async respond() { hc++; return 'model answer'; } };
+  assert.equal(await withDesk(hr, H.sense).respond('What is this?', { turnIndex: 1, history: [], currentTurnId: 'h1', sessionId: 's' } as never), 'model answer'); assert.equal(hc, 1);
+  assert.equal(H.seen.holds.length, 1, 'the look was taken'); await H.close();
 });
 
 /* ── the typed router with and without the desk ── */

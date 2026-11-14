@@ -414,7 +414,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // scene) · desk-low-agreement (the instance mask disagrees) · desk-point-nothing · desk-point-too-big · desk-clip-fast
   // (a clip is 0.3 s of scene time) · desk-sides (the scene where the box is picked up; after its "removed", two
   // `deskSide` messages as HandTracker.takeSide sends them: a closer view found, whose PNG the lift returns, then a try
-  // that found nothing).
+  // that found nothing, with its reason and ratio: mostly the hand, 0.12 of the size at rest).
   const DESK_CLIP_FILE = 'desk-clip.ldc', DESK_SCENE_MS = 10000, DESK_CAMERA_FPS = 30, DESK_PICTURES_KEEP = 24, DESK_OBJECT_DELAY_MS = 30;
   const deskSpeed = behave.has('desk-fast') ? 10 : 1;
   const deskPictures = new Map();   // object id → { png, width, height, box, stillWidth, stillHeight } (DeskPictures.shared)
@@ -471,7 +471,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         r.timers.delete(timer);
         if (r.ended) return;
         const side = ++r.sideId;
-        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, width: 0, height: 0, bytes: 0 } });
+        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, width: 0, height: 0, bytes: 0, reason: 'only-hand', ratio: 0.12 } });
         const png = fixtureCutoutPng(40, 40, side);
         putPicture(side, { png, width: 40, height: 40, box: { x: 0.6, y: 0.4, w: 0.2, h: 0.3 }, stillWidth: 1920, stillHeight: 1080 });
         r.call.chunk({ deskSide: { object, side, n: 1, found: true, width: 40, height: 40, bytes: png.length } });
@@ -494,7 +494,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     let moving = wrists.length !== r.lastWrists.length;
     for (const w of wrists) { if (r.lastWrists.length && Math.min(...r.lastWrists.map(q => Math.hypot(q[0] - w[0], q[1] - w[1]))) > 0.006) moving = true; }
     r.lastWrists = wrists; r.lastT = t;
-    const fps = r.rate.observe(hands.length, t, moving, true);
+    const fps = r.rate.observe(hands.length, t, moving, !r.yielding);
     r.seq++;
     const frame = { seq: r.seq, w: 1920, h: 1080, sourceWidth: 1920, sourceHeight: 1080, hands, analyzeMs: 12.5, rateFps: fps, moving, preview: r.preview };
     if (r.corners) { const t1 = performance.now(); frame.desk = deskFrame(r, fr, t); frame.deskMs = r1(performance.now() - t1); }
@@ -525,6 +525,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       return call.finish({ id, found: true, fromInstance: true, instances: 2, inside: 0, cover: 0, score: 0, picture: true, box,
         outline: [[r4(bx), r4(by)], [r4(bx + bw), r4(by)], [r4(bx + bw), r4(by + bh)], [r4(bx), r4(by + bh)]], width: 48, height: 32, bytes: png.length, calm: true });
     }
+    if (what === 'yield') { r.yielding = call.args.on === true; return call.finish({ yielding: r.yielding }); }   // D11: hold the rate while TAI's model reads a picture
     if (what === 'look') {   // D11: the work area with the numbers drawn on it, held like an object's picture
       if (behave.has('desk-look-fails')) return call.finish({ found: false, reason: 'vision-failed' });
       const tags = Array.isArray(call.args.tags) ? call.args.tags.filter(t => Array.isArray(t) && t.length >= 3).slice(0, 12) : [];

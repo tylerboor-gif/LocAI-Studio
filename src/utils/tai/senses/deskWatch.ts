@@ -144,14 +144,19 @@ export class DeskWatch {
   }
   /** Apple's foreground mask has looked at an event's part of the picture: the outline may now follow the instance. */
   /** D5 "more sides": LocAI Senses tried a closer view of a picked-up object. A found one is added to that object's
-   *  copy (up to four); a try that found nothing adds nothing. Either way one `desk-side` row. */
+   *  copy (up to four); a try that found nothing adds nothing, and its reason goes to the copy's panel line. Either way
+   *  one `desk-side` row, with why it found nothing and the size it saw against the size at rest. */
   async deskSide(info: DeskSideInfo) {
     if (!this.running) return;
     const gen = this.gen, number = this.pickups.get(info.object) ?? this.inv.objects().find(o => o.pictureId === info.object)?.number;
     if (number == null) return;
     const views = info.found ? await this.deps.stage.addSide(number, info.side) : null;
     if (gen !== this.gen) return;
-    this.record('desk-side', { number, added: views != null, sides: views ?? this.deps.stage.sidesOf(number) });
+    const why = info.found ? null : info.reason ?? null;
+    if (!info.found) this.deps.stage.sideMissed(number, why);
+    this.record('desk-side', { number, added: views != null, sides: views ?? this.deps.stage.sidesOf(number), found: info.found === true,
+      noForeground: why === 'no-foreground', onlyHand: why === 'only-hand', tooSmall: why === 'too-small' || why === 'crop-too-small', tooBig: why === 'too-big', sliver: why === 'sliver', noMask: why === 'no-mask',
+      ratio: !info.found && typeof info.ratio === 'number' && Number.isFinite(info.ratio) && info.ratio >= 0 ? info.ratio : -1 });
   }
   deskObject(info: DeskObjectInfo) {
     if (!this.running) return;
@@ -162,10 +167,12 @@ export class DeskWatch {
     this.record('desk-object', { number: o.number, appeared: false, removed: false, pointed: false, returned: false, moved: false, refined: false, ...what, agreement: o.agreement, instanceScore: o.instanceScore, outlineShare: Math.round(o.share * 10000) / 10000, fromInstance: o.signals.instance, dashed: o.dashed, picture: o.picture });
   }
   /** A known object left its spot. In a closed hand (it was selected, or a closed hand was over it just before), that is
-   *  picking it up: its copy peels off where it lay. */
+   *  picking it up: its copy peels off where it lay, offering more sides (D5). */
   private left(o: DeskObject, mirror: boolean, now: number) {
     const flow = this.flow();
-    if (flow !== 'watching' && flow !== 'selected') return;
+    // A copy is already on the stage (lifted with the button or by pointing): picking the object up now opens that
+    // object's copy, if it has one, to more sides (D5) instead of lifting another.
+    if (flow !== 'watching' && flow !== 'selected') { this.deps.stage.openSides(o.number); return; }
     const picked = this.st.selected === o.number || this.selector.closedRecently(o.number, now);
     if (!picked) { if (this.st.selected === o.number) this.set({ selected: null }); return; }
     if (this.st.selected !== o.number) this.select(o.number, 'grab', 0);

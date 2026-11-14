@@ -493,8 +493,11 @@ final class DeskSides {
     func done(added: Bool) { pending = false; if added { views += 1 }; if views >= DESK_SIDES_MAX { ended = true } }
 }
 
-/// What is in the hand that is not the hand.
-struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = [] }
+/// What is in the hand that is not the hand. `reason` says why nothing was found ("" when found): "no-foreground" (no
+/// instance reaches into the grip), "only-hand" (the instances there reached the minimum, but not once the hand's own
+/// pixels were taken away), "too-small" (under the minimum even with the hand), "too-big", "sliver" (the box's short side
+/// under DESK_SIDES_SLIVER). `area`: the kept area, grid pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest).
+struct DeskSideCut { var found = false; var count = 0; var instances = 0; var x0 = 0; var y0 = 0; var x1 = 0; var y1 = 0; var keep: [UInt8] = []; var reason = ""; var area = 0.0; var ratio = -1.0 }
 /// `labels`: lw*lh instance labels of the crop around the holding hand (0 = background). `zones`: the hand capsules
 /// (deskHandZones) in label pixels. Keeps the instances that reach into the grip (each capsule widened DESK_SIDES_GRIP
 /// times), without the hand's own pixels (the capsules themselves); an instance
@@ -522,16 +525,23 @@ func deskSideCut(labels: [UInt8], width lw: Int, height lh: Int, zones: [DeskZon
     } }
     var use = [Bool](repeating: false, count: 256)
     for n in 1..<256 where touches[n] && !(ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1) { use[n] = true; out.instances += 1 }
-    var keep = [UInt8](repeating: 0, count: lw * lh), x0 = lw, y0 = lh, x1 = -1, y1 = -1
+    var keep = [UInt8](repeating: 0, count: lw * lh), x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0
     for y in 0..<lh { for x in 0..<lw {
         let i = y * lw + x
+        if use[Int(labels[i])] { all += 1 }
         if use[Int(labels[i])] && inHand[i] == 0 { keep[i] = 1; out.count += 1; if x < x0 { x0 = x }; if x > x1 { x1 = x }; if y < y0 { y0 = y }; if y > y1 { y1 = y } }
     } }
     out.keep = keep
-    guard out.count > 0 else { return out }
-    out.x0 = x0; out.y0 = y0; out.x1 = x1 + 1; out.y1 = y1 + 1
-    let area = Double(out.count) * s * s, short = Double(min(out.x1 - out.x0, out.y1 - out.y0)) * s
-    out.found = area >= restArea * DESK_SIDES_AREA_MIN && area <= restArea * DESK_SIDES_AREA_MAX && short >= DESK_SIDES_SLIVER
+    let area = Double(out.count) * s * s
+    out.area = area
+    out.ratio = restArea > 0 ? (area / restArea * 100).rounded() / 100 : -1
+    if out.instances == 0 { out.reason = "no-foreground"; return out }
+    if out.count > 0 { out.x0 = x0; out.y0 = y0; out.x1 = x1 + 1; out.y1 = y1 + 1 }
+    let short = Double(min(out.x1 - out.x0, out.y1 - out.y0)) * s
+    if area < restArea * DESK_SIDES_AREA_MIN { out.reason = Double(all) * s * s >= restArea * DESK_SIDES_AREA_MIN ? "only-hand" : "too-small" }
+    else if area > restArea * DESK_SIDES_AREA_MAX { out.reason = "too-big" }
+    else if short < DESK_SIDES_SLIVER { out.reason = "sliver" }
+    else { out.found = true }
     return out
 }
 

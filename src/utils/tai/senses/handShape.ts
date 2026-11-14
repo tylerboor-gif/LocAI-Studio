@@ -22,6 +22,12 @@ export interface HandShape {
   angle: number;
   /** Index fingertip (for pointing), or null when it is unreliable. */
   tip: { x: number; y: number } | null;
+  /** Which face of the hand the camera sees, as a signed share: the 2D cross product (indexMCP − wrist) × (littleMCP −
+   *  wrist), aspect-corrected, over the squared palm length (wrist → middle knuckle). Its SIGN flips when the wrist rolls
+   *  over (palm-down ↔ palm-up); near 0 the hand is edge-on and the sign is noise. A ratio inside one frame (never the
+   *  hand's size); what a sign means depends on chirality, so only a change of sign for the same hand is used. Null when
+   *  a knuckle it needs is not reliably seen. */
+  roll: number | null;
 }
 
 const FINGERS = ['index', 'middle', 'ring', 'little'] as const;
@@ -52,5 +58,15 @@ export function handShape(h: TrackedHand, sensitivity = 0.5, aspect = 16 / 9): H
   const t = j.thumbTip, i = j.indexTip;
   const grip = kind === 'pinch' && reliableJoint(t, 0.45) && reliableJoint(i, 0.45) ? { x: (t[0] + i[0]) / 2, y: (t[1] + i[1]) / 2 } : palm;
   const angle = Math.atan2(m[1] - w[1], (m[0] - w[0]) * aspect) * 180 / Math.PI;
-  return { kind, open: kind === 'open', closed: kind === 'pinch' || kind === 'fist', grip, palm, angle, tip: reliableJoint(i) ? { x: i[0], y: i[1] } : null };
+  return { kind, open: kind === 'open', closed: kind === 'pinch' || kind === 'fist', grip, palm, angle, tip: reliableJoint(i) ? { x: i[0], y: i[1] } : null, roll: rollOf(h, aspect) };
+}
+
+/** See HandShape.roll. */
+function rollOf(h: TrackedHand, aspect: number): number | null {
+  const j = h.joints, w = j.wrist!, m = j.middleMCP!, a = j.indexMCP, l = j.littleMCP;
+  if (!reliableJoint(a) || !reliableJoint(l)) return null;
+  const palm2 = ((m[0] - w[0]) * aspect) ** 2 + (m[1] - w[1]) ** 2;
+  if (!(palm2 > 1e-8)) return null;
+  const ax = (a[0] - w[0]) * aspect, ay = a[1] - w[1], lx = (l[0] - w[0]) * aspect, ly = l[1] - w[1];
+  return (ax * ly - ay * lx) / palm2;
 }

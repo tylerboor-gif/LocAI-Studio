@@ -28,10 +28,11 @@ export function classifyWhatIsThis(rows) {
   const l = of(rows, 'desk-look'), pointed = l.filter(m => m.object === true && m.byDemonstrative === true), attached = pointed.filter(m => m.attached === true);
   const metrics = { looks: pointed.length, attached: attached.length, number: attached.at(-1)?.number ?? pointed.at(-1)?.number ?? -1,
     flashed: count(attached, m => m.flashed === true), activity: count(attached, m => m.activity === true), refused: count(pointed, m => m.refused === true),
+    refusedNoVision: count(pointed, m => m.noVision === true), refusedNoPicture: count(pointed, m => m.noPicture === true),
     medianMs: r1(med(attached.map(m => m.ms).filter(x => x >= 0))) };
   if (!l.length) return { status: 'not-run', code: 'NO_LOOK_RECORDED', metrics };
   if (!pointed.length) return { status: 'fail', code: 'NO_DEMONSTRATIVE_LOOK', metrics };
-  if (!attached.length) return { status: 'fail', code: 'LOOK_NOT_ATTACHED', metrics };
+  if (!attached.length) return { status: 'fail', code: metrics.refusedNoVision ? 'LOOK_REFUSED_VISION_NOT_READY' : metrics.refusedNoPicture ? 'LOOK_REFUSED_NO_PICTURE' : 'LOOK_NOT_ATTACHED', metrics };
   if (!metrics.flashed) return { status: 'fail', code: 'LOOK_NOT_FLASHED', metrics };
   if (!metrics.activity) return { status: 'fail', code: 'LOOK_NOT_IN_ACTIVITY', metrics };
   return { status: 'pass', code: 'LOOK_ATTACHED_TO_POINTED_OBJECT', metrics };
@@ -53,13 +54,19 @@ export function classifyHandToTai(rows) {
 
 /** "Where do I start?": a look at the whole desk with 2+ objects numbered, then a highlight by a number that exists. */
 export function classifyWhereToStart(rows, ownerSawOutline = null) {
-  const looks = of(rows, 'desk-look').filter(m => m.desk === true && m.byRouter === true && m.objects >= 2), hl = of(rows, 'desk-highlight');
+  const looks = of(rows, 'desk-look').filter(m => m.desk === true && m.byRouter === true && m.objects >= 2 && m.attached === true), hl = of(rows, 'desk-highlight');
   const metrics = { deskLooks: looks.length, objectsOnPicture: Math.max(0, ...looks.map(m => m.objects)), highlights: hl.length, highlightsKnown: count(hl, m => m.known === true),
     highlightsUnknown: count(hl, m => m.known !== true), labelled: count(hl, m => m.labelled === true) };
+  // What Apple's routing decision said each time it was asked about the desk (Ty's first desk-2 run couldn't tell).
+  const dec = of(rows, 'desk-decision'), refusedLooks = of(rows, 'desk-look').filter(m => m.desk === true && m.byRouter === true && m.refused === true);
+  Object.assign(metrics, { decisions: dec.length, decidedDesk: count(dec, m => m.desk === true), decidedObject: count(dec, m => m.object === true), decidedNone: count(dec, m => m.none === true), decisionFailed: count(dec, m => m.failed === true),
+    refusedNoVision: count(refusedLooks, m => m.noVision === true), refusedNoPicture: count(refusedLooks, m => m.noPicture === true) });
   if (ownerSawOutline !== null) metrics.ownerSawOutline = ownerSawOutline;
   if (metrics.highlightsUnknown > 0) return { status: 'fail', code: 'HIGHLIGHT_UNKNOWN_NUMBER', metrics };
   if (!looks.length) {
-    const thin = of(rows, 'desk-look').some(m => m.desk === true && m.byRouter === true);
+    const thin = of(rows, 'desk-look').some(m => m.desk === true && m.byRouter === true && m.attached === true);
+    if (refusedLooks.length && !of(rows, 'desk-look').some(m => m.desk === true && m.byRouter === true && m.attached === true)) return { status: 'fail', code: metrics.refusedNoVision ? 'LOOK_REFUSED_VISION_NOT_READY' : 'DESK_LOOK_REFUSED', metrics };
+    if (!thin && dec.length) return { status: 'fail', code: metrics.decisionFailed === dec.length ? 'DECISION_NOT_ANSWERED' : 'DECISION_SAID_NO_DESK_LOOK', metrics };
     return { status: 'not-run', code: thin ? 'TOO_FEW_OBJECTS_ON_PICTURE' : 'NO_DESK_LOOK_RECORDED', metrics };
   }
   if (!metrics.highlights) return { status: 'fail', code: 'NO_HIGHLIGHT', metrics };

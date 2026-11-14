@@ -405,9 +405,13 @@ export class DeskSides {
  *  background). `zones`: the hand capsules (deskHandZones) in label pixels. Keeps the instances that touch the hand,
  *  without the hand's own pixels; an instance that reaches all four sides of the crop is the desk and is skipped. Found
  *  when the kept area, in grid pixels (`gridPerLabel`: grid pixels per label pixel), is SIDES_AREA_MIN…SIDES_AREA_MAX
- *  times `restArea` and its box's short side is at least SIDES_SLIVER grid pixels. `keep`: 1 for each kept pixel. */
+ *  times `restArea` and its box's short side is at least SIDES_SLIVER grid pixels. `keep`: 1 for each kept pixel.
+ *  `reason` says why nothing was found ('' when found): 'no-foreground' (no instance reaches into the grip), 'only-hand'
+ *  (the instances there reached the minimum, but not once the hand's own pixels were taken away), 'too-small' (under the
+ *  minimum even with the hand), 'too-big', 'sliver' (the box's short side under SIDES_SLIVER). `area`: the kept area, grid
+ *  pixels; `ratio`: `area` / `restArea`, 2 places (-1 without a size at rest). */
 export function deskSideCut(labels, lw, lh, zones, restArea, s) {
-  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0) };
+  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0), reason: '', area: 0, ratio: -1 };
   if (!(lw > 0 && lh > 0) || labels.length !== lw * lh) return out;
   const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256);
   const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
@@ -428,16 +432,23 @@ export function deskSideCut(labels, lw, lh, zones, restArea, s) {
   const use = new Uint8Array(256);
   for (let n = 1; n < 256; n++) if (touches[n] && !(ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1)) { use[n] = 1; out.instances++; }
   const keep = new Uint8Array(lw * lh);
-  let x0 = lw, y0 = lh, x1 = -1, y1 = -1;
+  let x0 = lw, y0 = lh, x1 = -1, y1 = -1, all = 0;
   for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
     const i = y * lw + x;
+    if (use[labels[i]]) all++;
     if (use[labels[i]] && !inHand[i]) { keep[i] = 1; out.count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   }
   out.keep = keep;
-  if (!out.count) return out;
-  out.box = [x0, y0, x1 + 1, y1 + 1];
-  const area = out.count * s * s, short = Math.min(out.box[2] - out.box[0], out.box[3] - out.box[1]) * s;
-  out.found = area >= restArea * SIDES_AREA_MIN && area <= restArea * SIDES_AREA_MAX && short >= SIDES_SLIVER;
+  const area = out.count * s * s;
+  out.area = area;
+  out.ratio = restArea > 0 ? Math.round(area / restArea * 100) / 100 : -1;
+  if (!out.instances) { out.reason = 'no-foreground'; return out; }
+  if (out.count > 0) out.box = [x0, y0, x1 + 1, y1 + 1];
+  const short = Math.min(out.box[2] - out.box[0], out.box[3] - out.box[1]) * s;
+  if (area < restArea * SIDES_AREA_MIN) out.reason = all * s * s >= restArea * SIDES_AREA_MIN ? 'only-hand' : 'too-small';
+  else if (area > restArea * SIDES_AREA_MAX) out.reason = 'too-big';
+  else if (short < SIDES_SLIVER) out.reason = 'sliver';
+  else out.found = true;
   return out;
 }
 

@@ -65,7 +65,10 @@ test('tai preview', async () => {
 
 test('what is this', async () => {
   const r = await whatIsThis(ctx(standIn([look({ attached: false, refused: true, ms: -1 }), look({ number: 3, ms: 800 }), look({ ms: 1000 })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'LOOK_ATTACHED_TO_POINTED_OBJECT', { looks: 3, attached: 2, number: 2, flashed: 2, activity: 2, refused: 1, medianMs: 900 }]);
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'LOOK_ATTACHED_TO_POINTED_OBJECT', { looks: 3, attached: 2, number: 2, flashed: 2, activity: 2, refused: 1, refusedNoVision: 0, refusedNoPicture: 0, medianMs: 900 }]);
+  // Ty's desk-2 receipt (37df728c): both looks were refused and the receipt couldn't say why. Now it can.
+  assert.equal(L.classifyWhatIsThis([look({ attached: false, refused: true, noVision: true })]).code, 'LOOK_REFUSED_VISION_NOT_READY');
+  assert.equal(L.classifyWhatIsThis([look({ attached: false, refused: true, noPicture: true })]).code, 'LOOK_REFUSED_NO_PICTURE');
   assert.equal(L.classifyWhatIsThis([look({ byDemonstrative: false })]).code, 'NO_DEMONSTRATIVE_LOOK');
   assert.equal(L.classifyWhatIsThis([look({ attached: false })]).code, 'LOOK_NOT_ATTACHED');
   assert.equal(L.classifyWhatIsThis([look({ flashed: false })]).code, 'LOOK_NOT_FLASHED');
@@ -87,7 +90,12 @@ test('hand to TAI', async () => {
 
 test('where to start', async () => {
   const r = await whereToStart(ctx(standIn([deskLook({ objects: 4 }), hl(), hl({ number: 3, labelled: false })])));
-  assert.deepEqual([...pair(r), r.metrics], ['pass', 'WHERE_TO_START_HIGHLIGHTED', { deskLooks: 1, objectsOnPicture: 4, highlights: 2, highlightsKnown: 2, highlightsUnknown: 0, labelled: 1, ownerSawOutline: true }]);
+  assert.deepEqual([...pair(r), r.metrics], ['pass', 'WHERE_TO_START_HIGHLIGHTED', { deskLooks: 1, objectsOnPicture: 4, highlights: 2, highlightsKnown: 2, highlightsUnknown: 0, labelled: 1, ownerSawOutline: true, decisions: 0, decidedDesk: 0, decidedObject: 0, decidedNone: 0, decisionFailed: 0, refusedNoVision: 0, refusedNoPicture: 0 }]);
+  // Why no desk look happened: the decision said none, gave no answer, or the look was refused.
+  const dec = (o = {}) => row('desk-decision', { none: true, object: false, desk: false, failed: false, ms: 400, ...o });
+  assert.equal(L.classifyWhereToStart([dec()], null).code, 'DECISION_SAID_NO_DESK_LOOK');
+  assert.equal(L.classifyWhereToStart([dec({ failed: true })], null).code, 'DECISION_NOT_ANSWERED');
+  assert.equal(L.classifyWhereToStart([dec({ none: false, desk: true }), deskLook({ attached: false, refused: true, noVision: true })], null).code, 'LOOK_REFUSED_VISION_NOT_READY');
   assert.equal(L.classifyWhereToStart([deskLook(), hl(), hl({ number: 9, known: false })], true).code, 'HIGHLIGHT_UNKNOWN_NUMBER');
   assert.equal(L.classifyWhereToStart([deskLook()], true).code, 'NO_HIGHLIGHT');
   assert.deepEqual(pair(L.classifyWhereToStart([deskLook(), hl()], false)), ['fail', 'OWNER_SAW_NO_OUTLINE']);

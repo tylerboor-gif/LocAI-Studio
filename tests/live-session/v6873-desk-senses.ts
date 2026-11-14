@@ -219,7 +219,7 @@ await provesAsync({ ...C, id: 'v6873.desk.lamp_colour_change_is_no_event', sourc
   } finally { await L.close(); }
 });
 
-await provesAsync({ ...C, id: 'v6873.desk.sides_after_a_pickup_arrive_and_lift_until_stop', sourceRef: 'twin --behave desk-sides → SCENES.objectTaken: removed → deskSide (found, picture held) + deskSide (found:false) → objectLift.lift {object: side} → gone after the run' }, async () => {
+await provesAsync({ ...C, id: 'v6873.desk.sides_after_a_pickup_arrive_and_lift_until_stop', sourceRef: 'twin --behave desk-sides → SCENES.objectTaken: removed → deskSide (found, picture held) + deskSide (found:false, reason, ratio) → objectLift.lift {object: side} → gone after the run' }, async () => {
   const L = await launcher('desk-fast,desk-sides');
   try {
     const run = track();
@@ -231,6 +231,8 @@ await provesAsync({ ...C, id: 'v6873.desk.sides_after_a_pickup_arrive_and_lift_u
     assert.ok(run.order.indexOf(`event:${removed.id}`) < run.order.indexOf(`side:${a!.side}`), 'after the pick-up');
     assert.deepEqual([a!.found, a!.n, a!.width, a!.height], [true, 1, 40, 40]); assert.ok(a!.side > 200000 && a!.bytes! > 0);
     assert.deepEqual([b!.found, b!.n, b!.bytes], [false, 1, 0], 'a try that found nothing adds nothing');
+    assert.deepEqual([b!.reason, b!.ratio], ['only-hand', 0.12], 'and says why, with the kept area against the area at rest');
+    assert.deepEqual(['reason' in a!, 'ratio' in a!], [false, false], 'a found view carries no reason');
     assert.ok(b!.side > a!.side);
     const got = await lift(a!.side);
     assert.equal(got.found, true); assert.deepEqual([got.width, got.height, got.camera], [40, 40, 'desk-memory']);

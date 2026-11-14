@@ -219,16 +219,19 @@ func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H:
 /// `image` with Apple's foreground instance mask, on that part only. deskSideCut (DeskMemory.swift) keeps the instances
 /// that reach into the grip without the hand's own pixels, sized against the object at rest (`restArea`, grid pixels;
 /// `gridPerPixel`: grid pixels per picture pixel). The picture is that part with everything not kept made transparent,
-/// cut to the kept box. Nil when nothing fits: a failed view adds nothing. Memory only.
-func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double) -> CGImage? {
+/// cut to the kept box. No picture when nothing fits: a failed view adds nothing, and `reason` says why ("crop-too-small":
+/// the part around the hand is under 16 pixels, or the kept box under 8; "no-mask": Vision returned no instance mask;
+/// otherwise deskSideCut's reason) with `ratio` (kept area / area at rest, -1 when unknown). Memory only.
+struct DeskSideFound { var picture: CGImage? = nil; var reason = ""; var ratio = -1.0 }
+func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double) -> DeskSideFound {
     let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
     let area = crop.integral.intersection(bounds)
-    guard area.width >= 16, area.height >= 16, let part = image.cropping(to: area) else { return nil }
+    guard area.width >= 16, area.height >= 16, let part = image.cropping(to: area) else { return DeskSideFound(picture: nil, reason: "crop-too-small", ratio: -1) }
     let request = VNGenerateForegroundInstanceMaskRequest()
     let handler = VNImageRequestHandler(cgImage: part, orientation: .up, options: [:])
     var seen: VNInstanceMaskObservation? = nil
     do { try handler.perform([request]); seen = request.results?.first } catch { seen = nil }
-    guard let observation = seen else { return nil }
+    guard let observation = seen else { return DeskSideFound(picture: nil, reason: "no-mask", ratio: -1) }
     let buffer = observation.instanceMask
     var labels: [UInt8] = [], gw = 0, gh = 0
     CVPixelBufferLockBaseAddress(buffer, .readOnly)
@@ -240,18 +243,19 @@ func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: 
         for y in 0..<gh { for x in 0..<gw { labels[y * gw + x] = bytes[y * rowBytes + x] } }
     }
     CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
-    guard gw > 0, gh > 0, !labels.isEmpty else { return nil }
+    guard gw > 0, gh > 0, !labels.isEmpty else { return DeskSideFound(picture: nil, reason: "no-mask", ratio: -1) }
     // the hand capsules in label pixels
     let sx = Double(gw) / Double(area.width), sy = Double(gh) / Double(area.height), s = (sx + sy) / 2
     let ox = Double(area.minX), oy = Double(area.minY)
     let inLabels = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s) }
     let cut = deskSideCut(labels: labels, width: gw, height: gh, zones: inLabels, restArea: restArea, gridPerLabel: gridPerPixel / s)
-    guard cut.found else { return nil }
+    guard cut.found else { return DeskSideFound(picture: nil, reason: cut.reason.isEmpty ? "no-mask" : cut.reason, ratio: cut.ratio) }
     // The part, every pixel not kept made transparent (row 0 of the bitmap is the top row, as in deskGray).
     let pw = part.width, ph = part.height
-    guard pw > 0, ph > 0, let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    // (a bitmap that cannot be drawn is counted as no mask: there is nothing to cut the view from)
+    guard pw > 0, ph > 0, let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return DeskSideFound(picture: nil, reason: "no-mask", ratio: cut.ratio) }
     ctx.draw(part, in: CGRect(x: 0, y: 0, width: pw, height: ph))
-    guard let data = ctx.data else { return nil }
+    guard let data = ctx.data else { return DeskSideFound(picture: nil, reason: "no-mask", ratio: cut.ratio) }
     let px = data.assumingMemoryBound(to: UInt8.self), rb = ctx.bytesPerRow
     for y in 0..<ph {
         let ly = min(gh - 1, y * gh / ph)
@@ -260,9 +264,10 @@ func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: 
             if cut.keep[ly * gw + lx] == 0 { let o = y * rb + x * 4; px[o] = 0; px[o + 1] = 0; px[o + 2] = 0; px[o + 3] = 0 }
         }
     }
-    guard let masked = ctx.makeImage() else { return nil }
+    guard let masked = ctx.makeImage() else { return DeskSideFound(picture: nil, reason: "no-mask", ratio: cut.ratio) }
     let fx = Double(pw) / Double(gw), fy = Double(ph) / Double(gh)
     let box = CGRect(x: Double(cut.x0) * fx, y: Double(cut.y0) * fy, width: Double(cut.x1 - cut.x0) * fx, height: Double(cut.y1 - cut.y0) * fy).integral.intersection(CGRect(x: 0, y: 0, width: pw, height: ph))
-    guard box.width >= 8, box.height >= 8 else { return nil }
-    return masked.cropping(to: box)
+    guard box.width >= 8, box.height >= 8 else { return DeskSideFound(picture: nil, reason: "crop-too-small", ratio: cut.ratio) }
+    guard let cropped = masked.cropping(to: box) else { return DeskSideFound(picture: nil, reason: "crop-too-small", ratio: cut.ratio) }
+    return DeskSideFound(picture: cropped, reason: "", ratio: cut.ratio)
 }

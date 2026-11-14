@@ -16,14 +16,18 @@
 //   Nothing is saved. Cut-outs live in this object's memory and go when the run stops (`clear`).
 //   Sides     D5 "more sides" (Desk Checkpoint 2): closer views LocAI Senses took while the picked-up object was held in
 //             view and steady arrive as `addSide` (up to SIDES_MAX); "Next side" (the flip) cycles front → side 1 → … →
-//             front. While views can still come (SIDES_WINDOW_MS after a pick-up) the panel says "Turn it to add sides · N".
+//             front. While views can still come (SIDES_WINDOW_MS after a pick-up) the panel says "Hold it still and turn
+//             it to add sides · N of 5" and, after a try that found nothing, why (`sideMissed`, one plain line). A copy
+//             lifted with the button or by pointing says "Pick the object up to add more sides." until it is (`openSides`).
 // Seam for keeping objects: `expandedReplica()` (front and back PNG bytes, name, notes) and `addReplica()`.
-import { confirmLook, discardCapture, discardLook, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
+import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
 import { liftLook, liftKnownObject, liftRelease, liftStandby, pngDataUri, type LiftBox, type LiftResult } from './objectLift';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode, type ReplicaReading } from './replicaGestures';
-import type { DeskRecords } from './deskProtocol';
+import type { DeskRecords, DeskSideReason } from './deskProtocol';
+import { SHELF, SHELF_ROWS } from './replicaShelf';
 
-export const SHELF_MAX = 3;
+/** As many as the shelf has slots (replicaShelf.ts). */
+export const SHELF_MAX = SHELF_ROWS;
 /* Ty, desk-1: "if I accidentally stretch an object too large, it becomes unmanageable until swiped away". So the copy
  * never grows past SCALE_MAX (60% of the stage's width), an enlarged copy shrinks back as soon as it is squeezed under
  * SHRINK_AT (it used to need squeezing all the way under RETURN_AT from wherever the stretch ended), and "Normal size"
@@ -38,7 +42,22 @@ export const QUESTIONS = { what: 'What is this object? Say its name first, then 
 const SHELF_FULL = 'The shelf is full. Shove one away to make room.';
 /** D5 "more sides": at most this many closer views per copy, offered for this long after a pick-up (LocAI Senses' DeskSides). */
 export const SIDES_MAX = 4, SIDES_WINDOW_MS = 30_000;
-export const sidesLine = (n: number) => `Turn it to add sides · ${n}`;
+export const sidesLine = (n: number) => `Hold it still and turn it to add sides · ${n} of ${1 + SIDES_MAX}`;
+/** D5: what Ty can do about a try that found nothing (null: say nothing). */
+const CLOSER = 'Too small in the picture. Bring it closer to the camera.', PICK_OUT = 'I couldn’t pick it out. Hold it over a clear part of the desk.';
+export const SIDE_REASON_LINES: Readonly<Record<DeskSideReason, string | null>> = {
+  'only-hand': 'I mostly saw your hand. Hold it by the edges.', 'too-small': CLOSER, sliver: CLOSER, 'crop-too-small': CLOSER,
+  'too-big': 'That looked bigger than the object. Hold only the object.', 'no-foreground': PICK_OUT, 'no-mask': PICK_OUT, 'no-picture': null };
+/** D5: a copy that was not picked up (Lift button, pointing) gets no more sides until the object itself is picked up. */
+export const PICK_UP_FOR_SIDES = 'Pick the object up to add more sides.';
+/** The copy's sides line: views can still come (`open`, with the reason the last try found nothing), none can until the
+ *  object is picked up (`pickUp`), or nothing to say (null). */
+export function sidesStatus(r: Replica): { open: true; line: string; why: string | null } | { open: false; line: string } | null {
+  if (r.origin !== 'lift') return null;
+  if (r.sidesOpen && r.sides.length < SIDES_MAX) return { open: true, line: sidesLine(1 + r.sides.length), why: r.sidesWhy ? SIDE_REASON_LINES[r.sidesWhy] : null };
+  if (!r.sidesOpen && r.sides.length === 0 && r.liftedBy !== 'pickup') return { open: false, line: PICK_UP_FOR_SIDES };
+  return null;
+}
 
 export interface ReplicaSide { png: Uint8Array; dataUri: string; width: number; height: number; /** what the launcher knows this cut-out by; null for one put back from keeping */ sha256: string | null }
 export interface Callout { id: string; label: string; kind: 'text' | 'part' }
@@ -50,8 +69,11 @@ export type ReplicaLook =
 export interface Replica {
   id: string; front: ReplicaSide; back: ReplicaSide | null; showing: 'front' | 'back';
   /** D5: closer views of a picked-up object (at most SIDES_MAX); `sideIndex` is the view shown in [front, ...sides, back?]
-   *  (0 the front); `sidesOpen`: LocAI Senses may still add views (the pick-up's window) */
-  sides: ReplicaSide[]; sideIndex: number; sidesOpen: boolean;
+   *  (0 the front); `sidesOpen`: LocAI Senses may still add views (the pick-up's window); `sidesWhy`: why the last try
+   *  in this window found nothing (null once a view is added); `liftedBy`: how it lifted (null for one put back from keeping) */
+  sides: ReplicaSide[]; sideIndex: number; sidesOpen: boolean; sidesWhy: DeskSideReason | null; liftedBy: LiftVia | null;
+  /** With only one view, "the other side" of the copy is that picture mirrored left to right (the flip toggles it). */
+  mirrored: boolean;
   /** centre on the stage, 0–1 of its width and height; scale 1 is the resting size; rotation in degrees */
   x: number; y: number; scale: number; rotation: number;
   name: string | null; notes: string | null; callouts: Callout[]; look: ReplicaLook; origin: 'lift' | 'kept'; liftedAt: number;
@@ -69,6 +91,8 @@ export interface ReplicaState {
   /** the iPhone's close-up, shown small while a copy that came from it is enlarged */
   inset: { dataUri: string | null; label: string } | null;
   closeUp: { id: string; label: string; standby: 'off' | 'warm' | 'on-demand' } | null;
+  /** The shelf copy an open hand rests over (it highlights: closing the hand there brings it back), or null. */
+  shelfHover: string | null;
 }
 export type LiftVia = 'pickup' | 'point-hold' | 'button';
 export type LiftOutcome = 'lifted' | 'nothing' | 'busy';
@@ -89,8 +113,8 @@ export interface ReplicaStageDeps {
   onLook?: (rep: Replica) => void;
 }
 
-const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null };
-const NO_GESTURE = { grab: false, grabPinch: false, grabFist: false, move: false, turn: false, twoHand: false, resize: false, enlarged: false, drop: false, dock: false, shovePush: false, shoveSwipe: false, hover: false };
+const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null };
+const NO_GESTURE = { grab: false, grabPinch: false, grabFist: false, move: false, turn: false, twoHand: false, resize: false, enlarged: false, drop: false, dock: false, shovePush: false, shoveSwipe: false, hover: false, flip: false, fromShelf: false };
 const clamp = (n: number, lo = 0.04, hi = 0.96) => Math.max(lo, Math.min(hi, n));
 /** Every view of a copy, in the order "Next side" shows them: the front, the closer views, the back (kept objects). */
 export const replicaViews = (r: Replica): ReplicaSide[] => [r.front, ...r.sides, ...(r.back ? [r.back] : [])];
@@ -196,9 +220,9 @@ export class ReplicaStage {
     const side: ReplicaSide = { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 };
     const box = opts.mirror ? { ...o.box, x: 1 - o.box.x - o.box.w } : o.box, current = this.st.stage;
     if (this.st.expanded) this.collapse();
-    const rep: Replica = { id: `replica-${++ids}`, front: side, back: null, showing: 'front', sides: [], sideIndex: 0, sidesOpen: via === 'pickup', x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: o.name, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: false, objectNumber: o.number };
+    const rep: Replica = { id: `replica-${++ids}`, front: side, back: null, showing: 'front', sides: [], sideIndex: 0, sidesOpen: via === 'pickup', sidesWhy: null, liftedBy: via, mirrored: false, x: clamp(box.x + box.w / 2), y: clamp(box.y + box.h / 2), scale: 1, rotation: 0, name: o.name, notes: null, callouts: [], look: { phase: 'none' }, origin: 'lift', liftedAt: this.now(), closeUp: false, objectNumber: o.number };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null });
-    if (rep.sidesOpen) this.sidesTimers.set(rep.id, setTimeout(() => { this.sidesTimers.delete(rep.id); this.closeSidesOf(rep.id); }, SIDES_WINDOW_MS));
+    if (rep.sidesOpen) this.sidesTimer(rep.id);
     this.moment(rep.id, box, 'front'); this.deps.cue?.();
     return done(r, 'lifted', { line: null });
   }
@@ -212,19 +236,32 @@ export class ReplicaStage {
   /** Every analysed frame while the run is on. Without a replica on the stage it only places the hand cursor. */
   frame(f: HandsFrame, o: { armed: boolean; mirror: boolean; sensitivity: number; aspect?: number; away?: { x: number; y: number } }, now = this.now()) {
     if (this.wantStandby) { this.wantStandby = false; void this.warmUp(); }
-    const rep0 = this.st.stage, active = o.armed && !!rep0 && !this.st.busy;
+    // Active with a copy on the stage, or with one on the shelf (a hand may close over it to bring it back).
+    const rep0 = this.st.stage, active = o.armed && (!!rep0 || this.st.shelf.length > 0) && !this.st.busy;
     // Where the copy is, as shown, and how far a hand may be from its middle and still be "on" it (generous: Ty reaches for it).
     const copy = rep0 ? { x: this.st.expanded ? 0.5 : rep0.x, y: this.st.expanded ? 0.5 : rep0.y, r: Math.max(0.14, replicaWidth(rep0, this.st.expanded) * 0.75) } : null;
-    const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity, copy, aspect: o.aspect, away: o.away }, now);
+    const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity, copy, aspect: o.aspect, away: o.away, shelf: this.st.shelf.length }, now);
     this.cursor = r.cursor;
     for (const e of r.events) this.onGesture(e, r, f.hands.length === 2, now);
     if (r.mode === 'hover' && this.st.mode !== 'hover' && now - this.hoverAt > 5000) { this.hoverAt = now; this.record('replica-gesture', { ...NO_GESTURE, hover: true, twoHandsInView: f.hands.length === 2 }); }
     if (r.mode === 'turning' && this.grab && !this.grab.seen.has('twoHand')) { this.grab.seen.add('twoHand'); this.record('replica-gesture', { ...NO_GESTURE, twoHand: true, twoHandsInView: true }); }
     if (r.mode !== this.st.mode) this.set({ mode: r.mode });
+    const hover = r.shelfHover !== null ? this.st.shelf[r.shelfHover]?.id ?? null : null;
+    if (hover !== this.st.shelfHover) this.set({ shelfHover: hover });
   }
   /** One gesture event: recorded the first time it happens in a grab, then applied. */
   private onGesture(e: ReplicaEvent, r: ReplicaReading, two: boolean, now: number) {
     const once = (flag: keyof typeof NO_GESTURE) => { if (this.grab && this.grab.seen.has(flag)) return; this.grab?.seen.add(flag); this.record('replica-gesture', { ...NO_GESTURE, [flag]: true, twoHandsInView: two }); };
+    if (e.type === 'unshelve') {
+      // A hand closed over a shelf copy: it comes back to the stage under the hand, held (the one there swaps to the shelf).
+      const id = this.st.shelf[e.index]?.id;
+      if (!id) return;
+      this.grab = { at: now, shape: e.shape, held: r.hold[e.shape].held, missed: r.hold[e.shape].missed, seen: new Set() };
+      this.record('replica-gesture', { ...NO_GESTURE, grab: true, grabPinch: e.shape === 'pinch', grabFist: e.shape === 'fist', fromShelf: true, twoHandsInView: two });
+      this.undock(id, { x: e.x, y: e.y });
+      return;
+    }
+    if (e.type === 'flip') this.record('replica-gesture', { ...NO_GESTURE, flip: true, twoHandsInView: two });
     if (e.type === 'grab') { this.grab = { at: now, shape: e.shape, held: r.hold[e.shape].held, missed: r.hold[e.shape].missed, seen: new Set() }; this.record('replica-gesture', { ...NO_GESTURE, grab: true, grabPinch: e.shape === 'pinch', grabFist: e.shape === 'fist', twoHandsInView: two }); }
     else if (e.type === 'move') once('move');
     else if (e.type === 'rotate') once(r.mode === 'turning' ? 'twoHand' : 'turn');
@@ -240,16 +277,17 @@ export class ReplicaStage {
     this.apply(e);
     if (e.type === 'drop' && this.st.stage) { try { this.deps.onDrop?.(this.st.stage); } catch { /* handing over never breaks handling */ } }
   }
-  apply(e: ReplicaEvent | { type: 'flip' } | { type: 'loupe'; on: boolean }) {
+  apply(e: Exclude<ReplicaEvent, { type: 'unshelve' }> | { type: 'loupe'; on: boolean }) {
     const rep = this.st.stage;
     if (!rep) return;
     if (e.type === 'move') { if (!this.st.expanded) this.patchReplica(rep.id, { x: clamp(rep.x + e.dx), y: clamp(rep.y + e.dy) }); }
     else if (e.type === 'rotate') this.patchReplica(rep.id, { rotation: Math.round(((rep.rotation + e.degrees) % 360) * 10) / 10 });
     else if (e.type === 'scale') this.resize(rep, rep.scale * e.factor);
     else if (e.type === 'loupe') this.set({ loupe: e.on ? { x: this.st.expanded ? 0.5 : rep.x, y: this.st.expanded ? 0.5 : rep.y, u: 0.5, v: 0.5 } : null });
-    else if (e.type === 'flip') {   // "Next side": front → side 1 → … → (back) → front
+    else if (e.type === 'flip') {   // "Next side": front → side 1 → … → (back) → front; one view: its mirror image is the other side
       const views = replicaViews(rep);
-      if (views.length > 1) { const next = (rep.sideIndex + 1) % views.length; this.patchReplica(rep.id, { sideIndex: next, showing: rep.back && next === views.length - 1 ? 'back' : 'front' }); }
+      if (views.length > 1) { const next = (rep.sideIndex + 1) % views.length; this.patchReplica(rep.id, { sideIndex: next, mirrored: false, showing: rep.back && next === views.length - 1 ? 'back' : 'front' }); }
+      else this.patchReplica(rep.id, { mirrored: !rep.mirrored });
     }
     else if (e.type === 'dock') this.dock();
     else if (e.type === 'dismiss') this.dismiss(rep.id);
@@ -276,12 +314,17 @@ export class ReplicaStage {
     this.set({ stage: null, shelf: [...this.st.shelf, rep], loupe: null, line: null });
   }
   /** Bring a docked replica back to the stage (the one there, if any, takes its place on the shelf). */
-  undock(id: string) {
-    const rep = this.st.shelf.find(r => r.id === id);
-    if (!rep) return;
+  undock(id: string, at?: { x: number; y: number }) {
+    const rep0 = this.st.shelf.find(r => r.id === id);
+    if (!rep0) return;
     if (this.st.expanded) this.collapse();
+    // `at`: where the hand that took it holds it. Otherwise (a click) it comes back clear of the shelf: it was docked at a
+    // side edge, often right where the shelf is drawn, and used to come back hidden under it.
+    const half = replicaWidth(rep0, false) / 2;
+    const rep = at && Number.isFinite(at.x) && Number.isFinite(at.y) ? { ...rep0, x: clamp(at.x), y: clamp(at.y) }
+      : rep0.x + half > SHELF.left ? { ...rep0, x: clamp(Math.min(rep0.x, SHELF.left - half - 0.02)) } : rep0;
     const rest = this.st.shelf.filter(r => r.id !== id);
-    this.set({ stage: rep, shelf: this.st.stage ? [...rest, this.st.stage] : rest, loupe: null });
+    this.set({ stage: rep, shelf: this.st.stage ? [...rest, this.st.stage] : rest, loupe: null, line: null, shelfHover: null });
   }
   dismiss(id: string) {
     if (this.st.stage?.id === id) { if (this.st.expanded) this.collapse(); this.set({ stage: null, loupe: null, moment: null, inset: null, line: null }); }
@@ -319,16 +362,28 @@ export class ReplicaStage {
     const sides = [...rep.sides, { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 }];
     // the back (kept objects) stays last: a view shown after the new side moves along with it
     const sideIndex = rep.sideIndex > rep.sides.length ? rep.sideIndex + 1 : rep.sideIndex;
-    this.patchReplica(rep.id, { sides, sideIndex, ...(sides.length >= SIDES_MAX ? { sidesOpen: false } : {}) });
+    this.patchReplica(rep.id, { sides, sideIndex, sidesWhy: null, ...(sides.length >= SIDES_MAX ? { sidesOpen: false } : {}) });
     return 1 + sides.length;
   }
   /** How many views the copy of an object has (the at-rest picture included); 0 without a copy. */
   sidesOf(objectNumber: number): number { const r = this.copyOf(objectNumber); return r ? 1 + r.sides.length : 0; }
+  /** A try at a closer view of this object found nothing: its copy's panel says why while views can still come. */
+  sideMissed(objectNumber: number, why: DeskSideReason | null) { const r = this.copyOf(objectNumber); if (r && r.sidesOpen && r.sidesWhy !== why) this.patchReplica(r.id, { sidesWhy: why }); }
+  /** The object was picked up while its copy (lifted with the button or by pointing) was already out: views may come now. */
+  openSides(objectNumber: number) {
+    const r = this.copyOf(objectNumber);
+    if (!r || r.sidesOpen || r.sides.length >= SIDES_MAX) return;
+    this.patchReplica(r.id, { sidesOpen: true, sidesWhy: null }); this.sidesTimer(r.id);
+  }
+  private sidesTimer(id: string) {
+    const old = this.sidesTimers.get(id); if (old) clearTimeout(old);
+    this.sidesTimers.set(id, setTimeout(() => { this.sidesTimers.delete(id); this.closeSidesOf(id); }, SIDES_WINDOW_MS));
+  }
   /** No more views will come for this object's copy (it was set down again). */
   closeSides(objectNumber: number) { const r = this.copyOf(objectNumber); if (r) this.closeSidesOf(r.id); }
   private closeSidesOf(id: string) {
     const t = this.sidesTimers.get(id); if (t) { clearTimeout(t); this.sidesTimers.delete(id); }
-    if ([this.st.stage, ...this.st.shelf].some(r => r?.id === id && r.sidesOpen)) this.patchReplica(id, { sidesOpen: false });
+    if ([this.st.stage, ...this.st.shelf].some(r => r?.id === id && r.sidesOpen)) this.patchReplica(id, { sidesOpen: false, sidesWhy: null });
   }
   private dropLook() {
     if (this.lookFor && lookState().operationId === this.lookOp && ['confirming', 'armed'].includes(lookState().phase)) (this.deps.discard ?? discardLook)('owner');
@@ -345,6 +400,7 @@ export class ReplicaStage {
     this.patchReplica(rep.id, { look: { phase: 'looking' } });
     try {
       this.record('replica-look', { sent: true, unavailable: false, expanded: this.st.expanded, first, asked: true });
+      if (!this.deps.look) await ensureVisionReady();   // the local model's vision check, run the first time (Ty's desk-2 receipt: looks were refused without it)
       const capture = await (this.deps.look ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length });
       if (this.st.stage?.id !== rep.id || !this.st.expanded) { void discardCapture(capture.imageRef).catch(() => undefined); return; }
       // One look operation, run by the host for the owner (no "Show TAI this image" card): the same path a spoken look takes.
@@ -404,7 +460,7 @@ export class ReplicaStage {
     if (current && this.st.shelf.length >= SHELF_MAX) { this.set({ line: SHELF_FULL }); return null; }
     if (this.st.expanded) this.collapse();
     const size = pngSize(o.front), side = (png: Uint8Array): ReplicaSide => { const s = pngSize(png); return { png, dataUri: pngDataUri(png), width: s.width, height: s.height, sha256: null }; };
-    const rep: Replica = { id: `replica-${++ids}`, front: { ...side(o.front), width: o.width ?? size.width, height: o.height ?? size.height }, back: o.back ? side(o.back) : null, showing: 'front', sides: [], sideIndex: 0, sidesOpen: false, x: 0.5, y: 0.5, scale: 1, rotation: 0,
+    const rep: Replica = { id: `replica-${++ids}`, front: { ...side(o.front), width: o.width ?? size.width, height: o.height ?? size.height }, back: o.back ? side(o.back) : null, showing: 'front', sides: [], sideIndex: 0, sidesOpen: false, sidesWhy: null, liftedBy: null, mirrored: false, x: 0.5, y: 0.5, scale: 1, rotation: 0,
       name: o.name ?? null, notes: o.notes ?? null, callouts: [], look: { phase: 'none' }, origin: 'kept', liftedAt: this.now(), closeUp: false, objectNumber: null };
     this.set({ stage: rep, shelf: current ? [...this.st.shelf, current] : this.st.shelf, loupe: null, line: null });
     return rep.id;

@@ -31,9 +31,15 @@ export interface DeskObjectInfo {
   instances: number; inside: number; cover: number; /** how well the best instance and the changed region overlap, 0–1 */ score: number;
   /** a picture of it at rest is held in LocAI Senses for the lift */ picture: boolean; box?: LiftBox; outline?: Array<[number, number]>; width?: number; height?: number; bytes?: number;
 }
+/** Why a try at a closer view found nothing (deskSideCut in DeskMemory.swift, deskFindSide in DeskVision.swift):
+ *  nothing reached into the hand's grip / most of what was there was the hand / too small / much bigger than the object
+ *  at rest / a thin sliver / Vision returned no mask / the part of the picture around the hand was too small / no
+ *  picture could be made of what was found. */
+export type DeskSideReason = 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-picture';
 /** One try at a closer view of a picked-up object (D5 "more sides"). */
 export interface DeskSideInfo { /** the "removed" event's id (the object that was picked up) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
-  /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number }
+  /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
+  /** when found is false: why */ reason?: DeskSideReason; /** when found is false: the area kept against the object's area at rest, 2 places (-1 unknown) */ ratio?: number }
 export interface DeskSnapshot { desk: boolean; state: DeskMemoryState; noise: number; changed: number; corners: Array<[number, number]>; w?: number; h?: number; cols?: number; rows?: number; maskCells?: number; frames?: number;
   /** base64 of w*h brightness bytes */ brightness?: string; /** base64 of cols*rows cell states: 0 outside, 1 calm, 2 changed, 3 hand near, 4 not learned */ cells?: string;
   /** base64 of the last foreground-instance label grid Vision made (labelsWidth × labelsHeight) */ labels?: string; labelsWidth?: number; labelsHeight?: number }
@@ -67,11 +73,18 @@ export interface DeskRecords {
   /** TAI looked at the desk (one object's picture, or the work area with the numbers drawn on it) */
   'desk-look': { object: boolean; desk: boolean; /** the object's number, -1 for the whole desk */ number: number; /** objects numbered on the picture */ objects: number;
     byDemonstrative: boolean; byRouter: boolean; byHandOver: boolean; byButton: boolean; /** the picture reached the on-device model's turn */ attached: boolean;
-    flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (he answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean; ms: number };
+    flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (he answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean;
+    /** why it was refused: the model that sees isn't started or hasn't passed its vision check / there is no picture of that object yet */ noVision: boolean; noPicture: boolean; ms: number };
+  /** the routing decision was asked whether a turn needs the desk (one flag true); `failed`: Apple's model gave no decision */
+  'desk-decision': { none: boolean; object: boolean; desk: boolean; failed: boolean; ms: number };
   /** TAI outlined an object by its number */
   'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
   /** a closer view of a picked-up object was added (or tried) */
-  'desk-side': { number: number; added: boolean; /** sides the copy has now, the at-rest picture included */ sides: number };
+  'desk-side': { number: number; added: boolean; /** sides the copy has now, the at-rest picture included */ sides: number;
+    /** LocAI Senses found a view (added false with found true: no copy of that object took it) */ found: boolean;
+    /** why a try found nothing (DeskSideReason; crop-too-small counts as tooSmall; no-picture sets none); all false when found */
+    noForeground: boolean; onlyHand: boolean; tooSmall: boolean; tooBig: boolean; sliver: boolean; noMask: boolean;
+    /** the area kept against the object's area at rest, -1 when unknown */ ratio: number };
   /** an object got a name */
   'desk-name': { number: number; /** TAI's look suggested it */ suggested: boolean; /** Ty accepted the suggestion */ accepted: boolean; /** Ty said or typed it */ byOwner: boolean };
 }

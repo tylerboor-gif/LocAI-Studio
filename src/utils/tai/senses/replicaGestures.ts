@@ -8,6 +8,8 @@
 //   Close both hands on it                 turn and resize it together; it also follows the midpoint of the hands
 //   Release it at a side edge              put it on the shelf (dock)
 //   A fast open-hand shove off the copy    let it go: away from you is the push, sideways is the swipe
+//   Roll the holding wrist over            flip it to its next side (one hand only; palm-down ↔ palm-up)
+//   Close a hand over a shelf item         bring it back to the stage, held (an open hand there highlights it)
 //
 // Why it is built this way (D6): the first version failed on the owner's desk (move, rotate, loupe, shelf, flip all 0).
 // A pinch had to start on the copy, turning needed both hands pinched, ONE unclear frame ended a gesture, and the push
@@ -18,13 +20,18 @@
 // - a grab only lands when the hand CLOSES over the copy (it was seen not closed nearby just before), so a hand that
 //   arrives already closed, e.g. carrying something, does not drag the copy about;
 // - the other hand may rest in view; it only takes part when it, too, closes on the copy.
-// Magnifier and flip are buttons for now (history: v6.8.7.3 D7 gestures; Owner Checkpoint B receipt, every one-hand
-// gesture 0 with both hands on the desk).
+// The magnifier is a button (history: v6.8.7.3 D7 gestures; Owner Checkpoint B receipt, every one-hand gesture 0 with
+// both hands on the desk). The flip is also a gesture since the owner's Mac test ("I expected it to flip over"): the roll
+// is read from which face of the hand the camera sees (handShape.roll: the sign of a cross product of two knuckle
+// vectors, a ratio inside one frame), and only a CHANGE of that sign for the same followed hand counts, held ROLL_SETTLE_MS
+// on each side, above ROLL_FLOOR (an edge-on hand, where the sign is noise, never flips). While the hand is rolling the
+// twist reading swings, so it turns nothing until the new face has settled.
 //
 // Positions are "as shown": x is mirrored (1 − x) when the preview is mirrored. Frames must be fresh and in order to be
 // used; a frame that is not is treated as a lost frame (grace), never as a reset.
 import { handShape, type HandKind, type HandShape } from './handShape';
 import type { TrackedHand } from './deskLab';
+import { overShelf, shelfItemAt } from './replicaShelf';
 
 export type ReplicaEvent =
   | { type: 'grab'; shape: 'pinch' | 'fist' }
@@ -33,7 +40,11 @@ export type ReplicaEvent =
   | { type: 'scale'; factor: number }
   | { type: 'drop' }
   | { type: 'dock'; side: 'left' | 'right' }
-  | { type: 'dismiss'; how: 'push' | 'swipe' };
+  | { type: 'dismiss'; how: 'push' | 'swipe' }
+  /** the holding wrist rolled over: show the copy's next side */
+  | { type: 'flip' }
+  /** a hand closed over shelf slot `index`: that copy comes back to the stage at (x, y), already held */
+  | { type: 'unshelve'; index: number; shape: 'pinch' | 'fist'; x: number; y: number };
 /** 'turning' = both hands closed on it. */
 export type ReplicaMode = 'free' | 'hover' | 'grabbed' | 'turning';
 export interface HoldCount { held: number; missed: number }
@@ -45,6 +56,8 @@ export interface ReplicaReading {
   /** Pinch against fist, cumulative since reset(): frames a grab was held while the hand moved, and frames the closed
    *  shape was not read but the grab was carried through by the grace (counted once the hand is read closed again). */
   hold: { pinch: HoldCount; fist: HoldCount };
+  /** The shelf slot an open hand has rested over for HOVER_MS (it highlights: a grab there will land), or null. */
+  shelfHover: number | null;
 }
 /** The frame facts this tracker needs (the Desk Lab's joints message). */
 export interface HandsFrame { seq: number; hands: TrackedHand[]; receivedAt: number }
@@ -56,12 +69,17 @@ export interface ReplicaOptions {
   aspect?: number;
   /** Unit vector, as shown, that means "away from you" on the picture (from calibration); default up the picture. */
   away?: { x: number; y: number };
+  /** How many copies are on the shelf (replicaShelf.ts places them); 0 or absent = an empty shelf. */
+  shelf?: number;
 }
 
 export const GRACE_MS = 250, HOVER_MS = 150, GRAB_SETTLE_MS = 80, DROP_SETTLE_MS = 120, CLOSE_WINDOW_MS = 1500;
 export const EDGE = 0.1, JITTER = 0.002, JUMP = 0.25, HELD_MOVE = 0.004, MATCH = 0.35, FRESH_MS = 450;
 export const TWIST_STEP_DEG = 1.5, TWIST_JUMP_DEG = 40, SCALE_STEP = 0.01, SCALE_MIN_GAP = 0.06, SCALE_MIN = 0.8, SCALE_MAX = 1.25;
 export const SHOVE_DISTANCE = 0.14, SHOVE_WITHIN_MS = 450, SHOVE_SPEED = 0.9, SHOVE_REST_SPEED = 0.4, SHOVE_CONE_DEG = 50, COOLDOWN_MS = 600;
+/** The roll (flip): |handShape.roll| under ROLL_FLOOR is edge-on (no sign); a face counts once seen ROLL_SETTLE_MS; at
+ *  most one flip per FLIP_GAP_MS. A hand square to the camera reads about 0.6–0.8. SHELF_REACH widens a shelf slot. */
+export const ROLL_FLOOR = 0.15, ROLL_SETTLE_MS = 150, FLIP_GAP_MS = 600, SHELF_REACH = 0.03;
 
 type Pt = { x: number; y: number };
 type Closed = 'pinch' | 'fist';
@@ -87,17 +105,23 @@ interface Track {
   hoverSince: number | null;
   /** Where an open hand last rested (for the shove), and its previous palm for speed. */
   rest: (Pt & { at: number }) | null; prev: (Pt & { at: number }) | null;
+  /** The roll: the settled face (sign of handShape.roll, 0 = not yet known), the face now seen and since when, whether
+   *  the hand was last read edge-on, and how many times the settled face has changed. */
+  face: number; faceNow: number; faceSince: number; edgeOn: boolean; rolls: number;
+  /** Last time it was seen not closed over the shelf (a shelf grab must close there); the slot an open hand rests over. */
+  unclosedShelfAt: number; shelfSlot: number | null; shelfSince: number | null;
 }
-interface Holder { id: number; shape: Closed; base: { grip: Pt; angle: number; kind: Closed } | null; pending: number }
+interface Holder { id: number; shape: Closed; base: { grip: Pt; angle: number; kind: Closed } | null; pending: number; /** the track's `rolls` already acted on */ rolls: number }
 interface Grab {
   a: Holder;
   b: Holder | null;
   pair: { mid: Pt; angle: number; span: number } | null;
   turn: number; size: number;
+  flipAt: number;
 }
 
 export class ReplicaGestureTracker {
-  private lastSeq = -1; private lastAt = -Infinity; private config = '';
+  private lastSeq = -1; private lastAt = -Infinity; private config = ''; private at = -Infinity;
   private cooldownUntil = 0; private needRelease = false; private nextId = 1;
   private tracks: Track[] = [];
   private grab: Grab | null = null;
@@ -106,10 +130,12 @@ export class ReplicaGestureTracker {
   reset() { this.lastSeq = -1; this.lastAt = -Infinity; this.hold = { pinch: { held: 0, missed: 0 }, fist: { held: 0, missed: 0 } }; this.clear(); }
   private clear() { this.tracks = []; this.grab = null; this.cooldownUntil = 0; this.needRelease = false; }
   private reading(events: ReplicaEvent[], mode: ReplicaMode, cursor: ReplicaReading['cursor']): ReplicaReading {
-    return { events, mode, cursor, hold: { pinch: { ...this.hold.pinch }, fist: { ...this.hold.fist } } };
+    const t = this.grab ? null : this.tracks.find(u => u.shelfSince !== null && this.at - u.shelfSince >= HOVER_MS);
+    return { events, mode, cursor, hold: { pinch: { ...this.hold.pinch }, fist: { ...this.hold.fist } }, shelfHover: t ? t.shelfSlot : null };
   }
 
   update(f: HandsFrame, o: ReplicaOptions, now = Date.now()): ReplicaReading {
+    this.at = now;
     const aspect = o.aspect && Number.isFinite(o.aspect) && o.aspect > 0 ? o.aspect : 16 / 9;
     const config = `${o.mirror}:${o.sensitivity}:${aspect}`;
     if (config !== this.config) { this.clear(); this.config = config; }
@@ -145,7 +171,9 @@ export class ReplicaGestureTracker {
     pairs.sort((p, q) => p[0] - q[0]);
     const usedR = new Set<number>(), usedT = new Set<number>();
     for (const [, i, k] of pairs) if (!usedR.has(i) && !usedT.has(k)) { usedR.add(i); usedT.add(k); this.tracks[k]!.now = reads[i]!; }
-    reads.forEach((r, i) => { if (!usedR.has(i)) this.tracks.push({ id: this.nextId++, now: r, palm: r.palm, grip: r.grip, kind: r.kind, seenAt: now, closedAt: -Infinity, closedSince: null, openAt: -Infinity, openSince: null, unclosedNearAt: -Infinity, hoverSince: null, rest: null, prev: null }); });
+    reads.forEach((r, i) => { if (!usedR.has(i)) this.tracks.push({ id: this.nextId++, now: r, palm: r.palm, grip: r.grip, kind: r.kind, seenAt: now, closedAt: -Infinity, closedSince: null, openAt: -Infinity, openSince: null, unclosedNearAt: -Infinity, hoverSince: null, rest: null, prev: null,
+      face: 0, faceNow: 0, faceSince: -Infinity, edgeOn: false, rolls: 0, unclosedShelfAt: -Infinity, shelfSlot: null, shelfSince: null }); });
+    const shelfN = Math.max(0, Math.floor(o.shelf ?? 0));
     const near = (r: HandShape, reach: number) => !!copy && Math.min(gap(r.palm, copy), r.tip ? gap(r.tip, copy) : Infinity) <= reach;
     for (const t of this.tracks) {
       const r = t.now;
@@ -155,6 +183,12 @@ export class ReplicaGestureTracker {
         else if (r.kind === 'open' || r.kind === 'point') { t.openAt = now; t.openSince ??= now; t.closedSince = null; if (near(r, 2 * (copy?.r ?? 0))) t.unclosedNearAt = now; }
         if (r.kind === 'open' && copy && gap(r.palm, copy) <= copy.r) t.hoverSince ??= now;
         else if (r.kind !== 'other') t.hoverSince = null;
+        this.roll(t, r, now);
+        // The shelf: a hand seen not closed over it may close there to take one back; an open hand resting on a slot.
+        if ((r.kind === 'open' || r.kind === 'point') && shelfN && (overShelf(r.palm.x, r.palm.y, SHELF_REACH) || (r.tip && overShelf(r.tip.x, r.tip.y, SHELF_REACH)))) t.unclosedShelfAt = now;
+        const slot = r.kind === 'open' && shelfN ? shelfItemAt(r.palm.x, r.palm.y, shelfN, SHELF_REACH) : null;
+        if (slot !== null) { if (t.shelfSlot !== slot) { t.shelfSlot = slot; t.shelfSince = now; } }
+        else if (r.kind !== 'other') { t.shelfSlot = null; t.shelfSince = null; }
         // The shove's starting point: where an open hand last moved slowly. Any other definite shape forgets it.
         if (r.kind === 'open') {
           const speed = t.prev ? gap(r.palm, t.prev) / Math.max(1, now - t.prev.at) * 1000 : 0;
@@ -163,14 +197,17 @@ export class ReplicaGestureTracker {
         } else if (r.kind !== 'other') { t.rest = null; t.prev = null; }
       }
       if (now - t.closedAt > GRACE_MS) t.closedSince = null;
-      if (now - t.openAt > GRACE_MS) { t.hoverSince = null; t.rest = null; t.prev = null; }
+      if (now - t.openAt > GRACE_MS) { t.hoverSince = null; t.rest = null; t.prev = null; t.shelfSlot = null; t.shelfSince = null; }
+      if (t.shelfSlot !== null && t.shelfSlot >= shelfN) { t.shelfSlot = null; t.shelfSince = null; }
     }
 
     // 3. After a dock, dismiss or drop, the hands must leave the copy (or the copy go) once before a shove.
     if (this.needRelease && fresh && now >= this.cooldownUntil && !reads.some(r => (r.open || r.closed) && !!copy && gap(r.open ? r.palm : r.grip, copy) <= copy.r)) this.needRelease = false;
 
     if (!copy) this.grab = null;   // the copy left the stage: nothing to hold
-    if (this.grab) events.push(...this.holding(now, copy!, aspect));
+    const shelfTaken = !this.grab && now >= this.cooldownUntil && shelfN > 0 ? this.unshelve(now, shelfN) : null;
+    if (shelfTaken) events.push(shelfTaken);
+    else if (this.grab) events.push(...this.holding(now, copy!, aspect));
     else if (copy && now >= this.cooldownUntil) {
       // 4. Grab: a hand that has just closed over the copy (it was seen not closed near it moments ago).
       const ready = this.tracks.filter(t => isClosed(t.now?.kind) && t.closedSince !== null && now - t.closedSince >= GRAB_SETTLE_MS && gap(t.grip, copy) <= copy.r && now - t.unclosedNearAt <= CLOSE_WINDOW_MS)
@@ -178,7 +215,7 @@ export class ReplicaGestureTracker {
       const t = ready[0];
       if (t) {
         const shape = t.now!.kind as Closed;
-        this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0 }, b: null, pair: null, turn: 0, size: 1 };
+        this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0, rolls: t.rolls }, b: null, pair: null, turn: 0, size: 1, flipAt: -Infinity };
         for (const u of this.tracks) u.hoverSince = null, u.rest = null;
         events.push({ type: 'grab', shape });
         this.join(now, copy);
@@ -209,6 +246,33 @@ export class ReplicaGestureTracker {
   }
 
   private track(id: number) { return this.tracks.find(t => t.id === id); }
+  /** One reading of the hand's face (handShape.roll): edge-on, a face first seen, or a face held long enough to settle.
+   *  A settled face that changes is a roll (`rolls` counts them). Only the change is used, never which face it is. */
+  private roll(t: Track, r: HandShape, now: number) {
+    if (r.roll === null || !Number.isFinite(r.roll)) return;   // a knuckle not seen: no news
+    if (Math.abs(r.roll) < ROLL_FLOOR) { t.edgeOn = true; t.faceNow = 0; return; }
+    const s = Math.sign(r.roll);
+    if (t.edgeOn || t.faceNow !== s) { t.faceNow = s; t.faceSince = now; }
+    t.edgeOn = false;
+    if (now - t.faceSince >= ROLL_SETTLE_MS && t.face !== s) { if (t.face !== 0) t.rolls++; t.face = s; }
+  }
+  /** Is the hand rolling (edge-on, or a face not yet settled)? Its twist reading is not trusted then. */
+  private rolling(t: Track, now: number) { return t.edgeOn || (t.face !== 0 && t.faceNow !== t.face) || now - t.faceSince < ROLL_SETTLE_MS; }
+  /** A hand that has just closed over a shelf slot (seen not closed over the shelf moments ago): that copy comes back,
+   *  held by this hand. */
+  private unshelve(now: number, shelfN: number): ReplicaEvent | null {
+    for (const t of this.tracks) {
+      if (!isClosed(t.now?.kind) || t.closedSince === null || now - t.closedSince < GRAB_SETTLE_MS || now - t.unclosedShelfAt > CLOSE_WINDOW_MS) continue;
+      const index = shelfItemAt(t.grip.x, t.grip.y, shelfN, SHELF_REACH);
+      if (index === null) continue;
+      const shape = t.now!.kind as Closed;
+      this.grab = { a: { id: t.id, shape, base: { grip: t.grip, angle: t.now!.angle, kind: shape }, pending: 0, rolls: t.rolls }, b: null, pair: null, turn: 0, size: 1, flipAt: -Infinity };
+      for (const u of this.tracks) { u.hoverSince = null; u.rest = null; u.shelfSlot = null; u.shelfSince = null; }
+      this.needRelease = false;
+      return { type: 'unshelve', index, shape, x: t.grip.x, y: t.grip.y };
+    }
+    return null;
+  }
   private fired(now: number) { this.cooldownUntil = now + COOLDOWN_MS; this.needRelease = true; for (const t of this.tracks) t.rest = null, t.hoverSince = null; }
   /** Back to one holding hand (the other let go): it carries on from where it is, without a jump. */
   private single(g: Grab, h: Holder) { g.a = { ...h, base: null }; g.b = null; g.pair = null; }
@@ -227,7 +291,7 @@ export class ReplicaGestureTracker {
     const g = this.grab!;
     if (g.b) return;
     const t = this.tracks.find(u => u.id !== g.a.id && isClosed(u.now?.kind) && u.closedSince !== null && now - u.closedSince >= GRAB_SETTLE_MS && gap(u.grip, copy) <= 2 * copy.r && now - u.unclosedNearAt <= CLOSE_WINDOW_MS);
-    if (t) { g.b = { id: t.id, shape: t.now!.kind as Closed, base: null, pending: 0 }; g.pair = null; }
+    if (t) { g.b = { id: t.id, shape: t.now!.kind as Closed, base: null, pending: 0, rolls: t.rolls }; g.pair = null; }
   }
 
   /** One frame of a held copy. */
@@ -249,6 +313,7 @@ export class ReplicaGestureTracker {
       // Both hands: the line between the grips turns and stretches; the copy follows their midpoint.
       const b = this.track(g.b.id)!, ra = a.now, rb = b.now;
       g.a.base = null; g.b.base = null;
+      g.a.rolls = a.rolls; g.b.rolls = b.rolls;   // no flip while both hands hold it: a roll now is part of the turn
       if (!ra || !rb || !isClosed(ra.kind) || !isClosed(rb.kind)) { g.pair = null; return events; }
       const p = g.pair; g.pair = pairOf(ra, rb, aspect);
       const { mid, angle, span } = g.pair;
@@ -264,7 +329,9 @@ export class ReplicaGestureTracker {
       events.push(...this.flush(g));
       return events;
     }
-    // One hand: the grip moves the copy one to one; the wrist's twist turns it.
+    // One hand: the wrist rolled over flips it (at most once per FLIP_GAP_MS; a roll the grace carried still counts).
+    if (a.rolls !== g.a.rolls) { g.a.rolls = a.rolls; if (now - g.flipAt >= FLIP_GAP_MS) { g.flipAt = now; events.push({ type: 'flip' }); } }
+    // The grip moves the copy one to one; the wrist's twist turns it (not while the hand is rolling over).
     if (!r || !isClosed(r.kind)) { g.a.base = null; return events; }
     const base = g.a.base;
     if (!base || base.kind !== r.kind) { g.a.base = { grip: r.grip, angle: r.angle, kind: r.kind as Closed }; return events; }   // back after a gap, or the grip point changed: re-base
@@ -272,7 +339,8 @@ export class ReplicaGestureTracker {
     if (moved > JUMP) { g.a.base = { grip: r.grip, angle: r.angle, kind: base.kind }; return events; }   // a tracking swap
     if (moved >= JITTER) { events.push({ type: 'move', dx, dy }); base.grip = r.grip; }
     const d = wrap(r.angle - base.angle); base.angle = r.angle;
-    if (Math.abs(d) <= TWIST_JUMP_DEG) g.turn += d;
+    if (this.rolling(a, now)) g.turn = 0;
+    else if (Math.abs(d) <= TWIST_JUMP_DEG) g.turn += d;
     events.push(...this.flush(g));
     return events;
   }

@@ -92,6 +92,8 @@ export async function deskLookPicture(tags: Array<[number, number, number]>): Pr
   try { const r = await deskOp<{ found?: boolean; picture?: number }>({ do: 'look', tags }, 8000); return r.found === true && typeof r.picture === 'number' ? r.picture : null; }
   catch { return null; }
 }
+/** D11: ask LocAI Senses to hold hand analysis at the resting rate while TAI's model reads a desk picture (and to let go after). */
+export const deskYield = (on: boolean) => deskOp<{ yielding: boolean }>({ do: 'yield', on }, 4000).then(() => undefined, () => undefined);
 export const deskSnapshot = () => deskOp<DeskSnapshot>({ do: 'snapshot' });
 export const deskRecordClip = (seconds = 10) => deskOp<{ recorded: boolean; file?: string; frames?: number; bytes?: number }>({ do: 'clip', seconds }, (seconds + 8) * 1000);
 /* "Seeing what it saw" (D9): the launcher keeps snapshots and clips in .locai/tai/desk-debug/ on this Mac, never in git, never sent anywhere. */

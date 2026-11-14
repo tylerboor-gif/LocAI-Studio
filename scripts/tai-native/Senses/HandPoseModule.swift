@@ -21,7 +21,7 @@
 // More sides (D5, Desk Checkpoint 2): after an object leaves its spot ("removed"), while the hand holding it is in view and
 // steady (DeskSides in DeskMemory.swift), up to four closer views are cut from the part of the picture around that hand
 // (deskFindSide) and held in memory like the at-rest pictures; each try sends `deskSide` {object, side, n, found, width,
-// height, bytes}. A try that finds nothing adds nothing. Forgotten at Stop.
+// height, bytes, and when found is false: reason, ratio}. A try that finds nothing adds nothing. Forgotten at Stop.
 //   desk   {do: corners | relearn | point | snapshot | clip, …}  acts on the running track: mark the work area again,
 //          learn the desk again, find what Ty points at, report what desk memory sees now (grids at analysis size, for
 //          "Save what the Desk Lab saw"), or record ten seconds of brightness grids and joints to one file in the
@@ -103,6 +103,8 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     private var wantStill: [(CGImage?) -> Void] = []
     private var pointed = 100000
     private var looked = 0
+    /// Until this time (ms) the analysis holds at the resting rate: TAI's model is reading a picture and needs the chip.
+    private var yieldUntil = 0.0
     private var clipFrames: [Data] = [], clipUntil = 0.0, clipDone: (([String: Any]) -> Void)?
     private var lastLabels: [UInt8] = [], lastLabelsWidth = 0, lastLabelsHeight = 0
     // more sides (D5): the picked-up object's tracker and the ids its views are kept under (200001 on)
@@ -200,6 +202,14 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
             }
         }
     }
+    /// D11: while TAI's on-device model reads a desk picture, hand analysis holds at 15 a second instead of 30, so the two
+    /// don't fight over the chip (Ty's desk-2 run: answers took very long). It lifts by itself after 45 s at most.
+    func yield(_ on: Bool, _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            self.yieldUntil = on ? Date().timeIntervalSince1970 * 1000 + 45000 : 0
+            DispatchQueue.main.async { done(["yielding": on]) }
+        }
+    }
     /// What desk memory sees now: the grids at analysis size and its numbers (never a camera picture).
     func snapshot(_ done: @escaping ([String: Any]) -> Void) {
         queue.async {
@@ -263,7 +273,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         var moving = wrists.count != lastWrists.count
         for w in wrists { if let d = lastWrists.map({ hypot($0.x - w.x, $0.y - w.y) }).min(), d > 0.006 { moving = true } }
         lastWrists = wrists
-        let fps = rate.observe(hands: hands.count, nowMs: now, moving: moving, cool: ProcessInfo.processInfo.thermalState == .nominal)
+        let fps = rate.observe(hands: hands.count, nowMs: now, moving: moving, cool: ProcessInfo.processInfo.thermalState == .nominal && now >= yieldUntil)
         let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
         seq += 1
         var frame: [String: Any] = ["seq": seq, "w": w, "h": h, "sourceWidth": w, "sourceHeight": h, "hands": hands, "analyzeMs": round1(analyzeMs),
@@ -339,8 +349,10 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         let zones = deskHandZones(joints, width: image.width, height: image.height)
         let W = image.width, H = image.height
         visionQueue.async {
-            let picture = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
-            let png = picture.flatMap { deskPNG($0) }
+            let seen = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
+            let png = seen.picture.flatMap { deskPNG($0) }
+            // why nothing was added (a picture that could not be made small enough is "no-picture")
+            let reason = png != nil ? "" : seen.reason.isEmpty ? "no-picture" : seen.reason, ratio = seen.ratio
             if let png = png, !self.ended {   // a view finished after Stop is not kept
                 let box: [String: Double] = ["x": deskRound4(Double(crop.minX) / Double(W)), "y": deskRound4(Double(crop.minY) / Double(H)), "w": deskRound4(Double(crop.width) / Double(W)), "h": deskRound4(Double(crop.height) / Double(H))]
                 DeskPictures.shared.put(id, DeskPictures.Picture(png: png.data, width: png.width, height: png.height, box: box, stillWidth: W, stillHeight: H))
@@ -350,7 +362,8 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 guard !self.ended else { return }
                 var n = 0
                 if let s = self.sides, s.object == object { s.done(added: found); n = s.views }
-                let info: [String: Any] = ["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes] as [String: Any]
+                let why: [String: Any] = found ? [:] : ["reason": reason, "ratio": ratio] as [String: Any]
+                let info: [String: Any] = (["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes] as [String: Any]).merging(why) { a, _ in a }
                 DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSide": info] as [String: Any]) } }
             }
         }
@@ -467,6 +480,7 @@ final class HandPoseModule: BrokerModule {
             let raw = (call.args["tags"] as? [[NSNumber]]) ?? []
             let tags = raw.filter { $0.count >= 3 }.prefix(12).map { (n: $0[0].intValue, x: $0[1].doubleValue, y: $0[2].doubleValue) }
             tracker.look(tags: Array(tags), answer)
+        case "yield": tracker.yield((call.args["on"] as? Bool) ?? false, answer)
         case "snapshot": tracker.snapshot(answer)
         case "clip": tracker.recordClip(seconds: (call.args["seconds"] as? NSNumber)?.doubleValue ?? 10, answer)
         default: call.fail("unsupported", "The Desk Lab has no action \(what).", .invalid)

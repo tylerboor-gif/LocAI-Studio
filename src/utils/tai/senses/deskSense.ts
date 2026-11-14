@@ -42,9 +42,15 @@ export class DeskSense {
   private live = false;
   private looker: DeskLooker | null = null;
   private namer: ((number: number, name: string) => void) | null = null;
+  private whyNot: (() => string | null) | null = null;
+  private onDecided: ((kind: DeskLookKind, failed: boolean, ms: number) => void) | null = null;
+  /** The Desk Lab records what the routing decision said about the desk (numbers and flags only). */
+  setRecorder(fn: ((kind: DeskLookKind, failed: boolean, ms: number) => void) | null) { this.onDecided = fn; }
+  /** The turn code: the routing decision answered (or failed to) for a turn with the desk's fact in front of it. */
+  decided(kind: DeskLookKind, failed: boolean, ms: number) { try { if (this.live) this.onDecided?.(kind, failed, ms); } catch { /* a record never breaks a turn */ } }
   constructor(private now: () => number = () => Date.now(), private allowed: () => boolean = deskSeeAllowed) {}
   /** The Desk Lab run started (with a marked work area) or ended. Ending forgets everything (house rule 3). */
-  setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null) { this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; if (!live) { this.objects = []; this.ind = null; } }
+  setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null, whyNot: (() => string | null) | null = null) { this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; } }
   /** D12: "call this the capo" while something is indicated names that object. Returns TAI's sentence, or null when the
    *  message is not that (LocAI's rule, no model; the name is the owner's own words). */
   nameRequest(text: string): string | null {
@@ -63,6 +69,8 @@ export class DeskSense {
     const i = this.ind && this.now() - this.ind.at <= INDICATED_MS ? this.ind : null, o = i ? this.objects.find(x => x.number === i.number) : null;
     return { live: true, objects: this.objects.map(x => ({ ...x })), indicated: i && o ? { number: i.number, how: i.how, name: o.name } : null };
   }
+  /** Why the look just asked for wasn't taken, in TAI's words, or null. The turn says this instead of answering without seeing. */
+  refusal(): string | null { try { return this.whyNot?.() ?? null; } catch { return null; } }
   /** Is the Desk Lab running at all (whatever the switch says)? For the refusal sentence when it is off. */
   get running(): boolean { return this.live; }
   /** Take the look. False when nothing was armed (no looker, no picture, no model that sees, or the switch is off). */

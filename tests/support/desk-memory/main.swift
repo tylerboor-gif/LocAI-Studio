@@ -28,11 +28,12 @@ func inSideZone(_ x: Int, _ y: Int) -> Bool {
     let px = Double(x) + 0.5, py = Double(y) + 0.5, t = max(0, min(1, (px - 10) / 20)), ex = px - (10 + t * 20), ey = py - 30
     return ex * ex + ey * ey <= 36
 }
-for (x0, y0, x1, y1) in [(0, 0, 0, 0), (28, 22, 48, 40), (26, 35, 58, 45), (20, 2, 59, 58), (34, 26, 40, 34)] {
+// The last number of each case is the hand's own label (0: Apple's mask did not see the hand as a thing).
+for (x0, y0, x1, y1, hand) in [(0, 0, 0, 0, 1), (28, 22, 48, 40, 1), (26, 35, 58, 45, 1), (20, 2, 59, 58, 1), (34, 26, 40, 34, 1), (45, 5, 55, 15, 0), (30, 26, 36, 34, 0)] {
     var g = [UInt8](repeating: 0, count: 60 * 60)
-    for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { g[y * 60 + x] = 1 } else if x >= x0 && x < x1 && y >= y0 && y < y1 { g[y * 60 + x] = 2 } } }
+    for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { g[y * 60 + x] = UInt8(hand) } else if x >= x0 && x < x1 && y >= y0 && y < y1 { g[y * 60 + x] = 2 } } }
     let c = deskSideCut(labels: g, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5)
-    out.append("M \(c.found) \(c.count) \(c.instances) \(c.x0) \(c.y0) \(c.x1) \(c.y1)")
+    out.append("M \(c.found) \(c.count) \(c.instances) \(c.x0) \(c.y0) \(c.x1) \(c.y1) \(c.reason.isEmpty ? "-" : c.reason) \(Int((c.ratio * 100).rounded()))")
 }
 let back = DeskSides(object: 1, restArea: 40, x: 32, y: 32, tMs: 0)
 back.setDown(area: 300); let farBefore = back.ended

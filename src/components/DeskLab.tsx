@@ -167,6 +167,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); },
   }));
   looksRef.current = looks;
+  useEffect(() => { deskSense.setRecorder((kind, failed, ms) => { void emitHandsEvent('desk-decision', session.currentRunId(), { none: kind === 'none', object: kind === 'object', desk: kind === 'desk', failed, ms }); }); return () => deskSense.setRecorder(null); }, [session]);
   useEffect(() => () => looks.dispose(), [looks]);
   handOver.current = (rep, by, text) => { const side = shownSide(rep); void looks.handOver({ objectNumber: rep.objectNumber, side: { sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length } }, by, text); };
   const deskSee = useSyncExternalStore(subscribeDeskSee, deskSeeAllowed, deskSeeAllowed);
@@ -228,7 +229,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     const corners = savedCorners(chosen.id);
     startedFor.current = chosen.id; setAreaNote(null); setDebugNote(null);
     watch.start(corners); replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand');
-    deskSense.setLive(true, looks.looker, (n, name) => watch.setName(n, name));   // D11: the desk is one of TAI's senses while this runs
+    deskSense.setLive(true, looks.looker, (n, name) => watch.setName(n, name), () => looks.whyNot);   // D11: the desk is one of TAI's senses while this runs
     void session.start(chosen, pageChoice, { corners });
   };
   const runCompare = async () => {

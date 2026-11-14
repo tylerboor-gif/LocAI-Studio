@@ -35,6 +35,8 @@ async function mount() {
     const path = new URL(String(input), 'http://x').pathname, body = JSON.parse(String(init?.body ?? '{}'));
     // The local vision model's slot and the page's hash confirmation (the model service's own routes).
     if (path.endsWith('/tai/native/lift-look')) { seen.held.push(body.sha256); return Response.json({ imageRef: `img-${seen.held.length}`, expiresAt: Date.now() + 120_000, sha256: body.sha256, fixture: true }); }
+    // The model service's own status: the local model is up and has passed its vision check (the desk look runs that check first).
+    if (path.endsWith('/tai/local/status')) return Response.json({ state: 'ready', health: { identity: { fixture: true } }, vision: { check: { passed: true } } });
     if (path.endsWith('/vision/confirm')) { seen.confirmed.push(body.sha256); return Response.json({ ok: true, confirmed: true }); }
     if (path.endsWith('/vision/discard')) return Response.json({ ok: true, discarded: true });
     if (path.endsWith('/tai/native/invoke') && body.module === 'handPose' && body.op === 'desk') seen.desk.push(body.args ?? {});

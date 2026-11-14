@@ -18,6 +18,8 @@ export interface DeskPresenceState {
   flashAt: number;
   /** one short text answer shown beside him */
   bubble: { text: string; at: number } | null;
+  /** a copy is being carried: he holds still and shows he is ready to take it */
+  receiving: boolean;
 }
 type Pt = { x: number; y: number };
 type Box = { left: number; top: number; right: number; bottom: number };
@@ -28,17 +30,21 @@ export const DESK_TAI_ORB = 128;
 const RING = 1.1;
 /** A hand nearer than this (× his ring radius) moves him aside; his spot is "clear" again beyond CLEAR, for CLEAR_MS. */
 const NEAR = 1.6, CLEAR = 2.4, CLEAR_MS = 800, DWELL_MS = 500;
+/** A copy dropped this near his orb's centre (× his orb radius) is handed to him: his orb plus 40 %, generous on purpose. */
+export const DESK_TAI_RECEIVE = 1.4;
 const TURN_EVERY_MS = 1000, BUBBLE_MS = 12_000, CONTROLS_MS = 250;
 const CONTROLS = 'button, a[href], input, select, textarea, [role="button"], [role="switch"], [role="slider"], [role="radiogroup"], [role="tab"], .ui-select';
 const FALLBACK_STAGE: Box = { left: 0, top: 0, right: 640, bottom: 360 };
 
-const OFF: DeskPresenceState = { on: false, place: null, facing: null, flashAt: 0, bubble: null };
+const OFF: DeskPresenceState = { on: false, place: null, facing: null, flashAt: 0, bubble: null, receiving: false };
 let st: DeskPresenceState = OFF;
 const fns = new Set<() => void>();
 let stageFn: (() => HTMLElement | null) | null = null, recordFn: Record_ | null = null;
 let spot: 'home' | 'alt' = 'home', movedAt = -Infinity, clearSince: number | null = null;
 let lastCorners: Pt[] | null = null, lastTurnAt = -Infinity, lastTurned: Pt | null = null, bubbleTimer: ReturnType<typeof setTimeout> | null = null;
 let controlsAt = -Infinity, controlsCache: Box[] = [];
+/** `holding`: a copy was carried and the hand has not left him yet (he stays put). `covered`: a hand is over him now. */
+let holding = false, covered = false;
 let clock: () => number = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 /** Tests only: a deterministic clock (ms). Null restores the real one. */
 export function __setDeskPresenceClockForTests(fn: (() => number) | null): void { clock = fn ?? (() => (typeof performance !== 'undefined' ? performance.now() : Date.now())); }
@@ -120,9 +126,9 @@ export const deskPresence = {
   start(o: { stage: () => HTMLElement | null; record: Record_ }): void {
     if (st.on) deskPresence.stop();
     stageFn = o.stage; recordFn = o.record;
-    spot = 'home'; movedAt = -Infinity; clearSince = null; lastCorners = null; lastTurnAt = -Infinity; lastTurned = null; controlsAt = -Infinity;
+    spot = 'home'; movedAt = -Infinity; clearSince = null; lastCorners = null; lastTurnAt = -Infinity; lastTurned = null; controlsAt = -Infinity; holding = false; covered = false;
     const b = stageBox(), f = footprint(), now = clock(), s = spots(b, f, null, controls(now));
-    set({ on: true, place: toShare(b, s.home), facing: null, bubble: null });
+    set({ on: true, place: toShare(b, s.home), facing: null, bubble: null, receiving: false });
     const k = status(); row({ arrived: true }, k.under, k.over);
   },
   /** The run ended: he goes back to where (and how) he was. */
@@ -130,17 +136,27 @@ export const deskPresence = {
     if (!st.on) return;
     const k = status(); row({ left: true }, k.under, k.over);
     if (bubbleTimer) { clearTimeout(bubbleTimer); bubbleTimer = null; }
-    stageFn = null; recordFn = null; lastCorners = null;
+    stageFn = null; recordFn = null; lastCorners = null; holding = false; covered = false;
     set({ ...OFF, flashAt: st.flashAt });
   },
-  /** Every analysed frame: palm centres and the work area's corners, 0–1 of the stage as shown. */
-  frame(o: { hands: Array<{ x: number; y: number }>; corners: Array<{ x: number; y: number }> | null }): void {
+  /** Every analysed frame: palm centres and the work area's corners, 0–1 of the stage as shown. `carrying`: a copy is held
+   *  (the replica stage's mode is grabbed or turning). While it is, he stays exactly where he is and shows he is ready to
+   *  take it; after the hand opens he moves aside again only once no hand is near him.
+   *  Rows (honest about what was seen): `movedAside` whenever his place changes while a hand is near where he was (by
+   *  switching to his other spot, or because his spots themselves moved), and one `underHand` row each time a hand comes
+   *  over him and he does not move (so a hand that never moved him is visible to the probe, not silent). */
+  frame(o: { hands: Array<{ x: number; y: number }>; corners: Array<{ x: number; y: number }> | null; carrying?: boolean }): void {
     if (!st.on) return;
     const now = clock(), b = stageBox(), f = footprint(), ctl = controls(now), R = DESK_TAI_ORB / 2 * RING;
     lastCorners = o.corners && o.corners.length === 4 ? o.corners : null;
-    const { home, alt } = spots(b, f, lastCorners, ctl);
     const hands = o.hands.filter(h => Number.isFinite(h.x) && Number.isFinite(h.y)).map(h => toPx(b, h));
     const nearest = (p: Pt) => hands.reduce((n, h) => Math.min(n, dist(h, p)), Infinity);
+    const carrying = o.carrying === true, was = st.place ? toPx(b, st.place) : null;
+    if (carrying !== st.receiving) set({ receiving: carrying });
+    if (carrying) holding = true;
+    else if (holding && !(was && nearest(was) < NEAR * R)) { holding = false; clearSince = null; movedAt = -Infinity; }
+    if (holding && was) { covered = hands.some(h => dist(h, was) <= R); return; }   // receiving (or just handed it over): he holds still
+    const { home, alt } = spots(b, f, lastCorners, ctl);
     let moved = false;
     const here = spot === 'home' ? home : alt, there = spot === 'home' ? alt : home;
     if (nearest(here) < NEAR * R && nearest(there) >= NEAR * R && now - movedAt >= DWELL_MS) {
@@ -150,9 +166,14 @@ export const deskPresence = {
       if (nearest(home) >= CLEAR * R) { clearSince ??= now; if (now - clearSince >= CLEAR_MS && nearest(home) >= CLEAR * R) { spot = 'home'; movedAt = now; clearSince = null; } }
       else clearSince = null;
     }
-    const next = toShare(b, spot === 'home' ? home : alt);
-    if (!same(next, st.place)) set({ place: next });
-    if (moved) { const c = toPx(b, next); row({ movedAside: true }, hands.some(h => dist(h, c) <= R), hitsAny(ctl, f, c)); }
+    const next = toShare(b, spot === 'home' ? home : alt), c = toPx(b, next);
+    const changed = !same(next, st.place);
+    if (changed) set({ place: next });
+    const under = hands.some(h => dist(h, c) <= R), over = hitsAny(ctl, f, c);
+    // A hand near where he was and his place changed by more than his own size: that is a move aside, whatever moved him.
+    if (moved || (changed && was && nearest(was) < NEAR * R && dist(c, was) > R)) { row({ movedAside: true }, under, over); covered = under; return; }
+    if (under && !covered) row({}, true, over);
+    covered = under;
   },
   /** The selected or highlighted object's centre as shown, or null: he turns toward it. */
   turnToward(p: { x: number; y: number } | null): void {
@@ -174,11 +195,11 @@ export const deskPresence = {
     set({ bubble });
     bubbleTimer = setTimeout(() => { bubbleTimer = null; if (st.bubble === bubble) set({ bubble: null }); }, BUBBLE_MS);
   },
-  /** Is this stage point (as shown) on him? */
+  /** Is this stage point (as shown) on him? Generous: his orb plus 40 % (a copy dropped on him is meant for him). */
   contains(x: number, y: number): boolean {
     if (!st.on || !st.place || !Number.isFinite(x) || !Number.isFinite(y)) return false;
     const b = stageBox();
-    return dist(toPx(b, { x, y }), toPx(b, st.place)) <= DESK_TAI_ORB / 2 * RING;
+    return dist(toPx(b, { x, y }), toPx(b, st.place)) <= DESK_TAI_ORB / 2 * DESK_TAI_RECEIVE;
   },
 };
 

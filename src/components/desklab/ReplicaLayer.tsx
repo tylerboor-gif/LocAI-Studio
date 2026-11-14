@@ -3,13 +3,14 @@
 // the copy that peels off where it lay and floats, its callouts, the magnifier, and the shelf of up to three.
 // `ReplicaPanel` sits under the stage: the state chip (Free / Hover / Grabbed / Turning), one status line, buttons that do
 // what the hands do (and the two that are buttons only: Magnifier and Flip — "Next side" once there is more than one view,
-// D5 "more sides"; while views can still be added, "Turn it to add sides · N"), "Select another", and, while a copy is
+// D5 "more sides"; while views can still be added, "Hold it still and turn it to add sides · N of 5" and why the last try
+// found nothing; for a copy that was not picked up, "Pick the object up to add more sides."), "Select another", and, while a copy is
 // enlarged, the two questions Ty can ask TAI about it.
 // It renders only when the store (senses/replicaStage.ts) changes; gestures and frames never touch React state here.
 // Seam for keeping objects: `keepSlot` puts a control (a name and "Keep") beside the copy's buttons.
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
-import { CALLOUT_SLOTS, LOOKING_LINE, QUESTIONS, replicaViews, replicaWidth, shownSide, sidesLine, SIDES_MAX, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
+import { CALLOUT_SLOTS, LOOKING_LINE, QUESTIONS, replicaViews, replicaWidth, shownSide, sidesStatus, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
 
 const LOUPE_ZOOM = 3, LOUPE_SHARE = 0.2;
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
@@ -43,10 +44,12 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stag
   /** D11: Ty asks TAI about this copy with a button (a look at that object, with or without a conversation) */ onAsk?: (text: string) => void }) {
   const s = useSyncExternalStore(stage.subscribe, stage.state, stage.state);
   const rep = s.stage, look = rep?.look ?? { phase: 'none' as const };
-  const looking = s.expanded && look.phase === 'looking';
+  const looking = s.expanded && look.phase === 'looking', sides = rep ? sidesStatus(rep) : null;
   return <div data-replica-controls>
     {s.line && <p className="ui-note" role="status" data-replica-line>{s.line}</p>}
-    {rep && rep.sidesOpen && rep.sides.length < SIDES_MAX && <p className="ui-note" role="status" data-replica-sides={1 + rep.sides.length}>{sidesLine(1 + rep.sides.length)}</p>}
+    {sides?.open && <p className="ui-note" role="status" data-replica-sides={1 + rep!.sides.length}>{sides.line}</p>}
+    {sides?.open && sides.why && <p className="ui-note" role="status" data-replica-sides-why={rep!.sidesWhy ?? ''}>{sides.why}</p>}
+    {sides && !sides.open && <p className="ui-note" data-replica-sides-off>{sides.line}</p>}
     {looking && <p className="ui-note" role="status" data-replica-looking><strong>{LOOKING_LINE}</strong></p>}
     {rep && <ButtonRow>
       <Button variant="quiet" onClick={onSelectAnother} data-replica-select-another>Select another</Button>

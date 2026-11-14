@@ -14,7 +14,7 @@ export function deskTurnIsMine(context: Pick<TaiResponderContext, 'origin' | 'cu
   const r = resolveOrigin({ turnId: context.currentTurnId, signal: context.signal });
   return r.origin.kind === 'local' && (r.bound || nonLocalInFlight() === 0);
 }
-export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSense, 'fact' | 'look' | 'nameRequest'> = deskSense): T {
+export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> = deskSense): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const fact = !deskTurnIsMine(context) || lookFor(text) || lookRequest(text) || lookClarifying() ? null : desk.fact();
@@ -25,7 +25,10 @@ export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSe
         context.onText?.(named);
         return named;
       }
-      if (deskPreScreen(text, fact) === 'object') await desk.look('object', text, 'demonstrative');
+      if (deskPreScreen(text, fact) === 'object' && !(await desk.look('object', text, 'demonstrative'))) {
+        const why = desk.refusal();   // he was asked about what Ty is showing him and couldn't look: say so, don't answer blind
+        if (why) { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'look', reason: 'A question about what you are indicating on the desk, and the look could not be taken: LocAI said why; no model.' }); context.onText?.(why); return why; }
+      }
     }
     return responder.respond(text, context);
   };
