@@ -136,16 +136,15 @@ proves({ id: 'v687.gestures.realistic_cadence_and_partial_landmarks', claim: und
 await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicitly_armed', claim: undefined as never, evidence: ['production-mount', 'production-callsite', 'production-behavior'], sourceRef: 'DeskLab → production startDeskRun/native transport with synthetic streamed landmarks' }, async () => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   let stream: ReadableStreamDefaultController<Uint8Array> | null = null, aborted = false, seq = 0;
-  const encoder = new TextEncoder(); let clock = Date.now(); const realNow = Date.now;
+  const encoder = new TextEncoder(); let clock = Date.now(); const realNow = Date.now; let lifts = 0;
   const click = async (selector: string) => { await act(async () => { (document.querySelector(selector) as HTMLElement).click(); await new Promise(r => setTimeout(r, 0)); }); };
   __setCameraListerForTests(async () => [{ id: 'gesture-fixture', label: 'Synthetic camera', kind: 'built-in' }]);
   setDeskLabCamera({ id: 'gesture-fixture', label: 'Synthetic camera' });
   setNativeTransportForTests((async (url, init) => {
     if (String(url).endsWith('/consent/grant')) return Response.json({ consentRef: 'fixture-per-use' });
     assert.ok(String(url).endsWith('/invoke'));
-    // v6.8.7.3 D7: Expand first asks LocAI Senses for the object framed between the hands. There is none, so Expand does
-    // what it always did.
-    if (JSON.parse(String(init?.body ?? '{}')).module === 'objectLift') return new Response(JSON.stringify({ t: 'result', result: { found: false, reason: 'no-hand', hands: 2, stillWidth: 640, stillHeight: 480, stillMs: 5, totalMs: 9, warm: false, camera: 'built-in' }, receipt: {} }) + '\n');
+    // v6.8.7.3 Desk Lab rework: Expand only enlarges the camera view; nothing asks LocAI Senses for a lift.
+    if (JSON.parse(String(init?.body ?? '{}')).module === 'objectLift') lifts++;
     return new Response(new ReadableStream<Uint8Array>({ start(c) {
       stream = c; aborted = false;
       init?.signal?.addEventListener('abort', () => { aborted = true; c.enqueue(encoder.encode(JSON.stringify({ t: 'result', result: { stopped: 'stopped' } }) + '\n')); c.close(); }, { once: true });
@@ -168,7 +167,7 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicit
     for (let i = 0; i < 8; i++) await send('cup', 0.37 - i * 0.02, hand('cup', 0.63 + i * 0.02, 'left'));
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
     assert.ok(document.querySelector('[data-desk-expanded]'), 'expand opens the doubled view');
-    assert.match(host.querySelector('[data-replica-line]')?.textContent ?? '', /I couldn’t pick out one object between your hands/, 'and says no object was framed to lift');
+    assert.equal(lifts, 0, 'Expand lifts nothing'); assert.equal(host.querySelector('[data-replica]'), null);
     assert.equal(host.querySelectorAll('[data-gesture]').length, 8, 'every pose and action has a test card');
     for (let i = 0; i < 10; i++) await send('cup', 0.23 + i * 0.015, hand('cup', 0.77 - i * 0.015, 'left'));
     assert.equal(document.querySelector('[data-desk-expanded]'), null, 'slow inward movement closes only the expanded preview');

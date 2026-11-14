@@ -7,7 +7,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act, Profiler } from 'react';
 import { createRoot } from 'react-dom/client';
-import { DeskLab, GESTURE_HELP, MEMORY_TIGHT_LINE } from '../../src/components/DeskLab';
+import { DeskLab, DESK_PRIVACY, GESTURE_HELP, MEMORY_TIGHT_LINE } from '../../src/components/DeskLab';
 import { setDeskLabCamera } from '../../src/utils/tai/senses/deskLab';
 import { setNativeTransportForTests, nativeInvoke } from '../../src/utils/tai/nativeClient';
 import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
@@ -101,8 +101,9 @@ await provesAsync({ ...C, id: 'v6873.desk.page_video_then_runtime_fallback', evi
     await act(async () => { (host.querySelector('[data-desk-start]') as HTMLElement).click(); });
     await until(() => seen.streamed >= 3, 'joints stream in'); await settle(100);
     assert.deepEqual((asked[0] as { video: { deviceId: unknown } }).video.deviceId, { exact: 'page-facetime' }, 'the same camera, matched by name');
-    assert.equal(host.querySelector('[data-desk-picture]')?.getAttribute('data-desk-picture'), 'live');
+    assert.equal(host.querySelector('[data-desk-picture]')?.getAttribute('data-desk-picture'), 'live', 'the page says it shows its own video');
     assert.equal(seen.invokes.length, 1); assert.equal(seen.invokes[0].preview, false, 'joints only while the page shows its own video');
+    assert.equal(seen.invokes[0].fps, 30, 'Senses is asked for up to 30 analyses a second (D8)');
     assert.equal((host.querySelector('[data-desk-video]') as HTMLVideoElement & { srcObject?: unknown }).srcObject !== null, true, 'the stream is on the page video');
     // The page's video ends while Senses holds the camera: noticed at run time, Senses restarted with the preview.
     await act(async () => { track.dispatchEvent(new Event('ended')); });
@@ -113,7 +114,7 @@ await provesAsync({ ...C, id: 'v6873.desk.page_video_then_runtime_fallback', evi
     assert.match(host.querySelector('[data-desk-picture]')!.textContent!, /LocAI Senses is sending the picture/);
     assert.equal(host.querySelector('[data-desk-camera-state]')!.getAttribute('data-desk-camera-state'), 'on', 'tracking carries on');
     const n = seen.streamed; await until(() => seen.streamed > n + 3, 'frames keep coming after the switch');
-    assert.match(host.querySelector('[data-desk-privacy]')!.textContent!, /Frames stay on this Mac and aren’t saved/);
+    assert.equal(host.querySelector('[data-desk-privacy]')!.textContent, DESK_PRIVACY, 'the privacy line stays on the page through the switch');
     await act(async () => { (host.querySelector('[data-desk-stop]') as HTMLElement).click(); });
     await until(() => host.querySelector('[data-desk-camera-state]')!.getAttribute('data-desk-camera-state') === 'off', 'camera off');
   } finally {

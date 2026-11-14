@@ -215,7 +215,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
   const running = st.running, armed = st.armed, flow = watch.flow();
   const options = [{ value: '', label: 'Choose a camera' }, ...(cams.cameras ?? []).map(c => ({ value: c.id, label: c.label, hint: cameraKindWords(c.kind) })), ...(chosen && !connected ? [{ value: chosen.id, label: `${chosen.label} (not connected)` }] : [])];
   const pageOptions = [{ value: '', label: 'Match by name' }, ...pageCams.filter(c => c.label).map(c => ({ value: c.deviceId, label: c.label }))];
-  const pictureNote = st.picture.reason ? PICTURE_WORDS[st.picture.reason] : null;
+  const pictureNote = st.picture.reason ? PICTURE_WORDS[st.picture.reason] : running && st.picture.pageVideoLive ? 'Live video from this page. LocAI Senses sends only the hand joints and what changed on the desk.' : null;
   const allDone = ACTIONS.every(a => st.completed.includes(a.action));
   const phones = (cams.cameras ?? []).filter(c => isPhone(c.kind));
   const closeUpOptions = [{ value: '', label: 'Desk webcam' }, ...phones.map(c => ({ value: c.id, label: 'iPhone', hint: c.label })), ...(closeUp && !phones.some(c => c.id === closeUp.id) ? [{ value: closeUp.id, label: 'iPhone (not connected)' }] : [])];

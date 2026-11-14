@@ -249,6 +249,8 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6873-desk-rate-swift.ts',
   'tests/live-session/v6873-desk-memory.ts',
   'tests/live-session/v6873-desk-senses.ts',
+  'tests/live-session/v6873-desk-objects.ts',
+  'tests/live-session/v6873-desk-watch.ts',
   'tests/storage-integrity/v6873-kept-objects.ts',
   'tests/live-session/v6873-object-intents.ts',
   'tests/live-session/v6873-object-lift.ts',

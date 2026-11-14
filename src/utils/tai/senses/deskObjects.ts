@@ -185,7 +185,7 @@ export class DeskSelector {
     // pointing at a known object
     let ring: SelectReading['ring'] = null;
     if (pointing) {
-      const p = this.point && this.point.number === pointing.number ? this.point : (this.point = { number: pointing.number, since: now, seen: now, selected: o.selected === pointing.number, lifted: false });
+      const p = this.point && this.point.number === pointing.number && now - this.point.seen <= GRACE_MS ? this.point : (this.point = { number: pointing.number, since: now, seen: now, selected: o.selected === pointing.number, lifted: false });
       p.seen = now;
       const held = now - p.since;
       if (!p.selected) {

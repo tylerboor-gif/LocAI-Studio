@@ -22,7 +22,7 @@ import { setDeskLabCamera } from '../../src/utils/tai/senses/deskLab';
 import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { finishLook, lookProgress, resetLookForTests, takeLook } from '../../src/utils/tai/senses/look';
-import type { ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import type { ReplicaStage, ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { keepObject, setKeptObjectsFetch } from '../../src/utils/tai/objects/keptObjects';
 import { SHELF_FULL_LINE } from '../../src/utils/tai/objects/objectDesk';
 import { withObjects } from '../../src/utils/tai/objects/objectTurns';
@@ -82,8 +82,15 @@ async function mount() {
   const click = async (el: Element | string) => { await act(async () => { (typeof el === 'string' ? host.querySelector(el) as HTMLElement : el as HTMLElement).click(); await new Promise(r => setTimeout(r, 0)); }); await settle(); };
   const frame = async () => { await act(async () => { stream!.enqueue(encoder.encode(JSON.stringify({ t: 'stream', chunk: { seq: 1, hands: [], w: 640, h: 480, sourceWidth: 640, sourceHeight: 480, analyzeMs: 10, captureToSendMs: 20, cpuPercent: 15, sentAt: realNow() - 5, receivedAt: realNow() } }) + '\n')); await new Promise(r => setTimeout(r, 0)); }); };
   await refreshCameraList();
-  await act(async () => root.render(<DeskLab tai={tai} {...KEPT_OBJECT_SLOTS} />)); await settle();
-  return { host, dir, store, lifts, taiState, brain, say, settle, click, frame,
+  // The host's slots, as TaiAppHost passes them; the drawer's slot also hands the test the Desk Lab's stage.
+  let stage: ReplicaStage | null = null, objects = 0;
+  const slots = { ...KEPT_OBJECT_SLOTS, drawerSlot: (s: ReplicaStage, running: boolean) => { stage = s; return KEPT_OBJECT_SLOTS.drawerSlot(s, running); } };
+  await act(async () => root.render(<DeskLab tai={tai} {...slots} />)); await settle();
+  /** A copy of a desk object on the stage, the way the Desk Lab lifts one (its at-rest picture from LocAI Senses). */
+  const lift = async () => { await act(async () => { await stage!.liftObject({ number: ++objects, pictureId: 100 + objects, box: { x: 0.1, y: 0.3, w: 0.2, h: 0.2 }, name: null }, 'button', { mirror: false }); }); await settle(); };
+  /** Ty asks TAI what the enlarged copy is (the panel's button). */
+  const ask = async () => { await click('[data-replica-ask="what"]'); };
+  return { host, dir, store, lifts, taiState, brain, say, settle, click, frame, lift, ask,
     letTaiAnswer: async () => { await act(async () => { answer?.(); answer = null; await new Promise(r => setTimeout(r, 0)); }); await settle(); },
     folders: () => readdirSync(dir).filter(e => e.startsWith('obj-')),
     async start() { await click('[data-desk-start]'); await frame(); await settle(); },
@@ -95,8 +102,11 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.keep_button_and_drawer', sourc
   try {
     const { host } = D;
     assert.ok(host.querySelector('[data-kept-objects]')!.classList.contains('ui-surface'), 'the drawer is a shared Surface');
+    assert.ok(host.querySelector('.ui-page-side [data-kept-objects]'), '“Kept objects” is in the side column');
     await D.start();
-    await D.click('[data-replica-lift]'); await D.click('[data-replica-enlarge]'); await D.letTaiAnswer();
+    await D.lift();
+    assert.ok(host.querySelector('[data-replica-controls] [data-kept-keep-button]'), 'Keep sits beside the copy’s buttons as soon as a copy is on the stage');
+    await D.click('[data-replica-enlarge]'); await D.ask(); await D.letTaiAnswer();
     const panel = () => host.querySelector('[data-replica-controls]')!   // Keep sits beside the copy's buttons (Owner Checkpoint B);
     assert.equal((panel().querySelector('[data-kept-name]') as HTMLInputElement).value, 'guitar capo', 'TAI’s name is the name it will be kept under');
     assert.ok(panel().querySelector('[data-kept-name]')!.classList.contains('ui-field'));
@@ -159,7 +169,7 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.spoken_turns_on_the_stage', so
     await D.start();
     // TAI can't look: the enlarged copy has no name, so it is kept under a plain default the owner can change.
     D.taiState.available = false;
-    await D.click('[data-replica-lift]');
+    await D.lift();
     assert.equal(await D.say('keep'), 'brain', 'a bare “keep” means the object only while a copy is enlarged');
     await D.click('[data-replica-enlarge]');
     const reply = await D.say('save');
@@ -174,7 +184,7 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.spoken_turns_on_the_stage', so
     assert.equal(await D.say('remember to keep this object'), 'brain'); assert.equal(D.folders().length, 1);
     // Keep by the name TAI gave it.
     await D.click('[data-replica-shrink]'); await D.click('[data-replica-dock]'); D.taiState.available = true;
-    await D.click('[data-replica-lift]'); await D.click('[data-replica-enlarge]'); await D.letTaiAnswer(); await D.click('[data-replica-shrink]');
+    await D.lift(); await D.click('[data-replica-enlarge]'); await D.ask(); await D.letTaiAnswer(); await D.click('[data-replica-shrink]');
     assert.equal(await D.say('keep the guitar capo'), 'Kept “guitar capo”.');
     assert.deepEqual((D.store.list() as Array<{ name: string }>).map(o => o.name).sort(), ['Brass capo', 'guitar capo']);
     // Recall: only when a kept object matches; otherwise the turn goes on (Show Me keeps "show me my calendar").
@@ -189,7 +199,7 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.spoken_turns_on_the_stage', so
     assert.ok(!existsSync(join(D.dir, id))); assert.deepEqual((D.store.list() as Array<{ name: string }>).map(o => o.name), ['guitar capo']);
     // A copy that was never kept is only let go.
     assert.equal(host.querySelector('[data-replica]'), null);
-    await D.click('[data-replica-lift]');
+    await D.lift();
     assert.equal(await D.say('delete this object'), 'That copy isn’t kept, so I let it go. Nothing was deleted.');
     assert.equal(D.folders().length, 1);
     assert.ok(!D.brain.some(t => /forget|delete|keep the|show me my brass|harmonica|^save$/.test(t)), 'object turns never reached the brain');
