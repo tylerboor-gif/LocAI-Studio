@@ -8,7 +8,8 @@ import '../support/setup';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
-import { ReplicaStage, readAnswer, NO_PICTURE_YET, QUESTIONS, SHELF_MAX, ENLARGE_AT, RETURN_AT, SCALE_MAX, type ReplicaStageDeps, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import { shelfSlot, SHELF } from '../../src/utils/tai/senses/replicaShelf';
+import { ReplicaStage, replicaWidth, readAnswer, sidesStatus, sidesLine, NO_PICTURE_YET, PICK_UP_FOR_SIDES, QUESTIONS, SHELF_MAX, SIDE_REASON_LINES, ENLARGE_AT, RETURN_AT, SCALE_MAX, type ReplicaStageDeps, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
 import { confirmLook, finishLook, lookProgress, lookState, resetLookForTests, takeLook, type LookCapture } from '../../src/utils/tai/senses/look';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -22,9 +23,9 @@ const launcherCalls: string[] = [];
 setNativeTransportForTests((async (url: RequestInfo | URL) => { launcherCalls.push(new URL(String(url), 'http://x').pathname); return Response.json({ ok: true }); }) as typeof fetch);
 
 /** A synthetic hand with its palm centre at (x, y), fingers up the picture (as in v6873-replica-gestures.ts). */
-function hand(shape: 'open' | 'pinch' | 'fist', x = 0.5, y = 0.5, o: { deg?: number } = {}): TrackedHand {
+function hand(shape: 'open' | 'pinch' | 'fist', x = 0.5, y = 0.5, o: { deg?: number; /** the wrist rolled: 1 back of the hand to the camera, −1 rolled over */ roll?: number } = {}): TrackedHand {
   const a = (o.deg ?? 0) * Math.PI / 180;
-  const at = (dx: number, dy: number): [number, number, number] => { const hx = dx * A, hy = dy + 0.12; return [x + (hx * Math.cos(a) - hy * Math.sin(a)) / A, y + hx * Math.sin(a) + hy * Math.cos(a), 0.95]; };
+  const at = (dx: number, dy: number): [number, number, number] => { const hx = dx * A * (o.roll ?? 1), hy = dy + 0.12; return [x + (hx * Math.cos(a) - hy * Math.sin(a)) / A, y + hx * Math.sin(a) + hy * Math.cos(a), 0.95]; };
   const joints: TrackedHand['joints'] = { wrist: at(0, 0) };
   (['index', 'middle', 'ring', 'little'] as const).forEach((f, i) => {
     const px = (i - 1.5) * 0.035, up = shape === 'open' || (shape === 'pinch' && f === 'index');
@@ -243,9 +244,41 @@ await provesAsync({ ...C, id: 'v6873.replica.kept_object_is_not_shown_again_and_
   assert.equal(calls.look.length, looks, 'TAI is not shown it again');
   // Stop: everything goes, and nothing lifts until the next run.
   stage.clear();
-  assert.deepEqual({ ...stage.state() }, { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null });
+  assert.deepEqual({ ...stage.state() }, { stage: null, shelf: [], expanded: false, loupe: null, mode: 'free', moment: null, busy: false, line: null, inset: null, closeUp: null, shelfHover: null });
   assert.equal(stage.expandedReplica(), null);
   assert.equal(await stage.liftObject(object(2), 'button', { mirror: false }), 'busy');
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.sides_line_says_how_many_why_not_and_when_none_can_come', sourceRef: 'replicaStage.sidesStatus: open (sidesLine N of 5 + SIDE_REASON_LINES[sidesWhy]) / not picked up (PICK_UP_FOR_SIDES) / closed or kept (null); sideMissed, addSide clears, closeSides, openSides' }, async () => {
+  const { stage } = rig(); stage.runStarted('desk', null);
+  await stage.liftObject(object(1), 'pickup', { mirror: false });
+  const now = () => sidesStatus(stage.state().stage!);
+  assert.equal(sidesLine(1), 'Hold it still and turn it to add sides · 1 of 5');
+  assert.deepEqual(now(), { open: true, line: sidesLine(1), why: null }, 'right after a pick-up: how many, no reason yet');
+  const lines: Record<string, string | null> = {};
+  for (const why of ['only-hand', 'too-small', 'sliver', 'crop-too-small', 'too-big', 'no-foreground', 'no-mask', 'no-picture'] as const) { stage.sideMissed(1, why); const st = now(); lines[why] = st && st.open ? st.why : 'closed'; }
+  assert.deepEqual(lines, { 'only-hand': 'I mostly saw your hand. Hold it by the edges.', 'too-small': 'Too small in the picture. Bring it closer to the camera.', sliver: 'Too small in the picture. Bring it closer to the camera.',
+    'crop-too-small': 'Too small in the picture. Bring it closer to the camera.', 'too-big': 'That looked bigger than the object. Hold only the object.', 'no-foreground': 'I couldn’t pick it out. Hold it over a clear part of the desk.',
+    'no-mask': 'I couldn’t pick it out. Hold it over a clear part of the desk.', 'no-picture': null }, 'one short line Ty can act on, per reason');
+  assert.equal(SIDE_REASON_LINES['too-big'], lines['too-big']);
+  stage.sideMissed(1, 'only-hand');
+  assert.equal(await stage.addSide(1, 200001), 2);
+  assert.deepEqual(now(), { open: true, line: sidesLine(2), why: null }, 'a view added: the count goes up and the reason goes');
+  stage.sideMissed(1, 'too-big'); stage.closeSides(1);
+  assert.equal(now(), null, 'set down again: the line goes away'); assert.equal(stage.state().stage!.sidesWhy, null);
+  stage.sideMissed(1, 'too-big'); assert.equal(stage.state().stage!.sidesWhy, null, 'a late try after the window closed says nothing');
+  // Lifted with the button: no sides until the object itself is picked up; then the window opens.
+  await stage.liftObject(object(2), 'button', { mirror: false });
+  assert.deepEqual(now(), { open: false, line: PICK_UP_FOR_SIDES });
+  stage.openSides(2);
+  assert.deepEqual(now(), { open: true, line: sidesLine(1), why: null });
+  stage.closeSides(2); assert.deepEqual(now(), { open: false, line: PICK_UP_FOR_SIDES }, 'the window closed with no view: back to how to get one');
+  stage.openSides(2); assert.equal(await stage.addSide(2, 200002), 2); stage.closeSides(2);
+  assert.equal(now(), null, 'it has a side now: nothing more to say');
+  // A copy put back from keeping says nothing about sides.
+  const kept = stage.addReplica({ front: stage.state().stage!.front.png, name: null, notes: null });
+  assert.equal(stage.state().stage!.id, kept); assert.equal(now(), null);
+  stage.clear();
 });
 
 proves({ ...C, id: 'v6873.replica.name_and_parts_from_tais_answer', sourceRef: 'replicaStage.readAnswer' }, () => {
@@ -254,6 +287,67 @@ proves({ ...C, id: 'v6873.replica.name_and_parts_from_tais_answer', sourceRef: '
   assert.equal(readAnswer("I'm not sure what this is; the picture is too dark to tell what the object could possibly be.").name, null, 'no name is better than a wrong one');
   assert.equal(readAnswer('Not sure. It may be a tool.').name, null);
   assert.deepEqual(readAnswer(''), { name: null, parts: [] });
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.a_wrist_roll_flips_the_held_copy', sourceRef: 'ReplicaStage.frame → tracker flip → apply(flip): one view → mirrored toggles; several views → the next side; replica-gesture {flip}; the Flip button does the same' }, async () => {
+  const { stage, hold, gestures } = rig(); stage.runStarted('desk', null);
+  await stage.liftObject(object(1), 'pickup', { mirror: false });
+  const rollOver = (from: number, to: number) => { hold((i, n) => [hand('fist', 0.5, 0.5, { roll: from + (to - from) * i / n })], 300); hold(() => [hand('fist', 0.5, 0.5, { roll: to })], 400); };
+  hold(() => [hand('open')], 200); hold(() => [hand('fist')], 300);
+  assert.equal(stage.state().mode, 'grabbed'); assert.equal(stage.state().stage!.mirrored, false);
+  rollOver(1, -1);
+  assert.equal(stage.state().stage!.mirrored, true, 'one view: the other side is its mirror image'); assert.equal(gestures('flip'), 1);
+  assert.equal(stage.state().stage!.rotation, 0, 'the roll did not turn it');
+  rollOver(-1, 1);
+  assert.equal(stage.state().stage!.mirrored, false, 'and back'); assert.equal(gestures('flip'), 2, 'each flip is recorded');
+  // Several views: the roll steps to the next side, like "Next side".
+  assert.equal(await stage.addSide(1, 900), 2);
+  rollOver(1, -1);
+  assert.deepEqual([stage.state().stage!.sideIndex, stage.state().stage!.mirrored], [1, false], 'the closer view');
+  stage.apply({ type: 'flip' }); assert.equal(stage.state().stage!.sideIndex, 0, 'the button: round to the front');
+  // Two hands holding it: no flip.
+  hold(() => [hand('open', 0.5, 0.5, { roll: -1 })], 300);
+  const pair = (shape: 'open' | 'fist', r = 1) => [hand(shape, 0.5 - 0.15 / A, 0.5, { roll: r }), hand(shape, 0.5 + 0.15 / A, 0.5)];
+  hold(() => pair('open'), 300); hold(() => pair('fist'), 300);
+  assert.equal(stage.state().mode, 'turning');
+  hold((i, n) => pair('fist', 1 - 2 * i / n), 300); hold(() => pair('fist', -1), 500);
+  assert.equal(stage.state().stage!.sideIndex, 0); assert.equal(gestures('flip'), 3);
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.a_hand_closed_over_a_shelf_item_brings_it_back_held', sourceRef: 'ReplicaStage.frame (active with a shelf) → tracker unshelve → undock(id, at the hand) → grabbed; shelfHover after an open hand rests; the copy there swaps to the shelf; record grab {fromShelf}' }, async () => {
+  const { stage, hold, of, gestures } = rig(); stage.runStarted('desk', null);
+  await stage.liftObject(object(1), 'button', { mirror: false }); const a = stage.state().stage!.id; stage.dock();
+  await stage.liftObject(object(2), 'button', { mirror: false }); const b = stage.state().stage!.id; stage.dock();
+  await stage.liftObject(object(3), 'button', { mirror: false }); const c = stage.state().stage!.id;
+  assert.deepEqual(stage.state().shelf.map(r => r.id), [a, b]);
+  const s1 = shelfSlot(1), x = s1.x + s1.w / 2, y = s1.y + s1.h / 2;
+  hold(() => [hand('open', x, y)], 200);
+  assert.equal(stage.state().shelfHover, b, 'an open hand resting on it highlights it');
+  hold(() => [hand('fist', x, y)], 200);
+  const s = stage.state();
+  assert.equal(s.stage!.id, b, 'closing the hand brings it back'); assert.deepEqual(s.shelf.map(r => r.id), [a, c], 'the copy that was out swaps to the shelf');
+  assert.equal(s.mode, 'grabbed', 'already held'); assert.equal(s.shelfHover, null);
+  assert.ok(Math.abs(s.stage!.x - x) < 0.01 && Math.abs(s.stage!.y - y) < 0.01, 'under the hand');
+  assert.equal(of('replica-gesture').filter(r => r.metrics.fromShelf === true && r.metrics.grab === true).length, 1);
+  hold((i, n) => [hand('fist', x - 0.4 * i / n, y)], 600); hold(() => [hand('open', x - 0.4, y)], 300);
+  assert.ok(Math.abs(stage.state().stage!.x - (x - 0.4)) < 0.01, `carried onto the stage (${stage.state().stage!.x})`); assert.equal(gestures('drop'), 1);
+  // With no copy out the hands still reach the shelf.
+  stage.dismiss(b); assert.equal(stage.state().stage, null);
+  const s0 = shelfSlot(0);
+  hold(() => [hand('open', s0.x + s0.w / 2, 0.45)], 300); hold(() => [hand('pinch', s0.x + s0.w / 2, 0.45)], 200);
+  assert.equal(stage.state().stage!.id, a, 'a pinch over the top slot'); assert.deepEqual(stage.state().shelf.map(r => r.id), [c]);
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.a_clicked_shelf_copy_comes_back_clear_of_the_shelf', sourceRef: 'ReplicaStage.undock(id): a copy docked at the right edge comes back left of the shelf (it used to come back under it)' }, async () => {
+  const { stage, hold } = rig(); stage.runStarted('desk', null);
+  await stage.liftObject(object(1), 'button', { mirror: false });
+  hold(() => [hand('open')], 200); hold(() => [hand('fist')], 200);
+  hold((i, n) => [hand('fist', 0.5 + 0.43 * i / n)], 700); hold(() => [hand('open', 0.93)], 300);
+  const rep = stage.state().shelf[0]!;
+  assert.equal(stage.state().stage, null); assert.ok(rep.x > SHELF.left, `docked at the right edge, under where the shelf is drawn (${rep.x})`);
+  stage.undock(rep.id);
+  const back = stage.state().stage!;
+  assert.ok(back.x + replicaWidth(back, false) / 2 < SHELF.left, `back on the stage clear of the shelf (${back.x})`);
 });
 
 finishEvidenceSuite('v6.8.7.3 Desk Lab rework — the replicator’s stage: lift from the at-rest picture, handle, enlarge without a look, ask, keep, clear');

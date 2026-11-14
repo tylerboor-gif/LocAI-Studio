@@ -229,6 +229,12 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
   const slotRef = useRef<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
+  /* The Mini's orb element as rendered now. The dock is a NEW element whenever it remounts: rendered into (or back out of)
+     the Desk Lab's 2× dialog, or wrapped differently once a conversation or an image drop appears. Everything placed into
+     it (the scene host, the dock placement, the event-horizon ring) re-attaches when this changes; a ref alone does not
+     re-run their effects (owner Mac: the Mini lost his event horizon after the 2× view until his mode changed). */
+  const [dockEl, setDockEl] = useState<HTMLDivElement | null>(null);
+  const dockAt = useCallback((el: HTMLDivElement | null) => { dockRef.current = el; setDockEl(el); }, []);
   const frameRef = useRef<HTMLDivElement | null>(null);
   const lastSeen = useRef(0);
   const prevRect = useRef<DOMRect | null>(null);
@@ -246,7 +252,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
     const timer = setInterval(look, 200);
     return () => clearInterval(timer);
   }, [desk.on]);
-  useTaiDock(active && mode === 'minimized', reduced, dockRef, moverRef, deskHost);
+  useTaiDock(active && mode === 'minimized', reduced, dockRef, moverRef, dockEl);
   /* v6.8.5.3 Gate P sign-off — Move: a light preview sphere follows the pointer (or arrow keys); placing it warps the Mini
      there with the same minimize/restore warp. It never lands on a composer, rail or dialog, and it changes nothing else. */
   const [moving, setMoving] = useState<{ x: number; y: number; ok: boolean } | null>(null);
@@ -321,7 +327,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
     };
     if (routeKey !== placedRoute.current) { placedRoute.current = routeKey; if (typeof requestAnimationFrame === 'function') raf = requestAnimationFrame(settle); else settle(); }
     return () => { ro?.disconnect(); window.removeEventListener('resize', place); if (raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(raf); };
-  }, [whisperOpen, routeKey]);
+  }, [whisperOpen, routeKey, dockEl]);
 
   // Placing the Mini moves the composer without resizing it, which ResizeObserver cannot see: tell the Surface Field's void
   // (surface/useSurfaceVoid SURFACE_LAYOUT_EVENT) so the deformation follows the opening, not where it was first mounted.
@@ -458,7 +464,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
       flipRef.current = flip;
     }
     return () => { flipRef.current?.cancel(); flipRef.current = null; };
-  }, [active, mode, host, reduced, !!conversation, deskHost]);
+  }, [active, mode, host, reduced, !!conversation, dockEl]);
 
   // Keep the canvas sized to its container.
   useEffect(() => {
@@ -491,7 +497,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
   },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands]);
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
-  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
+  const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: !!ambient?.armed && !ambient?.engaged });
   // v6.8.6.1: scribing draws like every other state (owner Mac: a reduced-motion core read as frozen, a 12 fps cap as
   // chunky). Each line LocAI Voice hears (≤ 2/s) is one soft pulse, so TAI visibly listens.
   useEffect(() => { sceneRef.current?.setReducedMotion(reduced); sceneRef.current?.setFrameCap(null); }, [reduced, stats]);
@@ -558,7 +564,9 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
   const deskLook = (() => {
     if (!desk.on) return {};
     const dx = desk.facing && desk.place ? desk.facing.x - desk.place.x : 0, dy = desk.facing && desk.place ? desk.facing.y - desk.place.y : 0, d = Math.hypot(dx, dy) || 1;
-    return { 'data-tai-desk': 'on', 'data-tai-desk-facing': !desk.facing ? 'ahead' : dx < -0.02 ? 'left' : dx > 0.02 ? 'right' : 'ahead',
+    // B: a copy is being carried — he holds still and shows he is ready to take it (open the hand over him).
+    return { 'data-tai-desk': 'on', 'data-tai-desk-receiving': desk.receiving ? 'on' : undefined, ...(desk.receiving ? { 'aria-label': 'TAI docked · ready to take the copy' } : {}),
+      'data-tai-desk-facing': !desk.facing ? 'ahead' : dx < -0.02 ? 'left' : dx > 0.02 ? 'right' : 'ahead',
       style: { '--tai-desk-lean': `${desk.facing ? Math.max(-14, Math.min(14, dx * 40)).toFixed(1) : 0}deg`, '--tai-desk-dx': `${desk.facing ? (dx / d * 6).toFixed(1) : 0}px`, '--tai-desk-dy': `${desk.facing ? (dy / d * 6).toFixed(1) : 0}px` } as CSSProperties };
   })();
   const fallback = !canWebgl || failed;
@@ -573,7 +581,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
               const p = summonPointer.current; summonPointer.current = null;
               if (e.detail && p && (p.cancelled || p.moved >= 5)) return;
               if (whisperOpen) closeWhisper(); else openWhisper();
-            }}><div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div></button>;
+            }}><div className="tai-dock-orb" ref={dockAt}>{fallback && <StaticNet size={132} />}</div></button>;
   const spend = conversation?.session.spend;
   const metered = !!spend && spend.kind !== 'none' && spend.kind !== 'local-zero';
 
@@ -794,7 +802,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
         <div className="tai-dock" aria-label="TAI docked" data-tai-dock data-tai-whisper-open={whisperOpen || undefined} {...deskLook}>
           {/* v6.8.5.3 Gate P — the Mini is a drop target too, and its composer's "+" reaches this same picker. */}
           {conversation ? (imageDraft ? <TaiImageDrop {...imageDraft} enabled={active && mode === 'minimized'}>{summon}</TaiImageDrop> : summon)
-            : <div className="tai-dock-orb" ref={dockRef}>{fallback && <StaticNet size={132} />}</div>}
+            : <div className="tai-dock-orb" ref={dockAt}>{fallback && <StaticNet size={132} />}</div>}
           {whisperOpen && conversation && (
             <div ref={whisperRef} className="tai-whisper" role="dialog" aria-label="Talk to TAI" data-tai-whisper
               style={whisperPos ? { left: whisperPos.left, top: whisperPos.top, width: whisperPos.width } : { opacity: 0, pointerEvents: 'none' }}

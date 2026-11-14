@@ -6,7 +6,7 @@
 import '../support/setup';
 import assert from 'node:assert/strict';
 import { mock } from 'node:test';
-import { deskPresence, deskPresenceStage, __setDeskPresenceClockForTests, DESK_TAI_ORB } from '../../src/utils/tai/senses/deskPresence';
+import { deskPresence, deskPresenceStage, __setDeskPresenceClockForTests, DESK_TAI_ORB, DESK_TAI_RECEIVE } from '../../src/utils/tai/senses/deskPresence';
 import type { DeskRecords } from '../../src/utils/tai/senses/deskProtocol';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -15,8 +15,8 @@ type Box = { left: number; top: number; right: number; bottom: number };
 const rect = (b: Box) => ({ ...b, x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top, toJSON() { return this; } }) as DOMRect;
 /** A stage 1000 × 600 at the viewport's origin, with these controls on it (viewport px). */
 function fakeStage(controls: Box[] = []) {
-  const els = controls.map(b => ({ getBoundingClientRect: () => rect(b), closest: () => null }));
-  return { getBoundingClientRect: () => rect({ left: 0, top: 0, right: 1000, bottom: 600 }), querySelectorAll: () => els, closest: () => null } as unknown as HTMLElement;
+  // Read live, so a test can add a control (an object's tag) while he is on.
+  return { getBoundingClientRect: () => rect({ left: 0, top: 0, right: 1000, bottom: 600 }), querySelectorAll: () => controls.map(b => ({ getBoundingClientRect: () => rect(b), closest: () => null })), closest: () => null } as unknown as HTMLElement;
 }
 const CORNERS = [{ x: 0.1, y: 0.9 }, { x: 0.9, y: 0.9 }, { x: 0.8, y: 0.2 }, { x: 0.2, y: 0.2 }];   // near-left, near-right, far-right, far-left
 const R = DESK_TAI_ORB / 2 * 1.1;   // his ring radius, px
@@ -29,7 +29,8 @@ function run(controls: Box[] = []) {
   return rows;
 }
 const px = (p: { x: number; y: number } | null) => (p ? { x: p.x * 1000, y: p.y * 600 } : null);
-const step = (ms: number, hands: Array<{ x: number; y: number }>, corners: typeof CORNERS | null = CORNERS) => { now += ms; deskPresence.frame({ hands, corners }); };
+const step = (ms: number, hands: Array<{ x: number; y: number }>, corners: typeof CORNERS | null = CORNERS, carrying?: boolean) => { now += ms; deskPresence.frame({ hands, corners, carrying }); };
+const share = (p: { x: number; y: number }) => ({ x: p.x / 1000, y: p.y / 600 });
 
 proves({ ...C, id: 'v6873.desk_presence.default_far_corner_or_top_corner', sourceRef: 'deskPresence.start / frame → spots (far-right corner pushed outward, top-right without a work area)' }, () => {
   const rows = run();
@@ -118,11 +119,12 @@ proves({ ...C, id: 'v6873.desk_presence.say_contains_flash_stop', sourceRef: 'de
     mock.timers.tick(1_500); assert.equal(deskPresence.state().bubble, null, 'cleared by itself after about 12 s');
     deskPresence.say('Second answer'); deskPresence.say(null);
     assert.equal(deskPresence.state().bubble, null, 'null clears it');
-    // contains: his own centre yes, just inside his ring yes, the far side of the picture no.
-    const p = deskPresence.state().place!;
+    // contains: generous — his own centre yes, his orb plus 40 % yes, beyond that and the far side of the picture no.
+    const p = deskPresence.state().place!, RECEIVE = DESK_TAI_ORB / 2 * DESK_TAI_RECEIVE;
+    assert.ok(RECEIVE >= DESK_TAI_ORB / 2 * 1.4 && RECEIVE > R, 'at least his orb plus 40 %, more than his ring');
     assert.equal(deskPresence.contains(p.x, p.y), true);
-    assert.equal(deskPresence.contains(p.x - (R - 4) / 1000, p.y), true);
-    assert.equal(deskPresence.contains(p.x - (R + 4) / 1000, p.y), false);
+    assert.equal(deskPresence.contains(p.x - (RECEIVE - 4) / 1000, p.y), true);
+    assert.equal(deskPresence.contains(p.x - (RECEIVE + 4) / 1000, p.y), false);
     assert.equal(deskPresence.contains(0.1, 0.9), false);
     const f0 = deskPresence.state().flashAt;
     deskPresence.flash();
@@ -138,6 +140,60 @@ proves({ ...C, id: 'v6873.desk_presence.say_contains_flash_stop', sourceRef: 'de
     deskPresence.stop(); assert.equal(rows.filter(r => r.left).length, 1, 'a second Stop records nothing');
     deskPresence.say('after'); assert.equal(deskPresence.state().bubble, null, 'no answer beside him when he is not there');
   } finally { mock.timers.reset(); }
+});
+
+proves({ ...C, id: 'v6873.desk_presence.holds_still_while_a_copy_is_carried', sourceRef: 'deskPresence.frame({ carrying }) → no move, receiving; after the hand opens, aside again only once no hand is near; contains generous' }, () => {
+  const rows = run();
+  step(33, [], CORNERS);
+  const home = px(deskPresence.state().place)!;
+  assert.equal(deskPresence.state().receiving, false);
+  // A copy is carried right onto him: he does not move, and shows he is ready to take it.
+  for (const d of [3, 2, 1, 0.5, 0]) step(33, [share({ x: home.x - d * R, y: home.y })], CORNERS, true);
+  const held = px(deskPresence.state().place)!;
+  assert.ok(Math.abs(held.x - home.x) < 1 && Math.abs(held.y - home.y) < 1, `he stays put under the carried copy (${JSON.stringify(held)})`);
+  assert.equal(deskPresence.state().receiving, true, 'ready to receive');
+  assert.equal(rows.filter(r => r.movedAside).length, 0, 'no move-aside while carrying');
+  assert.equal(rows.filter(r => r.underHand).length, 0, 'carrying a copy onto him is not "a hand over him"');
+  // The hand opens over him (the drop): the copy's centre a little off his orb still lands on him.
+  assert.equal(deskPresence.contains((home.x + DESK_TAI_ORB / 2 * 1.3) / 1000, home.y / 600), true, 'generous: his orb plus ~40 %');
+  step(33, [share(home)], CORNERS, false);
+  assert.equal(deskPresence.state().receiving, false, 'no longer receiving once the hand opened');
+  for (let i = 0; i < 20; i++) step(50, [share({ x: home.x - 0.5 * R, y: home.y })]);
+  assert.ok(Math.abs(px(deskPresence.state().place)!.x - home.x) < 1, 'the open hand is still on him: he stays');
+  // The hand leaves him; when it comes back it moves him aside as usual.
+  step(50, [{ x: 0.5, y: 0.95 }]);
+  step(600, [share(home)]);
+  assert.ok(px(deskPresence.state().place)!.x < 300, 'a hand that comes back moves him aside again');
+  assert.equal(rows.filter(r => r.movedAside).length, 1);
+  // Stop clears the receiving state.
+  step(33, [share(px(deskPresence.state().place)!)], CORNERS, true);
+  assert.equal(deskPresence.state().receiving, true);
+  deskPresence.stop();
+  assert.equal(deskPresence.state().receiving, false);
+});
+
+proves({ ...C, id: 'v6873.desk_presence.rows_for_every_hand_over_him', sourceRef: 'deskPresence.frame: movedAside whenever his place changes while a hand is near where he was; one underHand row per covering he does not move from (owner Mac: NO_HAND_OVER_TAI with movedAside 0 although he moved)' }, () => {
+  const controls: Box[] = [];
+  const rows: Array<DeskRecords['desk-tai']> = [], stage = fakeStage(controls);
+  now = 1000;
+  deskPresence.start({ stage: () => stage, record: (_e, m) => { rows.push(m); } });
+  step(33, [], CORNERS);
+  const home = px(deskPresence.state().place)!;
+  step(33, [], CORNERS);
+  const alt = (() => { step(600, [share(home)]); const a = px(deskPresence.state().place)!; for (let i = 0; i < 30; i++) step(50, [{ x: 0.5, y: 0.95 }]); return a; })();
+  rows.length = 0;
+  // Hands over both of his spots: he cannot move aside. The hand over him is recorded once (not every frame).
+  for (let i = 0; i < 10; i++) step(50, [share(home), share(alt)]);
+  assert.ok(Math.abs(px(deskPresence.state().place)!.x - home.x) < 1, 'nowhere free to go: he stays');
+  assert.deepEqual(rows, [{ arrived: false, left: false, movedAside: false, turned: false, underHand: true, overControl: false }], 'one underHand row for this covering');
+  // An object's tag (a control) appears on his spot while the hand is on him: his spot itself moves. That is a move
+  // aside too and is recorded as one (before, only switching spots recorded a row).
+  controls.push({ left: home.x - 10, top: home.y - 10, right: home.x + 10, bottom: home.y + 10 });
+  step(300, [share(home), share(alt)]);
+  const moved = px(deskPresence.state().place)!;
+  assert.ok(Math.hypot(moved.x - home.x, moved.y - home.y) > R, `he moved (${JSON.stringify(moved)})`);
+  assert.equal(rows.filter(r => r.movedAside).length, 1, 'recorded as a move aside');
+  deskPresence.stop();
 });
 
 __setDeskPresenceClockForTests(null);

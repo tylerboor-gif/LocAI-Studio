@@ -75,9 +75,16 @@ export function classifyWhereToStart(rows, ownerSawOutline = null) {
   return { status: 'pass', code: 'WHERE_TO_START_HIGHLIGHTED', metrics };
 }
 
-/** More sides while an object is held steady and turned. Report-only: a measurement, not a requirement. */
+/** More sides while an object is held steady and turned. Report-only: a measurement, not a requirement. Each failed try
+ *  says why (Ty's desk-2 receipt: 26 tries, 1 added, and no way to tell why): how many of each reason, how many views
+ *  were found but no copy took them (`noCopy`: nothing was lifted by that pick-up), and the median ratio of the area
+ *  kept to the object's area at rest over the failed tries that measured one (-1 when none did). */
 export function classifySides(rows) {
-  const s = of(rows, 'desk-side'), metrics = { tried: s.length, added: count(s, m => m.added === true), maxSides: Math.max(0, ...s.map(m => Number.isFinite(m.sides) ? m.sides : 0)) };
+  const s = of(rows, 'desk-side'), failed = s.filter(m => m.added !== true), ratios = failed.map(m => m.ratio).filter(x => Number.isFinite(x) && x >= 0);
+  const r2 = x => x == null ? -1 : Math.round(x * 100) / 100;
+  const metrics = { tried: s.length, added: count(s, m => m.added === true), maxSides: Math.max(0, ...s.map(m => Number.isFinite(m.sides) ? m.sides : 0)),
+    noForeground: count(s, m => m.noForeground === true), onlyHand: count(s, m => m.onlyHand === true), tooSmall: count(s, m => m.tooSmall === true), tooBig: count(s, m => m.tooBig === true),
+    sliver: count(s, m => m.sliver === true), noMask: count(s, m => m.noMask === true), noCopy: count(s, m => m.found === true && m.added !== true), medianRatio: r2(med(ratios)) };
   if (metrics.added >= 1) return { status: 'pass', code: 'SIDES_ADDED', metrics };
   return metrics.tried >= 1 ? { status: 'fail', code: 'NO_SIDE_ADDED', metrics } : { status: 'not-run', code: 'NO_SIDE_TRIED', metrics };
 }

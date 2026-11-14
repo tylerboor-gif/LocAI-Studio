@@ -22,7 +22,7 @@ const sample = (o = {}) => row('desk-sample', { watching: true, learning: false,
 const obj = (o = {}) => row('desk-object', { number: 1, appeared: true, removed: false, pointed: false, returned: false, moved: false, refined: false, agreement: 0.8, instanceScore: 0.9, outlineShare: 0.1, fromInstance: true, dashed: false, picture: false, ...o });
 const sel = (o = {}) => row('desk-select', { number: 1, byPoint: true, byGrab: false, byTag: false, holdMs: 800, agreement: 0.8, ...o });
 const lift = (o = {}) => row('desk-lift', { number: 1, byPickup: true, byPointHold: false, byButton: false, found: true, ms: 400, cutoutWidth: 300, cutoutHeight: 200, cutoutBytes: 50000, ...o });
-const FLAGS = ['grab', 'grabPinch', 'grabFist', 'move', 'turn', 'twoHand', 'resize', 'enlarged', 'drop', 'dock', 'shovePush', 'shoveSwipe', 'hover', 'twoHandsInView'];
+const FLAGS = ['grab', 'grabPinch', 'grabFist', 'move', 'turn', 'twoHand', 'resize', 'enlarged', 'drop', 'dock', 'shovePush', 'shoveSwipe', 'hover', 'flip', 'fromShelf', 'twoHandsInView'];
 const gest = k => row('replica-gesture', Object.fromEntries(FLAGS.map(f => [f, f === k])));
 const hold = (o = {}) => row('desk-hold', { pinch: true, fist: false, held: 20, missed: 5, ms: 900, ...o });
 const sec = (o = {}) => row('gesture-sample', { summary: true, fps: 28, delayMs: 50, cpuPercent: 20, hands: 1, analysisRate: 30, videoFps: 30, sensesTracking: true, ...o });
@@ -101,6 +101,10 @@ test('handling: all six, or the missing ones named', async () => {
   assert.equal(some.code, 'HANDLING_NOT_RECOGNISED');
   assert.deepEqual([some.metrics.missingTurn, some.metrics.missingTwoHand, some.metrics.missingShove, some.metrics.missingDock, some.metrics.missingGrab], [true, true, true, true, undefined]);
   assert.equal(L.classifyHandling([]).code, 'NO_GESTURE_RECORDED');
+  // The wrist-roll flip and a grab off the shelf are counted, never required.
+  const flipped = L.classifyHandling(['grab', 'move', 'turn', 'twoHand', 'dock', 'shovePush', 'flip', 'flip', 'fromShelf'].map(gest));
+  assert.deepEqual([flipped.code, flipped.metrics.flip, flipped.metrics.fromShelf, flipped.metrics.missingFlip], ['ALL_HANDLED', 2, 1, undefined]);
+  assert.equal(all.metrics.flip, 0);
 });
 
 test('hold rates', async () => {

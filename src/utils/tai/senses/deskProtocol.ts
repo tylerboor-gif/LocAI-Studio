@@ -60,7 +60,7 @@ export interface DeskRecords {
   /** a copy was asked for: by picking the object up, by pointing longer, or with the Lift button */
   'desk-lift': { number: number; byPickup: boolean; byPointHold: boolean; byButton: boolean; found: boolean; /** from the object leaving (or the ring filling, or the press) to the copy on the stage */ ms: number; cutoutWidth: number; cutoutHeight: number; cutoutBytes: number };
   /** the first frame of each way of handling a copy (one flag true) */
-  'replica-gesture': { grab: boolean; grabPinch: boolean; grabFist: boolean; move: boolean; turn: boolean; twoHand: boolean; resize: boolean; enlarged: boolean; drop: boolean; dock: boolean; shovePush: boolean; shoveSwipe: boolean; hover: boolean; twoHandsInView: boolean };
+  'replica-gesture': { grab: boolean; grabPinch: boolean; grabFist: boolean; move: boolean; turn: boolean; twoHand: boolean; resize: boolean; enlarged: boolean; drop: boolean; dock: boolean; shovePush: boolean; shoveSwipe: boolean; hover: boolean; /** the holding wrist rolled over: the copy flipped */ flip: boolean; /** a grab that took a copy back off the shelf */ fromShelf: boolean; twoHandsInView: boolean };
   /** when a grab ends: frames held while moving and frames the closed shape was not read, for the shape that grabbed */
   'desk-hold': { pinch: boolean; fist: boolean; held: number; missed: number; ms: number };
   /** "Save what the Desk Lab saw" / "Record a test clip" */

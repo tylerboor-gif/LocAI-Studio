@@ -101,7 +101,7 @@ export const HANDLING = ['grab', 'move', 'turn', 'twoHand', 'shove', 'dock'];
 export function classifyHandling(rows) {
   const g = of(rows, 'replica-gesture'), n = k => g.filter(m => m[k] === true).length;
   const metrics = { grab: n('grab'), move: n('move'), turn: n('turn'), twoHand: n('twoHand'), resize: n('resize'), shove: n('shovePush') + n('shoveSwipe'), shovePush: n('shovePush'), shoveSwipe: n('shoveSwipe'),
-    dock: n('dock'), drop: n('drop'), hover: n('hover') };
+    dock: n('dock'), drop: n('drop'), hover: n('hover'), flip: n('flip'), fromShelf: n('fromShelf') };   // flip and fromShelf: reported, not required
   for (const k of HANDLING) if (!metrics[k]) metrics[`missing${cap(k)}`] = true;
   if (!g.length) return { status: 'not-run', code: 'NO_GESTURE_RECORDED', metrics };
   return HANDLING.every(k => metrics[k] > 0) ? { status: 'pass', code: 'ALL_HANDLED', metrics } : { status: 'fail', code: 'HANDLING_NOT_RECOGNISED', metrics };

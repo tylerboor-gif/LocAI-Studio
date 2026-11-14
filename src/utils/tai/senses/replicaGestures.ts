@@ -80,6 +80,9 @@ export const SHOVE_DISTANCE = 0.14, SHOVE_WITHIN_MS = 450, SHOVE_SPEED = 0.9, SH
 /** The roll (flip): |handShape.roll| under ROLL_FLOOR is edge-on (no sign); a face counts once seen ROLL_SETTLE_MS; at
  *  most one flip per FLIP_GAP_MS. A hand square to the camera reads about 0.6–0.8. SHELF_REACH widens a shelf slot. */
 export const ROLL_FLOOR = 0.15, ROLL_SETTLE_MS = 150, FLIP_GAP_MS = 600, SHELF_REACH = 0.03;
+/** The twist is also not trusted while |roll| has fallen under ROLL_TILT of its recent level on the settled face (the
+ *  start of a roll; an in-plane twist never changes |roll|). That level fades by e per ROLL_FADE_MS. */
+export const ROLL_TILT = 0.7, ROLL_FADE_MS = 1000;
 
 type Pt = { x: number; y: number };
 type Closed = 'pinch' | 'fist';
@@ -108,6 +111,8 @@ interface Track {
   /** The roll: the settled face (sign of handShape.roll, 0 = not yet known), the face now seen and since when, whether
    *  the hand was last read edge-on, and how many times the settled face has changed. */
   face: number; faceNow: number; faceSince: number; edgeOn: boolean; rolls: number;
+  /** |roll| recently seen on the settled face (fading), when, and whether this reading fell well under it. */
+  faceLevel: number; faceLevelAt: number; tilted: boolean;
   /** Last time it was seen not closed over the shelf (a shelf grab must close there); the slot an open hand rests over. */
   unclosedShelfAt: number; shelfSlot: number | null; shelfSince: number | null;
 }
@@ -172,7 +177,7 @@ export class ReplicaGestureTracker {
     const usedR = new Set<number>(), usedT = new Set<number>();
     for (const [, i, k] of pairs) if (!usedR.has(i) && !usedT.has(k)) { usedR.add(i); usedT.add(k); this.tracks[k]!.now = reads[i]!; }
     reads.forEach((r, i) => { if (!usedR.has(i)) this.tracks.push({ id: this.nextId++, now: r, palm: r.palm, grip: r.grip, kind: r.kind, seenAt: now, closedAt: -Infinity, closedSince: null, openAt: -Infinity, openSince: null, unclosedNearAt: -Infinity, hoverSince: null, rest: null, prev: null,
-      face: 0, faceNow: 0, faceSince: -Infinity, edgeOn: false, rolls: 0, unclosedShelfAt: -Infinity, shelfSlot: null, shelfSince: null }); });
+      face: 0, faceNow: 0, faceSince: -Infinity, edgeOn: false, rolls: 0, faceLevel: 0, faceLevelAt: -Infinity, tilted: false, unclosedShelfAt: -Infinity, shelfSlot: null, shelfSince: null }); });
     const shelfN = Math.max(0, Math.floor(o.shelf ?? 0));
     const near = (r: HandShape, reach: number) => !!copy && Math.min(gap(r.palm, copy), r.tip ? gap(r.tip, copy) : Infinity) <= reach;
     for (const t of this.tracks) {
@@ -250,14 +255,18 @@ export class ReplicaGestureTracker {
    *  A settled face that changes is a roll (`rolls` counts them). Only the change is used, never which face it is. */
   private roll(t: Track, r: HandShape, now: number) {
     if (r.roll === null || !Number.isFinite(r.roll)) return;   // a knuckle not seen: no news
-    if (Math.abs(r.roll) < ROLL_FLOOR) { t.edgeOn = true; t.faceNow = 0; return; }
-    const s = Math.sign(r.roll);
+    if (Math.abs(r.roll) < ROLL_FLOOR) { t.edgeOn = true; t.faceNow = 0; t.tilted = true; return; }
+    const s = Math.sign(r.roll), v = Math.abs(r.roll);
     if (t.edgeOn || t.faceNow !== s) { t.faceNow = s; t.faceSince = now; }
     t.edgeOn = false;
-    if (now - t.faceSince >= ROLL_SETTLE_MS && t.face !== s) { if (t.face !== 0) t.rolls++; t.face = s; }
+    if (now - t.faceSince >= ROLL_SETTLE_MS && t.face !== s) { if (t.face !== 0) t.rolls++; t.face = s; t.faceLevel = 0; }
+    if (t.face === s) {
+      const level = t.faceLevel * Math.exp(-Math.max(0, now - t.faceLevelAt) / ROLL_FADE_MS);
+      t.tilted = v < ROLL_TILT * level; t.faceLevel = Math.max(v, level); t.faceLevelAt = now;
+    } else t.tilted = true;
   }
   /** Is the hand rolling (edge-on, or a face not yet settled)? Its twist reading is not trusted then. */
-  private rolling(t: Track, now: number) { return t.edgeOn || (t.face !== 0 && t.faceNow !== t.face) || now - t.faceSince < ROLL_SETTLE_MS; }
+  private rolling(t: Track, now: number) { return t.edgeOn || t.tilted || (t.face !== 0 && t.faceNow !== t.face) || now - t.faceSince < ROLL_SETTLE_MS; }
   /** A hand that has just closed over a shelf slot (seen not closed over the shelf moments ago): that copy comes back,
    *  held by this hand. */
   private unshelve(now: number, shelfN: number): ReplicaEvent | null {

@@ -158,8 +158,9 @@ export const TAI_MOVE_WARP = { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)'
 let ownerSpot: { left: number; top: number; size: number } | null = null;
 export function __resetTaiDockForTests(): void { ownerSpot = null; }
 
-/** `deskHost`: the element the dock is rendered into while he sits on the Desk Lab's 2× view (a new dock element). */
-export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>, mover?: { current: TaiDockMover | null }, deskHost?: HTMLElement | null): void {
+/** `dockEl`: the Mini's orb element as rendered now. A new one (the dock rendered into the Desk Lab's 2× view or back out,
+ *  or rewrapped when a conversation appears) re-runs the placement on the new dock instead of the detached old one. */
+export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>, mover?: { current: TaiDockMover | null }, dockEl?: HTMLElement | null): void {
   useLayoutEffect(() => {
     const orb = ref.current, dock = orb?.closest<HTMLElement>('.tai-dock');
     if (!active || !dock || !orb) return;
@@ -316,5 +317,5 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
     return () => { unsubscribeDesk(); if (follow != null) cancelAnimationFrame(follow); dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('scroll', scrolled, true); if (scrollSettle) clearTimeout(scrollSettle); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
-  }, [active, reduced, ref, deskHost]);
+  }, [active, reduced, ref, dockEl]);
 }

@@ -228,13 +228,20 @@ h4.ui-surface-title { font-size: 13.5px; }
 .desk-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; animation: desk-flash 350ms ease-out forwards; }
 @keyframes desk-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
 .tai-dock[data-tai-desk="on"] .tai-dock-orb { transform: translate(var(--tai-desk-dx, 0px), var(--tai-desk-dy, 0px)) rotate(var(--tai-desk-lean, 0deg)); transition: transform 320ms ease-out; }
+/* A copy is being carried: he holds still, ready to take it — one quiet accent ring, no motion. */
+.tai-dock[data-tai-desk-receiving="on"] .tai-dock-orb { border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 60%, transparent), 0 0 0 7px color-mix(in srgb, var(--ui-accent) 14%, transparent); }
 .tai-desk-bubble { position: absolute; top: 0; width: max-content; max-width: 260px; margin: 0; pointer-events: auto; }
 .tai-desk-bubble[data-side="right"] { left: calc(100% + 12px); }
 .tai-desk-bubble[data-side="left"] { right: calc(100% + 12px); }
 .tai-desk-bubble .ui-note { margin: 0; }
 /* The replicator (v6.8.7.3 D7): a copy of a held object on the stage's overlay. Sizes are shares of the stage, so the copy
    keeps its place when the stage is enlarged. Only the things a person can press take pointer events. */
-.replica { position: absolute; transform: translate(-50%, -50%); transition: width 0.35s ease, left 0.14s linear, top 0.14s linear; }
+.replica { position: absolute; z-index: 1; transform: translate(-50%, -50%); transition: width 0.35s ease, left 0.14s linear, top 0.14s linear; }
+/* The flip (a wrist roll, or the Flip button): the face shown turns over quickly; with one view the other side is its mirror. */
+.replica-face { width: 100%; height: 100%; }
+.replica-face.is-flipping { animation: replica-flip 260ms ease-out both; }
+@keyframes replica-flip { from { transform: perspective(600px) rotateY(90deg); } to { transform: perspective(600px) rotateY(0deg); } }
+.replica-image.is-mirrored, .replica-shelf-item img.is-mirrored { transform: scaleX(-1); }
 .replica-turn { width: 100%; height: 100%; transition: transform 0.14s linear; }
 .replica-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45)); user-select: none; }
 .replica[data-replica-mode]:not([data-replica-mode=""]) .replica-image { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--ui-accent) 80%, transparent)); }
@@ -254,8 +261,10 @@ h4.ui-surface-title { font-size: 13.5px; }
 .replica-callout { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
 .replica-loupe { position: absolute; aspect-ratio: 1; transform: translate(-50%, -110%); overflow: hidden; border-radius: 50%; border: 2px solid var(--ui-accent); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); }
 .replica-loupe img { position: absolute; max-width: none; user-select: none; }
-.replica-shelf { position: absolute; top: 6px; right: 6px; bottom: 6px; width: 14%; display: grid; grid-template-rows: repeat(3, 1fr); gap: 6px; pointer-events: auto; }
-.replica-shelf-item { height: 100%; min-height: 0; padding: 4px; }
+/* The shelf: where it and each slot sit comes from replicaShelf.ts (the same numbers the hand test uses), set inline. */
+.replica-shelf { position: absolute; inset: 0; pointer-events: none; }
+.replica-shelf-item { position: absolute; min-height: 0; padding: 4px; pointer-events: auto; }
+.replica-shelf-item.is-hovered { box-shadow: 0 0 0 2px var(--ui-accent), 0 0 14px color-mix(in srgb, var(--ui-accent) 70%, transparent); }
 .replica-shelf-item img { width: 100%; height: 100%; object-fit: contain; }
 .replica-inset { position: absolute; left: 6px; bottom: 6px; width: 20%; margin: 0; padding: 4px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); font-size: 11px; color: var(--text-dim); }
 .replica-inset img { display: block; width: 100%; max-height: 80px; object-fit: contain; }
@@ -267,6 +276,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .kept-object-name { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .replica, .replica-turn { transition: none; }
+  .replica-face.is-flipping { animation: none; }
   .replica.is-arriving .replica-image { animation: replica-fade 0.4s ease-out both; }
   .replica-scan::after { animation: none; top: 50%; }
   .desk-ring { animation: none; stroke-dashoffset: 0; }

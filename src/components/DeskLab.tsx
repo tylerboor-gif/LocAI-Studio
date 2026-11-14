@@ -179,7 +179,9 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
     if (deskPresence.state().on) {
       const stage = (p: readonly [number, number]) => { const [x, y] = session.toStage(p[0], p[1]); return { x, y }; };
       const corners = watch.state().corners;
-      deskPresence.frame({ hands: f.hands.map(palmOf).filter((p): p is [number, number] => !!p).map(stage), corners: corners ? corners.map(stage) : null });
+      // While a copy is carried (grabbed or turning) he holds still to take it (D11: open the hand over him).
+      const carrying = replicas.state().mode === 'grabbed' || replicas.state().mode === 'turning';
+      deskPresence.frame({ hands: f.hands.map(palmOf).filter((p): p is [number, number] => !!p).map(stage), corners: corners ? corners.map(stage) : null, carrying });
     }
   }), [session, watch, replicas]);
   useEffect(() => session.onDeskObject(o => watch.deskObject(o)), [session, watch]);

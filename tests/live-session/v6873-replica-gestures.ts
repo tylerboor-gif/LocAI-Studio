@@ -5,8 +5,9 @@
 // hand changes nothing, and a hand that arrives already closed does not drag the copy.
 import '../support/setup';
 import assert from 'node:assert/strict';
-import { ReplicaGestureTracker, GRACE_MS, HOVER_MS, type ReplicaEvent, type ReplicaReading, type HandsFrame } from '../../src/utils/tai/senses/replicaGestures';
+import { ReplicaGestureTracker, GRACE_MS, HOVER_MS, ROLL_FLOOR, ROLL_SETTLE_MS, FLIP_GAP_MS, type ReplicaEvent, type ReplicaReading, type HandsFrame } from '../../src/utils/tai/senses/replicaGestures';
 import { handShape } from '../../src/utils/tai/senses/handShape';
+import { shelfSlot } from '../../src/utils/tai/senses/replicaShelf';
 import type { TrackedHand } from '../../src/utils/tai/senses/deskLab';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
@@ -14,11 +15,13 @@ const C = { claim: undefined as never, evidence: 'production-behavior' as const 
 const A = 16 / 9;
 type Shape = 'open' | 'pinch' | 'fist' | 'point' | 'rest';
 /** A synthetic hand with its palm centre at (x, y), fingers up the picture. `deg` turns it about the palm (true angle
- *  on a 16:9 frame); `scale` makes it look bigger (nearer the camera, or a tilted wrist). */
-function hand(shape: Shape, x = 0.5, y = 0.5, o: { deg?: number; scale?: number; confidence?: number } = {}): TrackedHand {
-  const k = o.scale ?? 1, a = (o.deg ?? 0) * Math.PI / 180;
+ *  on a 16:9 frame); `scale` makes it look bigger (nearer the camera, or a tilted wrist). `roll` is the wrist rolled
+ *  about the palm's long axis, as the camera sees it: the across-the-palm offsets times `roll` (1 = the back of the hand
+ *  square to the camera, 0 = edge-on, −1 = rolled over, palm up). */
+function hand(shape: Shape, x = 0.5, y = 0.5, o: { deg?: number; scale?: number; confidence?: number; roll?: number } = {}): TrackedHand {
+  const k = o.scale ?? 1, a = (o.deg ?? 0) * Math.PI / 180, q = o.roll ?? 1;
   const at = (dx: number, dy: number): [number, number, number] => {
-    const hx = dx * A * k, hy = (dy + 0.12) * k;   // offsets from the wrist → from the palm centre, in frame-height units
+    const hx = dx * A * k * q, hy = (dy + 0.12) * k;   // offsets from the wrist → from the palm centre, in frame-height units
     return [x + (hx * Math.cos(a) - hy * Math.sin(a)) / A, y + hx * Math.sin(a) + hy * Math.cos(a), 0.95];
   };
   const joints: TrackedHand['joints'] = { wrist: at(0, 0) };
@@ -34,16 +37,21 @@ function hand(shape: Shape, x = 0.5, y = 0.5, o: { deg?: number; scale?: number;
 const unclear = (h: TrackedHand): TrackedHand => ({ ...h, confidence: 0.1 });
 
 type Copy = { x: number; y: number; r: number };
-function rig(o: { copy?: Copy; mirror?: boolean; away?: { x: number; y: number } } = {}) {
+function rig(o: { copy?: Copy | null; mirror?: boolean; away?: { x: number; y: number }; shelf?: number } = {}) {
   const t = new ReplicaGestureTracker(); let now = 1000, seq = 0; const all: ReplicaEvent[] = [];
-  const copy = { ...(o.copy ?? { x: 0.5, y: 0.5, r: 0.15 }) };
+  const copy = { ...(o.copy ?? { x: 0.5, y: 0.5, r: 0.15 }) }; let onStage = o.copy !== null, shelf = o.shelf ?? 0;
   let last: ReplicaReading = { events: [], mode: 'free', cursor: null, hold: { pinch: { held: 0, missed: 0 }, fist: { held: 0, missed: 0 } } };
   /** One frame. The stage is simulated: the copy follows the moves. `stale` delivers a frame received long ago. */
   const feed = (hands: TrackedHand[], dt = 66, x: { active?: boolean; stale?: boolean } = {}) => {
     now += dt;
     const f: HandsFrame = { seq: ++seq, hands, receivedAt: x.stale ? now - 900 : now };
-    last = t.update(f, { active: x.active ?? true, mirror: o.mirror ?? false, sensitivity: 0.5, copy, away: o.away }, now);
-    for (const e of last.events) { all.push(e); if (e.type === 'move') { copy.x += e.dx; copy.y += e.dy; } }
+    last = t.update(f, { active: x.active ?? true, mirror: o.mirror ?? false, sensitivity: 0.5, copy: onStage ? copy : null, away: o.away, shelf }, now);
+    for (const e of last.events) {
+      all.push(e);
+      if (e.type === 'move') { copy.x += e.dx; copy.y += e.dy; }
+      // as the stage does: the shelf copy comes back under the hand (the one on the stage, if any, swaps to the shelf)
+      if (e.type === 'unshelve') { if (!onStage) shelf--; onStage = true; copy.x = e.x; copy.y = e.y; }
+    }
     return last;
   };
   /** Hold a pose for about `ms`, optionally travelling (i goes 0 → n). */
@@ -51,7 +59,7 @@ function rig(o: { copy?: Copy; mirror?: boolean; away?: { x: number; y: number }
   const sum = (type: 'move' | 'rotate') => all.filter(e => e.type === type)
     .reduce((s, e) => ({ dx: s.dx + (e.type === 'move' ? e.dx : 0), dy: s.dy + (e.type === 'move' ? e.dy : 0), degrees: s.degrees + (e.type === 'rotate' ? e.degrees : 0) }), { dx: 0, dy: 0, degrees: 0 });
   const scaled = () => (all.filter(e => e.type === 'scale') as Array<{ factor: number }>).reduce((p, e) => p * e.factor, 1);
-  return { feed, hold, all, copy, sum, scaled, last: () => last, of: (type: ReplicaEvent['type']) => all.filter(e => e.type === type) };
+  return { feed, hold, all, copy, sum, scaled, last: () => last, of: (type: ReplicaEvent['type']) => all.filter(e => e.type === type), shelf: () => shelf, onStage: () => onStage };
 }
 /** Open over the copy, then close: a pinch closes with the fingertips on it (palm below), a fist with the palm on it. */
 function grabbed(shape: 'pinch' | 'fist', r = rig(), x = 0.5) {
@@ -254,4 +262,104 @@ proves({ ...C, id: 'v6873.d6.inactive_and_bad_frames', sourceRef: 'ReplicaGestur
   assert.deepEqual(out, [], 'a replayed sequence number is not used');
 });
 
-finishEvidenceSuite('v6.8.7.3 D6 — replica handling: grab, move, turn, resize, drop, dock, shove; lost frames survive; nothing reads hand size');
+proves({ ...C, id: 'v6873.d6.roll_reads_which_face_the_camera_sees', sourceRef: 'handShape.roll: cross(indexMCP − wrist, littleMCP − wrist) / palm², aspect-corrected; sign flips when the wrist rolls over; never the hand size' }, () => {
+  const back = handShape(hand('fist'))!.roll!, up = handShape(hand('fist', 0.5, 0.5, { roll: -1 }))!.roll!;
+  assert.ok(back > 0.5 && up < -0.5 && Math.abs(back + up) < 1e-9, `the two faces read opposite (${back}, ${up})`);
+  assert.ok(Math.abs(handShape(hand('fist', 0.5, 0.5, { roll: 0.1 }))!.roll!) < ROLL_FLOOR, 'edge-on is under the floor');
+  for (const scale of [0.6, 1.5]) for (const deg of [-40, 40]) assert.ok(Math.abs(handShape(hand('fist', 0.5, 0.5, { scale, deg }))!.roll! - back) < 1e-6, 'neither size nor an in-plane turn changes it');
+  assert.equal(handShape(hand('fist', 0.5, 0.5, { roll: -1 }))!.kind, 'fist', 'a fist rolled over is still a fist');
+});
+
+/** A held fist that rolls: `from` → `to` over `ms`, the in-plane angle swinging `swing`° on the way (as it does on a real
+ *  wrist), then holds `to` for `after` ms. */
+const roll = (r: ReturnType<typeof rig>, from: number, to: number, ms = 330, after = 400, swing = 25) => {
+  r.hold((i, n) => [hand('fist', 0.5, 0.5, { roll: from + (to - from) * i / n, deg: swing * Math.sin(Math.PI * i / n) })], ms);
+  r.hold(() => [hand('fist', 0.5, 0.5, { roll: to })], after);
+};
+
+proves({ ...C, id: 'v6873.d6.rolling_the_holding_wrist_over_flips_it_once', sourceRef: `ReplicaGestureTracker: one holding hand whose face (handShape.roll sign) changes and holds ${ROLL_SETTLE_MS} ms → one flip; no rotate during the roll; at most one per ${FLIP_GAP_MS} ms` }, () => {
+  const r = grabbed('fist');
+  r.hold(() => [hand('fist')], 300);
+  roll(r, 1, -1);
+  assert.deepEqual(r.of('flip'), [{ type: 'flip' }], 'palm-down → palm-up: one flip');
+  assert.equal(r.of('rotate').length, 0, 'the swing of the wrist during the roll turned nothing');
+  assert.equal(r.of('drop').length, 0); assert.equal(r.last().mode, 'grabbed');
+  roll(r, -1, 1);
+  assert.equal(r.of('flip').length, 2, 'and back again: another flip'); assert.equal(r.of('rotate').length, 0);
+  // A twist after the roll has settled still turns it.
+  r.hold((i, n) => [hand('fist', 0.5, 0.5, { deg: 30 * i / n })], 600);
+  assert.ok(Math.abs(r.sum('rotate').degrees - 30) <= 1.5, `turning works again afterwards (${r.sum('rotate').degrees})`);
+  // Over and straight back: the second face change comes inside the gap, so it is one flip, not two.
+  const quick = grabbed('fist'); quick.hold(() => [hand('fist')], 300);
+  roll(quick, 1, -1, 130, 200, 0); roll(quick, -1, 1, 130, 200, 0);
+  assert.equal(quick.of('flip').length, 1, `at most one flip per ${FLIP_GAP_MS} ms`);
+  // The chirality label changing on the way does nothing: the hand is followed by where it is, not by its label.
+  const label = grabbed('fist'); label.hold(() => [hand('fist')], 300);
+  label.hold(i => [{ ...hand('fist', 0.5, 0.5, { roll: i < 3 ? 1 : -1 }), chirality: i % 2 ? 'left' : 'right' }], 600);
+  assert.equal(label.of('flip').length, 1);
+});
+
+proves({ ...C, id: 'v6873.d6.wobble_edge_on_or_a_short_roll_does_not_flip', sourceRef: `ReplicaGestureTracker: |roll| < ROLL_FLOOR (${ROLL_FLOOR}) has no sign; a face held under ${ROLL_SETTLE_MS} ms does not count` }, () => {
+  const wobble = grabbed('fist'); wobble.hold(() => [hand('fist')], 300);
+  // (this test hand reads about 1.2 square to the camera, a real one about 0.7: ±0.1 here is within a few degrees of edge-on)
+  wobble.hold(i => [hand('fist', 0.5, 0.5, { roll: i % 2 ? 0.1 : -0.1, deg: i % 2 ? 8 : -8 })], 1500);
+  wobble.hold(() => [hand('fist', 0.5, 0.5, { roll: -0.1 })], 400);
+  assert.equal(wobble.of('flip').length, 0, 'an edge-on hand wobbling'); assert.equal(wobble.of('rotate').length, 0, 'and it turns nothing either');
+  wobble.hold(() => [hand('fist')], 400);
+  assert.equal(wobble.of('flip').length, 0, 'back to the face it started on');
+  const short = grabbed('fist'); short.hold(() => [hand('fist')], 300);
+  short.feed([hand('fist', 0.5, 0.5, { roll: -1 })], 50); short.feed([hand('fist', 0.5, 0.5, { roll: -1 })], 50); short.feed([hand('fist', 0.5, 0.5, { roll: -1 })], 50);
+  short.hold(() => [hand('fist')], 600);
+  assert.equal(short.of('flip').length, 0, `rolled over for ${ROLL_SETTLE_MS - 50} ms and back`);
+  // Never without a grab: an open or closed hand rolling over the copy, not holding it.
+  for (const shape of ['open', 'fist'] as const) {
+    const free = rig(); free.hold(() => [hand(shape)], 300); free.hold((i, n) => [hand(shape, 0.5, 0.5, { roll: 1 - 2 * i / n })], 400); free.hold(() => [hand(shape, 0.5, 0.5, { roll: -1 })], 400);
+    assert.equal(free.of('flip').length, 0, `a ${shape} hand not holding it`);
+  }
+});
+
+proves({ ...C, id: 'v6873.d6.no_flip_with_two_hands_and_lost_frames_still_flip_once', sourceRef: 'ReplicaGestureTracker: mode turning → no flip (and a roll then is not replayed later); a roll carried through the 250 ms grace flips once' }, () => {
+  const pair = (rollA: number) => [hand('fist', 0.5 - 0.15 / A, 0.5, { roll: rollA }), hand('fist', 0.5 + 0.15 / A, 0.5)];
+  const two = rig();
+  two.hold(() => [hand('open', 0.5 - 0.15 / A), hand('open', 0.5 + 0.15 / A)], 200); two.hold(() => pair(1), 300);
+  assert.equal(two.last().mode, 'turning');
+  two.hold((i, n) => pair(1 - 2 * i / n), 330); two.hold(() => pair(-1), 600);
+  assert.equal(two.of('flip').length, 0, 'two hands holding it: no flip');
+  two.hold(() => [hand('fist', 0.5 - 0.15 / A, 0.5, { roll: -1 }), hand('open', 0.5 + 0.15 / A)], 400);
+  assert.equal(two.last().mode, 'grabbed'); assert.equal(two.of('flip').length, 0, 'the roll made while turning is not played back when one hand lets go');
+  // Lost frames in the middle of a roll: the grab and the roll both carry through.
+  const lost = grabbed('fist'); lost.hold(() => [hand('fist')], 300);
+  lost.feed([hand('fist', 0.5, 0.5, { roll: 0.6 })]);
+  lost.feed([], 60); lost.feed([], 60); lost.feed([unclear(hand('fist', 0.5, 0.5, { roll: 0 }))], 60);   // back 246 ms later: inside the grace
+  lost.hold(() => [hand('fist', 0.5, 0.5, { roll: -1 })], 400);
+  assert.deepEqual([lost.of('flip').length, lost.of('drop').length, lost.last().mode], [1, 0, 'grabbed'], 'one flip, still held');
+  lost.hold(() => [hand('fist', 0.5, 0.5, { roll: -1 })], 1000);
+  assert.equal(lost.of('flip').length, 1, 'once');
+});
+
+proves({ ...C, id: 'v6873.d6.closing_a_hand_over_a_shelf_item_takes_it_back', sourceRef: 'ReplicaGestureTracker + replicaShelf: an open hand over a slot for HOVER_MS → shelfHover; closing there → unshelve {index, x, y}, already grabbed; a hand that arrives closed does not' }, () => {
+  const s1 = shelfSlot(1), x = s1.x + s1.w / 2, y = s1.y + s1.h / 2;
+  const r = rig({ copy: null, shelf: 2 });
+  assert.equal(r.feed([hand('open', x, y)]).shelfHover, null, 'not at once');
+  r.hold(() => [hand('open', x, y)], HOVER_MS + 50);
+  assert.equal(r.last().shelfHover, 1, `an open hand over slot 1 for ${HOVER_MS} ms highlights it`);
+  r.hold(() => [hand('fist', x, y)], 200);
+  assert.equal(r.of('unshelve').length, 1); const e = r.of('unshelve')[0] as Extract<ReplicaEvent, { type: 'unshelve' }>;
+  assert.deepEqual([e.index, e.shape, Math.round(e.x * 100) / 100, Math.round(e.y * 100) / 100], [1, 'fist', Math.round(x * 100) / 100, Math.round(y * 100) / 100]);
+  assert.equal(r.last().mode, 'grabbed', 'it comes back held'); assert.equal(r.last().shelfHover, null);
+  r.hold((i, n) => [hand('fist', x - 0.35 * i / n, y)], 600);
+  assert.ok(Math.abs(r.copy.x - (x - 0.35)) < 0.005, `and moves with the hand (${r.copy.x})`);
+  r.hold(() => [hand('open', x - 0.35, y)], 200);
+  assert.equal(r.of('drop').length, 1, 'opening drops it on the stage'); assert.equal(r.of('dock').length, 0);
+  // The swap case: a copy is already on the stage.
+  const swap = rig({ shelf: 1 }), s0 = shelfSlot(0);
+  swap.hold(() => [hand('open', s0.x + s0.w / 2, 0.49)], 200); swap.hold(() => [hand('pinch', s0.x + s0.w / 2, 0.49)], 200);
+  assert.equal(swap.of('unshelve').length, 1, 'a pinch closed over slot 0 (its fingertips on it)'); assert.equal(swap.of('grab').length, 0);
+  // A fist carried in already closed, or one closed beside the shelf, takes nothing.
+  const carried = rig({ copy: null, shelf: 2 }); carried.hold((i, n) => [hand('fist', 0.5 + (x - 0.5) * i / n, y)], 600); carried.hold(() => [hand('fist', x, y)], 600);
+  assert.equal(carried.of('unshelve').length, 0);
+  const empty = rig({ copy: null, shelf: 1 }); empty.hold(() => [hand('open', x, y)], 300); empty.hold(() => [hand('fist', x, y)], 300);
+  assert.deepEqual([empty.of('unshelve').length, empty.last().shelfHover], [0, null], 'slot 1 is empty with one copy on the shelf');
+});
+
+finishEvidenceSuite('v6.8.7.3 D6 — replica handling: grab, move, turn, resize, drop, dock, shove, flip by a wrist roll, take back from the shelf; lost frames survive; nothing reads hand size');
