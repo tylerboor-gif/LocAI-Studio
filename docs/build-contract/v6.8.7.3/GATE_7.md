@@ -43,12 +43,15 @@ Start a Qwen + Apple Intelligence conversation in TAI unless a step says otherwi
    and TAI should not read out any web address.
 7. **Desk Lab.** Test Lab › Desk Lab, choose the desk webcam, Start. The picture and the hand joints should move
    smoothly, with no stutter.
-8. **Lift and handle.** Hold your object up and make the Expand gesture. A copy lifts onto the stage. Move it, rotate
-   it, open the magnifier, put it on the shelf and bring it back, lift the other side and flip it, then let it go.
+8. **Lift and handle** (changed after Checkpoint B). Hold your object in one hand and keep it still: a border appears
+   around what LocAI found. Raise it toward the camera and a copy of just that object lifts onto the stage. Also try
+   an object lying on the desk: frame it with both hands until the border appears, then widen them. Then pinch the
+   copy and drag it, rotate it with two pinched hands, pinch it and hold for the magnifier, put it on the shelf and
+   bring it back, lift the other side and flip it, then let it go. Your other hand can rest in view.
    (The cut-out's edges are rough around your fingers in this first version.)
-9. **Ask about it.** Lift it again and enlarge it (Expand with nothing in your hand, or "Enlarge for TAI"). Only now
-   does TAI look. Ask "what is this?" and "read the label".
-10. **Keep it.** With the copy enlarged, press Keep (or say "keep this object"). Stop the Desk Lab, close the
+9. **Ask about it.** Lift it again and enlarge it (the Expand gesture, or "Enlarge for TAI"). Only now does TAI look.
+   Ask "what is this?" and "read the label". Then ask something unrelated: that turn should carry no picture.
+10. **Keep it.** Press Keep beside the copy's buttons (or say "keep this object"). Stop the Desk Lab, close the
     conversation, start a new one, Start the Desk Lab again and say "show me my ⟨its name⟩": it should come back on
     the stage. Then say "forget this object" and check "Kept objects" shows it gone.
 

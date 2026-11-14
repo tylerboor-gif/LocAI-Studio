@@ -2,6 +2,11 @@
 
 Nothing here is proven on your Mac yet. The Swift in LocAI Senses has never been compiled (no Swift in the Linux container); the sandbox Mac compiles it, and `pickup-b` proves the rest.
 
+**Changed after Owner Checkpoint B** ([what and why](CHECKPOINT_B.md)): how a lift starts (hold it still for a
+border, raise it; or frame it with both hands and widen), what Expand does with a copy on the stage (enlarges it), the
+one-hand gestures (the other hand may rest in view; a pinch starts on the copy) and where Keep is. Points 1–5 below
+describe the build as it was at Checkpoint B.
+
 ## What you can do
 
 1. **Lift.** In Test Lab → Desk Lab, press Start, hold something up and make the Expand gesture (or press "Lift what I'm holding"). LocAI Senses takes one full-resolution still, cuts out the object in your hand and trims the hand away. A scan line sweeps the object on the picture, the copy peels off with a glow and floats on the stage, and a quiet sound plays ("Sound on a lift" turns it off). With reduced motion it simply fades in.
