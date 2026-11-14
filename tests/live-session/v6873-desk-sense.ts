@@ -65,7 +65,7 @@ function looks(o: { objects?: DeskObject[]; allowed?: boolean; live?: boolean; c
     deskPicture: async tags => { calls.deskPicture.push(tags); return o.deskPicture === undefined ? 800001 : o.deskPicture; },
     hold: async side => { calls.hold.push(side.sha256); return { imageRef: `img-${++refs}`, expiresAt: Date.now() + 120_000, sha256: side.sha256, preview: side.dataUri, source: 'camera', width: side.width, height: side.height, bytes: side.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true } satisfies LookCapture; },
     confirm: opts => { calls.confirm.push({ question: opts?.question, note: opts?.note }); return confirmLook(opts, async () => ({ ok: true, confirmed: true })); },
-    discard: async ref => { calls.discard.push(ref); },
+    discard: async ref => { calls.discard.push(ref); return { ok: true as const, discarded: true }; },
     activity: async entry => { calls.activity.push(entry); if (o.activityFails) throw new Error('the ledger is unavailable'); return entry as never; },
   };
   const L = new DeskLooks(deps);

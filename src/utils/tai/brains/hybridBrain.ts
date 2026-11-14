@@ -192,7 +192,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       if (deskFact) {
         let want = deskPreScreen(text, deskFact), by: 'demonstrative' | 'router' = 'demonstrative';
-        if (want === 'none' && appleReady) {
+        // A greeting or sum LocAI recognises itself never needs the desk: no decision is asked for it.
+        if (want === 'none' && appleReady && !deterministicIntent(text)) {
           deskRouted = await route(text, context, { appleReady, deskFact: deskFactLine(deskFact) }).catch(e => { if (context.signal?.aborted) throw e; return null; });
           want = deskRouted?.needsDeskLook ?? 'none'; by = 'router';
           if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
@@ -263,7 +264,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const web = await context.freshLookup(decision);
         if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
-      if (context.cloudAuto && !adopt) {
+      if (context.cloudAuto && !adopt && decision.intent !== 'look') {   // a turn with a picture never goes up
         const cloud = await context.cloudAuto(decision, 'route');
         if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }

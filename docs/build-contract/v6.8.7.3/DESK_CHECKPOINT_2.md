@@ -52,7 +52,25 @@ The Desk Lab's privacy line now says TAI may take one picture when asked or hand
 
 ## Checked on Linux
 
-CHECKS_PLACEHOLDER
+The quick lane on the finished code: every file that ran passed (verdict ESCALATED: E1, E4 and two UNCOVERED files,
+for the one milestone run). `npm run typecheck`, the design lint and `npm run probe:test` (117 of 117) pass. With
+Apple's open-source Swift now installed in the cloud session, the Swift half of the desk memory test runs on Linux too.
+
+| Promise in the plan's "Checked by" | Where | Result |
+|---|---|---|
+| A demonstrative with something indicated attaches a look; with nothing indicated it doesn't; with the switch off it never does; the decision's `desk` → a desk look; `object` with nothing indicated → the desk; the decision is asked once, not twice; without the desk the decision's schema and instructions are exactly the old ones; naming needs no model | `tests/live-session/v6873-desk-routing.ts` | 8 pass |
+| A desk picture is never in a cloud or private-cloud request: a look turn is not sent up, and an explicit cloud request carries no picture or picture hash | same file | pass |
+| A fixture model answering by number drives a highlight; an unknown number outlines nothing | `v6873-desk-routing.ts`, `v6873-desk-sense.ts` | pass |
+| The fact, its 5-second memory, the switch, Stop forgets; looks for one object and for the desk (numbers passed and described); refusals fetch and hold nothing; flash, Activity entry and record each time; hand-over with and without a conversation; suggestions never over Ty's own name | `tests/live-session/v6873-desk-sense.ts` | 15 pass |
+| Through the launcher and the LocAI Senses twin: the numbered desk picture, fetched by hash, held for the local vision model only; refused without a run; gone after Stop | `tests/live-session/v6873-desk-look-senses.ts` | 3 pass |
+| Mounted: the switch (on by default; off means no look), the name field, "Sharpie marker?" tapped to accept, the green outline, Stop | `tests/mounted-ui/v6873-desk-tai.tsx` | 2 pass |
+| TAI on the picture: far corner, avoids controls, moves aside without flicker, turns, the flash, goes back at Stop, the 2× view | `tests/live-session/v6873-desk-presence.ts`, `tests/mounted-ui/v6873-desk-presence.tsx` | 5 and 2 pass |
+| More sides: a steady hand gives a view, a moving one none, a fifth is refused, 30 s ends it, only-hand gives none; added to the right copy, capped at 4; Next side cycles | `v6873-desk-memory` (JavaScript and Swift, 15), `v6873-desk-senses` (6), `v6873-desk-watch`, `v6873-replica-stage`, `v6873-replicator` | all pass |
+| The first reply waits (bounded) for a warming Pocket voice; later replies don't | `tests/live-session/v6864-pocket-voice.ts` | 6 pass |
+| The `desk-2` probes on stand-in records | `scripts/probe/desk-2.test.mjs` | 9 pass |
+
+Two bugs the new tests found, fixed: a look from a spoken turn carried no object number, so "what is this" while
+pointing would have been refused every time; and a name suggestion was recorded for an object Ty had already named.
 
 ## The sandbox Mac
 
@@ -81,4 +99,22 @@ SANDBOX_PLACEHOLDER
 
 ## Ty's steps
 
-TY_STEPS_PLACEHOLDER
+1. Pull in GitHub Desktop. Restart LocAI.
+2. In Terminal, in the LocAI folder:
+
+   ```bash
+   npm run probe -- --stage desk-2 --sha $(git rev-parse HEAD)
+   ```
+
+   It asks for each step in turn: watch TAI fly onto the picture and move a hand over him; point at something and ask
+   "what is this?"; drop a copy on TAI with a conversation on and with none; set three things down and ask "where do I
+   start?"; pick something up and turn it; accept a name and say "call this the …"; the switch off, then on.
+3. Optional, to settle the three "not run" steps from last time:
+
+   ```bash
+   npm run probe -- --stage desk-1 --sha $(git rev-parse HEAD)
+   ```
+
+4. If something looks wrong, press **Save what the Desk Lab saw** and attach the files from `.locai/tai/desk-debug/` to
+   the Claude session (not GitHub).
+5. Type "receipts are in".

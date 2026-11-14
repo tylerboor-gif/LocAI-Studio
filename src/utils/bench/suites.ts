@@ -259,6 +259,10 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6873-kept-objects-desk.tsx',
   'tests/live-session/v6873-desk-presence.ts',
   'tests/mounted-ui/v6873-desk-presence.tsx',
+  'tests/live-session/v6873-desk-sense.ts',
+  'tests/live-session/v6873-desk-routing.ts',
+  'tests/live-session/v6873-desk-look-senses.ts',
+  'tests/mounted-ui/v6873-desk-tai.tsx',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
