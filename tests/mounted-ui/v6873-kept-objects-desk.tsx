@@ -59,6 +59,7 @@ async function mount() {
     const path = new URL(String(url), 'http://x').pathname, body = JSON.parse(String(init?.body ?? '{}'));
     if (path.endsWith('/consent/grant')) return Response.json({ ok: true, consentRef: 'grant' });
     if (path.endsWith('/tai/native/lift-look')) return Response.json({ imageRef: `img-${lifts.made}`, expiresAt: realNow() + 120_000, sha256: body.sha256, fixture: true });
+    if (path.endsWith('/tai/local/status')) return Response.json({ state: 'ready', health: { identity: { fixture: true } }, vision: { check: { passed: true } } });   // the local model has passed its vision check
     if (path.endsWith('/vision/confirm')) return Response.json({ ok: true, confirmed: true });
     if (path.endsWith('/vision/discard')) return Response.json({ ok: true, discarded: true });
     if (!path.endsWith('/invoke')) return Response.json({ error: 'not here' }, { status: 404 });
