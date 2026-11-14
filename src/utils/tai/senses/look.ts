@@ -169,7 +169,7 @@ export async function previewSha256(dataUri: string): Promise<string> {
 // ── the one look state ───────────────────────────────────────────────────────────────────────────
 export type LookPhase = 'idle' | 'clarifying' | 'requested' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
   | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
-export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean; subject?: LookSubject }
+export interface ArmedLook { /** when set and there is no fixed question: only an owner turn this accepts takes the look */ accept?: (userText: string) => boolean; capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean; subject?: LookSubject }
 /** Transient Vision Evidence for the current test: the exact frame, what happened and TAI's answer. Never persisted. */
 export interface LookEvidence {
   capture: LookCapture; targetLabel?: string; question: string | null; confirmedAt: number | null;
@@ -281,7 +281,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
  * hash, then arm the look for one turn. With a question, only that exact question takes it; without, the next owner
  * turn (typed or spoken) does. Fails closed: a mismatch or expiry discards the capture.
  */
-export async function confirmLook(opts: { question?: string; retain?: boolean } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
+export async function confirmLook(opts: { question?: string; retain?: boolean; accept?: (userText: string) => boolean } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
   const ev = state.evidence;
   if (state.phase !== 'confirming' || !ev) throw new Error('There is no capture waiting for your confirmation.');
   const operationId = state.operationId;
@@ -296,7 +296,7 @@ export async function confirmLook(opts: { question?: string; retain?: boolean } 
   try { await confirm(capture.imageRef, shown); }
   catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
   if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
-  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(state.subject ? { subject: state.subject } : {}) };
+  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(opts.accept ? { accept: opts.accept } : {}), ...(state.subject ? { subject: state.subject } : {}) };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
   set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now(), retain: armed.retain } });
   return armed;
@@ -305,7 +305,8 @@ export async function confirmLook(opts: { question?: string; retain?: boolean } 
 export function lookFor(userText: string): ArmedLook | null {
   const a = state.armed;
   if (!a || !lookOperationCurrent(a.operationId) || now() >= a.expiresAt) return null;
-  return a.question && norm(a.question) !== norm(userText) ? null : a;
+  if (a.question) return norm(a.question) !== norm(userText) ? null : a;
+  return a.accept && !a.accept(userText) ? null : a;
 }
 /** Take the armed look for this turn: single use, so the next turn has no image. */
 export function takeLook(userText: string): ArmedLook | null {

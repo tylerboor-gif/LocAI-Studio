@@ -331,7 +331,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
           ? (chunk) => { if (typeof chunk?.cutout === 'string' && (pieceChars += chunk.cutout.length) <= LIFT_MAX_BASE64) pieces.push(chunk.cutout); }
           : (chunk, seq) => line({ t: 'stream', seq, chunk });
         const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk });
-        if (lifting && out.result?.found === true && typeof out.result.cutout !== 'string') {
+        // `boxOnly` (the Desk Lab's border around what it found): no picture is made, so there is nothing to join or remember.
+        if (lifting && out.result?.found === true && typeof out.result.cutout !== 'string' && allowed.args?.boxOnly !== true) {
           if (pieceChars > LIFT_MAX_BASE64 || pieces.length !== Number(out.result.cutoutPieces)) throw Object.assign(new Error('The cut-out did not arrive whole.'), { code: 'lift-incomplete' });
           out.result.cutout = pieces.join('');
         }

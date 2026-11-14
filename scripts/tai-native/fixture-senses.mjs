@@ -448,11 +448,20 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const base = { stillWidth: phone ? 4032 : 1920, stillHeight: phone ? 3024 : 1080, hands: 1, warm, camera: device.kind, stillMs: warm ? 40 : behave.has('lift-slow') ? 400 : 120, fixture: true };
       const answer = (result) => { const t = setTimeout(() => call.finish({ ...result, totalMs: base.stillMs + (result.analyzeMs ?? 30) }), warm ? 5 : behave.has('lift-slow') ? 400 : 20); call.onCancel = () => clearTimeout(t); };
       if (behave.has('lift-nothing') || (phone && behave.has('lift-iphone-nothing'))) return answer({ ...base, found: false, reason: 'no-object-near-hand', instances: 1 });
+      // As the Swift module does: the object is looked for in the part of the still the page pointed at (`focus`), so its
+      // box lies inside that part; `boxOnly` reports the box and makes no picture. behave lift-whole-desk: the part is
+      // all one thing (the desk), which is no object.
+      const f = call.args.focus && typeof call.args.focus === 'object' ? call.args.focus : null, framed = call.args.mode === 'framed';
+      const num = (v, d) => Number.isFinite(Number(v)) ? Math.max(0, Math.min(1, Number(v))) : d;
+      const box = f ? { x: num(f.x, 0.4) + num(f.w, 0.2) * 0.25, y: num(f.y, 0.35) + num(f.h, 0.25) * 0.25, w: num(f.w, 0.2) * 0.5, h: num(f.h, 0.25) * 0.5 } : { x: 0.4, y: 0.35, w: 0.2, h: 0.25 };
+      if (behave.has('lift-whole-desk')) return answer({ ...base, found: false, reason: 'no-clear-object', instances: 1 });
+      if (framed && !f) return answer({ ...base, found: false, reason: 'no-clear-object', instances: 0 });
+      if (call.args.boxOnly === true) return answer({ ...base, found: true, instances: 2, box, regionWidth: 400, regionHeight: 420, analyzeMs: 20 });
       const n = ++lifts, w = 48, h = 32, png = fixtureCutoutPng(w, h, n);
       // As the Swift module does: the cut-out goes ahead in pieces (small ones here, so joining is exercised), then the result.
       const b64 = png.toString('base64'), pieces = Math.ceil(b64.length / 300);
       for (let i = 0; i < pieces; i++) call.chunk({ cutout: b64.slice(i * 300, (i + 1) * 300), piece: i });
-      answer({ ...base, found: true, instances: 2, cutoutPieces: pieces, width: w, height: h, bytes: png.length, box: { x: 0.4, y: 0.35, w: 0.2, h: 0.25 }, analyzeMs: 30 });
+      answer({ ...base, found: true, instances: 2, cutoutPieces: pieces, width: w, height: h, bytes: png.length, box, regionWidth: 400, regionHeight: 420, analyzeMs: 30 });
     },
     shutdown() { liftStandby = ''; },
   };

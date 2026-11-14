@@ -3,12 +3,17 @@
 // gesture triggers on a hand at rest. Lift, enlarge and shrink stay deskGestures' expand and collapse. These act on the
 // replica once one is on the stage:
 //
-//   Pinch and drag        move it                       one pinched hand that travels
+//   Pinch and drag        move it                       a pinch that starts on the copy and travels
 //   Two-hand twist        rotate it                     two pinched hands; the line between them turns
-//   Pinch and hold        loupe (magnified view)        one pinched hand held still PINCH_HOLD_MS; follows the pinch
+//   Pinch and hold        loupe (magnified view)        a pinch on the copy held still PINCH_HOLD_MS; follows the pinch
 //   Flick to the edge     dock it on the shelf          a drag released near a side edge, or released moving fast outward
 //   Open-palm push        dismiss it                    an open palm that grows toward the camera without sliding
-//   Flip (wrist turn)     show the other side           one open hand that turns over in place
+//   Flip (wrist turn)     show the other side           an open hand that turns over in place
+//
+// Owner Checkpoint B (receipt on c34e6835: rotate 18, every one-hand gesture 0): these used to need exactly ONE hand in
+// view, and at a desk the other hand is nearly always in view. Now the hand that acts is the one that pinches, pushes or
+// turns; the other may rest in view. A pinch has to start on the copy (`copy`), so a hand that is pinching because it
+// holds something small elsewhere doesn't drag the copy about.
 //
 // Every frame must be fresh and in order (the same guard as the desk gestures). A discrete action is followed by a
 // cooldown, and the hand must change (release the pinch, lower, rest) before another one.
@@ -52,13 +57,14 @@ export class ReplicaGestureTracker {
   private cooldownUntil = 0; private needRelease = false;
   private pinch: { since: number; origin: P; last: P; lastAt: number; mode: 'pending' | 'drag' | 'loupe'; vx: number } | null = null;
   private twist: { angle: number; gap: number; carried: number } | null = null;
-  private palm: { since: number; origin: P; facing: number | null; turnedAt: number | null } | null = null;
+  private palms: Array<{ since: number; origin: P; last: P; facing: number | null; turnedAt: number | null }> = [];
   reset() { this.lastSeq = -1; this.lastAt = -Infinity; this.cooldownUntil = 0; this.needRelease = false; this.clear(); }
-  private clear() { this.pinch = null; this.twist = null; this.palm = null; }
+  private clear() { this.pinch = null; this.twist = null; this.palms = []; }
   private fired(now: number) { this.cooldownUntil = now + COOLDOWN_MS; this.needRelease = true; this.clear(); }
 
-  /** `active`: a replica is on the stage and gestures are armed. `now` is the local receive clock. */
-  update(f: HandsFrame, o: { active: boolean; mirror: boolean; sensitivity: number }, now = Date.now()): ReplicaReading {
+  /** `active`: a replica is on the stage and gestures are armed. `copy`: where it is on the stage (centre and reach,
+   *  0–1 as shown); without it a pinch anywhere counts. `now` is the local receive clock. */
+  update(f: HandsFrame, o: { active: boolean; mirror: boolean; sensitivity: number; copy?: { x: number; y: number; r: number } | null }, now = Date.now()): ReplicaReading {
     const config = `${o.active}:${o.mirror}:${o.sensitivity}`;
     if (config !== this.config) { this.reset(); this.config = config; }
     const none = (mode: ReplicaMode = null): ReplicaReading => ({ events: [], mode });
@@ -80,7 +86,7 @@ export class ReplicaGestureTracker {
 
     // ── two pinched hands: twist ──
     if (hands.length === 2 && pinched[0] && pinched[1]) {
-      const ending = this.endPinch(now, false); this.pinch = null; this.palm = null;
+      const ending = this.endPinch(now, false); this.pinch = null; this.palms = [];
       const [a, b] = hands as [P, P], angle = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, span = dist([a.x, a.y], [b.x, b.y]);
       if (!this.twist || span < 0.08) { this.twist = span < 0.08 ? null : { angle, gap: span, carried: 0 }; return { events: ending, mode: this.twist ? 'twist' : null }; }
       // The hands turn about each other; pulling apart or together is expand and collapse, not a twist.
@@ -92,14 +98,16 @@ export class ReplicaGestureTracker {
     }
     this.twist = null;
 
-    // ── one pinched hand: drag, or hold for the loupe ──
-    if (hands.length === 1 && pinched[0]) {
-      this.palm = null;
-      const p = hands[0]!;
+    // ── one pinched hand (the other may rest in view): drag, or hold for the loupe ──
+    const acting = pinched.filter(Boolean).length === 1 ? hands[pinched.indexOf(true)]! : null;
+    const onCopy = (p: P) => !o.copy || Math.hypot(p.x - o.copy.x, p.y - o.copy.y) <= o.copy.r;
+    if (acting && (this.pinch || onCopy(acting))) {
+      this.palms = [];
+      const p = acting;
       if (!this.pinch) { this.pinch = { since: now, origin: p, last: p, lastAt: now, mode: 'pending', vx: 0 }; return none(); }
       const s = this.pinch, moved = dist([p.x, p.y], [s.origin.x, s.origin.y]), dt = Math.max(1, now - s.lastAt);
       const dx = p.x - s.last.x, dy = p.y - s.last.y;
-      if (Math.hypot(dx, dy) > 0.2) { this.pinch = { since: now, origin: p, last: p, lastAt: now, mode: 'pending', vx: 0 }; return none(); }   // a jump is another hand
+      if (Math.hypot(dx, dy) > 0.2) { this.pinch = onCopy(p) ? { since: now, origin: p, last: p, lastAt: now, mode: 'pending', vx: 0 } : null; return none(); }   // a jump is another hand
       s.vx = dx / dt * 1000; s.last = p; s.lastAt = now;
       if (s.mode === 'pending') {
         if (now - s.since < PINCH_SETTLE_MS) return none();
@@ -114,25 +122,30 @@ export class ReplicaGestureTracker {
     const ending = this.endPinch(now, true);
     if (ending.length) return { events: ending, mode: null };
 
-    // ── one open palm: push toward the camera (dismiss), or turn over (flip) ──
-    if (hands.length === 1 && shape[0]!['open-palm']) {
-      const p = hands[0]!, face = facing(p.hand);
-      if (!this.palm) { this.palm = { since: now, origin: p, facing: face, turnedAt: null }; return none(); }
-      const s = this.palm, slide = dist([p.x, p.y], [s.origin.x, s.origin.y]), elapsed = now - s.since;
+    // ── open palms, each on its own: push toward the camera (dismiss), or turn over (flip). A palm at rest does neither. ──
+    const next: typeof this.palms = [];
+    let mode: ReplicaMode = null;
+    for (let i = 0; i < hands.length; i++) {
+      if (!shape[i]!['open-palm']) continue;
+      const p = hands[i]!, face = facing(p.hand);
+      const s = this.palms.find(q => !next.includes(q) && dist([p.x, p.y], [q.last.x, q.last.y]) <= 0.12);
+      if (!s) { next.push({ since: now, origin: p, last: p, facing: face, turnedAt: null }); continue; }
+      s.last = p; next.push(s);
+      const slide = dist([p.x, p.y], [s.origin.x, s.origin.y]), elapsed = now - s.since;
       // Flip: the knuckle line reverses and stays reversed, in place.
       if (face !== null && s.facing !== null && face !== s.facing && slide <= FLIP_DRIFT && elapsed <= FLIP_WITHIN_MS) {
         s.turnedAt ??= now;
         if (now - s.turnedAt >= FLIP_HOLD_MS) { this.fired(now); return { events: [{ type: 'flip' }], mode: null }; }
-        return none('flip');
+        mode = 'flip'; continue;
       }
       if (face === s.facing) s.turnedAt = null;
       // Push: the palm grows toward the camera without sliding sideways. A resting palm does not grow.
       if (elapsed <= PUSH_WITHIN_MS && elapsed >= 150 && p.size / s.origin.size >= PUSH_GROWTH && slide <= PUSH_SLIDE) { this.fired(now); return { events: [{ type: 'dismiss' }], mode: null }; }
-      if (elapsed > Math.max(PUSH_WITHIN_MS, FLIP_WITHIN_MS) || slide > Math.max(PUSH_SLIDE, FLIP_DRIFT)) this.palm = { since: now, origin: p, facing: face, turnedAt: null };   // start again from here
-      return none(p.size / s.origin.size > 1.08 ? 'push' : null);
+      if (elapsed > Math.max(PUSH_WITHIN_MS, FLIP_WITHIN_MS) || slide > Math.max(PUSH_SLIDE, FLIP_DRIFT)) { next[next.length - 1] = { since: now, origin: p, last: p, facing: face, turnedAt: null }; continue; }   // start again from here
+      if (p.size / s.origin.size > 1.08) mode ??= 'push';
     }
-    this.palm = null;
-    return none();
+    this.palms = next;
+    return none(mode);
   }
 
   /** Close the pinch that was open. `released`: the hand let go on purpose (not lost frames). */

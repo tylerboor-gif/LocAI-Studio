@@ -53,6 +53,11 @@ test('lift: still taken, object found, cut-out size and time from gesture to cop
   assert.equal(classifyLift([missRow(), missRow()]).code, 'NOTHING_FOUND_IN_HAND');
   assert.equal(classifyLift([missRow({ stillWidth: 0, stillHeight: 0 })]).code, 'NO_STILL_TAKEN');
   assert.equal(classifyLift([liftRow()], false).code, 'OWNER_SAW_NO_COPY');
+  // Owner Checkpoint B's receipt: a "cut-out" as large as the still is the whole desk, not an object. Never a pass.
+  const whole = classifyLift([liftRow({ stillWidth: 1920, stillHeight: 1080, cutoutWidth: 1920, cutoutHeight: 1038 })], true);
+  assert.deepEqual([whole.status, whole.code, whole.metrics.cutoutIsWholePicture], ['fail', 'CUTOUT_IS_THE_WHOLE_PICTURE', true]);
+  const how = classifyLift([liftRow({ raised: true }), liftRow({ framed: true }), missRow({ noClearObject: true }), row('replica-spot', { found: true, framed: false, ms: 300 })], true).metrics;
+  assert.deepEqual([how.raised, how.framed, how.noClearObject, how.borders, how.bordersFound], [1, 1, 1, 1, 1]);
   assert.equal(classifyLift([missRow({ enlarged: true })]).status, 'fail', 'an Expand that only enlarged a copy is not a lift');
   assert.equal(classifyLift([]).code, 'NO_LIFT_RECORDED');
 });

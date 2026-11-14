@@ -97,7 +97,7 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.keep_button_and_drawer', sourc
     assert.ok(host.querySelector('[data-kept-objects]')!.classList.contains('ui-surface'), 'the drawer is a shared Surface');
     await D.start();
     await D.click('[data-replica-lift]'); await D.click('[data-replica-enlarge]'); await D.letTaiAnswer();
-    const panel = () => host.querySelector('[data-replica-panel]')!;
+    const panel = () => host.querySelector('[data-replica-controls]')!   // Keep sits beside the copy's buttons (Owner Checkpoint B);
     assert.equal((panel().querySelector('[data-kept-name]') as HTMLInputElement).value, 'guitar capo', 'TAI’s name is the name it will be kept under');
     assert.ok(panel().querySelector('[data-kept-name]')!.classList.contains('ui-field'));
     assert.equal(D.folders().length, 0, 'nothing is kept until Ty says so');
@@ -165,7 +165,7 @@ await provesAsync({ ...C, id: 'v6873.kept_objects.spoken_turns_on_the_stage', so
     const reply = await D.say('save');
     assert.match(reply, /^Kept, as “Object kept \d+ \w+”\. You can change the name/);
     assert.equal(D.folders().length, 1); assert.match((D.store.list()[0] as { name: string }).name, /^Object kept \d+ \w+$/);
-    const field = host.querySelector('[data-replica-panel] [data-kept-name]')!;
+    const field = host.querySelector('[data-replica-controls] [data-kept-name]')!;
     await act(async () => { reactProps(field).onChange!({ target: { value: 'Brass capo' } }); }); await D.settle();
     await D.click('[data-kept-rename]');
     assert.equal((D.store.list()[0] as { name: string }).name, 'Brass capo', 'the owner’s name replaces the default');

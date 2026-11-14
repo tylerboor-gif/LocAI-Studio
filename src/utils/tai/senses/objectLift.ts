@@ -13,7 +13,7 @@ import { launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from 
 import { liftedCapture, type LookCapture } from './look';
 
 export const DESK_LAB_PURPOSE = 'desk-lab';
-export type LiftMiss = 'no-hand' | 'no-object-near-hand' | 'only-the-hand' | 'vision-failed';
+export type LiftMiss = 'no-hand' | 'no-object-near-hand' | 'only-the-hand' | 'no-clear-object' | 'vision-failed';
 export interface LiftBox { x: number; y: number; w: number; h: number }
 interface LiftFacts { stillWidth: number; stillHeight: number; hands: number; stillMs: number; totalMs: number; warm: boolean; camera: string }
 /** What a lift reports besides the picture: numbers only (the probes read these). */
@@ -23,6 +23,9 @@ export type LiftResult =
   | ({ found: false; reason: LiftMiss } & LiftFacts)
   | { found: false; reason: 'camera-gone' | 'desk-lab-off' | 'failed'; message: string };
 
+/** Where to look, 0–1 of the desk camera's picture (top-left origin, not mirrored). `held`: the hand nearest this box
+ *  holds the object. `framed`: the object is inside this box (Ty framed it with both hands). */
+export interface LiftAim { focus: LiftBox; mode: 'held' | 'framed' }
 interface RawLift extends Partial<LiftFacts> { found?: boolean; reason?: string; cutout?: string; sha256?: string; width?: number; height?: number; bytes?: number; box?: LiftBox; analyzeMs?: number }
 const grant = async () => (await nativeConsentGrant('desk-lab', { purpose: DESK_LAB_PURPOSE })).consentRef;
 const facts = (r: RawLift): LiftFacts => ({ stillWidth: Number(r.stillWidth) || 0, stillHeight: Number(r.stillHeight) || 0, hands: Number(r.hands) || 0, stillMs: Number(r.stillMs) || 0, totalMs: Number(r.totalMs) || 0, warm: r.warm === true, camera: String(r.camera ?? '') });
@@ -31,11 +34,11 @@ export function pngDataUri(bytes: Uint8Array): string { let bin = ''; for (let i
 const unit = (n: unknown) => Math.max(0, Math.min(1, Number(n) || 0));
 
 /** One still from `deviceId` → the object in hand. Never throws: a miss or a failure comes back as `found: false`. */
-export async function liftObject(deviceId: string, opts: { signal?: AbortSignal } = {}): Promise<LiftResult> {
+export async function liftObject(deviceId: string, opts: { signal?: AbortSignal; aim?: LiftAim | null } = {}): Promise<LiftResult> {
   try {
-    const { result: r } = await nativeInvoke<RawLift>('senses', 'objectLift', 'lift', { deviceId }, { consentRef: await grant(), deadlineMs: 15_000, signal: opts.signal, trace: false });
+    const { result: r } = await nativeInvoke<RawLift>('senses', 'objectLift', 'lift', { deviceId, ...(opts.aim ? { focus: opts.aim.focus, mode: opts.aim.mode } : {}) }, { consentRef: await grant(), deadlineMs: 15_000, signal: opts.signal, trace: false });
     if (r.found !== true || typeof r.cutout !== 'string' || typeof r.sha256 !== 'string') {
-      const reason = (['no-hand', 'no-object-near-hand', 'only-the-hand', 'vision-failed'] as const).find(x => x === r.reason) ?? 'no-object-near-hand';
+      const reason = (['no-hand', 'no-object-near-hand', 'only-the-hand', 'no-clear-object', 'vision-failed'] as const).find(x => x === r.reason) ?? 'no-object-near-hand';
       return { found: false, reason, ...facts(r) };
     }
     const png = pngBytes(r.cutout), b = r.box ?? { x: 0.4, y: 0.4, w: 0.2, h: 0.2 };
@@ -45,6 +48,16 @@ export async function liftObject(deviceId: string, opts: { signal?: AbortSignal 
     const code = e instanceof NativeCallError ? e.code : '';
     return { found: false, reason: code === 'camera-gone' ? 'camera-gone' : code === 'desk-lab-off' ? 'desk-lab-off' : 'failed', message: String((e as Error)?.message ?? e).slice(0, 200) };
   }
+}
+/** Where is the object? One still, no picture made or sent: only its box (0–1 of the still), for the border the Desk Lab
+ *  draws around what it has found. Never throws; a miss is `found: false`. */
+export async function spotObject(deviceId: string, aim: LiftAim, opts: { signal?: AbortSignal } = {}): Promise<{ found: true; box: LiftBox; ms: number } | { found: false; ms: number }> {
+  const t = Date.now();
+  try {
+    const { result: r } = await nativeInvoke<RawLift>('senses', 'objectLift', 'lift', { deviceId, focus: aim.focus, mode: aim.mode, boxOnly: true }, { consentRef: await grant(), deadlineMs: 10_000, signal: opts.signal, trace: false });
+    const b = r.box;
+    return r.found === true && b ? { found: true, box: { x: unit(b.x), y: unit(b.y), w: unit(b.w), h: unit(b.h) }, ms: Date.now() - t } : { found: false, ms: Date.now() - t };
+  } catch { return { found: false, ms: Date.now() - t }; }
 }
 export function liftNumbers(r: LiftResult): LiftNumbers | null {
   if (!('stillMs' in r)) return null;

@@ -5,7 +5,7 @@
 import { launcher, sleep } from './launcher-client.mjs';
 import { replicaRows, classifyGestures } from './pickup-replica-lib.mjs';
 
-export const ASK_GESTURES = 'The copy’s gestures: with the Desk Lab running and a copy on the stage (lift one, turn the object over and lift again so it has two sides), do each of these once, resting your hands in between: 1) pinch and drag to move it; 2) pinch with both hands and turn them to rotate it; 3) pinch and hold still for a second to open the magnifier; 4) turn your open hand over to flip it; 5) pinch, drag it to a side edge and let go to put it on the shelf, then click it on the shelf to bring it back; 6) push an open palm toward the camera to let it go. Answer y when you have done them, or s to skip. (y/s)';
+export const ASK_GESTURES = 'The copy’s gestures: with the Desk Lab running and a copy on the stage (lift one, turn the object over and lift again so it has two sides), do each of these once, resting your hands in between (your other hand can stay in view): 1) pinch the copy and drag to move it; 2) pinch with both hands and turn them to rotate it; 3) pinch the copy and hold still for a second to open the magnifier; 4) turn your open hand over to flip it; 5) pinch the copy, drag it to a side edge and let go to put it on the shelf, then click it on the shelf to bring it back; 6) push an open palm toward the camera to let it go. Answer y when you have done them, or s to skip. (y/s)';
 
 export async function run(ctx) {
   const ping = await launcher(ctx, '/tai/native/status');

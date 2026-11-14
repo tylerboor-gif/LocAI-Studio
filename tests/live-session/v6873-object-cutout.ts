@@ -19,7 +19,7 @@ else {
   proves({ ...C, sourceRef: `${C.sourceRef} compiled with ${tool.version}` }, () => {
     assert.equal(c.status, 0, `${c.stdout}${c.stderr}`);
     const out = spawnSync(join(dir, 'oc'), [], { encoding: 'utf8' });
-    assert.match(out.stdout.trim(), /^OK 5 cases$/, `${out.stdout}${out.stderr}`);
+    assert.match(out.stdout.trim(), /^OK 9 cases$/, `${out.stdout}${out.stderr}`);
   });
 }
 finishEvidenceSuite('v6.8.7.3 D7 — cut-out plan on fixture stills (Swift)');

@@ -189,7 +189,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-page-columns.is-single { grid-template-columns: minmax(0, 1fr); }
 .ui-page-main, .ui-page-side { display: grid; gap: var(--ui-gap); min-width: 0; align-content: start; }
 /* Desk Lab stage (v6.8.7.3 D6): live video, the skeleton canvas over it, and an overlay layer; its aspect ratio is set by the renderer. */
-.desk-lab-stage { position: relative; width: 100%; max-width: 640px; aspect-ratio: 16 / 9; overflow: hidden; background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); }
+.desk-lab-stage { position: relative; width: 100%; max-width: 1120px; aspect-ratio: 16 / 9; overflow: hidden; background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); }
 .desk-lab-picture, .desk-lab-overlay { position: absolute; inset: 0; }
 .desk-lab-overlay { pointer-events: none; }
 .desk-lab-video, .desk-lab-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; }
@@ -210,6 +210,8 @@ h4.ui-surface-title { font-size: 13.5px; }
   100% { opacity: 1; transform: scale(1); }
 }
 @keyframes replica-fade { from { opacity: 0; } to { opacity: 1; } }
+.replica-spot { position: absolute; border: 2px solid var(--ui-accent); border-radius: 6px; box-shadow: 0 0 10px color-mix(in srgb, var(--ui-accent) 55%, transparent); transition: left 0.1s linear, top 0.1s linear; }
+.replica-spot-label { position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; padding: 1px 6px; border-radius: 4px; background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); font-size: 11px; white-space: nowrap; color: var(--text); }
 .replica-scan { position: absolute; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ui-accent) 60%, transparent); border-radius: 4px; }
 .replica-scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ui-accent); filter: drop-shadow(0 0 6px var(--ui-accent)); animation: replica-scan 0.7s ease-in-out both; }
 @keyframes replica-scan { from { top: 0; } to { top: 100%; } }
@@ -231,6 +233,7 @@ h4.ui-surface-title { font-size: 13.5px; }
   .replica, .replica-turn { transition: none; }
   .replica.is-arriving .replica-image { animation: replica-fade 0.4s ease-out both; }
   .replica-scan::after { animation: none; top: 50%; }
+  .replica-spot { transition: none; }
 }
 @media (max-width: 1100px) { .ui-page-columns { grid-template-columns: minmax(0, 1fr); } }
 

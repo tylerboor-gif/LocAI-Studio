@@ -106,6 +106,40 @@ proves({ ...C, id: 'v6873.d7.open_palm_push_dismisses_and_flip_turns_it', source
   assert.equal(flip.of('flip').length, 1);
 });
 
+proves({ ...C, id: 'v6873.d7.the_other_hand_may_rest_in_view', sourceRef: 'ReplicaGestureTracker: the acting hand is the one that pinches, pushes or turns (Owner Checkpoint B: one-hand gestures counted 0 with both hands on the desk)' }, () => {
+  const resting = (shape: Shape = 'rest') => hand(shape, 0.85, 0.85);
+  const move = rig();
+  move.hold(() => [hand('pinch', 0.4), resting()], 200);
+  move.hold((i, n) => [hand('pinch', 0.4 + 0.2 * i / n), resting()], 600);
+  assert.ok(move.of('move').length >= 3, 'pinch and drag with the other hand at rest in view');
+  assert.ok(Math.abs((move.of('move') as Array<{ dx: number }>).reduce((s, m) => s + m.dx, 0) - 0.2) < 0.02);
+  const loupe = rig();
+  loupe.hold(() => [resting('palm'), hand('pinch', 0.4)], PINCH_HOLD_MS + 300);
+  assert.equal(loupe.of('loupe').length >= 1, true, 'pinch and hold with a flat hand resting beside it');
+  // Two open palms: the one that comes toward the camera lets the copy go; the resting one does nothing.
+  const push = rig();
+  push.hold(() => [hand('palm', 0.3), resting('palm')], 200);
+  push.hold((i, n) => [hand('palm', 0.3, 0.8, { scale: 1 + 0.4 * i / n }), resting('palm')], 450);
+  assert.deepEqual(push.of('dismiss'), [{ type: 'dismiss' }]);
+  const flip = rig();
+  flip.hold(() => [hand('palm', 0.3), resting('palm')], 200); flip.hold(() => [hand('palm', 0.3, 0.8, { turned: true }), resting('palm')], 300);
+  assert.deepEqual(flip.of('flip'), [{ type: 'flip' }]);
+  const still = rig(); still.hold(() => [hand('palm', 0.3), resting('palm')], 5000); assert.deepEqual(still.all, [], 'two palms at rest');
+});
+
+proves({ ...C, id: 'v6873.d7.a_pinch_has_to_start_on_the_copy', sourceRef: 'ReplicaGestureTracker.update `copy`: a pinch away from the copy (a hand holding something small) does not drag it; one that starts on it does, and keeps it when it travels off' }, () => {
+  const t = new ReplicaGestureTracker(); let now = 1000, seq = 0; const all: ReplicaEvent[] = [];
+  const copy = { x: 0.2, y: 0.4, r: 0.2 };
+  const feed = (hands: TrackedHand[]) => { now += 66; all.push(...t.update({ seq: ++seq, hands, receivedAt: now }, { active: true, mirror: false, sensitivity: 0.5, copy }, now).events); };
+  // The pinch point of hand('pinch', x, 0.8) is about (x - 0.06, 0.44).
+  for (let i = 0; i <= 12; i++) feed([hand('pinch', 0.7 + 0.015 * i)]);
+  assert.deepEqual(all, [], 'a pinch that starts away from the copy moves nothing');
+  feed([hand('fist', 0.7)]); feed([hand('fist', 0.7)]);
+  for (let i = 0; i <= 3; i++) feed([hand('pinch', 0.26)]);
+  for (let i = 0; i <= 12; i++) feed([hand('pinch', 0.26 + 0.04 * i)]);
+  assert.ok(all.filter(e => e.type === 'move').length >= 5, 'a pinch that starts on the copy drags it, also once it has left where the copy was');
+});
+
 proves({ ...C, id: 'v6873.d7.nothing_triggers_on_a_hand_at_rest', sourceRef: 'ReplicaGestureTracker: rest, fists, still palms, stale or replayed frames, inactive' }, () => {
   for (const shape of ['rest', 'fist', 'palm'] as const) {
     const r = rig();

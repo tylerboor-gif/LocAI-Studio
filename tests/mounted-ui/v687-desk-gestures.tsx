@@ -143,7 +143,8 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicit
   setNativeTransportForTests((async (url, init) => {
     if (String(url).endsWith('/consent/grant')) return Response.json({ consentRef: 'fixture-per-use' });
     assert.ok(String(url).endsWith('/invoke'));
-    // v6.8.7.3 D7: Expand first asks LocAI Senses whether something is held. Nothing is, so Expand does what it always did.
+    // v6.8.7.3 D7: Expand first asks LocAI Senses for the object framed between the hands. There is none, so Expand does
+    // what it always did.
     if (JSON.parse(String(init?.body ?? '{}')).module === 'objectLift') return new Response(JSON.stringify({ t: 'result', result: { found: false, reason: 'no-hand', hands: 2, stillWidth: 640, stillHeight: 480, stillMs: 5, totalMs: 9, warm: false, camera: 'built-in' }, receipt: {} }) + '\n');
     return new Response(new ReadableStream<Uint8Array>({ start(c) {
       stream = c; aborted = false;
@@ -167,7 +168,7 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicit
     for (let i = 0; i < 8; i++) await send('cup', 0.37 - i * 0.02, hand('cup', 0.63 + i * 0.02, 'left'));
     await act(async () => { await new Promise(r => setTimeout(r, 30)); });
     assert.ok(document.querySelector('[data-desk-expanded]'), 'expand opens the doubled view');
-    assert.match(host.querySelector('[data-replica-line]')?.textContent ?? '', /I don't see anything in your hand/, 'and says nothing was in hand to lift');
+    assert.match(host.querySelector('[data-replica-line]')?.textContent ?? '', /I couldn’t pick out one object between your hands/, 'and says no object was framed to lift');
     assert.equal(host.querySelectorAll('[data-gesture]').length, 8, 'every pose and action has a test card');
     for (let i = 0; i < 10; i++) await send('cup', 0.23 + i * 0.015, hand('cup', 0.77 - i * 0.015, 'left'));
     assert.equal(document.querySelector('[data-desk-expanded]'), null, 'slow inward movement closes only the expanded preview');

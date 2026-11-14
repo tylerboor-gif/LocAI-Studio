@@ -12,7 +12,7 @@ const pose = (hand: TrackedHand, mirror: boolean): Pose => {
 };
 /** Palms, cupped C-shapes and two thumb/index L-corners can frame a square/sphere.
  * Plain pointers, fists and middle fingers cannot arm widening. */
-function framing(p: Pose, sensitivity: number) {
+export function framing(p: { size: number; hand: TrackedHand }, sensitivity: number) {
   const g = gestures(p.hand, sensitivity), j = p.hand.joints;
   if (!(['thumbMP', 'thumbTip', 'indexMCP', 'indexTip', 'middleTip'] as const).every(n => reliableJoint(j[n]))) return false;
   const thumb = [j.thumbTip![0] - j.thumbMP![0], j.thumbTip![1] - j.thumbMP![1]];

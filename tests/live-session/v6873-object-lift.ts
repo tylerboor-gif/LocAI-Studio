@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createNativeServices } from '../../scripts/tai-native/services.mjs';
 import { setNativeTransportForTests, nativeInvoke, nativeConsentGrant } from '../../src/utils/tai/nativeClient';
-import { liftLook, liftObject, liftRelease, liftStandby, liftNumbers } from '../../src/utils/tai/senses/objectLift';
+import { spotObject, liftLook, liftObject, liftRelease, liftStandby, liftNumbers } from '../../src/utils/tai/senses/objectLift';
 import { startDeskRun } from '../../src/utils/tai/senses/deskLab';
 import { pngSize } from '../../src/utils/tai/senses/replicaStage';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -63,6 +63,37 @@ await provesAsync({ ...C, id: 'v6873.lift.only_during_a_desk_lab_run_and_one_gra
     assert.equal(gone.found, false); assert.equal('reason' in gone && gone.reason, 'camera-gone'); assert.equal(liftNumbers(gone), null);
     desk.stop(); await desk.done;
   } finally { await L.close(); }
+});
+
+await provesAsync({ ...C, id: 'v6873.lift.aimed_at_the_hand_and_a_border_without_a_picture', sourceRef: 'objectLift.liftObject({ aim }) and spotObject → /tai/native/invoke (focus, mode, boxOnly pass through; a box-only answer is not a broken cut-out and is not remembered) → objectLift twin' }, async () => {
+  const L = await launcher();
+  try {
+    const desk = await run();
+    const focus = { x: 0.6, y: 0.2, w: 0.2, h: 0.4 };
+    // The border: where the object is, and no picture at all.
+    const spot = await spotObject('fixture-camera-1', { mode: 'held', focus });
+    assert.equal(spot.found, true);
+    if (!spot.found) throw new Error('expected a box');
+    assert.ok(spot.box.x >= 0.6 && spot.box.x + spot.box.w <= 0.8 && spot.box.y >= 0.2 && spot.box.y + spot.box.h <= 0.6, `the box lies in the part the page pointed at: ${JSON.stringify(spot.box)}`);
+    assert.equal(JSON.stringify(spot).includes('base64'), false);
+    // The lift itself, aimed: the object's box is inside that part of the picture too.
+    const lifted = await liftObject('fixture-camera-1', { aim: { mode: 'held', focus } });
+    if (!lifted.found) throw new Error('expected a lift');
+    assert.ok(lifted.box.x >= 0.6 && lifted.box.x + lifted.box.w <= 0.8);
+    // Framed with both hands, but no part of the picture named: nothing to look in.
+    const { result } = await nativeInvoke<{ found: boolean; reason: string }>('senses', 'objectLift', 'lift', { deviceId: 'fixture-camera-1', mode: 'framed' }, { consentRef: (await nativeConsentGrant('desk-lab', { purpose: 'desk-lab' })).consentRef });
+    assert.deepEqual([result.found, result.reason], [false, 'no-clear-object']);
+    desk.stop(); await desk.done;
+  } finally { await L.close(); }
+  // The part of the picture is all one thing (the desk): no object, said as a miss.
+  const W = await launcher('lift-whole-desk');
+  try {
+    const desk = await run();
+    const r = await liftObject('fixture-camera-1', { aim: { mode: 'framed', focus: { x: 0.2, y: 0.2, w: 0.6, h: 0.6 } } });
+    assert.equal(r.found, false); assert.equal('reason' in r && r.reason, 'no-clear-object');
+    assert.deepEqual(await spotObject('fixture-camera-1', { mode: 'held', focus: { x: 0.2, y: 0.2, w: 0.2, h: 0.2 } }).then(s => s.found), false);
+    desk.stop(); await desk.done;
+  } finally { await W.close(); }
 });
 
 await provesAsync({ ...C, id: 'v6873.lift.nothing_in_hand_is_an_answer', sourceRef: 'objectLift twin --behave lift-nothing / lift-iphone-nothing → liftObject found:false with numbers only' }, async () => {

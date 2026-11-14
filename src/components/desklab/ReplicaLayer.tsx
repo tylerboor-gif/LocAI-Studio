@@ -4,7 +4,8 @@
 // small inset (only during a lift and while a copy is enlarged). `ReplicaPanel` sits under the stage: one status line,
 // buttons that do what the gestures do, and, while a copy is enlarged, what TAI says about it.
 // It renders only when the store (senses/replicaStage.ts) changes; gestures and frames never touch React state here.
-// Seam for keeping objects (Gate 6): `keepSlot` puts a control (a "Keep" button) on the enlarged copy's panel.
+// Seam for keeping objects (Gate 6): `keepSlot` puts a control (a name and "Keep") beside the copy's buttons, whenever a
+// copy is on the stage (Owner Checkpoint B: Ty couldn't find it while it showed only on an enlarged copy).
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
 import { CALLOUT_SLOTS, LOOKING_LINE, QUESTIONS, replicaWidth, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
@@ -19,6 +20,9 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
   const rep = s.stage, side = rep ? shown(rep) : null, width = rep ? replicaWidth(rep, s.expanded) : 0;
   const arriving = !!rep && s.moment?.id === rep.id;
   return <>
+    {s.spot && !s.moment && <div className="replica-spot" data-replica-spot={s.spot.mode} style={{ left: pct(s.spot.box.x), top: pct(s.spot.box.y), width: pct(s.spot.box.w), height: pct(s.spot.box.h) }}>
+      <span className="replica-spot-label">{s.spot.mode === 'held' ? 'Raise it to lift' : 'Widen your hands to lift'}</span>
+    </div>}
     {s.moment && <div className="replica-scan" data-replica-scan style={{ left: pct(s.moment.box.x), top: pct(s.moment.box.y), width: pct(s.moment.box.w), height: pct(s.moment.box.h) }} />}
     {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}`} data-replica={rep.id} data-replica-side={rep.showing} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode ?? ''}
       style={{ left: pct(s.expanded ? 0.5 : rep.x), top: pct(s.expanded ? 0.5 : rep.y), width: pct(width), aspectRatio: `${Math.max(1, side.width)} / ${Math.max(1, side.height)}` }}>
@@ -44,12 +48,13 @@ export function ReplicaPanel({ stage, running, mirror, keepSlot }: { stage: Repl
     {s.line && <p className="ui-note" role="status" data-replica-line>{s.line}</p>}
     {looking && <p className="ui-note" role="status" data-replica-looking><strong>{LOOKING_LINE}</strong></p>}
     <ButtonRow>
-      <Button variant="quiet" disabled={!running || s.busy} onClick={() => void stage.expandGesture({ mirror })} data-replica-lift>{s.busy ? 'Lifting…' : rep && !rep.back ? 'Lift the other side' : 'Lift what I’m holding'}</Button>
+      <Button variant="quiet" disabled={!running || s.busy} onClick={() => void stage.liftHeld({ mirror })} data-replica-lift>{s.busy ? 'Lifting…' : rep && !rep.back ? 'Lift the other side' : 'Lift what I’m holding'}</Button>
       {rep && !s.expanded && <Button variant="quiet" onClick={() => void stage.expand()} data-replica-enlarge>Enlarge for TAI</Button>}
       {rep && s.expanded && <Button variant="quiet" onClick={() => stage.collapse()} data-replica-shrink>Shrink</Button>}
       {rep?.back && <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip>Flip</Button>}
       {rep && <Button variant="quiet" onClick={() => stage.dock()} data-replica-dock>Put on the shelf</Button>}
       {rep && <Button variant="quiet" onClick={() => stage.dismiss(rep.id)} data-replica-dismiss>Let it go</Button>}
+      {rep && <span data-replica-keep-slot>{keepSlot?.(stage)}</span>}
     </ButtonRow>
     {rep && s.expanded && <Surface level={2} data-replica-panel aria-label="What TAI says about this object">
       <SurfaceHead level={4} title={nameOf(rep)} help={look.phase === 'looking' ? LOOKING_LINE : look.phase === 'unavailable' || look.phase === 'failed' ? look.detail
@@ -58,7 +63,6 @@ export function ReplicaPanel({ stage, running, mirror, keepSlot }: { stage: Repl
       <ButtonRow>
         <Button size="sm" disabled={look.phase === 'looking'} onClick={() => void stage.ask(QUESTIONS.what)} data-replica-ask="what">What is this?</Button>
         <Button size="sm" disabled={look.phase === 'looking'} onClick={() => void stage.ask(QUESTIONS.label)} data-replica-ask="label">Read the label</Button>
-        <span data-replica-keep-slot>{keepSlot?.(stage)}</span>
       </ButtonRow>
     </Surface>}
   </div>;

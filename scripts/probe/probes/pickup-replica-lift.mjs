@@ -4,8 +4,8 @@
 import { launcher, sleep } from './launcher-client.mjs';
 import { replicaRows, classifyLift } from './pickup-replica-lib.mjs';
 
-export const ASK_LIFT = 'Lifting an object: in LocAI → Test Lab → Desk Lab, press Start. Hold something in one hand in view of the desk webcam and make the Expand gesture (or press "Lift what I’m holding"). Wait for the copy. Leave the Desk Lab running. Answer y when you have tried it, or s to skip. (y/s)';
-export const ASK_SAW = 'Did a copy of the object appear on the picture? (y/n)';
+export const ASK_LIFT = 'Lifting an object: in LocAI → Test Lab → Desk Lab, press Start. Hold something in one hand in view of the desk webcam and keep it still until a border appears around it, then raise it toward the camera (or press "Lift what I’m holding"). Wait for the copy. Then put something on the desk, frame it with both hands until a border appears, and widen your hands. Leave the Desk Lab running. Answer y when you have tried it, or s to skip. (y/s)';
+export const ASK_SAW = 'Did a copy of just the object (not the whole desk) appear on the picture? (y/n)';
 
 export async function run(ctx) {
   const ping = await launcher(ctx, '/tai/native/status');

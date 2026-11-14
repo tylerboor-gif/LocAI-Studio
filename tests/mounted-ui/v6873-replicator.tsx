@@ -40,7 +40,7 @@ const realNow = Date.now;
 async function mount(o: { closeUp?: boolean } = {}) {
   resetLookForTests();
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
-  const seen = { lift: [] as string[], standby: [] as string[], release: 0, liftLook: 0, confirm: 0, discard: 0, grants: 0 };
+  const seen = { spots: 0, aims: [] as Array<string | null>, lift: [] as string[], standby: [] as string[], release: 0, liftLook: 0, confirm: 0, discard: 0, grants: 0 };
   const world = { held: true, made: 0 };
   let stream: ReadableStreamDefaultController<Uint8Array> | null = null, seq = 0, clock = realNow();
   const encoder = new TextEncoder(), line = (o: unknown) => new Response(JSON.stringify(o) + '\n');
@@ -54,7 +54,9 @@ async function mount(o: { closeUp?: boolean } = {}) {
     if (body.module === 'objectLift') {
       if (body.op === 'standby') { seen.standby.push(body.args.deviceId); return line({ t: 'result', result: { standby: true, already: false }, receipt: {} }); }
       if (body.op === 'release') { seen.release++; return line({ t: 'result', result: { released: true }, receipt: {} }); }
-      seen.lift.push(body.args.deviceId);
+      // The border (boxOnly) makes no picture: it is not a lift.
+      if (body.args.boxOnly === true) { seen.spots++; return line({ t: 'result', result: world.held ? { found: true, box: { x: 0.1, y: 0.3, w: 0.2, h: 0.2 } } : { found: false, reason: 'no-object-near-hand' }, receipt: {} }); }
+      seen.lift.push(body.args.deviceId); seen.aims.push(body.args.mode ?? null);
       const facts = { stillWidth: 1920, stillHeight: 1080, hands: 1, stillMs: 40, totalMs: 80, warm: false, camera: body.args.deviceId === 'phone' ? 'continuity' : 'external' };
       if (!world.held) return line({ t: 'result', result: { found: false, reason: 'no-object-near-hand', ...facts }, receipt: {} });
       const png = fixtureCutoutPng(48, 32, ++world.made);
@@ -87,23 +89,34 @@ await provesAsync({ ...C, id: 'v6873.replicator.lift_handle_and_look_only_on_exp
     assert.match(DESK_PRIVACY, /aren’t saved.*only when you enlarge an object.*Nothing is kept unless you say/);
     await D.click('[data-desk-start]');
     assert.equal(host.querySelector('[data-replica]'), null);
-    // Hold something up and Expand: a copy lifts onto the stage's overlay; the view itself is not enlarged.
+    // Frame something on the desk with both hands and hold still: a border appears around what LocAI Senses finds between
+    // them (no picture is made). Widening the hands (Expand) then lifts a copy onto the stage's overlay; the view itself
+    // is not enlarged.
+    for (let i = 0; i < 8; i++) await D.send([hand('cup', 0.37), hand('cup', 0.63, 'left')]);
+    await D.settle();
+    assert.ok(host.querySelector('[data-desk-overlay] [data-replica-spot="framed"]'), 'the border around what is framed'); assert.deepEqual(seen.lift, []);
     await D.expandGesture();
     const overlay = host.querySelector('[data-desk-stage] [data-desk-overlay]')!;
     const copy = overlay.querySelector('[data-replica]') as HTMLElement;
-    assert.ok(copy, 'the copy is on the stage’s overlay layer'); assert.deepEqual(seen.lift, ['desk']);
+    assert.ok(copy, 'the copy is on the stage’s overlay layer'); assert.deepEqual(seen.lift, ['desk']); assert.deepEqual(seen.aims, ['framed'], 'LocAI Senses is told to look between the two hands');
     assert.match(copy.querySelector('img')!.getAttribute('src')!, /^data:image\/png;base64,/);
     assert.ok(overlay.querySelector('[data-replica-scan]'), 'the scan line is over the object while it lifts'); assert.ok(copy.classList.contains('is-arriving'));
     assert.equal(copy.getAttribute('data-replica-expanded'), 'no'); assert.equal(document.querySelector('[data-desk-expanded]'), null);
-    // Pinch and drag moves it (mirrored by default: raw x falling is rightward on the picture).
-    await D.rest();
+    // A hand that grips and stays still gets a border around what LocAI Senses finds there (no picture made, nothing lifted).
+    await D.settle(1500); await D.rest(); await D.settle();   // the lift's own moment (the scan line) ends first
+    assert.ok(seen.spots >= 1); assert.ok(overlay.querySelector('[data-replica-spot="held"]'), 'the border is on the picture'); assert.deepEqual(seen.lift, ['desk']);
+    // Pinch the copy and drag: it moves (mirrored by default: raw x falling is rightward on the picture). The copy is at
+    // 80% across as shown, so the pinch starts at raw x 0.25. A pinch elsewhere is not about the copy.
     const left0 = parseFloat((host.querySelector('[data-replica]') as HTMLElement).style.left);
-    for (let i = 0; i < 9; i++) await D.send([hand('pinch', 0.6 - i * 0.03)]);
+    for (let i = 0; i < 9; i++) await D.send([hand('pinch', 0.75 - i * 0.02)]);
+    assert.equal(parseFloat((host.querySelector('[data-replica]') as HTMLElement).style.left), left0, 'a pinch away from the copy does not move it');
+    await D.rest();
+    for (let i = 0; i < 9; i++) await D.send([hand('pinch', 0.31 - i * 0.02)]);
     const left1 = parseFloat((host.querySelector('[data-replica]') as HTMLElement).style.left);
     assert.ok(left1 > left0 + 10, `the copy follows the pinch (${left0}% → ${left1}%)`);
     await D.rest();
-    // Turn the object over and lift again: the other side, and Flip appears.
-    await D.expandGesture();
+    // Turn the object over and lift again (the button; raising it does the same): the other side, and Flip appears.
+    await D.click('[data-replica-lift]');
     assert.equal(host.querySelectorAll('[data-replica]').length, 1); assert.equal(host.querySelector('[data-replica]')!.getAttribute('data-replica-side'), 'back');
     await D.click('[data-replica-flip]'); assert.equal(host.querySelector('[data-replica]')!.getAttribute('data-replica-side'), 'front');
     // Up to here TAI has been shown nothing: no look route, no confirmation, no turn.
@@ -122,7 +135,7 @@ await provesAsync({ ...C, id: 'v6873.replicator.lift_handle_and_look_only_on_exp
     assert.equal(panel.querySelector('.ui-surface-title')!.textContent, 'guitar capo'); assert.match(panel.querySelector('[data-replica-notes]')!.textContent!, /clamps across the strings/);
     assert.deepEqual([...host.querySelectorAll('[data-replica] [data-replica-callout]')].map(b => b.textContent), ['spring', 'rubber pad', 'lever'], 'the parts he names are pinned to the copy');
     assert.ok([...host.querySelectorAll('[data-replica-callout]')].every(b => b.classList.contains('ui-button')));
-    assert.ok(panel.querySelector('[data-replica-keep-slot] [data-test-keep]'), 'the slot where keeping mounts its button');
+    assert.ok(host.querySelector('[data-replica-controls] [data-replica-keep-slot] [data-test-keep]'), 'the slot where keeping mounts its button, beside the copy’s own buttons');
     assert.ok(panel.querySelector('[data-replica-ask="what"]') && panel.querySelector('[data-replica-ask="label"]'));
     // A callout: TAI says more about it, with one more look.
     const looks = seen.liftLook;

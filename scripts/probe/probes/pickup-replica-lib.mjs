@@ -1,8 +1,11 @@
 // v6.8.7.3 D7 (Gate 5) — shared by the pickup-b replicator probes. While Ty uses the Desk Lab the page records, in
 // LocAI's local telemetry store (suite hands-workspace), one numbers-and-flags record for each:
 //   replica-standby  the close-up camera held ready at Start: warm, onDemand, standbyMs
-//   replica-lift     every Expand that asked for a still: found, fellBack, lifted, paired, enlarged, closeUpChosen, iphone,
-//                    warm, stillMs, analyzeMs, totalMs, gestureToReplicaMs, still and cut-out sizes, hands
+//   replica-spot     the Desk Lab asked where the object in a still hand (or between two framing hands) is, for the border:
+//                    found, framed, ms, boxWidth, boxHeight (shares of the picture)
+//   replica-lift     every lift that asked for a still (a raise, the Expand gesture around something, the button): found,
+//                    fellBack, lifted, paired, framed, aimed, raised, button, noClearObject, closeUpChosen, iphone, warm,
+//                    stillMs, analyzeMs, totalMs, gestureToReplicaMs, still and cut-out sizes, hands
 //   replica-gesture  the first frame of a move, a turn or the loupe, and each dock, dismiss and flip (one flag true)
 //   replica-look     a cut-out sent down the look path: sent, unavailable, expanded, first, asked
 // together with the Desk Lab's own per-second summaries (pickup-desk-lib.mjs). A probe can't hold an object up, so it asks
@@ -30,11 +33,17 @@ export function classifyLift(rows, ownerSawCopy = null) {
   const metrics = { lifts: lifts.length, found: found.length, stillTaken: lifts.some(m => m.stillWidth > 0),
     stillWidth: best?.stillWidth ?? -1, stillHeight: best?.stillHeight ?? -1, cutoutWidth: best?.cutoutWidth ?? -1, cutoutHeight: best?.cutoutHeight ?? -1, cutoutBytes: best?.cutoutBytes ?? -1,
     stillMs: r1(median(found.map(m => m.stillMs))), analyzeMs: r1(median(found.map(m => m.analyzeMs).filter(x => x >= 0))), gestureToReplicaMs: r1(median(found.map(m => m.gestureToReplicaMs))),
-    fromIphone: found.some(m => m.iphone === true), fellBack: lifts.some(m => m.fellBack === true) };
+    fromIphone: found.some(m => m.iphone === true), fellBack: lifts.some(m => m.fellBack === true),
+    raised: found.filter(m => m.raised === true).length, framed: found.filter(m => m.framed === true).length, byButton: found.filter(m => m.button === true).length,
+    noClearObject: lifts.filter(m => m.noClearObject === true).length, borders: of(rows, 'replica-spot').length, bordersFound: of(rows, 'replica-spot').filter(m => m.found === true).length };
+  // Owner Checkpoint B (c34e6835): the "object" was 1920 of 1920 pixels wide, the whole desk. A cut-out that is nearly the
+  // whole still is not a lift of an object, whatever Ty saw.
+  metrics.cutoutIsWholePicture = metrics.cutoutWidth > 0 && metrics.stillWidth > 0 && metrics.cutoutWidth >= metrics.stillWidth * 0.9 && metrics.cutoutHeight >= metrics.stillHeight * 0.9;
   if (ownerSawCopy !== null) metrics.ownerSawCopy = ownerSawCopy;
   if (!lifts.length) return { status: 'not-run', code: 'NO_LIFT_RECORDED', metrics };
   if (!metrics.stillTaken) return { status: 'fail', code: 'NO_STILL_TAKEN', metrics };
   if (!found.length) return { status: 'fail', code: 'NOTHING_FOUND_IN_HAND', metrics };
+  if (metrics.cutoutIsWholePicture) return { status: 'fail', code: 'CUTOUT_IS_THE_WHOLE_PICTURE', metrics };
   if (ownerSawCopy === false) return { status: 'fail', code: 'OWNER_SAW_NO_COPY', metrics };
   return { status: 'pass', code: 'LIFTED', metrics };
 }

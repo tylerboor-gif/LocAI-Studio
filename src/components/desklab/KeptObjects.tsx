@@ -1,7 +1,7 @@
 // ── desklab/KeptObjects.tsx (v6.8.7.3 D8) — keeping objects in the Desk Lab ──
-// `KeepControl` mounts in the enlarged copy's panel (DeskLab `keepSlot`): one Field for the name (TAI's, or a plain
-// default) and "Keep". It says "Kept" only after the store answered, or the store's own words when it refused.
-// `KeptObjectsDrawer` mounts under the gesture tests (DeskLab `drawerSlot`): what is kept on this Mac (name, date, small
+// `KeepControl` mounts beside the copy's buttons whenever a copy is on the stage (DeskLab `keepSlot`): one Field for
+// the name (TAI's, or a plain default) and "Keep". It says "Kept" only after the store answered, or the store's own words when it refused.
+// `KeptObjectsDrawer` mounts right under the camera (DeskLab `drawerSlot`): what is kept on this Mac (name, date, small
 // picture), "Put on the stage", a delete on each and "Clear all" behind a confirm. While a run is on it also takes the
 // owner's spoken object turns ("keep this object", "show me my capo", "forget this object") through objectTurns.ts.
 // Shared blocks only (Surface, Disclosure, Field, Button).
@@ -15,7 +15,7 @@ export function KeepControl({ stage }: { stage: ReplicaStage }) {
   const desk = keptDeskFor(stage);
   const s = useSyncExternalStore(stage.subscribe, stage.state, stage.state);
   const d = useSyncExternalStore(desk.subscribe, desk.state, desk.state);
-  const rep = s.expanded ? s.stage : null;
+  const rep = s.stage;
   const [typed, setTyped] = useState<{ id: string; name: string } | null>(null);
   if (!rep) return null;
   const kept = d.kept[rep.id], keeping = d.keeping === rep.id, error = d.keepError[rep.id];
@@ -48,7 +48,7 @@ export function KeptObjectsDrawer({ stage, running }: { stage: ReplicaStage; run
       {d.line && <p className="ui-note" role="status" data-kept-line>{d.line}</p>}
       {d.error && <p className="ui-note" role="status" data-kept-list-error>Couldn’t list kept objects: {d.error}</p>}
       {d.loading && !d.objects && <p className="ui-note">Looking…</p>}
-      {d.objects && !list.length && <p className="ui-note" data-kept-empty>Nothing kept yet. Enlarge a copy and press Keep, or say “keep this object”.</p>}
+      {d.objects && !list.length && <p className="ui-note" data-kept-empty>Nothing kept yet. Lift a copy and press Keep, or say “keep this object”.</p>}
       {!running && list.length > 0 && <p className="ui-note">Start the camera to put one on the stage.</p>}
       {list.length > 0 && <ul className="kept-objects-list" aria-label="Kept objects">
         {list.map(o => <li key={o.id} className="kept-object" data-kept-object={o.id}>

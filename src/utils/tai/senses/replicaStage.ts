@@ -1,9 +1,13 @@
 // ── senses/replicaStage.ts (v6.8.7.3 D7) — the replicator: copies of held objects on the Desk Lab stage, outside React ──
 //
 // One store for everything a replica is and does. React reads `state()` and re-renders only when it changes.
-//   Lift      the Desk Lab's expand gesture → `expandGesture()`: one still from the close-up camera (the iPhone when it
-//             is chosen, else the desk webcam; the iPhone falls back to the webcam with one line). An object in hand
-//             becomes a replica, or the other side of the replica already on the stage (flip pairing).
+//   Notice    `frame()` feeds LiftWatcher (liftTriggers.ts): a gripping hand held still, or two framing hands, and LocAI
+//             Senses is asked where the object is (no picture made). `spot` is the border drawn around it.
+//   Lift      Raising the spotted object toward the camera, the Expand gesture around something framed with both hands,
+//             or the button → one still, and the object in the part of it around the hand (or between the hands) becomes
+//             a replica, or the other side of the replica already on the stage (flip pairing). With the iPhone chosen
+//             for close-ups a held object's still comes from it (falling back to the desk webcam with one line).
+//             With a copy on the stage the Expand gesture enlarges it instead.
 //   Handle    `frame()` feeds ReplicaGestureTracker while a replica is on the stage: move, rotate, loupe, dock on the
 //             shelf (up to three), dismiss, flip.
 //   Look      TAI looks ONLY when a replica is enlarged (`expand`): the launcher puts that lift's cut-out in the local
@@ -13,8 +17,10 @@
 //   Nothing is saved. Cut-outs live in this object's memory and go when the run stops (`clear`).
 // Seam for keeping objects (Gate 6): `expandedReplica()` (front and back PNG bytes, name, notes) and `addReplica()`.
 import { confirmLook, discardCapture, discardLook, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
-import { liftLook, liftObject, liftRelease, liftStandby, liftNumbers, pngDataUri, type LiftBox, type LiftNumbers, type LiftResult } from './objectLift';
+import { liftLook, liftObject, liftRelease, liftStandby, liftNumbers, pngDataUri, spotObject, type LiftAim, type LiftBox, type LiftNumbers, type LiftResult } from './objectLift';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode } from './replicaGestures';
+import { LiftWatcher, framedAim, type LiftCue } from './liftTriggers';
+import type { TrackedHand } from './deskLab';
 
 export const SHELF_MAX = 3;
 /** Where callout `i` sits around the copy, in units of its own box (0 is the centre, ±0.5 the edges). */
@@ -26,6 +32,12 @@ export const GETTING_CLOSE_UP = 'Getting the close-up…';
 export const FIRST_QUESTION = 'What is this object? Say its name first, then name the parts you can see.';
 export const QUESTIONS = { what: 'What is this?', label: 'Read the label on this object.' } as const;
 const SHELF_FULL = 'The shelf is full. Push one away to make room.';
+export const NOTHING_FRAMED = 'I couldn’t pick out one object between your hands';
+export const LOST_SIGHT = 'I lost sight of it. Hold it still until the border appears, then raise it.';
+/** What Ty may ask out loud while a copy is enlarged for the picture to go along (his answer at Owner Checkpoint B). */
+export function asksAboutTheObject(text: string): boolean {
+  return /\bwhat(?:'s|’s| is| are)?\s+(?:this|that|it|these)\b|\bwhat\s+am\s+i\s+holding\b|\bwhat\s+(?:do|did)\s+you\s+see\b|\bread\b.{0,24}\b(?:label|text|writing|it|this|that)\b|\bwhat\s+does\s+(?:it|this|that|the\s+\w+)\s+say\b/i.test(text);
+}
 
 export interface ReplicaSide { png: Uint8Array; dataUri: string; width: number; height: number; /** what the launcher knows this cut-out by; null for one put back from keeping */ sha256: string | null }
 export interface Callout { id: string; label: string; kind: 'text' | 'part' }
@@ -47,6 +59,8 @@ export interface ReplicaState {
   stage: Replica | null; shelf: Replica[]; expanded: boolean; loupe: { x: number; y: number; u: number; v: number } | null; mode: ReplicaMode;
   /** the lift moment in progress: scan line over `box`, then the cut-out peels off */
   moment: ReplicaMoment | null; busy: boolean; line: string | null;
+  /** what LocAI Senses found in Ty's hand or between his hands, not lifted yet: the border on the picture (as shown) */
+  spot: { hand: string; mode: 'held' | 'framed'; box: LiftBox; at: number } | null;
   /** the iPhone's close-up, shown small only during a lift and while a replica is enlarged */
   inset: { dataUri: string | null; label: string } | null;
   closeUp: { id: string; label: string; standby: 'off' | 'warm' | 'on-demand' } | null;
@@ -55,16 +69,16 @@ export type ExpandOutcome = 'lifted' | 'paired' | 'enlarged' | 'nothing' | 'busy
 /** What the Desk Lab hands over so TAI can look: the conversation's own "say this" and whether he can look right now. */
 export interface ReplicaTai { /** null when TAI can look now; otherwise one plain line saying why not */ unavailable(): string | null; ask(text: string): Promise<unknown> | void }
 export interface ReplicaStageDeps {
-  lift?: typeof liftObject; standby?: typeof liftStandby; release?: typeof liftRelease; look?: typeof liftLook;
+  lift?: typeof liftObject; spot?: typeof spotObject; standby?: typeof liftStandby; release?: typeof liftRelease; look?: typeof liftLook;
   show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardLook;
   /** Text Apple Vision reads on the cut-out (lines), asked only when a replica is enlarged. */
   readText?: (dataUri: string) => Promise<string[]>;
   /** One numbers-and-flags record per standby, lift, first use of a gesture and look (no picture, no text). */
-  record?: (event: 'replica-standby' | 'replica-lift' | 'replica-gesture' | 'replica-look', metrics: Record<string, number | boolean>) => void;
+  record?: (event: 'replica-standby' | 'replica-lift' | 'replica-spot' | 'replica-gesture' | 'replica-look', metrics: Record<string, number | boolean>) => void;
   now?: () => number; cue?: () => void; aspect?: () => number; momentMs?: number; /** wait this long after an answer before the next look is armed */ rearmMs?: number;
 }
 
-const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: null, moment: null, busy: false, line: null, inset: null, closeUp: null };
+const EMPTY: ReplicaState = { stage: null, shelf: [], expanded: false, loupe: null, mode: null, moment: null, busy: false, line: null, spot: null, inset: null, closeUp: null };
 const clamp = (n: number, lo = 0.04, hi = 0.96) => Math.max(lo, Math.min(hi, n));
 let ids = 0;
 
@@ -85,6 +99,8 @@ export class ReplicaStage {
   private st: ReplicaState = EMPTY;
   private fns = new Set<() => void>();
   private tracker = new ReplicaGestureTracker();
+  private watcher = new LiftWatcher();
+  private spotting = false;
   private tai: ReplicaTai | null = null;
   private deskCamera: string | null = null;
   private momentTimer: ReturnType<typeof setTimeout> | null = null;
@@ -134,36 +150,52 @@ export class ReplicaStage {
     if (this.st.closeUp) void (this.deps.release ?? liftRelease)();
     this.dropLook(); this.unsubLook?.(); this.unsubLook = null;
     if (this.momentTimer) clearTimeout(this.momentTimer); this.momentTimer = null;
-    this.tracker.reset(); this.st = EMPTY; for (const f of [...this.fns]) f();
+    this.tracker.reset(); this.watcher.reset(); this.spotting = false; this.st = EMPTY; for (const f of [...this.fns]) f();
   }
 
-  /* ── lift (the Desk Lab's expand gesture) ── */
-  /** `mirror`: the picture is flipped, so the scan line is drawn where the object appears. */
-  async expandGesture(o: { mirror: boolean }): Promise<ExpandOutcome> {
+  /* ── lift ── */
+  /** The Expand gesture. A copy on the stage is enlarged (the moment TAI looks). With none, what Ty framed with both
+   *  hands (`hands`: the joints at the gesture) is lifted; when LocAI Senses picks out no single object there the answer
+   *  is 'nothing' and the Desk Lab enlarges the view, as it always did.
+   *  `mirror`: the picture is flipped, so the border and the scan line are drawn where the object appears. */
+  async expandGesture(o: { mirror: boolean; hands?: TrackedHand[]; aspect?: number }): Promise<ExpandOutcome> {
     if (this.st.busy || !this.deskCamera) return 'busy';
-    const gen = this.gen, started = this.now(), cu = this.st.closeUp, lift = this.deps.lift ?? liftObject;
-    this.set({ busy: true, line: cu && cu.standby !== 'warm' ? GETTING_CLOSE_UP : null, inset: cu ? { dataUri: null, label: cu.label } : null });
-    let r: LiftResult = await lift(cu?.id ?? this.deskCamera), fellBack = false, line: string | null = null;
+    if (this.st.stage && !this.st.expanded) { void this.expand(); return 'enlarged'; }
+    const aim = o.hands ? framedAim(o.hands, o.aspect) : null;
+    if (o.hands && !aim) { this.set({ line: `${NOTHING_FRAMED}.` }); return 'nothing'; }
+    return this.lift({ mirror: o.mirror, aim, via: 'frame' });
+  }
+  /** "Lift what I’m holding" (the button), or the spotted object raised toward the camera. */
+  async liftHeld(o: { mirror: boolean; aim?: LiftAim | null; via?: 'button' | 'raise' }): Promise<ExpandOutcome> {
+    return this.lift({ mirror: o.mirror, aim: o.aim ?? null, via: o.via ?? 'button' });
+  }
+  private async lift(o: { mirror: boolean; aim: LiftAim | null; via: 'frame' | 'button' | 'raise' }): Promise<ExpandOutcome> {
+    if (this.st.busy || !this.deskCamera) return 'busy';
+    const framed = o.aim?.mode === 'framed';
+    // The iPhone sees from another angle: it takes a held object's close-up, and is told nothing about where the hand is.
+    const gen = this.gen, started = this.now(), cu = framed ? null : this.st.closeUp, lift = this.deps.lift ?? liftObject;
+    this.set({ busy: true, spot: null, line: cu && cu.standby !== 'warm' ? GETTING_CLOSE_UP : null, inset: cu ? { dataUri: null, label: cu.label } : null });
+    let r: LiftResult = await lift(cu?.id ?? this.deskCamera, cu ? {} : { aim: o.aim }), fellBack = false, line: string | null = null;
     if (gen !== this.gen) return 'busy';
     if (cu && !r.found) {
       // The iPhone sees from another angle, may be out of view of the object, or may be gone: the desk webcam's own still.
       line = 'stillMs' in r ? `${cu.label} didn’t find anything in your hand, so this close-up is from the desk webcam.` : `${cu.label} isn’t connected, so this close-up is from the desk webcam.`;
-      fellBack = true; r = await lift(this.deskCamera);
+      fellBack = true; r = await lift(this.deskCamera, { aim: o.aim });
       if (gen !== this.gen) return 'busy';
     }
     const finish = (outcome: ExpandOutcome, patch: Partial<ReplicaState> = {}): ExpandOutcome => {
       const n = liftNumbers(r);
       this.lastLift = { ...(n ?? { stillWidth: 0, stillHeight: 0, hands: 0, stillMs: 0, totalMs: 0, warm: false, camera: '', analyzeMs: null, width: null, height: null, bytes: null }), found: r.found, fellBack, outcome, gestureToReplicaMs: this.now() - started };
       const l = this.lastLift;
-      this.record('replica-lift', { found: l.found, fellBack, lifted: outcome === 'lifted', paired: outcome === 'paired', enlarged: outcome === 'enlarged', closeUpChosen: !!cu, iphone: l.camera === 'continuity' || l.camera === 'desk-view', warm: l.warm,
+      this.record('replica-lift', { found: l.found, fellBack, lifted: outcome === 'lifted', paired: outcome === 'paired', enlarged: outcome === 'enlarged', closeUpChosen: !!cu, framed, aimed: !!o.aim, raised: o.via === 'raise', button: o.via === 'button',
+        noClearObject: !r.found && 'stillMs' in r && r.reason === 'no-clear-object', iphone: l.camera === 'continuity' || l.camera === 'desk-view', warm: l.warm,
         stillMs: l.stillMs, analyzeMs: l.analyzeMs ?? -1, totalMs: l.totalMs, gestureToReplicaMs: l.gestureToReplicaMs, stillWidth: l.stillWidth, stillHeight: l.stillHeight, cutoutWidth: l.width ?? -1, cutoutHeight: l.height ?? -1, cutoutBytes: l.bytes ?? -1, hands: l.hands });
       this.set({ busy: false, ...patch }); return outcome;
     };
     if (!r.found) {
       const cameraLine = 'message' in r && r.reason === 'camera-gone' ? 'The camera for close-ups disconnected.' : null;
-      // Nothing in hand: enlarge the replica on the stage if there is one; otherwise say so (the Desk Lab then enlarges the view, as before).
-      if (this.st.stage && !this.st.expanded) { this.set({ busy: false, inset: null, line: null }); void this.expand(); return finish('enlarged'); }
-      return finish('nothing', { inset: null, line: cameraLine ?? `${NOTHING_IN_HAND}.` });
+      // Nothing found: say so (after the Expand gesture the Desk Lab then enlarges the view, as before).
+      return finish('nothing', { inset: null, line: cameraLine ?? (framed ? `${NOTHING_FRAMED}.` : o.via === 'raise' ? LOST_SIGHT : `${NOTHING_IN_HAND}.`) });
     }
     const side: ReplicaSide = { png: r.png, dataUri: r.dataUri, width: r.width, height: r.height, sha256: r.sha256 };
     const box = o.mirror && !(cu && !fellBack) ? { ...r.box, x: 1 - r.box.x - r.box.w } : r.box;
@@ -190,20 +222,43 @@ export class ReplicaStage {
 
   /* ── handling with the hands ── */
   /** Every analysed frame while the run is on. Does nothing (and costs nothing) without a replica on the stage. */
-  frame(f: HandsFrame, o: { armed: boolean; mirror: boolean; sensitivity: number }, now = this.now()) {
+  frame(f: HandsFrame & { sourceWidth?: number; sourceHeight?: number }, o: { armed: boolean; mirror: boolean; sensitivity: number }, now = this.now()) {
     if (this.wantStandby) { this.wantStandby = false; void this.warmUp(); }
     const active = o.armed && !!this.st.stage && !this.st.busy;
+    // Where the copy is, as shown: a pinch has to start on it to handle it (generously: Ty reaches for it, not at it).
+    const rep0 = this.st.stage, copy = rep0 ? { x: this.st.expanded ? 0.5 : rep0.x, y: this.st.expanded ? 0.5 : rep0.y, r: Math.max(0.2, replicaWidth(rep0, this.st.expanded) * 0.9) } : null;
+    // Noticing what Ty holds or frames (the border, and the raise that lifts it). Off while a copy is enlarged or handled.
+    const watching = o.armed && !!this.deskCamera && !this.st.busy && !this.st.expanded && this.st.mode === null && !this.st.loupe;
+    for (const cue of this.watcher.update(f, { active: watching, sensitivity: o.sensitivity, onCopy: copy ? (x, y) => Math.hypot((o.mirror ? 1 - x : x) - copy.x, y - copy.y) <= copy.r : undefined }, now)) this.onCue(cue, o.mirror);
     if (!active && this.st.mode === null && !this.st.loupe) { this.tracker.update(f, { active: false, mirror: o.mirror, sensitivity: o.sensitivity }, now); return; }
-    const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity }, now);
+    const r = this.tracker.update(f, { active, mirror: o.mirror, sensitivity: o.sensitivity, copy }, now);
     for (const e of r.events) {
       // Recorded once per gesture: when a move, a turn or the loupe begins, and each dock, dismiss and flip.
       const open = e.type === 'move' || e.type === 'rotate' || (e.type === 'loupe' && e.on) ? e.type : null;
-      if (open ? this.gestureOpen !== open : e.type !== 'loupe') this.record('replica-gesture', { move: e.type === 'move', rotate: e.type === 'rotate', loupe: e.type === 'loupe', dock: e.type === 'dock', dismiss: e.type === 'dismiss', flip: e.type === 'flip' });
+      if (open ? this.gestureOpen !== open : e.type !== 'loupe') this.record('replica-gesture', { twoHandsInView: f.hands.length === 2, move: e.type === 'move', rotate: e.type === 'rotate', loupe: e.type === 'loupe', dock: e.type === 'dock', dismiss: e.type === 'dismiss', flip: e.type === 'flip' });
       this.gestureOpen = open;
       this.apply(e);
     }
     if (r.mode === null && !r.events.length) this.gestureOpen = null;
     if (r.mode !== this.st.mode) this.set({ mode: r.mode });
+  }
+  /** What the watcher noticed. A spot asks LocAI Senses where the object is (no picture is made) and draws its border. */
+  private onCue(c: LiftCue, mirror: boolean) {
+    const spot = this.st.spot;
+    if (c.type === 'lost') { if (spot?.hand === c.hand) this.set({ spot: null }); return; }
+    if (c.type === 'follow') { if (spot?.hand === c.hand) this.set({ spot: { ...spot, box: { ...spot.box, x: spot.box.x + (mirror ? -c.dx : c.dx), y: spot.box.y + c.dy } } }); return; }
+    if (c.type === 'raise') { if (spot?.hand === c.hand && spot.mode === 'held') void this.liftHeld({ mirror, aim: c.aim, via: 'raise' }); return; }
+    if (this.spotting || !this.deskCamera) return;
+    const gen = this.gen, camera = this.deskCamera;
+    this.spotting = true;
+    void (this.deps.spot ?? spotObject)(camera, c.aim).then(r => {
+      this.spotting = false;
+      if (gen !== this.gen) return;
+      this.record('replica-spot', { found: r.found, framed: c.aim.mode === 'framed', ms: r.ms, boxWidth: r.found ? Math.round(r.box.w * 1000) / 1000 : -1, boxHeight: r.found ? Math.round(r.box.h * 1000) / 1000 : -1 });
+      if (!r.found) { if (this.st.spot?.hand === c.hand) this.set({ spot: null }); return; }
+      if (this.st.busy || this.st.expanded) return;
+      this.set({ spot: { hand: c.hand, mode: c.aim.mode, box: mirror ? { ...r.box, x: 1 - r.box.x - r.box.w } : r.box, at: this.now() } });
+    }, () => { this.spotting = false; });
   }
   apply(e: ReplicaEvent) {
     const rep = this.st.stage;
@@ -292,7 +347,8 @@ export class ReplicaStage {
       const operationId = requestLook('camera', text, { direct: true });
       if (!(this.deps.show ?? showCapture)(capture, { targetLabel: 'the object you lifted', operationId })) return fail('failed', 'The close-up expired before TAI could look. Shrink it and enlarge it again.');
       this.lookOp = operationId; this.lookFor = rep.id;
-      await (this.deps.confirm ?? confirmLook)(text ? { question: text } : {});
+      // With no question of the stage's own, the look waits for Ty's next words, and only words about the object take it.
+      await (this.deps.confirm ?? confirmLook)(text ? { question: text } : { accept: asksAboutTheObject });
       if (!text) { this.patchReplica(rep.id, { look: { phase: 'answered', listening: true } }); return; }
       if (first && this.deps.readText) void this.deps.readText(side.dataUri).then(lines => this.addCallouts(rep.id, lines, 'text')).catch(() => undefined);
       await this.tai!.ask(text);

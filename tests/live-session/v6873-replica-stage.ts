@@ -6,8 +6,8 @@ import '../support/setup';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
-import { ReplicaStage, readAnswer, FIRST_QUESTION, GETTING_CLOSE_UP, NOTHING_IN_HAND, SHELF_MAX, type ReplicaStageDeps } from '../../src/utils/tai/senses/replicaStage';
-import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
+import { ReplicaStage, readAnswer, asksAboutTheObject, FIRST_QUESTION, GETTING_CLOSE_UP, LOST_SIGHT, NOTHING_FRAMED, NOTHING_IN_HAND, SHELF_MAX, type ReplicaStageDeps } from '../../src/utils/tai/senses/replicaStage';
+import { pngDataUri, type LiftAim, type LiftResult } from '../../src/utils/tai/senses/objectLift';
 import { confirmLook, finishLook, lookProgress, lookState, resetLookForTests, takeLook, type LookCapture } from '../../src/utils/tai/senses/look';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { TrackedHand } from '../../src/utils/tai/senses/deskLab';
@@ -19,8 +19,8 @@ const launcherCalls: string[] = [];
 setNativeTransportForTests((async (url: RequestInfo | URL) => { launcherCalls.push(new URL(String(url), 'http://x').pathname); return Response.json({ ok: true }); }) as typeof fetch);
 
 /** A synthetic hand (as in v6873-replica-gestures.ts): wrist at (x, y), fingers up the image. */
-function hand(shape: 'pinch' | 'fist', x = 0.5, y = 0.8): TrackedHand {
-  const at = (dx: number, dy: number): [number, number, number] => [x + dx, y + dy, 0.95];
+function hand(shape: 'pinch' | 'fist', x = 0.5, y = 0.8, k = 1): TrackedHand {
+  const at = (dx: number, dy: number): [number, number, number] => [x + dx * k, y + dy * k, 0.95];
   const joints: TrackedHand['joints'] = { wrist: at(0, 0) };
   (['index', 'middle', 'ring', 'little'] as const).forEach((f, i) => {
     const px = (i - 1.5) * 0.035, up = shape === 'pinch' && f === 'index';
@@ -34,12 +34,13 @@ const found = (camera = 'built-in', warm = false): LiftResult => { const png = n
 const miss = (camera = 'built-in'): LiftResult => ({ found: false, reason: 'no-object-near-hand', stillWidth: 1920, stillHeight: 1080, hands: 1, stillMs: 40, totalMs: 60, warm: false, camera });
 
 /** A stage on fakes for LocAI Senses and the launcher, with the production look state machine in between. */
-function rig(o: { lifts?: Record<string, () => LiftResult>; tai?: 'ready' | 'none' | string; answer?: (text: string) => string } = {}) {
+function rig(o: { spot?: (aim: LiftAim) => { found: true; box: { x: number; y: number; w: number; h: number }; ms: number } | { found: false; ms: number }; lifts?: Record<string, () => LiftResult>; tai?: 'ready' | 'none' | string; answer?: (text: string) => string } = {}) {
   resetLookForTests(); launcherCalls.length = 0;
-  const calls = { lift: [] as string[], standby: [] as string[], release: 0, look: [] as string[], cue: 0, asked: [] as string[], lines: [] as string[], records: [] as Array<{ event: string; metrics: Record<string, number | boolean> }> };
+  const calls = { aims: [] as Array<LiftAim | null>, spots: [] as LiftAim[], lift: [] as string[], standby: [] as string[], release: 0, look: [] as string[], cue: 0, asked: [] as string[], lines: [] as string[], records: [] as Array<{ event: string; metrics: Record<string, number | boolean> }> };
   let clock = 10_000, seq = 0, refs = 0;
   const deps: ReplicaStageDeps = {
-    lift: async id => { calls.lift.push(id); await tick(1); return (o.lifts?.[id] ?? (() => found()))(); },
+    spot: async (_id, aim) => { calls.spots.push(aim); return (o.spot ?? (() => ({ found: false as const, ms: 1 })))(aim); },
+    lift: async (id, opts) => { calls.lift.push(id); calls.aims.push(opts?.aim ?? null); await tick(1); return (o.lifts?.[id] ?? (() => found()))(); },
     standby: async id => { calls.standby.push(id); return id === 'gone' ? { ok: false as const, message: 'not connected' } : { ok: true as const, ms: 300 }; },
     release: async () => { calls.release++; },
     look: async side => { calls.look.push(side.sha256); return { imageRef: `img-${++refs}`, expiresAt: Date.now() + 120_000, sha256: side.sha256, preview: side.dataUri, source: 'camera', width: side.width, height: side.height, bytes: side.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: true } satisfies LookCapture; },
@@ -54,7 +55,7 @@ function rig(o: { lifts?: Record<string, () => LiftResult>; tai?: 'ready' | 'non
     // The conversation's own turn: it takes the armed look exactly as the Qwen responder does, and TAI answers.
     ask: async text => { calls.asked.push(text); const look = takeLook(text); if (!look) return; lookProgress('examining', look.operationId); finishLook('answered', { source: 'camera', outcome: 'answered', discarded: true } as never, null, { answer: (o.answer ?? (() => 'This is a guitar capo. It clamps across the strings. Parts: a spring, a rubber pad, and a lever.'))(text), operationId: look.operationId }); },
   });
-  const feed = (hands: TrackedHand[], dt = 66) => { clock += dt; stage.frame({ seq: ++seq, hands, receivedAt: clock }, { armed: true, mirror: false, sensitivity: 0.5 }, clock); };
+  const feed = (hands: TrackedHand[], dt = 66, mirror = false) => { clock += dt; stage.frame({ seq: ++seq, hands, receivedAt: clock }, { armed: true, mirror, sensitivity: 0.5 }, clock); };
   const hold = (make: (i: number, n: number) => TrackedHand[], ms: number) => { const n = Math.max(1, Math.round(ms / 66)); for (let i = 0; i <= n; i++) feed(make(i, n)); };
   return { stage, calls, feed, hold };
 }
@@ -105,23 +106,23 @@ await provesAsync({ ...C, id: 'v6873.replica.hands_move_magnify_dock_and_dismiss
 await provesAsync({ ...C, id: 'v6873.replica.second_lift_is_the_other_side', sourceRef: 'ReplicaStage.expandGesture pairing; flip; shelf limit' }, async () => {
   const { stage, calls } = rig();
   await stage.runStarted('desk', null);
-  await stage.expandGesture({ mirror: false });
+  await stage.liftHeld({ mirror: false });
   stage.apply({ type: 'flip' });
   assert.match(stage.state().line ?? '', /lift again/, 'with one side only, flip says how to get the other');
-  assert.equal(await stage.expandGesture({ mirror: false }), 'paired');
+  assert.equal(await stage.liftHeld({ mirror: false }), 'paired');
   const rep = stage.state().stage!;
   assert.ok(rep.back && rep.back.sha256 !== rep.front.sha256); assert.equal(rep.showing, 'back'); assert.equal(stage.state().shelf.length, 0, 'still one copy');
   stage.apply({ type: 'flip' }); assert.equal(stage.state().stage!.showing, 'front');
   stage.apply({ type: 'flip' }); assert.equal(stage.state().stage!.showing, 'back');
   // A copy with both sides stays whole: the next lift is a new copy and this one moves to the shelf.
-  assert.equal(await stage.expandGesture({ mirror: false }), 'lifted');
+  assert.equal(await stage.liftHeld({ mirror: false }), 'lifted');
   assert.equal(stage.state().shelf.length, 1); assert.equal(stage.state().shelf[0]!.id, rep.id); assert.equal(stage.state().stage!.back, null);
   // The shelf holds three. With it full and a whole copy on the stage, another lift is refused in one line; nothing is dropped.
-  for (let i = 0; i < 2; i++) { await stage.expandGesture({ mirror: false }); await stage.expandGesture({ mirror: false }); }
+  for (let i = 0; i < 2; i++) { await stage.liftHeld({ mirror: false }); await stage.liftHeld({ mirror: false }); }
   assert.equal(stage.state().shelf.length, SHELF_MAX);
   const before = calls.cue;
-  assert.equal(await stage.expandGesture({ mirror: false }), 'paired'); assert.equal(calls.cue, before + 1);
-  assert.equal(await stage.expandGesture({ mirror: false }), 'nothing');
+  assert.equal(await stage.liftHeld({ mirror: false }), 'paired'); assert.equal(calls.cue, before + 1);
+  assert.equal(await stage.liftHeld({ mirror: false }), 'nothing');
   assert.match(stage.state().line ?? '', /shelf is full/i); assert.equal(stage.state().shelf.length, SHELF_MAX); assert.equal(calls.cue, before + 1);
 });
 
@@ -159,7 +160,7 @@ await provesAsync({ ...C, id: 'v6873.replica.iphone_close_up_with_webcam_fallbac
 await provesAsync({ ...C, id: 'v6873.replica.tai_looks_only_when_it_is_enlarged', sourceRef: 'ReplicaStage: lift, move, rotate, loupe, flip, dock, undock → no look; expand → liftLook → look.ts showCapture/confirmLook (armed for exactly the question) → the turn takes it → answer beside the copy; collapse withdraws an armed look' }, async () => {
   const { stage, calls, hold } = rig();
   await stage.runStarted('desk', null);
-  await stage.expandGesture({ mirror: false }); await stage.expandGesture({ mirror: false });   // front and back
+  await stage.liftHeld({ mirror: false }); await stage.liftHeld({ mirror: false });   // front and back
   hold((i, n) => [hand('pinch', 0.3 + 0.2 * i / n)], 600); hold(() => [hand('fist')], 300); hold(() => [hand('pinch', 0.5, 0.7)], 900); hold(() => [hand('fist')], 300);
   stage.apply({ type: 'rotate', degrees: 30 }); stage.apply({ type: 'flip' }); stage.dock(); stage.undock(stage.state().shelf[0]!.id);
   assert.deepEqual(calls.look, [], 'lifting and handling a copy shows TAI nothing');
@@ -216,7 +217,7 @@ await provesAsync({ ...C, id: 'v6873.replica.seam_for_keeping_objects', sourceRe
   const { stage, calls } = rig();
   await stage.runStarted('desk', null);
   assert.equal(stage.expandedReplica(), null);
-  await stage.expandGesture({ mirror: false }); await stage.expandGesture({ mirror: false });
+  await stage.liftHeld({ mirror: false }); await stage.liftHeld({ mirror: false });
   assert.equal(stage.expandedReplica(), null, 'only an enlarged copy can be kept');
   await stage.expand();
   const kept = stage.expandedReplica()!;
@@ -229,6 +230,80 @@ await provesAsync({ ...C, id: 'v6873.replica.seam_for_keeping_objects', sourceRe
   await stage.expand();
   assert.equal(calls.look.length, looks, 'a kept object comes back with its notes; TAI is not shown it again');
   assert.equal(stage.expandedReplica()!.notes, kept.notes);
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.held_object_gets_a_border_and_a_raise_lifts_it', sourceRef: 'ReplicaStage.frame → LiftWatcher (grip held still → spot; hand grows → raise) → spotObject (box only) → state.spot (the border, following the hand) → liftHeld with the hand as aim' }, async () => {
+  const { stage, calls, hold, feed } = rig({ spot: aim => aim.mode === 'held' ? { found: true, box: { x: 0.42, y: 0.3, w: 0.1, h: 0.12 }, ms: 300 } : { found: false, ms: 300 } });
+  await stage.runStarted('desk', null);
+  // A fist that only passes through is not looked at; held still for half a second it is, once.
+  hold((i, n) => [hand('fist', 0.2 + 0.3 * i / n)], 400); assert.equal(calls.spots.length, 0, 'a moving hand is not looked at');
+  hold(() => [hand('fist', 0.5)], 700); await tick();
+  assert.equal(calls.spots.length, 1); assert.equal(calls.spots[0]!.mode, 'held');
+  const box = calls.spots[0]!.focus; assert.ok(box.x < 0.5 && box.x + box.w > 0.5 - 0.06 && box.y < 0.8 && box.h > 0.1, 'the aim is where that hand is');
+  assert.deepEqual(stage.state().spot && { mode: stage.state().spot!.mode, box: stage.state().spot!.box }, { mode: 'held', box: { x: 0.42, y: 0.3, w: 0.1, h: 0.12 } });
+  assert.deepEqual(calls.lift, [], 'the border makes no picture and lifts nothing');
+  assert.deepEqual(calls.records.find(r => r.event === 'replica-spot')!.metrics, { found: true, framed: false, ms: 300, boxWidth: 0.1, boxHeight: 0.12 });
+  // The border follows the hand.
+  hold((i, n) => [hand('fist', 0.5 + 0.06 * i / n)], 300);
+  assert.ok(Math.abs(stage.state().spot!.box.x - 0.48) < 0.005, `the border moved with the hand: ${stage.state().spot!.box.x}`);
+  // Raised toward the camera (the hand grows) and held: one lift, aimed at that hand.
+  hold(() => [hand('fist', 0.56, 0.8, 1.25)], 400); await tick(20);
+  assert.deepEqual(calls.lift, ['desk']); assert.equal(calls.aims[0]!.mode, 'held');
+  assert.ok(stage.state().stage, 'the copy is on the stage'); assert.equal(stage.state().spot, null, 'the border goes when the copy lifts');
+  assert.equal(calls.records.find(r => r.event === 'replica-lift')!.metrics.raised, true);
+  hold(() => [hand('fist', 0.56, 0.8, 1.25)], 1500); await tick(20);
+  assert.equal(calls.lift.length, 1, 'holding it up does not lift it again');
+  // An empty grip: no border, and raising it lifts nothing.
+  const empty = rig();
+  await empty.stage.runStarted('desk', null);
+  empty.hold(() => [hand('fist', 0.5)], 700); await tick(); empty.hold(() => [hand('fist', 0.5, 0.8, 1.3)], 500); await tick(20);
+  assert.equal(empty.calls.spots.length, 1); assert.equal(empty.stage.state().spot, null); assert.deepEqual(empty.calls.lift, []);
+  // The hand opens: the border goes. Mirrored, the border is drawn where the object appears.
+  const m = rig({ spot: () => ({ found: true, box: { x: 0.1, y: 0.3, w: 0.2, h: 0.2 }, ms: 200 }) });
+  await m.stage.runStarted('desk', null);
+  for (let i = 0; i < 12; i++) m.feed([hand('fist', 0.5)], 66, true);
+  await tick();
+  assert.equal(m.stage.state().spot!.box.x, 0.7);
+  m.feed([], 66, true);
+  assert.equal(m.stage.state().spot, null);
+  // Raised but LocAI Senses no longer finds it: said, and nothing lifts.
+  const lost = rig({ spot: () => ({ found: true, box: { x: 0.4, y: 0.3, w: 0.1, h: 0.1 }, ms: 200 }), lifts: { desk: () => miss() } });
+  await lost.stage.runStarted('desk', null);
+  lost.hold(() => [hand('fist', 0.5)], 700); await tick(); lost.hold(() => [hand('fist', 0.5, 0.8, 1.25)], 400); await tick(20);
+  assert.equal(lost.stage.state().stage, null); assert.equal(lost.stage.state().line, LOST_SIGHT);
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.expand_lifts_what_is_framed_or_enlarges_the_copy', sourceRef: 'ReplicaStage.expandGesture: hands at the gesture → framedAim → lift(mode framed, desk webcam); a copy on the stage is enlarged instead; no single object → nothing' }, async () => {
+  const { stage, calls } = rig();
+  await stage.runStarted('desk', { id: 'phone', label: 'iPhone' }, 'on-demand');
+  const two = [hand('fist', 0.3, 0.6), hand('fist', 0.7, 0.6)];
+  assert.equal(await stage.expandGesture({ mirror: false, hands: two, aspect: 16 / 9 }), 'lifted');
+  assert.deepEqual(calls.lift, ['desk'], 'what is framed on the desk is taken by the desk webcam, not the iPhone');
+  const aim = calls.aims[0]!; assert.equal(aim.mode, 'framed');
+  assert.ok(aim.focus.x > 0.2 && aim.focus.x + aim.focus.w < 0.8 && aim.focus.w > 0.3 && aim.focus.h > 0.3, `between the two hands: ${JSON.stringify(aim.focus)}`);
+  assert.equal(calls.records.find(r => r.event === 'replica-lift')!.metrics.framed, true);
+  // A copy is on the stage: Expand enlarges it and asks for no still.
+  assert.equal(await stage.expandGesture({ mirror: false, hands: two }), 'enlarged');
+  assert.equal(calls.lift.length, 1); assert.equal(stage.state().expanded, true);
+  // No single object between the hands: one line, and the Desk Lab enlarges the view as before.
+  const none = rig({ lifts: { desk: () => ({ ...miss(), reason: 'no-clear-object' }) } });
+  await none.stage.runStarted('desk', null);
+  assert.equal(await none.stage.expandGesture({ mirror: false, hands: two }), 'nothing');
+  assert.equal(none.stage.state().line, `${NOTHING_FRAMED}.`); assert.equal(none.calls.records.at(-1)!.metrics.noClearObject, true);
+  assert.equal(await none.stage.expandGesture({ mirror: false, hands: [hand('fist')] }), 'nothing', 'one hand frames nothing');
+  assert.equal(none.calls.lift.length, 1);
+});
+
+await provesAsync({ ...C, id: 'v6873.replica.a_waiting_look_goes_only_with_words_about_the_object', sourceRef: 'ReplicaStage.ask(null) → confirmLook({ accept: asksAboutTheObject }) → look.lookFor/takeLook' }, async () => {
+  for (const yes of ['What is this?', 'what am I holding', 'Read the label', 'can you read the text on it?', "what's that", 'What does the label say?']) assert.equal(asksAboutTheObject(yes), true, yes);
+  for (const no of ['What time is it?', 'Remind me to call Sam at five', 'Play some music', 'How is the weather today?']) assert.equal(asksAboutTheObject(no), false, no);
+  const { stage } = rig();
+  await stage.runStarted('desk', null);
+  await stage.liftHeld({ mirror: false }); await stage.expand(); await tick(20);
+  const look = stage.state().stage!.look;
+  assert.deepEqual(look, { phase: 'answered', listening: true }); assert.equal(lookState().phase, 'armed');
+  assert.equal(takeLook('What time is it?'), null, 'an unrelated question carries no picture'); assert.equal(lookState().phase, 'armed', 'and the look still waits');
+  assert.ok(takeLook('what am I holding?'), 'a question about the object takes it');
 });
 
 proves({ ...C, id: 'v6873.replica.name_and_parts_from_tais_answer', sourceRef: 'replicaStage.readAnswer' }, () => {

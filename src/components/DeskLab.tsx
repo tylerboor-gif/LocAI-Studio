@@ -31,8 +31,8 @@ const ENDED_WORDS: Record<string, string> = {
   stopped: 'Stopped. The camera is off.', 'middle-finger': 'Stopped by your middle finger. The camera is off.', 'camera-gone': 'The camera disconnected, so tracking stopped. The Desk Lab didn’t switch to another camera.',
   'screen-locked': 'Stopped because the screen locked. The camera is off.', hidden: 'Stopped because this tab was hidden. The camera is off.', error: 'Tracking stopped.',
 };
-export const GESTURE_HELP = 'Swipe: move one open hand sideways across the view. Expand: frame a shape with both hands, then widen them. Collapse: with the view enlarged, bring both hands slowly together. Stop: hold up only your middle finger for under a second. Rest your hands briefly between gestures.';
-export const REPLICA_HELP = 'Hold something up and make the Expand gesture to lift a copy of it onto the stage. Pinch and drag moves the copy. Two pinched hands turning rotates it. Pinch and hold opens a magnifier. Drag it to a side edge and let go to put it on the shelf. Push an open palm toward the camera to let it go. To see the other side, turn the object over and lift again, then turn your open hand over to flip the copy. With nothing in your hand, Expand enlarges the copy for you and TAI, and Collapse shrinks it back.';
+export const GESTURE_HELP = 'Swipe: move one open hand sideways across the view. Expand: frame a shape with both hands, then widen them (around something on the desk, that lifts a copy of it; with a copy on the stage, it enlarges the copy). Collapse: with the view enlarged, bring both hands slowly together. Stop: hold up only your middle finger for under a second. Rest your hands briefly between gestures.';
+export const REPLICA_HELP = 'Hold something in one hand and keep it still for a moment: a border appears around what LocAI found. Raise it toward the camera and a copy lifts onto the stage. Or frame something on the desk with both hands (a border appears) and widen them. Pinch the copy and drag to move it. Two pinched hands turning rotates it. Pinch it and hold still to open a magnifier. Drag it to a side edge and let go to put it on the shelf. Push an open palm toward the camera to let it go. To see the other side, turn the object over and lift again, then turn your open hand over to flip the copy. Your other hand can rest in view. With a copy on the stage, Expand enlarges it for you and TAI, and Collapse shrinks it back.';
 export const DESK_PRIVACY = 'Frames stay on this Mac and aren’t saved. TAI sees a still only when you enlarge an object you lifted. Nothing is kept unless you say to keep it.';
 /* The close-up camera: the Desk Lab's own choice (the desk webcam when unset), and whether the iPhone is held ready. */
 const CLOSE_UP_KEY = 'locai.deskLab.closeUp', CLOSE_UP_READY_KEY = 'locai.deskLab.closeUpReady';
@@ -112,8 +112,10 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
   useEffect(() => session.onFrame((f, c) => replicas.frame(f, c)), [session, replicas]);
   useEffect(() => session.onGesture(action => {
     if (action === 'expand') {
-      // Expand lifts what is held. With nothing in hand it enlarges the copy on the stage, or, with no copy, the view (as before).
-      void replicas.expandGesture({ mirror: mirrorNow.current }).then(outcome => {
+      // Expand enlarges the copy on the stage. With no copy it lifts what the two hands framed, or, when LocAI Senses picks
+      // out no single object there, enlarges the view (as before).
+      const at = session.latestFrame();
+      void replicas.expandGesture({ mirror: mirrorNow.current, hands: at?.hands ?? [], aspect: at && at.sourceHeight > 0 ? at.sourceWidth / at.sourceHeight : undefined }).then(outcome => {
         if (!session.state().running) return;
         if (outcome === 'nothing') setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2));
         else if (outcome !== 'enlarged') session.configure({ expanded: false });   // a lift leaves nothing enlarged, so Expand works again
@@ -168,6 +170,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
       <ReplicaPanel stage={replicas} running={running} mirror={mirror} keepSlot={keepSlot} />
       <DeskReadouts session={session} />
     </Surface>
+    {drawerSlot?.(replicas, running)}
     <Surface data-desk-gestures aria-labelledby="desk-gestures-h">
       <SurfaceHead id="desk-gestures-h" level={3} title="Gesture tests" help="Each card shows what the detector picks up. Sensitivity is on the right." />
       <DeskGestureCards session={session} />
@@ -176,7 +179,6 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
       <Disclosure title="How to do the gestures" data-desk-gesture-help><p className="ui-note">{GESTURE_HELP}</p></Disclosure>
       <Disclosure title="How to lift and handle an object" data-desk-replica-help><p className="ui-note">{REPLICA_HELP}</p></Disclosure>
     </Surface>
-    {drawerSlot?.(replicas, running)}
   </>;
 
   const side = <>
