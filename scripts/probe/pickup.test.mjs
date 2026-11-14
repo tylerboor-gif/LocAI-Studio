@@ -11,7 +11,8 @@ import { run as routingCost, summarize } from './probes/pickup-routing-cost.mjs'
 import { run as routingFlagged, score, QUESTION, FOLLOW_UP, NON_ANSWER_QUESTION, SCRIPTED_NON_ANSWER } from './probes/pickup-routing-flagged.mjs';
 import { run as pccQuota, quotaResult } from './probes/pickup-pcc-quota.mjs';
 import { run as pccEscalation, escalationResult, PROMPT } from './probes/pickup-pcc-escalation.mjs';
-import { run as bargein, timing } from './probes/pickup-bargein.mjs';
+import { run as bargein, timing, decisionFacts, notStoppedCode, PARAGRAPH } from './probes/pickup-bargein.mjs';
+import { looksLikeEcho, recognitionLed, addressedToTai } from '../tai-native/interruption-words.mjs';
 import { createLocalServices } from '../locai-local-services.mjs';
 
 /* One loopback launcher with the fixture twins, reached through the probes' own fetch (LAUNCHER rewritten to its port). */
@@ -175,7 +176,7 @@ test('pickup-pcc-escalation: asks first; one fixed prompt through the TAI Cloud 
 
 test('pickup-bargein: voice → silence from LocAI Voice\'s own events; one owner round per setting (LocAI Voice twin)', async () => {
   const ev = [{ type: 'bargeIn', replyId: 'r', at: 1300, detectedAt: 1300, voiceOnsetAt: 1000, cause: 'speech', betweenSentences: false }, { type: 'ttsEnded', utteranceId: 'r-s2', completed: false, at: 1420, stopLatencyMs: 120 }];
-  assert.deepEqual(timing(ev, 'r'), { stopped: true, onsetReported: true, voiceToSilenceMs: 420, detectMs: 300, stopLatencyMs: 120, betweenSentences: false });
+  assert.deepEqual(timing(ev, 'r'), { stopped: true, confirmed: true, onsetReported: true, voiceToSilenceMs: 420, detectMs: 300, stopLatencyMs: 120, betweenSentences: false });
   assert.equal(timing([{ type: 'ttsEnded', utteranceId: 'r-s6', completed: true, at: 9 }], 'r').stopped, false);
   assert.equal(timing([{ ...ev[0], voiceOnsetAt: undefined }, ev[1]], 'r').onsetReported, false);
   const L = await twinLauncher();
@@ -191,4 +192,51 @@ test('pickup-bargein: voice → silence from LocAI Voice\'s own events; one owne
   const skipped = await bargein({ platform: 'linux', twin: true, fetchImpl: L.fetchImpl, ask: async q => (/Start\?/.test(q) ? 'y' : 's'), settleMs: 100 });
   assert.equal(skipped.status, 'not-run'); assert.equal(skipped.code, 'OWNER_SKIPPED_A_ROUND');
   assert.deepEqual(await bargein(down), { status: 'not-run', code: 'LOCAI_NOT_RUNNING' });
+});
+
+test('pickup-bargein: a round that did not stop is named by what LocAI Voice decided (Checkpoint B)', async () => {
+  // Events as BargeIn.swift emits them (interruptionDecision, yield, yieldEnded, echoSuppressed): scalars and codes only.
+  const dec = (decision, x = {}) => ({ type: 'interruptionDecision', replyId: 'r', decision, accepted: false, policy: 'conversational', wordCount: 2, echo: false, energyAgeMs: 40, basis: 'energy', ...x });
+  const none = { stopped: false, confirmed: false };
+  // Two words that do not name TAI, loud enough: conversational pauses at the sentence end, then resumes.
+  const paused = [dec('too-few-words', { wordCount: 1 }), dec('yield-unattributed'), { type: 'yield', replyId: 'r' }, { type: 'echoSuppressed', reason: 'playback-turn-without-confirmed-interruption' }, { type: 'yieldEnded', replyId: 'r', outcome: 'resumed' }, dec('echo', { replyId: 'another-reply' })];
+  const f = decisionFacts(paused, 'r', 'conversational');
+  assert.deepEqual(f, { decisions: 2, decidedEcho: 0, decidedTooFewWords: 1, decidedEnergyNotQualified: 0, decidedEnergyExpired: 0, decidedYield: 1, decidedInterrupt: 0, decidedOther: 0,
+    recognitionLed: 0, energyQualified: true, maxWords: 2, policyApplied: true, yields: 1, yieldResumed: 1, yieldExpired: 0, turnsDropped: 1, echoTurns: 0 });
+  assert.equal(notStoppedCode(none, f), 'YIELDED');
+  assert.equal(notStoppedCode(none, decisionFacts([...paused.slice(0, 3), { type: 'yieldEnded', replyId: 'r', outcome: 'expired' }], 'r', 'conversational')), 'YIELD_EXPIRED');
+  // His exact words were TAI's own a moment before: refused as echo under either setting.
+  const echo = decisionFacts([dec('echo', { echo: true }), { type: 'echoSuppressed' }], 'r', 'conversational');
+  assert.equal(notStoppedCode(none, echo), 'ECHO'); assert.deepEqual([echo.decidedEcho, echo.echoTurns], [1, 1]);
+  // Too quiet for the energy gate and the words did not carry it.
+  const quiet = decisionFacts([dec('energy-not-qualified', { energyAgeMs: -1 }), dec('too-few-words', { energyAgeMs: -1, wordCount: 1 })], 'r', 'conversational');
+  assert.equal(notStoppedCode(none, quiet), 'ENERGY_NOT_QUALIFIED'); assert.equal(quiet.energyQualified, false);
+  assert.equal(notStoppedCode(none, decisionFacts([dec('too-few-words', { wordCount: 1 })], 'r', 'conversational')), 'TOO_FEW_WORDS');
+  // Nothing was decided at all (no words reached LocAI Voice while TAI spoke), the setting was another one, or the
+  // interruption was confirmed and no sentence was cut.
+  assert.equal(notStoppedCode(none, decisionFacts([], 'r', 'conversational')), 'NO_DECISION');
+  assert.equal(notStoppedCode(none, decisionFacts([dec('interrupt-speech', { policy: 'immediate', accepted: true })], 'r', 'conversational')), 'OTHER_POLICY');
+  assert.equal(notStoppedCode({ stopped: false, confirmed: true }, f), 'CONFIRMED_NO_SILENCE');
+  assert.equal(timing([{ type: 'bargeIn', replyId: 'r', at: 5, detectedAt: 5, cause: 'speech' }], 'r').confirmed, true);
+  // A stop the words carried when the energy gate had refused says so.
+  assert.equal(decisionFacts([dec('interrupt-speech', { accepted: true, basis: 'recognition-command', energyAgeMs: -1 })], 'r', 'conversational').recognitionLed, 1);
+
+  // The paragraph TAI reads never says the words Ty is asked to say: LocAI Voice's echo rule would take his exact
+  // words for TAI's own from that sentence on, under either setting (the earlier paragraph did, from its second sentence).
+  for (let i = 1; i <= PARAGRAPH.length; i++) {
+    const said = PARAGRAPH.slice(0, i).join(' ');
+    assert.equal(looksLikeEcho('TAI, wait', said), false, `sentence ${i}`);
+    assert.equal(recognitionLed('TAI, wait', said), 'command', `sentence ${i}`);
+  }
+  assert.equal(looksLikeEcho('TAI, wait', 'Whenever you are ready, say TAI, wait, in your normal speaking voice.'), true);
+
+  // The whole probe against the LocAI Voice twin: Ty's words written as something that does not name TAI.
+  assert.equal(addressedToTai('Ty wait'), false);
+  const L = await twinLauncher();
+  const ask = async (q) => { if (/Press Enter/.test(q)) setTimeout(() => { void L.simulate('Ty wait'); }, 250); return /Start\?/.test(q) ? 'y' : ''; };
+  const r = await bargein({ platform: 'linux', twin: true, fetchImpl: L.fetchImpl, ask, settleMs: 100, event: () => {} });
+  assert.equal(r.status, 'fail', JSON.stringify(r)); assert.equal(r.code, 'CONVERSATIONAL_NOT_STOPPED_YIELDED');
+  assert.deepEqual([r.metrics.conversational_stopped, r.metrics.conversational_yields, r.metrics.conversational_yieldResumed, r.metrics.conversational_turnsDropped], [false, 1, 1, 1], JSON.stringify(r));
+  assert.equal(r.metrics.immediate_stopped, true, 'the same words stop him under immediate');
+  for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers and flags only');
 });
