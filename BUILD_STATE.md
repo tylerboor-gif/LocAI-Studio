@@ -1,15 +1,14 @@
-# v6.8.7.3 — Pick It Up (built; Owner Checkpoint B pending)
+# v6.8.7.3 — Pick It Up (built; Owner Checkpoint B run, re-run pending)
 
 **QUALIFICATION IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus`
-from `main` at `25e25e69`. All gates are built and pushed, Linux-verified: cleanup and debts; conversation routing with
-Apple's private cloud third; memory that notices and fades, past conversations with dates, the Mac-side store; Say and
-late reminders; source pills; Desk Lab performance; the replicator; keeping objects. Owner Checkpoint A was run by Ty
-on `9ea94cd6` (pickup-a 12 pass, 4 fail); its fixes are pushed and not yet re-run on his Mac ("think hard", pre-screen
-routing, the date for "last time", talking over TAI on a quiet microphone, three probe fixes). The sandbox Mac compiled
-this build's Swift and passed its Swift tests and quick-lane tests on `1a590077`. Not fixed, by design: Apple's voice
-speaking first in a session (the record now says why; no cause yet). No Mac receipt for Gates 4–7. No candidate.
-Status, questions and next steps: [RESUME](RESUME.md) · [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md) ·
-[Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md).
+from `main` at `25e25e69`. All gates built. Ty ran Owner Checkpoint B on `c34e6835` (pickup-b 17 pass, 4 fail, 2 not
+run): the Checkpoint A fixes passed except talking over TAI under "conversational" (cause not yet named; the probe now
+reports it). The Desk Lab was reworked from his receipt and notes: the lift looks only at the part of the picture
+around the hand or between two framing hands (the receipt's cut-out was the whole picture), a border around what was
+found, raise to lift, one-hand gestures with the other hand in view, Keep beside the copy, a larger picture. Two probe
+faults fixed, five old claims retired (`preflight` passes), a switch for the memory probe's aging route. All of this
+is Linux-verified only; the changed Swift has not been compiled. No candidate.
+Status and next steps: [RESUME](RESUME.md) · [Checkpoint B](docs/build-contract/v6.8.7.3/CHECKPOINT_B.md).
 
 # v6.8.7.2 — Check-Up (in development)
 

@@ -40,3 +40,22 @@ the twin (`fixture-senses.mjs`), the three replica probes.
 
 ## The rest of the receipt
 
+| Step | Result | What it means | What was done |
+|---|---|---|---|
+| `pickup-routing-flagged` | FAIL `FOLLOW_UP_WITHOUT_HISTORY` | **Probe fault, proven on Linux.** A Qwen turn reports what its request carried on its generation receipt; the probe looked on the route record, where only Apple puts it, so it read "no history". The app does send the history. The same probe also expected the wrong route label for a caught non-answer, so `nonAnswerCaughtBeforeSpeech` read false. | Probe fixed, with new numbers and a separate code for "history not reported". Its test now runs the app's real Qwen responder. No product change. |
+| `pickup-bargein` | FAIL `CONVERSATIONAL_NOT_STOPPED` (immediate stopped in 2.7 s) | **Cause not provable from this receipt.** No regression was found in the Checkpoint A change. Two readings fit: (a) the recogniser wrote "TAI" as "Ty", which is not one of TAI's names, so "Ty wait" was two ordinary words: conversational pauses at the sentence end and resumes, immediate stops; (b) the probe's own paragraph contained the words Ty was asked to say, so they were refused as TAI's echo. | No product change (house rule 15). The probe now reports what LocAI Voice decided (decision codes, whether the level qualified, pauses and how they ended), and a failure carries its reason, e.g. `CONVERSATIONAL_NOT_STOPPED_YIELDED`. The paragraph no longer contains the words to say. |
+| `insights-apple-bridge` | FAIL `WAIT_TAI_SPEAKING` | Unchanged, only on Ty's Mac. | Left in place until talking over TAI passes under both settings. |
+| `pickup-replica-closeup`, `pickup-replica-look` | NOT RUN | No iPhone run; the look was skipped. | Nothing. |
+| Everything else (17) | PASS | Includes the Checkpoint A fixes: check-ups ran (Apple 14 s, Qwen 20 s), the Say was heard, memory, store import, Desk Lab smooth at 29.5 pictures a second. | |
+
+`sandbox-ci` on `c34e6835` ended with no log to read (the sandbox Mac was shut down for the checkpoint, as asked).
+
+**If the next receipt says `CONVERSATIONAL_NOT_STOPPED_YIELDED`:** the question for Ty is whether "Ty" should count as
+TAI's name when he is talking over him.
+
+**The five old claims** are retired: the four `v6833.ollama.*` everywhere, `governor.evidence` only for the file that
+no longer makes it (it is still a live claim in `governor-evidence.ts`). `preflight` passes.
+
+**The memory probe's aging route** has a switch: TAI Memory › Matching and storage › "Let the memory probe age its own
+test memory", on by default, kept on the Mac. Off, the launcher refuses the route and the probe reports NOT RUN
+`AGING_ROUTE_OFF`.
