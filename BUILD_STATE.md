@@ -1,15 +1,15 @@
-# v6.8.7.3 — Pick It Up (in development)
+# v6.8.7.3 — Pick It Up (built; Owner Checkpoint B pending)
 
-**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version still reads 6.8.7.2 (bumped at Gate 7). Branch
-`claude/brave-fermat-w9igus` from `main` at `25e25e69`. Done and pushed, Linux-verified only: Gates 0–4 (cleanup and
-debts, conversation routing, memory and the Mac-side store, Say and source pills, Desk Lab performance) and the store
-half of Gate 6 (kept objects). Owner Checkpoint A was run by Ty on `9ea94cd6` (pickup-a 12 pass, 4 fail; hands-on
-findings); the fixes are pushed and not yet proven on his Mac: "think hard" reaches Apple's private cloud, pre-screen
-routing is the default, "last time" answers with a date, talking over TAI no longer depends on the microphone's level,
-"Remind me" is delivered late like Say, chart legends, three probe fixes. This session's Swift change
-(`Voice/BargeIn.swift`) has not been compiled anywhere yet. Gate 5 (the replicator) is in progress on a helper branch;
-Gate 6's stage wiring and Gate 7 are not started. No candidate. Status, remaining work and questions:
-[RESUME](RESUME.md) · [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md).
+**QUALIFICATION IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus`
+from `main` at `25e25e69`. All gates are built and pushed, Linux-verified: cleanup and debts; conversation routing with
+Apple's private cloud third; memory that notices and fades, past conversations with dates, the Mac-side store; Say and
+late reminders; source pills; Desk Lab performance; the replicator; keeping objects. Owner Checkpoint A was run by Ty
+on `9ea94cd6` (pickup-a 12 pass, 4 fail); its fixes are pushed and not yet re-run on his Mac ("think hard", pre-screen
+routing, the date for "last time", talking over TAI on a quiet microphone, three probe fixes). The sandbox Mac compiled
+this build's Swift and passed its Swift tests and quick-lane tests on `1a590077`. Not fixed, by design: Apple's voice
+speaking first in a session (the record now says why; no cause yet). No Mac receipt for Gates 4–7. No candidate.
+Status, questions and next steps: [RESUME](RESUME.md) · [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md) ·
+[Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md).
 
 # v6.8.7.2 — Check-Up (in development)
 

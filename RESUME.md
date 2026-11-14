@@ -7,136 +7,80 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 ## State
 
+Version 6.8.7.3. Every gate is built and verified on Linux. **Owner Checkpoint B is ready to run.** Nothing in this
+build is proven on Ty's Mac except what his `pickup-a` receipt on `9ea94cd6` passed. No candidate is named.
+
 | Gate | State |
 |---|---|
-| 0 Debts and housekeeping | Done on Linux. [Cleanup](docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md) · [debts](docs/build-contract/v6.8.7.3/GATE_0_DEBTS.md). Archive branch: `archive/evidence-pre-v6873` (stays a branch; never merged). |
-| 1 Conversation (D1, D9) | Done on Linux. [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [barge-in and probes](docs/build-contract/v6.8.7.3/GATE_1_BARGEIN_AND_PROBES.md). |
-| 2 Memory and the Mac-side store (D2, D3) | Done on Linux. [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [screen and skills](docs/build-contract/v6.8.7.3/GATE_2_MEMORY_SCREEN_AND_SKILLS.md). |
-| 3 Say, and source pills (D4, D5) | Done on Linux. [Gate 3](docs/build-contract/v6.8.7.3/GATE_3.md). |
-| A | **Run by Ty on `9ea94cd6`** (12 pass, 4 fail). Receipts read, fixes pushed: [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md). The fixes are not yet proven on Ty's Mac. |
-| 4 Desk Lab performance (D6) | Done on Linux. [Gate 4](docs/build-contract/v6.8.7.3/GATE_4.md). |
-| 5 The replicator (D7) | **In progress** on helper branch `gate5-replicator` (worktree `.claude/worktrees/gate5-replicator`, not pushed). See "Gate 5". |
-| 6 Keeping objects (D8) | **Store half done** ([store](docs/build-contract/v6.8.7.3/GATE_6_STORE.md)): files under `.locai/tai/objects/`, routes, page client, phrases, `pickup-objects` probe. The Keep button, the drawer and the voice hooks wait for Gate 5's stage. |
-| 7 Close | Not started. |
-
-Nothing new is proven on Ty's Mac. No candidate is named.
+| 0 Debts and housekeeping | Done. [Cleanup](docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md) · [debts](docs/build-contract/v6.8.7.3/GATE_0_DEBTS.md). Archive branch `archive/evidence-pre-v6873` (stays a branch; never merged). |
+| 1 Conversation (D1, D9) | Done. [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [barge-in and probes](docs/build-contract/v6.8.7.3/GATE_1_BARGEIN_AND_PROBES.md). |
+| 2 Memory and the Mac-side store (D2, D3) | Done. [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [screen and skills](docs/build-contract/v6.8.7.3/GATE_2_MEMORY_SCREEN_AND_SKILLS.md). |
+| 3 Say, and source pills (D4, D5) | Done. [Gate 3](docs/build-contract/v6.8.7.3/GATE_3.md). |
+| A | Run by Ty on `9ea94cd6` (12 pass, 4 fail). Fixes pushed, not yet re-run: [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md). |
+| 4 Desk Lab performance (D6) | Done. [Gate 4](docs/build-contract/v6.8.7.3/GATE_4.md). |
+| 5 The replicator (D7) | Done. [Gate 5](docs/build-contract/v6.8.7.3/GATE_5.md). |
+| 6 Keeping objects (D8) | Done. [Gate 6](docs/build-contract/v6.8.7.3/GATE_6.md) · [store](docs/build-contract/v6.8.7.3/GATE_6_STORE.md). |
+| 7 Close | Done. [Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md): the Checkpoint B command and the ten hands-on steps. |
 
 ## Continue here (for a fresh session)
 
-1. **Merge Gate 5** when its helper branch is finished: `git merge gate5-replicator` (expect small conflicts in
-   `scripts/probe/probe-list.json`, `scripts/probe/pickup-desk.test.mjs` and `scripts/locai-tai-services.mjs`; the
-   Gate 6 store already added `pickup-objects` at the end of `pickup-b`). If the branch is gone, the list under
-   "Gate 5" is the work.
-2. **Wire Gate 6's UI** onto the stage: a Keep button on the expanded replica, "keep/save" by voice
-   (`objectIntentOf` in `src/utils/tai/objects/objectIntents.ts`), "show me my ⟨name⟩", "forget this object", and a
-   "Kept objects" drawer (delete each, "Clear all" with a confirm from the blocks) using
-   `src/utils/tai/objects/keptObjects.ts`. Mounted tests. Then `GATE_6.md`.
-3. **Gate 7** (below), then call Owner Checkpoint B.
-4. **Read sandbox-ci** for the newest push. It is the first compile of this session's Swift change
-   (`Voice/BargeIn.swift`, `recognitionLed`) and the first run of its Swift scenarios (`tests/support/voice-bargein/`:
-   Y5, Y12–Y14, and the `led` word probes compared with `interruption-words.mjs`). If a scenario disagrees, fix the
-   rule in one place and its twin. Known and inherited there: `evals-package-build` (no Swift Testing macros).
-5. Run `npm run test:quick` before each push (needs `git fetch --depth=200 origin main` once in a fresh clone).
+1. **Ty runs Owner Checkpoint B** ([Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md)): pull in GitHub Desktop,
+   restart LocAI, `npm run probe -- --stage pickup-b --sha $(git rev-parse HEAD)`, the ten steps, then "receipts are
+   in". `pickup-b` holds every `pickup-a` step, so it also re-checks the Checkpoint A fixes.
+2. **When he says so, read the receipt** from issue #101 (`npm run probe:verify`, or the GitHub tools) and any
+   conversation exports he attaches. Sort each failure: this build, inherited, environment or probe. Fix one thing at
+   a time, with the receipt naming the cause (house rule 15).
+3. **If talking over TAI works on his Mac,** retire `apple-bridge` (`v683.b.apple_end_to_end`), as he agreed.
+4. **If Apple's voice still speaks first,** read the "Reply voice" section of that conversation's export before
+   changing anything in `scripts/locai-tai-services.mjs` (the first-audio limit) or the Pocket warm-up.
+5. **Then name the candidate** (the branch tip; push nothing after naming it). Ty starts the sandbox Mac, dispatches
+   the milestone grid on that SHA and decides the merge. Never dispatch the grid or merge.
+6. Run `npm run test:quick` before each push (a fresh clone needs `git fetch --depth=200 origin main` first).
 
-### What Ty should re-check after pulling (Checkpoint A, second pass)
+## What the sandbox Mac has shown
 
-1. Say "think hard about it" on a question: the stage says "Thinking harder (Apple's private cloud)".
-2. Have two short conversations, wait half a minute, then ask "what did we talk about last time?": the answer names
-   the date.
-3. Talk over TAI under each setting; say just "stop" or "wait". If it still fails, export that conversation: its
-   record now says how each attempt was decided.
-4. If Apple's voice still speaks first, export that conversation: "Reply voice" now says why Pocket was late.
-5. `npm run probe -- --stage pickup-a --sha $(git rev-parse HEAD)` once more (for the Say step, wait for the voice
-   before pressing Enter).
-
-## Gate 5: what existed at the start of this session, and what the helper branch is building
-
-**Built and tested on Linux**
-
-| Piece | Where |
-|---|---|
-| Six replica gestures (move, rotate, loupe, dock, dismiss, flip); nothing triggers on a hand at rest | `src/utils/tai/senses/replicaGestures.ts`, `tests/live-session/v6873-replica-gestures.ts` |
-| Cut-out plan: the object touching a hand is chosen, the hand trimmed away | `scripts/tai-native/Senses/ObjectCutout.swift`, `tests/support/object-cutout/main.swift`, `tests/live-session/v6873-object-cutout.ts` (Swift only; runs on the sandbox Mac) |
-| The lift in LocAI Senses: module `objectLift`, ops `standby`, `release`, `lift` (one full-resolution still, Vision foreground mask, hands found in that same still, PNG with transparency, in memory only) | `scripts/tai-native/Senses/ObjectLiftModule.swift`; consent rule in `scripts/tai-native/consent.mjs` (uses the Desk Lab's `desk-lab` grant) |
-
-**Left to build (D7 in the plan is the spec)**
-
-1. **Fixture twin** for `objectLift` in `scripts/tai-native/fixture-senses.mjs` and `fixture-broker.mjs` (a small fixture
-   PNG; behaves: nothing-in-hand, camera-gone), then add `'objectLift'` to the module list in
-   `tests/live-session/tai-native-broker.ts`.
-2. **Page client** `src/utils/tai/senses/objectLift.ts`: `standby`, `release`, `lift` through `nativeInvoke`, with the
-   per-use `desk-lab` grant. Check how `startDeskRun` gets its grant; a lift during a run may need its own grant or the
-   launcher may need to let the running Desk Lab's grant cover it. Decide the safer way and test it.
-3. **Lift on expand.** In a `session.onGesture` listener for `'expand'` (`src/utils/tai/senses/deskSession.ts`): call
-   `lift`. If nothing is in hand, TAI says "I don't see anything in your hand" and expand does what it does today.
-4. **The replica layer.** Mount as `children` of `DeskStage` (`src/components/desklab/DeskStage.tsx`, the
-   `[data-desk-overlay]` layer). Feed `ReplicaGestureTracker` from `DeskSession.frame()` while a replica is on the stage.
-   State: position, scale, rotation, selected, expanded, loupe, shelf (up to three), front and back.
-5. **The moment.** Scan line over the object's box in the preview (the lift result has `box`), the cut-out peels off
-   with a glow and grows onto the stage, TAI's orb turns to it, a quiet sound cue (off when LocAI is muted). Reduced
-   motion gets a simple fade.
-6. **Flip pairing.** After a lift, a second lift of the turned object pairs as front and back.
-7. **TAI looks when it's expanded.** Expanding is the consent moment: that one still goes down the existing look path
-   (`src/utils/tai/senses/look.ts`), with the line "TAI is looking at this object." Analysis beside the replica.
-   Callouts: text Vision reads and parts TAI names, pinned as labels; pinching a label has TAI say more. Voice while
-   expanded: "what is this?", "read the label". The look path must fire only on expand (a test and a probe step).
-8. **Two cameras.** One `Select`: "Close-ups: Desk webcam · iPhone". iPhone in warm standby during the session
-   (`objectLift.standby`), its picture shown only as a small inset during a lift and while a replica is expanded. If the
-   iPhone finds nothing in hand or isn't connected, fall back to the desk webcam's still and say so in one line. If
-   standby costs too much (probe), start it on demand and show "Getting the close-up…".
-9. **Privacy copy** on the Desk Lab changes, in plain words: frames stay on the Mac and aren't saved; a still reaches
-   TAI only when Ty expands an object; nothing is kept unless he says to keep it. Also update the `desk-lab` consent
-   wording in `consent.mjs` ("Nothing is saved or sent to a model" is no longer true once D7 ships).
-10. **Tests:** mounted tests of the stage with the twin; the look-only-on-expand test. **Probes for `pickup-b`:** iPhone
-    standby cost, time from gesture to still per camera, the webcam's frame rate with standby on, a lift on Ty's desk
-    (still taken, object found, cut-out size, time from gesture to replica), each new gesture recognised once, the look
-    path fired only on expand.
-11. Release-notes line: edges around fingers are rough in this first version.
-12. Write `docs/build-contract/v6.8.7.3/GATE_5.md`.
-
-## Gate 6 (D8): store half done
-
-What exists is in [GATE_6_STORE.md](docs/build-contract/v6.8.7.3/GATE_6_STORE.md). Left: the UI wiring in "Continue
-here" 2, and the `pickup-b` steps for kept, recalled, deleted on the real stage.
-
-## Gate 7, not started
-
-- Version 6.8.7.3 in `package.json`; release notes; `BUILD_STATE.md` (not yet updated for this build) and this file true.
-- Reports in `docs/build-contract/v6.8.7.3/` (each folder must stay under 400 KB; `npm run check:artifacts`).
-- A 10-step hands-on list for Ty. `pickup-b` must hold everything in `pickup-a` plus the Desk Lab steps (it does today;
-  add Gate 5 and 6 steps). Add `pickup-a` / `pickup-b` to `docs/PROBE_KIT.md`'s stage list.
-- Then Owner Checkpoint B. Never dispatch the milestone grid or merge; Ty does both.
+`sandbox-ci` on `1a590077` (Gates 0–5 and the Checkpoint A fixes): typecheck, build, the three native apps (so this
+session's Swift compiles: `Voice/BargeIn.swift`, `Senses/ObjectLiftModule.swift`), LocAI Browser, the Swift-only test
+files (including the barge-in scenarios and the Swift-versus-twin word rules) and every quick-lane test PASS. Its one
+failure, `evals-package-build` (`FRAMEWORK_NOT_USED`: Apple's Evaluations is not visible to that Mac's compiler), is
+that Mac's toolchain; it passes on Ty's Mac. The quick lane reports ESCALATED (E1, E4, UNCOVERED), answered by the
+one milestone run. No sandbox result yet for the Gate 6–7 merge.
 
 ## Loose ends
 
-- Quick lane on `ded5ec8a` + the triggers-test fix: every selected test passes on Linux except the Swift-compiling
-  files (NOT RUN: no Swift here). Escalations: E1, E4, UNCOVERED (`pickup-store-import.mjs`,
-  `scripts/qualification/v687-desk-visual.mjs`).
-- `preflight` still fails on 5 "removed" claims from the v6.8.7.2 Ollama removal (Question 2 below). The 30 undeclared
+- `preflight` still fails on 5 "removed" claims from the v6.8.7.2 Ollama removal (Question 2). The 30 undeclared
   claims are declared.
+- Not built as the plan words it (Gate 5 report): TAI's orb turns when he looks, not at the lift; "I don't see
+  anything in your hand" is shown, not spoken; the lift sound has its own switch (LocAI has no single mute); labels
+  sit around the copy's edge, not at positions.
+- A kept object put back on the stage shows its saved notes; TAI does not look at it again (the launcher only sends
+  cut-outs lifted in the current run).
+- `pickup-b` has no step that keeps, recalls and deletes on the real stage; `pickup-objects` proves the store through
+  the launcher, and hands-on step 10 covers the stage.
+- Object phrases are caught in the local voice options only, not in Grok or Gemini Live sessions.
 - `scripts/qualification/v6863-ui-interactions.cjs` drives the old stepped automation builder. Nothing runs it.
-- `apple-bridge` is to be retired once Ty confirms talking over TAI works (his answer to the old question 6).
-- A Say with no LocAI window open: a later build (Ty's answer to the old question 7).
-- sandbox-ci for `9ea94cd6` ended with no log (the runner went away). No sandbox result exists for this session's pushes yet.
+- A Say with no LocAI window open: a later build (Ty's answer).
+- `docs/TEST_DISPOSITION.md`: section counts are current; the grand totals at the top were stale before this build.
 
 ## Questions for Ty
 
-1. **Apple's voice at the start of a session.** Not fixed yet, on purpose: the record didn't say why Pocket was late.
-   It does now. After pulling, if it happens again, export that conversation and attach it. Memory was tight during
-   your run (2.4 GB available), which is the likeliest cause; shutting the sandbox Mac down during voice use should help.
+1. **Apple's voice at the start of a session.** Not fixed, on purpose: the record didn't say why Pocket was late. It
+   does now ("Reply voice" in a conversation's export). If it happens again, export that conversation and attach it.
+   Memory was tight during your run (2.4 GB available), the likeliest cause.
 2. **Five old Ollama claims.** The claims register still lists four `v6833.ollama.*` claims and `governor.evidence`
-   for test files that no longer make them (Ollama was removed in v6.8.7.2). Bringing the register fully up to date
-   means marking those five as retired. May I retire them? (It touches `suites.ts`, which the milestone run covers.)
-3. **The probe-only memory route (old question 13), in plain words.** To prove "an unused memory fades after 30 days"
-   without waiting 30 days, the memory probe asks LocAI to age one memory. LocAI only agrees for a memory the probe
-   itself just created and marked; it can't touch a real memory. Keeping it means every later check-up of memory can
-   prove fading on your Mac. Removing it means that proof needs a 30-day wait or a special build. It is left in, as
-   built. Say if you'd rather have it behind a setting.
-4. **Kept objects.** "Show me my ⟨name⟩" brings back a kept object only when one matches; otherwise it means what it
-   meant before ("show me my calendar"). And "forget this object" acts on the replica on the stage. Say if either
-   should differ.
-
-Answered at Checkpoint A (see the [report](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md)): the old questions 1 and 3–15.
+   for test files that no longer make them. May I mark those five retired, so `preflight` passes?
+3. **The probe-only memory route, in plain words.** To prove "an unused memory fades after 30 days" without waiting,
+   the memory probe asks LocAI to age one memory. LocAI agrees only for a memory the probe itself just made and
+   marked; it can't touch a real one. Left in, as built. Say if you'd rather have it behind a setting.
+4. **Voice while a copy is enlarged.** After TAI's first answer, the next thing you say (within two minutes) also
+   carries the picture to the local model, whatever you ask. Limit it to "what is this?" and "read the label"?
+5. **Lifting.** A second lift becomes the other side of the copy on the stage (put the first on the shelf to lift
+   something else), and a full shelf refuses a new lift. Both right?
+6. **Keeping.** An unnamed object is kept as "Object kept ⟨date⟩"; "keep this object" also keeps a copy that isn't
+   enlarged; "show me my ⟨name⟩" recalls only when a kept object matches; the drawer shows pictures for the 40
+   newest. Say if any should differ.
+7. **Text read on an object.** The cut-out passes through LocAI's private exchange folder for that one read and is
+   deleted at once. Acceptable under "frames aren't saved"?
 
 ## Owner-accepted exceptions (carried unchanged from v6.8.7.2)
 
@@ -157,7 +101,7 @@ Full text: [v6.8.7.1 RESUME at close](docs/build-contract/v6.8.7.1/RESUME_AT_CLO
 
 ## Escalations for the one milestone run
 
-- **E1:** `src/utils/bench/suites.ts`, `scripts/quick-lane.mjs`.
+- **E1:** `src/utils/bench/suites.ts`, `scripts/quick-lane.mjs`, `package.json` and `package-lock.json` (version 6.8.7.3).
 - **E4:** `sessionProtocol.ts` changed (answered model, context record, sources): the selection exceeds 240 s.
 - **E2/E3:** `scripts/tai-store/telemetry.mjs`, `scripts/tai-store/triggers.mjs` (the Say action, late reminders), `scripts/tai-native/consent.mjs` (objectLift), `scripts/locai-tai-services.mjs` (kept-objects routes), `scripts/heal/remote-lane.mjs` (checkpoint zip), cloud lanes, memory store, the quota read, preference modules.
 - **Deleted code:** `scripts/check-current-authority.py` (paperwork script, D10).
