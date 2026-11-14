@@ -402,6 +402,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const deskTai = useMemo(() => ({
     unavailable: () => !lookSessionLive ? 'Start a conversation with TAI and he’ll look at what you enlarge.' : lookUnsupportedReason(session.mode),
     ask: (text: string) => controller.say(text),
+    // Desk Lab rework D11: is a conversation on, and can its model see?
+    live: () => lookSessionLive, cantSee: () => lookUnsupportedReason(session.mode),
   }), [lookSessionLive, session.mode, controller]);
   const lookOwner = useRef({ epoch: session.epoch, mode: session.mode });
   useEffect(() => {

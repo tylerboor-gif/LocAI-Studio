@@ -367,6 +367,7 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     '../../surface/voidField',
     /* v6.8.6.4: the remote-origin indicator reads the relay's presence state (a plain read-only module, no transport). */
     '../../utils/tai/remote/remotePresence',
+    '../../utils/tai/senses/deskPresence',
     /* v6.8.7.1 D6: the shared UI blocks (IconButton for Move / Restore / Close). A pure view module, checked below. */
     '../ui']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");

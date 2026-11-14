@@ -6,8 +6,10 @@ import Foundation
 var out: [String] = []
 for path in CommandLine.arguments.dropFirst() {
     guard let data = FileManager.default.contents(atPath: path), let clip = deskDecodeClip(data) else { out.append("BAD \(path)"); continue }
-    out.append("CLIP \((path as NSString).lastPathComponent)")
-    out.append(contentsOf: deskReplayLines(clip))
+    let name = (path as NSString).lastPathComponent
+    out.append("CLIP \(name)")
+    // a "sides-" clip is a held object's hands: the sides tracker runs on it (desk-memory.mjs deskSidesLines)
+    out.append(contentsOf: name.hasPrefix("sides-") ? deskSidesLines(clip, restArea: 40) : deskReplayLines(clip))
 }
 // a 40 x 30 crop: instance 1 is a block at (10..<26, 8..<20), instance 2 fills the whole crop's border (the desk)
 var labels = [UInt8](repeating: 0, count: 40 * 30)
@@ -19,4 +21,21 @@ out.append("A \(a.instance) \(Int((a.inside * 1000).rounded())) \(Int((a.cover *
 let m = deskHomography([DeskPoint(x: 10, y: 90), DeskPoint(x: 90, y: 92), DeskPoint(x: 80, y: 12), DeskPoint(x: 20, y: 10)])!
 let p = deskApply(deskInvert3(m)!, 50, 50)
 out.append("H \(Int((p.x * 10000).rounded())) \(Int((p.y * 10000).rounded()))")
+// More sides (D5): a 60 x 60 crop around a holding hand, half a grid pixel per label pixel, one hand capsule (10,30)–(30,30) r 6.
+// Instance 1 is the hand itself; instance 2 is whatever each case puts in it.
+let sideZone = [DeskZone(ax: 10, ay: 30, bx: 30, by: 30, r: 6)]
+func inSideZone(_ x: Int, _ y: Int) -> Bool {
+    let px = Double(x) + 0.5, py = Double(y) + 0.5, t = max(0, min(1, (px - 10) / 20)), ex = px - (10 + t * 20), ey = py - 30
+    return ex * ex + ey * ey <= 36
+}
+for (x0, y0, x1, y1) in [(0, 0, 0, 0), (28, 22, 48, 40), (26, 35, 58, 45), (20, 2, 59, 58), (34, 26, 40, 34)] {
+    var g = [UInt8](repeating: 0, count: 60 * 60)
+    for y in 0..<60 { for x in 0..<60 { if inSideZone(x, y) { g[y * 60 + x] = 1 } else if x >= x0 && x < x1 && y >= y0 && y < y1 { g[y * 60 + x] = 2 } } }
+    let c = deskSideCut(labels: g, width: 60, height: 60, zones: sideZone, restArea: 80, gridPerLabel: 0.5)
+    out.append("M \(c.found) \(c.count) \(c.instances) \(c.x0) \(c.y0) \(c.x1) \(c.y1)")
+}
+let back = DeskSides(object: 1, restArea: 40, x: 32, y: 32, tMs: 0)
+back.setDown(area: 300); let farBefore = back.ended
+back.setDown(area: 50)
+out.append("R \(farBefore) \(back.ended)")
 print(out.joined(separator: "\n"))

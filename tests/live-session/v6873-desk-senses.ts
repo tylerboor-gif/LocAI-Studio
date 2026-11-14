@@ -15,7 +15,7 @@ import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
 import { decodeClip, replayClip } from '../../scripts/tai-native/desk-memory.mjs';
 import { FIX_CORNERS } from '../../scripts/tai-native/desk-fixtures.mjs';
 import { setNativeTransportForTests, nativeInvoke, nativeConsentGrant } from '../../src/utils/tai/nativeClient';
-import type { DeskStatus, DeskObjectInfo, DeskSnapshot } from '../../src/utils/tai/senses/deskProtocol';
+import type { DeskStatus, DeskObjectInfo, DeskSideInfo, DeskSnapshot } from '../../src/utils/tai/senses/deskProtocol';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -46,17 +46,18 @@ const desk = async <T = Record<string, any>>(args: Record<string, unknown>) => (
 const lift = async (object: number) => (await nativeInvoke<Lift>('senses', 'objectLift', 'lift', { object }, { consentRef: await grant() })).result;
 /** A Desk Lab run on the fixture webcam (with the fixture work area unless told otherwise): its frames, objects and order. */
 function track(args: Record<string, unknown> = { desk: { corners: FIX_CORNERS } }) {
-  const ac = new AbortController(), frames: Frame[] = [], objects: DeskObjectInfo[] = [], order: string[] = [];
+  const ac = new AbortController(), frames: Frame[] = [], objects: DeskObjectInfo[] = [], sides: DeskSideInfo[] = [], order: string[] = [];
   const done = (async () => {
     const consentRef = await grant();
     return nativeInvoke('senses', 'handPose', 'track', { deviceId: 'fixture-camera-1', fps: 30, ...args }, { consentRef, deadlineMs: 120_000, signal: ac.signal, trace: false,
       onChunk: (c: any) => {
         if (c.deskObject) { objects.push(c.deskObject); order.push(`object:${c.deskObject.id}`); return; }
+        if (c.deskSide) { sides.push(c.deskSide); order.push(`side:${c.deskSide.side}`); return; }
         frames.push(c); for (const e of c.desk?.events ?? []) order.push(`event:${e.id}`);
       } }).catch((e: unknown) => e);
   })();
   const events = () => frames.flatMap(f => f.desk?.events ?? []);
-  return { frames, objects, order, events, async stop() { ac.abort(); await done; }, ready: () => until(() => frames.length > 0, 'the Desk Lab run streams') };
+  return { frames, objects, sides, order, events, async stop() { ac.abort(); await done; }, ready: () => until(() => frames.length > 0, 'the Desk Lab run streams') };
 }
 
 await provesAsync({ ...C, id: 'v6873.desk.track_reports_events_then_objects_and_lifts_their_pictures', sourceRef: 'handPose.track {desk.corners} → twin plays SCENES.threeObjects through desk-memory.mjs DeskMemory → desk on every frame, deskObject after each event → objectLift.lift {object} → launcher joins the pieces' }, async () => {
@@ -215,6 +216,30 @@ await provesAsync({ ...C, id: 'v6873.desk.lamp_colour_change_is_no_event', sourc
     await run.stop();
     assert.ok(run.frames.length > 20 && run.frames.every(f => f.desk));
     assert.deepEqual([run.events().length, run.objects.length], [0, 0]);
+  } finally { await L.close(); }
+});
+
+await provesAsync({ ...C, id: 'v6873.desk.sides_after_a_pickup_arrive_and_lift_until_stop', sourceRef: 'twin --behave desk-sides → SCENES.objectTaken: removed → deskSide (found, picture held) + deskSide (found:false) → objectLift.lift {object: side} → gone after the run' }, async () => {
+  const L = await launcher('desk-fast,desk-sides');
+  try {
+    const run = track();
+    await until(() => run.sides.length >= 2, 'two tries at closer views after the pick-up');
+    const removed = run.events().find(e => e.kind === 'removed')!;
+    assert.ok(removed, 'the box was picked up');
+    const [a, b] = run.sides;
+    assert.deepEqual([a!.object, b!.object], [removed.id, removed.id], 'both views belong to the object that left');
+    assert.ok(run.order.indexOf(`event:${removed.id}`) < run.order.indexOf(`side:${a!.side}`), 'after the pick-up');
+    assert.deepEqual([a!.found, a!.n, a!.width, a!.height], [true, 1, 40, 40]); assert.ok(a!.side > 200000 && a!.bytes! > 0);
+    assert.deepEqual([b!.found, b!.n, b!.bytes], [false, 1, 0], 'a try that found nothing adds nothing');
+    assert.ok(b!.side > a!.side);
+    const got = await lift(a!.side);
+    assert.equal(got.found, true); assert.deepEqual([got.width, got.height, got.camera], [40, 40, 'desk-memory']);
+    assert.deepEqual([...Buffer.from(got.cutout!, 'base64').subarray(0, 4)], [0x89, 0x50, 0x4e, 0x47]);
+    assert.equal((await lift(b!.side)).reason, 'no-picture', 'nothing is held for the failed try');
+    await run.stop();
+    const plain = track({}); await plain.ready();
+    assert.equal((await lift(a!.side)).reason, 'no-picture', 'the closer views are forgotten when the run ends');
+    await plain.stop();
   } finally { await L.close(); }
 });
 

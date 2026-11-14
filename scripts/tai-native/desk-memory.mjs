@@ -342,6 +342,105 @@ export function deskInstanceShape(labels, lw, lh, instance) {
   return { count, hull, box: [x0, y0, x1 + 1, y1 + 1] };
 }
 
+/* ── more sides (D5, Desk Checkpoint 2): closer views of a picked-up object while it is held in view and steady ── */
+// Started when an object leaves its spot (desk memory's "removed": its at-rest size in grid pixels and its picture id are
+// known). Fed each frame's hands; says "take a view now" when the hand nearest the object's last place has been in view
+// and steady for SIDES_STEADY_MS, at least SIDES_GAP_MS after the last try, with fewer than SIDES_MAX views and within
+// SIDES_WINDOW_MS of the pick-up. Ends when something of about its size is set down (it returned), at SIDES_MAX views, or
+// at the end of the window. Best effort: a try that finds nothing adds nothing. No model decides.
+// Palm lengths are only a unit for "steady" and for the crop around the hand, never a gesture.
+export const SIDES_MAX = 4;
+export const SIDES_GAP_MS = 1200, SIDES_WINDOW_MS = 30000, SIDES_STEADY_MS = 400, SIDES_STEADY_PALMS = 0.15;
+export const SIDES_AREA_MIN = 0.25, SIDES_AREA_MAX = 6, SIDES_SLIVER = 6;
+export const SIDES_RETURN_MIN = 0.5, SIDES_RETURN_MAX = 2;
+export const SIDES_CROP_PALMS = 1.5;
+/** The grip: around each hand capsule, this many times its radius. An instance with a pixel in it is "in the hand". */
+export const SIDES_GRIP = 1.5;
+
+/** One hand's palm ({ joints }): its centre (between the wrist and the middle knuckle), its length, and the box
+ *  [x0, y0, x1, y1] of its confident joints, in grid pixels. Null without a confident wrist and middle knuckle. */
+export function deskPalm(hand, w, h) {
+  const j = hand?.joints ?? {}, at = n => { const q = j[n]; return q && q[2] >= 0.3 ? [q[0] * w, q[1] * h] : null; };
+  const wrist = at('wrist'), knuckle = at('middleMCP');
+  if (!wrist || !knuckle) return null;
+  const palm = Math.hypot(knuckle[0] - wrist[0], knuckle[1] - wrist[1]);
+  if (!(palm > 1)) return null;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of Object.keys(j)) { const p = at(n); if (p) { x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); } }
+  return { x: (wrist[0] + knuckle[0]) / 2, y: (wrist[1] + knuckle[1]) / 2, palm, box: [x0, y0, x1, y1] };
+}
+
+export class DeskSides {
+  /** `restArea`: the object's at-rest outline area, grid pixels; (x, y): where it lay, grid pixels. */
+  constructor(object, restArea, x, y, tMs) {
+    this.object = object; this.restArea = restArea; this.since = tMs; this.views = 0; this.tries = 0; this.ended = false; this.pending = false;
+    this.hand = null; this.lastTry = -Infinity; this.followSince = -1; this.at = [x, y]; this.track = [];
+  }
+  /** Something of about its size was set down: it is back on the desk, and the views end. */
+  setDown(area) { if (area >= this.restArea * SIDES_RETURN_MIN && area <= this.restArea * SIDES_RETURN_MAX) this.ended = true; }
+  /** One analysed frame (`hands`: the joints message's hands). True: take a view of `this.hand` now. */
+  feed(hands, w, h, tMs) {
+    if (tMs - this.since > SIDES_WINDOW_MS || this.views >= SIDES_MAX) this.ended = true;
+    if (this.ended) { this.hand = null; return false; }
+    let best = null, bestD = Infinity;
+    for (const hand of hands ?? []) { const p = deskPalm(hand, w, h); if (p) { const d = Math.hypot(p.x - this.at[0], p.y - this.at[1]); if (d < bestD) { best = p; bestD = d; } } }
+    if (!best) { this.hand = null; this.track = []; this.followSince = -1; return false; }
+    const p = best;
+    this.hand = p; this.at = [p.x, p.y];
+    if (this.followSince < 0) this.followSince = tMs;
+    this.track.push([tMs, p.x, p.y]);
+    while (this.track.length && tMs - this.track[0][0] > SIDES_STEADY_MS) this.track.shift();
+    let moved = 0;
+    for (const q of this.track) moved = Math.max(moved, Math.hypot(q[1] - p.x, q[2] - p.y));
+    const steady = tMs - this.followSince >= SIDES_STEADY_MS && moved < SIDES_STEADY_PALMS * p.palm;
+    return steady && !this.pending && tMs - this.lastTry >= SIDES_GAP_MS;
+  }
+  /** A view is being taken (no other until it is done). */
+  tried(tMs) { this.pending = true; this.lastTry = tMs; this.tries++; }
+  /** The view is done: it added a side, or nothing. */
+  done(added) { this.pending = false; if (added) this.views++; if (this.views >= SIDES_MAX) this.ended = true; }
+}
+
+/** What is in the hand that is not the hand. `labels`: lw*lh instance labels of the crop around the holding hand (0 =
+ *  background). `zones`: the hand capsules (deskHandZones) in label pixels. Keeps the instances that touch the hand,
+ *  without the hand's own pixels; an instance that reaches all four sides of the crop is the desk and is skipped. Found
+ *  when the kept area, in grid pixels (`gridPerLabel`: grid pixels per label pixel), is SIDES_AREA_MIN…SIDES_AREA_MAX
+ *  times `restArea` and its box's short side is at least SIDES_SLIVER grid pixels. `keep`: 1 for each kept pixel. */
+export function deskSideCut(labels, lw, lh, zones, restArea, s) {
+  const out = { found: false, count: 0, instances: 0, box: [0, 0, 0, 0], keep: new Uint8Array(0) };
+  if (!(lw > 0 && lh > 0) || labels.length !== lw * lh) return out;
+  const inHand = new Uint8Array(lw * lh), touches = new Uint8Array(256);
+  const ix0 = new Int32Array(256).fill(lw), iy0 = new Int32Array(256).fill(lh), ix1 = new Int32Array(256).fill(-1), iy1 = new Int32Array(256).fill(-1);
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+    const px = x + 0.5, py = y + 0.5, i = y * lw + x, n = labels[i];
+    let hand = false, grip = false;
+    for (const z of zones) {
+      const dx = z[2] - z[0], dy = z[3] - z[1], len2 = dx * dx + dy * dy, qx = px - z[0], qy = py - z[1];
+      const t = len2 > 0 ? Math.max(0, Math.min(1, (qx * dx + qy * dy) / len2)) : 0;
+      const ex = qx - t * dx, ey = qy - t * dy, d2 = ex * ex + ey * ey, g = z[4] * SIDES_GRIP;
+      if (d2 <= g * g) grip = true;
+      if (d2 <= z[4] * z[4]) { hand = true; break; }
+    }
+    if (hand) inHand[i] = 1;
+    if (grip && n) touches[n] = 1;
+    if (n) { if (x < ix0[n]) ix0[n] = x; if (x > ix1[n]) ix1[n] = x; if (y < iy0[n]) iy0[n] = y; if (y > iy1[n]) iy1[n] = y; }
+  }
+  const use = new Uint8Array(256);
+  for (let n = 1; n < 256; n++) if (touches[n] && !(ix0[n] <= 0 && iy0[n] <= 0 && ix1[n] >= lw - 1 && iy1[n] >= lh - 1)) { use[n] = 1; out.instances++; }
+  const keep = new Uint8Array(lw * lh);
+  let x0 = lw, y0 = lh, x1 = -1, y1 = -1;
+  for (let y = 0; y < lh; y++) for (let x = 0; x < lw; x++) {
+    const i = y * lw + x;
+    if (use[labels[i]] && !inHand[i]) { keep[i] = 1; out.count++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  out.keep = keep;
+  if (!out.count) return out;
+  out.box = [x0, y0, x1 + 1, y1 + 1];
+  const area = out.count * s * s, short = Math.min(out.box[2] - out.box[0], out.box[3] - out.box[1]) * s;
+  out.found = area >= restArea * SIDES_AREA_MIN && area <= restArea * SIDES_AREA_MAX && short >= SIDES_SLIVER;
+  return out;
+}
+
 /* ── clips (D9): what desk memory saw, so it can run again on a saved clip ── */
 // "LDC1", u32 header length, header JSON { w, h, corners, count }, then per frame: f64 t (ms), u32 hands length,
 // hands JSON (the joints message's hands), w*h brightness bytes. Little-endian. Brightness grid and joints only.
@@ -380,4 +479,21 @@ export function replayClip(clip) {
   }
   lines.push(`N ${Math.round(noise * 10000)} R ${relearns} F ${clip.frames.length} W ${watching} M ${m.maskCells}`);
   return { events, relearns, noise, frames: clip.frames.length, watching, maskCells: m.maskCells, lines };
+}
+/** Run the sides tracker over a clip's hands (the object picked up at the first frame, lying at the middle of the grid,
+ *  `restArea` grid pixels): one line per try (its time and the views after it; the second try finds nothing) and a last
+ *  line (views, tries, ended). The same lines DeskMemory.swift's deskSidesLines prints. */
+export function deskSidesLines(clip, restArea) {
+  const lines = [];
+  if (!clip.frames.length) return ['Z 0 0 false'];
+  const s = new DeskSides(1, restArea, clip.w / 2, clip.h / 2, clip.frames[0].t);
+  for (const f of clip.frames) {
+    if (s.feed(f.hands, clip.w, clip.h, f.t)) {
+      s.tried(f.t);
+      s.done(s.tries !== 2);
+      lines.push(`T ${Math.round(f.t)} ${s.views}`);
+    }
+  }
+  lines.push(`Z ${s.views} ${s.tries} ${s.ended}`);
+  return lines;
 }

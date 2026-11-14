@@ -1,0 +1,92 @@
+// v6.8.7.3 Desk Checkpoint 2 — classifiers for the desk-2 probes (TAI on the Desk Lab preview). The Desk Lab records
+// desk-tai, desk-look, desk-highlight, desk-side and desk-name rows (DeskRecords in src/utils/tai/senses/deskProtocol.ts);
+// rows come from desk-lib.mjs (askThenRead). Numbers, flags and codes only: no picture, no name, no owner text.
+import { rowsOf as of } from './desk-lib.mjs';
+
+const r1 = x => x == null ? -1 : Math.round(x * 10) / 10;
+const count = (xs, f) => xs.filter(f).length;
+const med = xs => { const s = xs.filter(Number.isFinite).sort((a, b) => a - b); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+
+/** TAI on the preview: arrived, moved aside for a hand, turned toward the selected object, never over a control. */
+export function classifyTaiPreview(rows, ownerSaw = null) {
+  const t = of(rows, 'desk-tai');
+  const metrics = { arrived: count(t, m => m.arrived === true), movedAside: count(t, m => m.movedAside === true), turned: count(t, m => m.turned === true),
+    underHandRows: count(t, m => m.underHand === true), overControlRows: count(t, m => m.overControl === true), left: count(t, m => m.left === true) };
+  if (ownerSaw !== null) metrics.ownerSaw = ownerSaw;
+  if (!t.length) return { status: 'not-run', code: 'NO_TAI_RECORDED', metrics };
+  if (metrics.overControlRows > 0) return { status: 'fail', code: 'TAI_OVER_A_CONTROL', metrics };
+  if (!metrics.arrived) return { status: 'fail', code: 'TAI_NEVER_ARRIVED', metrics };
+  if (!metrics.movedAside) return { status: metrics.underHandRows ? 'fail' : 'not-run', code: metrics.underHandRows ? 'TAI_DID_NOT_MOVE_ASIDE' : 'NO_HAND_OVER_TAI', metrics };
+  if (!metrics.turned) return { status: 'fail', code: 'TAI_DID_NOT_TURN', metrics };
+  if (ownerSaw === false) return { status: 'fail', code: 'OWNER_SAW_TAI_IN_THE_WAY', metrics };
+  if (ownerSaw === null) return { status: 'not-run', code: 'OWNER_DID_NOT_ANSWER', metrics };
+  return { status: 'pass', code: 'TAI_ON_PICTURE_OUT_OF_THE_WAY', metrics };
+}
+
+/** "What is this?" while pointing: a look at the pointed object reached the on-device model, flashed, and went to Activity. */
+export function classifyWhatIsThis(rows) {
+  const l = of(rows, 'desk-look'), pointed = l.filter(m => m.object === true && m.byDemonstrative === true), attached = pointed.filter(m => m.attached === true);
+  const metrics = { looks: pointed.length, attached: attached.length, number: attached.at(-1)?.number ?? pointed.at(-1)?.number ?? -1,
+    flashed: count(attached, m => m.flashed === true), activity: count(attached, m => m.activity === true), refused: count(pointed, m => m.refused === true),
+    medianMs: r1(med(attached.map(m => m.ms).filter(x => x >= 0))) };
+  if (!l.length) return { status: 'not-run', code: 'NO_LOOK_RECORDED', metrics };
+  if (!pointed.length) return { status: 'fail', code: 'NO_DEMONSTRATIVE_LOOK', metrics };
+  if (!attached.length) return { status: 'fail', code: 'LOOK_NOT_ATTACHED', metrics };
+  if (!metrics.flashed) return { status: 'fail', code: 'LOOK_NOT_FLASHED', metrics };
+  if (!metrics.activity) return { status: 'fail', code: 'LOOK_NOT_IN_ACTIVITY', metrics };
+  return { status: 'pass', code: 'LOOK_ATTACHED_TO_POINTED_OBJECT', metrics };
+}
+
+/** Dropping a copy on TAI, once with a conversation on and once with none: each is a look that attached, flashed and went to Activity. */
+export function classifyHandToTai(rows) {
+  const h = of(rows, 'desk-look').filter(m => m.byHandOver === true), withC = h.filter(m => m.conversation === true), without = h.filter(m => m.conversation !== true);
+  const metrics = { withConversation: withC.length, withoutConversation: without.length, attached: count(h, m => m.attached === true), flashed: count(h, m => m.flashed === true), activity: count(h, m => m.activity === true) };
+  if (!h.length) return { status: 'not-run', code: 'NO_HAND_OVER_RECORDED', metrics };
+  const groups = [withC, without].filter(g => g.length), att = groups.map(g => g.filter(m => m.attached === true));
+  if (att.some(g => !g.length)) return { status: 'fail', code: 'HAND_OVER_NOT_ATTACHED', metrics };
+  if (att.some(g => !g.some(m => m.flashed === true))) return { status: 'fail', code: 'HAND_OVER_NOT_FLASHED', metrics };
+  if (att.some(g => !g.some(m => m.activity === true))) return { status: 'fail', code: 'HAND_OVER_NOT_IN_ACTIVITY', metrics };
+  if (!withC.length) return { status: 'not-run', code: 'ONLY_WITHOUT_CONVERSATION', metrics };
+  if (!without.length) return { status: 'not-run', code: 'ONLY_WITH_CONVERSATION', metrics };
+  return { status: 'pass', code: 'HANDED_WITH_AND_WITHOUT_CONVERSATION', metrics };
+}
+
+/** "Where do I start?": a look at the whole desk with 2+ objects numbered, then a highlight by a number that exists. */
+export function classifyWhereToStart(rows, ownerSawOutline = null) {
+  const looks = of(rows, 'desk-look').filter(m => m.desk === true && m.byRouter === true && m.objects >= 2), hl = of(rows, 'desk-highlight');
+  const metrics = { deskLooks: looks.length, objectsOnPicture: Math.max(0, ...looks.map(m => m.objects)), highlights: hl.length, highlightsKnown: count(hl, m => m.known === true),
+    highlightsUnknown: count(hl, m => m.known !== true), labelled: count(hl, m => m.labelled === true) };
+  if (ownerSawOutline !== null) metrics.ownerSawOutline = ownerSawOutline;
+  if (metrics.highlightsUnknown > 0) return { status: 'fail', code: 'HIGHLIGHT_UNKNOWN_NUMBER', metrics };
+  if (!looks.length) {
+    const thin = of(rows, 'desk-look').some(m => m.desk === true && m.byRouter === true);
+    return { status: 'not-run', code: thin ? 'TOO_FEW_OBJECTS_ON_PICTURE' : 'NO_DESK_LOOK_RECORDED', metrics };
+  }
+  if (!metrics.highlights) return { status: 'fail', code: 'NO_HIGHLIGHT', metrics };
+  if (ownerSawOutline === false) return { status: 'fail', code: 'OWNER_SAW_NO_OUTLINE', metrics };
+  if (ownerSawOutline === null) return { status: 'not-run', code: 'OWNER_DID_NOT_ANSWER', metrics };
+  return { status: 'pass', code: 'WHERE_TO_START_HIGHLIGHTED', metrics };
+}
+
+/** More sides while an object is held steady and turned. Report-only: a measurement, not a requirement. */
+export function classifySides(rows) {
+  const s = of(rows, 'desk-side'), metrics = { tried: s.length, added: count(s, m => m.added === true), maxSides: Math.max(0, ...s.map(m => Number.isFinite(m.sides) ? m.sides : 0)) };
+  if (metrics.added >= 1) return { status: 'pass', code: 'SIDES_ADDED', metrics };
+  return metrics.tried >= 1 ? { status: 'fail', code: 'NO_SIDE_ADDED', metrics } : { status: 'not-run', code: 'NO_SIDE_TRIED', metrics };
+}
+
+/** Names: one accepted from TAI's suggestion, one said by Ty. */
+export function classifyNames(rows) {
+  const n = of(rows, 'desk-name'), metrics = { suggested: count(n, m => m.suggested === true), accepted: count(n, m => m.accepted === true), byOwner: count(n, m => m.byOwner === true) };
+  if (!n.length) return { status: 'not-run', code: 'NO_NAME_RECORDED', metrics };
+  if (metrics.accepted && metrics.byOwner) return { status: 'pass', code: 'NAMED_BOTH_WAYS', metrics };
+  return { status: 'not-run', code: metrics.accepted ? 'NO_NAME_BY_OWNER' : metrics.byOwner ? 'NO_SUGGESTION_ACCEPTED' : 'NO_NAME_ACCEPTED_OR_SAID', metrics };
+}
+
+/** "What is this?" with the permission switch off: no look may attach; a refusal is the pass. */
+export function classifyLookSwitch(rows) {
+  const l = of(rows, 'desk-look'), metrics = { looks: l.length, attached: count(l, m => m.attached === true), refused: count(l, m => m.refused === true) };
+  if (metrics.attached > 0) return { status: 'fail', code: 'LOOKED_WITH_SWITCH_OFF', metrics };
+  if (metrics.refused > 0) return { status: 'pass', code: 'NO_LOOK_WITH_SWITCH_OFF', metrics };
+  return { status: 'not-run', code: 'NO_LOOK_ATTEMPTED', metrics };
+}

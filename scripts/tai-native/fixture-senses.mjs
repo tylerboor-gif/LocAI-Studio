@@ -412,7 +412,9 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
   // object pictures are fixture PNGs held in memory for the lift, forgotten when the run ends. Scene time runs at the
   // wall clock (behave desk-fast: ten times faster, for tests). behave: desk-quiet · desk-colour-shift · desk-bumped (the
   // scene) · desk-low-agreement (the instance mask disagrees) · desk-point-nothing · desk-point-too-big · desk-clip-fast
-  // (a clip is 0.3 s of scene time).
+  // (a clip is 0.3 s of scene time) · desk-sides (the scene where the box is picked up; after its "removed", two
+  // `deskSide` messages as HandTracker.takeSide sends them: a closer view found, whose PNG the lift returns, then a try
+  // that found nothing).
   const DESK_CLIP_FILE = 'desk-clip.ldc', DESK_SCENE_MS = 10000, DESK_CAMERA_FPS = 30, DESK_PICTURES_KEEP = 24, DESK_OBJECT_DELAY_MS = 30;
   const deskSpeed = behave.has('desk-fast') ? 10 : 1;
   const deskPictures = new Map();   // object id → { png, width, height, box, stillWidth, stillHeight } (DeskPictures.shared)
@@ -425,7 +427,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
     outline: e.hull.map(p => [r4((p[0] + 0.5) / gw), r4((p[1] + 0.5) / gh)]), share: r4(e.share), cells: e.cells, live: e.live, ref: e.ref });
   const deskStatusInfo = (r, events) => ({ state: r.state, noise: r4(r.noise), changed: r4(r.changedShare), recalibrate: r.suggestRecalibrate, relearned: r.relearned, events });
   const NO_AREA = () => ({ state: 'no-area', noise: 0, changed: 0, recalibrate: false, relearned: false, events: [] });
-  const deskScene = () => SCENES[behave.has('desk-quiet') ? 'quiet' : behave.has('desk-colour-shift') ? 'colourShift' : behave.has('desk-bumped') ? 'cameraBumped' : 'threeObjects'];
+  const deskScene = () => SCENES[behave.has('desk-quiet') ? 'quiet' : behave.has('desk-colour-shift') ? 'colourShift' : behave.has('desk-bumped') ? 'cameraBumped' : behave.has('desk-sides') ? 'objectTaken' : 'threeObjects'];
   /** Camera frame k of the scene at scene time t: after DESK_SCENE_MS the last frame's desk is held, with no hands. */
   const sceneFrame = (script, t, k) => { const s = t < DESK_SCENE_MS ? script(t) : { ...script(DESK_SCENE_MS - 1), hands: [] }; return fixtureClip(() => s, { seconds: 1, fps: 1, seed: k + 1 }).frames[0]; };
   let replayRun = null;
@@ -458,8 +460,24 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         r.call.chunk({ deskObject: { id: e.id, found: true, fromInstance: !low, instances: 2, inside: low ? 0.3 : 0.9, cover: low ? 0.2 : 0.85, score: low ? 0.2 : 0.85, picture: true, box: e.box, outline: e.outline, width: 48, height: 32, bytes: png.length } });
       }, DESK_OBJECT_DELAY_MS);
       r.timers.add(timer);
+      if (e.kind === 'removed' && behave.has('desk-sides')) sendSides(r, e.id);
     }
     return deskStatusInfo(step, events);
+  }
+  /** More sides (D5): two tries after a pick-up, as HandTracker.takeSide reports them (ids 200001 on). */
+  function sendSides(r, object) {
+    [1, 2].forEach(k => {
+      const timer = setTimeout(() => {
+        r.timers.delete(timer);
+        if (r.ended) return;
+        const side = ++r.sideId;
+        if (k === 2) return r.call.chunk({ deskSide: { object, side, n: 1, found: false, width: 0, height: 0, bytes: 0 } });
+        const png = fixtureCutoutPng(40, 40, side);
+        putPicture(side, { png, width: 40, height: 40, box: { x: 0.6, y: 0.4, w: 0.2, h: 0.3 }, stillWidth: 1920, stillHeight: 1080 });
+        r.call.chunk({ deskSide: { object, side, n: 1, found: true, width: 40, height: 40, bytes: png.length } });
+      }, DESK_OBJECT_DELAY_MS * (2 + k));
+      r.timers.add(timer);
+    });
   }
   function finishClip(r) {
     const c = r.clip; r.clip = null;
@@ -506,6 +524,13 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       putPicture(id, { png, width: 48, height: 32, box, stillWidth: 1920, stillHeight: 1080 });
       return call.finish({ id, found: true, fromInstance: true, instances: 2, inside: 0, cover: 0, score: 0, picture: true, box,
         outline: [[r4(bx), r4(by)], [r4(bx + bw), r4(by)], [r4(bx + bw), r4(by + bh)], [r4(bx), r4(by + bh)]], width: 48, height: 32, bytes: png.length, calm: true });
+    }
+    if (what === 'look') {   // D11: the work area with the numbers drawn on it, held like an object's picture
+      if (behave.has('desk-look-fails')) return call.finish({ found: false, reason: 'vision-failed' });
+      const tags = Array.isArray(call.args.tags) ? call.args.tags.filter(t => Array.isArray(t) && t.length >= 3).slice(0, 12) : [];
+      const id = 800000 + (r.looked = (r.looked ?? 0) + 1), png = fixtureCutoutPng(64, 36, id);
+      putPicture(id, { png, width: 64, height: 36, box: { x: 0, y: 0, w: 1, h: 1 }, stillWidth: 1920, stillHeight: 1080 });
+      return call.finish({ found: true, picture: id, width: 64, height: 36, bytes: png.length, objects: tags.length });
     }
     if (what === 'snapshot') {
       const st = r.lastStep, d = r.desk;
@@ -555,7 +580,7 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       if (!camera.some(c => c.id === call.args.deviceId)) return call.fail('camera-gone', "The camera you chose isn't connected, so the Desk Lab didn't switch to another one.", 'unavailable');
       const maxFps = Number(call.args.fps) || 10, preview = call.args.preview === true && !!exchangeDir;
       const corners = deskCorners(call.args.desk && typeof call.args.desk === 'object' ? call.args.desk.corners : null);
-      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, clip: null, ended: false };
+      const r = { call, maxFps, rate: new AnalysisRate({ maxFps }), preview, seq: 0, lastPreview: -Infinity, timer: null, timers: new Set(), corners, scene: null, desk: null, lastStep: null, lastWrists: [], lastT: 0, pointed: 100000, sideId: 200000, clip: null, ended: false };
       if (corners) startScene(r);
       r.timer = setInterval(() => {
         const t = now();

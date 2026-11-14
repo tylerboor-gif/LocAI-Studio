@@ -1,4 +1,4 @@
-// v6.8.7.3 D7 (Gate 5) — shared by the pickup-b replicator probes. While Ty uses the Desk Lab the page records, in
+// v6.8.7.3 D7 (Gate 5) — shared by the pickup-b replicator probes (the lift and gesture probes were replaced by desk-pickup and desk-handling, see desk-lib.mjs). While Ty uses the Desk Lab the page records, in
 // LocAI's local telemetry store (suite hands-workspace), one numbers-and-flags record for each:
 //   replica-standby  the close-up camera held ready at Start: warm, onDemand, standbyMs
 //   replica-spot     the Desk Lab asked where the object in a still hand (or between two framing hands) is, for the border:
@@ -14,9 +14,7 @@ import { launcher } from './launcher-client.mjs';
 import { sourceRows } from './hands-workspace-evidence.mjs';
 import { median } from './pickup-desk-lib.mjs';
 
-export const GESTURES = ['move', 'rotate', 'loupe', 'dock', 'dismiss', 'flip'];
 const r1 = x => x == null ? -1 : Math.round(x * 10) / 10;
-const cap = s => s[0].toUpperCase() + s.slice(1);
 
 /** Every Desk Lab record since `since` for this commit: { notRunning, rows: [{ event, runId, at, metrics }] }. */
 export async function replicaRows(ctx, since) {
@@ -26,35 +24,6 @@ export async function replicaRows(ctx, since) {
   return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^replica-|^gesture-sample$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
 }
 const of = (rows, event) => rows.filter(r => r.event === event).map(r => r.metrics ?? {});
-
-/** A lift on Ty's desk: still taken, object found in hand, cut-out size, time from gesture to replica. */
-export function classifyLift(rows, ownerSawCopy = null) {
-  const lifts = of(rows, 'replica-lift'), found = lifts.filter(m => m.found === true && (m.lifted === true || m.paired === true)), best = found.at(-1) ?? lifts.at(-1);
-  const metrics = { lifts: lifts.length, found: found.length, stillTaken: lifts.some(m => m.stillWidth > 0),
-    stillWidth: best?.stillWidth ?? -1, stillHeight: best?.stillHeight ?? -1, cutoutWidth: best?.cutoutWidth ?? -1, cutoutHeight: best?.cutoutHeight ?? -1, cutoutBytes: best?.cutoutBytes ?? -1,
-    stillMs: r1(median(found.map(m => m.stillMs))), analyzeMs: r1(median(found.map(m => m.analyzeMs).filter(x => x >= 0))), gestureToReplicaMs: r1(median(found.map(m => m.gestureToReplicaMs))),
-    fromIphone: found.some(m => m.iphone === true), fellBack: lifts.some(m => m.fellBack === true),
-    raised: found.filter(m => m.raised === true).length, framed: found.filter(m => m.framed === true).length, byButton: found.filter(m => m.button === true).length,
-    noClearObject: lifts.filter(m => m.noClearObject === true).length, borders: of(rows, 'replica-spot').length, bordersFound: of(rows, 'replica-spot').filter(m => m.found === true).length };
-  // Owner Checkpoint B (c34e6835): the "object" was 1920 of 1920 pixels wide, the whole desk. A cut-out that is nearly the
-  // whole still is not a lift of an object, whatever Ty saw.
-  metrics.cutoutIsWholePicture = metrics.cutoutWidth > 0 && metrics.stillWidth > 0 && metrics.cutoutWidth >= metrics.stillWidth * 0.9 && metrics.cutoutHeight >= metrics.stillHeight * 0.9;
-  if (ownerSawCopy !== null) metrics.ownerSawCopy = ownerSawCopy;
-  if (!lifts.length) return { status: 'not-run', code: 'NO_LIFT_RECORDED', metrics };
-  if (!metrics.stillTaken) return { status: 'fail', code: 'NO_STILL_TAKEN', metrics };
-  if (!found.length) return { status: 'fail', code: 'NOTHING_FOUND_IN_HAND', metrics };
-  if (metrics.cutoutIsWholePicture) return { status: 'fail', code: 'CUTOUT_IS_THE_WHOLE_PICTURE', metrics };
-  if (ownerSawCopy === false) return { status: 'fail', code: 'OWNER_SAW_NO_COPY', metrics };
-  return { status: 'pass', code: 'LIFTED', metrics };
-}
-
-/** Each of the six new gestures recognised at least once. A missing one is named by a flag. */
-export function classifyGestures(rows) {
-  const g = of(rows, 'replica-gesture'), metrics = { gestures: g.length };
-  for (const k of GESTURES) { metrics[k] = g.filter(m => m[k] === true).length; if (!metrics[k]) metrics[`missing${cap(k)}`] = true; }
-  if (!g.length) return { status: 'not-run', code: 'NO_GESTURE_RECORDED', metrics };
-  return GESTURES.every(k => metrics[k] > 0) ? { status: 'pass', code: 'ALL_SIX_RECOGNISED', metrics } : { status: 'fail', code: 'GESTURE_NOT_RECOGNISED', metrics };
-}
 
 /** The look path fired only when a copy was enlarged: every look carries `expanded`, and none came before the first enlarge. */
 export function classifyLook(rows) {

@@ -1,0 +1,144 @@
+// v6.8.7.3 Desk Lab rework (D10) — deskPresence, where Mini TAI sits on the Desk Lab's preview: by default just outside
+// the work area's far corner (the picture's top corner without one), never on a control; he moves aside to the other far
+// corner when a hand comes near and goes back only once his spot has stayed clear (no flicker); turn rows at most once a
+// second; one text answer beside him that clears itself; `contains` for a copy dropped on him; Stop resets everything.
+// The rows are the `desk-tai` records the desk-2 probes read. $0, no camera, a fake stage 1000 × 600 px.
+import '../support/setup';
+import assert from 'node:assert/strict';
+import { mock } from 'node:test';
+import { deskPresence, deskPresenceStage, __setDeskPresenceClockForTests, DESK_TAI_ORB } from '../../src/utils/tai/senses/deskPresence';
+import type { DeskRecords } from '../../src/utils/tai/senses/deskProtocol';
+import { proves, finishEvidenceSuite } from '../support/evidence';
+
+const C = { claim: undefined as never, evidence: 'production-behavior' as const };
+type Box = { left: number; top: number; right: number; bottom: number };
+const rect = (b: Box) => ({ ...b, x: b.left, y: b.top, width: b.right - b.left, height: b.bottom - b.top, toJSON() { return this; } }) as DOMRect;
+/** A stage 1000 × 600 at the viewport's origin, with these controls on it (viewport px). */
+function fakeStage(controls: Box[] = []) {
+  const els = controls.map(b => ({ getBoundingClientRect: () => rect(b), closest: () => null }));
+  return { getBoundingClientRect: () => rect({ left: 0, top: 0, right: 1000, bottom: 600 }), querySelectorAll: () => els, closest: () => null } as unknown as HTMLElement;
+}
+const CORNERS = [{ x: 0.1, y: 0.9 }, { x: 0.9, y: 0.9 }, { x: 0.8, y: 0.2 }, { x: 0.2, y: 0.2 }];   // near-left, near-right, far-right, far-left
+const R = DESK_TAI_ORB / 2 * 1.1;   // his ring radius, px
+let now = 0;
+__setDeskPresenceClockForTests(() => now);
+function run(controls: Box[] = []) {
+  const rows: Array<DeskRecords['desk-tai']> = [], stage = fakeStage(controls);
+  now = 1000;
+  deskPresence.start({ stage: () => stage, record: (e, m) => { assert.equal(e, 'desk-tai'); rows.push(m); } });
+  return rows;
+}
+const px = (p: { x: number; y: number } | null) => (p ? { x: p.x * 1000, y: p.y * 600 } : null);
+const step = (ms: number, hands: Array<{ x: number; y: number }>, corners: typeof CORNERS | null = CORNERS) => { now += ms; deskPresence.frame({ hands, corners }); };
+
+proves({ ...C, id: 'v6873.desk_presence.default_far_corner_or_top_corner', sourceRef: 'deskPresence.start / frame → spots (far-right corner pushed outward, top-right without a work area)' }, () => {
+  const rows = run();
+  const s0 = deskPresence.state();
+  assert.equal(s0.on, true);
+  assert.deepEqual(rows, [{ arrived: true, left: false, movedAside: false, turned: false, underHand: false, overControl: false }], 'one arrival row');
+  // No work area: the picture's top (right) corner, his whole ring on the stage.
+  const top = px(s0.place)!;
+  assert.ok(Math.abs(top.x - (1000 - R)) < 1 && Math.abs(top.y - R) < 1, `top-right corner, inside the stage (${JSON.stringify(top)})`);
+  // A marked work area: just outside its far-right corner (800, 120), away from the area's middle.
+  step(33, [], CORNERS);
+  const far = px(deskPresence.state().place)!;
+  assert.ok(far.x > 800 && far.y < 120 && Math.hypot(far.x - 800, far.y - 120) < R * 1.2, `beside the far-right corner (${JSON.stringify(far)})`);
+  assert.equal(deskPresenceStage() !== null, true, 'the dock can find the stage while he is on');
+  deskPresence.stop();
+});
+
+proves({ ...C, id: 'v6873.desk_presence.never_on_a_control', sourceRef: 'deskPresence spots skip a spot over a preview control; overControl is measured, not assumed' }, () => {
+  // A button where the far-right corner spot would be: he takes the next free spot (the other far corner).
+  let rows = run([{ left: 780, top: 0, right: 1000, bottom: 200 }]);
+  step(33, [], CORNERS);
+  const p = px(deskPresence.state().place)!;
+  assert.ok(p.x < 500, `not on the button: the far-left corner instead (${JSON.stringify(p)})`);
+  assert.equal(rows[0]!.overControl, false);
+  deskPresence.stop();
+  assert.equal(rows.at(-1)!.left, true); assert.equal(rows.at(-1)!.overControl, false);
+  // Controls everywhere: there is no free spot, and the rows say so honestly.
+  rows = run([{ left: 0, top: 0, right: 1000, bottom: 600 }]);
+  assert.equal(rows[0]!.overControl, true, 'the arrival row says he is over a control');
+  deskPresence.stop();
+});
+
+proves({ ...C, id: 'v6873.desk_presence.moves_aside_with_hysteresis', sourceRef: 'deskPresence.frame: NEAR moves him to the other far corner; back only after CLEAR for 800 ms; a movedAside row each time' }, () => {
+  const rows = run();
+  step(33, [], CORNERS);
+  const home = px(deskPresence.state().place)!;
+  // A hand comes near him: he goes to the far-left corner and records it (the hand was over him).
+  step(33, [{ x: home.x / 1000, y: home.y / 600 }]);
+  const aside = px(deskPresence.state().place)!;
+  assert.ok(aside.x < 300, `moved aside to the other far corner (${JSON.stringify(aside)})`);
+  assert.deepEqual(rows.filter(r => r.movedAside), [{ arrived: false, left: false, movedAside: true, turned: false, underHand: false, overControl: false }], 'one movedAside row; the hand is no longer under him where he went');
+  // The hand lingers a little way from his old spot (nearer than CLEAR): he does not go back, however long it stays.
+  const lingering = { x: (home.x - 2 * R) / 1000, y: home.y / 600 };
+  for (let i = 0; i < 60; i++) step(50, [lingering]);
+  assert.ok(px(deskPresence.state().place)!.x < 300, 'stays aside while the hand is still around his spot');
+  // The hand leaves: not back at once, but after his spot has been clear for a moment.
+  step(50, [{ x: 0.5, y: 0.95 }]);
+  assert.ok(px(deskPresence.state().place)!.x < 300, 'not back on the first clear frame');
+  for (let i = 0; i < 20; i++) step(50, [{ x: 0.5, y: 0.95 }]);
+  const back = px(deskPresence.state().place)!;
+  assert.ok(Math.abs(back.x - home.x) < 1 && Math.abs(back.y - home.y) < 1, 'back home once clear');
+  assert.equal(rows.filter(r => r.movedAside).length, 1, 'going home is not a move-aside');
+  // A hand flickering at his edge moves him once, not back and forth every frame.
+  const edge = { x: (home.x - 1.5 * R) / 1000, y: home.y / 600 };
+  let places = 0, last = deskPresence.state().place;
+  for (let i = 0; i < 40; i++) { step(33, i % 2 ? [edge] : [{ x: 0.5, y: 0.95 }]); if (deskPresence.state().place !== last) { places++; last = deskPresence.state().place; } }
+  assert.ok(places <= 1, `no flicker: ${places} moves in 40 frames`);
+  deskPresence.stop();
+});
+
+proves({ ...C, id: 'v6873.desk_presence.turns_and_rows_at_most_once_a_second', sourceRef: 'deskPresence.turnToward → facing; turned rows throttled to 1 s' }, () => {
+  const rows = run();
+  deskPresence.turnToward({ x: 0.4, y: 0.5 });
+  assert.deepEqual(deskPresence.state().facing, { x: 0.4, y: 0.5 });
+  now += 200; deskPresence.turnToward({ x: 0.6, y: 0.5 });
+  assert.deepEqual(deskPresence.state().facing, { x: 0.6, y: 0.5 }, 'he still turns');
+  assert.equal(rows.filter(r => r.turned).length, 1, 'but no second row within a second');
+  now += 1000; deskPresence.turnToward({ x: 0.3, y: 0.7 });
+  assert.equal(rows.filter(r => r.turned).length, 2, 'a turn a second later is recorded');
+  const before = deskPresence.state();
+  deskPresence.turnToward({ x: 0.3, y: 0.7 });
+  assert.equal(deskPresence.state(), before, 'the same target changes nothing');
+  deskPresence.turnToward(null);
+  assert.equal(deskPresence.state().facing, null);
+  assert.equal(rows.filter(r => r.turned).length, 2, 'looking ahead again is not a turn row');
+  deskPresence.stop();
+});
+
+proves({ ...C, id: 'v6873.desk_presence.say_contains_flash_stop', sourceRef: 'deskPresence.say (auto-clear 12 s, null, stop) / contains / flash / stop' }, () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const rows = run();
+    deskPresence.say('That is a 10 kΩ resistor.');
+    assert.equal(deskPresence.state().bubble?.text, 'That is a 10 kΩ resistor.');
+    mock.timers.tick(11_000); assert.ok(deskPresence.state().bubble, 'still shown after 11 s');
+    mock.timers.tick(1_500); assert.equal(deskPresence.state().bubble, null, 'cleared by itself after about 12 s');
+    deskPresence.say('Second answer'); deskPresence.say(null);
+    assert.equal(deskPresence.state().bubble, null, 'null clears it');
+    // contains: his own centre yes, just inside his ring yes, the far side of the picture no.
+    const p = deskPresence.state().place!;
+    assert.equal(deskPresence.contains(p.x, p.y), true);
+    assert.equal(deskPresence.contains(p.x - (R - 4) / 1000, p.y), true);
+    assert.equal(deskPresence.contains(p.x - (R + 4) / 1000, p.y), false);
+    assert.equal(deskPresence.contains(0.1, 0.9), false);
+    const f0 = deskPresence.state().flashAt;
+    deskPresence.flash();
+    assert.ok(deskPresence.state().flashAt > 0 && deskPresence.state().flashAt >= f0, 'a flash is stamped');
+    deskPresence.say('Shown at Stop');
+    deskPresence.stop();
+    const s = deskPresence.state();
+    assert.deepEqual({ on: s.on, place: s.place, facing: s.facing, bubble: s.bubble }, { on: false, place: null, facing: null, bubble: null }, 'Stop resets him');
+    assert.equal(rows.at(-1)!.left, true, 'one row on leaving');
+    assert.equal(rows.filter(r => r.left).length, 1);
+    assert.equal(deskPresence.contains(p.x, p.y), false, 'nothing is on him once he has gone');
+    assert.equal(deskPresenceStage(), null);
+    deskPresence.stop(); assert.equal(rows.filter(r => r.left).length, 1, 'a second Stop records nothing');
+    deskPresence.say('after'); assert.equal(deskPresence.state().bubble, null, 'no answer beside him when he is not there');
+  } finally { mock.timers.reset(); }
+});
+
+__setDeskPresenceClockForTests(null);
+finishEvidenceSuite('v6.8.7.3 Desk Lab rework — Mini TAI on the Desk Lab preview (deskPresence)');

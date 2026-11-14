@@ -32,7 +32,7 @@ export function DeskObjectsLayer({ session, watch, stage, mirror, marking, onMar
   return <>
     <svg className="desk-objects" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true" data-desk-objects data-desk-mirrored={mirror ? 'yes' : 'no'}>
       {w.corners && !marking && <polygon className="desk-area" points={points(w.corners)} data-desk-area />}
-      {!handling && !marking && resting.map(o => <polygon key={o.number} className={`desk-outline${o.dashed ? ' is-unsure' : ''}${o.number === w.selected ? ' is-selected' : ''}${copy ? ' is-quiet' : ''}`} points={points(o.outline)} data-desk-outline={o.number} data-desk-agreement={o.agreement} />)}
+      {!handling && !marking && resting.map(o => <polygon key={o.number} className={`desk-outline${o.dashed ? ' is-unsure' : ''}${o.number === w.selected ? ' is-selected' : ''}${o.number === w.highlight?.number ? ' is-highlighted' : copy ? ' is-quiet' : ''}`} points={points(o.outline)} data-desk-outline={o.number} data-desk-agreement={o.agreement} data-desk-highlighted={o.number === w.highlight?.number ? 'yes' : undefined} />)}
       {!handling && !marking && !copy && w.ring && resting.filter(o => o.number === w.ring!.number).map(o => <polygon key={`ring-${o.number}-${w.ring!.lift ? 'lift' : 'select'}`} className="desk-ring" pathLength={100} points={points(o.outline)}
         style={{ animationDuration: `${w.ring!.durationMs}ms` } as CSSProperties} data-desk-ring={w.ring!.lift ? 'lift' : 'select'} />)}
       {marking && marking.length > 1 && <polyline className="desk-area is-marking" points={marking.map(p => `${p[0] * 1000}, ${p[1] * 1000}`).join(' ')} />}
@@ -40,6 +40,8 @@ export function DeskObjectsLayer({ session, watch, stage, mirror, marking, onMar
     {!handling && !marking && resting.map(o => { const [x, y] = at([o.box.x + (mirror ? o.box.w : 0), o.box.y]); const selected = o.number === w.selected;
       return <span key={o.number} className={`desk-tag${selected ? ' is-selected' : ''}`} style={{ left: pct(x), top: pct(y) }} data-desk-tag={o.number}>
         <Button size="sm" variant="quiet" disabled={copy} aria-pressed={selected} aria-label={`Object ${tagName(o)}${o.dashed ? ', outline not certain' : ''}`} onClick={() => watch.selectByTag(o.number)}>{tagName(o)}</Button>
+        {w.suggestions[o.number] && !o.name && <Button size="sm" variant="quiet" title="TAI’s suggestion. Tap to accept the name." aria-label={`Name object ${o.number} ${w.suggestions[o.number]}`} onClick={() => watch.acceptSuggestion(o.number)} data-desk-suggestion={o.number}>{w.suggestions[o.number]}?</Button>}
+        {o.number === w.highlight?.number && w.highlight.label && <span className="desk-tag-label" data-desk-highlight-label>{w.highlight.label}</span>}
         {selected && !copy && <Button size="sm" variant="primary" disabled={r.busy} onClick={() => watch.liftSelected(mirror)} data-desk-lift>{r.busy ? 'Lifting…' : 'Lift'}</Button>}
       </span>; })}
     {marking && <div className="desk-marking" role="application" aria-label="Mark your desk’s corners" onClick={click} data-desk-marking={marking.length}>

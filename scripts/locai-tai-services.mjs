@@ -432,6 +432,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      Qwen → Apple; a held sentence shows as text and the reply's later sentences still speak in the chosen Qwen voice once
      its audio is ready (round 2 A4.1: one late first sentence muted the whole reply). */
   const replyVoice = new Map();   // replyId → 'apple'
+  /** Owner report: TAI's first spoken reply of a session came out in Apple's voice while the Pocket voice was still loading.
+      The first sentence of THAT reply (only) may wait this long for a load already under way; later replies never wait. */
+  const FIRST_REPLY_WARM_WAIT_MS = Math.min(10_000, Math.max(0, Number(envValue('LOCAI_TAI_FIRST_REPLY_WARM_WAIT_MS')) || 4000));   // env: tests only
+  let sessionFirstReply = null;   // set at a live session start; .rid = the first reply to speak in that session
   const dueReplies = new Set();   // checkpoint V: replies whose first sentence already came due (heard OR held)
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
@@ -516,6 +520,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // up to waitMs for a voice that is still loading (the browser shows "TAI's voice is warming up"); later sentences
     // keep the usual bound, measured from when they are due rather than from their prefetch.
     // v6.8.6.4 Gate 6: Pocket not warm at reply time → the Apple voice starts right away and keeps the whole reply.
+    if (sessionFirstReply && sessionFirstReply.rid == null) sessionFirstReply.rid = rid;
+    if (isPocket && appleAllowed && firstOfReply && sessionFirstReply?.rid === rid && !job.chunks.length && !pocket.isWarm(f.voiceId)) {
+      // Bounded wait, only while a load is already under way ('warming'); a cold or unavailable voice falls back at once.
+      const end = now() + FIRST_REPLY_WARM_WAIT_MS;
+      while (now() < end && !job.ac.signal.aborted && !isStopped(f.replyId) && !pocket.isWarm(f.voiceId)) {
+        const w = await pocket.readiness(f.voiceId).catch(() => null);
+        if (w?.state !== 'warming') break;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      if (job.ac.signal.aborted || isStopped(f.replyId)) return;
+    }
     if (isPocket && appleAllowed && !job.chunks.length && !pocket.isWarm(f.voiceId)) {
       const r = await pocket.readiness(f.voiceId).catch(() => null);
       // Checkpoint B: say the real reason. An unavailable voice or a crashed worker is not "was not loaded yet".
@@ -706,7 +721,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
-      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; evals.yieldToVoice(); }
+      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); }
       if (verb === 'stop') voiceLive = false;   // a live session's capture is never stopped by an ambient consent ending
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted

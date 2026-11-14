@@ -151,4 +151,46 @@ await provesAsync({ ...C, id: 'v6873.desk.watch_samples_once_a_second_and_replay
   assert.deepEqual(replay, { frames: 1 + 6, events: 2, objects: 2, selections: 1, noise: 0.01, relearns: 0 });
 });
 
+await provesAsync({ ...C, id: 'v6873.desk.watch_sides_go_to_the_right_copy_capped_and_cycled', sourceRef: 'DeskWatch.deskSide (removed event id → object number) → ReplicaStage.addSide (liftKnownObject {object: side}) → Replica.sides (≤ 4), sidesOpen, flip "Next side"; desk-side rows; returned → closeSides' }, async () => {
+  const R = rig(), { watch, stage } = R;
+  watch.start(CORNERS);
+  const [pen, coin] = R.setDown(B.pen, B.coin);
+  // The pen is picked up (selected, then it leaves): its copy is on the stage, offering more sides.
+  watch.selectByTag(pen);
+  const penGone = ev('removed', B.pen); R.frame([], { events: [penGone] }); await tick(20);
+  assert.equal(stage.state().stage!.objectNumber, pen); assert.deepEqual([stage.state().stage!.sides.length, stage.state().stage!.sidesOpen], [0, true]);
+  watch.selectAnother();   // the pen's copy to the shelf; the coin picked up in a closed hand: its copy on the stage
+  R.hold(() => [hand('fist', mid(B.coin).x, mid(B.coin).y)], 300);
+  const coinGone = ev('removed', B.coin); R.frame([hand('fist', mid(B.coin).x, mid(B.coin).y - 0.1)], { events: [coinGone] }); await tick(20);
+  assert.equal(stage.state().stage!.objectNumber, coin);
+  const lifted = R.lifts.length;
+  // A view of the pen (the removed event's id names it) goes to the pen's copy on the shelf, not to the coin on the stage.
+  await watch.deskSide({ object: penGone.id, side: 200001, n: 1, found: true, width: 48, height: 32, bytes: 100 });
+  assert.equal(R.lifts.at(-1), 200001, 'fetched through the lift, by its side id');
+  assert.deepEqual([stage.state().shelf[0]!.sides.length, stage.state().stage!.sides.length], [1, 0]);
+  // A try that found nothing adds nothing (and fetches nothing).
+  await watch.deskSide({ object: coinGone.id, side: 200002, n: 0, found: false, width: 0, height: 0, bytes: 0 });
+  assert.equal(R.lifts.length, lifted + 1); assert.equal(stage.state().stage!.sides.length, 0);
+  // Up to four for the coin; a fifth is refused.
+  for (let k = 3; k <= 7; k++) await watch.deskSide({ object: coinGone.id, side: 200000 + k, n: k - 2, found: true, width: 48, height: 32, bytes: 100 });
+  const copy = stage.state().stage!;
+  assert.equal(copy.sides.length, 4, 'at most four closer views'); assert.equal(copy.sidesOpen, false, 'no more are offered');
+  assert.deepEqual(R.of('desk-side'), [{ number: pen, added: true, sides: 2 }, { number: coin, added: false, sides: 1 }, ...[2, 3, 4, 5].map(sides => ({ number: coin, added: true, sides })), { number: coin, added: false, sides: 5 }]);
+  // "Next side" cycles front → side 1 → … → side 4 → front.
+  const shown: number[] = [];
+  for (let k = 0; k < 6; k++) { shown.push(stage.state().stage!.sideIndex); stage.apply({ type: 'flip' }); }
+  assert.deepEqual(shown, [0, 1, 2, 3, 4, 0]); assert.equal(stage.state().stage!.showing, 'front');
+  // Set down again (it returned): the pen's copy stops offering sides. A view for an object never picked up is ignored.
+  assert.equal(stage.state().shelf[0]!.sidesOpen, true);
+  R.frame([], { events: [ev('appeared', B.pen)] });
+  assert.equal(stage.state().shelf[0]!.sidesOpen, false);
+  const rows = R.of('desk-side').length;
+  await watch.deskSide({ object: 987654, side: 200009, n: 1, found: true });
+  assert.equal(R.of('desk-side').length, rows);
+  // Stop: the copies and their sides go.
+  watch.stop(); stage.clear();
+  await watch.deskSide({ object: coinGone.id, side: 200010, n: 1, found: true });
+  assert.equal(R.of('desk-side').length, rows); assert.equal(stage.state().stage, null);
+});
+
 finishEvidenceSuite('v6.8.7.3 Desk Lab rework — DeskWatch: the run’s desk, selecting, and when a copy lifts');

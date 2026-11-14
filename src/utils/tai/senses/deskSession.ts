@@ -18,7 +18,7 @@ import { DeskGestureTracker, type DeskGestureAction, type DeskGestureReading } f
 import { DeskSummary, HandSmoother, type DeskPictureReason, type DeskPictureStatus } from './deskTracker';
 import { PagePicture } from './deskPicture';
 import { DeskRenderer, type DeskStageElements } from './deskRenderer';
-import type { DeskCorners, DeskObjectInfo } from './deskProtocol';
+import type { DeskCorners, DeskObjectInfo, DeskSideInfo } from './deskProtocol';
 
 export const READOUT_MS = 500;
 export const FRAME_PAUSE_MS = 650;
@@ -43,6 +43,7 @@ export class DeskSession {
   private tracker = new DeskGestureTracker();
   private smoother = new HandSmoother(true);
   private deskObjectFns = new Set<(o: DeskObjectInfo) => void>();
+  private deskSideFns = new Set<(s: DeskSideInfo) => void>();
   private corners: DeskCorners | null = null;
   private replayFile: string | null = null;
   private cursorFn: (() => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null) | null = null;
@@ -82,6 +83,8 @@ export class DeskSession {
   onFrame(fn: (f: DeskFrame, config: Readonly<DeskConfig>) => void) { this.frameFns.add(fn); return () => { this.frameFns.delete(fn); }; }
   /** Seam (Desk Lab rework): Apple's foreground mask has looked at one desk event's part of the picture. */
   onDeskObject(fn: (o: DeskObjectInfo) => void) { this.deskObjectFns.add(fn); return () => { this.deskObjectFns.delete(fn); }; }
+  /** Seam (D5 "more sides"): one try at a closer view of a picked-up object. */
+  onDeskSide(fn: (s: DeskSideInfo) => void) { this.deskSideFns.add(fn); return () => { this.deskSideFns.delete(fn); }; }
   /** Seam: where the small hand cursor is, as shown on the stage (0–1), read every drawn frame. */
   setCursor(fn: (() => { x: number; y: number; shape: 'open' | 'closed' | 'other' } | null) | null) { this.cursorFn = fn; }
   /** A point of the analysed frame on the stage as shown (mirrored when the view is), and a stage point in the frame. */
@@ -130,7 +133,8 @@ export class DeskSession {
   private launch(preview: boolean, gen: number) {
     if (!this.camera || gen !== this.gen) return;
     const r = (this.deps.startRun ?? startDeskRun)({ deviceId: this.camera.id, fps: 30, preview, corners: this.corners, replayFile: this.replayFile ?? undefined, onFrame: f => this.frame(f, gen),
-      onDeskObject: o => { if (gen === this.gen) for (const fn of [...this.deskObjectFns]) { try { fn(o); } catch { /* a listener never breaks tracking */ } } } });
+      onDeskObject: o => { if (gen === this.gen) for (const fn of [...this.deskObjectFns]) { try { fn(o); } catch { /* a listener never breaks tracking */ } } },
+      onDeskSide: s => { if (gen === this.gen) for (const fn of [...this.deskSideFns]) { try { fn(s); } catch { /* a listener never breaks tracking */ } } } });
     this.run = r;
     void r.done.then(end => this.runEnded(r, end, preview, gen));
   }

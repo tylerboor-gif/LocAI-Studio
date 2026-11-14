@@ -4,7 +4,8 @@
 //   • asks Apple's foreground instance mask about ONE small part of the picture — the changed region, or the spot Ty is
 //     pointing at — and says whether an instance agrees with the region (`deskFindObject`), never the whole desk;
 //   • cuts the object's picture out at rest, with no hand on it, and holds it in memory for the Desk Lab's lift
-//     (`DeskPictures`): ObjectLiftModule hands it to the page when a copy is wanted.
+//     (`DeskPictures`): ObjectLiftModule hands it to the page when a copy is wanted;
+//   • cuts a closer view of a held object out of the part of the picture around the holding hand (`deskFindSide`, D5).
 // Memory only. Nothing is written to disk here and nothing goes to a model.
 import AppKit
 import CoreImage
@@ -212,4 +213,56 @@ func deskObjectInfo(id: Int, found: DeskFound, imageWidth W: Int, imageHeight H:
         info["picture"] = true; info["width"] = png.width; info["height"] = png.height; info["bytes"] = png.data.count
     }
     return info
+}
+
+/// More sides (D5, Desk Checkpoint 2): what is in the holding hand, looked for in `crop` (pixels, top-left origin) of
+/// `image` with Apple's foreground instance mask, on that part only. deskSideCut (DeskMemory.swift) keeps the instances
+/// that reach into the grip without the hand's own pixels, sized against the object at rest (`restArea`, grid pixels;
+/// `gridPerPixel`: grid pixels per picture pixel). The picture is that part with everything not kept made transparent,
+/// cut to the kept box. Nil when nothing fits: a failed view adds nothing. Memory only.
+func deskFindSide(in image: CGImage, crop: CGRect, zones: [DeskZone], restArea: Double, gridPerPixel: Double) -> CGImage? {
+    let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+    let area = crop.integral.intersection(bounds)
+    guard area.width >= 16, area.height >= 16, let part = image.cropping(to: area) else { return nil }
+    let request = VNGenerateForegroundInstanceMaskRequest()
+    let handler = VNImageRequestHandler(cgImage: part, orientation: .up, options: [:])
+    var seen: VNInstanceMaskObservation? = nil
+    do { try handler.perform([request]); seen = request.results?.first } catch { seen = nil }
+    guard let observation = seen else { return nil }
+    let buffer = observation.instanceMask
+    var labels: [UInt8] = [], gw = 0, gh = 0
+    CVPixelBufferLockBaseAddress(buffer, .readOnly)
+    gw = CVPixelBufferGetWidth(buffer); gh = CVPixelBufferGetHeight(buffer)
+    let rowBytes = CVPixelBufferGetBytesPerRow(buffer)
+    if let base = CVPixelBufferGetBaseAddress(buffer), gw > 0, gh > 0 {
+        let bytes = base.assumingMemoryBound(to: UInt8.self)
+        labels = [UInt8](repeating: 0, count: gw * gh)
+        for y in 0..<gh { for x in 0..<gw { labels[y * gw + x] = bytes[y * rowBytes + x] } }
+    }
+    CVPixelBufferUnlockBaseAddress(buffer, .readOnly)
+    guard gw > 0, gh > 0, !labels.isEmpty else { return nil }
+    // the hand capsules in label pixels
+    let sx = Double(gw) / Double(area.width), sy = Double(gh) / Double(area.height), s = (sx + sy) / 2
+    let ox = Double(area.minX), oy = Double(area.minY)
+    let inLabels = zones.map { DeskZone(ax: ($0.ax - ox) * sx, ay: ($0.ay - oy) * sy, bx: ($0.bx - ox) * sx, by: ($0.by - oy) * sy, r: $0.r * s) }
+    let cut = deskSideCut(labels: labels, width: gw, height: gh, zones: inLabels, restArea: restArea, gridPerLabel: gridPerPixel / s)
+    guard cut.found else { return nil }
+    // The part, every pixel not kept made transparent (row 0 of the bitmap is the top row, as in deskGray).
+    let pw = part.width, ph = part.height
+    guard pw > 0, ph > 0, let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: pw * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+    ctx.draw(part, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+    guard let data = ctx.data else { return nil }
+    let px = data.assumingMemoryBound(to: UInt8.self), rb = ctx.bytesPerRow
+    for y in 0..<ph {
+        let ly = min(gh - 1, y * gh / ph)
+        for x in 0..<pw {
+            let lx = min(gw - 1, x * gw / pw)
+            if cut.keep[ly * gw + lx] == 0 { let o = y * rb + x * 4; px[o] = 0; px[o + 1] = 0; px[o + 2] = 0; px[o + 3] = 0 }
+        }
+    }
+    guard let masked = ctx.makeImage() else { return nil }
+    let fx = Double(pw) / Double(gw), fy = Double(ph) / Double(gh)
+    let box = CGRect(x: Double(cut.x0) * fx, y: Double(cut.y0) * fy, width: Double(cut.x1 - cut.x0) * fx, height: Double(cut.y1 - cut.y0) * fy).integral.intersection(CGRect(x: 0, y: 0, width: pw, height: ph))
+    guard box.width >= 8, box.height >= 8 else { return nil }
+    return masked.cropping(to: box)
 }

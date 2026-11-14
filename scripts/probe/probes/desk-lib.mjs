@@ -23,6 +23,7 @@ export async function deskRows(ctx, since) {
   return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^desk-|^replica-gesture$|^gesture-sample$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
 }
 const of = (rows, event) => rows.filter(r => r.event === event).map(r => r.metrics ?? {});
+export const rowsOf = of;   // desk2-lib.mjs reads the Checkpoint 2 rows the same way
 const summaries = rows => of(rows, 'gesture-sample').filter(m => m.summary === true);
 
 /* Ty's desk-1 receipt on c90d681b: three steps came back "not run" although his snapshots show them working. He had

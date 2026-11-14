@@ -12,7 +12,7 @@
 // One state at a time: Mark your desk → Watching → Selected → Copy on stage → Enlarged.
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Surface, SurfaceHead, Select, SettingRow, Toggle, Button, ButtonRow, PageColumns, Disclosure } from './ui';
+import { Surface, SurfaceHead, Select, SettingRow, Toggle, Button, ButtonRow, PageColumns, Disclosure, Field } from './ui';
 import { cameraKindWords, cameraListState, refreshCameraList, subscribeCameraList } from '../utils/tai/senses/cameraList';
 import { compareSources, deskDebugSave, deskDebugState, deskLabCamera, deskRecordClip, deskRelearn, deskSetCorners, deskSnapshot, setDeskLabCamera, type CompareRow, type DeskDebugState } from '../utils/tai/senses/deskLab';
 import { DeskSession } from '../utils/tai/senses/deskSession';
@@ -28,9 +28,14 @@ import { DeskStage } from './desklab/DeskStage';
 import { DeskReadouts, DeskGestureCards, ACTIONS } from './desklab/DeskReadouts';
 import { DeskObjectsLayer } from './desklab/DeskObjectsLayer';
 import { MODE_WORDS, ReplicaLayer, ReplicaPanel } from './desklab/ReplicaLayer';
-import { ReplicaStage, type ReplicaTai } from '../utils/tai/senses/replicaStage';
+import { ReplicaStage, shownSide, type Replica, type ReplicaTai } from '../utils/tai/senses/replicaStage';
+import { DESK_SEE_LABEL, deskSeeAllowed, deskSense, setDeskSeeAllowed, subscribeDeskSee } from '../utils/tai/senses/deskSense';
+import { DeskLooks } from '../utils/tai/senses/deskLook';
+import { createQwenResponder } from '../utils/tai/qwenResponder';
 import { liftCueOn, playLiftCue, setLiftCue } from '../utils/tai/senses/replicaCue';
 import { readDroppedImageText } from '../utils/tai/senses/vision';
+import { deskPresence } from '../utils/tai/senses/deskPresence';
+import type { TrackedHand } from '../utils/tai/senses/deskLab';
 
 const SENSITIVITY = [{ value: '0.25', label: 'Strict' }, { value: '0.5', label: 'Normal' }, { value: '0.75', label: 'Loose' }];
 const ENDED_WORDS: Record<string, string> = {
@@ -39,7 +44,7 @@ const ENDED_WORDS: Record<string, string> = {
 };
 export const GESTURE_HELP = 'Swipe: move one open hand sideways across the view. Expand: frame a shape with both hands, then widen them to see the camera view twice as large. Collapse: with the view enlarged, bring both hands slowly together. Stop: hold up only your middle finger for under a second. Rest your hands briefly between gestures.';
 export const REPLICA_HELP = 'First mark your desk’s four corners. Then set something down in that area and take your hand away: it gets an outline and a number. Select it by pointing at it (index finger out, the others curled) and holding still, or by closing an open hand on it. Pick it up and its copy stays behind where it lay; for something you can’t pick up, keep pointing a second longer or press Lift on its number. Close a hand on the copy (a pinch or a fist) to grab and move it, and open your hand to let it stay. Twist your wrist while holding it to turn it. Close both hands on it to turn and stretch it; stretched far enough it is enlarged, squeezed small it returns. Let go of it at a side edge to put it on the shelf. A fast open-hand shove that starts on it lets it go. Magnifier and Flip are buttons.';
-export const DESK_PRIVACY = 'While the Desk Lab runs, LocAI remembers what your desk looks like so it can tell what you set down or pick up. That memory stays on this Mac, is never saved, and is forgotten when you press Stop. TAI sees a copy only when you ask him with a button on an enlarged copy. Nothing is kept unless you say to keep it.';
+export const DESK_PRIVACY = 'While the Desk Lab runs, LocAI remembers what your desk looks like so it can tell what you set down or pick up. That memory stays on this Mac, is never saved, and is forgotten when you press Stop. While “Let TAI see the desk while the Desk Lab is on” is on, TAI may take one picture of the desk or of one object when you ask about it or hand it to him: the picture flashes, is read by the model on this Mac only, and is listed in TAI Activity. Turn that off and he never looks. Nothing is kept unless you say to keep it.';
 export const FLOW_WORDS: Record<DeskFlow, string> = { calibrate: 'Mark your desk', watching: 'Watching', selected: 'Selected', copy: 'Copy on stage', enlarged: 'Enlarged' };
 /* The close-up camera: the Desk Lab's own choice (the desk webcam when unset), and whether the iPhone is held ready
    (only when Ty turns that on). */
@@ -70,6 +75,25 @@ function useMemoryTight(): boolean {
   return tight;
 }
 
+/** D10: a hand's palm centre (frame coordinates): the wrist and the knuckles it has. */
+function palmOf(h: TrackedHand): [number, number] | null {
+  const js = (['wrist', 'indexMCP', 'middleMCP', 'ringMCP', 'littleMCP'] as const).map(n => h.joints[n]).filter((j): j is NonNullable<typeof j> => !!j);
+  return js.length ? [js.reduce((n, j) => n + j[0], 0) / js.length, js.reduce((n, j) => n + j[1], 0) / js.length] : null;
+}
+/** D10: a short flash over the preview each time TAI takes a picture (deskPresence.flash()). */
+function DeskFlash() {
+  const p = useSyncExternalStore(deskPresence.subscribe, deskPresence.state, deskPresence.state);
+  const [since] = useState(() => p.flashAt);
+  const [shown, setShown] = useState<number | null>(null);
+  useEffect(() => {
+    if (!p.flashAt || p.flashAt === since) return;
+    setShown(p.flashAt);
+    const t = setTimeout(() => setShown(old => (old === p.flashAt ? null : old)), 350);
+    return () => clearTimeout(t);
+  }, [p.flashAt, since]);
+  return shown ? <div key={shown} className="desk-flash" aria-hidden="true" data-desk-flash /> : null;
+}
+
 function ExpandedCamera({ session, mirror, width, onClose, onStop, children }: { session: DeskSession; mirror: boolean; width: number; onClose: () => void; onStop: () => void; children?: ReactNode }) {
   const dialog = useRef<HTMLDialogElement | null>(null);
   useEffect(() => {
@@ -90,15 +114,23 @@ function ExpandedCamera({ session, mirror, width, onClose, onStop, children }: {
  *  the conversation's own controls). `keepSlot`: a control beside the copy's buttons (keeping objects mounts its "Keep"
  *  there). `drawerSlot`: a panel in the side column under the camera (the "Kept objects" drawer); `running` is whether a
  *  run is on. */
-export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai | null; keepSlot?: (stage: ReplicaStage) => ReactNode; drawerSlot?: (stage: ReplicaStage, running: boolean) => ReactNode } = {}) {
+/** What the Desk Lab needs from TAI's host: the old ask (a typed turn into the conversation), whether a conversation is on, and why its model can't see (or null). */
+export type DeskTai = ReplicaTai & { live?: () => boolean; cantSee?: () => string | null };
+export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | null; keepSlot?: (stage: ReplicaStage) => ReactNode; drawerSlot?: (stage: ReplicaStage, running: boolean) => ReactNode } = {}) {
   const [session] = useState(() => new DeskSession());
   const [replicas] = useState(() => new ReplicaStage({
     cue: () => { playLiftCue(); },
     record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics); },
     aspect: () => { const r = session.renderer.stage?.getBoundingClientRect(); return r && r.height > 0 ? r.width / r.height : 16 / 9; },
     readText: async dataUri => (await readDroppedImageText(dataUri)).lines.map(l => l.text),
+    // D11: a copy left on TAI is handed to him: a look at that object.
+    onLook: rep => { const side = shownSide(rep); void looksRef.current?.report(rep.objectNumber ?? -1, { sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length }, 'button'); },
+    onDrop: rep => { if (deskPresence.state().on && deskPresence.contains(rep.x, rep.y)) handOver.current?.(rep, 'hand-over'); },
   }));
-  const [watch] = useState(() => new DeskWatch({ stage: replicas, record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); } }));
+  const looksRef = useRef<DeskLooks | null>(null);
+  const handOver = useRef<((rep: Replica, by: 'hand-over' | 'button', text?: string) => void) | null>(null), taiRef = useRef<DeskTai | null>(tai);
+  taiRef.current = tai;
+  const [watch] = useState(() => new DeskWatch({ stage: replicas, sense: deskSense, record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); } }));
   const [closeUp, setCloseUp] = useState(deskCloseUp), [phoneReady, setPhoneReady] = useState(closeUpReady), [liftSound, setLiftSound] = useState(liftCueOn);
   const st = useSyncExternalStore(session.subscribe, session.state, session.state);
   const desk = useSyncExternalStore(watch.subscribe, watch.state, watch.state);
@@ -122,12 +154,35 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
   const expand = () => { session.configure({ expanded: true }); setExpandedWidth(old => old ?? Math.max(1, (session.renderer.stage?.getBoundingClientRect().width || 640) * 2)); };
   const collapse = () => { session.configure({ expanded: false }); setExpandedWidth(null); };
   useEffect(() => { replicas.setTai(tai); }, [replicas, tai]);
+  // D11, D12: TAI's looks at the desk (senses/deskLook.ts). One answer outside a conversation comes from the on-device
+  // model that sees, as text beside him; no session starts.
+  const [looks] = useState(() => new DeskLooks({
+    objects: () => watch.objects(), indicatedHow: () => deskSense.fact()?.indicated?.how ?? null,
+    suggest: (n, name) => watch.suggest(n, name),
+    highlight: (n, label) => { const ok = watch.highlight(n, label); const o = ok ? watch.objects().find(x => x.number === n) : null; if (o) { const [x, y] = session.toStage(o.box.x + o.box.w / 2, o.box.y + o.box.h / 2); deskPresence.turnToward({ x, y }); } return ok; },
+    conversation: () => { const t = taiRef.current; return { live: t?.live ? t.live() : !!t && !t.unavailable(), cantSee: t?.cantSee?.() ?? null }; },
+    say: async text => { await taiRef.current?.ask(text); },
+    oneShot: text => createQwenResponder({ stopOnClose: false }).respond(text, { turnIndex: 0 }),
+    bubble: text => deskPresence.say(text), flash: () => deskPresence.flash(),
+    record: (event, metrics) => { void emitHandsEvent(event, session.currentRunId(), metrics as unknown as Record<string, number | boolean>); },
+  }));
+  looksRef.current = looks;
+  useEffect(() => () => looks.dispose(), [looks]);
+  handOver.current = (rep, by, text) => { const side = shownSide(rep); void looks.handOver({ objectNumber: rep.objectNumber, side: { sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length } }, by, text); };
+  const deskSee = useSyncExternalStore(subscribeDeskSee, deskSeeAllowed, deskSeeAllowed);
   // Every analysed frame, outside React: the desk first (objects, selecting, lifting), then the copy's own handling.
   useEffect(() => session.onFrame((f, c) => {
     watch.frame(f, c);
     replicas.frame(f, { ...c, aspect: f.sourceHeight > 0 ? f.sourceWidth / f.sourceHeight : undefined, away: watch.desk?.away(c.mirror) });
+    // D10: Mini TAI on the preview sees where the hands and the work area are, as shown (toStage mirrors with the view).
+    if (deskPresence.state().on) {
+      const stage = (p: readonly [number, number]) => { const [x, y] = session.toStage(p[0], p[1]); return { x, y }; };
+      const corners = watch.state().corners;
+      deskPresence.frame({ hands: f.hands.map(palmOf).filter((p): p is [number, number] => !!p).map(stage), corners: corners ? corners.map(stage) : null });
+    }
   }), [session, watch, replicas]);
   useEffect(() => session.onDeskObject(o => watch.deskObject(o)), [session, watch]);
+  useEffect(() => session.onDeskSide(o => { void watch.deskSide(o); }), [session, watch]);
   useEffect(() => { session.setCursor(() => replicas.cursor); return () => session.setCursor(null); }, [session, replicas]);
   // The old two-hand gestures only enlarge and shrink the camera view now; framing no longer lifts anything.
   useEffect(() => session.onGesture(action => {
@@ -138,10 +193,28 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
   // A run ends: desk memory's objects, the selection and every copy go (Stop really stops).
   const startedFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!st.running && startedFor.current) { startedFor.current = null; watch.stop(); replicas.clear(); setMarking(null); }
+    if (!st.running && startedFor.current) { startedFor.current = null; deskSense.setLive(false); watch.stop(); replicas.clear(); setMarking(null); }
     if (!st.running) setExpandedWidth(null);
   }, [st.running, watch, replicas]);
   useEffect(() => () => { watch.stop(); replicas.clear(); }, [watch, replicas]);
+  // D10: a (non-replay) run flies Mini TAI onto the preview; its end sends him back.
+  const presence = useRef(false);
+  useEffect(() => {
+    if (st.running && startedFor.current && !watch.state().replay && !presence.current) {
+      presence.current = true;
+      deskPresence.start({ stage: () => session.renderer.stage, record: (event, m) => { void emitHandsEvent(event, session.currentRunId(), m); } });
+    } else if (!st.running && presence.current) { presence.current = false; deskPresence.stop(); }
+  }, [st.running, session, watch]);
+  useEffect(() => () => { if (presence.current) { presence.current = false; deskPresence.stop(); } }, []);
+  // D10: he turns toward the selected object (only when that changes, so a highlight's turn is not undone each frame).
+  const facing = useRef<string>('');
+  useEffect(() => {
+    if (!presence.current) { facing.current = ''; return; }
+    const o = desk.selected != null ? desk.objects.find(x => x.number === desk.selected) : null;
+    const p = o ? session.toStage(o.box.x + o.box.w / 2, o.box.y + o.box.h / 2) : null, key = p ? `${p[0].toFixed(3)},${p[1].toFixed(3)}` : 'none';
+    if (key === facing.current) return;
+    facing.current = key; deskPresence.turnToward(p ? { x: p[0], y: p[1] } : null);
+  }, [desk.selected, desk.objects, session, st.running, mirror]);
   // Leaving the page, or hiding the tab, turns the camera off.
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden' && (session.state().running || compareAc.current)) { session.stop('hidden'); compareAc.current?.abort(); } };
@@ -155,6 +228,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
     const corners = savedCorners(chosen.id);
     startedFor.current = chosen.id; setAreaNote(null); setDebugNote(null);
     watch.start(corners); replicas.runStarted(chosen.id, closeUp, phoneReady ? 'warm' : 'on-demand');
+    deskSense.setLive(true, looks.looker, (n, name) => watch.setName(n, name));   // D11: the desk is one of TAI's senses while this runs
     void session.start(chosen, pageChoice, { corners });
   };
   const runCompare = async () => {
@@ -219,7 +293,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
   const allDone = ACTIONS.every(a => st.completed.includes(a.action));
   const phones = (cams.cameras ?? []).filter(c => isPhone(c.kind));
   const closeUpOptions = [{ value: '', label: 'Desk webcam' }, ...phones.map(c => ({ value: c.id, label: 'iPhone', hint: c.label })), ...(closeUp && !phones.some(c => c.id === closeUp.id) ? [{ value: closeUp.id, label: 'iPhone (not connected)' }] : [])];
-  const layer = <><DeskObjectsLayer session={session} watch={watch} stage={replicas} mirror={mirror} marking={marking} onMark={mark} /><ReplicaLayer stage={replicas} /></>;
+  const layer = <><DeskObjectsLayer session={session} watch={watch} stage={replicas} mirror={mirror} marking={marking} onMark={mark} /><ReplicaLayer stage={replicas} /><DeskFlash /></>;
   const resting = desk.objects.filter(o => o.state === 'resting').length;
   const chip = !running ? null : marking ? 'Marking the corners' : flow === 'selected' ? `Selected · ${desk.selected}` : flow === 'copy' ? `Copy on stage · ${MODE_WORDS[rs.mode]}` : flow === 'enlarged' ? `Enlarged · ${MODE_WORDS[rs.mode]}` : flow === 'watching' ? (desk.memory === 'watching' ? `Watching · ${resting} object${resting === 1 ? '' : 's'}` : desk.memory === 'relearning' ? 'Relearning the desk' : 'Learning the desk') : FLOW_WORDS[flow];
   const compareOptions = [{ value: '', label: 'Choose' }, ...(cams.cameras ?? []).map(c => ({ value: c.id, label: c.label }))];
@@ -234,7 +308,7 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
       {running && desk.line && <p className="ui-note" role="status" data-desk-line>{desk.line}</p>}
       {pictureNote && <p className="ui-note" data-desk-picture={st.picture.previewFallback ? 'preview' : 'live'} data-desk-picture-reason={st.picture.reason ?? ''}>{pictureNote}</p>}
       <ButtonRow><Button variant="quiet" disabled={!running} onClick={expand} data-desk-expand>Expand view 2×</Button></ButtonRow>
-      <ReplicaPanel stage={replicas} onSelectAnother={() => watch.selectAnother()} keepSlot={keepSlot} />
+      <ReplicaPanel stage={replicas} onSelectAnother={() => watch.selectAnother()} keepSlot={keepSlot} onAsk={text => { const rep = replicas.state().stage; if (!rep) return; if (tai && !tai.unavailable() && deskSeeAllowed()) void replicas.ask(text); else handOver.current?.(rep, 'button', text); }} />
       <DeskReadouts session={session} />
     </Surface>
     <Surface data-desk-gestures aria-labelledby="desk-gestures-h">
@@ -275,6 +349,9 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai
           onChange={v => { const c = phones.find(x => x.id === v); const next = c ? { id: c.id, label: c.label } : null; setCloseUp(next); setDeskCloseUp(next); }} />} />
       {closeUp && <SettingRow label="Keep the iPhone ready" help="Off unless you turn it on. On: it stays connected during a run."
         control={<Toggle label="Keep the iPhone ready" checked={phoneReady} disabled={running} onChange={v => { setPhoneReady(v); setCloseUpReady(v); }} data-desk-close-up-ready />} />}
+      <SettingRow label={DESK_SEE_LABEL} help="On: when you ask about something on the desk, or hand him a copy, TAI takes one picture. It flashes, stays on this Mac, and is listed in TAI Activity. Off: he never looks." control={<Toggle label={DESK_SEE_LABEL} checked={deskSee} onChange={setDeskSeeAllowed} data-desk-see />} />
+      {running && desk.selected != null && <SettingRow label={`Name of object ${desk.selected}`} help="Or say “call this the …” while you point at it." htmlFor="desk-object-name"
+        control={<Field id="desk-object-name" width="md" maxLength={40} defaultValue={desk.objects.find(o => o.number === desk.selected)?.name ?? ''} key={desk.selected} placeholder="No name yet" onBlur={e => { const v = e.currentTarget.value.trim(), n = desk.selected; if (n != null && v !== (desk.objects.find(o => o.number === n)?.name ?? '')) watch.setName(n, v || null); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} data-desk-name />} />}
       <SettingRow label="Sound on a lift" help="A quiet sound when a copy lifts off." control={<Toggle label="Sound on a lift" checked={liftSound} onChange={v => { setLiftSound(v); setLiftCue(v); }} data-desk-lift-sound />} />
       <SettingRow label="Mirror" help="Flip the view like a mirror. Vision’s frames are not changed." control={<Toggle label="Mirror" checked={mirror} onChange={setMirror} />} />
       <SettingRow label="Gesture sensitivity" help="Looser accepts rougher shapes." control={<Select label="Gesture sensitivity" width="sm" value={sensitivity} options={SENSITIVITY} onChange={setSensitivity} />} />

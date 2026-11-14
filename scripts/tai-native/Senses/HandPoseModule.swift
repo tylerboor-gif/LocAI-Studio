@@ -18,6 +18,10 @@
 // instance mask looks at that part of the picture only and a second message `deskObject` says whether it agrees; the
 // object's picture, taken at rest, is held in memory for the lift (DeskVision.swift). Analysis runs 30 times a second
 // while a hand moves, 15 at rest, 5 with none, and no faster than 15 when the Mac isn't cool.
+// More sides (D5, Desk Checkpoint 2): after an object leaves its spot ("removed"), while the hand holding it is in view and
+// steady (DeskSides in DeskMemory.swift), up to four closer views are cut from the part of the picture around that hand
+// (deskFindSide) and held in memory like the at-rest pictures; each try sends `deskSide` {object, side, n, found, width,
+// height, bytes}. A try that finds nothing adds nothing. Forgotten at Stop.
 //   desk   {do: corners | relearn | point | snapshot | clip, …}  acts on the running track: mark the work area again,
 //          learn the desk again, find what Ty points at, report what desk memory sees now (grids at analysis size, for
 //          "Save what the Desk Lab saw"), or record ten seconds of brightness grids and joints to one file in the
@@ -98,8 +102,12 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     private var lastStep = DeskStep()
     private var wantStill: [(CGImage?) -> Void] = []
     private var pointed = 100000
+    private var looked = 0
     private var clipFrames: [Data] = [], clipUntil = 0.0, clipDone: (([String: Any]) -> Void)?
     private var lastLabels: [UInt8] = [], lastLabelsWidth = 0, lastLabelsHeight = 0
+    // more sides (D5): the picked-up object's tracker and the ids its views are kept under (200001 on)
+    private var sides: DeskSides?
+    private var sideId = 200000
     var onFrame: (([String: Any]) -> Void)?
     var onEnd: ((String) -> Void)?
     let deviceId: String
@@ -131,7 +139,7 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         queue.async {
             self.session.stopRunning(); self.removePreview()   // the camera indicator turns off; the preview goes
             // desk memory, the object pictures and an unfinished clip are forgotten with the run
-            self.desk = nil; self.calmImage = nil; self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil
+            self.desk = nil; self.calmImage = nil; self.sides = nil; self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil
             self.wantStill.forEach { $0(nil) }; self.wantStill = []
             DeskPictures.shared.clear()
         }
@@ -142,13 +150,13 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
     /// Mark the work area (again). Nil turns desk memory off. Answers on the main queue.
     func setCorners(_ c: [DeskPoint]?, _ done: @escaping ([String: Any]) -> Void) {
         queue.async {
-            self.corners = c ?? []; self.desk = nil; self.calmImage = nil; self.lastStep = DeskStep()
+            self.corners = c ?? []; self.desk = nil; self.calmImage = nil; self.sides = nil; self.lastStep = DeskStep()
             self.clipFrames = []; self.clipDone?(["recorded": false]); self.clipDone = nil   // a clip of the old work area ends here
             DispatchQueue.main.async { done(["corners": self.corners.count == 4]) }
         }
     }
     func relearn(_ done: @escaping ([String: Any]) -> Void) {
-        queue.async { self.desk?.relearn(); self.calmImage = nil; DispatchQueue.main.async { done(["relearning": self.desk != nil]) } }
+        queue.async { self.desk?.relearn(); self.calmImage = nil; self.sides = nil; DispatchQueue.main.async { done(["relearning": self.desk != nil]) } }
     }
     /// What is at (x, y) of the frame (0–1), where Ty points? Looked for in the last picture of the calm desk (no hand
     /// in it), or, with none yet, in the next frame, where an instance under his wrist is refused as his hand.
@@ -171,6 +179,25 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
                 }
             }
             if let calm = self.calmImage { look(calm, true) } else { self.wantStill.append { look($0, false) } }
+        }
+    }
+    /// D11: the work area as TAI sees it, from the next frame: cropped to the area, each tag's number drawn beside its
+    /// object (DeskLook.swift). Held with the run's object pictures under the id returned; ObjectLiftModule hands it out
+    /// like one of them, and it is forgotten when the run ends.
+    func look(tags: [(n: Int, x: Double, y: Double)], _ done: @escaping ([String: Any]) -> Void) {
+        queue.async {
+            guard !self.ended else { DispatchQueue.main.async { done(["found": false, "reason": "stopped"]) }; return }
+            self.looked += 1
+            let id = 800000 + self.looked, corners = self.corners
+            self.wantStill.append { image in
+                guard let image = image else { DispatchQueue.main.async { done(["found": false, "reason": "vision-failed"]) }; return }
+                self.visionQueue.async {
+                    guard let p = deskLookPicture(image, corners: corners, tags: tags) else { DispatchQueue.main.async { done(["found": false, "reason": "vision-failed"]) }; return }
+                    DeskPictures.shared.put(id, DeskPictures.Picture(png: p.data, width: p.width, height: p.height, box: p.box, stillWidth: image.width, stillHeight: image.height))
+                    let answer: [String: Any] = ["found": true, "picture": id, "width": p.width, "height": p.height, "bytes": p.data.count, "objects": tags.count]
+                    DispatchQueue.main.async { done(answer) }
+                }
+            }
         }
     }
     /// What desk memory sees now: the grids at analysis size and its numbers (never a camera picture).
@@ -288,8 +315,45 @@ final class HandTracker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate,
         }
         // The calm desk, pictured at most once a second: no hand in view and nothing differing from the reference.
         if r.state == "watching" && joints.isEmpty && r.events.isEmpty && r.changedShare < 0.002 && now - calmAt >= 1000 { calmImage = context.cgImage(buffer); calmAt = now }
-        if r.relearned { calmImage = nil }
+        if r.relearned { calmImage = nil; sides = nil }
+        // More sides (D5): an object that left its spot may get closer views while it is held in view and steady.
+        for e in r.events {
+            if e.kind == "removed" { sides = DeskSides(object: e.id, restArea: deskHullArea(e.hull), x: Double(e.x0 + e.x1) / 2, y: Double(e.y0 + e.y1) / 2, tMs: now) }
+            else if e.kind == "appeared" { sides?.setDown(area: deskHullArea(e.hull)) }
+        }
+        if let s = sides {
+            if s.feed(joints, width: gw, height: gh, tMs: now), let hand = s.hand, let image = context.cgImage(buffer) {
+                s.tried(tMs: now)
+                takeSide(object: s.object, restArea: s.restArea, hand: hand, image: image, joints: joints, gridWidth: gw, gridHeight: gh)
+            } else if s.ended && !s.pending { sides = nil }
+        }
         return deskStatusInfo(r, events: events)
+    }
+    /// One closer view of the held object: Vision on the part of the picture around the holding hand (another queue),
+    /// then a `deskSide` message. Found or not, the tracker hears back on `queue`.
+    private func takeSide(object: Int, restArea: Double, hand: DeskPalm, image: CGImage, joints: [[String: [Double]]], gridWidth gw: Int, gridHeight gh: Int) {
+        sideId += 1
+        let id = sideId
+        let fx = Double(image.width) / Double(gw), fy = Double(image.height) / Double(gh), grow = hand.palm * DESK_SIDES_CROP_PALMS
+        let crop = CGRect(x: (hand.x0 - grow) * fx, y: (hand.y0 - grow) * fy, width: (hand.x1 - hand.x0 + grow * 2) * fx, height: (hand.y1 - hand.y0 + grow * 2) * fy)
+        let zones = deskHandZones(joints, width: image.width, height: image.height)
+        let W = image.width, H = image.height
+        visionQueue.async {
+            let picture = deskFindSide(in: image, crop: crop, zones: zones, restArea: restArea, gridPerPixel: 2 / (fx + fy))
+            let png = picture.flatMap { deskPNG($0) }
+            if let png = png, !self.ended {   // a view finished after Stop is not kept
+                let box: [String: Double] = ["x": deskRound4(Double(crop.minX) / Double(W)), "y": deskRound4(Double(crop.minY) / Double(H)), "w": deskRound4(Double(crop.width) / Double(W)), "h": deskRound4(Double(crop.height) / Double(H))]
+                DeskPictures.shared.put(id, DeskPictures.Picture(png: png.data, width: png.width, height: png.height, box: box, stillWidth: W, stillHeight: H))
+            }
+            let found = png != nil, width = png?.width ?? 0, height = png?.height ?? 0, bytes = png?.data.count ?? 0
+            self.queue.async {
+                guard !self.ended else { return }
+                var n = 0
+                if let s = self.sides, s.object == object { s.done(added: found); n = s.views }
+                let info: [String: Any] = ["object": object, "side": id, "n": n, "found": found, "width": width, "height": height, "bytes": bytes] as [String: Any]
+                DispatchQueue.main.async { if !self.ended { self.onFrame?(["deskSide": info] as [String: Any]) } }
+            }
+        }
     }
     /// Overwrites the one preview file (temp file, then rename, so the launcher never reads half a picture).
     private func writePreview(_ buffer: CVPixelBuffer) {
@@ -399,6 +463,10 @@ final class HandPoseModule: BrokerModule {
             guard let x = (call.args["x"] as? NSNumber)?.doubleValue, let y = (call.args["y"] as? NSNumber)?.doubleValue, x >= 0, x <= 1, y >= 0, y <= 1 else { call.fail("invalid", "Point at a place in the picture.", .invalid); return }
             let avoid = (call.args["avoid"] as? [NSNumber]).flatMap { $0.count >= 2 ? DeskPoint(x: $0[0].doubleValue, y: $0[1].doubleValue) : nil }
             tracker.point(x: x, y: y, avoid: avoid, answer)
+        case "look":
+            let raw = (call.args["tags"] as? [[NSNumber]]) ?? []
+            let tags = raw.filter { $0.count >= 3 }.prefix(12).map { (n: $0[0].intValue, x: $0[1].doubleValue, y: $0[2].doubleValue) }
+            tracker.look(tags: Array(tags), answer)
         case "snapshot": tracker.snapshot(answer)
         case "clip": tracker.recordClip(seconds: (call.args["seconds"] as? NSNumber)?.doubleValue ?? 10, answer)
         default: call.fail("unsupported", "The Desk Lab has no action \(what).", .invalid)

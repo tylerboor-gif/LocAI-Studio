@@ -17,7 +17,10 @@ import { setNativeTransportForTests, nativeInvoke } from '../../src/utils/tai/na
 import { __setCameraListerForTests, refreshCameraList } from '../../src/utils/tai/senses/cameraList';
 import { lookState, resetLookForTests } from '../../src/utils/tai/senses/look';
 import type { DeskCorners } from '../../src/utils/tai/senses/deskProtocol';
-import type { ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import { ReplicaStage, sidesLine, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import { ReplicaLayer, ReplicaPanel } from '../../src/components/desklab/ReplicaLayer';
+import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
+import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
 import { ttsLauncher } from '../support/v6861-tts-launcher';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -154,6 +157,35 @@ await provesAsync({ ...C, id: 'v6873.replicator.objects_select_lift_shelf_enlarg
     assert.equal(D.q('[data-replica]'), null); assert.equal(D.q('[data-replica-docked]'), null); assert.equal(D.q('[data-replica-panel]'), null);
     assert.equal(D.q('[data-desk-tag]'), null); assert.equal(D.q('[data-desk-outline]'), null); assert.equal(D.q('[data-desk-flow]'), null);
   } finally { await D.close(); }
+});
+
+await provesAsync({ ...C, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v6873.replicator.more_sides_line_and_next_side', sourceRef: 'ReplicaStage.liftObject pickup (sidesOpen) → ReplicaPanel "Turn it to add sides · N" → addSide → "Next side" (flip) cycles the shown picture in ReplicaLayer' }, async () => {
+  const picture = (id: number): LiftResult => { const png = new Uint8Array(fixtureCutoutPng(40 + id % 7, 32, id)); return { found: true, png, dataUri: pngDataUri(png), sha256: String(id).padStart(64, '0'), width: 40 + id % 7, height: 32, bytes: png.length, box: { x: 0.4, y: 0.4, w: 0.2, h: 0.2 }, analyzeMs: 0, stillWidth: 1920, stillHeight: 1080, hands: 0, stillMs: 0, totalMs: 0, warm: true, camera: 'desk-memory' }; };
+  const stage = new ReplicaStage({ lift: async id => picture(id), momentMs: 1 });
+  stage.runStarted('desk', null);
+  const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
+  try {
+    await act(async () => root.render(<><ReplicaLayer stage={stage} /><ReplicaPanel stage={stage} onSelectAnother={() => stage.dock()} /></>));
+    await act(async () => { await stage.liftObject({ number: 3, pictureId: 1, box: { x: 0.4, y: 0.4, w: 0.1, h: 0.1 }, name: null }, 'pickup', { mirror: false }); });
+    const q = (sel: string) => host.querySelector(sel);
+    const img = () => (q('[data-replica] img') as HTMLImageElement).getAttribute('src');
+    assert.equal(q('[data-replica-sides]')!.textContent, sidesLine(1), 'offered right after a pick-up');
+    assert.equal(q('[data-replica-flip]'), null, 'one view: nothing to turn to');
+    const front = img();
+    await act(async () => { await stage.addSide(3, 200001); });
+    assert.equal(q('[data-replica-sides]')!.textContent, 'Turn it to add sides · 2');
+    const next = q('[data-replica-flip]') as HTMLButtonElement;
+    assert.equal(next.textContent, 'Next side');
+    await act(async () => { next.click(); });
+    assert.notEqual(img(), front, 'the closer view is shown'); assert.equal(q('[data-replica]')!.getAttribute('data-replica-view'), '1');
+    await act(async () => { (q('[data-replica-flip]') as HTMLButtonElement).click(); });
+    assert.equal(img(), front, 'and round to the front again');
+    for (const id of [200002, 200003, 200004]) await act(async () => { await stage.addSide(3, id); });
+    assert.equal(q('[data-replica-sides]'), null, 'four closer views: no more are offered');
+    // A copy lifted with the button (no pick-up) is not offered sides.
+    await act(async () => { await stage.liftObject({ number: 4, pictureId: 2, box: { x: 0.2, y: 0.2, w: 0.1, h: 0.1 }, name: null }, 'button', { mirror: false }); });
+    assert.equal(q('[data-replica-sides]'), null);
+  } finally { await act(async () => root.unmount()); host.remove(); stage.clear(); }
 });
 
 finishEvidenceSuite('v6.8.7.3 Desk Lab rework — the Desk Lab’s states: mark the corners, numbered objects, select, lift, shelf, enlarge, stop');

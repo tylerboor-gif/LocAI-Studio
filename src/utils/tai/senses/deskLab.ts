@@ -8,7 +8,7 @@
 // and when the camera disconnects, which is said and never replaced by another camera (the TAI12 rule).
 // The camera list is shared with Native capabilities (senses/cameraList.ts); the Desk Lab's choice is its own setting.
 import { launcherGet, launcherPost, nativeConsentGrant, nativeInvoke, NativeCallError } from '../nativeClient';
-import type { DeskCorners, DeskObjectInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
+import type { DeskCorners, DeskObjectInfo, DeskSideInfo, DeskSnapshot, DeskStatus } from './deskProtocol';
 
 export type JointName = 'wrist' | 'thumbCMC' | 'thumbMP' | 'thumbIP' | 'thumbTip' | 'indexMCP' | 'indexPIP' | 'indexDIP' | 'indexTip' | 'middleMCP' | 'middlePIP' | 'middleDIP' | 'middleTip' | 'ringMCP' | 'ringPIP' | 'ringDIP' | 'ringTip' | 'littleMCP' | 'littlePIP' | 'littleDIP' | 'littleTip';
 export const JOINT_NAMES: readonly JointName[] = ['wrist', 'thumbCMC', 'thumbMP', 'thumbIP', 'thumbTip', 'indexMCP', 'indexPIP', 'indexDIP', 'indexTip', 'middleMCP', 'middlePIP', 'middleDIP', 'middleTip', 'ringMCP', 'ringPIP', 'ringDIP', 'ringTip', 'littleMCP', 'littlePIP', 'littleDIP', 'littleTip'];
@@ -37,6 +37,7 @@ export interface DeskRun { stop(): void; done: Promise<{ ended: 'stopped' | 'cam
 export interface DeskRunOptions { deviceId: string; fps?: number; /** v6.8.7.3 D6: ask Senses for the fallback preview (default false: joints only). */ preview?: boolean; onFrame: (f: DeskFrame) => void; signal?: AbortSignal;
   /** the marked work area (0–1 of the analysed frame): desk memory runs and frames carry `desk` */ corners?: DeskCorners | null;
   /** Apple's foreground mask has looked at one desk event's part of the picture */ onDeskObject?: (o: DeskObjectInfo) => void;
+  /** D5 "more sides": one try at a closer view of a picked-up object */ onDeskSide?: (s: DeskSideInfo) => void;
   /** play this clip from the exchange directory instead of opening the camera */ replayFile?: string }
 export function startDeskRun(o: DeskRunOptions): DeskRun {
   const ac = new AbortController();
@@ -54,8 +55,9 @@ export function startDeskRun(o: DeskRunOptions): DeskRun {
         consentRef: g.consentRef, deadlineMs: 600_000, signal: ac.signal, trace: false,
         onChunk: chunk => {
           if (ac.signal.aborted) return;
-          const c = chunk as { deskObject?: DeskObjectInfo; seq?: number };
+          const c = chunk as { deskObject?: DeskObjectInfo; deskSide?: DeskSideInfo; seq?: number };
           if (c.deskObject) { o.onDeskObject?.(c.deskObject); return; }
+          if (c.deskSide) { o.onDeskSide?.(c.deskSide); return; }
           if (typeof c.seq !== 'number') return;
           frames++; o.onFrame({ ...(chunk as Omit<DeskFrame, 'receivedAt'>), receivedAt: Date.now() });
         },
@@ -82,6 +84,13 @@ export const deskRelearn = () => deskOp<{ relearning: boolean }>({ do: 'relearn'
 export async function deskPointAt(x: number, y: number, avoid: [number, number] | null): Promise<DeskObjectInfo> {
   try { return await deskOp<DeskObjectInfo>({ do: 'point', x, y, ...(avoid ? { avoid } : {}) }, 8000); }
   catch { return { id: -1, found: false, reason: 'vision-failed', fromInstance: false, instances: 0, inside: 0, cover: 0, score: 0, picture: false }; }
+}
+/** v6.8.7.3 D11: the work area as TAI sees it. LocAI Senses pictures the desk now, crops it to the work area and draws each
+ *  tag's number beside its object (`tags`: [number, x, y], 0–1 of the frame). The picture stays in LocAI Senses under the id
+ *  returned (fetched like an object's picture, objectLift `lift {object}`); null when there is none. */
+export async function deskLookPicture(tags: Array<[number, number, number]>): Promise<number | null> {
+  try { const r = await deskOp<{ found?: boolean; picture?: number }>({ do: 'look', tags }, 8000); return r.found === true && typeof r.picture === 'number' ? r.picture : null; }
+  catch { return null; }
 }
 export const deskSnapshot = () => deskOp<DeskSnapshot>({ do: 'snapshot' });
 export const deskRecordClip = (seconds = 10) => deskOp<{ recorded: boolean; file?: string; frames?: number; bytes?: number }>({ do: 'clip', seconds }, (seconds + 8) * 1000);

@@ -6,6 +6,10 @@
 //          [x, y] pairs, 0–1 of the analysed frame, in the order near-left, near-right, far-right, far-left) every frame
 //          message carries `desk: DeskStatus`, and after each event a separate message `{ deskObject: DeskObjectInfo }`
 //          follows (same `id` as the event) once Apple's foreground mask has looked at that part of the picture.
+//          More sides (D5, Desk Checkpoint 2): after a "removed" event, while the hand holding that object is in view and
+//          steady, LocAI Senses may try up to four closer views of it (at least 1.2 s apart, within 30 s, until it is set
+//          down again); each try sends `{ deskSide: DeskSideInfo }` (`object` = the removed event's id). A found view's
+//          picture is held under `side` for the lift; a try that found nothing adds nothing. No model decides.
 //   desk   {do: 'corners', corners | null}   mark the work area again (null: desk memory off)        → { corners: boolean }
 //          {do: 'relearn'}                   learn the desk again                                     → { relearning: boolean }
 //          {do: 'point', x, y, avoid?}       what is at this spot of the frame (Ty points at it)      → DeskObjectInfo (id ≥ 100000)
@@ -13,7 +17,7 @@
 //          {do: 'clip', seconds}             record brightness grids and joints to the exchange dir   → { recorded, file, frames, bytes }
 //   replay {file}                            play a saved clip through desk memory instead of the camera (same messages, `replay: true`)
 // and through `objectLift`:
-//   lift   {object: id}                      the picture desk memory took of that object at rest      → the usual lift result
+//   lift   {object: id}                      the picture desk memory took of that object at rest (or a closer view: id = `side`) → the usual lift result
 // All coordinates are 0–1 of the analysed frame, top-left origin, not mirrored.
 import type { LiftBox } from './objectLift';
 
@@ -27,6 +31,9 @@ export interface DeskObjectInfo {
   instances: number; inside: number; cover: number; /** how well the best instance and the changed region overlap, 0–1 */ score: number;
   /** a picture of it at rest is held in LocAI Senses for the lift */ picture: boolean; box?: LiftBox; outline?: Array<[number, number]>; width?: number; height?: number; bytes?: number;
 }
+/** One try at a closer view of a picked-up object (D5 "more sides"). */
+export interface DeskSideInfo { /** the "removed" event's id (the object that was picked up) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
+  /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number }
 export interface DeskSnapshot { desk: boolean; state: DeskMemoryState; noise: number; changed: number; corners: Array<[number, number]>; w?: number; h?: number; cols?: number; rows?: number; maskCells?: number; frames?: number;
   /** base64 of w*h brightness bytes */ brightness?: string; /** base64 of cols*rows cell states: 0 outside, 1 calm, 2 changed, 3 hand near, 4 not learned */ cells?: string;
   /** base64 of the last foreground-instance label grid Vision made (labelsWidth × labelsHeight) */ labels?: string; labelsWidth?: number; labelsHeight?: number }
@@ -54,5 +61,18 @@ export interface DeskRecords {
   'desk-debug': { snapshot: boolean; clip: boolean; saved: boolean; frames: number; bytes: number };
   /** a replayed clip ended */
   'desk-replay': { frames: number; events: number; objects: number; selections: number; noise: number; relearns: number };
+  /* ── Desk Checkpoint 2 (D5 "more sides", D10–D12); the probe stage `desk-2` reads these ── */
+  /** Mini TAI on the preview: one row when he arrives, one when he leaves, one each time he moves aside or turns */
+  'desk-tai': { arrived: boolean; left: boolean; movedAside: boolean; turned: boolean; /** a hand was over him when this was recorded */ underHand: boolean; /** he was over one of the preview's controls */ overControl: boolean };
+  /** TAI looked at the desk (one object's picture, or the work area with the numbers drawn on it) */
+  'desk-look': { object: boolean; desk: boolean; /** the object's number, -1 for the whole desk */ number: number; /** objects numbered on the picture */ objects: number;
+    byDemonstrative: boolean; byRouter: boolean; byHandOver: boolean; byButton: boolean; /** the picture reached the on-device model's turn */ attached: boolean;
+    flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (he answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean; ms: number };
+  /** TAI outlined an object by its number */
+  'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
+  /** a closer view of a picked-up object was added (or tried) */
+  'desk-side': { number: number; added: boolean; /** sides the copy has now, the at-rest picture included */ sides: number };
+  /** an object got a name */
+  'desk-name': { number: number; /** TAI's look suggested it */ suggested: boolean; /** Ty accepted the suggestion */ accepted: boolean; /** Ty said or typed it */ byOwner: boolean };
 }
 export type DeskRecordName = keyof DeskRecords;

@@ -2,17 +2,18 @@
 // `ReplicaLayer` mounts as children of DeskStage (the unflipped overlay over the picture): the scan line over the object,
 // the copy that peels off where it lay and floats, its callouts, the magnifier, and the shelf of up to three.
 // `ReplicaPanel` sits under the stage: the state chip (Free / Hover / Grabbed / Turning), one status line, buttons that do
-// what the hands do (and the two that are buttons only: Magnifier and Flip), "Select another", and, while a copy is
+// what the hands do (and the two that are buttons only: Magnifier and Flip — "Next side" once there is more than one view,
+// D5 "more sides"; while views can still be added, "Turn it to add sides · N"), "Select another", and, while a copy is
 // enlarged, the two questions Ty can ask TAI about it.
 // It renders only when the store (senses/replicaStage.ts) changes; gestures and frames never touch React state here.
 // Seam for keeping objects: `keepSlot` puts a control (a name and "Keep") beside the copy's buttons.
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { Surface, SurfaceHead, Button, ButtonRow } from '../ui';
-import { CALLOUT_SLOTS, LOOKING_LINE, QUESTIONS, replicaWidth, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
+import { CALLOUT_SLOTS, LOOKING_LINE, QUESTIONS, replicaViews, replicaWidth, shownSide, sidesLine, SIDES_MAX, type Replica, type ReplicaStage } from '../../utils/tai/senses/replicaStage';
 
 const LOUPE_ZOOM = 3, LOUPE_SHARE = 0.2;
 const pct = (n: number) => `${Math.round(n * 10000) / 100}%`;
-const shown = (r: Replica) => r.showing === 'back' && r.back ? r.back : r.front;
+const shown = shownSide;
 const nameOf = (r: Replica) => r.name ?? (r.objectNumber != null ? `Object ${r.objectNumber}` : 'The object you lifted');
 export const MODE_WORDS = { free: 'Free', hover: 'Ready to grab', grabbed: 'Grabbed', turning: 'Turning' } as const;
 
@@ -22,7 +23,7 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
   const arriving = !!rep && s.moment?.id === rep.id;
   return <>
     {s.moment && <div className="replica-scan" data-replica-scan style={{ left: pct(s.moment.box.x), top: pct(s.moment.box.y), width: pct(s.moment.box.w), height: pct(s.moment.box.h) }} />}
-    {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}`} data-replica={rep.id} data-replica-side={rep.showing} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode}
+    {rep && side && <div className={`replica${arriving ? ' is-arriving' : ''}`} data-replica={rep.id} data-replica-side={rep.showing} data-replica-view={rep.sideIndex} data-replica-expanded={s.expanded ? 'yes' : 'no'} data-replica-mode={s.mode}
       style={{ left: pct(s.expanded ? 0.5 : rep.x), top: pct(s.expanded ? 0.5 : rep.y), width: pct(width), aspectRatio: `${Math.max(1, side.width)} / ${Math.max(1, side.height)}` }}>
       <div className="replica-turn" style={{ transform: `rotate(${rep.rotation}deg)` }}><img className="replica-image" src={side.dataUri} alt={nameOf(rep)} draggable={false} /></div>
       {s.expanded && rep.callouts.map((c, i) => { const [cx, cy] = CALLOUT_SLOTS[i % CALLOUT_SLOTS.length]!; return <Button key={c.id} size="sm" variant="quiet" className="replica-callout" data-replica-callout={c.kind}
@@ -38,12 +39,14 @@ export function ReplicaLayer({ stage }: { stage: ReplicaStage }) {
   </>;
 }
 
-export function ReplicaPanel({ stage, onSelectAnother, keepSlot }: { stage: ReplicaStage; onSelectAnother: () => void; keepSlot?: (stage: ReplicaStage) => ReactNode }) {
+export function ReplicaPanel({ stage, onSelectAnother, keepSlot, onAsk }: { stage: ReplicaStage; onSelectAnother: () => void; keepSlot?: (stage: ReplicaStage) => ReactNode;
+  /** D11: Ty asks TAI about this copy with a button (a look at that object, with or without a conversation) */ onAsk?: (text: string) => void }) {
   const s = useSyncExternalStore(stage.subscribe, stage.state, stage.state);
   const rep = s.stage, look = rep?.look ?? { phase: 'none' as const };
   const looking = s.expanded && look.phase === 'looking';
   return <div data-replica-controls>
     {s.line && <p className="ui-note" role="status" data-replica-line>{s.line}</p>}
+    {rep && rep.sidesOpen && rep.sides.length < SIDES_MAX && <p className="ui-note" role="status" data-replica-sides={1 + rep.sides.length}>{sidesLine(1 + rep.sides.length)}</p>}
     {looking && <p className="ui-note" role="status" data-replica-looking><strong>{LOOKING_LINE}</strong></p>}
     {rep && <ButtonRow>
       <Button variant="quiet" onClick={onSelectAnother} data-replica-select-another>Select another</Button>
@@ -51,18 +54,18 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot }: { stage: Repl
       {s.expanded && <Button variant="quiet" onClick={() => stage.collapse()} data-replica-shrink>Shrink</Button>}
       {(rep.scale !== 1 || rep.rotation !== 0) && <Button variant="quiet" onClick={() => stage.resetSize()} data-replica-normal-size>Normal size</Button>}
       <Button variant="quiet" aria-pressed={!!s.loupe} onClick={() => stage.apply({ type: 'loupe', on: !s.loupe })} data-replica-magnifier>Magnifier</Button>
-      {rep.back && <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip>Flip</Button>}
+      {replicaViews(rep).length > 1 && <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip>{rep.sides.length ? 'Next side' : 'Flip'}</Button>}
       <Button variant="quiet" onClick={() => stage.dock()} data-replica-dock>Put on the shelf</Button>
       <Button variant="quiet" onClick={() => stage.dismiss(rep.id)} data-replica-dismiss>Let it go</Button>
       <span data-replica-keep-slot>{keepSlot?.(stage)}</span>
     </ButtonRow>}
     {rep && s.expanded && <Surface level={2} data-replica-panel aria-label="This object, enlarged">
       <SurfaceHead level={4} title={nameOf(rep)} help={look.phase === 'looking' ? LOOKING_LINE : look.phase === 'unavailable' || look.phase === 'failed' ? look.detail
-        : rep.notes ? 'TAI’s notes on it.' : 'Enlarged for you. TAI looks only if you ask him with a button below.'} />
+        : rep.notes ? 'TAI’s notes on it.' : 'Enlarged for you. TAI looks when you ask about it, hand it to him, or press a button below.'} />
       {rep.notes && rep.notes.split(/\n{2,}/).map((p, i) => <p key={i} className="ui-note" data-replica-notes>{p}</p>)}
       <ButtonRow>
-        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => void stage.ask(QUESTIONS.what)} data-replica-ask="what">Ask TAI what this is</Button>
-        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => void stage.ask(QUESTIONS.label)} data-replica-ask="label">Ask TAI to read the label</Button>
+        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.what) : void stage.ask(QUESTIONS.what)} data-replica-ask="what">Ask TAI what this is</Button>
+        <Button size="sm" disabled={look.phase === 'looking'} onClick={() => onAsk ? onAsk(QUESTIONS.label) : void stage.ask(QUESTIONS.label)} data-replica-ask="label">Ask TAI to read the label</Button>
       </ButtonRow>
     </Surface>}
   </div>;

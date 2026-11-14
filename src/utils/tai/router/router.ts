@@ -8,7 +8,7 @@
 // goes to Qwen, whose existing tools ask the owner through approval cards: no new automatic egress.
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
-import { DEFAULT_FAST_SET, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
+import { DEFAULT_FAST_SET, DESK_ROUTER_SCHEMA, deskLookOf, deskRouterInstructions, ROUTER_INSTRUCTIONS, ROUTER_SCHEMA, ROUTER_VERSION, validateTypedRoute, type Intent, type TypedRoute } from './intents';
 import { queueDecisionRecord, routingRulesForRouter, onRoutingRulesChanged, type RoutingRules } from '../telemetry/client';
 
 /** v6.8.6.3: how long the fast path may decide from its copy of the routing rules. */
@@ -20,10 +20,13 @@ import type { TaiResponderContext } from '../responder';
 import { calendarReadRequest } from '../senses/calendarRange';
 
 export interface DecideResult { values: Record<string, unknown>; ms: number }
-export type Decide = (prompt: string, signal?: AbortSignal) => Promise<DecideResult>;
+/** `deskFact` (v6.8.7.3 D11): the desk's fact in words while the Desk Lab is live; the decision then also fills in `needs_desk_look`. */
+export type Decide = (prompt: string, signal?: AbortSignal, deskFact?: string) => Promise<DecideResult>;
 
-export const appleDecide: Decide = async (prompt, signal) => {
-  const { result } = await nativeInvoke<DecideResult & { schemaValid?: boolean }>('senses', 'appleModel', 'decide', { prompt, instructions: ROUTER_INSTRUCTIONS, schema: ROUTER_SCHEMA, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
+export const appleDecide: Decide = async (prompt, signal, deskFact) => {
+  const { result } = await nativeInvoke<DecideResult & { schemaValid?: boolean }>('senses', 'appleModel', 'decide', deskFact
+    ? { prompt, instructions: deskRouterInstructions(deskFact), schema: DESK_ROUTER_SCHEMA, temperature: 0 }
+    : { prompt, instructions: ROUTER_INSTRUCTIONS, schema: ROUTER_SCHEMA, temperature: 0 }, { signal, deadlineMs: 8000, trace: false });
   return result;
 };
 
@@ -88,7 +91,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
   let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
   const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
   onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
-  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean }): Promise<RouteDecision> => {
+  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d };
@@ -104,7 +107,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     if (!state.appleReady) return finish({ answer: 'qwen', tier: 'keyword-fallback', intent: keywordIntent(text), reason: "Apple Intelligence is unavailable, so LocAI's keyword rules route this turn (fallback tier)." });
     // (1b) v6.8.6.3: recognized light turns skip the router model (the owner's pins and demotions still apply).
     const known = deterministicIntent(text);
-    if (known) {
+    if (known && !state.deskFact) {
       if (!cachedRules || now() - cachedAt > RULES_MAX_AGE_MS) await Promise.race([refreshRules(), new Promise(r => setTimeout(r, 250))]);
       else void refreshRules();
       const rule = cachedRules?.rules.find(x => x.intent === known), fast = effectiveFastSet(cachedRules);
@@ -116,7 +119,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
     // v6.8.6.4 Gate 4 (TAI11): the rules read is bounded; a slow or stuck launcher read never holds the turn. The last
     // copy is used instead, and the read keeps refreshing that copy in the background.
     const bounded = Promise.race([refreshRules().then(() => cachedRules), new Promise<null>(res => { const t = setTimeout(() => res(null), RULES_READ_BOUND_MS) as unknown as { unref?: () => void }; t.unref?.(); })]);
-    const [d, r] = await Promise.allSettled([decide(text, context.signal), bounded]);
+    const [d, r] = await Promise.allSettled([decide(text, context.signal, state.deskFact), bounded]);
     const rules = (r.status === 'fulfilled' ? r.value : null) ?? cachedRules;
     if (d.status === 'rejected') {
       const e = d.reason as NativeCallError;
@@ -136,6 +139,6 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
       : t.needs_fresh_information ? 'Needs fresh information: Qwen answers through its approved tools.'
       : !fast.has(t.intent) ? `${t.intent} is not in the fast lane${rules?.rules.find(x => x.intent === t.intent)?.demoted ? ' (demoted by recorded outcomes)' : ''}.`
       : 'The turn needs more than a short answer.';
-    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason }, { decideMs: d.value.ms });
+    return finish({ answer, tier: 'apple-model', intent: t.intent, fastLaneOk: t.fast_lane_ok, needsFreshInformation: t.needs_fresh_information, reasoningDepth: t.reasoning_depth, needsFrontier: t.needs_frontier, schemaValid: true, reason, ...(state.deskFact ? { needsDeskLook: deskLookOf(d.value.values) } : {}) }, { decideMs: d.value.ms });
   };
 }

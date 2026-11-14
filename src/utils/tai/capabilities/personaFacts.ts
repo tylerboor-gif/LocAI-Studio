@@ -22,6 +22,8 @@ const PHRASE: Record<string, string> = {
   'sense.calendar.create': 'add an event to the owner’s calendar from a preview the owner confirms',
   'sense.spotlight.search': 'find files by name in the folders the owner chose (never their contents)',
   'sense.look': 'look at one screen or camera capture the owner asks for and confirms',
+  'sense.desk.look': 'while the Desk Lab is on, look at the desk or at the object the owner points at, holds or hands you',
+  'desk.highlight': 'while the Desk Lab is on, point out one numbered object on the desk by saying its number',
   'projects.files.list': 'list the files saved in a LocAI Project',
   'browser.open': 'open a public web page the owner names in LocAI Browser, its own window the owner can watch (read only; nothing is clicked or sent)',
   'web.search': 'search the web in LocAI Browser when the owner asks or a question needs current information, and answer from the pages read, with their sources (read only)',
