@@ -78,8 +78,10 @@ function ExpandedCamera({ session, mirror, width, onClose, onStop, children }: {
 }
 
 /** `tai`: how the Desk Lab asks TAI to look at an enlarged copy (the host passes the conversation's own controls).
- *  `keepSlot`: a control for the enlarged copy's panel (keeping objects mounts its "Keep" button here). */
-export function DeskLab({ tai = null, keepSlot }: { tai?: ReplicaTai | null; keepSlot?: (stage: ReplicaStage) => ReactNode } = {}) {
+ *  `keepSlot`: a control for the enlarged copy's panel (keeping objects mounts its "Keep" button here).
+ *  `drawerSlot`: a panel under the gesture tests (keeping objects mounts its "Kept objects" drawer here); `running` is
+ *  whether a run is on. */
+export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: ReplicaTai | null; keepSlot?: (stage: ReplicaStage) => ReactNode; drawerSlot?: (stage: ReplicaStage, running: boolean) => ReactNode } = {}) {
   const [session] = useState(() => new DeskSession());
   const [replicas] = useState(() => new ReplicaStage({
     cue: () => { playLiftCue(); },
@@ -174,6 +176,7 @@ export function DeskLab({ tai = null, keepSlot }: { tai?: ReplicaTai | null; kee
       <Disclosure title="How to do the gestures" data-desk-gesture-help><p className="ui-note">{GESTURE_HELP}</p></Disclosure>
       <Disclosure title="How to lift and handle an object" data-desk-replica-help><p className="ui-note">{REPLICA_HELP}</p></Disclosure>
     </Surface>
+    {drawerSlot?.(replicas, running)}
   </>;
 
   const side = <>

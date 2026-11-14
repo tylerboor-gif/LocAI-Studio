@@ -97,6 +97,7 @@
     "tests/live-session/v6873-object-lift.ts": 13000,
     "tests/live-session/v6873-replica-stage.ts": 500,
     "tests/mounted-ui/v6873-replicator.tsx": 6600,
+    "tests/mounted-ui/v6873-kept-objects-desk.tsx": 2300,
     "tests/live-session/v6834-behavior-runtime.tsx": 20245,
     "tests/live-session/v684-gemini-live.ts": 483,
     "tests/live-session/v684-local-text.ts": 200,
@@ -1422,6 +1423,9 @@
       "Privacy"
     ],
     "tests/mounted-ui/v6873-replicator.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6873-kept-objects-desk.tsx": [
       "Privacy"
     ]
   }
