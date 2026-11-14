@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { selectImpacted, reuseDecision, environmentKey, RUNNER_VERSION, analyzeMetafile, dependencyPathsOverlap } from './test-impact.mjs';
-import { claimsFromSource, claimProblems, validateNativeResult } from './preflight.mjs';
+import { claimsFromSource, claimProblems, validateNativeResult, retiredClaimsFor } from './preflight.mjs';
 test('unknown computed runtime reads expand selection', () => {
   const files=['tests/x/a.ts']; const index={tests:{[files[0]]:{inputs:['src/a.ts'],scope:'tree',literalTokens:[],repoWalk:false}}};
   assert.equal(selectImpacted({files,changed:['src/a.ts'],index}).size,1);
@@ -44,6 +44,13 @@ test('AST claims ignore prose; known late ambient metadata failure is caught', (
   assert.deepEqual(valid.claims,['a','b']);
   assert.deepEqual(claimProblems('fixture.ts',valid,valid,['a','b']),[]);
   assert.match(claimProblems('fixture.ts',{claims:[],dynamic:[]},valid,[]).join(),/removed claim/);
+});
+test('a claim retired for one file may leave that file only; one retired everywhere may leave any', () => {
+  const retired=[{claim:'feature.gone'},{claim:'shared.claim',file:'tests/a/one.ts'}];
+  const had=claimsFromSource('x.ts',"proves({claim:['feature.gone','shared.claim']},()=>{});"), now={claims:[],dynamic:[]};
+  assert.deepEqual(claimProblems('tests/a/one.ts',now,had,[],retiredClaimsFor(retired,'tests/a/one.ts')),[]);
+  assert.deepEqual(claimProblems('tests/a/two.ts',now,had,[],retiredClaimsFor(retired,'tests/a/two.ts')),['tests/a/two.ts: removed claim requires reviewed supersession shared.claim']);
+  assert.deepEqual(retiredClaimsFor(retired),['feature.gone'],'a suite may stop declaring only what is retired everywhere');
 });
 
 test('both runner paths reject an explicitly unmatched selection', () => {
