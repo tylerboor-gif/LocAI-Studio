@@ -3,7 +3,7 @@
 import { askThenRead } from './desk-lib.mjs';
 import { classifyHandToTai } from './desk2-lib.mjs';
 
-export const ASK_HAND = 'In LocAI → Test Lab → Desk Lab: lift an object so its copy appears, and drop the copy on TAI. Do this twice: once with a conversation switched on, and once with the conversation switched off. Answer y when you have done both, or s to skip. (y/s)';
+export const ASK_HAND = 'In LocAI → Test Lab → Desk Lab: lift an object so its copy appears, close a hand on the copy, carry it onto TAI on the camera picture and open your hand. Do this twice: once with a conversation with TAI on, and once with it ended. Answer y when you have done both, or s to skip. (y/s)';
 
 export async function run(ctx) {
   const r = await askThenRead(ctx, ASK_HAND);

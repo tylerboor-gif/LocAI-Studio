@@ -3,7 +3,7 @@
 import { askThenRead } from './desk-lib.mjs';
 import { classifyWhatIsThis } from './desk2-lib.mjs';
 
-export const ASK_WHAT = 'In LocAI → Test Lab → Desk Lab, with a conversation switched on: point at one object on the desk and say out loud, "what is this?". Wait for TAI to answer. Answer y when you have done it, or s to skip. (y/s)';
+export const ASK_WHAT = 'In LocAI → Test Lab → Desk Lab, with the Desk Lab running and a conversation with TAI on: point at one object on the desk until it is selected, and say out loud, "what is this?". Wait for TAI to answer. Answer y when you have done it, or s to skip. (y/s)';
 
 export async function run(ctx) {
   const r = await askThenRead(ctx, ASK_WHAT);

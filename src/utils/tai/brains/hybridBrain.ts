@@ -2,7 +2,7 @@
 // Router-driven: the router (M5) decides each turn who answers. Apple's model answers fast-lane turns directly;
 // everything else goes to Qwen. If Apple declines (guardrail) or becomes unavailable, the turn escalates to Qwen
 // and that escalation is recorded, never silent. Qwen is kept warm while this option is selected.
-import { resolveOrigin } from '../origin/turnOrigin';
+import { deskTurnIsMine } from '../senses/withDesk';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
 import type { TaiResponder, TaiResponderContext } from '../responder';
@@ -180,7 +180,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // off (or the switch off) none of this runs.
       // Only a turn Ty made here, typed or spoken in the conversation: never a remote device's turn, a trigger's, or one the
       // wake word started (those keep their own look rules).
-      const deskTurn = context.origin !== 'ambient-wake' && context.origin !== 'ambient-follow-up' && resolveOrigin({ turnId: context.currentTurnId, signal: context.signal }).origin.kind === 'local';
+      const deskTurn = deskTurnIsMine(context);
       const desk = opts.desk ?? deskSense, deskFact = !deskTurn || calendarAsk || lookFor(text) || lookRequest(text) || lookClarifying() ? null : desk.fact();
       let deskRouted: RouteDecision | null = null;
       // D12: "call this the capo" names what he is indicating. LocAI answers; no model, no look.

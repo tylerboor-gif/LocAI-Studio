@@ -68,7 +68,9 @@ export class DeskSense {
   /** Take the look. False when nothing was armed (no looker, no picture, no model that sees, or the switch is off). */
   async look(kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number): Promise<boolean> {
     if (!this.live || !this.looker) return false;
-    try { return await this.looker(kind, text, by, number); } catch { return false; }
+    // An object look without a number is about what Ty is indicating now (the turn code passes none).
+    const n = number ?? (kind === 'object' ? this.fact()?.indicated?.number : undefined);
+    try { return await this.looker(kind, text, by, n); } catch { return false; }
   }
 }
 export const deskSense = new DeskSense();

@@ -85,7 +85,8 @@ export class DeskLooks {
 
   /** TAI's answer to a look: a name suggestion for the object, or the number he points to on the desk. */
   private read(p: Pending, answer: string) {
-    if (p.kind === 'object') { const name = nameInAnswer(answer); if (name && p.number > 0) { this.deps.suggest(p.number, name); this.deps.record('desk-name', { number: p.number, suggested: true, accepted: false, byOwner: false }); } return; }
+    // A suggestion only for an object Ty has not named himself (D12): none is shown over his name, so none is recorded.
+    if (p.kind === 'object') { const name = nameInAnswer(answer); if (name && p.number > 0 && !this.deps.objects().find(o => o.number === p.number)?.name) { this.deps.suggest(p.number, name); this.deps.record('desk-name', { number: p.number, suggested: true, accepted: false, byOwner: false }); } return; }
     const n = numberInAnswer(answer);
     if (n != null) this.highlight(n, null);
   }

@@ -1,16 +1,20 @@
-# v6.8.7.3 — Pick It Up (Desk Lab rework: Desk Checkpoint 1 built, waiting for Ty)
+# v6.8.7.3 — Pick It Up (Desk Lab rework: Desk Checkpoint 2 built, waiting for Ty)
 
 **QUALIFICATION IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus`
-from `main` at `25e25e69`. All gates of the original plan are built. Ty's second `pickup-b` (on `341b5517`: 18 pass,
-3 fail, 2 not run) passed everything except the Desk Lab's lift and gestures and the old `apple-bridge` test. The
-Desk Lab is being reworked from a new plan with two checkpoints. **Desk Checkpoint 1 (hands only) is built:** a marked
-work area, desk memory in LocAI Senses (structure, not colour), numbered objects, select by pointing or closing a
-hand, the copy from the at-rest picture when the object is picked up, open-hand / closed-hand handling with nothing
-read from the hand's apparent size, debug snapshots and clips, the layout notes, and `apple-bridge` made hermetic
-(its cause named: it read Ty's real Pocket voice list). Verified on Linux and by the sandbox Mac on `4e373a6a`
-(Senses compiles, Swift tests 10 of 10, quick lane 160 of 160). **Never run on a real camera.** Desk Checkpoint 2
-(TAI on the preview, the desk as a sense) is not started. No candidate.
-Status and next steps: [RESUME](RESUME.md) · [Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md).
+from `main` at `25e25e69`. All gates of the original plan are built, and the Desk Lab was reworked in two checkpoints.
+**Desk Checkpoint 1 (hands only)** ran on Ty's Mac on `c90d681b` (`desk-1`: 8 pass, 1 fail, 3 not run): desk memory held
+on his black mat (shimmer 0, no relearns), objects were outlined with all three signals agreeing, handling was
+recognised, 26 analyses a second while moving. The three "not run" steps and the one fail are read as steps done before
+the probe asked (not proven); the probes now count the whole run. His notes are fixed: a held copy is see-through, a
+copy stops stretching at 2.5× and has a Normal size button; and the first reply of a conversation waits up to 4 s for a
+Pocket voice that is still loading instead of using Apple's voice. **Desk Checkpoint 2 (TAI) is built:** Mini TAI on the
+camera picture; the desk as one of TAI's senses (a demonstrative about what Ty indicates, or the routing decision's new
+`needs_desk_look`, takes one picture for the on-device model only; a flash and a TAI Activity entry each time; one
+switch, on by default); highlighting by number; handing a copy to TAI; names; more sides of a picked-up object; probe
+stage `desk-2`. Verified on Linux; the sandbox Mac result is in the report. **Never run on a real camera or with Ty's
+models.** No candidate.
+Status and next steps: [RESUME](RESUME.md) · [Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md) ·
+[Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md).
 
 # v6.8.7.2 — Check-Up (in development)
 
