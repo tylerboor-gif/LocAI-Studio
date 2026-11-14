@@ -7,69 +7,87 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 ## State
 
-Version 6.8.7.3. Every gate is built. **Owner Checkpoint B was run by Ty on `c34e6835` (17 pass, 4 fail, 2 not run)**
-and its fixes are pushed, verified on Linux only: [Checkpoint B](docs/build-contract/v6.8.7.3/CHECKPOINT_B.md). The
-Swift in LocAI Senses changed (`ObjectLiftModule.swift`, `ObjectCutout.swift`); the sandbox Mac compiled it, but it
-has never run against a real camera.
-No candidate is named.
+Version 6.8.7.3. Every gate of the original plan is built. Ty's second `pickup-b` (on `341b5517`: 18 pass, 3 fail,
+2 not run) showed the Desk Lab still failing on his desk, so it is being **reworked** from a new plan:
+[Desk Lab rework](docs/build-contract/v6.8.7.3/LocAI_v6_8_7_3_DESK_LAB_REWORK_2026-11-14.md). It has two checkpoints.
+**Desk Checkpoint 1 (hands only, no TAI) is built and waiting for Ty**:
+[Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md). No candidate is named.
 
-| Gate | State |
+| Part | State |
 |---|---|
-| 0–3 | Done. [Cleanup](docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md) · [debts](docs/build-contract/v6.8.7.3/GATE_0_DEBTS.md) · [Gates 1–2](docs/build-contract/v6.8.7.3/GATES_1_2.md) · [Gate 3](docs/build-contract/v6.8.7.3/GATE_3.md). Archive branch `archive/evidence-pre-v6873` (never merged). |
-| A | Run on `9ea94cd6`: [Checkpoint A](docs/build-contract/v6.8.7.3/CHECKPOINT_A.md). Its fixes passed at B except talking over TAI under "conversational". |
-| 4–7 | Done. [Gate 4](docs/build-contract/v6.8.7.3/GATE_4.md) · [Gate 5](docs/build-contract/v6.8.7.3/GATE_5.md) · [Gate 6](docs/build-contract/v6.8.7.3/GATE_6.md) · [Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md) (the command and the ten hands-on steps). |
-| B | Run on `c34e6835`. Desk Lab reworked after it (how a lift starts, the cut-out, the border, one-hand gestures, Keep, picture size). **Needs a re-run.** |
+| Gates 0–7, Checkpoints A and B | Done. Reports in [the build's folder](docs/build-contract/v6.8.7.3/). Checkpoint B's Desk Lab answers are replaced by the rework. |
+| Desk Checkpoint 1 (D1–D9, D13–D15) | Built. Verified on Linux and by the sandbox Mac (see the report). **Never run on a real camera.** Needs Ty's `desk-1` receipt. |
+| Desk Checkpoint 2 (D5 "more sides", D10–D12: TAI on the preview, the desk as a sense) | **Not started. Do not start until the `desk-1` receipt is read and its failures fixed.** |
+| Owner Checkpoint B again (`pickup-b`, hands-on list, candidate) | After Desk Checkpoint 2. |
 
 ## Continue here (for a fresh session)
 
-1. **Read `sandbox-ci` for the branch tip** (GitHub tools): typecheck and build should now pass; only
-   `evals-package-build` should fail. Fix anything else it names.
-2. **Ty re-runs `pickup-b`**: pull, restart LocAI, `npm run probe -- --stage pickup-b --sha $(git rev-parse HEAD)`,
-   then hands-on steps 3 and 8–10 in [Gate 7](docs/build-contract/v6.8.7.3/GATE_7.md), then "receipts are in".
-3. **Read the receipt** from issue #101 (last comment; `get_comments` with `perPage: 1` and the last page). Fix one
-   thing at a time, with the receipt naming the cause (house rule 15). What to look for:
-   - `pickup-replica-lift`: `CUTOUT_IS_THE_WHOLE_PICTURE`, `noClearObject`, `borders`, `bordersFound`, `raised`, `framed`.
-   - `pickup-replica-gestures`: each of the six counted.
-   - `pickup-bargein`: a failure now carries its reason. `…_YIELDED` means "Ty" was heard, not "TAI" (question 2).
-4. **If talking over TAI works under both settings,** retire `apple-bridge` (`v683.b.apple_end_to_end`), as Ty agreed.
-5. **If Apple's voice still speaks first,** read "Reply voice" in that conversation's export before changing anything.
-6. **Then name the candidate** (the branch tip; push nothing after). Ty starts the sandbox Mac, dispatches the
-   milestone grid and decides the merge. Never dispatch the grid or merge.
-7. Run `npm run test:quick` before each push (a fresh clone needs `git fetch --depth=200 origin main` first).
+1. **Wait for Ty's "receipts are in".** He runs `npm run probe -- --stage desk-1 --sha $(git rev-parse HEAD)` and
+   attaches three debug snapshots (and maybe a clip) to the session.
+2. **Read the `desk-1` receipt** from issue #101 (last comment; `get_comments` with `perPage: 1` and the last page).
+   Fix one thing at a time, with the receipt or a snapshot naming the cause (house rule 15). What to look for:
+   - `desk-reference-noise`: `referenceNoise` well above 0.01, or `relearns` > 0 with hands away → desk memory's
+     thresholds don't suit his light or mat (`DESK_T_HI`, `DESK_T_LO`, `DESK_EDGE_FLOOR` in `Senses/DeskMemory.swift`
+     and the same names in `scripts/tai-native/desk-memory.mjs`; keep the two identical).
+   - `desk-objects`: fewer than three, or `dashed` true → look at a snapshot (the cells panel shows what changed).
+   - `desk-select`, `desk-pickup` (`pickupMs`), `desk-handling` (`missing…` flags), `desk-hold-rates`, `desk-speed`.
+3. **A clip Ty attaches can be replayed here:** `node -e "import('./scripts/tai-native/desk-memory.mjs').then(async m => { const { gunzipSync } = await import('node:zlib'); const { readFileSync } = await import('node:fs'); console.log(m.replayClip(m.decodeClip(gunzipSync(readFileSync(process.argv[1])))).lines.join('\n')); })" <clip.ldc.gz>`.
+   Never commit a snapshot or a clip.
+4. **Then Desk Checkpoint 2** from the rework plan (D10–D12 and D5's "more sides"), probe stage `desk-2`.
+5. **Then** Owner Checkpoint B as the original plan has it. Before that run, replace the `pickup-b` steps
+   `pickup-replica-lift` and `pickup-replica-gestures` (they still ask Ty to raise and frame).
+6. Run `npm run test:quick` and `npm run typecheck` before each push (a fresh clone needs
+   `git fetch --depth=200 origin main` first). Never dispatch the grid or merge.
 
-## What the sandbox Mac has shown
+## How the Desk Lab is put together now
 
-On `2c927ab4` (the Checkpoint B changes): **the changed Swift compiles** (LocAI Senses built from these sources), the
-Swift-only tests pass 9 of 9 (the cut-out planner's 9 cases among them), and all 160 quick-lane files pass (ESCALATED:
-E1, E4, UNCOVERED, for the milestone run). It failed on one TypeScript error that `tsc -b` catches and
-`tsc --noEmit -p .` does not (`replica-spot` missing from `HandsEvent`), fixed in the next push: **use
-`npm run typecheck`**. `evals-package-build` fails there only (that Mac's toolchain; it passes on Ty's Mac).
+- **LocAI Senses** (`scripts/tai-native/Senses/`): `DeskMemory.swift` (pure: the work area, structure comparison, the
+  settle rule, clips), `DeskVision.swift` (the brightness grid, Apple's foreground mask on one part of the picture, the
+  at-rest pictures), `HandPoseModule.swift` (`track` with `desk.corners`, `desk`, `replay`), `ObjectLiftModule.swift`
+  (`lift {object}`), `AnalysisRate.swift` (30 / 15 / 5).
+- **The twin** (Linux): `scripts/tai-native/desk-memory.mjs` mirrors `DeskMemory.swift` line for line;
+  `desk-fixtures.mjs` generates desk scenes; `fixture-senses.mjs` plays them. `tests/live-session/v6873-desk-memory.ts`
+  runs both on the same scenes and compares every event (the Swift half needs `swiftc`: the sandbox Mac).
+- **The page** (`src/utils/tai/senses/`): `deskProtocol.ts` (messages and records), `deskGeometry.ts` (corners),
+  `deskObjects.ts` (inventory, selecting), `deskWatch.ts` (states, when a copy lifts), `replicaStage.ts` and
+  `replicaGestures.ts` (the copy), `handShape.ts`, `deskDebug.ts`; `DeskLab.tsx`, `desklab/DeskObjectsLayer.tsx`.
+- **Launcher**: `/tai/native/desk-debug` (snapshots and clips in `.locai/tai/desk-debug/`).
 
 ## Loose ends
 
-- With a copy on the stage, Expand enlarges it and no longer lifts first (question 1).
-- A hand resting on the keyboard can get a border around part of the keyboard. Not tuned; wait for Ty's Mac.
-- The raise is read from the hand growing 15% in the picture (a camera looking down at the desk).
+- A Swift compiler could not be installed in the cloud session (the download was refused), so Swift is only compiled
+  by the sandbox Mac. If it is off, a Swift mistake reaches Ty's Mac unseen.
+- Same number on return is by size only (the plan says size and appearance).
+- Person segmentation is not used to keep arms out; the joints and a forearm brush are.
+- An object lying across the edge of the work area is never outlined.
+- The enlarged copy keeps two "Ask TAI" buttons until Checkpoint 2's desk sense replaces them.
+- The old `pickup-b` replica steps still describe raising and framing (step 5 above).
+- `xai-realtime.ts`, `v684-gemini-live.ts` and `v6866-voice-picker.ts` may read Ty's real Pocket voice list the way
+  `apple-bridge` did. Not checked.
 - On Linux `pickup-routing-flagged`'s harness ends `RETAINED_NOT_REPORTED`: the twin's Apple session reports no retained turns.
-- TAI's orb turns when he looks, not at the lift; "I don't see anything in your hand" is shown, not spoken; the lift
-  sound has its own switch; labels sit around the copy's edge.
 - A kept object put back on the stage shows its saved notes; TAI does not look at it again.
-- `pickup-b` has no step that keeps, recalls and deletes on the real stage (hands-on step 10 covers it).
-- Object phrases are caught in the local voice options only, not in Grok or Gemini Live sessions.
 - `scripts/qualification/v6863-ui-interactions.cjs` drives the old automation builder. Nothing runs it.
 - A Say with no LocAI window open: a later build (Ty's answer).
 - `docs/TEST_DISPOSITION.md`: the grand totals at the top were stale before this build.
 
 ## Questions for Ty
 
-1. **Expand with a copy on the stage** now enlarges it for TAI and doesn't try to lift. The other side, or another
-   object, is lifted by raising it or with the button. Right?
-2. **"Ty" while talking over TAI.** If the next receipt says the recogniser heard "Ty wait", should "Ty" count as
-   TAI's name for interrupting?
-3. **Apple's voice at the start of a session.** Not fixed: no cause yet. If it happens, export that conversation.
-4. **Still open from before** (you couldn't judge them yet): a second lift becomes the other side; a full shelf
-   refuses a lift; an unnamed object is kept as "Object kept ⟨date⟩"; text read on an object passes through LocAI's
-   private exchange folder for that one read and is deleted at once.
+1. **Marking the corners in a fixed order** (nearest your left hand, nearest your right hand, far right, far left) is
+   how the Desk Lab learns which way is "away from you". Is that acceptable, or would you rather click any four corners
+   and then one more click on your side of the desk?
+2. **Tidying the desk.** A copy lifts when an object leaves in a closed hand, even if you didn't mean to select it.
+   If copies appear while you are only tidying, should a pick-up need the object to be selected first (pointed at or
+   its number pressed)?
+3. **Same number when you set something down again** is decided by size alone for now. Good enough, or should it wait
+   until it can also compare how the object looks?
+4. **A Swift compiler in the cloud session.** May it download Apple's open-source Swift for Linux (from swift.org)?
+   It would let the desk memory code be compiled and tested before a push even when the sandbox Mac is off.
+5. **`apple-bridge`.** It should now pass on your Mac. Three of its four promises are also covered by the barge-in
+   tests; the fourth (a spoken turn recognised on the Mac, nothing sent out, the microphone released) is not. Keep the
+   test (my advice), or retire it and accept losing that fourth check?
+6. **Still open from before:** "Ty" as TAI's name while talking over him (if a receipt says `…_YIELDED`); Apple's voice
+   at the start of a session (export that conversation if it happens); a full shelf refuses a lift; an unnamed object
+   is kept as "Object kept ⟨date⟩".
 
 ## Owner-accepted exceptions (carried unchanged from v6.8.7.2)
 
