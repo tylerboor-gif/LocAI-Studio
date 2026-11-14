@@ -40,11 +40,38 @@ Swift and runs the same scenes through it. What only Ty's desk can show is liste
 
 ## Checked on Linux
 
-DESK_TESTS_PLACEHOLDER
+The quick lane on the finished code: every file that ran passed (verdict ESCALATED: E1, E4, UNCOVERED and one deleted
+file, for the one milestone run). `npm run typecheck`, the design lint and `npm run probe:test` (119 of 119) pass.
+
+| Promise in the plan's "Checked by" | Where | Result |
+|---|---|---|
+| A hand over a keyboard with nothing moved → no object; an object set down → that object only; something taken → removed; three things → three; a colour shift → no object; a whole-scene change → relearn; a quiet desk → no noise | `tests/live-session/v6873-desk-memory.ts` (generated scenes, JavaScript twin) | 9 pass |
+| The same scenes through the Swift, every event identical | same file, Swift half | NOT RUN on Linux; **passes on the sandbox Mac** |
+| Launcher and LocAI Senses twin: events, objects, lift from memory, desk actions need a run and a grant, clip saved, replayed with the same events, snapshots capped at 20 | `tests/live-session/v6873-desk-senses.ts` | 5 pass |
+| Inventory, numbering, away and back, dashed outlines; pointing and closing to select; lost frames; apparent size changes nothing; the work area's geometry | `tests/live-session/v6873-desk-objects.ts` | 10 pass |
+| States and when a copy lifts (pick-up, point-hold, button; not while a copy is on the stage) | `tests/live-session/v6873-desk-watch.ts` | 4 pass |
+| The copy: lift from the at-rest picture, move, turn, resize, enlarge at 1.6×, return under 0.8×, shelf, let go; enlarging starts no look | `tests/live-session/v6873-replica-stage.ts` | 10 pass |
+| D6 gestures including lost frames, a resting second hand, a hand that only grows in the picture | `tests/live-session/v6873-replica-gestures.ts` | 14 pass |
+| Mounted: mark the corners, numbered outlines, select, Lift, Select another, Enlarge, Stop | `tests/mounted-ui/v6873-replicator.tsx` | 2 pass |
+| Keeping objects still works with the new copy; the older Desk Lab pages | `v6873-kept-objects-desk`, `v6866-desk-lab`, `v687-desk-gestures`, `v6873-desk-smooth`, `v6873-desk-tracker`, `v6873-object-lift` | all pass |
+| The `desk-1` probes on stand-in records | `scripts/probe/desk-1.test.mjs` | 13 pass |
+
+One bug the new tests found and fixed: a pointing hold kept counting through a gap longer than a quarter second when no
+frame arrived at all (LocAI Senses slows to 5 a second with no hand in view).
+
+Removed with the behaviour they tested: the old stage and replicator cases for raising, framing, "nothing in your hand",
+the second-lift flip, the iPhone still with webcam fallback, the look on enlarge and the phrase list; one line in
+`v687-desk-gestures` ("no object was framed to lift"). `senses/liftTriggers.ts` is deleted.
 
 ## The sandbox Mac
 
-SANDBOX_PLACEHOLDER
+`sandbox-ci` on `4e373a6a` (the code of this checkpoint): typecheck PASS, production build PASS, **LocAI Senses built
+from these Swift sources**, the Swift-only test files 10 of 10 PASS (desk memory in Swift matches the twin event for
+event; the 30 / 15 / 5 analysis rate matches), quick lane 160 of 160 files passed (ESCALATED, as on Linux), design
+lint PASS. `evals-package-build` fails there only, as before (that Mac's toolchain; it passes on Ty's Mac).
+
+What the sandbox cannot show: it has no camera. The camera glue (`HandPoseModule.swift`, `DeskVision.swift`) compiles
+but has never seen a frame.
 
 ## Measured, not known (the `desk-1` receipt answers these)
 

@@ -1,15 +1,16 @@
-# v6.8.7.3 — Pick It Up (built; Owner Checkpoint B run, re-run pending)
+# v6.8.7.3 — Pick It Up (Desk Lab rework: Desk Checkpoint 1 built, waiting for Ty)
 
 **QUALIFICATION IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus`
-from `main` at `25e25e69`. All gates built. Ty ran Owner Checkpoint B on `c34e6835` (pickup-b 17 pass, 4 fail, 2 not
-run): the Checkpoint A fixes passed except talking over TAI under "conversational" (cause not yet named; the probe now
-reports it). The Desk Lab was reworked from his receipt and notes: the lift looks only at the part of the picture
-around the hand or between two framing hands (the receipt's cut-out was the whole picture), a border around what was
-found, raise to lift, one-hand gestures with the other hand in view, Keep beside the copy, a larger picture. Two probe
-faults fixed, five old claims retired (`preflight` passes), a switch for the memory probe's aging route. All of this
-is Linux-verified; the sandbox Mac compiled the changed Swift and passed its Swift tests and quick-lane files on
-`2c927ab4`. Nothing is re-run on Ty's Mac yet. No candidate.
-Status and next steps: [RESUME](RESUME.md) · [Checkpoint B](docs/build-contract/v6.8.7.3/CHECKPOINT_B.md).
+from `main` at `25e25e69`. All gates of the original plan are built. Ty's second `pickup-b` (on `341b5517`: 18 pass,
+3 fail, 2 not run) passed everything except the Desk Lab's lift and gestures and the old `apple-bridge` test. The
+Desk Lab is being reworked from a new plan with two checkpoints. **Desk Checkpoint 1 (hands only) is built:** a marked
+work area, desk memory in LocAI Senses (structure, not colour), numbered objects, select by pointing or closing a
+hand, the copy from the at-rest picture when the object is picked up, open-hand / closed-hand handling with nothing
+read from the hand's apparent size, debug snapshots and clips, the layout notes, and `apple-bridge` made hermetic
+(its cause named: it read Ty's real Pocket voice list). Verified on Linux and by the sandbox Mac on `4e373a6a`
+(Senses compiles, Swift tests 10 of 10, quick lane 160 of 160). **Never run on a real camera.** Desk Checkpoint 2
+(TAI on the preview, the desk as a sense) is not started. No candidate.
+Status and next steps: [RESUME](RESUME.md) · [Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md).
 
 # v6.8.7.2 — Check-Up (in development)
 

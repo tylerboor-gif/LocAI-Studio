@@ -16,7 +16,7 @@ Version 6.8.7.3. Every gate of the original plan is built. Ty's second `pickup-b
 | Part | State |
 |---|---|
 | Gates 0–7, Checkpoints A and B | Done. Reports in [the build's folder](docs/build-contract/v6.8.7.3/). Checkpoint B's Desk Lab answers are replaced by the rework. |
-| Desk Checkpoint 1 (D1–D9, D13–D15) | Built. Verified on Linux and by the sandbox Mac (see the report). **Never run on a real camera.** Needs Ty's `desk-1` receipt. |
+| Desk Checkpoint 1 (D1–D9, D13–D15) | Built. Verified on Linux and by the sandbox Mac on `4e373a6a` (Senses compiles; Swift tests 10 of 10; quick lane 160 of 160). **Never run on a real camera.** Needs Ty's `desk-1` receipt. |
 | Desk Checkpoint 2 (D5 "more sides", D10–D12: TAI on the preview, the desk as a sense) | **Not started. Do not start until the `desk-1` receipt is read and its failures fixed.** |
 | Owner Checkpoint B again (`pickup-b`, hands-on list, candidate) | After Desk Checkpoint 2. |
 
