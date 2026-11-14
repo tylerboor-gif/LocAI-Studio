@@ -84,6 +84,7 @@ import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
 import { DeskLab } from './DeskLab';
+import { KEPT_OBJECT_SLOTS } from './desklab/KeptObjects';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiPocketVoices } from './TaiPocketVoices';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
@@ -668,7 +669,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}
-        deskLab={<DeskLab tai={deskTai} />} />, facts.tuningEl)}
+        deskLab={<DeskLab tai={deskTai} {...KEPT_OBJECT_SLOTS} />} />, facts.tuningEl)}
     </>
   );
 }

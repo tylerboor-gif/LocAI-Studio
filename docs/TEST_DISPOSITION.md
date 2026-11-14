@@ -349,7 +349,7 @@ Each section heading counts the test files in the tree at v6.8.7.3 (457 in all),
 | `supported-catalog-reconciliation.ts` | Keep | Change-impact | — | 0.2 s | Protects: exact roster. |
 | `v67-discovery-truth.tsx` | Keep | Change-impact | Financial, Privacy | 0.6 s | Protects: admission is not listing; sweep and indicator share raw truth; effort lock survives reload. |
 
-### mounted-ui (117 files: 0 always-on, 84 change-impact, 31 milestone, 2 delete)
+### mounted-ui (118 files: 0 always-on, 85 change-impact, 31 milestone, 2 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -447,6 +447,7 @@ Each section heading counts the test files in the tree at v6.8.7.3 (457 in all),
 | `v6863-test-lab-nav.tsx` | Keep | Milestone | — | 2.4 s | *Milestone: presentation/composition, not protected.* Protects: Test Lab's header is TAI's settings home: TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics · Native capabilities. |
 | `v6873-desk-smooth.tsx` | Keep | Change-impact | — | 5.0 s | Protects: the Desk Lab mounted with the fixture twin (v6.8.7.3 D6): no React update per frame (renders bounded while 15 frames a second stream), readouts twice a second, one static help line in a Disclosure, the memory-tight line, and the page's own video with a switch to Senses' preview when it ends. |
 | `v6873-replicator.tsx` | Keep | Change-impact | Privacy | 6.6 s | Protects: the replicator mounted in the Desk Lab (v6.8.7.3 D7): the Expand gesture lifts a copy onto the stage's overlay, pinch and drag moves it, the look path fires only when it is enlarged ("TAI is looking at this object."), his answer, name and callouts appear, Collapse and Stop; the Close-ups Select, standby, inset and release; the privacy copy; the Keep slot. |
+| `v6873-kept-objects-desk.tsx` | Keep | Change-impact | Privacy | 2.3 s | Protects: keeping objects in the Desk Lab (v6.8.7.3 D8): the Keep button on the enlarged copy (TAI's name or a plain default, renamed in one field, "Kept" only after the store answered, the store's words when it refuses); the "Kept objects" drawer (list with small pictures, put back, a full shelf said in one line, delete removes the files, "Clear all" behind a confirm); spoken turns while a run is on (keep, keep by name, bare keep only while enlarged, recall only on a match, forget deletes a kept one or lets an unkept one go, "remember…" and turns after Stop go on to the conversation). |
 | `workspace-recovery.tsx` | Keep | Change-impact | Security, Privacy | 1.2 s | Protects: receipt execution controls; async error scope; project completion warning not thinking. |
 
 ### planner-routing (8 files: 0 always-on, 8 change-impact, 0 milestone, 0 delete)

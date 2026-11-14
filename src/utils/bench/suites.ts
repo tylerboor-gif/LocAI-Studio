@@ -252,6 +252,7 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6873-object-lift.ts',
   'tests/live-session/v6873-replica-stage.ts',
   'tests/mounted-ui/v6873-replicator.tsx',
+  'tests/mounted-ui/v6873-kept-objects-desk.tsx',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

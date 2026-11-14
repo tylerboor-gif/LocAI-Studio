@@ -339,6 +339,8 @@ export class ReplicaStage {
     const r = this.st.expanded ? this.st.stage : null;
     return r ? { id: r.id, front: r.front.png, back: r.back?.png ?? null, name: r.name, notes: r.notes } : null;
   }
+  /** The name a copy was kept under (Gate 6): the stage shows it and "keep ⟨name⟩" / "show me my ⟨name⟩" use it. */
+  setName(id: string, name: string) { if ([this.st.stage, ...this.st.shelf].some(r => r?.id === id)) this.patchReplica(id, { name }); }
   /** Put a kept object on the stage (PNG bytes with transparency). The replica there, if any, moves to the shelf.
    *  Returns its id, or null when the shelf is full. */
   addReplica(o: { front: Uint8Array; back?: Uint8Array | null; name?: string | null; notes?: string | null; width?: number; height?: number }): string | null {

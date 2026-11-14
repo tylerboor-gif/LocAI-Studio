@@ -221,6 +221,12 @@ h4.ui-surface-title { font-size: 13.5px; }
 .replica-shelf-item img { width: 100%; height: 100%; object-fit: contain; }
 .replica-inset { position: absolute; left: 6px; bottom: 6px; width: 20%; margin: 0; padding: 4px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); font-size: 11px; color: var(--text-dim); }
 .replica-inset img { display: block; width: 100%; max-height: 80px; object-fit: contain; }
+/* v6.8.7.3 D8: kept objects (the Keep control on the enlarged copy, the drawer's rows) */
+.kept-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kept-objects-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.kept-object { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; }
+.kept-object-thumb { width: 48px; height: 48px; object-fit: contain; }
+.kept-object-name { font-weight: 600; }
 @media (prefers-reduced-motion: reduce) {
   .replica, .replica-turn { transition: none; }
   .replica.is-arriving .replica-image { animation: replica-fade 0.4s ease-out both; }
