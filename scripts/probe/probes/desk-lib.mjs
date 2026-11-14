@@ -17,7 +17,7 @@ export const answeredNo = no;
 
 /** Every Desk Lab row since `since` for this commit: { notRunning, rows: [{ event, runId, at, metrics }] }. */
 export async function deskRows(ctx, since) {
-  const r = await launcher(ctx, '/tai/telemetry/bench?suite=hands-workspace&limit=500');
+  const r = await launcher(ctx, `/tai/telemetry/bench?suite=hands-workspace&limit=5000&since=${Math.max(0, Math.floor(since))}`);
   if (r.notRunning) return { notRunning: true, rows: [] };
   if (!r.ok) return { rows: [] };
   return { rows: sourceRows(r.body.runs, ctx.identity, since).filter(x => /^desk-|^replica-gesture$|^gesture-sample$/.test(String(x.event))).sort((a, b) => a.at - b.at) };
@@ -25,12 +25,19 @@ export async function deskRows(ctx, since) {
 const of = (rows, event) => rows.filter(r => r.event === event).map(r => r.metrics ?? {});
 const summaries = rows => of(rows, 'gesture-sample').filter(m => m.summary === true);
 
-/** Ask Ty, wait, read the rows. Returns { result } when the probe can't go on, else { rows }. Shared by every desk-1 probe. */
-export async function askThenRead(ctx, ask, { since: from } = {}) {
+/* Ty's desk-1 receipt on c90d681b: three steps came back "not run" although his snapshots show them working. He had
+ * already set things down and lifted one before the probe asked. So a step counts what the Desk Lab recorded since the
+ * first desk probe of this run began (same commit, same stage), not only since its own question. `own: true` keeps a
+ * step to its own seconds (the measurements: shimmer, speed). */
+const stageBegan = new Map();
+/** Ask Ty, wait, read the rows. Returns { result } when the probe can't go on, else { rows }. Shared by every desk probe. */
+export async function askThenRead(ctx, ask, { since: from, own = false } = {}) {
   const ping = await launcher(ctx, '/tai/native/status');
   if (ping.notRunning) return { result: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };
   if (!ctx.ask) return { result: { status: 'not-run', code: 'OWNER_CHECK_NEEDED' } };
-  const since = from ?? (ctx.now ?? Date.now)();
+  const asked = (ctx.now ?? Date.now)(), key = ctx.identity?.commit ?? '';
+  if (!stageBegan.has(key)) stageBegan.set(key, asked);
+  const since = from ?? (own ? asked : stageBegan.get(key));
   if (!yes(await ctx.ask(ask))) return { result: { status: 'not-run', code: 'OWNER_SKIPPED' } };
   await sleep(ctx.settleMs ?? 1500);
   const { rows, notRunning } = await deskRows(ctx, since);

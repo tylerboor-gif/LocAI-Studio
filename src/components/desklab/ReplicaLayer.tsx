@@ -49,6 +49,7 @@ export function ReplicaPanel({ stage, onSelectAnother, keepSlot }: { stage: Repl
       <Button variant="quiet" onClick={onSelectAnother} data-replica-select-another>Select another</Button>
       {!s.expanded && <Button variant="quiet" onClick={() => stage.expand()} data-replica-enlarge>Enlarge</Button>}
       {s.expanded && <Button variant="quiet" onClick={() => stage.collapse()} data-replica-shrink>Shrink</Button>}
+      {(rep.scale !== 1 || rep.rotation !== 0) && <Button variant="quiet" onClick={() => stage.resetSize()} data-replica-normal-size>Normal size</Button>}
       <Button variant="quiet" aria-pressed={!!s.loupe} onClick={() => stage.apply({ type: 'loupe', on: !s.loupe })} data-replica-magnifier>Magnifier</Button>
       {rep.back && <Button variant="quiet" onClick={() => stage.apply({ type: 'flip' })} data-replica-flip>Flip</Button>}
       <Button variant="quiet" onClick={() => stage.dock()} data-replica-dock>Put on the shelf</Button>

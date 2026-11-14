@@ -224,6 +224,9 @@ h4.ui-surface-title { font-size: 13.5px; }
 .replica-turn { width: 100%; height: 100%; transition: transform 0.14s linear; }
 .replica-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45)); user-select: none; }
 .replica[data-replica-mode]:not([data-replica-mode=""]) .replica-image { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--ui-accent) 80%, transparent)); }
+/* Ty, desk-1: the copy over his hand was awkward to steer. While it is held it is see-through, so the hand and its joints show. */
+.replica[data-replica-mode="grabbed"] .replica-image, .replica[data-replica-mode="turning"] .replica-image { opacity: 0.55; }
+.replica-image { transition: opacity 0.12s linear; }
 .replica.is-arriving .replica-image { animation: replica-peel 1.1s ease-out both; }
 @keyframes replica-peel {
   0% { opacity: 0; transform: scale(0.55); filter: drop-shadow(0 0 0 transparent); }

@@ -21,7 +21,11 @@ import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type Replica
 import type { DeskRecords } from './deskProtocol';
 
 export const SHELF_MAX = 3;
-export const ENLARGE_AT = 1.6, RETURN_AT = 0.8, SCALE_MIN = 0.4, SCALE_MAX = 4;
+/* Ty, desk-1: "if I accidentally stretch an object too large, it becomes unmanageable until swiped away". So the copy
+ * never grows past SCALE_MAX (60% of the stage's width), an enlarged copy shrinks back as soon as it is squeezed under
+ * SHRINK_AT (it used to need squeezing all the way under RETURN_AT from wherever the stretch ended), and "Normal size"
+ * is a button. */
+export const ENLARGE_AT = 1.6, SHRINK_AT = 1.3, RETURN_AT = 0.8, SCALE_MIN = 0.4, SCALE_MAX = 2.5;
 /** Where callout `i` sits around the copy, in units of its own box (0 is the centre, ±0.5 the edges). */
 export const CALLOUT_SLOTS: ReadonlyArray<readonly [number, number]> = [[-0.6, -0.38], [0.6, -0.38], [-0.6, 0.38], [0.6, 0.38], [0, -0.62], [0, 0.62], [-0.64, 0], [0.64, 0]];
 export const MOMENT_MS = 1400;
@@ -230,8 +234,15 @@ export class ReplicaStage {
   private resize(rep: Replica, to: number) {
     const scale = Math.max(SCALE_MIN, Math.min(SCALE_MAX, to));
     if (!this.st.expanded && scale >= ENLARGE_AT) { this.patchReplica(rep.id, { scale }); this.record('replica-gesture', { ...NO_GESTURE, enlarged: true, twoHandsInView: true }); this.expand(); }
-    else if (scale < RETURN_AT) { this.patchReplica(rep.id, { scale: 1 }); if (this.st.expanded) this.collapse(); }
+    else if (scale < (this.st.expanded ? SHRINK_AT : RETURN_AT)) { this.patchReplica(rep.id, { scale: 1 }); if (this.st.expanded) this.collapse(); }
     else this.patchReplica(rep.id, { scale });
+  }
+  /** "Normal size": back to the size and the way up it had when it lifted, wherever it is. */
+  resetSize() {
+    const rep = this.st.stage;
+    if (!rep) return;
+    if (this.st.expanded) this.collapse();
+    this.patchReplica(rep.id, { scale: 1, rotation: 0 });
   }
   dock() {
     const rep = this.st.stage;

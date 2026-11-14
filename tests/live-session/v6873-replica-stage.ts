@@ -8,7 +8,7 @@ import '../support/setup';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { fixtureCutoutPng } from '../../scripts/tai-native/fixture-senses.mjs';
-import { ReplicaStage, readAnswer, NO_PICTURE_YET, QUESTIONS, SHELF_MAX, ENLARGE_AT, RETURN_AT, type ReplicaStageDeps, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
+import { ReplicaStage, readAnswer, NO_PICTURE_YET, QUESTIONS, SHELF_MAX, ENLARGE_AT, RETURN_AT, SCALE_MAX, type ReplicaStageDeps, type ReplicaTai } from '../../src/utils/tai/senses/replicaStage';
 import { pngDataUri, type LiftResult } from '../../src/utils/tai/senses/objectLift';
 import { confirmLook, finishLook, lookProgress, lookState, resetLookForTests, takeLook, type LookCapture } from '../../src/utils/tai/senses/look';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
@@ -142,15 +142,20 @@ await provesAsync({ ...C, id: 'v6873.replica.hands_grab_move_turn_and_drop_with_
   assert.equal(gestures('grab'), 2); assert.equal(gestures('move'), 2); assert.equal(of('desk-hold').length, 2);
 });
 
-await provesAsync({ ...C, id: 'v6873.replica.resize_enlarges_past_1_6_and_returns_under_0_8', sourceRef: `ReplicaStage.apply(scale) → resize: ≥ ENLARGE_AT (${ENLARGE_AT}) expands, < RETURN_AT (${RETURN_AT}) back to 1 and collapses; both hands closed on it scale it` }, async () => {
+await provesAsync({ ...C, id: 'v6873.replica.resize_enlarges_past_1_6_stops_at_the_cap_and_returns', sourceRef: `ReplicaStage.apply(scale) → resize: ≥ ENLARGE_AT (${ENLARGE_AT}) expands, < RETURN_AT (${RETURN_AT}) back to 1 and collapses; both hands closed on it scale it` }, async () => {
   const { stage, calls, hold, gestures } = rig(); stage.runStarted('desk', null);
   await stage.liftObject(object(1), 'button', { mirror: false });
   stage.apply({ type: 'scale', factor: 1.3 }); assert.equal(stage.state().stage!.scale, 1.3); assert.equal(stage.state().expanded, false);
   stage.apply({ type: 'scale', factor: 1.25 }); assert.ok(Math.abs(stage.state().stage!.scale - 1.625) < 1e-9); assert.equal(stage.state().expanded, true, 'past 1.6 it is enlarged');
   assert.equal(gestures('enlarged'), 1);
-  stage.apply({ type: 'scale', factor: 0.7 }); assert.equal(stage.state().expanded, true, 'still enlarged above 0.8');
-  stage.apply({ type: 'scale', factor: 0.6 });
-  assert.equal(stage.state().expanded, false, 'under 0.8 it returns'); assert.equal(stage.state().stage!.scale, 1);
+  stage.apply({ type: 'scale', factor: 0.9 }); assert.equal(stage.state().expanded, true, 'still enlarged above SHRINK_AT');
+  // Ty, desk-1: a stretch that ran away. It stops at SCALE_MAX, and one squeeze under SHRINK_AT brings it back.
+  stage.apply({ type: 'scale', factor: 40 }); assert.equal(stage.state().stage!.scale, SCALE_MAX);
+  stage.apply({ type: 'scale', factor: 0.5 });
+  assert.equal(stage.state().expanded, false, 'squeezed under SHRINK_AT it returns'); assert.equal(stage.state().stage!.scale, 1);
+  stage.apply({ type: 'scale', factor: 0.7 }); assert.equal(stage.state().stage!.scale, 1, 'not enlarged, under RETURN_AT it snaps back to 1');
+  stage.apply({ type: 'scale', factor: 1.4 }); stage.apply({ type: 'rotate', degrees: 30 }); stage.resetSize();
+  assert.deepEqual([stage.state().stage!.scale, stage.state().stage!.rotation], [1, 0], 'Normal size');
   stage.apply({ type: 'rotate', degrees: 12 }); assert.equal(stage.state().stage!.rotation, 12);
   stage.apply({ type: 'move', dx: 0.05, dy: -0.05 }); assert.ok(Math.abs(stage.state().stage!.x - 0.55) < 1e-9 && Math.abs(stage.state().stage!.y - 0.45) < 1e-9);
   // With the hands: both close on it and spread apart.

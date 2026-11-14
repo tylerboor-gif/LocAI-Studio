@@ -227,8 +227,10 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   }
   const samples = ({ since = 0, limit = 2000 } = {}) => db.prepare('SELECT json FROM samples WHERE at >= ? ORDER BY at ASC LIMIT ?').all(Number(since) || 0, Math.min(5000, limit)).map((r) => JSON.parse(r.json));
   const benchByKind = ({ kind, since = 0, limit = 200 }) => db.prepare('SELECT json FROM bench WHERE kind = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(kind, Number(since) || 0, Math.min(1000, limit)).map((r) => JSON.parse(r.json));
-  const bench = ({ suite = null, limit = 50 } = {}) => (suite
-    ? db.prepare('SELECT json FROM bench WHERE suite_id = ? ORDER BY at DESC LIMIT ?').all(suite, Math.min(500, limit))
+  // `since` (v6.8.7.3 desk probes): one suite's rows from a moment on, so a probe can count what the owner did during a
+  // whole stage (a row a second adds up to more than 500 in a few minutes).
+  const bench = ({ suite = null, limit = 50, since = 0 } = {}) => (suite
+    ? db.prepare('SELECT json FROM bench WHERE suite_id = ? AND at >= ? ORDER BY at DESC LIMIT ?').all(suite, Number(since) || 0, Math.min(Number(since) > 0 ? 5000 : 500, limit))
     : db.prepare('SELECT json FROM bench ORDER BY at DESC LIMIT ?').all(Math.min(500, limit))).map((r) => JSON.parse(r.json));
   // ── decisions, routing rules and adaptation (M5) ──────────────────────────────────────────────
   function putDecisions(records) {
@@ -326,7 +328,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (isGet) {
         if (p === 'turns') { json(200, { turns: turns({ limit: Number(url.searchParams.get('limit')) || 50, mode: url.searchParams.get('mode') }) }); return true; }
         if (p === 'summary') { json(200, summary()); return true; }
-        if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50 }), fingerprints: fingerprints() }); return true; }
+        if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50, since: Number(url.searchParams.get('since')) || 0 }), fingerprints: fingerprints() }); return true; }
         if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
         if (p === 'samples') { json(200, { samples: samples({ since: url.searchParams.get('since'), limit: Number(url.searchParams.get('limit')) || 2000 }) }); return true; }
         if (p === 'environment') { json(200, environment()); return true; }
