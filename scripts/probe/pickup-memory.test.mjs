@@ -7,7 +7,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createMemoryStore, isProbeMarked } from '../tai-store/memory.mjs';
+import { createMemoryStore, isProbeMarked, PROBE_AGING_OFF } from '../tai-store/memory.mjs';
 import { createNoticeQueue } from '../tai-store/noticer.mjs';
 import { run as pickupMemory, isMarked } from './probes/pickup-memory.mjs';
 import { sanitizeResult } from './receipt.mjs';
@@ -82,6 +82,39 @@ test('pickup-memory: each step names its own failure; cleanup still runs', async
   assert.deepEqual(await pickupMemory({ platform: 'linux' }), { status: 'not-run', code: 'PLATFORM' });
   const down = await pickupMemory({ platform: 'darwin', fetchImpl: async () => { throw Object.assign(new Error('x'), { cause: { code: 'ECONNREFUSED' } }); } });
   assert.equal(down.code, 'LOCAI_NOT_RUNNING');
+});
+
+test('the aging setting: off, the launcher refuses the route with its own code and the probe is NOT RUN; on, it works', async () => {
+  const s = standIn();
+  const post = async (path, body) => { const r = await s.fetchImpl(`http://127.0.0.1:8890/tai/memory/${path}`, { method: 'POST', body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
+  const marked = () => s.store.put({ text: `The owner keeps spare cables in the cobalt drawer ${Math.random()}.`, kind: 'fact', source: 'tai-noticed', category: 'about-you', sourceRefs: ['turn:locai-probe-memory-y-u1', 'session:locai-probe-memory-y'] }, { by: 'noticer' }).memory;
+  // Allowed until the owner turns it off; the setting is the store's own (on the Mac), so it holds without the page.
+  assert.equal(s.store.status().probeAging, true);
+  assert.equal((await post('probe-aging', { allowed: 'no' })).status, 422, 'only true or false');
+  const off = await post('probe-aging', { allowed: false });
+  assert.equal(off.status, 200); assert.equal(off.body.probeAging, false); assert.equal(s.store.status().probeAging, false);
+  const mine = marked();
+  assert.throws(() => s.store.probeExpire(mine.id), e => e.code === PROBE_AGING_OFF);
+  const refused = await post('probe-expire', { id: mine.id });
+  assert.equal(refused.status, 403); assert.equal(refused.body.code, 'probe-aging-off');
+  assert.equal(s.store.get(mine.id).text, mine.text); assert.equal(s.store.get(mine.id).expiresAt, mine.expiresAt, 'not aged, not deleted');
+  s.store.remove(mine.id);
+  // The probe: the first three steps run, the aging step is NOT RUN with its code, nothing of the probe is left behind.
+  const r = await pickupMemory(ctx(s));
+  assert.equal(r.status, 'not-run', JSON.stringify(r)); assert.equal(r.code, 'AGING_ROUTE_OFF');
+  assert.deepEqual([r.metrics.agingRouteOff, r.metrics.expiredDeleted, r.metrics.promotedToKnown, r.metrics.leftBehind], [true, false, true, 0]);
+  assert.equal(sanitizeResult('pickup-memory', r).status, 'not-run', 'never a pass');
+  assert.equal(s.store.list({ limit: 10000 }).filter(isMarked).length, 0);
+  // The setting survives the store being reopened (it is in the store's settings on disk), then on again: it works.
+  const dir = mkdtempSync(join(tmpdir(), 'locai-probe-mem-'));
+  const first = createMemoryStore({ dir, embedder: null }); first.setProbeAging(false); first.close();
+  const again = createMemoryStore({ dir, embedder: null });
+  assert.equal(again.status().probeAging, false); again.close();
+  assert.equal((await post('probe-aging', { allowed: true })).body.probeAging, true);
+  const back = marked();
+  assert.equal((await post('probe-expire', { id: back.id })).body.expired, true);
+  const pass = await pickupMemory(ctx(s));
+  assert.equal(pass.status, 'pass', JSON.stringify(pass)); assert.equal(pass.metrics.agingRouteOff, false);
 });
 
 test('probe-expire ages only a probe\'s own noticed memory; the owner\'s memories are refused', async () => {

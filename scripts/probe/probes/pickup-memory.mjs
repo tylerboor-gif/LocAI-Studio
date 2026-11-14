@@ -16,6 +16,9 @@
 //                   NOT_PROMOTED.
 //   4. expired      /tai/memory/probe-expire (refuses anything without the marker) makes the second one due; the store
 //                   deletes it, text included (`expiredDeleted`). EXPIRE_REFUSED · NOT_EXPIRED.
+//                   With the owner's setting off (TAI memory, "Let the memory probe age its own test memory") the
+//                   launcher refuses the route: NOT RUN AGING_ROUTE_OFF (`agingRouteOff`), never a pass. Steps 1 to 3
+//                   still ran and are reported; cleanup still runs.
 //   Cleanup         every marked record is removed and the store is listed again (`leftBehind`, must be 0). LEFT_BEHIND.
 // Start LocAI first. If a conversation is live, noticing waits for it: NOT RUN CONVERSATION_LIVE (nothing is posted).
 import { randomBytes } from 'node:crypto';
@@ -68,7 +71,7 @@ export async function run(ctx) {
   const { session, explicitTurnId } = probeSession(ctx.nonce, ctx.now?.());
   // A run that stopped part way earlier may have left marked records: they go first (only marked ones, ever).
   const leftover = await cleanUp(ctx).catch(() => ({ removed: 0 }));
-  const metrics = { leftoverAtStart: leftover.removed ?? 0, probeSessionStillQueued: false, turnsRead: 0, proposed: 0, noticedKept: 0, explicitOnlyRefused: false, promotedToKnown: false, expiredDeleted: false, episodeSaved: false, noticeMs: 0, otherSessionsFirst: 0, leftBehind: -1 };
+  const metrics = { leftoverAtStart: leftover.removed ?? 0, probeSessionStillQueued: false, turnsRead: 0, proposed: 0, noticedKept: 0, explicitOnlyRefused: false, promotedToKnown: false, expiredDeleted: false, agingRouteOff: false, episodeSaved: false, noticeMs: 0, otherSessionsFirst: 0, leftBehind: -1 };
   let out = null;
   try {
     const q = await launcher(ctx, '/tai/memory/session-ended', { session });
@@ -112,6 +115,7 @@ export async function run(ctx) {
 
     // 4. A noticed memory past its date is deleted, text included.
     const e = await launcher(ctx, '/tai/memory/probe-expire', { id: b.id });
+    if (e.status === 403 && e.body?.code === 'probe-aging-off') { metrics.agingRouteOff = true; out = { status: 'not-run', code: 'AGING_ROUTE_OFF' }; return out; }
     if (e.status === 422) { out = { status: 'fail', code: 'EXPIRE_REFUSED' }; return out; }
     if (!e.ok) { out = { status: 'fail', code: code('EXPIRE', e) }; return out; }
     const gone = ((await listMarked(ctx, true)) ?? []).find((m) => m.id === b.id);

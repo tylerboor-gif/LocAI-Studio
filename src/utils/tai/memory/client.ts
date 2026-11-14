@@ -22,6 +22,8 @@ export interface MemoryStatus {
   reindexedAt: number | null; path: string; journal: string; embedderAvailable: boolean;
   /** v6.8.7.3 D2: live memories per tier (past conversations not included) and how many past conversations are kept. */
   byTier?: Partial<Record<'core' | 'known' | 'noticed', number>>; episodes?: number;
+  /** v6.8.7.3 Checkpoint B: whether the memory probe may age its own test memory (kept and enforced on the Mac). */
+  probeAging?: boolean;
 }
 export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
   /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */
@@ -49,6 +51,8 @@ export const memoryRemove = (id: string) => call<{ removed: boolean }>('remove',
 export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string }, signal?: AbortSignal) => call<MemorySearchResult>('search', q, signal);
 export const memoryImport = (files: Array<{ path: string; body: string }>) => call<{ imported: number; skipped: number }>('import', { files });
 export const memorySetBackend = (backend: 'apple-nl' | 'keyword' | 'browser') => call<MemoryStatus>('backend', { backend });
+/** The owner's switch for the memory probe's aging step; the launcher refuses the route while it is off. */
+export const memorySetProbeAging = (allowed: boolean) => call<MemoryStatus>('probe-aging', { allowed });
 export const memoryReindex = () => call<{ indexed: number }>('reindex', {});
 
 /** MemoryContract v1 over the launcher store. */
