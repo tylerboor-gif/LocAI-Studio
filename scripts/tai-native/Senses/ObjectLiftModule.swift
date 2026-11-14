@@ -8,7 +8,8 @@
 //                                would cost a second or more.
 //   release {}                   ends standby (the camera indicator turns off).
 //   lift {deviceId, purpose}     one still → cut-out. Uses the standby camera when it is the same one; otherwise opens
-//                                the camera for this one still.
+//                                the camera for this one still. The cut-out (base64 PNG) is streamed in pieces before
+//                                the result, because it is larger than one broker frame; the launcher joins them.
 // Only the Desk Lab can call it (purpose "desk-lab", a per-use grant set by the launcher). TAI has no route to it.
 // First-version honesty: edges around fingers are rough.
 // VERIFY on the owner's Mac: probe pickup-b (still taken, object found in hand, cut-out size, time from gesture to replica).
@@ -18,6 +19,12 @@ import CoreImage
 import Foundation
 import ImageIO
 import Vision
+
+/// A broker frame holds at most 1 MiB, and a full-resolution cut-out is larger: it is sent ahead in pieces of this many
+/// base64 characters (stream frames) and the launcher joins them. Still memory only; nothing is written to disk.
+let LIFT_PIECE_CHARS = 512 * 1024
+/// The local model's single-use slot takes at most 6 MB, so a cut-out stays under this.
+let LIFT_MAX_PNG_BYTES = 5 * 1024 * 1024
 
 /// One camera held open; frames are dropped unless a still was asked for.
 final class StillCamera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
@@ -143,6 +150,8 @@ func liftObject(from still: CGImage, maxSide: Int = 2048) -> [String: Any] {
     for hand in hands { for s in hand { ctx.move(to: CGPoint(x: s.ax * sx, y: s.ay * sy)); ctx.addLine(to: CGPoint(x: s.bx * sx, y: s.by * sy)) } }
     ctx.strokePath()
     guard let image = ctx.makeImage(), let png = encodeLiftPNG(image) else { result["reason"] = "vision-failed"; return result }
+    // Too large for the model's slot (rare): make it again a quarter smaller.
+    if png.count > LIFT_MAX_PNG_BYTES, maxSide > 512 { return liftObject(from: still, maxSide: maxSide * 3 / 4) }
     result["found"] = true
     result["cutout"] = png.base64EncodedString()
     result["width"] = ow; result["height"] = oh; result["bytes"] = png.count
@@ -197,7 +206,25 @@ final class ObjectLiftModule: BrokerModule {
                 var result = liftObject(from: image)
                 result["stillMs"] = stillMs; result["warm"] = warm; result["camera"] = cameraKind(device)
                 result["totalMs"] = Int(Date().timeIntervalSince1970 * 1000 - asked)
-                DispatchQueue.main.async { call.finish(result, receiptExtra: ["count": (result["found"] as? Bool) == true ? 1 : 0]) }
+                // The cut-out goes ahead in pieces (see LIFT_PIECE_CHARS); the result then says how many there were.
+                var pieces: [String] = []
+                if let cutout = result["cutout"] as? String {
+                    var start = cutout.startIndex
+                    while start < cutout.endIndex {
+                        let end = cutout.index(start, offsetBy: LIFT_PIECE_CHARS, limitedBy: cutout.endIndex) ?? cutout.endIndex
+                        pieces.append(String(cutout[start..<end]))
+                        start = end
+                    }
+                    result["cutout"] = nil
+                    result["cutoutPieces"] = pieces.count
+                }
+                let found = (result["found"] as? Bool) == true
+                let whole = result
+                let parts = pieces
+                DispatchQueue.main.async {
+                    for (index, part) in parts.enumerated() { call.chunk(["cutout": part, "piece": index]) }
+                    call.finish(whole, receiptExtra: ["count": found ? 1 : 0])
+                }
             }
         }
     }

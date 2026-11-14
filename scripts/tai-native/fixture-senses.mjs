@@ -449,7 +449,10 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
       const answer = (result) => { const t = setTimeout(() => call.finish({ ...result, totalMs: base.stillMs + (result.analyzeMs ?? 30) }), warm ? 5 : behave.has('lift-slow') ? 400 : 20); call.onCancel = () => clearTimeout(t); };
       if (behave.has('lift-nothing') || (phone && behave.has('lift-iphone-nothing'))) return answer({ ...base, found: false, reason: 'no-object-near-hand', instances: 1 });
       const n = ++lifts, w = 48, h = 32, png = fixtureCutoutPng(w, h, n);
-      answer({ ...base, found: true, instances: 2, cutout: png.toString('base64'), width: w, height: h, bytes: png.length, box: { x: 0.4, y: 0.35, w: 0.2, h: 0.25 }, analyzeMs: 30 });
+      // As the Swift module does: the cut-out goes ahead in pieces (small ones here, so joining is exercised), then the result.
+      const b64 = png.toString('base64'), pieces = Math.ceil(b64.length / 300);
+      for (let i = 0; i < pieces; i++) call.chunk({ cutout: b64.slice(i * 300, (i + 1) * 300), piece: i });
+      answer({ ...base, found: true, instances: 2, cutoutPieces: pieces, width: w, height: h, bytes: png.length, box: { x: 0.4, y: 0.35, w: 0.2, h: 0.25 }, analyzeMs: 30 });
     },
     shutdown() { liftStandby = ''; },
   };

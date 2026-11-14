@@ -50,6 +50,8 @@ export const LOOK_HANDLE = /^look-[0-9a-f]{18}\.jpg$/;
 export const DESK_PREVIEW_FILE = 'desk-preview.jpg';
 /** v6.8.7.3 D7: how many lifted cut-outs the launcher remembers during a Desk Lab run (stage, shelf of three, fronts and backs). */
 export const LIFT_KEEP = 8;
+/** The most base64 characters one cut-out may arrive as (about 6 MB of PNG). */
+export const LIFT_MAX_BASE64 = 8 * 1024 * 1024;
 const DESK_PREVIEW_MAX_BYTES = 512 * 1024;
 export const LOOK_MAX_BYTES = 6 * 1024 * 1024;
 
@@ -322,7 +324,17 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
       res.flushHeaders?.();
       const line = (o) => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
       try {
-        const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk: (chunk, seq) => line({ t: 'stream', seq, chunk }) });
+        // v6.8.7.3 D7: a lifted cut-out is larger than one broker frame, so LocAI Senses sends it ahead in pieces. They are
+        // joined here (memory only, bounded) and never forwarded as a stream.
+        const lifting = module === 'objectLift' && op === 'lift', pieces = []; let pieceChars = 0;
+        const onChunk = lifting
+          ? (chunk) => { if (typeof chunk?.cutout === 'string' && (pieceChars += chunk.cutout.length) <= LIFT_MAX_BASE64) pieces.push(chunk.cutout); }
+          : (chunk, seq) => line({ t: 'stream', seq, chunk });
+        const out = await supervisor.invoke(app, module, op, allowed.args, { deadlineMs: body?.deadlineMs, consentRef, signal: ac.signal, onChunk });
+        if (lifting && out.result?.found === true && typeof out.result.cutout !== 'string') {
+          if (pieceChars > LIFT_MAX_BASE64 || pieces.length !== Number(out.result.cutoutPieces)) throw Object.assign(new Error('The cut-out did not arrive whole.'), { code: 'lift-incomplete' });
+          out.result.cutout = pieces.join('');
+        }
         if ((module === 'calendar' || module === 'reminders') && op === 'requestAccess') await supervisor.refreshCapabilities(app);   // the permission just changed
         if (module === 'objectLift' && op === 'lift' && out.result?.found === true && typeof out.result.cutout === 'string' && deskRuns) {
           const bytes = Buffer.from(out.result.cutout, 'base64'), sha256 = createHash('sha256').update(bytes).digest('hex');
