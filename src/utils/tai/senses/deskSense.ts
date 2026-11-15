@@ -1,0 +1,98 @@
+// ── senses/deskSense.ts (v6.8.7.3 Desk Lab rework, D11) — the desk as one of TAI's senses ──
+//
+// Not a mode and not a phrase list. While the Desk Lab runs it publishes one small fact here, like the other senses:
+// the desk is live, which numbered objects are on it, and what Ty is INDICATING (the object he pointed at, selected,
+// picked up or grabbed a copy of within the last INDICATED_MS). TAI's turn code reads that fact:
+//   • a demonstrative ("this", "that", "these", "those") while something is indicated → a look at that object
+//     (deterministic, deskPreScreen below; no model);
+//   • anything else: the routing decision's one extra field, `needs_desk_look` (none | object | desk), which Apple's
+//     model fills in with the fact in front of it (router/intents.ts). "it" is left to that decision: "what time is it"
+//     must not look at the desk.
+// The look itself is taken by whoever registered as the looker (senses/deskLook.ts, from the Desk Lab). With the Desk
+// Lab stopped, or Ty's switch off ("Let TAI see the desk while the Desk Lab is on"), there is no fact and no looker
+// call: TAI is exactly who he was.
+// Desk pictures go only to the on-device model that sees (the existing look path); never to a cloud model.
+import { taiPrefGet, taiPrefSet, subscribeTaiPrefs } from '../prefsStore';
+
+export type DeskLookKind = 'none' | 'object' | 'desk';
+export type DeskLookBy = 'demonstrative' | 'router' | 'hand-over' | 'button';
+export type IndicatedHow = 'pointing' | 'selected' | 'holding' | 'grabbed';
+export interface DeskFact {
+  live: true;
+  /** the numbered objects on the desk now, with the names Ty accepted or gave */
+  objects: Array<{ number: number; name: string | null }>;
+  indicated: { number: number; how: IndicatedHow; name: string | null } | null;
+}
+export const INDICATED_MS = 5000;
+export const DESK_LOOK_KINDS: readonly DeskLookKind[] = Object.freeze(['none', 'object', 'desk']);
+
+/* ── Ty's standing permission (2026-11-14): one switch, on by default ── */
+const SEE_KEY = 'locai:tai:desk-see:v1';
+export const DESK_SEE_LABEL = 'Let TAI see the desk while the Desk Lab is on';
+export function deskSeeAllowed(): boolean { try { return taiPrefGet(SEE_KEY) !== 'off'; } catch { return false; } }   // unreadable: no looks
+export function setDeskSeeAllowed(on: boolean): void { taiPrefSet(SEE_KEY, on ? 'on' : 'off'); }
+export const subscribeDeskSee = (fn: () => void) => subscribeTaiPrefs(key => { if (key === SEE_KEY) fn(); });
+
+/** Takes one look for the turn `text` and arms it for that turn. True when a picture is armed. */
+export type DeskLooker = (kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number) => Promise<boolean>;
+
+export class DeskSense {
+  private objects: Array<{ number: number; name: string | null }> = [];
+  private ind: { number: number; how: IndicatedHow; at: number } | null = null;
+  private live = false;
+  private looker: DeskLooker | null = null;
+  private namer: ((number: number, name: string) => void) | null = null;
+  private whyNot: (() => string | null) | null = null;
+  private onDecided: ((kind: DeskLookKind, failed: boolean, ms: number) => void) | null = null;
+  /** The Desk Lab records what the routing decision said about the desk (numbers and flags only). */
+  setRecorder(fn: ((kind: DeskLookKind, failed: boolean, ms: number) => void) | null) { this.onDecided = fn; }
+  /** The turn code: the routing decision answered (or failed to) for a turn with the desk's fact in front of it. */
+  decided(kind: DeskLookKind, failed: boolean, ms: number) { try { if (this.live) this.onDecided?.(kind, failed, ms); } catch { /* a record never breaks a turn */ } }
+  constructor(private now: () => number = () => Date.now(), private allowed: () => boolean = deskSeeAllowed) {}
+  /** The Desk Lab run started (with a marked work area) or ended. Ending forgets everything (house rule 3). */
+  setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null, whyNot: (() => string | null) | null = null) { this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; } }
+  /** D12: "call this the capo" while something is indicated names that object. Returns TAI's sentence, or null when the
+   *  message is not that (LocAI's rule, no model; the name is the owner's own words). */
+  nameRequest(text: string): string | null {
+    const f = this.fact(), m = NAME_REQUEST.exec(text);
+    if (!f?.indicated || !this.namer || !m) return null;
+    const name = m[1]!.trim();
+    this.namer(f.indicated.number, name);
+    return `Okay. Number ${f.indicated.number} is “${name}”.`;
+  }
+  setObjects(objects: Array<{ number: number; name: string | null }>) { this.objects = objects.map(o => ({ number: o.number, name: o.name })); if (this.ind && !this.objects.some(o => o.number === this.ind!.number)) this.ind = null; }
+  /** Ty is pointing at, has selected, is holding or has grabbed the copy of this object, now. */
+  indicate(number: number, how: IndicatedHow) { if (this.live) this.ind = { number, how, at: this.now() }; }
+  /** The fact for this turn, or null: the Desk Lab is off, or Ty's switch is off. */
+  fact(): DeskFact | null {
+    if (!this.live || !this.allowed()) return null;
+    const i = this.ind && this.now() - this.ind.at <= INDICATED_MS ? this.ind : null, o = i ? this.objects.find(x => x.number === i.number) : null;
+    return { live: true, objects: this.objects.map(x => ({ ...x })), indicated: i && o ? { number: i.number, how: i.how, name: o.name } : null };
+  }
+  /** Why the look just asked for wasn't taken, in TAI's words, or null. The turn says this instead of answering without seeing. */
+  refusal(): string | null { try { return this.whyNot?.() ?? null; } catch { return null; } }
+  /** Is the Desk Lab running at all (whatever the switch says)? For the refusal sentence when it is off. */
+  get running(): boolean { return this.live; }
+  /** Take the look. False when nothing was armed (no looker, no picture, no model that sees, or the switch is off). */
+  async look(kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number): Promise<boolean> {
+    if (!this.live || !this.looker) return false;
+    // An object look without a number is about what Ty is indicating now (the turn code passes none).
+    const n = number ?? (kind === 'object' ? this.fact()?.indicated?.number : undefined);
+    try { return await this.looker(kind, text, by, n); } catch { return false; }
+  }
+}
+export const deskSense = new DeskSense();
+
+const NAME_REQUEST = /^\s*(?:please\s+)?(?:call|name)\s+(?:this|that|it)(?:\s+one)?\s+(?:the\s+|an?\s+|my\s+)?([a-z0-9][a-z0-9 '’\-]{0,38}?)[\s.!]*$/i;
+/** LocAI's own rule, no model: a demonstrative while something is indicated means that object. */
+const DEMONSTRATIVE = /\b(this|that|these|those)\b/i;
+export function deskPreScreen(text: string, fact: DeskFact | null): DeskLookKind {
+  return fact?.indicated && DEMONSTRATIVE.test(text) ? 'object' : 'none';
+}
+/** The fact in words, for the routing decision and for the model that looks. Numbers and accepted names only. */
+export function deskFactLine(fact: DeskFact): string {
+  const list = fact.objects.length ? fact.objects.map(o => o.name ? `${o.number} (${o.name})` : String(o.number)).join(', ') : 'none yet';
+  const how = { pointing: 'is pointing at', selected: 'has selected', holding: 'is holding', grabbed: 'has grabbed a copy of' } as const;
+  const ind = fact.indicated ? `The owner ${how[fact.indicated.how]} object ${fact.indicated.number}${fact.indicated.name ? ` (${fact.indicated.name})` : ''}.` : 'The owner is not pointing at or holding any of them.';
+  return `The owner's desk camera is on (the Desk Lab). Numbered objects on the desk: ${list}. ${ind}`;
+}

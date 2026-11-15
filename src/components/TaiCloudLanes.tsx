@@ -2,11 +2,15 @@
  * v6.8.6 Gate B — TAI's Shortcuts cloud lanes in the model settings (settings rail). Apple Cloud appears on the local
  * cards (an escalation target: on/off, automatic on/off); MacGPT's card carries its sharing setting. Each lane names its
  * reserved shortcut and shows its real status only after the owner checks it (checking lists the owner's TAI Shortcuts
- * folder through LocAI Senses; viewing settings never starts anything). Both lanes are $0 to LocAI with a daily limit
- * LocAI cannot see; no quota number is ever shown. Neither lane is ever called "local" or "on-device".
+ * folder through LocAI Senses; viewing settings never starts anything). Both lanes are $0 to LocAI with a daily limit.
+ * v6.8.7.3 D1: Apple's own quota state is shown when this Mac can read it (otherwise LocAI's count of its own uses), and
+ * one switch records the owner's standing permission for TAI to use Apple's private cloud by himself. Neither lane is
+ * ever called "local" or "on-device".
  */
 import { useState, useSyncExternalStore } from 'react';
 import { CapabilitySwitch } from './CapabilitySwitch';
+import { SettingRow, Toggle } from './ui';
+import { PccQuotaLine } from './PccQuotaLine';
 import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../utils/tai/cloudPrefs';
 import { laneReadiness, LANE_COST_COPY, DESTINATION_COPY, LANE_DESTINATION } from '../utils/tai/brains/cloudLane';
 import { LANE_SHORTCUTS } from '../utils/tai/senses/shortcuts';
@@ -36,8 +40,10 @@ export function AppleCloudSettings() {
     <LaneStatus lane="apple-cloud" />
     <CapabilitySwitch glyph="☁" label="Apple Cloud" blurb={`Deeper thinking in ${DESTINATION_COPY[LANE_DESTINATION['apple-cloud']]}, through your shortcut. Text only.`}
       hint="Applies from your next turn. Say “think harder” to use it for one turn." on={p.appleCloud} onToggle={on => saveCloudPrefs({ appleCloud: on })} />
-    <CapabilitySwitch glyph="↗" label="Escalate automatically" blurb="Deep or frontier-level questions go to Apple Cloud. Questions that need fresh information stay here."
-      hint={p.appleCloud ? 'Uses the router’s typed decision for each turn.' : 'Off while Apple Cloud is off.'} on={p.appleCloud && p.autoEscalate} disabled={!p.appleCloud} onToggle={on => saveCloudPrefs({ autoEscalate: on })} />
+    <SettingRow data-tai-cloud-auto label="Let TAI use Apple’s private cloud when he needs to"
+      help={p.appleCloud ? 'On: TAI reaches for it by himself when a question is too deep for this Mac or Qwen’s answer falls short, and the reply says so. Off: only when you say “think harder”. Mail and other private sources never go.' : 'Off while Apple Cloud is off.'}
+      control={<Toggle label="Let TAI use Apple’s private cloud when he needs to" checked={p.appleCloud && p.autoEscalate} disabled={!p.appleCloud} onChange={on => saveCloudPrefs({ autoEscalate: on })} />} />
+    <PccQuotaLine className="tai-fine taui-control-note" />
     <p className="tai-fine taui-control-note">Apple Cloud receives TAI’s persona, his memory recall, this conversation (including what he has described seeing) and your turn. No images ever leave this Mac. {LANE_COST_COPY}.</p>
   </div>;
 }

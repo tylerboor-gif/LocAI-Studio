@@ -1,9 +1,0 @@
-  placement v2: {"left":240,"top":68,"size":164,"soft":0,"score":0,"clean":true} · v1 bottom-left soft=0 · 0.86 ms
-PASS v6853.p2.composers_first_then_least_crowded — production-behavior @ useTaiDock.taiDockPlan
-PASS v6853.p2.shrink_before_covering_and_fallback — production-behavior @ useTaiDock.taiDockPlan size ladder
-PASS v6853.p2.hysteresis_no_wander_no_oscillation — production-behavior @ useTaiDock.taiDockPlan last-position term
-PASS v6853.p2.every_text_entry_is_hard — production-behavior @ useTaiDock.gatherDockObstacles (generic future-composer guard)
-PASS v6853.d2.sidebar_bottom_is_an_owner_spot — production-behavior @ useTaiDock.gatherDockObstacles ownerHard (owner note: Mini may rest at the sidebar bottom)
-PASS v6853.p2.one_layer_rule_and_tagged_composers — source-static @ src/styles/71-v6852-void.css; data-tai-avoid in every space composer
-
-v6.8.5.3 Gate P review — Mini TAI placement v2 (pure planner + obstacle gathering; browser matrix in GATE-P2.md): all production assertions passed. $0 — no provider, no network.

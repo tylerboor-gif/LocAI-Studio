@@ -39,6 +39,9 @@ import { createTelemetryStore, telemetryDirFor } from './tai-store/telemetry.mjs
 import { createEvalsService } from './tai-native/evals.mjs';
 import { createHealthSampler } from './tai-native/health.mjs';
 import { createMemoryStore, memoryDirFor } from './tai-store/memory.mjs';
+import { createNoticeQueue } from './tai-store/noticer.mjs';
+import { createBrowserStore, browserStoreDirFor } from './tai-store/browser-store.mjs';
+import { createObjectStore, objectsDirFor } from './tai-store/objects.mjs';
 import { createActivityStore, activityDirFor } from './tai-store/activity.mjs';
 import { createBackgroundRetiredRoute, backgroundDirFor } from './tai-native/background-retired.mjs';
 import { createCalibrationStore, calibrationDirFor } from './tai-store/calibration.mjs';
@@ -156,7 +159,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   let voiceLive = false;
   const evalsEngine = envValue('LOCAI_TAI_EVALS_ENGINE') === 'fixture' || native.mode === 'fixture' || platform !== 'darwin' ? 'fixture' : 'swift';
   const health = createHealthSampler({ supervisor: native.supervisor, qwen, telemetry: telemetryStore, platform });
-  const evals = createEvalsService({ selfRoot, engine: evalsEngine, log, voiceActive: () => voiceLive, telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
+  // v6.8.7.3 D2: the memory skills ask Apple's model the same way noticing does (noticeDecide, below; read at run time).
+  const evals = createEvalsService({ selfRoot, engine: evalsEngine, noticeDecide: (...a) => noticeDecide(...a), log, voiceActive: () => voiceLive, telemetry: telemetryStore, sampleNow: (x) => health.record(x) });
   /* v6.8.5 M7 — TAI's memory store (node:sqlite). Its apple-nl embeddings go through LocAI Senses under the owner's
      Language consent, like any other governed call; without them, search is by keyword and says so. */
   let memory = null;
@@ -181,6 +185,39 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   const priorityOff = envValue('LOCAI_PRIORITY_OFF') === '1';
   const memoryStore = () => (memory ??= createMemoryStore({ dir: memoryDir(), embedder: memoryEmbedder, log, isVerifiedActivity: (id) => { try { return activityStore().isVerified(id); } catch { return false; } },
     ...(priorityOff ? { queryWaitMs: 1e9, indexYieldMaxMs: 0 } : {}) }));
+  /* v6.8.7.3 D2 — noticing. After a session ends and the Mac is idle, Apple's on-device model (LocAI Senses, typed output)
+     reads the owner's own turns and proposes what is worth keeping; the session's summary is saved as an episode.
+     Runs here on the Mac, never alongside a live conversation (noticer.mjs). LOCAI_TAI_NOTICE_IDLE_MS shortens the wait
+     in tests and the probe. */
+  const noticeDecide = async (prompt, instructions, schema, signal) => {
+    await native.ready('senses');
+    const out = await native.supervisor.invoke('senses', 'appleModel', 'decide', { prompt, instructions, schema, temperature: 0 }, { deadlineMs: 20000, ...(signal ? { signal } : {}) });
+    return { values: out.result.values };
+  };
+  /* v6.8.7.3 D3 — TAI's saved conversations and preferences, kept on the Mac instead of in the browser. */
+  let browserStore = null;
+  const browserStoreDir = () => envValue('LOCAI_TAI_STORE_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-store-')) : browserStoreDirFor(selfRoot));
+  const taiStore = () => (browserStore ??= createBrowserStore({ dir: browserStoreDir(), now }));
+  /* v6.8.7.3 D8 — objects Ty keeps from the Desk Lab (cut-out, other side, name, TAI's notes, date), on the Mac only. */
+  let objects = null;
+  const objectsDir = () => envValue('LOCAI_TAI_OBJECTS_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-objects-')) : objectsDirFor(selfRoot));
+  const objectStore = () => (objects ??= createObjectStore({ dir: objectsDir(), now }));
+  let notice = null;
+  const noticeQueue = () => (notice ??= createNoticeQueue({ decide: noticeDecide, store: memoryStore(), now, log, idleMs: Number(envValue('LOCAI_TAI_NOTICE_IDLE_MS')) || 20_000 }));
+  async function memoryNoticing(url, req, json) {
+    const p = url.pathname.slice('/tai/memory/'.length);
+    if (!['session-ended', 'session-active', 'notice-status', 'notice-now'].includes(p)) return false;
+    const isGet = req.method === 'GET';
+    const g = guardRequest(req, { mutating: !isGet }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+    if (p === 'notice-status') { json(200, noticeQueue().status()); return true; }
+    const { body, error } = await readBoundedJson(req, 2 * 1024 * 1024); if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+    if (p === 'session-active') { noticeQueue().setActive(body?.active === true); json(200, noticeQueue().status()); return true; }
+    if (p === 'notice-now') { await noticeQueue().runNow(); json(200, noticeQueue().status()); return true; }
+    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true })) : [];
+    if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
+    json(200, noticeQueue().enqueue({ sessionId: s.sessionId, mode: String(s.mode ?? '').slice(0, 40), startedAt: Number(s.startedAt) || now(), turns, ...(typeof s.summary === 'string' ? { summary: s.summary.slice(0, 2000) } : {}) }));
+    return true;
+  }
   /* v6.8.6.4 Gate 6 — Kyutai Pocket TTS, TAI's voice (LOCAI_POCKET_FIXTURE=1 in tests). v6.8.6.6 Gate 5d: Qwen3-TTS is
      removed; what remains of its service is the fallback log (locai-speech-fallbacks.mjs). */
   const pocket = createPocketService({ selfRoot, envValue, now, concurrency: () => ({ qwenChatActive: typeof qwen?.busy === 'function' ? qwen.busy() : undefined }) });
@@ -395,6 +432,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      Qwen → Apple; a held sentence shows as text and the reply's later sentences still speak in the chosen Qwen voice once
      its audio is ready (round 2 A4.1: one late first sentence muted the whole reply). */
   const replyVoice = new Map();   // replyId → 'apple'
+  /** Owner report: TAI's first spoken reply of a session came out in Apple's voice while the Pocket voice was still loading.
+      The first sentence of THAT reply (only) may wait this long for a load already under way; later replies never wait. */
+  const FIRST_REPLY_WARM_WAIT_MS = Math.min(10_000, Math.max(0, Number(envValue('LOCAI_TAI_FIRST_REPLY_WARM_WAIT_MS')) || 4000));   // env: tests only
+  let sessionFirstReply = null;   // set at a live session start; .rid = the first reply to speak in that session
   const dueReplies = new Set();   // checkpoint V: replies whose first sentence already came due (heard OR held)
   const noteReplyVoice = (replyId, v) => { if (!replyId) return; replyVoice.set(replyId, v); while (replyVoice.size > 50) replyVoice.delete(replyVoice.keys().next().value); };
   const voiceInvoke = async (op, args) => { await native.ready('voice'); return native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: 5000 }); };
@@ -479,6 +520,17 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     // up to waitMs for a voice that is still loading (the browser shows "TAI's voice is warming up"); later sentences
     // keep the usual bound, measured from when they are due rather than from their prefetch.
     // v6.8.6.4 Gate 6: Pocket not warm at reply time → the Apple voice starts right away and keeps the whole reply.
+    if (sessionFirstReply && sessionFirstReply.rid == null) sessionFirstReply.rid = rid;
+    if (isPocket && appleAllowed && firstOfReply && sessionFirstReply?.rid === rid && !job.chunks.length && !pocket.isWarm(f.voiceId)) {
+      // Bounded wait, only while a load is already under way ('warming'); a cold or unavailable voice falls back at once.
+      const end = now() + FIRST_REPLY_WARM_WAIT_MS;
+      while (now() < end && !job.ac.signal.aborted && !isStopped(f.replyId) && !pocket.isWarm(f.voiceId)) {
+        const w = await pocket.readiness(f.voiceId).catch(() => null);
+        if (w?.state !== 'warming') break;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      if (job.ac.signal.aborted || isStopped(f.replyId)) return;
+    }
     if (isPocket && appleAllowed && !job.chunks.length && !pocket.isWarm(f.voiceId)) {
       const r = await pocket.readiness(f.voiceId).catch(() => null);
       // Checkpoint B: say the real reason. An unavailable voice or a crashed worker is not "was not loaded yet".
@@ -669,7 +721,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
       // v6.8.5 M9: ambient capture only while the owner's ambient-listening consent is armed; its end stops the capture.
       const ambientStart = verb === 'start' && !!fields.ambient;
-      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; evals.yieldToVoice(); }
+      if (verb === 'start' && !ambientStart) { clearAmbient(); voiceLive = true; sessionFirstReply = { rid: null }; evals.yieldToVoice(); }
       if (verb === 'stop') voiceLive = false;   // a live session's capture is never stopped by an ambient consent ending
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }   // LocAI Voice resets its barge-in counters at each capture
       if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
@@ -838,7 +890,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     if (url.pathname.startsWith('/tai/retired/')) return backgroundRetired.handle(url, req, json);
     if (url.pathname.startsWith('/tai/activity/')) { try { return await activityStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI Activity unavailable: ${e.message}`, code: e.code ?? 'activity-unavailable' }); return true; } }
     if (url.pathname === '/tai/knowing/embed') return knowingEmbed(req, json);
-    if (url.pathname.startsWith('/tai/memory/')) { try { return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/objects/')) { try { return await objectStore().handle(url, req, json); } catch (e) { json(503, { error: `Kept objects are unavailable: ${e.message}`, code: 'objects-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/store/')) { try { return await taiStore().handle(url, req, json); } catch (e) { json(503, { error: `TAI's store is unavailable: ${e.message}`, code: 'store-unavailable' }); return true; } }
+    if (url.pathname.startsWith('/tai/memory/')) { try { if (await memoryNoticing(url, req, json)) return true; return await memoryStore().handle(url, req, json, res); } catch (e) { json(503, { error: `TAI memory unavailable: ${e.message}`, code: e.code ?? 'memory-unavailable' }); return true; } }
     if (url.pathname.startsWith('/tai/tts/')) return tts.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/pocket/')) return pocket.handle(url, req, json, readBoundedJson, guardRequest);
     if (url.pathname.startsWith('/tai/evals/')) return evals.handle(url, req, json);

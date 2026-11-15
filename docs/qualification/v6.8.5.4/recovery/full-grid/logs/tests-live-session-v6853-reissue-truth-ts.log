@@ -1,5 +1,0 @@
-PASS v6853.et.busy_after_bounded_wait_is_failed_not_answered — production-behavior @ qwenResponder busy retry (bounded) → lookRefusalText(busy) → finishLook(failed)
-PASS v6853.et.incomplete_look_is_not_a_failed_save — source-static @ TaiVisionInspect gone message; lookRetention KEEP
-PASS v6853.et.recalled_memory_ids_on_the_turn — production-behavior @ withMemory → route.memory.ids (ids only)
-
-v6.8.5.3 Gate E reissue — truthful busy/incomplete/late-capture states and recalled-memory provenance (scripted launcher; no Mac claim): all production assertions passed. $0 — no provider, no network.

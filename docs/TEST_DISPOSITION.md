@@ -1,3 +1,5 @@
+> v6.8.7.3 (D10) cleanup: the old evidence left the tree for the archive branch `archive/evidence-pre-v6873`. No test file was deleted. Three kept tests changed so they stand without the removed folders: `evidence-integrity.ts` reads a trimmed manifest from `tests/support/fixtures/qualification/`; `full-release-execution.ts` checks the retired runners stay out of `scripts/` instead of checking the archive copy; `v6843-evidence-hygiene.ts` (Privacy) now asserts nothing under `docs/qualification` is tracked or left in the work tree instead of hashing the historical tree (19.2 s to about 0.2 s). `remote-lane.ts` also checks that build plans and legacy artifacts stay out of the checkpoint zip. The paperwork script `scripts/check-current-authority.py` was removed. The repository hygiene check (`scripts/check-no-artifacts.mjs`) now runs first in the quick lane. Report: `docs/build-contract/v6.8.7.3/GATE_0_CLEANUP.md`.
+
 > v6.8.7 recovery: both #102 vision tests return to blocking status. Their launcher fixtures omitted `/tai/triggers/notices` and returned `{ok:true}`; the trigger wrapper failed before any look. Supplying the real empty `{notices:[]}` response restores all existing capture, hash-binding, Stop and retention assertions. Focused production-mounted checks pass; historical 404/411 evidence stays unchanged. The original disposition below is historical where it calls these tests held.
 
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
@@ -48,7 +50,7 @@ The fixed part runs on every build:
 | Typecheck (`tsc -b`, cold) | 46.2 s |
 | Build | 53.5 s |
 | Preflight (metadata, claims, version) | 4.6 s |
-| Probe-kit fixtures (`npm run probe:test`) | 1.3 s |
+| Probe-kit fixtures (`npm run probe:test`) | 1.3 s (84 s by v6.8.7.2; 24 s after the v6.8.7.3 fix) |
 | The 25 always-on tests (wall, sequential) | 11.7 s |
 | **Fixed total** | **about 117 s (2.0 min)** |
 
@@ -130,6 +132,8 @@ Each was re-run on Linux and diagnosed one by one. The network-call causes were 
 
 Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 
+Each section heading counts the test files in the tree at v6.8.7.3 (457 in all), with tiers as `suites.ts` assigns them; "delete" counts the rows below marked deleted. Files added since this table was approved that have no row below take their tier from `suites.ts`.
+
 ### artifact-contracts (13 files: 1 always-on, 12 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
@@ -169,8 +173,8 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `amended-authoring-claims.ts` | **Delete** | — | — | 0.3 s | Paperwork: grades the frozen v6.7.9.1 amended plan's 59 claims. Historical contract text, not product behavior. |
 | `build-contract.ts` | Keep | Change-impact | — | 0.5 s | Owner (2026-11-07): Test Bench is still used and vital for end-to-end self-builds. LocAI's own Test Bench release contracts (plan + addendum). |
 | `candidate-download.tsx` | Keep | Change-impact | — | 0.7 s | Owner (2026-11-07): Test Bench is still used and vital for end-to-end self-builds. Build From Plan "Download candidate ZIP". |
-| `evidence-integrity.ts` | Keep | Always-on | Governor | 0.1 s | **Always-on:** Source-text checks are downgraded, never count as behavior. Protects the evidence harness: source-text checks are downgraded and never count as behavior. |
-| `full-release-execution.ts` | Keep | Change-impact | — | 1.5 s | Protects "a release run executes every suite it names; empty suites are UNQUALIFIED". Gate 3 changes which suites block a release; update in the same commit. |
+| `evidence-integrity.ts` | Keep | Always-on | Governor | 0.1 s | **Always-on:** Source-text checks are downgraded, never count as behavior. Protects the evidence harness: source-text checks are downgraded and never count as behavior. v6.8.7.3: its report-rendering check reads a trimmed manifest fixture (`tests/support/fixtures/qualification/`). |
+| `full-release-execution.ts` | Keep | Change-impact | — | 1.5 s | Protects "a release run executes every suite it names; empty suites are UNQUALIFIED". Gate 3 changes which suites block a release; update in the same commit. v6.8.7.3: checks the retired runners stay out of `scripts/` (the archive copy left the tree). |
 | `owner-plan-authority.ts` ✗ | **Delete** | — | — | 0.2 s | Paperwork (named in the plan): checks old build-plan and BUILD_STATE wording. Reads documents, not behavior. |
 | `package-hygiene.ts` | Keep | Change-impact | Privacy | 16.4 s | Protects the release package: no local state or secrets in the archive, fingerprint matches. |
 | `permanent-suites.ts` | Keep | Always-on | Test integrity | 0.2 s | **Always-on:** Suite registry valid; no version piles. Protects the suite registry (permanent suites, no version piles). Gate 3 edits `suites.ts`; update this test in the same commit. |
@@ -184,7 +188,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6842-engineering-handoff.ts` ✗ | **Delete** | — | — | 0.2 s | Paperwork (named in the plan): v6.8.4.2 handoff receipts; fails because `git show` of an old commit is absent from the clone. |
 | `v6842-evidence-packaging.ts` | Keep | Change-impact | — | 0.3 s | Owner (2026-11-07): Test Bench is still used and vital for end-to-end self-builds. engineering evidence packaging (engineering-package.py), used by the old handoff process. |
 | `v6842-r1-engineering-handoff.ts` ✗ | **Delete** | — | — | 0.2 s | Paperwork (named in the plan): v6.8.4.2 R1 handoff receipts; same `git show` failure. |
-| `v6843-evidence-hygiene.ts` | Keep | Change-impact | Privacy | 19.2 s | Protects house rule 8: new run output goes outside the tree; history stays byte-identical. |
+| `v6843-evidence-hygiene.ts` | Rewrite (v6.8.7.3) | Change-impact | Privacy | 0.2 s | Protects house rule 8: new run output goes outside the tree, and nothing under `docs/qualification` is tracked or left in the work tree. (Until v6.8.7.3 it hashed the historical tree, 19.2 s; that tree is now on the archive branch.) |
 
 ### benchmark-canaries (6 files: 0 always-on, 5 change-impact, 1 milestone, 0 delete)
 
@@ -197,7 +201,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `tablature.ts` | Keep | Change-impact | Privacy | 2.0 s | Protects: `$0` canary: Tablature benchmark plumbing. |
 | `website.tsx` | Keep | Change-impact | Governor | 0.9 s | Protects: `$0` canary: Tiny stateful website benchmark. |
 
-### exact-models (5 files: 0 always-on, 5 change-impact, 0 milestone, 0 delete)
+### exact-models (6 files: 0 always-on, 6 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -228,7 +232,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6821-contained-profile.ts` | Keep | Milestone | Security | 146.2 s | *Milestone: 146 s (whole-LocAI offline contained build). Its protected contract keeps change-impact coverage through `v6821-contained-large-build.ts` (10.7 s)..* Protects: full locai offline contained profile. |
 | `v6842-cold-hydration.ts` | Keep | Change-impact | Financial | 0.4 s | Protects: cold wallet readiness then noop notifications; stale async samples do not cross epochs. |
 
-### live-session (92 files: 11 always-on, 74 change-impact, 2 milestone, 5 delete)
+### live-session (139 files: 11 always-on, 114 change-impact, 1 milestone, 13 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -323,6 +327,12 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6863-tts-scheduling.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Change-impact | Governor | 18.5 s | Protects: Qwen3-TTS scheduling, cancellation and queue recovery, from the owner's real-Mac receipts (tts-2..tts-5 held behind a slow first sentence; tts-8…. |
 | `v6863-u-corrections.tsx` | Keep | Change-impact | Privacy, Governor | 0.6 s | Protects: voice binding and truthful voice receipts (U.1), Stop reply vs End session and the microphone label (U.3), the remote-origin presence that drives…. |
 | `v6863-voice.ts` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Milestone | — | 12.9 s | *Milestone: slow (12.9 s) and not protected.* Protects: TAI's voice: the saved-voice report, warm start, never switching voices inside a reply, the speed slider and sentence gaps. |
+| `v6873-bargein-matrix.ts` | Keep | Change-impact | Governor | 6.0 s | Protects: barge-in under both interruption settings (v6.8.7.3 D9): Ty speaking over TAI stops him, a backchannel stops him only under Immediate, a redirect is followed, and what was heard is exactly what LocAI Voice reported before the cut. |
+| `v6873-desk-rate-swift.ts` | Keep | Change-impact | — | 0.3 s (NOT RUN without swiftc) | Protects: LocAI Senses' adaptive analysis rate (v6.8.7.3 D6): `AnalysisRate.swift`, compiled with a small driver, analyses the same frames at the same rates as the fixture twin's mirror on five scripted timelines. Needs Swift. |
+| `v6873-desk-tracker.ts` | Keep | Change-impact | Privacy | 3.5 s | Protects: the Desk Lab's smooth pipeline (v6.8.7.3 D6): joints smoothed between analysis frames, picture mapping, 5/15 adaptive rate in the twin, one numbers-only summary a second, cameras matched by name and never guessed, the fallback decision and run-time switch, and Senses sending joints only unless a preview is asked for, which the launcher serves only during that run and deletes after it. |
+| `v6873-object-intents.ts` | Keep | Change-impact | Privacy | 0.3 s | Protects: keeping an object by voice (v6.8.7.3 D8): "keep/save this object", "keep ⟨name⟩" for a replica on the stage, bare "save"/"keep" only while one is expanded, recall and forget; "remember…" is always a memory, and the noticer, the explicit learner and the correction reader all skip object phrases (the noticer's mirror of the rule agrees phrase for phrase). |
+| `v6873-object-lift.ts` | Keep | Change-impact | Privacy | 13.0 s | Protects: the replicator's lift (v6.8.7.3 D7) through the launcher and the fixture twin: a cut-out with transparency, nothing-in-hand and a missing camera said, one grant per lift, standby and look, refused without a Desk Lab run, the close-up camera released and the cut-outs forgotten when the run ends, and a look handing the local model only what LocAI Senses made. |
+| `v6873-replica-stage.ts` | Keep | Change-impact | Privacy | 0.5 s | Protects: the replicator's stage (v6.8.7.3 D7): Expand lifts or says nothing is held, a second lift is the other side, the hands move, magnify, dock and dismiss the copy, the iPhone close-up with the webcam fallback, TAI shown a cut-out only when a copy is enlarged (the production look path), and the seam for keeping objects. |
 | `xai-realtime.ts` | Keep | Change-impact | Security | 0.2 s | Protects: Grok voice wire contract with a scripted socket and fake audio. |
 
 ### model-discovery (9 files: 0 always-on, 9 change-impact, 0 milestone, 0 delete)
@@ -339,7 +349,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `supported-catalog-reconciliation.ts` | Keep | Change-impact | — | 0.2 s | Protects: exact roster. |
 | `v67-discovery-truth.tsx` | Keep | Change-impact | Financial, Privacy | 0.6 s | Protects: admission is not listing; sweep and indicator share raw truth; effort lock survives reload. |
 
-### mounted-ui (93 files: 0 always-on, 60 change-impact, 33 milestone, 0 delete)
+### mounted-ui (118 files: 0 always-on, 85 change-impact, 31 milestone, 2 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -435,6 +445,9 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6863-corrective-startup.tsx` | **Deleted** (v6.8.6.6 Gate 5d: Qwen3-TTS removed; Ty authorized "feature removed") | Milestone | — | 1.2 s | *Milestone: presentation/composition, not protected.* Protects: saved voice discovered before dropdown opens. |
 | `v6863-corrective-workspaces.tsx` | Keep | Change-impact | Security, Governor | 0.7 s | Protects: customize save cancel reset preserve widget; board order width save cancel reset preserve live widget; export menu stays in dialog escape preserves preview. |
 | `v6863-test-lab-nav.tsx` | Keep | Milestone | — | 2.4 s | *Milestone: presentation/composition, not protected.* Protects: Test Lab's header is TAI's settings home: TAI Companion · TAI Voice · What TAI can do · TAI Activity · TAI Diagnostics · Native capabilities. |
+| `v6873-desk-smooth.tsx` | Keep | Change-impact | — | 5.0 s | Protects: the Desk Lab mounted with the fixture twin (v6.8.7.3 D6): no React update per frame (renders bounded while 15 frames a second stream), readouts twice a second, one static help line in a Disclosure, the memory-tight line, and the page's own video with a switch to Senses' preview when it ends. |
+| `v6873-replicator.tsx` | Keep | Change-impact | Privacy | 6.6 s | Protects: the replicator mounted in the Desk Lab (v6.8.7.3 D7): the Expand gesture lifts a copy onto the stage's overlay, pinch and drag moves it, the look path fires only when it is enlarged ("TAI is looking at this object."), his answer, name and callouts appear, Collapse and Stop; the Close-ups Select, standby, inset and release; the privacy copy; the Keep slot. |
+| `v6873-kept-objects-desk.tsx` | Keep | Change-impact | Privacy | 2.3 s | Protects: keeping objects in the Desk Lab (v6.8.7.3 D8): the Keep button on the enlarged copy (TAI's name or a plain default, renamed in one field, "Kept" only after the store answered, the store's words when it refuses); the "Kept objects" drawer (list with small pictures, put back, a full shelf said in one line, delete removes the files, "Clear all" behind a confirm); spoken turns while a run is on (keep, keep by name, bare keep only while enlarged, recall only on a match, forget deletes a kept one or lets an unkept one go, "remember…" and turns after Stop go on to the conversation). |
 | `workspace-recovery.tsx` | Keep | Change-impact | Security, Privacy | 1.2 s | Protects: receipt execution controls; async error scope; project completion warning not thinking. |
 
 ### planner-routing (8 files: 0 always-on, 8 change-impact, 0 milestone, 0 delete)
@@ -463,7 +476,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `service-prices.ts` | Keep | Change-impact | Security, Financial | 0.0 s | Protects: runtime services; x item dimensions. |
 | `v6834-model-intake.ts` | Keep | Change-impact | Financial, Governor | 0.2 s | Protects: haiku whole request cache threshold; canonical bound and per request forecasts; accounts and registry share complete terms. |
 
-### provider-wire (52 files: 5 always-on, 47 change-impact, 0 milestone, 0 delete)
+### provider-wire (54 files: 5 always-on, 49 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -533,7 +546,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `owner-decision.tsx` | Keep | Change-impact | Governor | 5.5 s | Protects: owner decision lifecycle (H1). |
 | `return-to-plan-owner.ts` | Keep | Change-impact | — | 0.4 s | Protects: return preserves history. |
 
-### storage-integrity (19 files: 3 always-on, 16 change-impact, 0 milestone, 0 delete)
+### storage-integrity (30 files: 3 always-on, 27 change-impact, 0 milestone, 0 delete)
 
 | File | Disposition | Tier | Invariant | Time | Reason |
 |---|---|---|---|---|---|
@@ -556,6 +569,7 @@ Time = compile + run in the Gate H grid. ✗ = failed in that grid.
 | `v6861-tai-library.ts` | Keep | Change-impact | Privacy, Governor | 0.3 s | Protects: TAI's own storage (taiLibrary) and transcript retention. |
 | `v6862-activity-ledger.ts` | Keep | Change-impact | Privacy, Governor | 0.3 s | Protects: the TAI Activity Ledger store (scripts/tai-store/activity.mjs, node:sqlite + JSONL journal, in a temp dir) and the phase-2 recorder that feeds it:…. |
 | `v6863-launcher-boundary.ts` | Keep | Always-on | Security, Governor | 0.4 s | **Always-on:** Launcher ingress boundary: foreign host/origin, forged identity and missing credential refused on every route. Protects: the launcher's one ingress boundary, against the REAL launcher process (scripts/dev-local.mjs, launcher only, on a test loopback port). |
+| `v6873-kept-objects.ts` | Keep | Change-impact | Privacy | 0.3 s | Protects: kept objects on the Mac (v6.8.7.3 D8): the page client through the launcher's guarded `/tai/objects` routes to the store in `.locai/tai/objects/`: keep, list without pictures, get byte for byte, rename, find by name or notes (best match or none), delete and clear all remove the files; non-PNG bytes, pictures over 8 MB and path-like ids are refused. |
 
 ### surface-parity (22 files: 0 always-on, 21 change-impact, 1 milestone, 0 delete)
 

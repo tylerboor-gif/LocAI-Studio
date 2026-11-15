@@ -85,6 +85,47 @@ await provesAsync({ ...C, id: 'v6864.p.not_ready_apple_speaks_whole_reply_at_onc
   } finally { await L.close(); }
 });
 
+await provesAsync({ ...C, id: 'v6864.p.first_reply_waits_bounded_for_warming_pocket', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'speakGenerated first reply of a session waits (bounded) for a Pocket voice already warming; later replies unchanged' }, async () => {
+  const speak = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string, rid: string, extra = {}) => L.bridge.post('/tai/speech/command', { cmd: 'speakGenerated', utteranceId: id, replyId: rid, voiceId: 'pocket:anna', fallbackVoiceId: 'fixture.voice.ava', text: 'Hello there.', whenNotReady: 'apple', firstAudioMs: 3000, ...extra });
+  const ended = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string) => until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === id), `${id} ended`);
+  const voiceOf = (L: Awaited<ReturnType<typeof ttsLauncher>>, id: string) => L.events.filter(e => e.type === 'ttsStarted' && e.utteranceId === id).at(-1)?.voiceId;
+  let warmP: Promise<unknown> = Promise.resolve();
+  // 1. warms within the bound (fixture load 1200 ms, bound 4000): the first reply is spoken by Pocket, no fallback.
+  let L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load' });
+  try {
+    await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+    warmP = pocket(L, 'warm', { voiceId: 'pocket:anna' }).catch(() => null);   // what the page does at connect
+    await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'warming', 'warming');
+    await speak(L, 'w1', 'r-w1'); await ended(L, 'w1');
+    assert.equal(voiceOf(L, 'w1'), 'pocket-tts'); assert.ok(!L.events.some(e => e.type === 'ttsFallback'), 'no Apple fallback');
+  } finally { await warmP; await L.close(); }
+  // 2. does not warm within the bound (300 ms vs 1200 ms): Apple after the bound; then the next reply is unchanged (once warm, Pocket).
+  L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load', LOCAI_TAI_FIRST_REPLY_WARM_WAIT_MS: '300' });
+  try {
+    await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+    warmP = pocket(L, 'warm', { voiceId: 'pocket:anna' }).catch(() => null);
+    await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'warming', 'warming');
+    const t0 = Date.now(); await speak(L, 'b1', 'r-b1');
+    await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'b1'), 'fallback after the bound');
+    const dt = Date.now() - t0; assert.ok(dt >= 250 && dt < 1100, `fell back after the bound (${dt} ms)`);
+    await ended(L, 'b1'); assert.equal(voiceOf(L, 'b1'), 'fixture.voice.ava');
+    await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:anna')).state === 'ready', 'warm');
+    await speak(L, 'b2', 'r-b2'); await ended(L, 'b2'); assert.equal(voiceOf(L, 'b2'), 'pocket-tts');
+  } finally { await warmP; await L.close(); }
+  // 3. a LATER reply while still warming does not wait: Apple at once.
+  L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1', LOCAI_POCKET_FIXTURE_BEHAVE: 'slow-load', LOCAI_TAI_FIRST_REPLY_WARM_WAIT_MS: '50' });
+  try {
+    await L.listen(); await L.bridge.post('/tai/speech/command', { cmd: 'start' });
+    await speak(L, 'c1', 'r-c1'); await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'c1'), 'first falls back');
+    await ended(L, 'c1');
+    warmP = pocket(L, 'warm', { voiceId: 'pocket:paul' }).catch(() => null);
+    await untilAsync(async () => (await pocket(L, 'readiness?voiceId=pocket:paul')).state === 'warming', 'warming');
+    const t0 = Date.now(); await speak(L, 'c2', 'r-c2', { voiceId: 'pocket:paul' });
+    await until(() => L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'c2'), 'later reply falls back at once');
+    assert.ok(Date.now() - t0 < 600, 'no wait for a later reply');
+  } finally { await warmP; await L.close(); }
+});
+
 await provesAsync({ ...C, id: 'v6864.p.stop_halts_generation_and_playback_worker_stays_ready', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'interrupt → abortGenerated → pocket cancel at next chunk; next reply on the same warm worker' }, async () => {
   const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
   try {

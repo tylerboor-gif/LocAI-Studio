@@ -9,6 +9,7 @@
 // Lab) is done by calendar-relative triggers (v6.8.6.3 Gate G), which also reach the remote page, TAI's next conversation
 // and Mac notifications; and its switch claimed to keep TAI's brain warm, which the background layer never did (house
 // rule 4). If the owner had it on, a one-time notice says what replaced it. No trigger is created for him.
+import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { useEffect, useState } from 'react';
 import { CapabilitySwitch } from './CapabilitySwitch';
 import type { AmbientState } from '../utils/tai/ambient/ambient';
@@ -19,8 +20,8 @@ const ENDED: Record<string, string> = { owner: 'you disarmed it', 'test-lab-hidd
 // v6.8.5 Gate D: Apple's recognizer writes "TAI" as "Ty" in the owner's voice (loop C re-check: 5 of 6 rejected
 // utterances began "Hey Ty"; configuring "Hey Ty" woke TAI). The owner opts in per browser; "Ty" alone never wakes TAI.
 const HEY_TY = 'locai.tai.ambientHeyTy';
-const heyTyHint = () => { try { return localStorage.getItem(HEY_TY) === '1'; } catch { return false; } };
-const rememberHeyTy = (on: boolean) => { try { if (on) localStorage.setItem(HEY_TY, '1'); else localStorage.removeItem(HEY_TY); } catch { /* a convenience only */ } };
+const heyTyHint = () => { try { return taiPrefGet(HEY_TY) === '1'; } catch { return false; } };
+const rememberHeyTy = (on: boolean) => { try { if (on) taiPrefSet(HEY_TY, '1'); else taiPrefSet(HEY_TY, null); } catch { /* a convenience only */ } };
 
 /** Ambient listening, in TAI's settings (CapabilitySwitch card; wake phrases and time in a fold). On = arm, Off = disarm. */
 export function AmbientListeningSetting({ ambient, modeLabel, canArm, onArm, onDisarm, error }: {

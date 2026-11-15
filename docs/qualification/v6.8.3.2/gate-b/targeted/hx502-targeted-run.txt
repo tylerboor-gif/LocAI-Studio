@@ -1,3 +1,0 @@
-PASS hub.complete_502-replacement — production-callsite+wire-request+production-behavior+production-mount+artifact @ approved runJob → real shared sender �
-PASS hub.complete_502-stop-backoff — production-callsite+wire-request+production-behavior+production-mount @ approved runJob → real shared sender → provid
-FAIL hub.complete_502-same — corrective.6.7, corrective.6.8, corrective.6.9, corrective.6.11, hub.recovery.complete_job_mock_runtime_ii, hub.budget.failed_req

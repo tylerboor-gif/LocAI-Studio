@@ -1,7 +1,0 @@
-src/utils/anthropic.ts
-tests/mounted-ui/conversation-navigation.tsx
-tests/mounted-ui/tai-companion.tsx
-tests/mounted-ui/tai-composer.tsx
-tests/mounted-ui/taui-stage.tsx
-tests/provider-wire/v6834-haiku55.ts
-tests/surface-parity/conversation-presentation-parity.tsx

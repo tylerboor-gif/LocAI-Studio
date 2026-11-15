@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { selectImpacted, reuseDecision, environmentKey, RUNNER_VERSION, analyzeMetafile, dependencyPathsOverlap } from './test-impact.mjs';
-import { claimsFromSource, claimProblems, validateNativeResult } from './preflight.mjs';
+import { claimsFromSource, claimProblems, validateNativeResult, retiredClaimsFor } from './preflight.mjs';
 test('unknown computed runtime reads expand selection', () => {
   const files=['tests/x/a.ts']; const index={tests:{[files[0]]:{inputs:['src/a.ts'],scope:'tree',literalTokens:[],repoWalk:false}}};
   assert.equal(selectImpacted({files,changed:['src/a.ts'],index}).size,1);
@@ -45,6 +45,13 @@ test('AST claims ignore prose; known late ambient metadata failure is caught', (
   assert.deepEqual(claimProblems('fixture.ts',valid,valid,['a','b']),[]);
   assert.match(claimProblems('fixture.ts',{claims:[],dynamic:[]},valid,[]).join(),/removed claim/);
 });
+test('a claim retired for one file may leave that file only; one retired everywhere may leave any', () => {
+  const retired=[{claim:'feature.gone'},{claim:'shared.claim',file:'tests/a/one.ts'}];
+  const had=claimsFromSource('x.ts',"proves({claim:['feature.gone','shared.claim']},()=>{});"), now={claims:[],dynamic:[]};
+  assert.deepEqual(claimProblems('tests/a/one.ts',now,had,[],retiredClaimsFor(retired,'tests/a/one.ts')),[]);
+  assert.deepEqual(claimProblems('tests/a/two.ts',now,had,[],retiredClaimsFor(retired,'tests/a/two.ts')),['tests/a/two.ts: removed claim requires reviewed supersession shared.claim']);
+  assert.deepEqual(retiredClaimsFor(retired),['feature.gone'],'a suite may stop declaring only what is retired everywhere');
+});
 
 test('both runner paths reject an explicitly unmatched selection', () => {
   for (const extra of [[],['--no-cache','--report-dir',join(tmpdir(),'locai-zero-'+Date.now())]]) {
@@ -66,6 +73,12 @@ test('native validation distinguishes historical comparators and exact existing 
   assert.throws(()=>validateNativeResult('bargein',newLimit),/NEW_LIMIT/);
   assert.throws(()=>validateNativeResult('bargein',{...valid,turnBoundaries:[]}),/REQUIRED_SCENARIOS/);
   assert.throws(()=>validateNativeResult('ambient',{ran:true,compiler:'fixture',rows:[{scenario:'privacy',correct:false}]}),/CURRENT_FAILURE/);
+});
+
+test('a failed native compile reports the compiler and its output, not only the reason', () => {
+  const failed = { ran: false, compiled: false, reason: 'Swift compile failed', compiler: 'Apple Swift version X', output: 'ScreenGeometry.swift:9:3: error: example compiler message' };
+  assert.throws(() => validateNativeResult('screen-geometry', failed), err => /NOT_RUN_OR_EMPTY: screen-geometry Swift compile failed/.test(err.message) && /compiler: Apple Swift version X/.test(err.message) && /compiled: false/.test(err.message) && /error: example compiler message/.test(err.message));
+  assert.throws(() => validateNativeResult('screen-geometry', { ran: false, reason: 'Swift toolchain missing' }), /Swift toolchain missing$/);
 });
 
 import { lifecycle, assertLifecycle, LifecycleError } from './qualification-lifecycle.mjs';

@@ -228,6 +228,41 @@ const V6871_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6872-insights-workbench.tsx',
   'tests/mounted-ui/v6872-insights-turns.tsx',
   'tests/mounted-ui/v6872-new-models.tsx',
+  'tests/live-session/v6873-say-automation.ts',
+  'tests/live-session/v6873-speech-no-addresses.ts',
+  'tests/mounted-ui/v6873-automation-builder.tsx',
+  'tests/mounted-ui/v6873-source-pills.tsx',
+];
+
+/** v6.8.7.3 (Pick It Up): new regression files, carried by the development manifest. */
+const V6873_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6873-conversation.ts',
+  'tests/storage-integrity/v6873-memory-tiers.ts',
+  'tests/storage-integrity/v6873-mac-store.ts',
+  'tests/live-session/v6873-bargein-matrix.ts',
+  'tests/live-session/v6873-replica-gestures.ts',
+  'tests/live-session/v6873-object-cutout.ts',
+  'tests/mounted-ui/v6873-memory-screen.tsx',
+  'tests/live-session/v6873-checkup-skills.ts',
+  'tests/live-session/v6873-desk-tracker.ts',
+  'tests/mounted-ui/v6873-desk-smooth.tsx',
+  'tests/live-session/v6873-desk-rate-swift.ts',
+  'tests/live-session/v6873-desk-memory.ts',
+  'tests/live-session/v6873-desk-senses.ts',
+  'tests/live-session/v6873-desk-objects.ts',
+  'tests/live-session/v6873-desk-watch.ts',
+  'tests/storage-integrity/v6873-kept-objects.ts',
+  'tests/live-session/v6873-object-intents.ts',
+  'tests/live-session/v6873-object-lift.ts',
+  'tests/live-session/v6873-replica-stage.ts',
+  'tests/mounted-ui/v6873-replicator.tsx',
+  'tests/mounted-ui/v6873-kept-objects-desk.tsx',
+  'tests/live-session/v6873-desk-presence.ts',
+  'tests/mounted-ui/v6873-desk-presence.tsx',
+  'tests/live-session/v6873-desk-sense.ts',
+  'tests/live-session/v6873-desk-routing.ts',
+  'tests/live-session/v6873-desk-look-senses.ts',
+  'tests/mounted-ui/v6873-desk-tai.tsx',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
@@ -359,12 +394,19 @@ export const RETIRED_TESTS: readonly RetiredTest[] = [
   { file: 'tests/live-session/laya-result-truth.tsx', retiredIn: '6.8.6.4', authorization: 'Owner Stop A, 2026-11-07: TEST_DISPOSITION.md approved incl. the 13 deletions', reason: "Laya is retired and removed (owner, 2026-11-07)" },
 ];
 /** v6.8.6.5 Gate 1b: claims whose feature was removed. A baseline test may stop proving one, and a suite may stop declaring
- *  it, only while it is listed here with the owner's authorization (preflight checks both). */
-export interface RetiredClaim { claim: string; retiredIn: string; authorization: string; reason: string }
+ *  it, only while it is listed here with the owner's authorization (preflight checks both).
+ *  v6.8.7.3: with `file`, the claim is retired for that one test file only (the part of it that file proved is gone);
+ *  other files still make it, and no suite may stop declaring it. */
+export interface RetiredClaim { claim: string; retiredIn: string; authorization: string; reason: string; file?: string }
 export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
   { claim: 'v685.always_on_background', retiredIn: '6.8.6.5', authorization: "Ty, 2026-11-07 (v6.8.6.5 build plan, Gate 1b): tests that only cover Background presence may be retired, reason \"feature removed\"", reason: 'Feature removed: Background presence is replaced by calendar-relative triggers (v6.8.6.3 Gate G).' },
+  { claim: 'v6833.ollama.hub_unavailable_honest', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'v6833.ollama.late_install_listed', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'v6833.ollama.stale_seat_never_dispatched', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'v6833.ollama.text_capability_required', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
+  { claim: 'governor.evidence', file: 'tests/provider-wire/governor-decisions.ts', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: "Feature removed: this file's one governor.evidence check was Ollama's text readiness (v6.8.7.2 Gate 0). tests/storage-integrity/governor-evidence.ts still makes the claim." },
 ];
-export const isRetiredClaim = (claim: string) => RETIRED_CLAIMS.some(r => r.claim === claim);
+export const isRetiredClaim = (claim: string, file?: string) => RETIRED_CLAIMS.some(r => r.claim === claim && (!r.file || r.file === file?.replace(/\\/g, '/')));
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
 
 /**
@@ -382,6 +424,9 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6862-apple-tools.ts',
   'tests/live-session/v6861-scribe-capture.ts',
   'tests/live-session/v686-shortcuts.ts',
+  'tests/live-session/v6873-object-cutout.ts',
+  'tests/live-session/v6873-desk-rate-swift.ts',
+  'tests/live-session/v6873-desk-memory.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
@@ -403,7 +448,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
-      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',

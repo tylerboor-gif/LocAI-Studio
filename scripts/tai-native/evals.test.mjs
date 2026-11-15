@@ -21,9 +21,9 @@ async function call(svc, method, path, body) {
   return out;
 }
 
-test('the nine skills each have a dataset with a quick subset drawn from it', () => {
+test('every skill (nine, and the three v6.8.7.3 adds) has a dataset with a quick subset drawn from it', () => {
   const skills = loadSkills();
-  assert.equal(skills.length, 9);
+  assert.equal(skills.length, 12);
   for (const s of skills) {
     const d = loadDataset(s.id);
     assert.equal(d.id, s.id);
@@ -47,7 +47,7 @@ test('a quick check-up runs on the twin, reports progress, and stores each skill
   const sampled = [];
   const svc = createEvalsService({ engine: 'fixture', telemetry: tel, sampleNow: async (x) => { sampled.push(x); } });
   const list = await call(svc, 'GET', '/tai/evals/list');
-  assert.equal(list.body.skills.length, 9); assert.ok(list.body.estimates.quick > 0);
+  assert.equal(list.body.skills.length, 12); assert.ok(list.body.estimates.quick > 0);
   const r = await call(svc, 'POST', '/tai/evals/run', { size: 'quick', skills: ['routing-accuracy', 'context'], subjects: ['apple'] });
   assert.equal(r.code, 202); assert.equal(r.body.engine, 'fixture');
   assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).code, 409, 'one run at a time');
@@ -148,4 +148,97 @@ test('size "probe" runs the first three quick samples (the insights-a three-samp
   const quick = samplesFor(loadDataset('fast-lane-quality'), 'quick');
   assert.deepEqual(samplesFor(loadDataset('fast-lane-quality'), 'probe').map(s => s.id), quick.slice(0, 3).map(s => s.id));
   void svc;
+});
+
+// v6.8.7.3 Gate 0: a check-up step reports where its time went (package build, test start, per-sample session,
+// generation and judge), and a judged sample without a judge score always carries a reason.
+import { timingSplit, explainMissingJudge } from './evals.mjs';
+test('the swift engine stores the time split and a reason for every missing judge score; progress names the phase', async () => {
+  let t = 1000;
+  const phases = [];
+  let svc;
+  const spawnImpl = (cmd, args, opts) => {
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    const step = (ms, fn) => new Promise(r => setTimeout(() => { t += ms; fn(); r(); }, 2));
+    (async () => {
+      await step(0, () => child.stderr.emit('data', 'Building for debugging...\n'));
+      phases.push(svc.current()?.clock?.phase);
+      await step(4000, () => child.stdout.emit('data', '[3/3] Linking\nBuild complete! (4.00s)\n'));
+      phases.push(svc.current()?.clock?.phase);
+      await step(1500, () => child.stdout.emit('data', 'LOCAI-EVAL {"phase":"started"}\n'));
+      phases.push(svc.current()?.clock?.phase);
+      await step(30000, () => {
+        child.stdout.emit('data', 'LOCAI-EVAL {"done":3,"total":3}\n');
+        writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'apple-evaluations', judge: 'apple-on-device', summary: { samples: 3, passed: 1, graded: { good: 1, wrong: 2 } }, samples: [
+          { id: 'f01', pass: true, grade: 'good', scores: { correct: 5 }, timing: { sessionMs: 5, firstWordsMs: 400, generationMs: 2000, judgeMs: 3000 } },
+          { id: 'f05', pass: false, grade: 'wrong', actual: '(the model call failed)', judgeMissing: 'model-call-failed:answer-too-long' },
+          { id: 'f09', pass: false, grade: 'wrong', timing: { generationMs: 1000 } },
+        ] }));
+      });
+      child.emit('exit', 0);
+    })();
+    return child;
+  };
+  const tel = store();
+  svc = createEvalsService({ engine: 'swift', telemetry: tel, spawnImpl, now: () => t });
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['fast-lane-quality'], subjects: ['apple'], size: 'probe' });
+  await svc.wait();
+  assert.deepEqual(phases, ['building', 'starting', 'samples'], 'progress says which phase the step is in');
+  const [row] = tel.benchByKind({ kind: 'evaluation' });
+  assert.equal(row.runId, r.body.runId);
+  assert.equal(row.timing.buildMs, 4000); assert.equal(row.timing.startMs, 1500); assert.equal(row.timing.samplesMs, 30000);
+  assert.equal(row.timing.generationMs, 3000); assert.equal(row.timing.judgeMs, 3000); assert.equal(row.timing.sessionMs, 5);
+  assert.equal(row.timing.unaccountedMs, 30000 - 3000 - 3000 - 5);
+  assert.deepEqual(row.timing.perSample.map(s => s.id), ['f01', 'f05', 'f09']);
+  assert.equal(row.samples[1].judgeMissing, 'model-call-failed:answer-too-long', 'the engine\'s reason is kept');
+  assert.equal(row.samples[2].judgeMissing, 'not-reported', 'a row with neither a score nor a reason is never left blank');
+  assert.equal(row.samples[0].judgeMissing, undefined);
+  const res = await call(svc, 'GET', `/tai/evals/result?runId=${r.body.runId}`);
+  assert.equal(res.body.results[0].timing.buildMs, 4000, 'the result route returns the split');
+});
+
+test('timingSplit and explainMissingJudge: unknown phases stay null; unjudged skills are untouched', () => {
+  const s = timingSplit({ spawnAt: 0, endAt: 900, rows: [{ id: 'a', ms: 40 }] });
+  assert.equal(s.buildMs, null); assert.equal(s.startMs, null); assert.equal(s.samplesMs, null); assert.equal(s.generationMs, 40); assert.equal(s.judgeMs, null);
+  assert.deepEqual(explainMissingJudge([{ id: 'x' }], false), [{ id: 'x' }]);
+});
+
+test('v6.8.7.3 Gate 0: a stored sample keeps available memory and Qwen\'s footprint with their bases (fixed words only)', () => {
+  const tel = store();
+  tel.putSample({ id: 's3', source: 'turn', availableMemBytes: 4e9, availableBasis: 'vm_stat', freeMemBytes: 1.7e8,
+    processes: { qwen: { running: true, residentBytes: 2.5e9, footprintBytes: 2.5e9, rssBytes: 6.4e7, memoryBasis: 'footprint-top' } } });
+  tel.putSample({ id: 's4', source: 'turn', availableMemBytes: 1, availableBasis: '/Users/someone', processes: { qwen: { running: true, residentBytes: 1, memoryBasis: 'made-up' } } });
+  const [a, b] = tel.samples();
+  assert.equal(a.availableMemBytes, 4e9); assert.equal(a.availableBasis, 'vm_stat');
+  assert.deepEqual(a.processes.qwen, { running: true, residentBytes: 2.5e9, memoryBasis: 'footprint-top', footprintBytes: 2.5e9, rssBytes: 6.4e7 });
+  assert.equal(b.availableBasis, 'unknown'); assert.equal(b.processes.qwen.memoryBasis, undefined);
+});
+
+// v6.8.7.3 D2: the two memory skills run in the launcher through the production noticer. On the Mac (swift engine) the
+// launcher's own decide (Apple's model) chooses what to keep and the result says so; with no decide, the scripted twin.
+test('the memory skills run through the noticer: the twin says fixture, Apple\'s decide says locai-memory-check; never swift test', async () => {
+  const tel = store();
+  const spawned = [];
+  const twin = createEvalsService({ engine: 'fixture', telemetry: tel });
+  const a = await call(twin, 'POST', '/tai/evals/run', { skills: ['remembers-correctly', 'no-invented-memories'], subjects: ['apple'], size: 'quick' });
+  assert.equal(a.code, 202);
+  await twin.wait();
+  const rows = tel.benchByKind({ kind: 'evaluation' });
+  assert.deepEqual(rows.map(r => `${r.suiteId}/${r.engine}`).sort(), ['no-invented-memories/fixture', 'remembers-correctly/fixture']);
+  assert.ok(rows.every(r => r.summary.passed === r.summary.samples && r.samples.length > 0), 'the scripted decisions are the right ones');
+  assert.ok(rows.every(r => r.timing && r.timing.buildMs === null), 'nothing to build');
+  const list = await call(twin, 'GET', '/tai/evals/list');
+  assert.equal(list.body.skills.find(s => s.id === 'remembers-correctly').runner, 'launcher');
+
+  const asked = [];
+  const decide = async (prompt) => { asked.push(prompt); return { values: { keep: false, text: '', kind: 'note', category: 'small-talk', subject: '' } }; };
+  const tel2 = store();
+  const mac = createEvalsService({ engine: 'swift', telemetry: tel2, noticeDecide: decide, spawnImpl: (...x) => { spawned.push(x); throw new Error('no swift test for a memory skill'); } });
+  await call(mac, 'POST', '/tai/evals/run', { skills: ['remembers-correctly'], subjects: ['apple'], size: 'quick' });
+  await mac.wait();
+  assert.equal(spawned.length, 0, 'no swift test');
+  assert.ok(asked.length >= 4 && asked.every(p => p.startsWith('The owner said: ')), 'the launcher\'s decide was asked about each candidate turn');
+  const [m] = tel2.benchByKind({ kind: 'evaluation' });
+  assert.equal(m.engine, 'locai-memory-check');
+  assert.equal(m.summary.passed, 0, 'a model that keeps nothing remembers nothing');
 });

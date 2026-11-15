@@ -1,6 +1,0 @@
-PASS v6854.lint.preview_parse_errors_and_formats_preserved — production-mount+production-behavior @ Actual PreviewPane CSV/JSON and malformed JSON after parser-only catch boundary repair
-
-Parser boundary lint repair preserves real preview formats and invalid-source fallback: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.

@@ -1,5 +1,0 @@
-PASS v6853.c.four_styles_one_persona_no_authority — production-behavior @ communicationProfile + behaviorPrefs → persona.renderPersona
-PASS v6853.c.next_turn_same_tai_paid_pending — production-behavior @ TaiSessionController.applyBehavior + getBehavior → localTextAdapter → responder.behaviorText
-PASS v6853.c.clean_profane_pairs_scored_separately — production-behavior @ profileEval.PROFILE_PAIRS / scoreProfileReply
-
-v6.8.5.3 Gate C — communication styles: one persona, live next-turn application, paid pending (scripted; no model or Mac claim): all production assertions passed. $0 — no provider, no network.

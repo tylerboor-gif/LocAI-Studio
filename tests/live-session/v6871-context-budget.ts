@@ -128,7 +128,8 @@ await provesAsync({ ...C, id: 'v6871.g4.follow_ups_rerank_and_long_pages_noted_t
     const fetchedBefore = fixtures.hits.filter(h => h.startsWith('/news-')).length;
     const webReply = { id: 'a1', role: 'assistant', route: { answeredBy: 'qwen', intent: 'web' } } as unknown as TaiTurnV1;
     const out = await web.respond('how long is the bridge?', ctx([webReply]));
-    assert.match(out, /^From the pages \[W1\]\.\n\nSources: \[W1\]/);
+    assert.match(out, /^From the pages \[W1\]\./); assert.doesNotMatch(out, /Sources:/, 'v6.8.7.3 D5: sources are pills on the route, not text');
+    assert.ok(routes.some(r => (r.webLookup?.sources.length ?? 0) >= 1), 'the follow-up carries its sources for the pills');
     assert.equal(fixtures.hits.filter(h => h.startsWith('/news-')).length, fetchedBefore, 'a follow-up re-ranks the pages already read: nothing fetched again');
     assert.match(calls.at(-1)!.c.hostData!.text, /840 metres long/, 'the passage that answers the new question comes first');
     assert.equal(calls.at(-1)!.c.hostRead, WEB_INSTRUCTION);
@@ -137,13 +138,14 @@ await provesAsync({ ...C, id: 'v6871.g4.follow_ups_rerank_and_long_pages_noted_t
     assert.equal(await web.respond('how long is the bridge?', ctx()), 'model', 'not right after a web answer: answered as usual');
     assert.equal(await web.respond('what is 2 + 2?', ctx([webReply])), 'model', 'nothing in the pages answers it: answered as usual');
     assert.equal(calls.length, n + 2);
-    // A long page: at most 12 parts, each noted in the background lane, then combined; the source is LocAI's line.
+    // A long page: at most 12 parts, each noted in the background lane, then combined; the page is the reply's source pill.
     const s = await web.respond(`summarize ${fixtures.url('article-long')}`, ctx());
     const notes = calls.filter(x => x.c.hostRead === NOTES_INSTRUCTION), combine = calls.filter(x => x.c.hostRead === COMBINE_INSTRUCTION);
     assert.ok(notes.length >= 2 && notes.length <= 12, `${notes.length} parts`); assert.equal(combine.length, 1);
     assert.ok(notes.every(x => x.c.toolScope === 'none' && x.c.onText === undefined), 'notes are background work: tools off, nothing spoken');
     assert.match(combine[0].c.hostData!.text, /^Notes on "The long fixture article", part by part/);
-    assert.match(s, /^The page is about the fixture\.\n\nSource: The long fixture article — http:\/\/127\.0\.0\.1:\d+\/article-long\.html \(fetched \d\d:\d\d; \d+ parts\)\.$/);
+    assert.equal(s, 'The page is about the fixture.', 'v6.8.7.3 D5: no address in the reply text');
+    assert.ok(routes.some(r => r.webLookup?.sources.some(x => /^http:\/\/127\.0\.0\.1:\d+\/article-long\.html$/.test(x.url) && x.title === 'The long fixture article')), 'the page is the reply\'s source pill');
     assert.doesNotMatch(s, /longer than LocAI reads/, 'not cut: nothing said about cutting');
     assert.match(await web.respond('summarize this page', ctx()), /^The page is about the fixture\./, '"this page" is the page last read in this conversation');
   } finally { setNativeTransportForTests(null); forgetWebDocsForTests(); await L.close(); await fixtures.close(); }

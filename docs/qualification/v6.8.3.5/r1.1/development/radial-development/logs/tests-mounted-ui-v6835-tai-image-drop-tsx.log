@@ -1,8 +1,0 @@
-PASS v6835.image.actual_file_validation — deterministic-behavior @ localImage signature + local decode + size/cancellation
-PASS v6835.image.stage_replace_cancel_shared_routes — production-mount @ TaiImageDrop → existing RadialSendTo host bound source; pending cancellation and source replacement
-PASS v6835.image.host_eligibility_and_slot_binding — deterministic-behavior @ shared radial capabilities → existing Gallery draft callbacks, source slots and model revalidation
-
-v6.8.3.5 TAI image drop / real unsent image draft: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

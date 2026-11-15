@@ -1,1 +1,0 @@
-{"out":"/workspace/artifacts/LocAI-v6.8.4-engineering-visuals","errors":[],"events":[{"method":"GET","path":"/launcher/bench/runs"},{"method":"GET","path":"/launcher/repo/status"},{"method":"GET","path":"/launcher/bench/runs"},{"method":"GET","path":"/launcher/repo/status"}],"blockedCount":2}

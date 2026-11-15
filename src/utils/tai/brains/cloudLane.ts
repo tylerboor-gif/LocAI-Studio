@@ -24,6 +24,7 @@ import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
 import type { Brain } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { cloudSafeHistory, type SourceCloudPermissions } from '../sourcePolicy';
+import { readPccQuota, autoEscalationAllowed, spentNotice, notePccEscalation, notePccQuotaError, looksLikeQuotaError, type PccQuota } from './pccQuota';
 /** v6.8.6.5 Gate 4c: no private source may go off-device in this build (each needs its own permission, none granted). */
 const SOURCE_CLOUD_PERMISSIONS: SourceCloudPermissions = Object.freeze({});
 
@@ -56,6 +57,8 @@ export function laneFailureLabel(lane: CloudLane, outcome: CloudLaneError['outco
 
 export interface CloudLaneDeps {
   run?: typeof runShortcut; list?: typeof listTaiShortcuts; prefs?: () => CloudPrefsRead; now?: () => number;
+  /** v6.8.7.3 D1: the private-cloud quota state (Apple's report, or LocAI's own count). Default: brains/pccQuota.ts. */
+  quota?: () => Promise<PccQuota>;
   /** Voice sessions speak a bridge line; text sessions never do. */
   voice?: boolean; bridgeDelayMs?: number; readinessTtlMs?: number;
 }
@@ -152,14 +155,19 @@ async function runCloudLaneNow(lane: CloudLane, text: string, context: TaiRespon
     if (bridge) clearTimeout(bridge);
     if (r.outcome === 'non-text' || r.text == null) throw new CloudLaneError(lane, 'non-text', laneFailureLabel(lane, 'non-text'), { ...facts, state: 'failed', outcome: 'non-text', ms: r.ms, outputKind: r.outputKind, outputBytes: r.outputBytes });
     const answer = r.text.trim();
-    report({ ...facts, state: 'answered', outcome: 'ok', ms: r.ms, elapsedMs: r.ms, outputKind: 'text', outputBytes: r.outputBytes });
+    if (lane === 'apple-cloud') notePccEscalation(now());   // LocAI's own count of what it sent to Apple's private cloud today
+    report({ ...facts, state: 'answered', outcome: 'ok', ms: r.ms, elapsedMs: r.ms, outputKind: 'text', outputBytes: r.outputBytes },
+      { answeredModel: { requested: LANE_DESTINATION[lane], resolved: `shortcut:${name}` } });   // the label names who answered
     context.onText?.(answer);
     return `${safe.notice ? `${safe.notice} ` : ''}${bridged}${answer}`;
   } catch (e) {
     if (bridge) clearTimeout(bridge);
     const lost = e instanceof ShortcutRunError ? e : null;
     const outcome = e instanceof CloudLaneError ? e.outcome : lost?.outcome ?? 'unavailable';
-    const reason = laneFailureLabel(lane, outcome);
+    // v6.8.7.3 D1: a quota error from the shortcut means "spent until tomorrow" (LocAI's count), said plainly.
+    const quotaError = lane === 'apple-cloud' && looksLikeQuotaError(lost?.result.stderr);
+    if (quotaError) notePccQuotaError(now());
+    const reason = quotaError ? "Apple's private cloud is used up for today" : laneFailureLabel(lane, outcome);
     const failed: TaiCloudRoute = { ...facts, state: outcome === 'cancelled' && context.signal?.aborted ? 'cancelled' : 'failed', outcome, reason, ms: lost?.result.ms ?? now() - startedAt,
       ...(lost?.result.stderr ? { rawError: lost.result.stderr.slice(0, 600) } : !lost && !(e instanceof CloudLaneError) ? { rawError: String((e as Error)?.message ?? e).slice(0, 600) } : {}),
       ...(lost?.result.note ? { note: lost.result.note } : {}) };
@@ -174,7 +182,12 @@ export function laneFailureNotice(lane: CloudLane): string {
 }
 
 type AutoDecision = { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean };
-/** The automatic Apple Cloud rule, applied to the typed route (hybrid mode). MacGPT is never automatic. */
+/** v6.8.7.3 D1: what TAI says when an automatic escalation could not go because the conversation holds private sources. */
+export const KEPT_ON_MAC_NOTICE = 'I kept this one on the Mac.';
+/** The automatic Apple Cloud rule, applied to the typed route (hybrid mode). MacGPT is never automatic.
+ *  v6.8.7.3 D1: Apple's private cloud is the third step, never the first: a deep or frontier-level question skips Qwen,
+ *  and a Qwen reply caught as a non-answer goes up (hybridBrain.ts calls `cloudAuto(decision, 'qwen-non-answer')`). The
+ *  owner's standing permission is the one setting `autoEscalate` ("Let TAI use Apple's private cloud when he needs to"). */
 export const autoEscalates = (d: AutoDecision) => d.tier === 'apple-model' && (d.reasoningDepth === 'deep' || d.needsFrontier === true) && d.needsFreshInformation !== true;
 
 /**
@@ -206,14 +219,37 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
     }
     if (lane === 'macgpt' && responder.source === 'macgpt') return local(text, context);   // MacGPT is already the selected brain
     if (lane === 'macgpt') return viaLane('macgpt', text, context, 'explicit', () => local(text, context));
+    const quota = deps.quota ?? (() => readPccQuota());
     if (lane === 'apple-cloud') {
       if (!prefs().appleCloud) { context.onRoute?.({ answeredBy: 'none', reason: 'Apple Cloud is off in TAI’s settings; answered on this Mac.' }); return local(text, context); }
+      // v6.8.7.3 D1: when the quota is spent, say so plainly instead of running the shortcut and failing.
+      const q = await quota().catch(() => null);
+      if (q?.level === 'spent') {
+        const notice = spentNotice(q);
+        context.onRoute?.({ answeredBy: 'none', reason: `${notice} The shortcut was not run.` });
+        context.onText?.(`${notice} `);
+        return `${notice} ${await local(text, context)}`;
+      }
       return viaLane('apple-cloud', text, context, 'explicit', () => local(text, context));
     }
     const p = prefs();
     if (!p.appleCloud || !p.autoEscalate) return local(text, context);
-    return responder.respond(text, { ...context, cloudAuto: async (decision) => {
-      if (!autoEscalates(decision) || (await laneReadiness('apple-cloud', deps)).readiness !== 'ready') return null;
+    let escalated = false;   // at most one automatic escalation per question
+    return responder.respond(text, { ...context, cloudAuto: async (decision, why = 'route') => {
+      if (escalated || !(why === 'qwen-non-answer' || autoEscalates(decision))) return null;
+      escalated = true;
+      const cause = why === 'qwen-non-answer' ? "Qwen's reply was not an answer" : 'a deep question';
+      // Private sources never go, exactly as the containment rules say: earlier turns made from Mail and other private
+      // sources are withheld from the request (runCloudLaneNow, cloudSafeHistory). A turn that itself carries what LocAI
+      // read for it cannot go at all: the local answer stands and TAI says he kept it on the Mac.
+      if (context.hostRead || context.hostData) {
+        context.onRoute?.({ answeredBy: 'none', cloudHeld: `Not sent to Apple's private cloud (${cause}): this turn uses what LocAI read on this Mac, which stays here.` });
+        context.onText?.(`${KEPT_ON_MAC_NOTICE} `);
+        return null;
+      }
+      const q = await quota().catch(() => null), may = q ? autoEscalationAllowed(q) : { allowed: true };
+      if (!may.allowed) { context.onRoute?.({ answeredBy: 'none', cloudHeld: may.reason }); return null; }
+      if ((await laneReadiness('apple-cloud', deps)).readiness !== 'ready') return null;
       try { return await runCloudLane('apple-cloud', text, context, { trigger: 'auto', deps }); }
       catch (e) {
         if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;

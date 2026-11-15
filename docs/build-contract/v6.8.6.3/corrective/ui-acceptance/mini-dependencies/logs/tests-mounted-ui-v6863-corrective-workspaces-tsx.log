@@ -1,6 +1,0 @@
-PASS corrective.customize_save_cancel_reset_preserve_widget — production-mount @ workspace frame, actual ExportButton, useTaiDock lifecycle
-PASS corrective.board_order_width_save_cancel_reset_preserve_live_widget — production-mount @ workspace frame, actual ExportButton, useTaiDock lifecycle
-PASS corrective.export_menu_stays_in_dialog_escape_preserves_preview — production-mount @ workspace frame, actual ExportButton, useTaiDock lifecycle
-PASS corrective.noop_remeasure_preserves_560ms_owner_warp — production-mount @ workspace frame, actual ExportButton, useTaiDock lifecycle
-
-Stage 3 corrective workspaces: preserved widget identity, dialog export, deterministic animation lifecycle.: all production assertions passed. $0 — no provider, no network.

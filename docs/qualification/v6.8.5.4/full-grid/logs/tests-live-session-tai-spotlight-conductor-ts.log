@@ -1,7 +1,0 @@
-PASS v6851.d.file_finding_turns_are_noticed_and_proposed_not_executed — production-behavior @ senses/spotlight.ts fileSearchRequest (a proposal for the owner's card, never an execution)
-PASS v6851.d.off_means_nothing_runs_and_no_card — production-callsite+production-behavior @ qwenConductor file-search branch → nativeConsent (spotlight not armed) → evidence only; no approval, no native call
-PASS v6851.d.approved_search_runs_only_in_the_armed_folders — production-callsite+production-behavior @ qwenConductor → requestToolApproval (editable name; folders shown) → spotlightSearch without scopes → launcher consent ledger fills the armed scopes → Senses twin names/details → labelled evidence + receipt
-PASS v6851.d.declined_or_empty_runs_nothing — production-behavior @ qwenConductor: owner declines the card or clears the name → no native call; TAI told not to guess
-PASS v6851.d.hybrid_sends_file_finding_to_qwen — production-behavior @ hybridBrain.respond: fileSearchRequest(text) → Qwen (the conductor holds the route) with a recorded reason
-
-v6.8.5.1 Gate D1 — Spotlight as an app-directed conductor route (fixture Senses; scripted Qwen; no model-native tools): all production assertions passed. $0 — no provider, no network.

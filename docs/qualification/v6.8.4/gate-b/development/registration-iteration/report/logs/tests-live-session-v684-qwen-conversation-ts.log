@@ -1,5 +1,0 @@
-PASS v684.conversation.stream_speech_context_provenance — production-behavior+production-callsite @ SessionController → Apple responder seam → Qwen request/stream parser → existing helper IPC/reducer
-PASS v684.conversation.cancel_and_switch_reject_stale — production-behavior @ Responder abort → local cancel; queued segments and controller epoch reject late output
-PASS v684.conversation.fixture_runtime_is_not_qwen — production-behavior @ Qwen readiness identity guard; incompatible/fixture runtime refuses before speech capture
-
-v6.8.4 — local conversational integration (explicit MLX wire and speech fixtures; owner hardware pending): all production assertions passed. $0 — no provider, no network.

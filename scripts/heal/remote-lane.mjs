@@ -35,8 +35,33 @@ export const REMOTE_ENVIRONMENTS = Object.freeze(['openai-shell', 'anthropic-man
  */
 export const SOURCE_TRANSFER_LIMITS = Object.freeze({ maxEntries: 2000, maxEntryBytes: 32 * 1024 * 1024, maxTotalBytes: 64 * 1024 * 1024, maxCompressedBytes: 32 * 1024 * 1024 });
 export const CHECKPOINT_LIMITS = SOURCE_TRANSFER_LIMITS;
-/** Historical evidence and owner attachments never leave the Mac and can never be changed by a remote checkpoint. */
-export const TRANSFER_EXCLUDED_PREFIXES = Object.freeze(['docs/qualification/', 'docs/archive/', 'docs/owner-evidence/', 'attachments/', '.github/']);
+/** Historical evidence and owner attachments never leave the Mac and can never be changed by a remote checkpoint.
+ *  v6.8.7.3 (D10): the checkpoint zip also leaves out the archive-like material still in the tree (the first archive's
+ *  ledgers, legacy artifacts, older builds' plans and reports), so a hosted gate never pays to upload history. */
+export const TRANSFER_EXCLUDED_PREFIXES = Object.freeze(['docs/qualification/', 'docs/archive/', 'docs/owner-evidence/', 'docs/engineering/', 'artifacts/', 'attachments/', '.github/']);
+/** v6.8.7.3 (Ty, question 10): of the build folders, only the current build's travels (the newest
+ *  docs/build-contract/v<version>/), so a remote job can read the plan it works to. Every older build folder, and
+ *  anything else under docs/build-contract/, stays on the Mac and can never be written by a checkpoint. */
+export const BUILD_CONTRACT_PREFIX = 'docs/build-contract/';
+const versionOf = name => /^v(\d+(?:\.\d+)*)$/.exec(name)?.[1].split('.').map(Number) ?? null;
+const newerVersion = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] ?? 0) - (b[i] ?? 0); if (d) return d > 0; } return false; };
+/** The current build's folder name (e.g. "v6.8.7.3"): the newest version folder, or null when there is none. */
+export function currentBuildFolder(repo) {
+  const root = join(repo, BUILD_CONTRACT_PREFIX);
+  if (!existsSync(root)) return null;
+  let best = null;
+  for (const e of readdirSync(root, { withFileTypes: true })) { const v = e.isDirectory() ? versionOf(e.name) : null; if (v && (!best || newerVersion(v, best.v))) best = { name: e.name, v }; }
+  return best?.name ?? null;
+}
+/** What a transfer carries, given the build folder kept for it (null: no build folder travels). */
+export const transferredFor = keep => rel => !TRANSFER_EXCLUDED_PREFIXES.some(p => rel.startsWith(p))
+  && (!rel.startsWith(BUILD_CONTRACT_PREFIX) || (keep != null && rel.startsWith(`${BUILD_CONTRACT_PREFIX}${keep}/`)));
+/** The prefix list the remote verifier applies: the fixed exclusions plus every entry under docs/build-contract/ but the kept one. */
+export function transferExcludedPrefixes(repo, keep) {
+  const root = join(repo, BUILD_CONTRACT_PREFIX);
+  const others = existsSync(root) ? readdirSync(root, { withFileTypes: true }).filter(e => e.name !== keep).map(e => `${BUILD_CONTRACT_PREFIX}${e.name}${e.isDirectory() ? '/' : ''}`).sort() : [];
+  return Object.freeze([...TRANSFER_EXCLUDED_PREFIXES, ...(keep == null ? [BUILD_CONTRACT_PREFIX] : others)]);
+}
 /** High-confidence credentials: any hit blocks the transfer or the checkpoint. */
 const STRICT_SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}/;
 /** Provider-key SHAPES also appear in fixtures/docs; they are disclosed in the report, not silently ignored. */
@@ -56,9 +81,9 @@ function writeJsonAtomic(path, value) {
   writeFileSync(tmp, JSON.stringify(value, null, 2));
   renameSync(tmp, path);
 }
-const transferred = rel => !TRANSFER_EXCLUDED_PREFIXES.some(p => rel.startsWith(p));
-/** Fingerprint of exactly the transferred subset; the remote verify script computes the identical value. */
-export const subsetFingerprint = files => sha256(JSON.stringify(manifestFingerprintEntries(files, transferred)));
+/** Fingerprint of exactly the transferred subset; the remote verify script computes the identical value. A transfer
+ *  issued before v6.8.7.3 records no build folder, so none travels (null), as when it was issued. */
+export const subsetFingerprint = (files, keep = null) => sha256(JSON.stringify(manifestFingerprintEntries(files, transferredFor(keep))));
 const fullFingerprint = files => sha256(JSON.stringify(manifestFingerprintEntries(files)));
 
 // ── Lane marker (one-way latch) ────────────────────────────────────────────
@@ -162,10 +187,12 @@ export function buildSourceTransfer(ws, { gate, scripts = [] } = {}) {
   const state = loadState(ws);
   if (state.pending) fail('A checkpoint ingest is pending recovery; recover it before issuing a new transfer.', 'REMOTE_PENDING');
 
-  const scan=(dir,prefix='')=>{for(const name of readdirSync(dir)){const rel=prefix+name;if(!transferred(rel+'/')||isExcludedRel(rel))continue;const abs=join(dir,name),st=lstatSync(abs);if(st.isSymbolicLink()||(!st.isFile()&&!st.isDirectory()))fail('Source contains a symbolic link or special file.','TRANSFER_UNSAFE');if(st.isDirectory())scan(abs,rel+'/');}};scan(ws.repo);
+  const keep = currentBuildFolder(ws.repo), transferred = transferredFor(keep);
+  const onTheWay = rel => keep != null && `${BUILD_CONTRACT_PREFIX}${keep}/`.startsWith(rel + '/');
+  const scan=(dir,prefix='')=>{for(const name of readdirSync(dir)){const rel=prefix+name;if(!(transferred(rel+'/')||onTheWay(rel))||isExcludedRel(rel))continue;const abs=join(dir,name),st=lstatSync(abs);if(st.isSymbolicLink()||(!st.isFile()&&!st.isDirectory()))fail('Source contains a symbolic link or special file.','TRANSFER_UNSAFE');if(st.isDirectory())scan(abs,rel+'/');}};scan(ws.repo);
   const manifest = buildManifest(ws.repo);
   const previous=state.transfers[gate];
-  if(previous){if(previous.transferFingerprint!==subsetFingerprint(manifest.files)||JSON.stringify(previous.scripts)!==JSON.stringify(scripts))fail('Gate identity already issued for different source/checks. Use a new gate.','CHECKPOINT_CONFLICT');const bytes=readFileSync(previous.path);if(sha256(bytes)!==previous.sha256)fail('Issued transfer was modified.','TRANSFER_TAMPERED');return {ok:true,gate,name:previous.name,base64:bytes.toString('base64'),sha256:previous.sha256,bytes:bytes.length,output:previous.output,measurement:previous.measurement,dependencyPlan:dependencyPlan(ws.repo),readme:previous.readme};}
+  if(previous){if(previous.transferFingerprint!==subsetFingerprint(manifest.files,previous.buildFolder??null)||(previous.buildFolder??null)!==keep||JSON.stringify(previous.scripts)!==JSON.stringify(scripts))fail('Gate identity already issued for different source/checks. Use a new gate.','CHECKPOINT_CONFLICT');const bytes=readFileSync(previous.path);if(sha256(bytes)!==previous.sha256)fail('Issued transfer was modified.','TRANSFER_TAMPERED');return {ok:true,gate,name:previous.name,base64:bytes.toString('base64'),sha256:previous.sha256,bytes:bytes.length,output:previous.output,measurement:previous.measurement,dependencyPlan:dependencyPlan(ws.repo),readme:previous.readme};}
 
   const zip = new AdmZip();
   const measurement = { entries: 0, expandedBytes: 0, compressedBytes: 0, largest: [], excludedByContract: 0, disclosedKeyShapes: [], limits: SOURCE_TRANSFER_LIMITS };
@@ -193,9 +220,9 @@ export function buildSourceTransfer(ws, { gate, scripts = [] } = {}) {
   if (!plan.ok) fail(plan.detail, 'TRANSFER_DEPENDENCIES');
   const transfer = {
     schema: 1, lane: REMOTE_LANE, jobId: ws.jobId, gate, transferId, createdAt: Date.now(),
-    scripts, excludedPrefixes: TRANSFER_EXCLUDED_PREFIXES,
+    scripts, excludedPrefixes: transferExcludedPrefixes(ws.repo, keep), buildFolder: keep,
     baseFingerprint: fullFingerprint(readJson(ws.manifest).files),
-    transferFingerprint: subsetFingerprint(manifest.files),
+    transferFingerprint: subsetFingerprint(manifest.files, keep),
     files, install: { command: plan.installCommand, allowedDomains: plan.allowedDomains },
     output: `locai-checkpoint-${gate}.zip`,
   };
@@ -218,7 +245,7 @@ export function buildSourceTransfer(ws, { gate, scripts = [] } = {}) {
   const path = join(remoteDir(ws), 'transfers', `${gate}-${transferId}.zip`);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, buffer);
-  const record = { transferId, name, path, sha256: sha256(buffer), bytes: buffer.length, transferFingerprint: transfer.transferFingerprint, baseFingerprint: transfer.baseFingerprint, scripts, output: transfer.output, createdAt: transfer.createdAt,measurement,readme:remoteLaneReadme(transfer) };
+  const record = { transferId, name, path, sha256: sha256(buffer), bytes: buffer.length, transferFingerprint: transfer.transferFingerprint, buildFolder: keep, baseFingerprint: transfer.baseFingerprint, scripts, output: transfer.output, createdAt: transfer.createdAt,measurement,readme:remoteLaneReadme(transfer) };
   state.transfers[gate] = record;
   saveState(ws, state);
   return { ok: true, gate, name, base64: buffer.toString('base64'), sha256: record.sha256, bytes: record.bytes, output: transfer.output, measurement, dependencyPlan: plan, readme: remoteLaneReadme(transfer) };
@@ -248,13 +275,14 @@ function transferFiles(issued) {
   if (!entry) fail('The issued transfer archive has no transfer.json.', 'TRANSFER_TAMPERED');
   return JSON.parse(entry.getData().toString('utf8')).files;
 }
-function safeRel(rel) {
+function safeRel(rel, transferred) {
   return typeof rel === 'string' && rel.length > 0 && rel.length < 512 && !rel.includes('\\') && !rel.includes('\0') && !rel.startsWith('/')
     && rel.split('/').every(x => x && x !== '.' && x !== '..') && !isExcludedRel(rel) && !SECRET_FILE.test(rel) && transferred(rel) && !rel.startsWith('.locai/');
 }
 function entryBytes(entry){const size=entry.header.size;if(!Number.isSafeInteger(size)||size<0||size>CHECKPOINT_LIMITS.maxEntryBytes||(entry.header.flags&1))fail('Checkpoint compression or size refused.','CHECKPOINT_LIMIT');const compressed=entry.getCompressedData();let data;try{if(entry.header.method===0)data=compressed;else if(entry.header.method===8)data=inflateRawSync(compressed,{maxOutputLength:Math.max(1,size)});else fail('Unsupported compression.','CHECKPOINT_INVALID');}catch{fail('Checkpoint expansion refused.','CHECKPOINT_LIMIT');}if(data.length!==size)fail('Checkpoint actual size mismatch.','CHECKPOINT_INVALID');let crc=0xffffffff;for(const b of data){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}if(((crc^0xffffffff)>>>0)!==entry.header.crc)fail('Checkpoint CRC mismatch.','CHECKPOINT_INVALID');return data;}
 /** Parse and fully validate a checkpoint archive WITHOUT touching the workspace. */
 function readCheckpoint(buffer, issued, issuedFiles) {
+  const transferred = transferredFor(issued.buildFolder ?? null);
   const inspected = inspectZip(buffer, CHECKPOINT_LIMITS);
   if (!inspected.ok) fail(`Checkpoint archive refused: ${inspected.error}`, 'CHECKPOINT_INVALID');
   if (inspected.stripPrefix) fail('Checkpoint archive must not be wrapped in a top-level folder.', 'CHECKPOINT_INVALID');
@@ -270,7 +298,7 @@ function readCheckpoint(buffer, issued, issuedFiles) {
   if (changed.length + deleted.length > 1000) fail('Checkpoint changes more than 1,000 paths.', 'CHECKPOINT_LIMIT');
   const writes = new Map();
   for (const rel of changed) {
-    if (!safeRel(rel)) fail(`Checkpoint path refused: ${rel}`, 'CHECKPOINT_FORBIDDEN');
+    if (!safeRel(rel, transferred)) fail(`Checkpoint path refused: ${rel}`, 'CHECKPOINT_FORBIDDEN');
     const entry = byName.get(`files/${rel}`);
     if (!entry) fail(`Checkpoint declares ${rel} but carries no bytes for it.`, 'CHECKPOINT_INVALID');
     const data = entryBytes(entry);
@@ -279,7 +307,7 @@ function readCheckpoint(buffer, issued, issuedFiles) {
     writes.set(rel, data);
   }
   for (const rel of deleted) {
-    if (!safeRel(rel) || writes.has(rel) || !(rel in issuedFiles)) fail(`Checkpoint deletion refused: ${rel}`, 'CHECKPOINT_FORBIDDEN');
+    if (!safeRel(rel, transferred) || writes.has(rel) || !(rel in issuedFiles)) fail(`Checkpoint deletion refused: ${rel}`, 'CHECKPOINT_FORBIDDEN');
   }
   for (const name of byName.keys()) {
     if (name === 'checkpoint.json') continue;
@@ -323,6 +351,7 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
   if (!issued) fail(`No transfer was issued for gate ${gate}.`, 'CHECKPOINT_UNKNOWN_GATE');
   if(!GATE.test(String(gate??'')))fail('Invalid checkpoint gate.','CHECKPOINT_UNKNOWN_GATE');
   const issuedFiles = transferFiles(issued);
+  const keep = issued.buildFolder ?? null, transferred = transferredFor(keep);
   let buffer, zipPath;
   if (resuming) {
     if (!state.pending || state.pending.gate !== gate) fail('Nothing to recover for this gate.', 'REMOTE_NOTHING_PENDING');
@@ -349,14 +378,14 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
   let parsed;try{parsed=readCheckpoint(buffer,{...issued,gate,jobId:ws.jobId},issuedFiles);const touched=[...parsed.writes.keys(),...parsed.deleted];for(const path of touched){if(DEPENDENCY_PATH.test(path)&&authorization?.dependencyChanges!==true)fail('Dependency/build change requires explicit native authorization.','CHECKPOINT_DEPENDENCY');if(authorization&&!authorization.allowedPaths.some(p=>p.endsWith('/')?path.startsWith(p):p===path))fail('Checkpoint exceeds owner-approved paths.','CHECKPOINT_FORBIDDEN');}}catch(e){state.rejected=[...(state.rejected??[]),{gate,sha256:sha256(buffer),zipPath,code:e.code??'CHECKPOINT_INVALID',at:Date.now()}];state.pending=null;saveState(ws,state);throw e;}
   // The contained copy must still be exactly what was transferred (no local edits in between),
   // unless we are resuming a half-applied checkpoint.
-  const before = subsetFingerprint(buildManifest(ws.repo).files);
+  const before = subsetFingerprint(buildManifest(ws.repo).files, keep);
   if (!resuming && before !== issued.transferFingerprint) { state.pending = null; saveState(ws, state); fail('The contained copy changed after the transfer was issued; refusing to apply.', 'CHECKPOINT_CONFLICT'); }
   // Bind BEFORE writing: the post-apply fingerprint is computed from the issued
   // transfer + the checkpoint bytes. An unbound checkpoint is never applied.
   const expected = Object.fromEntries(Object.entries(issuedFiles).map(([rel, hash]) => [rel, { hash }]));
   for (const [rel, data] of parsed.writes) expected[rel] = { hash: sha256(data) };
   for (const rel of parsed.deleted) delete expected[rel];
-  const expectedSubset = subsetFingerprint(expected);
+  const expectedSubset = subsetFingerprint(expected, keep);
   const scriptsOk = parsed.receipt.results.length===issued.scripts.length&&new Set(parsed.receipt.results.map(r=>r.script)).size===issued.scripts.length && parsed.receipt.results.every(r => r.exitCode === 0) && issued.scripts.every(s => parsed.receipt.results.some(r => r.script === s));
   const stable = parsed.receipt.preHash === parsed.receipt.postHash;
   const bound = stable && parsed.receipt.postHash === expectedSubset;
@@ -376,7 +405,7 @@ export function ingestRemoteCheckpoint(ws, { gate, base64, provenance = {} } = {
   state.pending.phase = 'applying'; saveState(ws, state);
   applyToRepo(ws, parsed.writes, parsed.deleted);
   const after = buildManifest(ws.repo);
-  const subset = subsetFingerprint(after.files);
+  const subset = subsetFingerprint(after.files, keep);
   if (subset !== expectedSubset) fail('The contained copy does not match the bound checkpoint after applying; recovery is required.', 'CHECKPOINT_APPLY_MISMATCH');
   const receipt = {
     wip:parsed.cp.wip===true,lane: REMOTE_LANE, evidenceClass: 'remote-model-environment', gate, transferId: issued.transferId,

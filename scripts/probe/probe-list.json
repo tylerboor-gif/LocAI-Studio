@@ -566,7 +566,7 @@
       "detail": true
     },
     "insights-hardware-sample": {
-      "title": "One hardware sample from the running launcher: memory pressure, heat, low-power mode, LocAI's own processes",
+      "title": "One hardware sample from the running launcher: memory pressure, heat, low-power mode, available memory (free plus what macOS can reclaim), LocAI's own processes and Qwen's real footprint",
       "kind": "module",
       "module": "scripts/probe/probes/insights-hardware-sample.mjs",
       "platform": "any",
@@ -574,7 +574,7 @@
       "detail": true
     },
     "insights-evals": {
-      "title": "TAI's check-ups through Apple's Evaluations: three judged samples on Apple's model (judge score returned), then three on Qwen",
+      "title": "TAI's check-ups through Apple's Evaluations: three judged samples on Apple's model, then three on Qwen, each inside its phase deadline; the time split (package build, test start, session, generation, judging) and why any sample has no judge score",
       "kind": "module",
       "module": "scripts/probe/probes/insights-evals.mjs",
       "platform": "darwin",
@@ -582,7 +582,7 @@
       "detail": true
     },
     "insights-apple-bridge": {
-      "title": "apple-bridge on its own (v683.b.apple_end_to_end with its fixture helper): failing step and last wait line",
+      "title": "apple-bridge on its own (v683.b.apple_end_to_end with its fixture helper) in its temp root, never the real stores: the failing step's own code and its wait line",
       "kind": "module",
       "module": "scripts/probe/probes/insights-apple-bridge.mjs",
       "platform": "any",
@@ -651,6 +651,56 @@
       "module": "scripts/probe/probes/insights-no-ollama.mjs",
       "platform": "any",
       "timeoutSec": 30,
+      "detail": true
+    },
+    "pickup-say-automation": {
+      "title": "A Say automation firing with no session open: Ty hears it and presses Enter",
+      "kind": "module",
+      "module": "scripts/probe/probes/pickup-say-automation.mjs",
+      "platform": "darwin",
+      "timeoutSec": 300
+    },
+    "pickup-routing-cost": { "title": "Routing: what the typed decision alongside Apple's answer costs a light turn (5 alone vs 5 parallel; over 150 ms switches to the pre-screen)", "kind": "module", "module": "scripts/probe/probes/pickup-routing-cost.mjs", "platform": "darwin", "timeoutSec": 240, "detail": true },
+    "pickup-routing-flagged": { "title": "Routing through the app's own code: a flagged turn reaches Qwen, its follow-up carries history, Apple's retained session, a non-answer caught before speech", "kind": "module", "module": "scripts/probe/probes/pickup-routing-flagged.mjs", "platform": "darwin", "timeoutSec": 600, "detail": true },
+    "pickup-pcc-quota": { "title": "Apple's private cloud quota read through LocAI Senses without the entitlement (state 0/1/2, hours to reset)", "kind": "module", "module": "scripts/probe/probes/pickup-pcc-quota.mjs", "platform": "darwin", "timeoutSec": 30, "detail": true },
+    "pickup-pcc-escalation": { "title": "One real escalation through the TAI Cloud shortcut (asks first; fixed prompt; time, size, outcome)", "kind": "module", "module": "scripts/probe/probes/pickup-pcc-escalation.mjs", "platform": "darwin", "timeoutSec": 180, "detail": true },
+    "pickup-bargein": { "title": "Barge-in: time from Ty's voice to TAI's silence under conversational and immediate (Ty speaks when asked)", "kind": "module", "module": "scripts/probe/probes/pickup-bargein.mjs", "platform": "darwin", "timeoutSec": 300, "detail": true },
+    "pickup-store-import": { "title": "TAI's saved conversations and preferences copied from the browser to the Mac, counts matching", "kind": "module", "module": "scripts/probe/probes/pickup-store-import.mjs", "platform": "any", "timeoutSec": 30, "detail": true },
+    "pickup-desk-camera-share": { "title": "Desk Lab: whether the page's own video and LocAI Senses share the desk webcam at once (Ty starts the Desk Lab; shareWorks, reason flags, frame rates)", "kind": "module", "module": "scripts/probe/probes/pickup-desk-camera-share.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "pickup-desk-performance": { "title": "Desk Lab speed after Gate 4: picture and analysis frames per second, joints delay and LocAI Senses' processor use over a 20-second run, and whether it looked smooth (\"before\" is the earlier receipts)", "kind": "module", "module": "scripts/probe/probes/pickup-desk-performance.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "pickup-replica-closeup": { "title": "The iPhone as close-up camera: what holding it ready costs (processor, thermal state), the desk webcam's frame rate with and without it, and the time from gesture to still for each camera (Ty makes two short Desk Lab runs)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-closeup.mjs", "platform": "darwin", "timeoutSec": 600 },
+    "pickup-replica-look": { "title": "TAI is shown a lifted object only when Ty enlarges it: no look while lifting or handling, one when enlarged (Ty lifts, handles, then enlarges with a Qwen conversation on)", "kind": "module", "module": "scripts/probe/probes/pickup-replica-look.mjs", "platform": "darwin", "timeoutSec": 600 },
+    "pickup-objects": { "title": "Keeping an object (D8) through the running launcher: a probe-marked 1x1 PNG kept, a non-PNG refused, found by name, read back byte for byte, deleted with its files gone; the owner's kept objects only counted; counts, true/false and codes", "kind": "module", "module": "scripts/probe/probes/pickup-objects.mjs", "platform": "any", "timeoutSec": 60, "detail": true },
+    "desk-calibration": { "title": "Desk Lab: the four corners of Ty's work area marked and saved (Ty marks them)", "kind": "module", "module": "scripts/probe/probes/desk-calibration.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-reference-noise": { "title": "Desk Lab: how much the empty desk shimmers on its own over 12 seconds with no hands in view, and whether it re-learned (Ty keeps his hands out)", "kind": "module", "module": "scripts/probe/probes/desk-reference-noise.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-objects": { "title": "Desk Lab: three different things set down are each outlined and numbered, with how well the outline agrees (Ty sets them down)", "kind": "module", "module": "scripts/probe/probes/desk-objects.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-select": { "title": "Desk Lab: each of the three selected by pointing, and one by closing an open hand over it (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk-select.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-pickup": { "title": "Desk Lab: picking a selected object up peels a copy off where it lay, and how long that took (Ty picks one up)", "kind": "module", "module": "scripts/probe/probes/desk-pickup.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-handling": { "title": "Desk Lab: grab, move, turn, two hands, shove and the side shelf each recognised on a copy (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk-handling.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-hold-rates": { "title": "Desk Lab: how steadily a pinch and a fist keep hold of a copy while Ty carries it, three times each", "kind": "module", "module": "scripts/probe/probes/desk-hold-rates.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-speed": { "title": "Desk Lab speed while a hand moves: analysed frames a second, joints delay, processor use and desk time over 20 seconds (Ty moves a hand)", "kind": "module", "module": "scripts/probe/probes/desk-speed.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk-replay": { "title": "Desk Lab: a 10-second test clip recorded, saved and replayed, with what the replay found (Ty records and replays)", "kind": "module", "module": "scripts/probe/probes/desk-replay.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-tai-preview": { "title": "Desk Lab: TAI flies onto the camera picture, moves out of the way of a hand and turns toward the selected object, never over a control (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk2-tai-preview.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-what-is-this": { "title": "Desk Lab: \"what is this?\" while pointing attaches a look at that object, flashes and is written to TAI Activity (Ty points and asks)", "kind": "module", "module": "scripts/probe/probes/desk2-what-is-this.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-hand-to-tai": { "title": "Desk Lab: a copy dropped on TAI is a look at that object, once with a conversation on and once with none (Ty drops one each way)", "kind": "module", "module": "scripts/probe/probes/desk2-hand-to-tai.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-where-to-start": { "title": "Desk Lab: \"where do I start?\" looks at the numbered desk and outlines a part by a number that exists (Ty asks with several things out)", "kind": "module", "module": "scripts/probe/probes/desk2-where-to-start.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-sides": { "title": "Desk Lab: closer views added while a picked-up object is held steady and turned, and the most sides reached (Ty picks one up and turns it)", "kind": "module", "module": "scripts/probe/probes/desk2-sides.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-names": { "title": "Desk Lab: a name TAI suggested accepted with a tap, and another said by Ty (Ty does each)", "kind": "module", "module": "scripts/probe/probes/desk2-names.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "desk2-look-switch": { "title": "Desk Lab: with the look switch off, \"what is this?\" attaches no picture (Ty turns it off, asks, turns it back on)", "kind": "module", "module": "scripts/probe/probes/desk2-look-switch.mjs", "platform": "darwin", "timeoutSec": 300 },
+    "pickup-web-count": {
+      "title": "Exact token counts on the web-answer path: one countTokens call shaped like a web answer (instruction, question, six passages) with the app's wait; exact or not, time, and whether 1 s would have been enough",
+      "kind": "module",
+      "module": "scripts/probe/probes/pickup-web-count.mjs",
+      "platform": "darwin",
+      "timeoutSec": 60,
+      "detail": true
+    },
+    "pickup-memory": {
+      "title": "Memory with Apple's real model, on probe-marked records only (all removed after): a scripted session noticed, an explicit-only line refused, a reinforcement promoting, an expiry deleting; counts and true/false, never memory text",
+      "kind": "module",
+      "module": "scripts/probe/probes/pickup-memory.mjs",
+      "platform": "darwin",
+      "timeoutSec": 420,
       "detail": true
     }
   },
@@ -948,6 +998,51 @@
       "browse-stop-telegraph",
       "browse-takeover",
       "browse-keychain"
-    ]
+    ],
+    "pickup-a": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "evals-package-build",
+      "insights-apple-bridge",
+      "insights-evals",
+      "insights-hardware-sample",
+      "pickup-web-count",
+      "pickup-routing-cost",
+      "pickup-routing-flagged",
+      "pickup-pcc-quota",
+      "pickup-pcc-escalation",
+      "pickup-bargein",
+      "pickup-say-automation",
+      "pickup-memory",
+      "pickup-store-import"
+    ],
+    "pickup-b": [
+      "kit-self-check",
+      "locai-launcher",
+      "native-apps-build",
+      "evals-package-build",
+      "insights-apple-bridge",
+      "insights-evals",
+      "insights-hardware-sample",
+      "pickup-web-count",
+      "pickup-routing-cost",
+      "pickup-routing-flagged",
+      "pickup-pcc-quota",
+      "pickup-pcc-escalation",
+      "pickup-bargein",
+      "pickup-say-automation",
+      "pickup-memory",
+      "pickup-store-import",
+      "pickup-desk-camera-share",
+      "pickup-desk-performance",
+      "pickup-replica-closeup",
+      "desk-pickup",
+      "desk-handling",
+      "pickup-replica-look",
+      "pickup-objects"
+    ],
+    "desk-1": ["kit-self-check", "locai-launcher", "native-apps-build", "desk-calibration", "desk-reference-noise", "desk-objects", "desk-select", "desk-pickup", "desk-handling", "desk-hold-rates", "desk-speed", "desk-replay"],
+    "desk-2": ["kit-self-check", "locai-launcher", "native-apps-build", "desk2-tai-preview", "desk2-what-is-this", "desk2-hand-to-tai", "desk2-where-to-start", "desk2-sides", "desk2-names", "desk2-look-switch"]
   }
 }

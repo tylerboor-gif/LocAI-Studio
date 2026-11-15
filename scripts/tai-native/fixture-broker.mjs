@@ -10,7 +10,7 @@
 // --behave (tests only): old-protocol · bad-token · no-pong · huge-frame-on-echo · exit-after-hello · slow-hello ·
 //   apple-off (Apple Intelligence turned off) · apple-slow (Apple model streams slowly) · no-camera · calendar-denied ·
 //   screen-denied (M6 senses, fixture-senses.mjs)
-import { addressedToTai, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
+import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } from './interruption-words.mjs';
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
@@ -340,9 +340,16 @@ const voice = {
         const id = `apple-u${++turn}`, words = String(c.text ?? '').split(/\s+/).filter(Boolean);
         voiceEvent('speechStarted', { turnId: id });
         // Gate D twin: {quiet:true} is speech the energy gate refuses (too quiet); outside playback the owner's level is counted.
-        if (speaking && c.quiet === true) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
+        // v6.8.7.3 Checkpoint A twin of VoiceTurnEngine.recognitionLed: when the energy gate ({quiet:true}) or the two-word
+        // rule refuses, the recognizer's own words may carry the interruption (a command, or four words that are not TAI's).
+        const led = (speaking || yielding) ? recognitionLed(String(c.text ?? ''), speaking ? speaking.words.join(' ') : '') : null;
+        if (led && (c.quiet === true || String(c.text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).length < 2)) { bump(`recognitionLed.${led}`); }
+        if (speaking && c.quiet === true && !led) { bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('decision.energy-not-qualified'); bump('nq.below-threshold'); bump('nq.peakMilli.15-20'); bump('nq.thresholdMilli.20-30'); bump('playbackTurnsSuppressed'); break; }   // like the engine: no turn
         const stopWord = /^\W*(stop|stop please|please stop)\W*$/i.test(words.join(' '));
-        if ((speaking || yielding) && words.length >= 2 && interruptionPolicy === 'conversational' && !stopWord && !addressedToTai(words.join(' '))) {
+        // v6.8.7.3 D9: words are counted as LocAI Voice counts them (words() in VoiceModule.swift: letters and digits, so
+        // "mm-hm" is two words and "mhm" one), not by spaces.
+        const count = String(c.text ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).length;
+        if ((speaking || yielding) && count >= 2 && interruptionPolicy === 'conversational' && !stopWord && !addressedToTai(words.join(' '))) {
           // Speech TAI cannot attribute: finish the sentence, hold the next; the aside lasts `holdMs`, then TAI resumes.
           const reply = speaking?.reply ?? yielding.reply;
           if (!yielding) {
@@ -364,9 +371,12 @@ const voice = {
           }, Math.min(lasts, remaining));
           break;
         }
-        if ((speaking || yielding) && words.length >= 1 && (words.length >= 2 || stopWord)) {
+        // v6.8.7.3 D9, twin of interruptionDecision "too-few-words" + closeTurn: one word over TAI (not Stop) is no
+        // interruption under either policy, and a turn heard during playback without a confirmed interruption is dropped.
+        if ((speaking || yielding) && count < 2 && !stopWord && led !== 'command') { bump('decision.too-few-words'); bump('partialsHeldDuringPlayback'); voiceEvent('partial', { turnId: id, text: words.join(' '), cumulative: true, held: true }); bump('playbackTurnsSuppressed'); voiceEvent('echoSuppressed', { turnId: id, chars: words.join(' ').length, reason: 'playback-turn-without-confirmed-interruption' }); break; }
+        if ((speaking || yielding) && (count >= 2 || stopWord || led === 'command')) {
           const reply = speaking?.reply ?? yielding.reply, u = speaking?.id ?? held?.utteranceId ?? '', afterYield = !!yielding;
-          bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: stopWord ? 'keyword' : 'speech', detectedAt: now(), utteranceId: u, replyId: reply, betweenSentences: !speaking, afterYield });
+          bargedReply = reply; bump('bargeIn'); voiceEvent('bargeIn', { cause: stopWord ? 'keyword' : 'speech', detectedAt: now(), voiceOnsetAt: now() - 200, utteranceId: u, replyId: reply, betweenSentences: !speaking, afterYield });   // twin: the 200 ms energy hold
           if (yielding) endYield('barge-in');
           stopSpeaking('speech');
         }
@@ -540,7 +550,7 @@ const senses = createSensesTwins({ behave, socketPath, now });
 // v6.8.7.1: LocAI Browser's twin (loopback fixture pages only when started with --allow-loopback, as the app is).
 // Loaded only for the browser app: voice and senses twins never import linkedom (a copied scripts folder may not have it).
 const browser = app === 'browser' ? (await import('./fixture-browser.mjs')).createBrowserTwin({ socketPath, allowLoopback: argv.includes('--allow-loopback'), emit: (event) => send({ t: 'event', module: 'browser', event }), now }) : null;
-export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.contacts] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6)
+export const FIXTURE_MODULES = { ...(browser ? { browser: [system, browser] } : {}), voice: [voice, system], senses: [system, appleModel, senses.imageSource, senses.vision, senses.language, senses.calendar, senses.spotlight, senses.shortcuts, senses.volume, senses.handPose, senses.objectLift, senses.contacts, senses.privateCloud] };   // v6.8.6.6: volume (Gate 3a), handPose (Gate 6); v6.8.7.3 D7: objectLift
 const modules = FIXTURE_MODULES[app] ?? [system];
 
 let welcomed = false, pending = '';

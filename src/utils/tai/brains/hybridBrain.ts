@@ -2,13 +2,16 @@
 // Router-driven: the router (M5) decides each turn who answers. Apple's model answers fast-lane turns directly;
 // everything else goes to Qwen. If Apple declines (guardrail) or becomes unavailable, the turn escalates to Qwen
 // and that escalation is recorded, never silent. Qwen is kept warm while this option is selected.
+import { deskTurnIsMine } from '../senses/withDesk';
+import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnV1 } from '../sessionProtocol';
 import { BRAIN_MANIFESTS } from './manifests';
 import { AppleGuardrailRefusal, AppleOverWindow, AppleUnavailable, APPLE_SUMMARY_MAX_CHARS, type AppleBrain } from './appleBrain';
-import { localBrainChoice, type LocalBrainPolicy } from '../localBrain';
+import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent } from '../router/router';
+import { preScreen, completeRequest, clarifyingReply, createReplyGate, DECISION_HOLD_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
 import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { lookChoiceOwnsTurn } from '../senses/lookDirect';
@@ -32,8 +35,15 @@ export interface RouteDecision {
   needsFrontier?: boolean;
   schemaValid?: boolean;
   refusal?: boolean;
+  /** v6.8.7.3 D1: why LocAI's pre-screen flagged this turn for the typed decision, the arrangement in force on macOS 27,
+   *  and whether the decision arrived after Apple's words were released. */
+  preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
+  arrangement?: RoutingArrangement;
+  decisionLate?: boolean;
+  /** v6.8.7.3 Desk Lab rework (D11): with the Desk Lab live, whether answering needs a picture from the desk. */
+  needsDeskLook?: 'none' | 'object' | 'desk';
 }
-export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean }) => Promise<RouteDecision>;
+export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string }) => Promise<RouteDecision>;
 export type HybridEvent =
   | { type: 'routed'; decision: RouteDecision }
   | { type: 'answered'; decisionId: string; by: AnsweredBy; escalationReason?: string }
@@ -79,7 +89,11 @@ export interface HybridBrain extends Brain {
 
 export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain; route?: TurnRouter; assists?: boolean; senses?: HybridSenses;
   /** v6.8.7 decision 4: TAI's local brain preference and Apple's window basis, read each turn. Absent: the typed route decides. */
-  localBrain?: () => LocalBrainPolicy }): HybridBrain {
+  localBrain?: () => LocalBrainPolicy;
+  /** v6.8.7.3 D1: how the typed decision is taken on macOS 27 (default parallel), and the hold for Apple's first words. */
+  arrangement?: () => RoutingArrangement; decisionHoldMs?: number;
+  /** v6.8.7.3 Desk Lab rework (D11): the desk as a sense (default: the Desk Lab's own, senses/deskSense.ts). */
+  desk?: Pick<DeskSense, 'fact' | 'look' | 'nameRequest' | 'refusal'> & Partial<Pick<DeskSense, 'decided'>> }): HybridBrain {
   const { qwen, apple } = opts;
   let appleReady = false;
   let summaryCache: { ids: string[]; summary: string; ms: number } | null = null, summarizing: Promise<void> | null = null;
@@ -88,6 +102,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      became unavailable (permission revoked). */
   let generation = 0, summaryAbort = new AbortController();
   const route = opts.route ?? qwenOnlyRouter;
+  /* v6.8.7.3 D1: who answered the previous turn (a follow-up to a turn Qwen answered is flagged for the typed decision),
+     and whether TAI's last reply was a clarifying question (never two in a row). Reset when the session closes. */
+  let lastAnsweredBy: AnsweredBy | null = null, lastWasClarifying = false;
+  const settle = (by: AnsweredBy, reply: string) => { lastAnsweredBy = by; lastWasClarifying = clarifyingReply(reply); return reply; };
   const brain: HybridBrain = {
     manifest: BRAIN_MANIFESTS['qwen-apple-hybrid'],
     source: 'qwen-apple', label: 'Qwen + Apple Intelligence', streaming: true,
@@ -100,7 +118,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       catch (e) { appleReady = false; brain.onEvent?.({ type: 'apple-unavailable', reason: String((e as Error).message ?? e) }); }
     },
     async prewarm() { if (appleReady) await apple.prewarm(); },
-    async close() { generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
+    async close() { lastAnsweredBy = null; lastWasClarifying = false; generation++; summaryAbort.abort(); summaryAbort = new AbortController(); summaryCache = null; await Promise.allSettled([qwen.close?.(), apple.close?.()]); appleReady = false; },
     async respond(text: string, context: TaiResponderContext) {
       // v6.8.5.1: a turn carrying an owner-approved look goes to Qwen. Apple's model cannot see pixels (D25).
       // v6.8.5.1 (D1): finding files runs LocAI's Spotlight route, which only the Qwen conductor offers.
@@ -155,6 +173,46 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return qwen.respond(text, { ...context, cloudAuto: undefined, hostRead: HOST_READ_FAILED });
         }
       }
+      // v6.8.7.3 Desk Lab rework (D11): the desk is a sense. While the Desk Lab runs and the owner lets TAI see the desk,
+      // a demonstrative about what he is indicating takes a look at that object (LocAI's rule, no model); otherwise the
+      // typed decision says whether the turn needs the object or the whole desk (its one extra field). The look is armed
+      // for this turn, and the look rule just below sends the turn to the model that sees, on this Mac. With the desk
+      // off (or the switch off) none of this runs.
+      // Only a turn Ty made here, typed or spoken in the conversation: never a remote device's turn, a trigger's, or one the
+      // wake word started (those keep their own look rules).
+      const deskTurn = deskTurnIsMine(context);
+      const desk = opts.desk ?? deskSense, deskFact = !deskTurn || calendarAsk || lookFor(text) || lookRequest(text) || lookClarifying() ? null : desk.fact();
+      let deskRouted: RouteDecision | null = null;
+      // D12: "call this the capo" names what he is indicating. LocAI answers; no model, no look.
+      const named = deskFact ? desk.nameRequest(text) : null;
+      if (named) {
+        context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'desk-name', reason: 'Naming the object you are indicating on the desk: LocAI did it; no model.' });
+        context.onText?.(named);
+        return named;
+      }
+      if (deskFact) {
+        let want = deskPreScreen(text, deskFact), by: 'demonstrative' | 'router' = 'demonstrative';
+        // The decision is asked about the desk only for a turn LocAI's pre-screen flags (a question, a long or specialist
+        // turn, a follow-up). A light remark gets no extra decision: on Ty's Mac one costs seconds, and with the desk on
+        // every turn was paying it (his desk-2 run: answers took very long).
+        if (want === 'none' && appleReady && !deterministicIntent(text) && preScreen(text, { previousAnsweredBy: lastAnsweredBy }).flagged) {
+          deskRouted = await route(text, context, { appleReady, deskFact: deskFactLine(deskFact) }).catch(e => { if (context.signal?.aborted) throw e; return null; });
+          want = deskRouted?.needsDeskLook ?? 'none'; by = 'router';
+          desk.decided?.(want, !deskRouted || deskRouted.tier !== 'apple-model', Math.round(deskRouted?.routeMs ?? -1));
+          if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
+        }
+        if (want !== 'none' && !(await desk.look(want, text, by))) {
+          // Ty's desk-2 run: a refused look left Apple's model to answer "what is this?" with nothing to see (a minute of
+          // silence and a reminders read). LocAI says why he couldn't look instead; no model answers blind.
+          const why = desk.refusal();
+          if (why) {
+            context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'look', reason: 'A question about the desk, and the look could not be taken: LocAI said why; no model.' });
+            context.onText?.(why);
+            return why;
+          }
+        }
+      }
+      const routeOnce: TurnRouter = (t, c, s) => deskRouted ? Promise.resolve(deskRouted) : route(t, c, s);
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'You shared one image: only Qwen can see it; Apple Intelligence cannot.' }
         : fileSearchRequest(text)
@@ -167,17 +225,46 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
             // tool by LocAI's rule (below), not by the router model's guess.
             : calendarToolRequest(text)
               ? { decisionId: `cal-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'calendar', reason: 'A calendar question LocAI does not read itself (LocAI rule): the model reads it with its tool.' }
-              : localRoute(text, policy) ?? await route(text, context, { appleReady });
+              : null;
+      // v6.8.7.3 D1: Automatic on macOS 27 takes the typed decision alongside Apple's answer (parallel) or after LocAI's
+      // pre-screen; a speculative Apple answer is adopted only when the decision (or the hold running out) says Apple.
+      let speculative: SpeculativeApple | null = null;
+      const decided = decision0 ?? localRoute(text, policy) ?? await (async (): Promise<RouteDecision> => {
+        if (!policy || !conversationRoutingActive(policy) || !appleReady) return routeOnce(text, context, { appleReady });
+        const screen = preScreen(text, { previousAnsweredBy: lastAnsweredBy });
+        if (deterministicIntent(text) || screen.flagged) {
+          const d = await routeOnce(text, context, { appleReady });
+          return screen.flagged ? { ...d, preScreen: screen.why } : d;
+        }
+        const arrangement = opts.arrangement?.() ?? 'parallel';
+        if (arrangement === 'prescreen') return { decisionId: `light-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules', arrangement,
+          reason: "A light turn (LocAI's pre-screen, no router model): Apple Intelligence answers, and hands the question up to Qwen if it needs more." };
+        const holdMs = opts.decisionHoldMs ?? DECISION_HOLD_MS;
+        speculative = speculateApple(text, context);
+        const routed = routeOnce(text, context, { appleReady }); routed.catch(() => undefined);
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const first = await Promise.race([routed.then(d => ({ d }), e => ({ e })), new Promise<null>(res => { timer = setTimeout(() => res(null), holdMs); })]);
+        clearTimeout(timer);
+        if (first && 'e' in first) { speculative.drop(); speculative = null; throw first.e; }
+        if (!first) return { decisionId: `held-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules', arrangement, decisionLate: true,
+          reason: `The routing decision took longer than ${holdMs} ms, so Apple Intelligence's answer went ahead; he hands the question up to Qwen if it needs more.` };
+        return { ...first.d, arrangement };
+      })();
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
       // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
-      const change = decision0.intent === 'calendar' && calendarChangeRequest(text);
-      const decision = change ? { ...decision0, answer: 'qwen' as const, reason: `${decision0.reason} A calendar change request: Apple's calendar tool only reads, so Qwen answers; only the confirmed preview card writes.` }
-        : decision0.intent === 'calendar' && decision0.answer === 'qwen' && appleTools.includes('calendar_read')
-        ? { ...decision0, answer: 'apple' as const, reason: `${decision0.reason} Calendar: Apple Intelligence reads it itself (calendar tool).` }
+      const change = decided.intent === 'calendar' && calendarChangeRequest(text);
+      const decision: RouteDecision = change ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} A calendar change request: Apple's calendar tool only reads, so Qwen answers; only the confirmed preview card writes.` }
+        : decided.intent === 'calendar' && decided.answer === 'qwen' && appleTools.includes('calendar_read')
+        ? { ...decided, answer: 'apple' as const, reason: `${decided.reason} Calendar: Apple Intelligence reads it itself (calendar tool).` }
         // Gate S R1 (CAL-02): Apple without its calendar tool cannot read the calendar, so it never answers a calendar turn.
-        : decision0.intent === 'calendar' && decision0.answer === 'apple' && !appleTools.includes('calendar_read')
-          ? { ...decision0, answer: 'qwen' as const, reason: `${decision0.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
-          : decision0;
+        : decided.intent === 'calendar' && decided.answer === 'apple' && !appleTools.includes('calendar_read')
+          ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
+          : decided;
+      // A speculative Apple answer is kept only for a plain Apple turn; anything else (Qwen, the cloud, fresh information,
+      // a calendar turn) cancels it before a word was shown or spoken.
+      const spec = speculative as SpeculativeApple | null;
+      const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true;
+      if (spec && !adopt) spec.drop();
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
@@ -187,11 +274,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // web pages on (browser/webLookup.ts). Null: web pages are off or the turn is not fresh; answer as before.
       if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
         const web = await context.freshLookup(decision);
-        if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return web; }
+        if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
-      if (context.cloudAuto) {
-        const cloud = await context.cloudAuto(decision);
-        if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return cloud; }
+      if (context.cloudAuto && !adopt && decision.intent !== 'look') {   // a turn with a picture never goes up
+        const cloud = await context.cloudAuto(decision, 'route');
+        if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
       let escalationReason: string | undefined, overWindow: AppleOverWindow | null = null;
       if (decision.answer === 'apple' && appleReady && decision.intent === 'calendar' && appleTools.includes('calendar_read')) {
@@ -224,9 +311,17 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         try {
           // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn LocAI recognized (LocAI rule, no router model) gets no tools.
           const simple = decision.tier === 'rules' && !!decision.intent && SIMPLE_INTENTS.has(decision.intent);
-          const out = await apple.respond(text, { ...context, cloudAuto: undefined, ...(simple ? { toolScope: 'none' as const } : {}) });
-          brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
-          return out;
+          // v6.8.7.3 D1: an ordinary Apple turn may hand the question up (the exact sentinel), and a non-answer is caught
+          // before it is shown or spoken; either way Qwen answers. Simple turns LocAI recognized are answered as before.
+          const r = adopt && spec ? await spec.adopt() : simple ? { out: await apple.respond(text, { ...context, cloudAuto: undefined, toolScope: 'none' as const }) } : await appleAnswer(text, context);
+          if ('out' in r) {
+            if (apple.model) context.onRoute?.({ answeredBy: 'apple', answeredModel: apple.model });   // the label names who answered
+            brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });
+            return settle('apple', r.out);
+          }
+          escalationReason = r.caught.kind === 'sentinel' ? 'Apple handed this question up (it needs more than a short answer); Qwen answered.'
+            : `Apple's reply was not an answer (it ${r.caught.reason}); it was not shown or spoken, and Qwen answered.`;
+          context.onRoute?.({ answeredBy: 'apple', nonAnswer: { by: 'apple', kind: r.caught.kind } });
         } catch (e) {
           if (context.signal?.aborted) throw e;
           if (e instanceof AppleOverWindow) overWindow = e;   // nothing was sent to Apple's model
@@ -235,13 +330,76 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const out = await qwen.respond(text, withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
+      const qwenContext = withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
-      context.onRoute?.({ answeredBy: by, ...(escalationReason ? { escalationReason } : {}), ...(overWindow ? { contextOverflow: true, reason: `${overWindow.message} Qwen answered.` } : {}) });
-      brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
-      return out;
+      const answeredByQwen = () => {
+        context.onRoute?.({ answeredBy: by, ...(qwen.model ? { answeredModel: qwen.model } : {}), ...(escalationReason ? { escalationReason } : {}), ...(overWindow ? { contextOverflow: true, reason: `${overWindow.message} Qwen answered.` } : {}) });
+        brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by, ...(escalationReason ? { escalationReason } : {}) });
+      };
+      // v6.8.7.3 D1: when Apple's private cloud may be used automatically, Qwen's first words are held until they can be
+      // judged. A non-answer to a complete question goes up once (context.cloudAuto decides: the owner's setting, the
+      // quota, private sources). If it cannot go, Qwen's answer stands.
+      // v6.8.7.3 D11: a turn that carries a picture (a look) is never sent up automatically, not even its words.
+      if (context.cloudAuto && !calendarAsk && !context.hostRead && decision.intent !== 'look' && decision.needsFreshInformation !== true && completeRequest(text)) {   // the private cloud has no web access
+        const gate = createReplyGate({ question: text, previousWasClarifying: lastWasClarifying, emit: d => context.onText?.(d) });
+        const held = await qwen.respond(text, { ...qwenContext, ...(context.onText ? { onText: (d: string) => gate.push(d) } : {}) });
+        const caught = gate.end(held);
+        if (!caught) { answeredByQwen(); return settle(by, held); }
+        context.onRoute?.({ answeredBy: by, nonAnswer: { by: 'qwen', kind: caught.kind } });
+        const cloud = await context.cloudAuto(decision, 'qwen-non-answer');
+        if (cloud != null) {
+          const why = `Qwen's reply was not an answer (it ${caught.reason}); it was not shown or spoken, and Apple's private cloud answered.`;
+          context.onRoute?.({ answeredBy: 'cloud', escalationReason: escalationReason ? `${escalationReason} ${why}` : why });
+          brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud', escalationReason: why });
+          return settle('cloud', cloud);
+        }
+        context.onText?.(held);   // it could not go up: Qwen's answer stands
+        answeredByQwen();
+        return settle(by, held);
+      }
+      const out = await qwen.respond(text, qwenContext);
+      answeredByQwen();
+      return settle(by, out);
     },
   };
+  /** v6.8.7.3 D1: one ordinary Apple answer behind the reply gate. Apple's words reach `emit` only once they are judged
+   *  not to be the exit sentinel or a non-answer; a caught reply is cancelled and nothing of it (text or receipt) is kept. */
+  async function appleAnswer(text: string, context: TaiResponderContext, sink?: { emit: (d: string) => void; route: (r: import('../sessionProtocol').TaiTurnRoute) => void; signal: AbortSignal }): Promise<{ out: string } | { caught: NonAnswer }> {
+    const ac = new AbortController(), outer = sink?.signal ?? context.signal;
+    const onAbort = () => ac.abort();
+    if (outer?.aborted) ac.abort(); else outer?.addEventListener('abort', onAbort, { once: true });
+    const routes: import('../sessionProtocol').TaiTurnRoute[] = [];
+    const emit = sink?.emit ?? ((d: string) => context.onText?.(d));
+    const gate = createReplyGate({ question: text, sentinel: true, previousWasClarifying: lastWasClarifying, emit });
+    try {
+      const out = await apple.respond(text, { ...context, signal: ac.signal, cloudAuto: undefined, appleExit: true, onRoute: r => { routes.push(r); },
+        ...(context.onText ? { onText: (d: string) => { gate.push(d); if (gate.caught) ac.abort(); } } : {}) });
+      const caught = gate.end(out);
+      if (caught) return { caught };
+      for (const r of routes) (sink?.route ?? context.onRoute)?.(r);
+      return { out };
+    } catch (e) {
+      if (gate.caught && !outer?.aborted) return { caught: gate.caught };
+      for (const r of routes) if (r.refusal) (sink?.route ?? context.onRoute)?.(r);   // a guardrail refusal is still recorded
+      throw e;
+    } finally { outer?.removeEventListener('abort', onAbort); }
+  }
+  /** v6.8.7.3 D1 (parallel arrangement): Apple starts answering while the typed decision is taken. Nothing it says is
+   *  shown, spoken or recorded until `adopt()`; `drop()` cancels it unspoken. */
+  interface SpeculativeApple { adopt(): Promise<{ out: string } | { caught: NonAnswer }>; drop(): void }
+  function speculateApple(text: string, context: TaiResponderContext): SpeculativeApple {
+    const ac = new AbortController(), onAbort = () => ac.abort();
+    if (context.signal?.aborted) ac.abort(); else context.signal?.addEventListener('abort', onAbort, { once: true });
+    let live = false; const text0: string[] = [], routes0: import('../sessionProtocol').TaiTurnRoute[] = [];
+    const run = appleAnswer(text, context, { signal: ac.signal,
+      emit: d => { if (live) context.onText?.(d); else text0.push(d); },
+      route: r => { if (live) context.onRoute?.(r); else routes0.push(r); } });
+    run.catch(() => undefined);
+    return {
+      adopt() { live = true; for (const d of text0) context.onText?.(d); for (const r of routes0) context.onRoute?.(r); return run.finally(() => context.signal?.removeEventListener('abort', onAbort)); },
+      drop() { ac.abort(); context.signal?.removeEventListener('abort', onAbort); },
+    };
+  }
   /** v6.8.7 decision 4: LocAI's deterministic local-brain rule (no router model). `null` keeps the typed route. */
   function localRoute(text: string, policy: LocalBrainPolicy | null): RouteDecision | null {
     if (!policy) return null;

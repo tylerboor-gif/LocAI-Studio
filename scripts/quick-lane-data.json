@@ -1,5 +1,5 @@
 {
-  "about": "Quick-lane data (v6.8.6.4 Gate 3). timingsMs: compile+run per file from the v6.8.6.3 Gate H full grid on the GitHub Linux runner (run 42295435120); files without a timing are budgeted at 5000 ms. protected: the invariants each file guards, from docs/TEST_DISPOSITION.md (tags lean inclusive). Tiers and holds live in src/utils/bench/suites.ts.",
+  "about": "Quick-lane data (v6.8.6.4 Gate 3). timingsMs: compile+run per file from the v6.8.6.3 Gate H full grid on the GitHub Linux runner (run 42295435120); files without a timing are budgeted at 5000 ms. protected: the invariants each file guards, from docs/TEST_DISPOSITION.md (tags lean inclusive). Tiers and holds live in src/utils/bench/suites.ts. v6.8.7.3 (D10): v6843-evidence-hygiene re-measured in the Linux container after its historical-tree hash was removed (was 19215 ms).",
   "source": "https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/42295435120",
   "timingsMs": {
     "tests/artifact-contracts/causal-repair.ts": 4069,
@@ -34,7 +34,7 @@
     "tests/bench-integrity/reissue-flow.ts": 556,
     "tests/bench-integrity/self-build-manifest.tsx": 491,
     "tests/bench-integrity/v6842-evidence-packaging.ts": 344,
-    "tests/bench-integrity/v6843-evidence-hygiene.ts": 19215,
+    "tests/bench-integrity/v6843-evidence-hygiene.ts": 200,
     "tests/benchmark-canaries/behold-svg.ts": 1660,
     "tests/benchmark-canaries/chess-owner-path.ts": 314,
     "tests/benchmark-canaries/chess-vs-grok.ts": 1284,
@@ -88,6 +88,16 @@
     "tests/live-session/tai-voice-bargein.ts": 18928,
     "tests/live-session/tai-voice-tuning.ts": 5789,
     "tests/live-session/tai-voice-yield.ts": 19970,
+    "tests/live-session/v6873-bargein-matrix.ts": 6000,
+    "tests/live-session/v6873-desk-tracker.ts": 3500,
+    "tests/mounted-ui/v6873-desk-smooth.tsx": 5000,
+    "tests/live-session/v6873-desk-rate-swift.ts": 300,
+    "tests/storage-integrity/v6873-kept-objects.ts": 400,
+    "tests/live-session/v6873-object-intents.ts": 400,
+    "tests/live-session/v6873-object-lift.ts": 13000,
+    "tests/live-session/v6873-replica-stage.ts": 500,
+    "tests/mounted-ui/v6873-replicator.tsx": 6600,
+    "tests/mounted-ui/v6873-kept-objects-desk.tsx": 2300,
     "tests/live-session/v6834-behavior-runtime.tsx": 20245,
     "tests/live-session/v684-gemini-live.ts": 483,
     "tests/live-session/v684-local-text.ts": 200,
@@ -608,6 +618,9 @@
     ],
     "tests/live-session/tai-voice-yield.ts": [
       "Privacy",
+      "Governor"
+    ],
+    "tests/live-session/v6873-bargein-matrix.ts": [
       "Governor"
     ],
     "tests/live-session/v6834-behavior-runtime.tsx": [
@@ -1390,6 +1403,30 @@
     "tests/work-queue/remote-lane.ts": [
       "Security",
       "Governor"
+    ],
+    "tests/live-session/v6873-say-automation.ts": [
+      "Governor"
+    ],
+    "tests/live-session/v6873-desk-tracker.ts": [
+      "Privacy"
+    ],
+    "tests/storage-integrity/v6873-kept-objects.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/v6873-object-intents.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/v6873-object-lift.ts": [
+      "Privacy"
+    ],
+    "tests/live-session/v6873-replica-stage.ts": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6873-replicator.tsx": [
+      "Privacy"
+    ],
+    "tests/mounted-ui/v6873-kept-objects-desk.tsx": [
+      "Privacy"
     ]
   }
 }

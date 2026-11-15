@@ -62,4 +62,38 @@ await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6872.g4.lens.default_switc
   setInsightsTransportForTests(null); globalThis.fetch = prevFetch;
 });
 
+// v6.8.7.3: the Routing tab's "Who answered" bar names every colour it draws: one legend entry per answerer, in words.
+await provesAsync({ claim: ["v6872.d1.lenses"], id: "v6873.routing.who_answered_legend", evidence: "production-mount", sourceRef: "pages/DecisionLab → TAI's models › Routing → RoutingLab Who answered → Legend" }, async () => {
+  localStorage.clear();
+  const routing = { ...summary.routing };
+  Object.assign(summary.routing, { apple: 6, appleAssisted: 2, qwen: 3, web: 1, cloud: 1 }); summary.turns = 13;
+  setInsightsTransportForTests(transport);
+  const prevFetch = globalThis.fetch; globalThis.fetch = transport;
+  let r!: TestRenderer.ReactTestRenderer;
+  try {
+    await act(async () => { r = TestRenderer.create(<><BannerSlot /><DecisionLab active apiKey="fixture-only" context={governorContext} /></>); });
+    await settle();
+    await act(async () => r.root.find((n) => n.type === "button" && n.props?.role === "tab" && text(n) === "Routing").props.onClick());
+    await settle(); await settle();
+    const who = r.root.find((n) => n.type === "section" && n.props?.["data-routing-who"] !== undefined);
+    const plotted = who.findAll((n) => n.type === "span" && typeof n.props?.["data-series"] === "string").map((n) => n.props["data-series"] as string);
+    assert.deepEqual(plotted, ["apple", "apple-assisted", "qwen", "looked", "sent"], "five answerers drawn in the bar");
+    const legend = new Map(who.findAll((n) => n.type === "li" && typeof n.props?.["data-legend-series"] === "string")
+      .map((li) => [li.props["data-legend-series"] as string, text(li.find((n) => n.props?.className === "ui-legend-label"))]));
+    for (const s of plotted) assert.ok(legend.get(s), `colour "${s}" is named in the legend`);
+    assert.deepEqual([...legend.values()], ["Apple directly", "Apple-assisted", "Qwen", "Looked up on the web", "Sent to TAI Cloud"]);
+    for (const li of who.findAll((n) => n.type === "li" && n.props?.["data-legend-series"] !== undefined)) {
+      const mark = li.find((n) => typeof n.props?.className === "string" && n.props.className.startsWith("ui-legend-mark"));
+      assert.equal(mark.props["aria-hidden"], "true", "the colour mark only repeats what the words say");
+      assert.match(mark.props.className, new RegExp(`is-(green|green-accent|accent|amber|neutral)$`), "each mark carries the bar segment's own colour");
+    }
+    const qwen = who.find((n) => n.type === "li" && n.props?.["data-legend-series"] === "qwen");
+    assert.deepEqual([text(qwen.find((n) => n.props?.className === "ui-legend-value")), text(qwen.find((n) => n.props?.className === "ui-legend-detail"))], ["3", "23%"], "count and share sit beside the name");
+  } finally {
+    await act(async () => r?.unmount());
+    Object.assign(summary.routing, routing); summary.turns = 0;
+    setInsightsTransportForTests(null); globalThis.fetch = prevFetch;
+  }
+});
+
 finishEvidenceSuite("v6.8.7.2 — the Decision Lab's lenses");

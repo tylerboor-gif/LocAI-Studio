@@ -1,6 +1,0 @@
-PASS v6853.ea.swift_sizes_from_content_rect_and_pixel_scale — source-static @ ImageSources.swift screenCapture/screenCaptureSize/ScreenSource + look op geometry; VisionModule.swift imageContentBounds
-PASS v6853.ea.owner_display_cases_fill_the_frame — helper @ mirror of screenCaptureSize + encodeLookJPEG (Swift not executable on this host)
-PASS v6853.ea.launcher_geometry_allowlist — production-behavior @ services.mjs lookGeometry
-PASS v6853.ea.receipt_records_framing — production-behavior @ qwenResponder image receipt captureGeometry ← LookCapture.geometry
-
-v6.8.5.3 Gate E corrective A — screen-look geometry from content rect × pixel scale (source-static Swift + mirrored arithmetic; launcher allowlist and receipt are production; ScreenCaptureKit framing is owner-Mac): all production assertions passed. $0 — no provider, no network.

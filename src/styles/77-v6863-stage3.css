@@ -44,3 +44,26 @@
 .tai-trigger-row label { display: inline-flex; gap: 4px; align-items: center; }
 
 /* U.4's remote-device glyph was replaced by the v6.8.6.4 signal bars (78-ui-blocks.css, .tai-signal-bars). */
+
+/* v6.8.7.3 D4 — the automation builder (When, If and Do at once; layout only, the look comes from the blocks). */
+.tai-trigger-builder { display: grid; gap: 14px; min-width: 0; }
+.tai-trigger-builder > section { display: grid; gap: 4px; }
+.tai-trigger-builder .ui-segmented { margin-bottom: 6px; }
+.tai-trigger-days { flex-wrap: wrap; gap: 4px; }
+.tai-trigger-times { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-dim); font-size: 13px; }
+.tai-trigger-missing { margin: 0; font-size: 13px; color: var(--text-dim); }
+.tai-trigger-missing[data-trigger-missing="yes"] { color: var(--text); }
+.tai-automation-pane { min-width: 0; }
+.tai-automation-runs > li > .ui-surface > div:first-child { display: flex; gap: 10px; justify-content: space-between; flex-wrap: wrap; }
+.tai-automations .tai-automation-runs > li { padding: 0; background: none; border: 0; }
+
+/* v6.8.7.3 D4 — what TAI is saying for an automation, on every page, with Stop. */
+.tai-saying-now { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 1200; display: flex; align-items: center; gap: 12px; max-width: min(92vw, 640px); padding: 10px 14px; }
+.tai-saying-now p { margin: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.tai-saying-now small { color: var(--text-dim); }
+
+/* v6.8.7.3 D5 — a web answer's source pills under the reply. */
+.tai-source-detail { display: grid; gap: 4px; }
+.tai-source-detail p { margin: 0; }
+.tai-source-address { font-size: 12px; color: var(--text-dimmer); }
+.tai-source-detail .ui-button { justify-self: start; margin-top: 6px; text-decoration: none; }

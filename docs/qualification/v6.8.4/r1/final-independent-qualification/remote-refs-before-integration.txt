@@ -1,3 +1,0 @@
-68c4b38092e08357d7e2d50bd9163c0d160f0996	refs/heads/fix/v6.8.4-r1-owner-smoke
-29290f6c78716c62473f8269675a5599abc77476	refs/heads/fix/v6.8.4-r1-qualification-failures
-29755a1dbb7a0cefc8e83167d46f190d85dd127a	refs/heads/v6.8.3.2

@@ -1,3 +1,0 @@
-PASS corrective.saved_voice_discovered_before_dropdown_opens — production-mount+production-callsite @ actual TestLab → TaiAppHost startup useTaiVoices → fixture launcher → closed VoicePill
-
-Saved voice startup selection: real host and fixture native voice roster, no physical microphone or hardware voice claim.: all production assertions passed. $0 — no provider, no network.

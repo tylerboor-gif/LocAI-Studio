@@ -4,6 +4,7 @@
  * v6.8.6.6 Gate 5d: Qwen3-TTS is removed, and with it the Apple / Qwen3-TTS / Both engine choice. A saved Qwen voice is
  * dropped when read, so TAI's voice comes from the resolver (saved Pocket choice, else the manifest default).
  * Storage failures degrade to the defaults and never throw. Fallbacks are recorded (bounded) with their reason. */
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 const KEY = 'locai:tai:voice-engines:v1';
 /** v6.8.6.3 Gate A (§3.2b) adds:
  *   speed               TAI's speaking speed for every engine, 0.75×–1.5× (default 1.0×): Apple voices at their native
@@ -41,18 +42,18 @@ function normalize(v: Partial<TtsPrefs>): TtsPrefs {
 export function loadTtsPrefs(): TtsPrefs {
   if (cache) return cache;
   let v: Partial<TtsPrefs> = {};
-  try { const raw = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? '{}'); if (raw && typeof raw === 'object') v = raw; } catch { v = {}; }
+  try { const raw = JSON.parse(taiPrefGet(KEY) ?? '{}'); if (raw && typeof raw === 'object') v = raw; } catch { v = {}; }
   return (cache = normalize(v));
 }
 export function saveTtsPrefs(patch: Partial<TtsPrefs>): TtsPrefs {
   cache = normalize({ ...loadTtsPrefs(), ...patch });
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(cache)); } catch { /* private mode: this page only */ }
+  try { taiPrefSet(KEY, JSON.stringify(cache)); } catch { /* private mode: this page only */ }
   revision++; for (const f of listeners) f();
   return cache;
 }
 export const subscribeTtsPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const ttsPrefsRevision = () => revision;
-export function resetTtsPrefsForTests() { cache = null; fallbacks.length = 0; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } revision++; }
+export function resetTtsPrefsForTests() { cache = null; fallbacks.length = 0; try { taiPrefSet(KEY, null); } catch { /* none */ } revision++; }
 export const isQwenVoice = (id: string | null | undefined) => typeof id === 'string' && /^qwen:/.test(id);
 export const DEFAULT_TAI_VOICE = 'pocket:paul';
 /** v6.8.6.6 Gate 5d: a saved Qwen3-TTS voice (removed) is no choice at all, so the resolver decides (saved Pocket choice,

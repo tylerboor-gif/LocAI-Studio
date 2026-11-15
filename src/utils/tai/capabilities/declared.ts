@@ -140,6 +140,16 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { app: 'senses', module: 'imageSource', op: 'look', handler: 'sense.look' }, inputs: { type: 'object', fields: [{ name: 'source', kind: 'enum', required: true, description: 'screen or camera', choices: ['screen', 'camera'] }] }, outputs: { type: 'file', mime: 'image/jpeg' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'imageSource' }, consentFrom: { kind: 'card', card: 'the look confirmation (asked every time)' }, switchFrom: 'capability' },
+  // v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and the owner's switch is on. Taken by LocAI for the owner's
+  // turn (senses/deskLook.ts), never by a model's own call; the picture reaches only the on-device model that sees.
+  { id: 'sense.desk.look', title: 'Look at your desk', description: 'While the Desk Lab is on: one picture of the desk, or of one object on it, when you ask about it or hand it to TAI. Read on this Mac and discarded after TAI answers.', method: 'native-sense',
+    binding: { app: 'senses', module: 'handPose', op: 'desk', handler: 'sense.desk.look' }, inputs: { type: 'object', fields: [{ name: 'kind', kind: 'enum', required: true, description: 'one object or the whole desk', choices: ['object', 'desk'] }] }, outputs: { type: 'file', mime: 'image/png' },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'native', app: 'senses', module: 'handPose' }, consentFrom: { kind: 'card', card: 'the Desk Lab’s switch “Let TAI see the desk while the Desk Lab is on”' }, switchFrom: 'not-switchable' },
+  { id: 'desk.highlight', title: 'Point out an object on your desk', description: 'While the Desk Lab is on: TAI outlines one numbered object on the camera picture. Nothing on your Mac changes.', method: 'host-rule',
+    binding: { handler: 'desk.highlight' }, inputs: { type: 'object', fields: [{ name: 'number', kind: 'string', required: true, description: 'The object’s number tag.', maxChars: 2 }] }, outputs: { type: 'text', maxChars: 80 },
+    effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'not-switchable' },
   { id: 'sense.language', title: 'Recognise language and names', description: 'Recognises language and names in text TAI already has (memory and routing).', method: 'native-sense',
     binding: { app: 'senses', module: 'language', op: 'entities', handler: 'sense.language' }, inputs: { type: 'text', maxChars: 4000 }, outputs: { type: 'unknown', note: 'Used inside memory and routing.' },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,

@@ -1,9 +1,0 @@
-{
-  "path": "/workspace/artifacts/LocAI-v6852-e1-round2-evidence.tar.gz",
-  "sha256": "0800510b57172e119f038f01cd34d09d24fa5b4e06e5329a158eab253c7f8e0a",
-  "bytes": 59444445,
-  "externalFiles": 127,
-  "contents": "Complete new raw capture attempts, focused runner logs/receipts, version/typecheck/build logs, frozen source identity and owner instructions. Reproduction harnesses are committed separately under docs/build-contract/v6.8.5.2/evidence/harness/.",
-  "previousE1ArchivePreserved": "/workspace/artifacts/LocAI-v6.8.5.2-e1-corrective-evidence.tar.gz",
-  "previousE1ArchiveSha256": "66f00e2cce3325943e61caaffa64427cd4cfaee2ebd19806d0a4213eebeca986"
-}

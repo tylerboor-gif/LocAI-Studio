@@ -13,6 +13,7 @@
 //     the page recomputes the preview's SHA-256 and the launcher binds the slot to it (confirmLook, automatic), and the
 //     armed look is taken by operation id for this turn only (takeArmedLook) — no replay, swap or later reuse;
 //   · the workspace the look was asked on is bound; a route change before capture cancels it (noteLookSurface).
+import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import type { TaiSessionMode } from '../sessionProtocol';
 import { NativeCallError } from '../nativeClient';
 import { screenTargets } from './vision';
@@ -59,8 +60,8 @@ export function confirmAmbientLook(heard: string, source: LookSource, signal?: A
 // ── the owner's standing choice: save direct-look images with the conversation (local, quota-bound; off by default) ──
 const RETAIN_KEY = 'locai.tai.lookRetain';
 const retainListeners = new Set<() => void>();
-export const lookRetainPreference = (): boolean => { try { return globalThis.localStorage?.getItem(RETAIN_KEY) === '1'; } catch { return false; } };
-export function setLookRetainPreference(on: boolean) { try { if (on) localStorage.setItem(RETAIN_KEY, '1'); else localStorage.removeItem(RETAIN_KEY); } catch { /* a convenience */ } for (const f of retainListeners) f(); }
+export const lookRetainPreference = (): boolean => { try { return taiPrefGet(RETAIN_KEY) === '1'; } catch { return false; } };
+export function setLookRetainPreference(on: boolean) { try { if (on) taiPrefSet(RETAIN_KEY, '1'); else taiPrefSet(RETAIN_KEY, null); } catch { /* a convenience */ } for (const f of retainListeners) f(); }
 export const subscribeLookRetain = (f: () => void) => { retainListeners.add(f); return () => { retainListeners.delete(f); }; };
 
 // ── the owner's preferred sources (v6.8.5.3 Gate E corrective) ─────────────────────────────────────────────────────
@@ -75,7 +76,7 @@ const preferredListeners = new Set<() => void>();
 const preferredCache: Partial<Record<LookPreferenceKind, { raw: string | null; value: LookPreferredTarget | null }>> = {};
 export function lookPreferredTarget(source: LookPreferenceKind): LookPreferredTarget | null {
   let raw: string | null;
-  try { raw = globalThis.localStorage?.getItem(PREFERRED_KEY[source]) ?? null; } catch { return null; }
+  try { raw = taiPrefGet(PREFERRED_KEY[source]) ?? null; } catch { return null; }
   const hit = preferredCache[source];
   if (hit && hit.raw === raw) return hit.value;   // stable identity for useSyncExternalStore
   let value: LookPreferredTarget | null = null;
@@ -84,7 +85,7 @@ export function lookPreferredTarget(source: LookPreferenceKind): LookPreferredTa
   return value;
 }
 export function setLookPreferredTarget(source: LookPreferenceKind, target: LookPreferredTarget | null) {
-  try { if (target) localStorage.setItem(PREFERRED_KEY[source], JSON.stringify({ id: target.id, label: target.label })); else localStorage.removeItem(PREFERRED_KEY[source]); } catch { /* a convenience */ }
+  try { if (target) taiPrefSet(PREFERRED_KEY[source], JSON.stringify({ id: target.id, label: target.label })); else taiPrefSet(PREFERRED_KEY[source], null); } catch { /* a convenience */ }
   for (const f of preferredListeners) f();
 }
 export const subscribeLookPreferred = (f: () => void) => { preferredListeners.add(f); return () => { preferredListeners.delete(f); }; };

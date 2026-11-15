@@ -3,6 +3,7 @@
  *  renamed shortcut is a new, unapproved one. Storage failures degrade to "nothing approved", never throw.
  *  The run path (senses/shortcuts.ts `runShortcut`) reads these at the moment of execution: hiding a control is not
  *  the enforcement. */
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 export type ShortcutApproval = 'ask' | 'free';
 /** v6.8.6.6 Gate 4b: `id` is macOS's stable identifier for the shortcut (when the listing gave one). A different id under the
  *  same name is a different shortcut: its approval is cleared (`replacedAt`). macOS gives LocAI no fingerprint of a
@@ -64,7 +65,7 @@ const tidyRow = (k: KnownShortcut): KnownShortcut => (k.card !== undefined && !v
 export function loadShortcutPrefs(): ShortcutPrefsDoc {
   if (memory) return memory;
   try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(KEY) ?? 'null');
+    const v = JSON.parse(taiPrefGet(KEY) ?? 'null');
     memory = v && v.version === 1 && Array.isArray(v.shortcuts)
       ? { version: 1, shortcuts: v.shortcuts.filter(valid).map(tidyRow).slice(0, MAX), listedAt: Number.isFinite(v.listedAt) ? v.listedAt : null, folderMissing: typeof v.folderMissing === 'boolean' ? v.folderMissing : null,
           ...(typeof v.letTaiDecide === 'boolean' ? { letTaiDecide: v.letTaiDecide } : {}),
@@ -77,13 +78,13 @@ export function loadShortcutPrefs(): ShortcutPrefsDoc {
 }
 function save(doc: ShortcutPrefsDoc) {
   memory = doc; revision++;
-  try { globalThis.localStorage?.setItem(KEY, JSON.stringify(doc)); } catch { /* private mode: kept in memory */ }
+  try { taiPrefSet(KEY, JSON.stringify(doc)); } catch { /* private mode: kept in memory */ }
   for (const f of listeners) f();
 }
 export const subscribeShortcutPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const shortcutPrefsRevision = () => revision;
 /** Tests only. */
-export function resetShortcutPrefsForTests() { memory = null; revision++; try { globalThis.localStorage?.removeItem(KEY); } catch { /* none */ } }
+export function resetShortcutPrefsForTests() { memory = null; revision++; try { taiPrefSet(KEY, null); } catch { /* none */ } }
 
 /** The owner's approval for this exact name, or null (unapproved, unknown or missing from the folder). */
 export const shortcutIdentity = (name: string): string | null => loadShortcutPrefs().shortcuts.find(s => s.name === name)?.id ?? null;

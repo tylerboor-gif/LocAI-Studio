@@ -59,7 +59,8 @@ proves({ claim: 'bench.permanent_suites', id: 'v6666.b.guard_scoped_to_executabl
   const files = ['tests/pricing/a.ts', 'tests/bench-integrity/fixtures/v6664/x.ts', 'docs/archive/tests/v6664/gate-a.ts', 'tests/support/v6664.ts'];
   assert.deepEqual(releaseManifestProblems({ version: 'x', releaseBlocking: [], newRegressions: [] }, files), [], 'archive, fixtures and support are not executable locations');
   assert.match(releaseManifestProblems({ version: 'x', releaseBlocking: [], newRegressions: [] }, [...files, 'tests/v6667/gate.ts']).join(), /version-named pile/);
-  assert.ok(existsSync('docs/archive/scripts/run-v6665-tests.mjs'), 'the retired runners are archived, not executable');
+  /* v6.8.7.3 D10: the retired runners left the tree for the archive branch (archive/evidence-pre-v6873); they stay out of scripts/. */
+  assert.ok(!existsSync('scripts/run-v6665-tests.mjs'), 'the retired runners are not executable from scripts/');
 });
 
 finishEvidenceSuite('v6.6.6.6 Gate B — Full Release execution + unqualified empty suites');

@@ -3,20 +3,36 @@
 // one, Qwen the full one). A recall that fails or finds nothing changes nothing: the turn goes on without memory.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
-import { packMemory, type PackedMemory, type ActionRecord } from './packer';
+import { packMemory, dayOf, type PackedMemory, type ActionRecord } from './packer';
 import { activityEntry, activityList, type ActivityEntry } from '../activity/client';
 import type { MemoryHit } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRange';
 import { simpleTurn } from '../router/router';
 import type { TaiMemory } from '../contracts';
+import { noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
 
 /** A verified memory of a calendar action TAI performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
   m.source === 'tai-verified' && ((m.sourceRefs ?? []).some(r => String(r).startsWith('eventId:')) || /\bto the calendar for\b/.test(m.text));
 
 /** v6.8.6.5 Gate 5: `fallback` says recall answered by keyword because the query embedding was slow (never hidden). */
-export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number; fallback?: string }
+export interface TurnMemory { full: PackedMemory; compact: PackedMemory; ms: number; fallback?: string;
+  /** v6.8.7.3 Checkpoint A: the past conversations supplied for this turn (newest first), so the date can be added when the reply leaves it out. */
+  episodes?: Array<{ text: string; day: string }> }
+
+const DATE_SAID = /\b(january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|today|yesterday|this morning|last night|\d{4})\b/i;
+const contentWords = (t: string) => new Set(t.toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 5));
+/** When a reply answers from a past conversation without saying when it was, the date is added (the plan: "answered
+ *  from episodes, with the date"). Deterministic: the conversation whose summary shares the most words with the reply
+ *  (at least three), and only when the reply names no date itself. Returns the sentence to add, or ''. */
+export function episodeDateNote(reply: string, episodes: TurnMemory['episodes']): string {
+  if (!episodes?.length || !reply.trim() || DATE_SAID.test(reply)) return '';
+  const said = contentWords(reply);
+  let best: { day: string; n: number } | null = null;
+  for (const e of episodes) { let n = 0; for (const w of contentWords(e.text)) if (said.has(w)) n++; if (n >= 3 && (!best || n > best.n)) best = { day: e.day, n }; }
+  return best ? ` That conversation was on ${best.day}.` : '';
+}
 
 /** v6.8.6.2 Gate S R4 (FINAL-01): each recalled verified memory (written only by the verifier, citing its Activity entry)
  *  becomes an action record: the memory's sentence, the Activity entry's current outcome, and any later repeat of the same
@@ -46,7 +62,7 @@ export async function actionRecords(hits: readonly MemoryHit[], deps: ActionReco
   return Promise.all(verified.map(one));
 }
 
-export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}): Promise<TurnMemory | null> {
+export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
     const r = await search({ text, limit: 12 }, signal);
@@ -54,9 +70,27 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
     const hits = calendarReadRequest(text) || calendarChangeRequest(text) ? r.hits.filter(h => !isCalendarActionMemory(h.memory)) : r.hits;
-    if (signal?.aborted || !hits.length) return null;
+    // v6.8.7.3 D2: a question about an earlier conversation also recalls past conversations (episodes), with their dates.
+    // Checkpoint A: the two newest conversations always come along ("last time" names no topic for similarity to find),
+    // then the ones whose summaries match the question.
+    let episodes: MemoryHit[] = [];
+    if (pastConversationQuestion(text)) {
+      const [newest, similar] = await Promise.all([
+        search({ text, limit: 2, kinds: ['episode'], recent: true } as Parameters<typeof search>[0], signal).then(e => e.hits, () => []),
+        search({ text, limit: 4, kinds: ['episode'] }, signal).then(e => e.hits, () => [])]);
+      const seen = new Set<string>();
+      episodes = [...newest, ...similar].filter(h => h.memory.kind === 'episode' && !seen.has(h.memory.id) && !!seen.add(h.memory.id)).slice(0, 4);
+    }
+    if (signal?.aborted || (!hits.length && !episodes.length)) return null;
     const records = await actionRecords(hits, deps, signal).catch(() => []);
-    return { full: packMemory(hits, 'full', r.basis, records), compact: packMemory(hits, 'compact', r.basis, records), ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}) };
+    // The first use of a noticed memory is confirmed in passing, once: one per turn, the best-ranked unconfirmed one.
+    const confirmId = hits.find(h => h.memory.tier === 'noticed' && !h.memory.confirmedAt)?.memory.id;
+    const opts = { ...(confirmId ? { confirmId } : {}), episodes };
+    const full = packMemory(hits, 'full', r.basis, records, opts), compact = packMemory(hits, 'compact', r.basis, records, opts);
+    const packed = new Set(full.ids);
+    noteRecall(turnId, hits.filter(h => packed.has(h.memory.id) && h.memory.source !== 'tai-verified').map((h): RecalledItem => ({ id: h.memory.id, text: h.memory.text, tier: h.memory.tier ?? 'known', ...(h.memory.id === confirmId ? { confirm: true } : {}) })));
+    const supplied = episodes.filter(e => packed.has(e.memory.id)).sort((x, y) => y.memory.createdAt - x.memory.createdAt).map(e => ({ text: e.memory.text, day: dayOf(e.memory.createdAt) }));
+    return { full, compact, ms: Math.round(performance.now() - t), ...(r.fallback ? { fallback: r.fallback } : {}), ...(supplied.length ? { episodes: supplied } : {}) };
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
@@ -68,14 +102,17 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     if (simpleTurn(text)) return responder.respond(text, context);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
     const run = await dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
-      exec: async () => ({ value: await recallFor(text, context.signal, opts.search) }) });
+      exec: async () => ({ value: await recallFor(text, context.signal, opts.search, {}, context.currentTurnId) }) });
     const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}),
       ids: memory.full.ids.slice(0, 12).map(id => String(id).slice(0, 80)) };
-    return responder.respond(text, { ...context, memory,
+    const out = await responder.respond(text, { ...context, memory,
       onRoute: route => { context.onRoute?.(noted ? route : { ...route, memory: recalled }); noted = true; } });
+    const dated = context.signal?.aborted ? '' : episodeDateNote(out, memory.episodes);
+    if (dated) context.onText?.(dated);
+    return dated ? `${out}${dated}` : out;
   };
   return wrapped;
 }

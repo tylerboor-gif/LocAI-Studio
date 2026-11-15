@@ -1,4 +1,0 @@
-PASS v6843.github.publisher_ordered_recoverable_contained_gates — production-callsite+production-behavior @ real launcher publisher → scratch Git + fake private Git Data API → draft PR → owner-smoke STOP
-PASS v6843.github.publisher_untrusted_inputs_and_divergence — production-behavior @ deny ZIP/path/ref injection; immutable source; verified candidate binding; symlinks, secrets, bounds and divergent ref fail closed
-
-v6.8.4.3 contained GitHub checkpoint and PR publisher: all production assertions passed. $0 — no provider, no network.

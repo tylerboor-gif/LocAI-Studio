@@ -90,6 +90,40 @@ final class VoiceTurnEngine {
         if correctionFirst.contains(first) { return true }
         return w.count >= 2 && correctionPairs.contains("\(w[0]) \(w[1])")
     }
+    // ── v6.8.7.3 Checkpoint A: recognition-led interruption ──────────────────────────────────────────────
+    // Owner Mac, sessions tai-mwfirntu and tai-mwfjdn51 (November 13, 2026): of 64 buffers heard while the owner spoke
+    // to TAI, 57 were in the 0–5 thousandths RMS bucket and 62 were not above twice the room floor, while the recognizer
+    // transcribed every word. The lowest threshold the energy gate may use is 6 thousandths and it also asks for three
+    // times the floor, so on that microphone talking over TAI almost never qualified ("too low energy"), and one word
+    // was refused whatever its level ("too few words"). The energy gate is unchanged. When it refuses, the recognizer's
+    // own words may now carry the interruption, provided they are not TAI's:
+    //   · a command: the words open with a correction ("wait", "no, …", "hold on") or name TAI. One word is enough for
+    //     the plain commands below and for TAI's name; the other correction words still need a second word.
+    //   · ordinary speech: four or more words, fewer than half of which TAI has just said.
+    // Only for words first heard while TAI was speaking: a late or revised result for the request he is answering is not one.
+    // Under `conversational`, ordinary speech still only makes TAI yield at the sentence boundary; a command stops him.
+    static let commandSingle: Set<String> = ["stop", "wait", "pause", "quiet", "enough", "cancel"]
+    static let recognitionLedWords = 4
+    /// The share of the heard words that TAI has said in the last stretch of this reply (1 when nothing was heard).
+    static func echoShare(_ heard: String, spoken: String) -> Double {
+        let h = words(heard)
+        guard !h.isEmpty else { return 1 }
+        let recent = Set(words(spoken).suffix(160))
+        return Double(h.filter { recent.contains($0) }.count) / Double(h.count)
+    }
+    /// What the recognizer's words alone establish while TAI speaks: "command", "speech", or nil (not enough).
+    static func recognitionLed(_ text: String, spoken: String) -> String? {
+        let w = words(text)
+        guard let first = w.first else { return nil }
+        if looksLikeEcho(text, spoken: spoken) { return nil }
+        let share = echoShare(text, spoken: spoken)
+        if addressed(text) {
+            if w.count == 1 { return commandSingle.contains(first) || addressNames.contains(first) ? "command" : nil }
+            return w.count >= 3 && share >= 0.6 ? nil : "command"
+        }
+        return w.count >= recognitionLedWords && share < 0.5 ? "speech" : nil
+    }
+
     /// Whether a sentence of this reply must wait (TAI is yielding to speech it could not attribute).
     func shouldHold(replyId: String?) -> Bool { yieldReplyId != nil && (replyId ?? "") == yieldReplyId }
     /// The speaker is holding this sentence.
@@ -274,7 +308,7 @@ final class VoiceTurnEngine {
         if yieldReplyId != nil { endYield("reply-ended") }
         graceTimer?.cancel(); graceTimer = nil
         episodeId = nil; segmentId = nil; segmentEndedAt = nil; episodeComplete = false
-        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; voiceOnsetAt = nil; recentPlayback = []
     }
 
     // ── energy gate ───────────────────────────────────────────────────────────────────────────────────
@@ -282,6 +316,9 @@ final class VoiceTurnEngine {
     private(set) var lastThreshold: Float = 0
     private var loudSince: Double?
     private var qualifiedEnergyAt: Double?
+    /// v6.8.7.3 D9: when the loud run that qualified this reply's interruption evidence began (the owner's voice onset as
+    /// the energy gate saw it). Reported on bargeIn so the probe kit can time voice → silence; a scalar, no audio.
+    private var voiceOnsetAt: Double?
     private var peakPlaybackRms: Float = 0
     private var lastLoudAt: Double?
     /// The owner's own speaking level, learned while recognition hears them outside playback (not TAI, not the room).
@@ -359,6 +396,7 @@ final class VoiceTurnEngine {
         let first = (qualifiedEnergyAt ?? -1) < since
         qualifiedEnergyAt = t
         guard first else { return }
+        voiceOnsetAt = since
         bump("energyQualified")
         trace("energy-qualified", true, false, 0, false, 0, false)
         // Recognition may have arrived before the energy window qualified: join both facts for this reply.
@@ -377,20 +415,30 @@ final class VoiceTurnEngine {
         let t = now(), playback = playbackActive(at: t)
         let age = qualifiedEnergyAt.map { t - $0 }            // reset per reply, kept across its sentences
         let keyword = isStopCommand(text), count = words(text).count
-        let decision = episodeId != nil && bargedReplyId == episodeId ? "stop-already-requested"
+        var decision = episodeId != nil && bargedReplyId == episodeId ? "stop-already-requested"
             : interruptionDecision(enabled: bargeEnabled, playback: playback, wordCount: count, stopCommand: keyword, echo: echo, energyAgeMs: age)
+        // Checkpoint A: the energy gate or the two-word rule refused; the recognizer's own words may still carry it.
+        let energyRefused = decision == "energy-not-qualified"
+        var basis = "energy"
+        if energyRefused || decision == "too-few-words" || decision == "energy-expired" {
+            if energyRefused { explainNotQualified(at: t) }
+            if !echo, turnBeganInPlayback, let led = VoiceTurnEngine.recognitionLed(text, spoken: turnPlaybackText.isEmpty ? episodeText : turnPlaybackText) {
+                basis = "recognition-\(led)"
+                bump("recognitionLed.\(led)"); bump("recognitionLed.after.\(decision)")
+                decision = keyword ? "interrupt-stop" : "interrupt-speech"
+            }
+        }
         var interrupt = decision == "interrupt-stop" || decision == "interrupt-speech"
         // Conversational: speech TAI cannot attribute yields at the sentence boundary instead of stopping the reply.
         if interrupt && policy == .conversational && decision == "interrupt-speech" && !VoiceTurnEngine.addressed(text) {
             if yieldReplyId == nil || yieldReplyId != episodeId { startYield(at: t) }
-            emit("interruptionDecision", ["replyId": episodeId ?? "", "decision": "yield-unattributed", "accepted": false, "policy": policy.rawValue, "wordCount": count, "echo": echo, "energyAgeMs": age.map { Int($0) } ?? -1, "detectedAt": Int(t)])
+            emit("interruptionDecision", ["replyId": episodeId ?? "", "decision": "yield-unattributed", "accepted": false, "policy": policy.rawValue, "wordCount": count, "echo": echo, "energyAgeMs": age.map { Int($0) } ?? -1, "detectedAt": Int(t), "basis": basis])
             bump("decision.yield"); trace("yield", playback, true, count, echo, age, false)
             interrupt = false
             return "yield"
         }
         if playback || turnDuringPlayback { bump("decision.\(decision)") }
-        if decision == "energy-not-qualified" { explainNotQualified(at: t) }
-        if playback || turnDuringPlayback { emit("interruptionDecision", ["replyId": episodeId ?? "", "decision": decision, "accepted": interrupt, "policy": policy.rawValue, "wordCount": count, "echo": echo, "energyAgeMs": age.map { Int($0) } ?? -1, "detectedAt": Int(t)]) }
+        if playback || turnDuringPlayback { emit("interruptionDecision", ["replyId": episodeId ?? "", "decision": decision, "accepted": interrupt, "policy": policy.rawValue, "wordCount": count, "echo": echo, "energyAgeMs": age.map { Int($0) } ?? -1, "detectedAt": Int(t), "basis": basis]) }
         trace(decision, playback, true, count, echo, age, interrupt)
         if interrupt {
             if let a = age { bump("align.energyAgeMs.\(msBucket(a))") }
@@ -408,13 +456,15 @@ final class VoiceTurnEngine {
         let afterYield = yieldReplyId != nil
         // bargeIn goes out before the stop, so the browser learns why the sentence ended before it learns that it
         // ended (AVSpeechSynthesizer may report the cancel synchronously; VERIFY on the Mac).
-        emit("bargeIn", ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
-                         "replyId": episodeId ?? "", "betweenSentences": gap, "afterYield": afterYield])
+        var fields: [String: Any] = ["cause": cause, "detectedAt": Int(t), "utteranceId": segmentId ?? lastSegmentId ?? "",
+                                     "replyId": episodeId ?? "", "betweenSentences": gap, "afterYield": afterYield]
+        if let onset = voiceOnsetAt { fields["voiceOnsetAt"] = Int(onset) }   // v6.8.7.3 D9: voice → silence on the Mac
+        emit("bargeIn", fields)
         if afterYield { endYield("barge-in") }   // then the held sentence is dropped: the owner is redirecting TAI
         stopAskedAt = t                                        // set first: the synthesizer may report the stop synchronously
         if stopSpeech(cause) { bump("stop.requested") } else if stopAskedAt == t { stopAskedAt = nil }
         bump(gap ? "bargeInBetweenSentences" : "bargeIn")
-        qualifiedEnergyAt = nil
+        qualifiedEnergyAt = nil; voiceOnsetAt = nil
         if gap { closeEpisode() }
     }
 
@@ -485,6 +535,9 @@ final class VoiceTurnEngine {
     private var turnAudioStart: Double?
     private var turnRevision = 0
     private var turnResponseStarted = false
+    /// Checkpoint A: this turn's first words arrived while TAI was speaking (so they were spoken over him). A late or
+    /// revised result for a request made before the reply began never carries a recognition-led interruption.
+    private var turnBeganInPlayback = false
 
     private func cumulative() -> String { [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ") }
 
@@ -492,13 +545,14 @@ final class VoiceTurnEngine {
         turnLevelSum = 0; turnLevelN = 0
         turnSeq += 1; turnId = "apple-u\(turnSeq)"; finalized = ""; volatile = ""; turnHeard = false
         turnDuringPlayback = false; turnBargeConfirmed = false; turnPlaybackText = ""; turnEpisodeId = nil; turnAudioEnd = nil
-        turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false
+        turnAudioStart = nil; turnRevision = 0; turnResponseStarted = false; turnBeganInPlayback = false
     }
 
     /// One recognizer result. `audioStart`/`audioEnd` are the result's audio range in seconds when the recognizer reports it.
     func result(text: String, isFinal: Bool, audioStart: Double? = nil, audioEnd: Double? = nil) {
         let t = now()
         if absorbLateResult(text: text, isFinal: isFinal, audioStart: audioStart, audioEnd: audioEnd, at: t) { return }
+        if finalized.isEmpty && volatile.isEmpty && !turnHeard && turnRevision == 0 { turnBeganInPlayback = playbackActive(at: t) }
         lastResultAt = t
         if isFinal { finalized = [finalized, text].filter { !$0.isEmpty }.joined(separator: " "); volatile = "" } else { volatile = text }
         if let end = audioEnd { turnAudioEnd = max(turnAudioEnd ?? end, end) }
@@ -654,7 +708,7 @@ final class VoiceTurnEngine {
         if yieldReplyId != nil { endYield("stopped") }   // capture stopped: never resume a held sentence afterwards
         turnTimer?.cancel(); turnTimer = nil
         settleClosed("stopped"); lastClosed = nil
-        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; recentPlayback = []; recentLevels = []
+        loudSince = nil; lastLoudAt = nil; qualifiedEnergyAt = nil; voiceOnsetAt = nil; recentPlayback = []; recentLevels = []
         lastLevel = 0; lastChannels = []; lastChannelDc = []
     }
 

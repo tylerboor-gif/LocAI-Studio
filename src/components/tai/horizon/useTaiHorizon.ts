@@ -24,6 +24,8 @@ export interface UseTaiHorizonOptions {
   /** v6.8.5 M9 — ambient listening is armed: listening and rest show the ambient expression. */
   ambient?: boolean;
   sceneRef: RefObject<TaiScene | null>; frameRef: RefObject<HTMLDivElement | null>; dockRef: RefObject<HTMLDivElement | null>;
+  /** The Mini's orb element as rendered now: a remounted dock (the Desk Lab's 2× view and back) gets its ring again. */
+  dockEl?: HTMLElement | null;
   session?: TaiSessionV1;
 }
 
@@ -81,10 +83,10 @@ export function useTaiHorizon(o: UseTaiHorizonOptions): string | null {
   }, [present, o.selected, o.active, o.mode, o.runtime.state, o.runtime.micOn, o.reduced, o.settings, o.ambient]);
 
   useEffect(() => {
-    const el = o.dockRef.current;
+    const el = o.dockEl ?? o.dockRef.current;
     if (!present || o.mode !== 'minimized' || !el) return;
     try { const ring = new DockRing(el); return () => ring.dispose(); } catch { setFault('Mini horizon unavailable; neural TAI remains usable.'); }
-  }, [present, o.mode, o.dockRef]);
+  }, [present, o.mode, o.dockRef, o.dockEl]);
 
   // Real playback receipts → marks. Fixture dialogue is not speech and emits none.
   const heard = useRef<{ id: string | null; words: number }>({ id: null, words: 0 });

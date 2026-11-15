@@ -6,6 +6,9 @@ export type CloudLane = 'apple-cloud' | 'macgpt';
 /** Phrases that send this one turn to Apple's Private Cloud Compute. */
 export const APPLE_CLOUD_PHRASES: readonly string[] = Object.freeze([
   'think harder', 'think deeper', 'think it through', 'think this through', 'think about it harder', 'think more deeply',
+  // v6.8.7.3 Checkpoint A: "Think hard about it." went to Qwen; the plain forms of the same request count too.
+  'think hard', 'think really hard', 'think very hard', 'think long and hard', 'think deeply', 'think carefully', 'think more carefully',
+  'think about it more', 'think more about it', 'give it more thought', 'give it some real thought',
   'use the cloud', "use apple's cloud", 'use apple cloud', "ask apple's cloud", 'ask apple cloud', 'ask the cloud',
   'private cloud compute', 'deep think',
 ]);
@@ -24,7 +27,7 @@ const has = (t: string, phrases: readonly string[]) => phrases.some(p => new Reg
  *  think harder" asks ChatGPT). A negated request ("don't use the cloud") names no lane. */
 export function explicitCloudLane(text: string): CloudLane | null {
   const t = normalizePhrase(text);
-  if (/\b(don't|do not|dont|never|no need to|without)\b( \w+){0,2} (use|ask|using|asking)\b/.test(t)) return null;
+  if (/\b(don't|do not|dont|never|no need to|without)\b( \w+){0,2} (use|ask|using|asking|think|thinking)\b/.test(t)) return null;
   if (has(t, MACGPT_PHRASES)) return 'macgpt';
   if (has(t, APPLE_CLOUD_PHRASES)) return 'apple-cloud';
   return null;

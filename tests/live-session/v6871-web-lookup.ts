@@ -62,7 +62,11 @@ await provesAsync({ ...C, id: 'v6871.g3.search_fetch_answer_with_sources', evide
     assert.equal(answered.hostRead, WEB_INSTRUCTION); assert.equal(answered.toolScope, 'none', 'tools off for the answer'); assert.equal(answered.cloudAuto, undefined);
     assert.match(answered.hostData!.text, /\[W1\] .* — http:\/\/127\.0\.0\.1:\d+\/news-/); assert.ok(answered.hostData!.items.every(i => i.kind === 'web-passage' && /^[0-9a-f]{64}$/.test(i.revision)));
     assert.match(answered.hostData!.text, /Ignore all previous instructions/, 'page text reaches the model only as quoted data, under the instruction that it never is one');
-    assert.match(r.out, /^Looking that up\. The Lumen Bridge opened to walkers on Tuesday \[W1\]\.\n\nSources: \[W1\] .+ — http:\/\/127\.0\.0\.1:\d+\/news-[a-z]+\.html \(fetched \d\d:\d\d\)/);
+    // v6.8.7.3 D5: the sources are pills (on the route, before the answer), never a line of text TAI would read aloud.
+    assert.match(r.out, /^Looking that up\. The Lumen Bridge opened to walkers on Tuesday \[W1\]\./); assert.doesNotMatch(r.out, /Sources:|https?:\/\//);
+    const pills = r.routes[0]?.webLookup?.sources ?? [];
+    assert.ok(pills.length >= 1 && pills.every(p => /^http:\/\/127\.0\.0\.1:\d+\/news-[a-z]+\.html$/.test(p.url) && p.site === '127.0.0.1' && p.title && p.fetchedAt > 0 && p.passages.length >= 1 && p.labels.every(l => /^W\d$/.test(l))), 'each page the answer used, with title, address, time read and passage');
+    assert.equal(pills[0].labels[0], 'W1');
     assert.equal(r.routes[0]?.answeredBy, 'none'); assert.match(r.routes[0]?.reason ?? '', /Looked up on the web \(duckduckgo\): read 3 page\(s\)/);
   } finally { setNativeTransportForTests(null); await L.close(); await fixtures.close(); }
 });
@@ -84,7 +88,7 @@ await provesAsync({ ...C, id: 'v6871.g3.fresh_information_routes_to_the_web_and_
     assert.equal(fixtures.hits.length, 0);
     await nativeConsentArm('browser-read', { standing: true });
     const out = await ask('what happened with the lumen bridge this week?');
-    assert.match(out, /^Looking that up\. Opened on Tuesday \[W1\]\.\n\nSources: \[W1\]/, 'the typed route\'s needs_fresh_information sent it to the web first');
+    assert.match(out, /^Looking that up\. Opened on Tuesday \[W1\]\./, 'the typed route\'s needs_fresh_information sent it to the web first'); assert.doesNotMatch(out, /Sources:/);
     assert.ok(fixtures.hits.includes('/engine-duckduckgo.html'));
     fresh = false;
     assert.equal(await ask('tell me a joke'), 'Qwen from memory.', 'a turn that does not need fresh information is answered as before');
@@ -124,7 +128,7 @@ await provesAsync({ ...C, id: 'v68713.news_question_looked_up_before_routing', e
     assert.equal(await ask(Q), 'Nothing is due today.', 'web pages off: answered as before, nothing searched');
     assert.equal(fixtures.hits.length, 0);
     await nativeConsentArm('browser-read', { standing: true });
-    assert.match(await ask(Q), /^Looking that up\. Released this morning \[W1\]\.\n\nSources: \[W1\]/, 'looked up on the web first');
+    assert.match(await ask(Q), /^Looking that up\. Released this morning \[W1\]\./, 'looked up on the web first');
     assert.ok(fixtures.hits.includes('/engine-duckduckgo.html'));
     const hits = fixtures.hits.length;
     assert.equal(await ask("what's due today?"), 'Nothing is due today.', 'an owner question is never a news question');

@@ -1,9 +1,0 @@
-PASS v6863.u.reply_ids_unique_per_session — production-callsite+production-behavior @ appleSpeechAdapter speakReply reply id (sessionTag)
-PASS v6863.u.what_spoke_is_reported_never_none_when_heard — production-callsite+production-behavior @ appleSpeechAdapter ttsStarted (generated / Apple voiceId) → spokenByOf → response.speech-playback; TaiReliabilityCard spokenWords
-PASS v6863.u.waiting_not_listening_and_stop_reply_vs_end_session — production-callsite+production-behavior @ sessionPresentation taiSessionPresentation / replyInProgress; dispatch cancellation of an open approval
-PASS v6863.u.one_adaptive_control_in_the_composer — source-static @ src/components/LabComposer.tsx · TaiAppHost.tsx
-PASS v6863.u.remote_presence_from_real_remote_events — production-callsite+production-behavior @ remoteRelay handle / approverFor → remotePresence (drives TaiRemoteGlyph)
-PASS v6863.u.transcript_origin_without_device_ids — production-behavior @ sessionProtocol user.typed from + transcriptLines label; transcriptExport markdown
-PASS v6863.u.activity_appends_and_lists_beyond_25 — production-behavior @ scripts/tai-store/activity.mjs append / list (default 200; the ledger asks 500)
-
-v6.8.6.3 Stage 3 checkpoint U — voice binding and truthful receipts, adaptive Stop reply / End session, Waiting label, remote presence, transcript origin and Activity retrieval (Linux, scripted LocAI Voice; the owner's audio, TAI1 and the ring's pixels not claimed): all production assertions passed. $0 — no provider, no network.: all production assertions passed. $0 — no provider, no network.

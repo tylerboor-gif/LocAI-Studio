@@ -1,6 +1,0 @@
-PASS v684.google.exact_protocol_rates_pcm_and_unknown — production-behavior @ Shared Google setup; canonical price registry; PCM16 LE / stateful 16kHz conversion
-PASS v684.google.real_guarded_launcher_profile_token_boundary — production-behavior+provider-request-shape @ createLocalServices → dedicated guarded broker → exact Google AuthToken REST body (scripted response)
-PASS v684.google.controller_transcripts_playback_interruption_resume_no_fallback — production-behavior+production-callsite @ Shared controller/reducer → native Google adapter → scripted socket / playback callbacks
-PASS v684.google.canonical_admission_hardstop_unresolved_receipt — production-behavior @ Live minter → unchanged inferenceFetch / durable budget / trace / canonical settlement
-
-v6.8.4 native Gemini Live deterministic compatibility; scripted wire/audio only, no provider-live acceptance or paid call: all production assertions passed. $0 — no provider, no network.

@@ -1,3 +1,0 @@
-PASS v6667.md.exact_roster — production-behavior @ modelDiscovery.reconcileRawId → recordRawCatalog → pendingDiscoveries
-
-v6.6.6.7 supported roster discovery: all production assertions passed. $0 — no provider, no network.

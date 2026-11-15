@@ -1,7 +1,0 @@
-PASS v685.m1.stall_monitor_synthetic_entries — production-behavior @ stallMonitor.ts ingestStallEntries/attributionFor/badge/runSyntheticStall
-PASS v685.m1.acceptance_report_and_owner_answers — production-behavior @ acceptance.ts checksForLoop/applyOwnerAnswer/buildAcceptanceReport
-PASS v685.m1.build_script_signing_and_rebuild_rules — production-behavior+artifact @ build.mjs buildNative with a fake swiftc/codesign/security: identity choice, ad-hoc disclosure, skip when unchanged, --force, scrubbed report
-PASS v685.m1.bundle_identity_and_usage_strings — artifact @ scripts/tai-native/{Voice,Senses}/Info.plist
-PASS v685.m1.voice_policy_parity_with_legacy_helper — artifact @ R2-POLICY block in scripts/tai-native/Voice/VoiceModule.swift equals scripts/tai-speech/TaiSpeechHelper.swift
-
-v6.8.5 M1 stall monitor, acceptance report, native build script and bundle identity: all production assertions passed. $0 — no provider, no network.

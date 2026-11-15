@@ -1,5 +1,6 @@
-// v6.8.7 decision 4 — AFM-first local brain. The production hybrid and Apple brain over a fake LocAI Senses invoke and a
-// fake Qwen; the policy is injected exactly as host.ts supplies it. Deterministic: proves no router model is consulted.
+// v6.8.7 decision 4 — TAI's local brain preference. The production hybrid and Apple brain over a fake LocAI Senses invoke and a
+// fake Qwen; the policy is injected exactly as host.ts supplies it. v6.8.7.3 D1: Automatic takes the typed decision on every Mac;
+// Apple first and Qwen first (the owner's choices) stay deterministic.
 // $0, no model, no network. Owner-Mac speed/quality comparison is the probe's hands-local-model-eval, not this file.
 import '../support/setup';
 import assert from 'node:assert/strict';
@@ -47,14 +48,12 @@ await provesAsync({ ...C, id: 'v687.local_brain.macos26_automatic_keeps_todays_r
   await r.brain.close!(); await none.brain.close!();
 });
 
-await provesAsync({ ...C, id: 'v687.local_brain.automatic_on_macos27_apple_answers_without_a_router_model', sourceRef: 'hybridBrain.localRoute (rules tier) → AppleBrain.respond' }, async () => {
+// v6.8.7.3 D1 replaces decision 4's "no model call decides who answers": Automatic on macOS 27 takes the typed decision
+// (alongside Apple's answer for a light turn). The full behaviour is tests/live-session/v6873-conversation.ts.
+await provesAsync({ ...C, id: 'v687.local_brain.automatic_on_macos27_takes_the_typed_decision', sourceRef: 'hybridBrain (v6.8.7.3 D1) → typed route' }, async () => {
   const r = await ready(rig({ preference: 'automatic', windowBasis: REPORTED }));
   const t = await r.ask('Tell me about the history of bridges.');
-  assert.equal(t.routerCalls, 0, 'no model call decides the route');
-  assert.equal(t.out, 'apple reply'); assert.equal(t.receipt.answeredBy, 'apple'); assert.equal(t.receipt.tier, 'rules');
-  assert.match(t.receipt.reason!, /^Automatic: Apple Intelligence is the default local brain/);
-  const simple = await r.ask('What is 12 plus 30?');
-  assert.equal(simple.receipt.intent, 'math'); assert.match(simple.appleArgs.prompt, /^Answer directly\. No tools/, 'a simple turn still gets no tools');
+  assert.equal(t.routerCalls, 1, 'the typed route decides'); assert.equal(t.out, 'qwen reply'); assert.equal(t.receipt.answeredBy, 'qwen');
   await r.brain.close!();
 });
 
@@ -88,16 +87,16 @@ await provesAsync({ ...C, id: 'v687.local_brain.qwen_conditions_are_stated', sou
   const asked = await img.ask('Ask Qwen what a suspension bridge is.');
   assert.equal(asked.out, 'qwen reply'); assert.match(asked.receipt.reason!, /You asked for Qwen/);
   // The packed request exceeds Apple's window: refused before Apple's model runs; the receipt says so.
-  const long = await ready(rig({ preference: 'automatic', windowBasis: REPORTED }));
+  const long = await ready(rig({ preference: 'apple-first', windowBasis: REPORTED }));
   const o = await long.ask(`Summarize this: ${'bridge span '.repeat(1200)}`);
   assert.equal(o.appleCalled, false, 'nothing was sent to Apple\'s model'); assert.equal(o.out, 'qwen reply');
   assert.equal(o.receipt.answeredBy, 'qwen'); assert.equal(o.receipt.contextOverflow, true); assert.match(o.receipt.reason!, /exceeds Apple Intelligence's \d+-token window\. Qwen answered\./);
   // Apple unavailable.
-  const off = await ready(rig({ preference: 'automatic', windowBasis: REPORTED }, { available: false }));
+  const off = await ready(rig({ preference: 'apple-first', windowBasis: REPORTED }, { available: false }));
   const u = await off.ask('Tell me about the history of bridges.');
   assert.equal(u.out, 'qwen reply'); assert.equal(u.receipt.answeredBy, 'qwen'); assert.match(u.receipt.reason!, /Apple Intelligence is unavailable, so Qwen answered/);
   // Apple fails mid-turn: Qwen answers and the receipt records the fallback (never silent).
-  const bad = await ready(rig({ preference: 'automatic', windowBasis: REPORTED }, { fail: true }));
+  const bad = await ready(rig({ preference: 'apple-first', windowBasis: REPORTED }, { fail: true }));
   const f = await bad.ask('Tell me about the history of bridges.');
   assert.equal(f.out, 'qwen reply'); assert.equal(f.receipt.answeredBy, 'apple-then-qwen'); assert.match(f.receipt.escalationReason!, /^Apple failed \(fixture failure\); Qwen answered\./);
   for (const b of [img, long, off, bad]) await b.brain.close!();

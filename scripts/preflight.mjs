@@ -38,8 +38,23 @@ export function claimProblems(path, current, baseline, declared, retired = []) {
     ...baseline.claims.filter(c => !current.claims.includes(c) && !retired.includes(c)).map(c => path + ': removed claim requires reviewed supersession ' + c),
   ];
 }
+/** The retired claims that apply: with no path, the ones retired everywhere (a suite may stop declaring those); with a
+ *  test file's path, those plus the ones retired for that file only (v6.8.7.3: `file` on a retirement). */
+export function retiredClaimsFor(retired, path) {
+  return retired.filter(r => !r.file || (path !== undefined && r.file === path)).map(r => r.claim);
+}
+/** v6.8.7.3: what the simulator captured (compiler version, whether it compiled, the last 4000 characters of the compiler's
+ *  or the simulation's own output). It used to be dropped, so a failed Swift compile said only "Swift compile failed". */
+export function nativeEvidence(out) {
+  if (!out || typeof out !== 'object') return '';
+  const parts = [];
+  if (typeof out.compiler === 'string') parts.push('compiler: ' + out.compiler);
+  if (typeof out.compiled === 'boolean') parts.push('compiled: ' + out.compiled);
+  if (typeof out.output === 'string' && out.output.trim()) parts.push('--- output (last 4000 characters) ---\n' + out.output.trim());
+  return parts.length ? '\n' + parts.join('\n') : '';
+}
 export function validateNativeResult(sim, out) {
-  if (!out || out.ran !== true || typeof out.compiler !== 'string' || !Array.isArray(out.rows) || !out.rows.length) throw new Error('PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: ' + sim + ' ' + (out?.reason ?? ''));
+  if (!out || out.ran !== true || typeof out.compiler !== 'string' || !Array.isArray(out.rows) || !out.rows.length) throw new Error('PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: ' + sim + ' ' + (out?.reason ?? '') + nativeEvidence(out));
   const seen = new Set();
   for (const row of out.rows) {
     const key = row.scenario + ':' + (row.listener ?? '');
@@ -91,7 +106,8 @@ export async function runPreflight({ native = false } = {}) {
   const retiredBaseline = [...expected].filter(p => retired.has(p)).length;
   if (files.length !== expected.size - retiredBaseline + added.length) problems.push('protected or added test inventory mismatch');
   // v6.8.6.5 Gate 1b: a claim of a removed feature may leave a baseline test and its suite's declaration (suites.RETIRED_CLAIMS).
-  const retiredClaims = (suites.RETIRED_CLAIMS ?? []).map(r => r.claim);
+  const retiredClaims = retiredClaimsFor(suites.RETIRED_CLAIMS ?? []);
+  const retiredFor = path => retiredClaimsFor(suites.RETIRED_CLAIMS ?? [], path);
   for (const [suite, claims] of Object.entries(priorIntent.SUITE_INTENT)) for (const claim of claims) if (!(intent.SUITE_INTENT[suite] ?? []).includes(claim) && !retiredClaims.includes(claim)) problems.push('removed suite declaration requires reviewed supersession: ' + suite + ':' + claim);
   const inherited = [];
   let dynamic = 0;
@@ -103,7 +119,7 @@ export async function runPreflight({ native = false } = {}) {
     const current = claimsFromSource(path, read(path));
     const prior = expected.has(path) ? claimsFromSource(path, original(path)) : { claims: [], dynamic: [] };
     const declared = intent.SUITE_INTENT[suite.id] ?? [];
-    problems.push(...claimProblems(path, current, prior, declared, retiredClaims));
+    problems.push(...claimProblems(path, current, prior, declared, retiredFor(path)));
     dynamic += current.dynamic.length;
     for (const c of current.claims) if (!declared.includes(c)) inherited.push({ path, claim: c, status: 'INHERITED_UNRESOLVED_REGISTRY_BINDING', source: BASE });
   }

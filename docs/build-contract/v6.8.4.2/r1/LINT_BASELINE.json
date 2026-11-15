@@ -1,9 +1,0 @@
-{
-  "source": "2f0bd88db559c416f338e82704b077284c0820a6",
-  "command": "eslint src --format json",
-  "exitCode": 1,
-  "errors": 346,
-  "warnings": 194,
-  "rawSha256": "a92f4051133ec566d7d084e6e233e4d67455f57d85a846445ebe0e5791ad359d",
-  "scope": "Initial whole-repository baseline, before corrective source edits. No rule/config changes."
-}

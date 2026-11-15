@@ -20,13 +20,30 @@ export interface MemoryStatus {
   manifest: MemoryStoreManifest; memories: number; bySource: Record<string, number>; vectors: Record<string, number>; pending: number;
   import: { at: number; lastAt: number; imported: number; files: Array<{ path: string; entries: number; imported: number }> } | null;
   reindexedAt: number | null; path: string; journal: string; embedderAvailable: boolean;
+  /** v6.8.7.3 D2: live memories per tier (past conversations not included) and how many past conversations are kept. */
+  byTier?: Partial<Record<'core' | 'known' | 'noticed', number>>; episodes?: number;
+  /** v6.8.7.3 Checkpoint B: whether the memory probe may age its own test memory (kept and enforced on the Mac). */
+  probeAging?: boolean;
 }
-export interface LearnedEntry { id: number; at: number; action: 'learned' | 'corrected' | 'deleted'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null }
+export interface LearnedEntry { id: number; at: number; action: 'learned' | 'noticed' | 'reinforced' | 'promoted' | 'corrected' | 'superseded' | 'expired' | 'deleted'; memoryId: string; before: string | null; after: string | null; by: string; turnRef: string | null;
+  /** v6.8.7.3 D2: the memory's tier now (null once deleted), why it was kept and when it fades. */
+  tier?: 'core' | 'known' | 'noticed' | null; why?: string | null; expiresAt?: number | null; category?: string | null; kind?: string | null; reinforcedCount?: number }
 export interface MemorySearchResult { basis: 'embedding' | 'keyword'; model: string | null; hits: MemoryHit[]; /** v6.8.6.5 Gate 5 */ fallback?: string; waitedMs?: number }
 
 export const memoryStatus = () => call<MemoryStatus>('status');
 export const memoryList = (opts: { includeDeleted?: boolean; limit?: number } = {}) => call<{ memories: TaiMemory[] }>(`list?limit=${opts.limit ?? 500}${opts.includeDeleted ? '&deleted=1' : ''}`).then(r => r.memories);
-export const learnedLog = (limit = 100) => call<{ log: LearnedEntry[] }>(`learned?limit=${limit}`).then(r => r.log);
+export const learnedLog = (limit = 100, tier?: 'core' | 'known' | 'noticed') => call<{ log: LearnedEntry[] }>(`learned?limit=${limit}${tier ? `&tier=${tier}` : ''}`).then(r => r.log);
+/** v6.8.7.3 D2: TAI used these memories (reinforce: the owner's next turn was not a correction; confirmed: checked in passing). */
+export const memoryUsed = (ids: string[], opts: { reinforce?: boolean; confirmed?: boolean; turnRef?: string } = {}) => call<{ memories: TaiMemory[] }>('used', { ids, ...opts }).then(r => r.memories);
+/** "That's wrong" / "forget that" (no replacement) deletes it; "no, it's …" replaces it. */
+export const memoryCorrect = (id: string, replacement: string | null, turnRef?: string) => call<{ corrected: boolean; removed?: boolean; memory?: TaiMemory; reason?: string }>('correct', { id, replacement, ...(turnRef ? { turnRef } : {}) });
+/** One button: forget everything TAI merely noticed. */
+export const memoryForgetNoticed = () => call<{ removed: number }>('forget-noticed', {}).then(r => r.removed);
+/** A session ended: its owner turns are read on the Mac once it is idle (noticing), and its summary kept as an episode. */
+export interface EndedSession { sessionId: string; mode: string; startedAt: number; summary?: string; turns: Array<{ id: string; role: 'user' | 'assistant'; text: string; restricted?: boolean }> }
+export const memorySessionEnded = (session: EndedSession) => call<{ queued: number }>('session-ended', { session });
+export const memorySessionActive = (active: boolean) => call<Record<string, unknown>>('session-active', { active });
+export const memoryNoticeStatus = () => call<{ queued: number; running: boolean; active: boolean; last: Record<string, unknown> | null }>('notice-status');
 export const memoryExport = () => call<Record<string, unknown>>('export');
 export const memoryPut = (memory: Omit<TaiMemory, 'id' | 'createdAt' | 'updatedAt'>, opts: { by?: 'owner' | 'tai' | 'verifier'; turnRef?: string } = {}) => call<{ memory: TaiMemory; duplicate: boolean }>('put', { memory, ...opts });
 export const memoryUpdate = (id: string, patch: { text?: string; kind?: TaiMemory['kind'] }) => call<{ memory: TaiMemory }>('update', { id, ...patch }).then(r => r.memory);
@@ -34,6 +51,8 @@ export const memoryRemove = (id: string) => call<{ removed: boolean }>('remove',
 export const memorySearch = (q: MemoryQuery & { vector?: number[]; model?: string }, signal?: AbortSignal) => call<MemorySearchResult>('search', q, signal);
 export const memoryImport = (files: Array<{ path: string; body: string }>) => call<{ imported: number; skipped: number }>('import', { files });
 export const memorySetBackend = (backend: 'apple-nl' | 'keyword' | 'browser') => call<MemoryStatus>('backend', { backend });
+/** The owner's switch for the memory probe's aging step; the launcher refuses the route while it is off. */
+export const memorySetProbeAging = (allowed: boolean) => call<MemoryStatus>('probe-aging', { allowed });
 export const memoryReindex = () => call<{ indexed: number }>('reindex', {});
 
 /** MemoryContract v1 over the launcher store. */

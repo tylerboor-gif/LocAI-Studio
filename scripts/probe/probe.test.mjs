@@ -1,6 +1,12 @@
 import './hands-native.test.mjs';
 import './ci-stage.test.mjs';
 import './browse-b.test.mjs';
+import './pickup.test.mjs';
+import './pickup-memory.test.mjs';
+import './pickup-desk.test.mjs';
+import './pickup-objects.test.mjs';
+import './pickup-replica.test.mjs';
+import './desk-1.test.mjs';
 // v6.8.6.4 Gate 1b — probe kit and verifier, against fixtures (Linux CI; no Mac, no network, no GitHub).
 //   node --test scripts/probe/
 import { test } from 'node:test';
@@ -676,7 +682,7 @@ test('ready-voice-stop: Pocket must be warm and audible again after the worker k
   };
   const r = await ensurePocketRecovered({ fetchImpl, sleep: async () => {} }, 'pocket:jean');
   assert.equal(r.ok, true); assert.equal(warms, 1, 'a cold Pocket is warmed once, then waited for'); assert.equal(r.metrics.recoveredAudible, true);
-  const never = await ensurePocketRecovered({ fetchImpl: async (u, i) => String(u).includes('readiness') ? json({ state: 'cold' }) : fetchImpl(u, i), sleep: async () => {}, now: (() => { let t = 0; return () => (t += 20_000); })() }, 'pocket:jean', { timeoutMs: 60_000 });
+  const never = await ensurePocketRecovered({ fetchImpl: async (u, i) => String(u).includes('readiness') ? json({ state: 'cold' }) : fetchImpl(u, i), sleep: async () => {} }, 'pocket:jean', { timeoutMs: 60_000, now: (() => { let t = 0; return () => (t += 20_000); })() });  // v6.8.7.3 D10: the fake clock goes in the options (it sat in ctx and the test waited 60 real seconds)
   assert.equal(r.ok && never.ok, false); assert.equal(never.code, 'POCKET_NOT_RECOVERED');
   const silent = await ensurePocketRecovered({ fetchImpl: async (u, i) => { const x = await fetchImpl(u, i); if (String(u).includes('/tai/pocket/status')) { const b = await x.json(); return json({ receipts: b.receipts.map(({ playAckMs, ...rest }) => rest) }); } return x; }, sleep: async () => {} }, 'pocket:jean', { now: (() => { let t = 0; return () => (t += 1000); })() });
   assert.equal(silent.ok, false);

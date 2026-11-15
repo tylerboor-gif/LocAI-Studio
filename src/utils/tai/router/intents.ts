@@ -24,6 +24,16 @@ export const ROUTER_SCHEMA = Object.freeze({
 
 export const ROUTER_INSTRUCTIONS = "You classify one message the owner said to TAI, LocAI's assistant. Return only the fields asked for. Do not answer the message. Choose intent \"unknown\" when unsure; never guess a different one.";
 
+/* v6.8.7.3 Desk Lab rework (D11): while the Desk Lab runs and the owner lets TAI see the desk, the same decision gains
+ * one field, and its instructions carry the desk's fact (senses/deskSense.ts deskFactLine). With the desk off the
+ * schema and the instructions are exactly the ones above. */
+export const DESK_LOOK_FIELD = Object.freeze({ name: 'needs_desk_look', kind: 'enum', choices: ['none', 'object', 'desk'],
+  description: 'Does answering need a picture from the desk camera? object: the message is about the one object the owner is pointing at or holding. desk: it is about the things on the desk in general (which one, where, where to start, what is there). none: anything else, including questions the desk has nothing to do with.' } as const);
+export const DESK_ROUTER_SCHEMA = Object.freeze({ name: ROUTER_SCHEMA.name, fields: [...ROUTER_SCHEMA.fields, DESK_LOOK_FIELD] } as const);
+export const deskRouterInstructions = (factLine: string) => `${ROUTER_INSTRUCTIONS} ${factLine} Set needs_desk_look to "none" unless the message is about those objects or the desk.`;
+/** The desk field of a typed decision: one of its three choices, or none for anything else. */
+export function deskLookOf(values: unknown): 'none' | 'object' | 'desk' { const v = (values as Record<string, unknown> | null)?.needs_desk_look; return v === 'object' || v === 'desk' ? v : 'none'; }
+
 export interface TypedRoute { intent: Intent; fast_lane_ok: boolean; needs_fresh_information: boolean; reasoning_depth: typeof REASONING_DEPTHS[number]; needs_frontier: boolean }
 
 /** Strict validation of a typed decision. Apple's schema-constrained output should always pass; a fixture or a

@@ -13,8 +13,15 @@ import { checkKeywordRouting } from '../utils/tai/insights/localChecker';
 import { verdictFor } from '../utils/tai/insights/verdicts';
 import { routingShares } from '../utils/tai/insights/view';
 import type { InsightsSummary } from '../utils/tai/insights/client';
-import { Button, ButtonRow, Disclosure, Field, PageColumns, Select, SettingRow, Surface, SurfaceHead } from './ui';
+import { Button, ButtonRow, Disclosure, Field, Legend, PageColumns, Select, SettingRow, Surface, SurfaceHead, type LegendTone } from './ui';
 import { Gap, VerdictLine } from './insights/parts';
+import { PccQuotaLine } from './PccQuotaLine';
+import { loadLocalBrainPreference, routingRuleInWords } from '../utils/tai/localBrain';
+import { loadCloudPrefs } from '../utils/tai/cloudPrefs';
+
+// The "Who answered" bar: one colour per answerer, each named in the legend beside it.
+const shareKey = (label: string) => label.split(' ')[0].toLowerCase();
+const SHARE_TONE: Record<string, LegendTone> = { apple: 'green', 'apple-assisted': 'green-accent', qwen: 'accent', looked: 'amber', sent: 'neutral' };
 
 type Decision = { id: string; kind: string; at: number; choice?: string; tier?: string; reason?: string; inputs?: { text?: string }; typed?: { intent?: string | null }; timings?: { routeMs?: number } };
 type Pin = 'auto' | 'apple' | 'qwen';
@@ -63,14 +70,20 @@ export function RoutingLab({ summary = null }: { summary?: InsightsSummary | nul
 
   const main = (
     <>
+      <Surface data-routing-rule>
+        <SurfaceHead title="The rule in force" />
+        <p className="ui-setting-help">{routingRuleInWords(loadLocalBrainPreference(), loadCloudPrefs())}</p>
+        <PccQuotaLine />
+      </Surface>
       <Surface data-routing-who>
         <SurfaceHead title="Who answered" help={summary ? `${summary.turns} turn${summary.turns === 1 ? '' : 's'} in this period` : undefined} />
         {shares && shares.some(s => s.count) ? (
           <>
             <div className="ins-stack" role="img" aria-label={shares.map(s => `${s.label}: ${s.count}`).join(', ')}>
-              {shares.filter(s => s.count).map(s => <span key={s.label} className={`ins-stack-seg is-${s.label.split(' ')[0].toLowerCase()}`} style={{ width: `${(s.share ?? 0) * 100}%` }} />)}
+              {shares.filter(s => s.count).map(s => <span key={s.label} className={`ins-stack-seg is-${shareKey(s.label)}`} data-series={shareKey(s.label)} style={{ width: `${(s.share ?? 0) * 100}%` }} />)}
             </div>
-            <ul className="ins-stack-legend">{shares.map(s => <li key={s.label}><span>{s.label}</span><strong>{s.count}</strong><span>{s.share == null ? '' : `${Math.round(s.share * 100)}%`}</span></li>)}</ul>
+            <Legend label="Who answered, by colour" data-routing-who-legend
+              items={shares.map(s => ({ id: shareKey(s.label), label: s.label, tone: SHARE_TONE[shareKey(s.label)] ?? 'neutral', value: s.count, detail: s.share == null ? '' : `${Math.round(s.share * 100)}%` }))} />
           </>
         ) : <Gap>No turns in this period yet.</Gap>}
       </Surface>

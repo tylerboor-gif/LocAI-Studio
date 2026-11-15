@@ -1,0 +1,13 @@
+/* v6.8.7.3 D2 — TAI Activity → TAI memory ("What TAI remembers", past conversations, "TAI learned"). Layout only: the
+   cards, buttons, fields, menus and folds are the shared blocks (78-ui-blocks.css). Light and dark via the shared variables. */
+.tmem { display: grid; gap: var(--ui-gap, 14px); min-width: 0; }
+.tmem-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.tmem-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 10px; max-height: 26rem; overflow-y: auto; }
+.tmem-list > li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); }
+.tmem-list > li:first-child { padding-top: 0; border-top: 0; }
+.tmem-item { display: grid; gap: 2px; min-width: 0; flex: 1 1 16rem; }
+.tmem-text { overflow-wrap: anywhere; color: var(--text); }
+.tmem-meta { font-size: 12px; color: var(--text-dim); }
+.tmem-tier { font-weight: 560; color: var(--text-dim); }
+.tmem-date { font-size: 12px; color: var(--text-dimmer); }
+.tmem-edit { display: grid; gap: 8px; flex: 1 1 100%; }

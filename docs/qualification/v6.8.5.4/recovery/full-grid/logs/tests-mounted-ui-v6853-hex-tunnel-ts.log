@@ -1,7 +1,0 @@
-PASS v6853.d1.full_tunnel_owns_the_viewport_and_settles — production-behavior @ horizonBus.tunnel → horizonFrame u.tunnel / win / stage / bounds
-PASS v6853.d1.mini_lit_in_transit_at_its_real_position — production-behavior @ horizonFrame onT (minimized + tunnel)
-PASS v6853.d1.live_sliders_replace_not_stack_reduced_hold_arrival — production-behavior @ horizonBus tunnel controller (settings read per frame)
-PASS v6853.d1.slider_ranges_and_saved_looks — production-behavior @ TAI_APPEARANCE_LIMITS / sanitizeTaiAppearance
-PASS v6853.d1.one_canvas_ported_corridor — source-static @ horizonShader.ts u_tunnel; TaiCompanion slider placement
-
-v6.8.5.3 Gate D1 — Hex Tunnel in the one horizon canvas (bus projection + shader contract; pixels are browser evidence): all production assertions passed. $0 — no provider, no network.

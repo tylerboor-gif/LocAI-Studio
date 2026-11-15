@@ -185,6 +185,9 @@ await provesAsync({ ...C, id: 'v6863.g.brief_bounded_truthful_and_egress_gated',
 
 await provesAsync({ ...C, id: 'v6863.g.next_conversation_and_remote_delivery', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'triggers.mjs notices + nextConversation.withTriggerNotices + GET /remote/api/notices' }, async () => {
   const brain = { source: 'qwen-local', streaming: false, respond: async (t: string) => `brain: ${t}` } as unknown as TaiResponder;
+  // v6.8.7.3 (owner, question 8): the reminder held in quiet hours above is told at the next conversation; hear it first.
+  const held = withTriggerNotices(brain, { refreshMs: 0, now: () => clock });
+  assert.match(await held.respond('Hello TAI', { turnIndex: 1 } as TaiResponderContext), /It was your quiet time at 11:00\s?PM, so I held this reminder: “Stretch\.”/);
   calendar = [events(0, 9, 'Dentist')]; await runTriggerNow(MORNING_BRIEF_ID); await claimAndRun();
   const r = withTriggerNotices(brain, { refreshMs: 0, now: () => clock });
   const ctx = { turnIndex: 1 } as TaiResponderContext;

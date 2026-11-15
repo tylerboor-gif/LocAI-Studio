@@ -148,6 +148,12 @@ async function captureLookNow(opts: { source: LookSource; deviceId?: string; tar
   if (opts.signal?.aborted) throw new DOMException('Look cancelled before capture', 'AbortError');
   return nativeLook<LookCapture>({ source: opts.source, ...(opts.deviceId ? { deviceId: opts.deviceId } : {}), ...(opts.target ? { target: opts.target } : {}), consentRef: grant.consentRef }, opts.signal);
 }
+/** v6.8.7.3 D7 — the look capture for a cut-out the owner lifted in the Desk Lab and then enlarged. Nothing is captured
+ *  here: LocAI Senses made the cut-out at the lift, the launcher has just put its own copy in the model's single-use slot
+ *  (`held`), and `shown` is what the page displays. From here it is an ordinary camera look: showCapture → confirmLook. */
+export function liftedCapture(held: { imageRef: string; expiresAt: number; sha256: string; fixture?: boolean }, shown: { dataUri: string; width: number; height: number; bytes: number }): LookCapture {
+  return { imageRef: held.imageRef, expiresAt: held.expiresAt, sha256: held.sha256, preview: shown.dataUri, source: 'camera', width: shown.width, height: shown.height, bytes: shown.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: held.fixture === true };
+}
 export const discardCapture = (imageRef: string) => launcherPost<{ ok: true; discarded: boolean }>('/tai/local/vision/discard', { imageRef });
 
 /** SHA-256 (hex) of the bytes a data URI carries: what the page actually shows. */
@@ -163,7 +169,7 @@ export async function previewSha256(dataUri: string): Promise<string> {
 // ── the one look state ───────────────────────────────────────────────────────────────────────────
 export type LookPhase = 'idle' | 'clarifying' | 'requested' | 'selecting' | 'capturing' | 'confirming' | 'armed' | 'sending' | 'examining' | 'responding'
   | 'answered' | 'refused' | 'failed' | 'cancelled' | 'discarded';
-export interface ArmedLook { capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean; subject?: LookSubject }
+export interface ArmedLook { /** v6.8.7.3 D11: what LocAI knows about this picture (a desk object's number, or the numbers drawn on the desk); added to the look's instruction */ note?: string; /** when set and there is no fixed question: only an owner turn this accepts takes the look */ accept?: (userText: string) => boolean; capture: LookCapture; question: string | null; targetLabel?: string; armedAt: number; expiresAt: number; operationId: number; capturedAt: number; retain: boolean; subject?: LookSubject }
 /** Transient Vision Evidence for the current test: the exact frame, what happened and TAI's answer. Never persisted. */
 export interface LookEvidence {
   capture: LookCapture; targetLabel?: string; question: string | null; confirmedAt: number | null;
@@ -275,7 +281,7 @@ const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
  * hash, then arm the look for one turn. With a question, only that exact question takes it; without, the next owner
  * turn (typed or spoken) does. Fails closed: a mismatch or expiry discards the capture.
  */
-export async function confirmLook(opts: { question?: string; retain?: boolean } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
+export async function confirmLook(opts: { question?: string; retain?: boolean; accept?: (userText: string) => boolean; note?: string } = {}, confirm = (imageRef: string, sha256: string) => launcherPost<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })): Promise<ArmedLook> {
   const ev = state.evidence;
   if (state.phase !== 'confirming' || !ev) throw new Error('There is no capture waiting for your confirmation.');
   const operationId = state.operationId;
@@ -290,7 +296,7 @@ export async function confirmLook(opts: { question?: string; retain?: boolean } 
   try { await confirm(capture.imageRef, shown); }
   catch (e) { if (current()) { dropEvidence(); set({ phase: 'refused', armed: null, detail: String((e as Error)?.message ?? e) }); } throw e; }
   if (!current()) { void discardCapture(capture.imageRef).catch(() => undefined); throw new Error('That capture was replaced, expired or discarded while you confirmed it; nothing was shown to TAI.'); }
-  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(state.subject ? { subject: state.subject } : {}) };
+  const armed: ArmedLook = { operationId, capture, question: opts.question?.trim() || null, targetLabel: ev.targetLabel, armedAt: now(), expiresAt: Math.min(capture.expiresAt, now() + LOOK_TTL_MS), capturedAt: ev.capturedAt, retain: opts.retain === true, ...(opts.accept ? { accept: opts.accept } : {}), ...(opts.note ? { note: opts.note.slice(0, 900) } : {}), ...(state.subject ? { subject: state.subject } : {}) };
   schedule(armed.expiresAt, () => { if (state.armed === armed) discardLook('expired'); });
   set({ phase: 'armed', armed, evidence: { ...ev, question: armed.question, confirmedAt: now(), retain: armed.retain } });
   return armed;
@@ -299,7 +305,8 @@ export async function confirmLook(opts: { question?: string; retain?: boolean } 
 export function lookFor(userText: string): ArmedLook | null {
   const a = state.armed;
   if (!a || !lookOperationCurrent(a.operationId) || now() >= a.expiresAt) return null;
-  return a.question && norm(a.question) !== norm(userText) ? null : a;
+  if (a.question) return norm(a.question) !== norm(userText) ? null : a;
+  return a.accept && !a.accept(userText) ? null : a;
 }
 /** Take the armed look for this turn: single use, so the next turn has no image. */
 export function takeLook(userText: string): ArmedLook | null {
@@ -386,6 +393,7 @@ export function lookInstruction(look: ArmedLook): string {
       : look.capture.source === 'screen'
       ? 'For a screen: name concrete visible problems (text clipped or cut off, content overflowing its box or the window, overlapping elements, misalignment, uneven spacing, unreadable contrast) and where they are. Use two labelled parts: "What I can see" (visible evidence only) and "Possible causes" (your guesses, marked as guesses). If nothing looks wrong, say so.'
       : 'For a camera still: say what the owner appears to be holding or showing and how sure you are. Do not identify people or guess their age, ethnicity, health or other personal traits.',
+    ...(look.note ? [look.note] : []),
   ].join('\n');
 }
 

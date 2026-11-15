@@ -1,4 +1,0 @@
-PASS v6667.led.canonical_price — production-behavior @ pricingProvenance.publishedTextPrices → exactPricing.exactTextPrice
-PASS v6667.reissue.no_family_as_published — production-behavior @ pricingProvenance.publishedTextPrices exact-id gate
-
-v6.6.6.7 published canonical exact pricing: all production assertions passed. $0 — no provider, no network.

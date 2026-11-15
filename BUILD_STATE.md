@@ -1,6 +1,47 @@
-# v6.8.7.2 — Check-Up (in development)
+# v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
 
-**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.2. Branch `claude/determined-goodall-sby9f7` from `main`
+**CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from
+`main` at `25e25e69`. The candidate is the branch tip of the push that records this (its SHA is in the session report).
+**The milestone full grid has not completed.** Attempt 1 (run 43734884754, source `289dd1b4`) failed provisioning (Python 3.15
+and Pillow; fixed in `milestone-full-grid.yml`). Attempt 2 (run 43738723676, source `61ed832a`) passed provisioning and
+readiness, then stopped in the native preflight (`screen-geometry Swift compile failed`) before any test. **Both are NOT RUN /
+INCOMPLETE evidence, never a pass or a fail.** The preflight now reports the compiler's output; the screen-geometry cause is
+not yet classified (the Swift is identical to `main` and passes on Linux; a sandbox diagnostic is waiting for the sandbox Mac).
+Ty accepted both failures ("we'll fix it next time"); the testing apparatus / grid modernization effort from this build **remains OPEN**, carried to v6.8.7.4. No product code, test or grading rule changed. Separately, the sandbox CI on `609c6f4e` (run 43731794850, not the grid) passed
+except `evals-package-build` (no full Xcode on the VM; environment; Ty accepted it). Pull request #110 (updated to the final tip)
+is open for Ty to review and merge.
+
+**What is built:** every gate of the plan (routing, memory and its screen, Mac-side store, Say and late delivery, source
+pills, talking over TAI, check-up skills, cleanup) and the reworked Desk Lab (corners, desk memory, numbered objects,
+selecting by pointing or a closing hand, the copy from the at-rest picture, open and closed hand, TAI on the picture, the
+look switch, names, "more sides").
+
+**What Ty's Mac showed (his `desk-1` and `desk-2` runs):** desk memory held on his black mat (shimmer 0, no relearns);
+handling was recognised; TAI flew onto the picture and moved out of a hand's way. His second `desk-2` run on `bb9a2bd6`
+was 4 pass, 3 fail, 3 not run. By hand, he confirmed the "what is this" look and the look switch (the probe's failure is
+put down to answering before TAI's turn finished; not proven), and accepted handing a copy to TAI (very slow).
+**Accepted debt:** "more sides" does not work yet (26 tried, 0 added); "where do I start?" and name suggestions are
+unproven on his Mac; the three `desk-1` steps that never ran; `pickup-b` not re-run after the rework. Looks are slow
+(one: about 85 s from question to first audio; Qwen's own answer was 6.5 s of it). **Open and not on his accepted list:**
+`desk-select` (1 of 3 by pointing in `desk-1`) was never re-run.
+
+**What was checked where:** Linux (typecheck, quick lane, preflight, design lint: results in the session report) and the
+sandbox Mac on `525a877a` (the code of the fixes; `bb9a2bd6`, the commit Ty ran, differs from it in documents only).
+Nothing in the Desk Lab changed after `bb9a2bd6`. The closing pushes change documents, the words of the release notes and the milestone workflow file only.
+
+Close-out: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md) · status and exceptions: [RESUME](RESUME.md) (also kept as
+[RESUME at close](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md)). Next: v6.8.7.4 (TAI optimization; Gate 0 is
+diagnostics), then the Hub and code-map build.
+
+# v6.8.7.3 — earlier state (superseded by the entry above; historical)
+
+Desk Checkpoints 1 and 2 were built and run in turn on Ty's Mac (`c90d681b`, `37df728c`, `bb9a2bd6`); see the entry above
+and [Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md) and
+[Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md) for the working detail.
+
+# v6.8.7.2 — Check-Up (merged into main at 25e25e69; historical)
+
+**CLOSED AND MERGED into `main` (`25e25e69`, the baseline v6.8.7.3 was built on) · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.2. Branch `claude/determined-goodall-sby9f7` from `main`
 at `1033685b`. Done and pushed: Gate 0 (leftovers probe-first, exact Apple counts, Ollama removed, insight blocks), Gate 1
 (Fable 5.2, GPT-6.1 Terra, Gemini 4 Carbon and Hydrogen through the shared authorities), Gates 3–6 (verdicts; the Decision
 Lab's TAI's models lens with Overview, Health, Skills, Routing, Turns and Workbench; TAI Diagnostics retired; Squad › New

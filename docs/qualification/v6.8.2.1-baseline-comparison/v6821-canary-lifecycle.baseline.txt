@@ -1,1 +1,0 @@
-# tests/provider-wire/v6821-canary-lifecycle.tsx vs baseline-v6.8.2 (exit 1)

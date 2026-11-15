@@ -36,6 +36,9 @@ export interface ContextManifest {
   supplied: Array<{ id: string; kind: string; tokens: number }>;
   omitted: Array<{ id: string; kind: string; reason: 'passage-budget' | 'memory-budget' | 'history-budget' | 'overflow' }>;
   truncated: Array<{ id: string; kind: string; fromChars: number; toChars: number }>;
+  /** v6.8.7.3 D1: earlier turns the model's own retained session covers (Apple's native session), instead of being
+   *  supplied again: how many turns LocAI Senses holds for it and their token count. Null: not reported or not counted. */
+  retained?: { turns: number | null; tokens: number | null; basis: string };
 }
 
 export const TAI_SESSION_VERSION = 1 as const;
@@ -248,6 +251,9 @@ export type TaiInterruptionPolicy = 'conversational' | 'immediate' | 'unavailabl
 export interface TaiConfigReceiptV1 { schema: 'locai.tai.modelConfig/1'; section: 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid'; configId: string; values: Record<string, string | number | null>; defaults: boolean;
   /** Apple only: the guardrail mode LocAI Senses confirmed it opened the session with (never assumed from the request). */
   effectiveGuardrails?: string }
+/** v6.8.7.3 D5 — one page a web answer used (browser/webSources.ts builds it): the site's name for its pill; opened, the
+ *  page title, address, when LocAI read it (ms) and the passages the answer was given. `labels`: the [W1]… markers. */
+export interface TaiWebSource { labels: string[]; site: string; title: string; url: string; fetchedAt: number; passages: string[] }
 /** v6.8.5 M3–M5 — routing facts for one turn. Apple's model reports no confidence; none is invented here. */
 export interface TaiTurnRoute {
   answeredBy: 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'none';
@@ -258,6 +264,8 @@ export interface TaiTurnRoute {
   /** v6.8.7.1 Gate 4 (D5): the context packer's record for the model call (context/budget.ts): what was supplied,
    *  omitted and cut, per slice, and whether the token counts were exact or estimated. */
   contextManifest?: ContextManifest;
+  /** v6.8.7.3 D5: the pages a web answer used, shown as source pills under the reply (never spoken). */
+  webLookup?: { sources: TaiWebSource[] };
   decisionId?: string;
   tier?: 'rules' | 'apple-model' | 'keyword-fallback';
   intent?: string;
@@ -268,6 +276,15 @@ export interface TaiTurnRoute {
   routeMs?: number;
   schemaValid?: boolean;
   refusal?: boolean;
+  /** v6.8.7.3 D1: the pre-screen's flag, the routing arrangement in force, a decision that arrived after Apple's words
+   *  were released, a reply caught as a non-answer before it was shown or spoken, and the model that actually answered. */
+  preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
+  arrangement?: 'parallel' | 'prescreen';
+  decisionLate?: boolean;
+  nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice' };
+  answeredModel?: { requested: string; resolved: string | null };
+  /** v6.8.7.3 D1: why an automatic step up to Apple's private cloud was not taken (private sources, or the quota). */
+  cloudHeld?: string;
   contextOverflow?: boolean;
   escalationReason?: string;
   reason?: string;
@@ -583,7 +600,7 @@ export function reduceTaiSession(s: TaiSessionV1, e: TaiSessionEvent): TaiSessio
       const answeredBy = e.route.answeredBy ?? a.route?.answeredBy;
       const inherited = answeredBy === 'cloud' ? [] : s.turns.slice(0, Math.max(0, at)).flatMap(t => [...(t.restrictedSources ?? []), ...(t.mailDerived ? ['mail' as const] : [])]);
       const restricted = [...new Set([...(a.restrictedSources ?? []), ...(e.route.restrictedSources ?? []), ...(e.route.mailDerived ? ['mail' as const] : []), ...inherited])];
-      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
+      return { ...s, turns: upsertAssistant(s, e.responseId, t => ({ ...t, route: { ...t.route, ...e.route }, ...(e.route.answeredModel ? { model: e.route.answeredModel } : {}), ...(e.route.mailDerived || t.mailDerived ? { mailDerived: true } : {}), ...(restricted.length ? { restrictedSources: restricted } : {}), updatedAt: e.at })) };
     }
     case 'response.evidence': {
       const a = assistant(s, e.responseId);

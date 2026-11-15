@@ -140,6 +140,27 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-disclosure-body { padding: 4px 4px 8px 24px; font-size: 13px; color: var(--text-dim); }
 .ui-disclosure-body pre { margin: 8px 0; padding: 9px 11px; border-radius: 8px; background: color-mix(in srgb, var(--text) 6%, transparent); overflow-x: auto; font-size: 12px; }
 
+/* ── Pill (v6.8.7.3): a row of small buttons, one opens into a panel below ── */
+.ui-pill-group { display: grid; gap: 8px; margin-top: 8px; min-width: 0; }
+.ui-pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui-pill {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 26px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid var(--ui-glass-border); background: var(--ui-glass-2); color: var(--text); font: inherit; font-size: 12px; font-weight: 550;
+  cursor: pointer; box-shadow: inset 0 1px 0 var(--ui-glass-edge);
+}
+.ui-pill-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 22ch; }
+.ui-pill:hover { background: color-mix(in srgb, var(--ui-accent) 10%, var(--ui-glass-2)); }
+.ui-pill:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.ui-pill.is-open { border-color: color-mix(in srgb, var(--ui-accent) 55%, transparent); background: color-mix(in srgb, var(--ui-accent) 14%, var(--ui-glass-2)); }
+.ui-pill-chevron { color: var(--text-dim); transition: transform 140ms ease; flex-shrink: 0; }
+.ui-pill.is-open .ui-pill-chevron { transform: rotate(180deg); }
+.ui-pill-panel {
+  padding: 12px 14px; border-radius: var(--ui-radius-sm); border: 1px solid var(--ui-glass-border); background: var(--ui-glass-2);
+  box-shadow: inset 0 1px 0 var(--ui-glass-edge), 0 1px 2px rgba(0, 0, 0, 0.06); font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; min-width: 0;
+}
+.ui-pill-panel h4, .ui-pill-panel strong { color: var(--text); }
+.ui-pill-panel blockquote { margin: 8px 0; padding: 6px 10px; border-left: 3px solid color-mix(in srgb, var(--ui-accent) 45%, transparent); color: var(--text); font-size: 12.5px; line-height: 1.5; }
+
 /* ── SettingRow ──────────────────────────────────────────────────────────── */
 /* Flex with wrap: label and help take the room they need (at least 14rem); the control sits beside them, or below when
    the column is narrow. A label never collapses to one letter per line. */
@@ -167,10 +188,101 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-page-columns { display: grid; gap: var(--ui-gap); grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); align-items: start; }
 .ui-page-columns.is-single { grid-template-columns: minmax(0, 1fr); }
 .ui-page-main, .ui-page-side { display: grid; gap: var(--ui-gap); min-width: 0; align-content: start; }
-.desk-lab-canvas { display: block; background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); }
+/* Desk Lab stage (v6.8.7.3 D6): live video, the skeleton canvas over it, and an overlay layer; its aspect ratio is set by the renderer. */
+.desk-lab-stage { position: relative; width: 100%; max-width: 1120px; aspect-ratio: 16 / 9; overflow: hidden; background: var(--ui-glass-2); border-radius: var(--ui-radius-sm); }
+.desk-lab-picture, .desk-lab-overlay { position: absolute; inset: 0; }
+.desk-lab-overlay { pointer-events: none; }
+.desk-lab-video, .desk-lab-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: fill; }
+.desk-lab-video[hidden] { display: none; }
 .desk-lab-expanded { max-width: calc(100vw - 48px); max-height: calc(100dvh - 48px); padding: 0; border: 0; background: transparent; color: var(--text); }
 .desk-lab-expanded::backdrop { background: rgba(0, 0, 0, 0.65); }
-.desk-lab-expanded .desk-lab-canvas { max-height: calc(100dvh - 220px); object-fit: contain; }
+.desk-lab-expanded .desk-lab-stage { max-width: none; max-height: calc(100dvh - 180px); }
+/* Desk Lab rework: the status line stays on one line (it must not push the preview down); the state chip sits at its end. */
+.desk-lab-status { display: flex; align-items: center; gap: 10px; white-space: nowrap; overflow: hidden; }
+.desk-lab-status > strong { overflow: hidden; text-overflow: ellipsis; }
+.desk-chip { flex: none; margin-left: auto; padding: 1px 10px; border-radius: 999px; border: 1px solid color-mix(in srgb, var(--ui-accent) 55%, transparent); color: var(--text); font-weight: 600; }
+/* The desk over the preview: the marked work area, each known object's outline and number tag, the ring that fills while a finger points. */
+.desk-objects { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.desk-objects polygon, .desk-objects polyline { fill: none; vector-effect: non-scaling-stroke; }
+.desk-area { stroke: rgba(255, 255, 255, 0.75); stroke-width: 1.5; stroke-dasharray: 8 6; }
+.desk-area.is-marking { stroke: var(--ui-accent); stroke-dasharray: none; stroke-width: 2; }
+.desk-outline { stroke: var(--ui-accent); stroke-width: 2; stroke-linejoin: round; }
+.desk-outline.is-unsure { stroke-dasharray: 6 5; }
+.desk-outline.is-selected { stroke-width: 4; stroke: #ffd24a; }
+.desk-outline.is-quiet { opacity: 0.35; }
+/* D11: TAI is pointing this one out (desk.highlight). */
+.desk-outline.is-highlighted { stroke: #7dff9a; stroke-width: 5; animation: desk-highlight 0.9s ease-in-out infinite alternate; }
+@keyframes desk-highlight { from { opacity: 1; } to { opacity: 0.45; } }
+.desk-tag-label { padding: 0 8px; border-radius: var(--ui-radius-sm); background: rgba(0, 0, 0, 0.6); color: #7dff9a; font-size: 12px; line-height: 24px; }
+@media (prefers-reduced-motion: reduce) { .desk-outline.is-highlighted { animation: none; } }
+.desk-ring { stroke: #ffffff; stroke-width: 5; stroke-linejoin: round; stroke-dasharray: 100; stroke-dashoffset: 100; animation: desk-ring linear forwards; }
+@keyframes desk-ring { to { stroke-dashoffset: 0; } }
+.desk-tag { position: absolute; transform: translate(0, -100%); display: inline-flex; gap: 4px; pointer-events: auto; white-space: nowrap; }
+.desk-tag .ui-button { min-width: 0; padding: 0 8px; background: rgba(0, 0, 0, 0.6); color: #fff; }
+.desk-tag.is-selected .ui-button:first-child { background: #ffd24a; color: #111; }
+.desk-marking { position: absolute; inset: 0; pointer-events: auto; cursor: crosshair; background: rgba(0, 0, 0, 0.25); }
+.desk-corner { position: absolute; transform: translate(-50%, -50%); width: 22px; height: 22px; border-radius: 50%; background: var(--ui-accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: 12px; }
+.desk-marking-ask { position: absolute; left: 50%; top: 8px; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 999px; background: rgba(0, 0, 0, 0.75); color: #fff; font-weight: 600; white-space: nowrap; }
+/* D10: TAI took a picture — a short white flash over the preview. Mini TAI on the preview leans toward the selected
+   object; one short text answer sits beside him. */
+.desk-flash { position: absolute; inset: 0; pointer-events: none; background: #fff; opacity: 0; animation: desk-flash 350ms ease-out forwards; }
+@keyframes desk-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
+.tai-dock[data-tai-desk="on"] .tai-dock-orb { transform: translate(var(--tai-desk-dx, 0px), var(--tai-desk-dy, 0px)) rotate(var(--tai-desk-lean, 0deg)); transition: transform 320ms ease-out; }
+/* A copy is being carried: he holds still, ready to take it — one quiet accent ring, no motion. */
+.tai-dock[data-tai-desk-receiving="on"] .tai-dock-orb { border-radius: 50%; box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui-accent) 60%, transparent), 0 0 0 7px color-mix(in srgb, var(--ui-accent) 14%, transparent); }
+.tai-desk-bubble { position: absolute; top: 0; width: max-content; max-width: 260px; margin: 0; pointer-events: auto; }
+.tai-desk-bubble[data-side="right"] { left: calc(100% + 12px); }
+.tai-desk-bubble[data-side="left"] { right: calc(100% + 12px); }
+.tai-desk-bubble .ui-note { margin: 0; }
+/* The replicator (v6.8.7.3 D7): a copy of a held object on the stage's overlay. Sizes are shares of the stage, so the copy
+   keeps its place when the stage is enlarged. Only the things a person can press take pointer events. */
+.replica { position: absolute; z-index: 1; transform: translate(-50%, -50%); transition: width 0.35s ease, left 0.14s linear, top 0.14s linear; }
+/* The flip (a wrist roll, or the Flip button): the face shown turns over quickly; with one view the other side is its mirror. */
+.replica-face { width: 100%; height: 100%; }
+.replica-face.is-flipping { animation: replica-flip 260ms ease-out both; }
+@keyframes replica-flip { from { transform: perspective(600px) rotateY(90deg); } to { transform: perspective(600px) rotateY(0deg); } }
+.replica-image.is-mirrored, .replica-shelf-item img.is-mirrored { transform: scaleX(-1); }
+.replica-turn { width: 100%; height: 100%; transition: transform 0.14s linear; }
+.replica-image { display: block; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45)); user-select: none; }
+.replica[data-replica-mode]:not([data-replica-mode=""]) .replica-image { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--ui-accent) 80%, transparent)); }
+/* Ty, desk-1: the copy over his hand was awkward to steer. While it is held it is see-through, so the hand and its joints show. */
+.replica[data-replica-mode="grabbed"] .replica-image, .replica[data-replica-mode="turning"] .replica-image { opacity: 0.55; }
+.replica-image { transition: opacity 0.12s linear; }
+.replica.is-arriving .replica-image { animation: replica-peel 1.1s ease-out both; }
+@keyframes replica-peel {
+  0% { opacity: 0; transform: scale(0.55); filter: drop-shadow(0 0 0 transparent); }
+  45% { opacity: 1; filter: drop-shadow(0 0 22px color-mix(in srgb, var(--ui-accent) 90%, white)); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes replica-fade { from { opacity: 0; } to { opacity: 1; } }
+.replica-scan { position: absolute; overflow: hidden; border: 1px solid color-mix(in srgb, var(--ui-accent) 60%, transparent); border-radius: 4px; }
+.replica-scan::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--ui-accent); filter: drop-shadow(0 0 6px var(--ui-accent)); animation: replica-scan 0.7s ease-in-out both; }
+@keyframes replica-scan { from { top: 0; } to { top: 100%; } }
+.replica-callout { position: absolute; transform: translate(-50%, -50%); pointer-events: auto; white-space: nowrap; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
+.replica-loupe { position: absolute; aspect-ratio: 1; transform: translate(-50%, -110%); overflow: hidden; border-radius: 50%; border: 2px solid var(--ui-accent); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); }
+.replica-loupe img { position: absolute; max-width: none; user-select: none; }
+/* The shelf: where it and each slot sit comes from replicaShelf.ts (the same numbers the hand test uses), set inline. */
+.replica-shelf { position: absolute; inset: 0; pointer-events: none; }
+.replica-shelf-item { position: absolute; min-height: 0; padding: 4px; pointer-events: auto; }
+.replica-shelf-item.is-hovered { box-shadow: 0 0 0 2px var(--ui-accent), 0 0 14px color-mix(in srgb, var(--ui-accent) 70%, transparent); }
+.replica-shelf-item img { width: 100%; height: 100%; object-fit: contain; }
+.replica-inset { position: absolute; left: 6px; bottom: 6px; width: 20%; margin: 0; padding: 4px; border-radius: var(--ui-radius-sm); background: var(--ui-glass-2); backdrop-filter: var(--ui-blur); font-size: 11px; color: var(--text-dim); }
+.replica-inset img { display: block; width: 100%; max-height: 80px; object-fit: contain; }
+/* v6.8.7.3 D8: kept objects (the Keep control on the enlarged copy, the drawer's rows) */
+.kept-keep { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.kept-objects-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.kept-object { display: grid; grid-template-columns: 48px 1fr auto; align-items: center; gap: 10px; }
+.kept-object-thumb { width: 48px; height: 48px; object-fit: contain; }
+.kept-object-name { font-weight: 600; }
+@media (prefers-reduced-motion: reduce) {
+  .replica, .replica-turn { transition: none; }
+  .replica-face.is-flipping { animation: none; }
+  .replica.is-arriving .replica-image { animation: replica-fade 0.4s ease-out both; }
+  .replica-scan::after { animation: none; top: 50%; }
+  .desk-ring { animation: none; stroke-dashoffset: 0; }
+  .desk-flash { animation: none; opacity: 0.35; }
+  .tai-dock[data-tai-desk="on"] .tai-dock-orb { transition: none; }
+}
 @media (max-width: 1100px) { .ui-page-columns { grid-template-columns: minmax(0, 1fr); } }
 
 /* ── Plain lists inside a surface (device rows, receipts) ────────────────── */
@@ -192,7 +304,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 @media (max-width: 640px) { :root:has([data-tai-dock]) .tai-workspace-content { padding-bottom: 190px; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-toggle-track, .ui-toggle-thumb, .ui-select-chevron, .ui-disclosure-chevron, .ui-button { transition: none; }
+  .ui-toggle-track, .ui-toggle-thumb, .ui-select-chevron, .ui-disclosure-chevron, .ui-pill-chevron, .ui-button { transition: none; }
 }
 
 /* TaiWorkspaceFrame's own settings (canvas width, panel spacing) and the per-panel width menu. */
@@ -350,6 +462,24 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-donut-swatch.is-unsafe { background: var(--red); }
 .ui-donut-legend-label { color: var(--text-dim); }
 .ui-donut-legend-count { margin-left: auto; padding-left: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text); }
+
+/* Legend: the key to a chart. The mark repeats the series' shape and colour; the words name it. */
+.ui-legend { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 5px; font-size: 12.5px; }
+.ui-legend-item { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--text-dim); }
+.ui-legend-label { min-width: 0; }
+.ui-legend-value { margin-left: auto; padding-left: 12px; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--text); }
+.ui-legend-detail { min-width: 3em; text-align: right; font-variant-numeric: tabular-nums; }
+.ui-legend-mark { flex-shrink: 0; width: 10px; height: 10px; border-radius: 3px; background: var(--legend-tone, var(--text-dimmer)); }
+.ui-legend-mark.is-dot { border-radius: 50%; }
+.ui-legend-mark.is-diamond { width: 8px; height: 8px; margin: 0 1px; border-radius: 1px; transform: rotate(45deg); }
+.ui-legend-mark.is-line { width: 16px; height: 3px; border-radius: 2px; }
+.ui-legend-mark.is-accent { --legend-tone: var(--ui-accent); }
+.ui-legend-mark.is-green { --legend-tone: var(--green); }
+.ui-legend-mark.is-amber { --legend-tone: var(--amber); }
+.ui-legend-mark.is-red { --legend-tone: var(--red); }
+.ui-legend-mark.is-text { --legend-tone: var(--text); }
+.ui-legend-mark.is-neutral { --legend-tone: color-mix(in srgb, var(--text) 40%, transparent); }
+.ui-legend-mark.is-green-accent { --legend-tone: color-mix(in srgb, var(--green) 55%, var(--ui-accent)); }
 
 .ui-tabs, .ui-segmented { display: flex; flex-wrap: wrap; gap: 4px; max-width: 100%; }
 .ui-tab, .ui-segment { min-height: 30px; padding: 5px 13px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--text-dim); font: inherit; font-size: 12.5px; font-weight: 560; cursor: pointer; transition: background 120ms ease, border-color 120ms ease, color 120ms ease; }

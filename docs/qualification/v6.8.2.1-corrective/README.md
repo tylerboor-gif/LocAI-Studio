@@ -1,9 +1,0 @@
-# v6.8.2.1 incremental corrective evidence
-
-Disposition BLOCKED; same version. This record preserves the shipped 16-suite green grid and runs 15 distinct new/affected files only. It is not a complete-grid qualification, promoted release manifest, owner acceptance or a probability estimate. All 34 IDs remain intact: 31 implemented, 1 partial, 2 pending-owner.
-
-`incremental-receipt.json` records exact test paths, inherited evidence, log hashes and full contained-build source identity. Passing evidence includes guided Draft, provider-event/actual-role/runtime/hash/delivery receipts, authority/Stop/lifecycle, real contained Vite/Three, 10 integration + 10 Self-Build fresh fixture workflows, preview/TAI and affected regressions. Complete-source staging/hash reads trigger the existing conservative static downgrade; the actual full build log supplements the separate behavioral Hub Vite/Three evidence. No harness rule was bypassed.
-
-The initial full-build probe failed because the approved app-env wrapper hid Vite from the executable family. Its original-source identity comparison is invalid: the probe workspace was not under the excluded `.locai` root and documentation was edited concurrently. It is retained only as diagnosis; the final permanent test uses `.locai`, freezes the source during the build and proves unchanged original identity. The initial integrity run failed solely on the required literal “34 claims” in BUILD_STATE; the document was corrected, that test rerun and passed. Those initial failures are not PASS evidence.
-
-All five owner visual/live smokes remain pending. Real Hosted Shell npm compatibility UNKNOWN; no scratch exemption claim. No paid provider calls. No release promotion or RELEASE packaging command. `package-identity.json` records final normalized source/archive/restore identity; qualification outputs are canonically excluded from source identity to avoid self-reference.

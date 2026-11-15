@@ -1,9 +1,0 @@
-# v6.8.0 Lane D / focused integration checkpoint
-
-Confidence: deterministic only. Owner visual/live acceptance PENDING. Resumed laneC-final 3bf6690 without restart. Phase 6 adds About LocAI/Home/topbar discovery, local guide-density preference and Governor policy controls in the existing store. Max spend target is enforced in evidence and preview/dispatch; blocked/local-only/unknown-price rules remain deterministic. Preferred provider/local/collaboration facts remain preferences, not grants of authority. Governor is audition-only and every live audition still asks explicitly. No biography or duplicated theme controls.
-
-Retired Forge/unComfy from all three normal discovery authorities: GLOBAL_DESTINATIONS, SPACE_ORDER and Home doors. Retired flags/guards route saved states and explicit local destinations to a notice; startup Comfy probing is skipped. Code/adapters/settings/data remain preserved. Ollama gains no surface/seat. Existing Guide explains spaces, roles/write authority, provider-adapter limits, canonical local files/optional provider Files transport, retention/egress, estimate/reservation/settled/unknown spend, Lab boundaries and future TAI.
-
-Phase 7 focused mounted, Governor wire/storage, Lane A protocol and claim-intent checks PASS; logs under qualification/v6.8.0-final. Qualification delta uses 17 existing assertion identities derived from the frozen plan; existing permanent suites remain blocking, no parallel qualification framework. Governor production changes are only Phase 6 policy additions/clamping; no protocol or economic redesign.
-
-NEXT Phase 8: earned version 6.8.0, final typecheck/full suite/build/Full Release Bench/promotion and exact package identity. Save checkpoints on failure. No paid/browser/devserver/native inference; owner aesthetics/live beta/local runtime remain pending.

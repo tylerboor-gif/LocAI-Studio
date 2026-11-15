@@ -1,2 +1,0 @@
- M docs/qualification/model-census.json
- M docs/qualification/pricing-coverage.json

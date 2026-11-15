@@ -2,7 +2,8 @@
 // Types and calls for scripts/tai-store/triggers.mjs (behind the D0 boundary; the credential header is added here and by
 // the global launcher credential).
 export type TriggerKind = 'schedule' | 'calendar' | 'external';
-export type TriggerAction = { kind: 'brief' } | { kind: 'instruction'; text: string } | { kind: 'capability'; capabilityId: string; args: Record<string, unknown> };
+/** v6.8.7.3 D4: `say` — TAI speaks the owner's own words aloud at the set time (no model, no capability). */
+export type TriggerAction = { kind: 'brief' } | { kind: 'instruction'; text: string } | { kind: 'say'; text: string } | { kind: 'capability'; capabilityId: string; args: Record<string, unknown> };
 export interface TaiTrigger {
   id: string; name: string; kind: TriggerKind; enabled: boolean; builtin: string | null;
   schedule: { time: string; days: number[] } | null; calendar: { minutesBefore: number; match: string } | null;
@@ -38,7 +39,7 @@ const defaultRunnerId = `window-${Math.random().toString(36).slice(2)}`;
 export const heartbeatTriggerRunner = (id: string) => call<{ ok: true }>('/runner', { id });
 export const stopTriggerRunner = (id: string) => call<{ ok: true }>('/runner/stop', { id });
 export const nextTriggerRun = (waitMs: number, runnerId = defaultRunnerId) => call<{ run: TriggerRun | null; trigger?: TaiTrigger }>(`/next?wait=${waitMs}&runnerId=${encodeURIComponent(runnerId)}`);
-export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string; permission?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
+export const postTriggerOutcome = (o: { runId: string; status: 'done' | 'failed' | 'waiting-approval' | 'refused' | 'stopped'; summary: string; actions: TriggerRun['actions']; text?: string | null; headline?: string; delivered?: { mac?: string; permission?: string }; composedBy?: string }) => call<{ ok: true }>('/outcome', o);
 export const fileTriggerPending = (p: { runId: string; capabilityId: string; title: string; effect: string; args: Record<string, unknown>; summary: string; fields: Array<{ label: string; value: string }> }) => call<{ id: string }>('/pending', p);
 export const claimTriggerPending = (id: string, decision: 'approved' | 'declined') => call<{ ok: true; pending: TriggerPending; claim?: string }>('/pending/claim', { id, decision });
 export const authorizeTriggerPending = (id: string, claim: string) => call<{ ok: true }>('/pending/authorize', { id, claim });

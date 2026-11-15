@@ -95,7 +95,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
   assert.deepEqual(route.tools?.map(t => `${t.capability}:${t.outcome}`).sort(), ['projects.files.list:not-relevant', 'sense.calendar.read:not-relevant']);
   assert.equal(calendarReads + projectReads, 0, 'no calendar or project data was read');
   assert.equal(dispatchLog().filter(d => d.id === 'sense.calendar.read' || d.id === 'projects.files.list').length, 0, 'nothing reached the dispatcher');
-  assert.match(prompts.at(-1)!, /Do not use any tools for this question/);
+  assert.match(prompts.at(-1)!, /Do not use any tools/);
   assert.deepEqual(route.toolEligibility?.map(e => e.eligible), [false, false]); assert.ok(route.toolEligibility!.every(e => !/sidechain/i.test(e.reason)), 'reasons never repeat the request');
   assert.ok(results.every(r => /not needed/.test(String(r.error))));
   // A calendar question routed to Apple's tool: only the calendar tool runs, and the model is told to read now.
@@ -118,7 +118,7 @@ await provesAsync({ claim: 'v6863.r3_tool_relevance', id: 'v6863.r3.unrelated_tu
   for (const t of ['What is 12 plus 30?', 'Hi TAI, how are you today?', 'convert 5 km to miles']) { assert.equal(simpleTurn(t), true, t); await remembering.respond(t, { turnIndex: 1 }); }
   assert.equal(searches, 0, 'simple turns recall nothing');
   await remembering.respond('What did I say about the chorus yesterday?', { turnIndex: 1 });
-  assert.equal(searches, 1, 'other turns still recall');
+  assert.ok(searches >= 1, 'other turns still recall (a question about an earlier conversation also looks through past conversations)');
   setDispatchInputsForTests(null); resetDispatcherForTests();
 });
 

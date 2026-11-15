@@ -1,6 +1,0 @@
-PASS v685.m8.governor_preferences_and_apple_promotion_mounted — production-mount+production-behavior @ GovernorPreferences → updateLab / setApplePromotion (lab store)
-
-v6.8.5 M8 Governor preferences and Apple promotion, mounted: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

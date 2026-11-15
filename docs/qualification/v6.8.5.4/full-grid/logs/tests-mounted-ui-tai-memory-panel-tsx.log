@@ -1,6 +1,0 @@
-PASS v685.m7.tai_memory_panel_mounted — production-mount+production-callsite+production-behavior @ TaiMemoryPanel → memory/client → /tai/memory/* → createMemoryStore; importer → memoryTool (IndexedDB, read-only)
-
-v6.8.5 M7 TAI memory panel, mounted: all production assertions passed. $0 — no provider, no network.
-
-── stderr ──
-react-test-renderer is deprecated. See https://react.dev/warnings/react-test-renderer

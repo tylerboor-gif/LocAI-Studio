@@ -14,11 +14,14 @@ export type InsightsRange = 'today' | '7d' | '30d';
 export type ModelKey = 'apple' | 'qwen';
 export type SpeedPoint = Sample & { estimate?: boolean };
 export interface ModelAggregate { turns: number; lastUsed: number | null; firstWordsMs: SpeedPoint[]; wordsPerSecond: SpeedPoint[]; wholeTurnMs: SpeedPoint[] }
-export interface ProcessReading { running: boolean; residentBytes: number | null; state?: string }
+/** v6.8.7.3 Gate 0: `residentBytes` is the process's memory in use (its footprint where `memoryBasis` says so). */
+export interface ProcessReading { running: boolean; residentBytes: number | null; state?: string; footprintBytes?: number | null; rssBytes?: number | null; memoryBasis?: 'footprint-top' | 'footprint-vmmap' | 'rss' }
 export interface HardwareSample {
   id?: string; at: number; source?: string;
   memoryPressure: 'normal' | 'warning' | 'critical' | 'unknown'; thermalState: 'nominal' | 'fair' | 'serious' | 'critical' | 'unknown';
   lowPowerMode: boolean | null; totalMemBytes: number | null; freeMemBytes: number | null; load1?: number | null; otherBytes: number | null;
+  /** v6.8.7.3 Gate 0: free plus what macOS can reclaim at once (vm_stat), the number to show; "free" alone misleads on macOS. */
+  availableMemBytes?: number | null; availableBasis?: 'vm_stat' | 'os' | 'unknown';
   processes: Partial<Record<'qwen' | 'voice' | 'senses' | 'browser' | 'launcher', ProcessReading>>;
   osBuild?: string | null; notMeasured?: Record<string, string>; systemSource?: string; model?: string;
 }

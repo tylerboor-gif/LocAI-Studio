@@ -24,6 +24,7 @@ func engineName() -> String {
 func check(_ id: String) async throws {
     let c = EvalConfig.fromEnvironment()
     guard c.wants(id) else { return }
+    Report.started()
     let judge: String? = JUDGED.contains(id) ? "apple-on-device" : nil
     #if canImport(Evaluations)
     if #available(macOS 27.0, *) {
@@ -51,4 +52,6 @@ func check(_ id: String) async throws {
     @Test func toolUse() async throws { try await check("tool-use") }
     @Test func webFaithfulness() async throws { try await check("web-faithfulness") }
     @Test func resourceCost() async throws { try await check("resource-cost") }
+    // v6.8.7.3 D1. (The two memory skills run in the launcher, through the production noticer: memory-evals.mjs.)
+    @Test func carriesConversation() async throws { try await check("carries-conversation") }
 }

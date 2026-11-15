@@ -1,4 +1,4 @@
-import { Disclosure } from '../ui';
+import { Disclosure, PillGroup } from '../ui';
 import {taiSessionPresentation} from './sessionPresentation';
 import { createPortal } from 'react-dom';
 /**
@@ -10,7 +10,7 @@ import { createPortal } from 'react-dom';
  * before. Every consequential act is a host callback; nothing here navigates, sends, spends or opens a microphone.
  */
 import { useEffect, useLayoutEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1 } from '../../utils/tai/sessionProtocol';
+import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 
 import type { TaiVoiceDiscovery as VoiceDiscovery } from '../../utils/tai/sessionProtocol';
@@ -422,6 +422,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   /* v6.8.5.2 — a look's evidence belongs to its own turn: "View vision evidence" opens the read-only panel for it. */
   const turnExtras = (id: string) => { const i = s.turns.findIndex(t => t.id === id), turn = s.turns[i]; if (turn?.role !== 'assistant') return null;
     const asked = [...s.turns.slice(0, i)].reverse().find(t => t.role === 'user'); return <>
+    {/* v6.8.7.3 D5: a web answer's sources, as pills, as soon as LocAI knows them (before and while the reply streams). */}
+    <SourcePills sources={turn.route?.webLookup?.sources} turnId={turn.responseId} />
     {asked && p.renderTurnChip?.(asked.id)}
     {/* v6.8.6.3 Gate A (§3.2b): TAI's chosen voice is still loading for this reply, or this reply stayed text-only. */}
     {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TAI’s voice is warming up</span>}
@@ -471,4 +473,27 @@ export function TaiConversation(p: TaiConversationProps) {
       {parts.tools()}
     </section>
   );
+}
+
+// ── v6.8.7.3 D5: a web answer's sources, as pills under the reply ─────────────────────────────────────────────────────
+// The site's name on each pill; opened: the page title, its address, when LocAI read it, the passage the answer was given,
+// and Open. The sources arrive on the turn's route before the answer streams, so the pills show while TAI is still
+// answering. Used by this conversation view (stage and stacked) and the saved-conversation view alike. Presentation only.
+type TaiWebSourceView = NonNullable<TaiTurnRoute['webLookup']>['sources'][number];
+const readAt = (t: number) => (Number.isFinite(t) && t > 0 ? new Date(t).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not recorded');
+export function SourcePills({ sources, turnId }: { sources?: readonly TaiWebSourceView[] | null; turnId?: string }) {
+  if (!sources?.length) return null;
+  const n = sources.length;
+  return <PillGroup className="tai-source-pills" data-tai-sources={turnId ?? ''} label={`Sources for this reply: ${n} site${n === 1 ? '' : 's'}`}
+    items={sources.map((s, i) => ({ id: `s${i}`, label: s.site, hint: s.title, content: <SourceDetail source={s} /> }))} />;
+}
+function SourceDetail({ source: s }: { source: TaiWebSourceView }) {
+  const href = /^https?:\/\//i.test(s.url) ? s.url : null;
+  return <div className="tai-source-detail" data-tai-source={s.url}>
+    <strong>{s.title}</strong>
+    <p className="tai-source-address">{s.url}</p>
+    <p>Read {readAt(s.fetchedAt)}</p>
+    {s.passages.length ? s.passages.map((p, i) => <blockquote key={i}>{p}</blockquote>) : <p>TAI summarized the whole page.</p>}
+    {href && <a className="ui-button ui-button--secondary ui-button--sm" href={href} target="_blank" rel="noopener noreferrer">Open</a>}
+  </div>;
 }

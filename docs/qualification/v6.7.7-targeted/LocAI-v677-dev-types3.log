@@ -1,2 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-src/pages/Account.tsx(456,44): error TS2304: Cannot find name 'testConnection'.

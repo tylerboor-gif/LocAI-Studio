@@ -26,8 +26,15 @@ const RECORDS_HEADER = {
 /** One verified action record for packing: the memory id and its full line (memory text + Activity facts). */
 export interface ActionRecord { id: string; line: string }
 
+/** v6.8.7.3 D2: the first time TAI uses a memory he merely noticed, he confirms it in passing, once (house rule 4: a
+ *  noticed memory is not claimed as certain the first time). */
+export const CONFIRM_NOTE = '(you picked this up from conversation and have not checked it: if you use it, confirm it in passing, once, like "…, right?")';
+const EPISODES_HEADER = "Past conversations with the owner (TAI's own summaries, newest first, each with its date; \"last time\" means the first one; when you answer from one, say its date, like \"On Friday, November 6, we…\"):";
+export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+export interface PackOptions { /** the one noticed memory to confirm in passing this turn */ confirmId?: string; /** past conversations recalled for a question about one */ episodes?: readonly MemoryHit[] }
+
 export interface PackedMemory { text: string; ids: string[]; chars: number; basis: 'embedding' | 'keyword' | 'none' }
-export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'full', basis: 'embedding' | 'keyword' = 'keyword', records: readonly ActionRecord[] = []): PackedMemory {
+export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'full', basis: 'embedding' | 'keyword' = 'keyword', records: readonly ActionRecord[] = [], opts: PackOptions = {}): PackedMemory {
   const budget = MEMORY_BUDGETS[rendering];
   const lines: string[] = [], ids: string[] = [], recordLines: string[] = [];
   const recorded = new Set(records.map(r => r.id));
@@ -39,15 +46,27 @@ export function packMemory(hits: readonly MemoryHit[], rendering: 'compact' | 'f
     recordLines.push(line); ids.push(r.id); used += line.length + 1;
   }
   if (recordLines.length) used += RECORDS_HEADER[rendering].length;
-  used += HEADER.length;
-  for (const h of hits) {
-    if (recorded.has(h.memory.id)) continue;
+  // Past conversations, when the owner asked about one: dated, newest first, ahead of ordinary memories.
+  const episodeLines: string[] = [];
+  for (const e of [...(opts.episodes ?? [])].sort((a, b) => b.memory.createdAt - a.memory.createdAt)) {
     if (ids.length >= budget.items) break;
-    const line = `- ${h.memory.text.length > 280 && rendering === 'compact' ? `${h.memory.text.slice(0, 277)}…` : h.memory.text}`;
+    const body = e.memory.text.length > 420 && rendering === 'compact' ? `${e.memory.text.slice(0, 417)}…` : e.memory.text;
+    const line = `- ${dayOf(e.memory.createdAt)}: ${body}`;
+    if (used + (episodeLines.length ? 0 : EPISODES_HEADER.length) + line.length + 1 > budget.chars) continue;
+    if (!episodeLines.length) used += EPISODES_HEADER.length;
+    episodeLines.push(line); ids.push(e.memory.id); used += line.length + 1;
+  }
+  used += HEADER.length;
+  // Core memories (what the owner told TAI to remember) are first in line for the budget; the store ranks the rest.
+  const ordered = [...hits.filter(h => h.memory.tier === 'core'), ...hits.filter(h => h.memory.tier !== 'core')];
+  for (const h of ordered) {
+    if (recorded.has(h.memory.id) || h.memory.kind === 'episode') continue;
+    if (ids.length >= budget.items) break;
+    const line = `- ${h.memory.text.length > 280 && rendering === 'compact' ? `${h.memory.text.slice(0, 277)}…` : h.memory.text}${h.memory.id === opts.confirmId ? ` ${CONFIRM_NOTE}` : ''}`;
     if (used + line.length + 1 > budget.chars) continue;
     lines.push(line); ids.push(h.memory.id); used += line.length + 1;
   }
-  const text = [...(recordLines.length ? [RECORDS_HEADER[rendering], ...recordLines] : []), ...(lines.length ? [HEADER, ...lines] : [])].join('\n');
+  const text = [...(recordLines.length ? [RECORDS_HEADER[rendering], ...recordLines] : []), ...(episodeLines.length ? [EPISODES_HEADER, ...episodeLines] : []), ...(lines.length ? [HEADER, ...lines] : [])].join('\n');
   return ids.length ? { text, ids, chars: used, basis } : { text: '', ids: [], chars: 0, basis: 'none' };
 }
 export const renderingFor = (persona: PersonaRendering): 'compact' | 'full' => (persona === 'compact' ? 'compact' : 'full');

@@ -1,3 +1,0 @@
-> node scripts/check-version.mjs && tsc -b && node scripts/with-app-env.mjs vite build
-check-version: 6.6.2 ✓
-✓ built in 2.86s

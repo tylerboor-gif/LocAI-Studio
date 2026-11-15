@@ -1,3 +1,4 @@
+import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
 import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
 import { TaiBoard } from './TaiWorkspaceFrame';
@@ -63,7 +64,7 @@ import { TaiMemoryPanel } from './TaiMemoryPanel';
 import { Disclosure } from './ui';
 import { requestLabView } from '../utils/tai/insights/labNav';
 import { TaiVisionEvidence, TaiVisionInspect } from './TaiVisionEvidence';
-import { discardLook, lookState, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
+import { discardLook, lookState, lookUnsupportedReason, lookVision, noteLookSurface, subscribeLook } from '../utils/tai/senses/look';
 import { TaiLookConsent } from './TaiLookConsent';
 import { VoicePill, ComposerReadiness, type TaiTransportOption, type TaiModelCardView } from './tai/TaiConversation';
 import { MicPill } from './TaiMicPill';
@@ -83,6 +84,7 @@ import { READINESS_COPY, type TaiReadiness, type TaiSessionMode } from '../utils
 import type { TaiPaidConsent } from '../utils/tai/sessionController';
 import { TaiVoiceEngines } from './TaiVoiceEngines';
 import { DeskLab } from './DeskLab';
+import { KEPT_OBJECT_SLOTS } from './desklab/KeptObjects';
 import { TaiVoiceDelivery } from './TaiVoiceDelivery';
 import { TaiPocketVoices } from './TaiPocketVoices';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
@@ -96,6 +98,8 @@ import { TaiVerificationChip } from './TaiVerificationChip';
 import { TaiActionsWorkspace } from './TaiActionsWorkspace';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
+import { sayAloud, sayingNow, stopSaying } from '../utils/tai/triggers/sayAloud';
+import { TaiSayingNow } from './TaiSayingNow';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { BrowserLiveView } from './BrowserLiveView';
 import { handsPresence, subscribeHandsPresence, pauseHandsForOwnerAction, applyHandsOwnerUtterance } from '../utils/tai/hands/pilot';
@@ -127,7 +131,7 @@ const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple
 const readImageText = async (dataUri: string, signal: AbortSignal) => { const r = await readDroppedImageText(dataUri, { signal }); return { text: r.text, lines: r.lines.length }; };
 const ENDED = ['idle', 'stopped', 'error'];
 /** The owner picked "System default" for this mode after TAI's default voice had been applied once (see the default-voice effect). */
-const systemDefaultChosen = (mode: string): boolean => { try { const a = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); return Array.isArray(a) && a.includes(mode); } catch { return false; } };
+const systemDefaultChosen = (mode: string): boolean => { try { const a = JSON.parse(taiPrefGet(DEFAULT_APPLIED_KEY) ?? '[]'); return Array.isArray(a) && a.includes(mode); } catch { return false; } };
 /** v6.8.6.3 Gate S round 3 (READY-01): the composer's words for the one Check Readiness report. */
 const REPORT_COPY: Record<ReadinessReport['overall'], string> = { ready: 'Ready · not listening', partial: 'Partly ready · see Readiness', 'not-ready': 'Not ready · see Readiness' };
 
@@ -297,13 +301,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     return startTriggerRunner({
       compose: async (prompt, signal) => { brain ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return brain.respond(prompt, { turnIndex: 0, history: [], signal } as never); },
       activity: () => activityList({ limit: 200 }),
+      // v6.8.7.3 D4: a Say automation speaks in TAI's current voice, with or without a conversation open.
+      say: (text, o) => sayAloud(text, o, { voiceId: () => effectiveVoiceRef.current(preferredModeRef.current) ?? effectiveVoiceRef.current('qwen-apple') }),
     });
   }, []);
   useEffect(() => startRemoteRelay({
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
     session: () => controller.getSnapshot(),
-    stop: async () => { await controller.interrupt('stop-control'); },
+    stop: async () => { stopSaying(); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
   }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
@@ -392,6 +398,13 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const lookSessionLive = !ENDED.includes(session.state);
   const look = useSyncExternalStore(subscribeLook, lookState);
   const vision = useMemo(() => lookVision(look), [look]);
+  // v6.8.7.3 D7: the Desk Lab asks TAI to look at an enlarged copy through this conversation (the existing look path).
+  const deskTai = useMemo(() => ({
+    unavailable: () => !lookSessionLive ? 'Start a conversation with TAI and he’ll look at what you enlarge.' : lookUnsupportedReason(session.mode),
+    ask: (text: string) => controller.say(text),
+    // Desk Lab rework D11: is a conversation on, and can its model see?
+    live: () => lookSessionLive, cantSee: () => lookUnsupportedReason(session.mode),
+  }), [lookSessionLive, session.mode, controller]);
   const lookOwner = useRef({ epoch: session.epoch, mode: session.mode });
   useEffect(() => {
     const changed = lookOwner.current.epoch !== session.epoch || lookOwner.current.mode !== session.mode;
@@ -461,13 +474,13 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
   const [ambientError, setAmbientError] = useState('');
   const live = !ENDED.includes(session.state);
-  const ownerStop = useCallback(() => { pauseHandsForOwnerAction(); discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
+  const ownerStop = useCallback(() => { stopSaying(); pauseHandsForOwnerAction(); discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
   useEffect(() => {
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
-      if (!e.repeat && e.ctrlKey && e.altKey && !e.metaKey && (e.code === 'Period' || e.key === '.') && current.mode !== 'text' && !ENDED.includes(current.state)) {
-        e.preventDefault(); e.stopPropagation(); ownerStop();
-      }
+      if (e.repeat || !e.ctrlKey || !e.altKey || e.metaKey || !(e.code === 'Period' || e.key === '.')) return;
+      if (current.mode !== 'text' && !ENDED.includes(current.state)) { e.preventDefault(); e.stopPropagation(); ownerStop(); }
+      else if (sayingNow()) { e.preventDefault(); e.stopPropagation(); stopSaying(); }   // v6.8.7.3 D4: a Say with no conversation open
     };
     window.addEventListener('keydown', emergencyStop, true);
     return () => window.removeEventListener('keydown', emergencyStop, true);
@@ -484,7 +497,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   /* v6.8.6.4 Owner Stop B: Paul (Kyutai Pocket TTS) is TAI's default voice. Applied ONCE per local mode, only where no voice
      was chosen and Paul is installed (listed by the owner's manifest); choosing "System default" afterwards is respected. */
   useEffect(() => {
-    let applied: string[] = []; try { applied = JSON.parse(globalThis.localStorage?.getItem(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
+    let applied: string[] = []; try { applied = JSON.parse(taiPrefGet(DEFAULT_APPLIED_KEY) ?? '[]'); if (!Array.isArray(applied)) applied = []; } catch { applied = []; }
     const next = { ...voiceIds }; let changed = false;
     for (const mode of ['apple-local','qwen-local','qwen-apple','apple-intelligence','macgpt'] as const) {
       if (applied.includes(mode) || (!voices[mode] && !pocketRoster)) continue;
@@ -492,7 +505,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       if (!next[mode] && dflt) { next[mode] = dflt; changed = true; applied.push(mode); }
       else if (next[mode]) applied.push(mode);
     }
-    try { globalThis.localStorage?.setItem(DEFAULT_APPLIED_KEY, JSON.stringify(applied)); } catch { /* page only */ }
+    try { taiPrefSet(DEFAULT_APPLIED_KEY, JSON.stringify(applied)); } catch { /* page only */ }
     if (changed) { setVoiceIds(next); saveVoicePrefs(next); }
   }, [voices, pocketRoster]);   // eslint-disable-line react-hooks/exhaustive-deps
   /* The one place the voice is decided (effectiveVoice.ts): saved → manifest default → first installed Pocket voice. */
@@ -534,7 +547,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     : composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
-  const stopReply = useCallback(() => { void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3
+  const stopReply = useCallback(() => { void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3 (LocAI Voice's interrupt also cuts a Say being spoken)
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
@@ -579,6 +592,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const selected = labActive && facts.selected;
   return (
     <>
+      {/* v6.8.7.3 D4: while a Say automation speaks (with or without a conversation open), what he is saying and Stop. */}
+      <TaiSayingNow />
       {/* v6.8.6.4 Gate 5: the signal bars hold steady once TAI's reply has started (text or audio). */}
       {taiMounted && <TaiRemoteGlyph answering={!!session.activeResponseId && session.turns.some(t => t.role === 'assistant' && t.responseId === session.activeResponseId && (t.generatedText.length > 0 || t.delivery === 'playing'))} />}
       {labActive && facts.usageRailEl && createPortal(<><p className="tai-fine" data-tai-usage-provenance>Retained session facts · {session.mode}{session.billing ? ` · ${session.billing.profileId} · ${session.billing.tier}` : ''}. Separate from the next selected transport.</p><TaiSessionUsage session={session} /><TaiShortcutsPanel /><TaiReadinessReport report={readiness?.mode === composerMode ? readiness.report : null} checking={readiness?.mode === composerMode && readiness.checking} error={readiness?.mode === composerMode ? readiness.error : undefined} modeLabel={TRANSPORT_LABEL[composerMode] ?? composerMode} /><BackgroundPresenceRetiredNotice /><TaiRailStatus onOpenDiagnostics={openModelHealth} /></>, facts.usageRailEl)}
@@ -617,7 +632,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onVoiceOn: () => { void controller.startCapture().then(r => { if (!r.started && r.reason) setError(r.reason); }); },
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
-          onInterrupt: () => void controller.interrupt('stop-control'),
+          onInterrupt: () => { stopSaying(); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
@@ -656,7 +671,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         ]} /></div>}
         onInterruptionPolicy={() => void (controller.currentAdapter as { setInterruptionPolicy?: () => Promise<void> } | null)?.setInterruptionPolicy?.().catch(() => undefined)}
         native={<><TaiRemoteAccessPanel /><NativeCapabilitiesLab /></>}
-        deskLab={<DeskLab />} />, facts.tuningEl)}
+        deskLab={<DeskLab tai={deskTai} {...KEPT_OBJECT_SLOTS} />} />, facts.tuningEl)}
     </>
   );
 }

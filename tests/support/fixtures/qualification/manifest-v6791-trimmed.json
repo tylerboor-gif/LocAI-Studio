@@ -1,0 +1,454 @@
+{
+ "runId": "bench_muxc95tg",
+ "runAddressed": true,
+ "version": "6.7.9.1",
+ "baseline": "LocAI-v6.7.9.1-reissue-baseline (v6.7.9.1)",
+ "candidate": "LocAI-v6.7.9.1-corrective (v6.7.9.1)",
+ "buildPlan": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+ "generatedAt": "2026-10-06T23:57:26.836Z",
+ "profile": "full-release",
+ "qualificationLevel": "release",
+ "inputs": [
+  {
+   "role": "baseline",
+   "label": "LocAI-v6.7.9.1-reissue-baseline (v6.7.9.1)",
+   "bytes": 0,
+   "sha256": "5057beb823c577406ec4514047a18a38ea8cdbe54307cc2194cc12f18c82a279",
+   "source": "/workspace/LocAI-v6.7.9.1-reissue-baseline",
+   "present": true,
+   "isDirectory": true,
+   "declaredVersion": "6.7.9.1",
+   "identityBasis": "tree-fingerprint",
+   "fileCount": 1278
+  },
+  {
+   "role": "candidate",
+   "label": "LocAI-v6.7.9.1-corrective (v6.7.9.1)",
+   "bytes": 0,
+   "sha256": "ec0c0b20723dfab54fbed385e8e310bb5c815e990f12ff561711f48bca9829f9",
+   "source": "/workspace/LocAI-v6.7.9.1-corrective",
+   "present": true,
+   "isDirectory": true,
+   "declaredVersion": "6.7.9.1",
+   "identityBasis": "tree-fingerprint",
+   "fileCount": 1281
+  },
+  {
+   "role": "build-plan",
+   "label": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+   "bytes": 93663,
+   "sha256": "e97bfb6555db92290e9cc4f2d277d1ba99ed47cf578b75d0afbaea0bb3ac07e8",
+   "source": "docs/build-contract/LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+   "present": true,
+   "identityBasis": "archive-bytes"
+  },
+  {
+   "role": "build-plan-addendum",
+   "label": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+   "bytes": 1542,
+   "sha256": "f517ac03aab50ecc94cca450b0df00d17433670fc305e4f58b72799fa88e5044",
+   "source": "docs/build-contract/LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+   "present": true,
+   "identityBasis": "archive-bytes",
+   "order": 1
+  },
+  {
+   "role": "build-plan-addendum",
+   "label": "LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md",
+   "bytes": 940,
+   "sha256": "4b93eb1625f38f1de2e756adf1c7e224353e823c99b7fda10b11ab2f12ec0dec",
+   "source": "docs/build-contract/LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md",
+   "present": true,
+   "identityBasis": "archive-bytes",
+   "order": 2
+  }
+ ],
+ "planCoverage": {
+  "authority": {
+   "label": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+   "sha256": "e97bfb6555db92290e9cc4f2d277d1ba99ed47cf578b75d0afbaea0bb3ac07e8",
+   "claimManifestSha256": "c316be604267d9b61d1b6d004a42ea473d8fdee14db37750515680f2643f88c2",
+   "parserVersion": "locai-plan-claim-parser-2",
+   "release": "6.7.9.1"
+  },
+  "accounted": 60,
+  "deferred": 0,
+  "total": 60,
+  "unaccounted": [],
+  "claims": [
+   {
+    "id": "hub.acceptance.goal_derived_contract",
+    "planLine": 528,
+    "required": true,
+    "requiredEvidence": [
+     "production-mount",
+     "production-callsite",
+     "production-behavior"
+    ],
+    "emittedEvidence": [
+     "production-mount",
+     "production-callsite",
+     "production-behavior"
+    ],
+    "assertions": [
+     {
+      "id": "contained.unexercisable_native_owner_ack",
+      "passed": true,
+      "claimId": "hub.acceptance.goal_derived_contract",
+      "evidenceKind": "production-mount",
+      "sourceRef": "HubWorkspace actual Success criteria checkbox \u2192 acknowledgeAcceptanceJudgment \u2192 canonical approval blockers; source preflight separately proven on native planning",
+      "caseId": "suite:ui-honesty"
+     },
+     {
+      "id": "contained.unexercisable_native_owner_ack",
+      "passed": true,
+      "claimId": "hub.acceptance.goal_derived_contract",
+      "evidenceKind": "production-callsite",
+      "sourceRef": "HubWorkspace actual Success criteria checkbox \u2192 acknowledgeAcceptanceJudgment \u2192 canonical approval blockers; source preflight separately proven on native planning",
+      "caseId": "suite:ui-honesty"
+     },
+     {
+      "id": "contained.unexercisable_native_owner_ack",
+      "passed": true,
+      "claimId": "hub.acceptance.goal_derived_contract",
+      "evidenceKind": "production-behavior",
+      "sourceRef": "HubWorkspace actual Success criteria checkbox \u2192 acknowledgeAcceptanceJudgment \u2192 canonical approval blockers; source preflight separately proven on native planning",
+      "caseId": "suite:ui-honesty"
+     }
+    ],
+    "caseIds": [
+     "suite:ui-honesty"
+    ],
+    "verdict": "PROVEN",
+    "reasons": []
+   }
+  ],
+  "integrity": []
+ },
+ "claims": [
+  {
+   "id": "version",
+   "title": "package.json and APP_VERSION agree",
+   "verdict": "PROVEN",
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "node scripts/check-version.mjs",
+     "detail": "Actual command 2026-10-06T23:53:03.761Z \u2192 2026-10-06T23:53:03.894Z; exit 0; receipts reused without rerunning constituents. docs/qualification/v6.7.9.1-corrective-final/version-qualified-final.log / docs/qualification/v6.7.9.1-corrective-final/version-qualified-final.assertions.jsonl"
+    },
+    {
+     "kind": "command",
+     "ref": "version",
+     "detail": "exit 0"
+    }
+   ]
+  },
+  {
+   "id": "typecheck",
+   "title": "TypeScript typecheck passes",
+   "verdict": "PROVEN",
+   "evidence": [
+    {
+     "kind": "command",
+     "ref": "npm run typecheck",
+     "detail": "Actual command 2026-10-06T23:53:03.955Z \u2192 2026-10-06T23:53:26.615Z; exit 0; receipts reused without rerunning constituents. docs/qualification/v6.7.9.1-corrective-final/typecheck-qualified-final.log / docs/qualification/v6.7.9.1-corrective-final/typecheck-qualified-final.assertions.jsonl"
+    },
+    {
+     "kind": "command",
+     "ref": "typecheck",
+     "detail": "exit 0"
+    }
+   ]
+  }
+ ],
+ "tests": {
+  "name": "full-release",
+  "passed": 19,
+  "failed": 0
+ },
+ "typecheck": "pass",
+ "productionBuild": "pass",
+ "deferments": [],
+ "ownerSmoke": [
+  "Owner visual/live promotion pending; Self-Build remains UNEARNED.",
+  "Account owner visual parity: PENDING. Deterministic structural/behavioral evidence does not establish visual acceptance.",
+  "Leaderboard owner control density: PENDING. Deterministic structural/behavioral evidence does not establish visual acceptance.",
+  "Leaderboard owner readability: PENDING. Deterministic structural/behavioral evidence does not establish visual acceptance.",
+  "Ledger Spend owner visual acceptance: PENDING. Deterministic structural/behavioral evidence does not establish visual acceptance.",
+  "Capabilities owner visual acceptance: PENDING. Deterministic structural/behavioral evidence does not establish visual acceptance.",
+  "Alibaba catalog owner visual acceptance: PENDING. Deterministic structural/behavioral evidence does not establish visual acceptance."
+ ],
+ "liveCanaries": [
+  "Provider-facing behaviour: no paid call was made by the builder."
+ ],
+ "blockers": [],
+ "buildContract": {
+  "docs": [
+   {
+    "role": "primary",
+    "order": 0,
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "sha256": "e97bfb6555db92290e9cc4f2d277d1ba99ed47cf578b75d0afbaea0bb3ac07e8",
+    "path": "docs/build-contract/LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md"
+   },
+   {
+    "role": "addendum",
+    "order": 1,
+    "name": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+    "sha256": "f517ac03aab50ecc94cca450b0df00d17433670fc305e4f58b72799fa88e5044",
+    "path": "docs/build-contract/LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md"
+   },
+   {
+    "role": "addendum",
+    "order": 2,
+    "name": "LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md",
+    "sha256": "4b93eb1625f38f1de2e756adf1c7e224353e823c99b7fda10b11ab2f12ec0dec",
+    "path": "docs/build-contract/LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md"
+   }
+  ],
+  "overrides": [],
+  "claimSources": {
+   "hub.acceptance.goal_derived_contract": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.acceptance.owner_visible_before_approval": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.acceptance.verifier_uses_approved_contract": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.acceptance.failed_criterion_drives_repair": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "runtime.provider.network_edge_replay": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "runtime.provider.production_request_and_parser": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "runtime.provider.production_broker_and_receipt": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "runtime.provider.failure_matrix_typed": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "artifact.semantic_acceptance_behavior": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "artifact.provider_success_does_not_imply_artifact_success": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "qualification.deterministic_vs_live_evidence_separate": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.single_durable_authority": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.no_hidden_wallet": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.reload_invariant": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.failed_request_reconciliation": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.unresolved_exposure_truth": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.output.minimum_allowance_not_silently_shrunk": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.recovery.coverage_preflight": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.recovery.pause_reasons_truthful": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.recovery.exact_502_seam": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.recovery.valid_alternate_continues": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.failure.execution_mismatch_not_transport": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.execution.retry_reuses_runtime": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.ui.spend_details_reachable": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "accounts.billing.owner_entry_reachable": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "accounts.billing.telemetry_separate": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "ledger.spend.reconciliation_explained": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "ledger.spend.request_trace_composed": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "ledger.spend.chart_identified": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "ledger.leaderboard.size_restore": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "ledger.leaderboard.controls_compact": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "ledger.leaderboard.table_readable": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "squad.capabilities.true_subspace": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "accounts.provider_chassis.visual_parity": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "accounts.connections.surface_uniformity": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "alibaba.catalog.production_to_discovery": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "alibaba.generate.cost_line_concise": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "alibaba.generate.header_model_neutral": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "alibaba.generate.tips_model_aware": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "release.build_state_truth": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "qualification.production_seam_no_proxy": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.completion.production_job_after_retry": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.completion.production_job_after_replacement": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.recovery.production_reachable_crew": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.atomic_concurrent_admission": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.idempotent_late_reconciliation": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.exposure_basis_and_policy": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.budget.existing_job_migration": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.lifecycle.crash_stop_resume_ownership": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.recovery.bounded_persistent_attempts": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.output.incomplete_is_not_complete": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.execution.stale_runtime_checkpoint_restore": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.artifact.final_revision_verification_handoff": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.self_build.dependency_readiness": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.regression.non_code_deliverable": {
+    "name": "LocAI_v6_7_9_1_HUB_ECONOMIC_RECOVERY_PRODUCT_POLISH_CORRECTIVE_BUILD_PLAN_AMENDED_2026-10-06.md",
+    "order": 0
+   },
+   "hub.acceptance.blind_executable_checks": {
+    "name": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+    "order": 1
+   },
+   "hub.acceptance.budgeted_reviewer_verdicts": {
+    "name": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+    "order": 1
+   },
+   "hub.acceptance.uncheckable_owner_authority": {
+    "name": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+    "order": 1
+   },
+   "hub.acceptance.generic_unseen_fixture": {
+    "name": "LocAI_v6_7_9_1_OWNER_VERIFICATION_SUPPLEMENT_2026-10-06.md",
+    "order": 1
+   },
+   "hub.recovery.no_post_approval_authority_expansion": {
+    "name": "LocAI_v6_7_9_1_CORRECTIVE_REISSUE_ADDENDUM_2026-10-06.md",
+    "order": 2
+   }
+  },
+  "contractId": "0:e97bfb6555db92290e9cc4f2d277d1ba99ed47cf578b75d0afbaea0bb3ac07e8+1:f517ac03aab50ecc94cca450b0df00d17433670fc305e4f58b72799fa88e5044+2:4b93eb1625f38f1de2e756adf1c7e224353e823c99b7fda10b11ab2f12ec0dec"
+ }
+}

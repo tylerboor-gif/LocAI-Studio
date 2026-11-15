@@ -136,13 +136,15 @@ proves({ id: 'v687.gestures.realistic_cadence_and_partial_landmarks', claim: und
 await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicitly_armed', claim: undefined as never, evidence: ['production-mount', 'production-callsite', 'production-behavior'], sourceRef: 'DeskLab → production startDeskRun/native transport with synthetic streamed landmarks' }, async () => {
   const host = document.createElement('div'); document.body.append(host); const root = createRoot(host);
   let stream: ReadableStreamDefaultController<Uint8Array> | null = null, aborted = false, seq = 0;
-  const encoder = new TextEncoder(); let clock = Date.now(); const realNow = Date.now;
+  const encoder = new TextEncoder(); let clock = Date.now(); const realNow = Date.now; let lifts = 0;
   const click = async (selector: string) => { await act(async () => { (document.querySelector(selector) as HTMLElement).click(); await new Promise(r => setTimeout(r, 0)); }); };
   __setCameraListerForTests(async () => [{ id: 'gesture-fixture', label: 'Synthetic camera', kind: 'built-in' }]);
   setDeskLabCamera({ id: 'gesture-fixture', label: 'Synthetic camera' });
   setNativeTransportForTests((async (url, init) => {
     if (String(url).endsWith('/consent/grant')) return Response.json({ consentRef: 'fixture-per-use' });
     assert.ok(String(url).endsWith('/invoke'));
+    // v6.8.7.3 Desk Lab rework: Expand only enlarges the camera view; nothing asks LocAI Senses for a lift.
+    if (JSON.parse(String(init?.body ?? '{}')).module === 'objectLift') lifts++;
     return new Response(new ReadableStream<Uint8Array>({ start(c) {
       stream = c; aborted = false;
       init?.signal?.addEventListener('abort', () => { aborted = true; c.enqueue(encoder.encode(JSON.stringify({ t: 'result', result: { stopped: 'stopped' } }) + '\n')); c.close(); }, { once: true });
@@ -157,13 +159,15 @@ await provesAsync({ id: 'v687.gestures.mounted_actions_stop_and_new_run_explicit
     await click('[data-desk-start]'); assert.equal(host.querySelector('[aria-label="Gesture actions"]')!.getAttribute('aria-checked'), 'true', 'Start visibly arms the local controls');
     // Mirrored by default: raw decreasing x is right on the displayed image.
     for (let i = 0; i < 9; i++) await send('open', 0.5 - Math.max(0, i - 3) * 0.055);
-    assert.equal(host.querySelector('[data-desk-gesture-guide]')?.getAttribute('data-desk-gesture-guide'), '1');
+    assert.equal(host.querySelector('[data-desk-step="swipe-right"]')?.getAttribute('data-desk-step-state'), 'complete', 'the right swipe is accepted at once');
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 9; i++) await send('open', 0.5 + Math.max(0, i - 3) * 0.055);
-    assert.equal(host.querySelector('[data-desk-gesture-guide]')!.getAttribute('data-desk-gesture-guide'), '2', 'left swipe completes step two rather than moving backward');
+    assert.equal(host.querySelector('[data-desk-step="swipe-left"]')!.getAttribute('data-desk-step-state'), 'complete', 'the left swipe is accepted as its own gesture');
     for (let i = 0; i < 14; i++) await send('fist');
     for (let i = 0; i < 8; i++) await send('cup', 0.37 - i * 0.02, hand('cup', 0.63 + i * 0.02, 'left'));
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
     assert.ok(document.querySelector('[data-desk-expanded]'), 'expand opens the doubled view');
+    assert.equal(lifts, 0, 'Expand lifts nothing'); assert.equal(host.querySelector('[data-replica]'), null);
     assert.equal(host.querySelectorAll('[data-gesture]').length, 8, 'every pose and action has a test card');
     for (let i = 0; i < 10; i++) await send('cup', 0.23 + i * 0.015, hand('cup', 0.77 - i * 0.015, 'left'));
     assert.equal(document.querySelector('[data-desk-expanded]'), null, 'slow inward movement closes only the expanded preview');

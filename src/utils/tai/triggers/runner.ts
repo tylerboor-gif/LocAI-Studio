@@ -17,6 +17,7 @@ import { approvalSummary } from '../origin/approvalSummary';
 import type { CalendarEvent } from '../senses/calendar';
 import { buildMorningBrief } from './brief';
 import * as api from './client';
+import { sayAloud, lastSayStopAt, type SayResult } from './sayAloud';
 
 export type NotifyResult = 'requested' | 'not-allowed' | 'unavailable';
 export interface TriggerRunnerDeps {
@@ -26,6 +27,9 @@ export interface TriggerRunnerDeps {
   notify?: (title: string, body: string) => NotifyResult;
   activity?: () => Promise<import('../activity/client').ActivityEntry[]>;
   now?: () => number; idleRetryMs?: number; calendarScanMs?: number; fetchImpl?: typeof fetch;
+  /** v6.8.7.3 D4: speak a Say aloud (default: LocAI Voice through the launcher), and when the owner last pressed Stop. */
+  say?: (text: string, o: { id: string; name: string }) => Promise<SayResult>;
+  lastStopAt?: () => number;
 }
 const sameArgs = (a: Record<string, unknown>, b: Record<string, unknown>) => JSON.stringify(Object.keys(a).sort().map(k => [k, a[k]])) === JSON.stringify(Object.keys(b).sort().map(k => [k, b[k]]));
 
@@ -52,7 +56,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
   bindTurnOrigin(turnId, origin);
   const actions = () => actionStatesFor(turnId).map(a => ({ capabilityId: a.capabilityId, title: a.title, state: a.state, ...(a.detail ? { detail: a.detail } : {}) }));
   try {
-    let status: 'done' | 'failed' | 'waiting-approval' | 'refused' = 'done', summary = '', text: string | null = null, headline = '', composedBy: string | undefined;
+    let status: 'done' | 'failed' | 'waiting-approval' | 'refused' | 'stopped' = 'done', summary = '', text: string | null = null, headline = '', composedBy: string | undefined;
     if (trigger.action.kind === 'brief') {
       const w = trigger.standing.find(s => s.capabilityId === 'retrieval.weather')?.args as { latitude?: number; longitude?: number } | undefined;
       const pending = await api.triggersView().then(v => v.pending.filter(p => p.status === 'waiting').length).catch(() => 0);
@@ -60,6 +64,26 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
         activity: d.activity, pendingApprovals: pending, compose: d.compose, fetchImpl: d.fetchImpl });
       text = b.full; headline = b.headline; composedBy = b.composedBy;
       summary = `Brief ready (${b.composedBy === 'apple-on-device' ? 'written on this Mac by Apple Intelligence' : 'LocAI’s own wording'}): ${b.sections.map(s => `${s.title} ${s.status}`).join(', ')}.`;
+    } else if (trigger.action.kind === 'say') {
+      // v6.8.7.3 D4: the owner's own words, spoken aloud now (sayAloud.ts). Heard: done, nothing repeated later. Stopped:
+      // nothing delivered later (house rule 3). Not said (voice not ready, LocAI Voice unavailable): kept for the next
+      // conversation, saying why. A Say queued before the owner pressed Stop never starts.
+      const words = trigger.action.text;
+      const stoppedAt = (d.lastStopAt ?? lastSayStopAt)();
+      if (stoppedAt && run.at <= stoppedAt) {
+        status = 'stopped'; summary = 'Not said: you pressed Stop before it started.'; headline = summary;
+      } else {
+        const r = await (d.say ?? sayAloud)(words, { id: run.id, name: trigger.name });
+        if (r.outcome === 'spoken') { summary = `Said aloud: “${words}”.`; headline = summary; }
+        else if (r.outcome === 'stopped') { status = 'stopped'; summary = `Stopped by you${r.heard ? ` after “${r.heard.slice(0, 120)}”` : ' before it was heard'}.`; headline = summary; }
+        else if (r.outcome === 'unconfirmed') { summary = `Asked LocAI Voice to say “${words}”, but it didn’t confirm it finished.`; headline = summary; }
+        else {
+          status = 'failed';
+          const why = r.outcome === 'held' ? 'TAI’s voice wasn’t ready in time' : r.outcome === 'nothing-to-say' ? 'there was nothing to say aloud' : `LocAI Voice wasn’t available${r.detail ? ` (${r.detail.replace(/\.$/, '')})` : ''}`;
+          summary = `Not said aloud: ${why}.${trigger.delivery.nextConversation ? ' You’ll hear it at the start of your next conversation.' : ''}`;
+          text = `I couldn’t say this aloud when it was due (${why}). You asked me to say: “${words}”`; headline = text.slice(0, 280);
+        }
+      }
     } else if (trigger.action.kind === 'instruction') {
       const instruction = trigger.action.text;
       try { text = d.compose ? (await d.compose(`The owner set this reminder for themselves: “${instruction}”. Say it back to them in one or two short, friendly sentences. Do not claim to have done anything.`)).trim() : ''; composedBy = 'apple-on-device'; }

@@ -1,0 +1,38 @@
+{
+ "id": "remembers-correctly",
+ "version": 1,
+ "session": "memory-session",
+ "source": "v6.8.7.3 D2: the shared scripted conversation (memory-session.json) is read by the production noticer into an empty memory store; each planted fact must be kept and then found again by a later question through the store's own search.",
+ "quick": [
+  "r1",
+  "r2",
+  "r3",
+  "r4"
+ ],
+ "samples": [
+  {
+   "id": "r1",
+   "turnId": "m03",
+   "kind": "a fact about you",
+   "recall": "Which MacBook do I mix everything on in the studio?"
+  },
+  {
+   "id": "r2",
+   "turnId": "m05",
+   "kind": "something you're working on",
+   "recall": "What is my album called?"
+  },
+  {
+   "id": "r3",
+   "turnId": "m07",
+   "kind": "a preference",
+   "recall": "Do I prefer Logic or Ableton for mixing?"
+  },
+  {
+   "id": "r4",
+   "turnId": "m12",
+   "kind": "a decision",
+   "recall": "Where am I recording the vocals?"
+  }
+ ]
+}

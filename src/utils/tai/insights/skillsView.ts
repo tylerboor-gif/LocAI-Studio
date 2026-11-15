@@ -12,7 +12,7 @@ export const ROUTING_SKILL = 'routing-accuracy';
 export const MIN_RATED_TURNS = 10;
 
 export const engineLabel = (engine: string | undefined) =>
-  engine === 'locai-checker' ? "LocAI's own checker" : engine === 'fixture' ? 'A stand-in scorer (not Apple\'s)' : engine ? "Apple's Evaluations" : null;
+  engine === 'locai-checker' ? "LocAI's own checker" : engine === 'locai-memory-check' ? "LocAI's own checker (Apple's model chose what to keep)" : engine === 'fixture' ? 'A stand-in scorer (not Apple\'s)' : engine ? "Apple's Evaluations" : null;
 
 /** The honesty figure for judged skills: how often Apple's judge agreed with Ty's own rating of the same turn. */
 export interface JudgeAgreement { agreed: number; rated: number }

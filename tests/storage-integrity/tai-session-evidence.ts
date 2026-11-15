@@ -9,7 +9,7 @@ import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { newTaiSession, reduceTaiSession, type TaiSessionV1, type TaiSessionEvent } from '../../src/utils/tai/sessionProtocol';
 import { saveTaiTranscript, loadTaiTranscript, createTaiTranscriptRecorder } from '../../src/utils/tai/transcriptStore';
 import { taiTranscriptJson, taiTranscriptMarkdown } from '../../src/utils/tai/transcriptExport';
-import { createSessionEvidence, type SessionEvidenceDeps } from '../../src/utils/tai/sessionEvidence';
+import { createSessionEvidence, evidenceMarkdown, projectEvidence, type SessionEvidenceDeps } from '../../src/utils/tai/sessionEvidence';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import type { RetainedVoiceStats } from '../../src/utils/tai/nativeClient';
 
@@ -44,6 +44,9 @@ function deps(over: Partial<SessionEvidenceDeps> = {}): SessionEvidenceDeps {
     readEnvironment: async () => ({ locaiCommit: 'abc1234' }),
     telemetryRecords: () => [telemetryRecord('voice-1', 'r1'), telemetryRecord('voice-saved', 'r1'), telemetryRecord('someone-else', 'r9')],
     now: () => at + 2000,
+    // v6.8.7.3 Checkpoint A: why a reply was spoken in the voice it was. An event from before the window, a replayed one and a readiness poll are left out.
+    readVoiceDiagnostics: () => [{ at: at - 5000, kind: 'fallback', voiceId: 'pocket:jean', reason: 'earlier' }, { at: at + 900, kind: 'fallback', voiceId: 'pocket:jean', responseId: 'r1', reason: 'slow-first-audio', ms: 1500, detail: 'no audio within 1500 ms (waiting-for-worker)' },
+      { at: at + 950, kind: 'fallback', voiceId: 'pocket:jean', reason: 'replayed', historical: true }, { at: at + 960, kind: 'readiness', voiceId: 'pocket:jean' }].filter(d => d.at >= at - 1000) as never,
     ...over,
   };
 }
@@ -57,6 +60,8 @@ await provesAsync({ claim: ['v6851.session_evidence'], id: 'v6851.e.voice_sessio
   assert.deepEqual(e.timeline.events.map(x => x.type), ['session.requested', 'permission.result', 'session.connected', 'mic.started', 'interruption.detected', 'response.cancelled', 'error', 'session.stopped']);
   assert.equal(e.timeline.events.at(-1)!.detail, 'owner pressed Stop', 'the stop reason the reducer drops is kept');
   assert.equal(e.turns.status, 'OBSERVED'); assert.equal(e.turns.replies, 1);
+  assert.deepEqual(e.speech!.events, [{ at: at + 900, kind: 'fallback', responseId: 'r1', reason: 'slow-first-audio', detail: 'no audio within 1500 ms (waiting-for-worker)', ms: 1500 }], 'the reply\'s voice: the fallback, its reason and how long it waited');
+  assert.match(evidenceMarkdown(projectEvidence(e)).join('\n'), /Reply voice.*\n- .* · fallback · slow-first-audio · 1500 ms/);
   // Launcher-wide counters: differenced over the window, and never presented as this session's own history.
   assert.equal(e.voice.status, 'ATTRIBUTION UNKNOWN'); assert.equal(e.voice.scope, 'window');
   assert.deepEqual(e.voice.ambient, { wakes: 2, 'reject.no-wake-word': 5 }); assert.deepEqual(e.voice.bargeIn, { bargeIn: 1 }, 'unchanged counters are left out, not reported as zero');

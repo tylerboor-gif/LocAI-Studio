@@ -1,6 +1,0 @@
-PASS v6841r3.budget_publish_names_changed_wallets — production-behavior @ durableBudget.transact → publish(changedIds)
-PASS v6841r3.hub_ignores_foreign_wallets — production-behavior @ hub.ts subscribeBudgets → projectJobEconomics(touched only)
-PASS v6841r3.free_needs_no_spend_authority_paid_does — production-behavior @ geminiLiveConsentProblem (shared by controller, adapter, minter)
-PASS v6841r3.free_mint_metered_without_owner_spend_claim — production-behavior @ mintGeminiLiveToken → inferenceFetch → durable wallet + request trace
-
-v6.8.4.1 R3 Gemini Live start/stop freeze: all production assertions passed. $0 — no provider, no network.

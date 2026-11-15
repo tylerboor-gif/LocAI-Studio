@@ -1,7 +1,0 @@
-{
-  "error": {
-    "code": 1,
-    "summary": "command failed",
-    "detail": "sh -c node ./script/install\nnode:https:386\n      const err = new ERR_PROXY_TUNNEL(`Connection to establish proxy tunnel timed out after ${proxyTunnelTimeout}ms`);\n                  ^\n\nError [ERR_PROXY_TUNNEL]: Connection to establish proxy tunnel timed out after 5000ms\n    at Socket.onTimeout (node:https:386:19)\n    at Object.onceWrapper (node:events:630:28)\n    at Socket.emit (node:events:521:24)\n    at Socket._onTimeout (node:net:740:8)\n    at Timeout.onStreamTimeout (node:internal/stream_base_commons:237:10)\n    at listOnTimeout (node:internal/timers:637:11)\n    at process.processTimers (node:internal/timers:571:7) {\n  code: 'ERR_PROXY_TUNNEL',\n  proxyTunnelTimeout: 5000\n}\n\nNode.js v24.19.0"
-  }
-}

@@ -1,0 +1,126 @@
+// ── speakable.ts (v6.8.7.3 D5) — TAI never speaks a web address ─────────────────────────────────────────────────────────
+// Deterministic, and applied only to SPEECH. The transcript keeps what the model wrote; this returns the words LocAI Voice
+// should say plus a map from every spoken character back to the written text, so "what you heard" (heardText) stays in
+// the written text's terms: a part heard of a cleaned sentence is the matching part of the sentence as written.
+//
+// Removed from speech:
+//   · web addresses: http(s):// and ftp:// links, www.… and bare domains with a known ending (example.com, bbc.co.uk/news),
+//     with a short lead-in word that only pointed at them ("at", "on", "from", "via", "see", "visit", "to");
+//   · markdown links: [the words](https://…) are spoken as "the words"; <https://…> autolinks are dropped;
+//   · LocAI's source markers [W1], [W2] (the pills show the sources).
+// Kept (not addresses): "e.g.", "i.e.", "3.5", "Dr. Smith", "node.js", "Next.js" (".js" is no web ending), e-mail
+// addresses (ty@example.com), and words whose ending has a capital letter ("ASP.NET", a missing space as in "done.It").
+const ENDINGS = 'com|org|net|edu|gov|mil|int|io|ai|co|dev|app|info|biz|me|tv|fm|ly|gg|xyz|news|blog|site|online|tech|us|uk|ca|au|nz|ie|de|fr|nl|eu|es|it|se|no|dk|fi|ch|at|be|jp|cn|in|br|ru';
+const URL = /\b(?:https?|ftp):\/\/[^\s<>"'`]+/gi;
+const WWW = /\bwww\.[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/[^\s<>"'`]*)?/gi;
+const BARE = new RegExp(`(?<![@\\w./:-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\\.)+(${ENDINGS})(?![\\w-])(?:\\/[^\\s<>"'\`]*)?`, 'gi');
+const MD_LINK = /\[([^\]\n]{1,300})\]\(\s*<?(?:https?|ftp):\/\/[^)\s]+>?\s*\)/gi;
+const AUTO = /<(?:https?|ftp):\/\/[^>\s]+>/gi;
+const MARKER = /[ \t]?\[W\d{1,2}\]/g;
+const LEAD_IN = /(?<=^|[\s(])(?:at|on|from|via|see|visit|to)\s+$/i;
+
+export interface Speakable {
+  /** What LocAI Voice says. Equal to the written text when nothing needed cleaning. */
+  text: string;
+  /** The written text. */
+  original: string;
+  /** map[i]: the written index of spoken character i; map[text.length] = original.length. */
+  map: number[];
+  changed: boolean;
+}
+
+type Range = [number, number];
+/** Trailing punctuation that ends a sentence, not an address (and a closing bracket the address did not open). */
+function trimAddress(s: string): number {
+  let end = s.length;
+  for (;;) {
+    const c = s[end - 1];
+    if (c && '.,;:!?\'"'.includes(c)) { end--; continue; }
+    if (c === ')' && (s.slice(0, end).match(/\(/g)?.length ?? 0) < (s.slice(0, end).match(/\)/g)?.length ?? 0)) { end--; continue; }
+    if (c === ']' && !s.slice(0, end - 1).includes('[')) { end--; continue; }
+    break;
+  }
+  return end;
+}
+function merge(ranges: Range[]): Range[] {
+  const sorted = ranges.filter(([s, e]) => e > s).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+  const out: Range[] = [];
+  for (const r of sorted) { const last = out[out.length - 1]; if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]); else out.push([r[0], r[1]]); }
+  return out;
+}
+function cut(text: string, ranges: Range[]): { text: string; map: number[] } {
+  const merged = merge(ranges);
+  let out = ''; const map: number[] = []; let i = 0;
+  for (const [s, e] of merged) { for (; i < s; i++) { out += text[i]; map.push(i); } i = Math.max(i, e); }
+  for (; i < text.length; i++) { out += text[i]; map.push(i); }
+  map.push(text.length);
+  return { text: out, map };
+}
+function addressRanges(text: string): Range[] {
+  const ranges: Range[] = [], taken: Range[] = [];
+  const free = (s: number, e: number) => !taken.some(([a, b]) => s < b && e > a);
+  // markdown links: keep the words, drop the brackets and the address
+  for (const m of text.matchAll(MD_LINK)) {
+    const s = m.index!, e = s + m[0].length, words = m[1];
+    ranges.push([s, s + 1], [s + 1 + words.length, e]); taken.push([s, e]);
+  }
+  const address = (s: number, e: number) => {
+    // a lead-in that only pointed at the address goes with it ("available at example.com." → "available.")
+    const lead = LEAD_IN.exec(text.slice(Math.max(0, s - 12), s));
+    let start = lead ? s - lead[0].length : s;
+    if (!lead) { if (start > 0 && /[ \t]/.test(text[start - 1])) start--; else if (/[ \t]/.test(text[e] ?? '')) e++; }
+    // wrapped in brackets with nothing else inside: "(example.com)" goes entirely
+    const before = text.slice(0, start).match(/\s*\(\s*$/), after = text.slice(e).match(/^\s*\)/);
+    if (before && after) { start -= before[0].length; e += after[0].length; }
+    ranges.push([start, e]); taken.push([s, e]);
+  };
+  for (const m of text.matchAll(AUTO)) { const s = m.index!, e = s + m[0].length; if (free(s, e)) address(s, e); }
+  for (const re of [URL, WWW]) for (const m of text.matchAll(re)) { const s = m.index!, e = s + trimAddress(m[0]); if (free(s, e)) address(s, e); }
+  for (const m of text.matchAll(BARE)) {
+    const s = m.index!, raw = m[0], e = s + trimAddress(raw);
+    if (!free(s, e)) continue;
+    if (/[A-Z]/.test(m[1])) continue;   // "ASP.NET", "done.It": a name or a missing space, not an address
+    address(s, e);
+  }
+  for (const m of text.matchAll(MARKER)) { const s = m.index!, e = s + m[0].length; if (free(s, e)) { ranges.push([s, e]); taken.push([s, e]); } }
+  return ranges;
+}
+/** Tidy what the cuts left: doubled spaces, a space before punctuation, empty brackets, ", ." */
+function tidyRanges(text: string): Range[] {
+  const r: Range[] = [];
+  for (const m of text.matchAll(/\(\s*\)|\[\s*\]/g)) { let s = m.index!; if (s > 0 && text[s - 1] === ' ') s--; r.push([s, m.index! + m[0].length]); }
+  for (const m of text.matchAll(/[ \t]+(?=[.,;:!?])/g)) r.push([m.index!, m.index! + m[0].length]);
+  for (const m of text.matchAll(/(?<=[ \t])[ \t]+/g)) r.push([m.index!, m.index! + m[0].length]);
+  for (const m of text.matchAll(/[,;:](?=[ \t]*[.!?])/g)) r.push([m.index!, m.index! + 1]);
+  for (const m of text.matchAll(/^[ \t]+/gm)) r.push([m.index!, m.index! + m[0].length]);
+  return r;
+}
+
+/** The words to say for `text`, and how they map back to it. */
+export function speakable(text: string): Speakable {
+  const original = String(text ?? '');
+  const first = addressRanges(original);
+  if (!first.length) return { text: original, original, map: [...Array(original.length + 1).keys()], changed: false };
+  const a = cut(original, first);
+  const b = cut(a.text, tidyRanges(a.text));
+  const map = b.map.map(i => a.map[i]);
+  return { text: b.text, original, map, changed: b.text !== original };
+}
+/** Speech text only (for callers that keep no heard ranges). */
+export const speechText = (text: string) => speakable(text).text;
+
+/**
+ * What was heard, in the written text's terms. `heardSpoken` is what LocAI Voice reported hearing of `s.text` (a prefix).
+ * Nothing cleaned: returned unchanged. All of it heard: the whole written text. Part of it: the written text up to the
+ * last heard character (an address after that point was never reached).
+ */
+export function heardAsWritten(s: Speakable, heardSpoken: string): string {
+  if (!s.changed) return heardSpoken;
+  const h = String(heardSpoken ?? '');
+  if (!h) return '';
+  if (h === s.text || h.trim() === s.text.trim()) return s.original;
+  let n = s.text.startsWith(h) ? h.length : s.text.startsWith(h.trimEnd()) ? h.trimEnd().length : Math.min(h.length, s.text.length);
+  if (n >= s.text.length) return s.original;
+  while (n > 0 && /\s/.test(s.text[n - 1])) n--;
+  return n === 0 ? '' : s.original.slice(0, s.map[n - 1] + 1);
+}

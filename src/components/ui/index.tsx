@@ -135,6 +135,36 @@ export function Disclosure({ title, hint, defaultOpen = false, open: openProp, o
   );
 }
 
+/* ── Pill (v6.8.7.3) ─────────────────────────────────────────────────────────────────────────────────────────────── */
+/** One pill of a PillGroup: its short label (a site's name), an optional tooltip, and what it opens to. */
+export type PillItem = { id: string; label: string; hint?: string; content: ReactNode };
+/** A row of small pill buttons; one opens at a time into a panel below the row. Each pill is a button with aria-expanded
+ *  and aria-controls. Escape (on the pill or inside its panel) closes it and puts focus back on the pill; closing by
+ *  clicking also returns focus to the pill. New pills may arrive while the row is shown (they append, nothing moves). */
+export function PillGroup({ label, items, className, ...rest }: { label: string; items: ReadonlyArray<PillItem>; className?: string } & Omit<HTMLAttributes<HTMLDivElement>, 'children'>) {
+  const [openId, setOpenId] = useState<string | null>(null), id = useId();
+  const pills = useRef(new Map<string, HTMLButtonElement | null>());
+  const open = items.find(i => i.id === openId) ?? null;
+  const close = () => { const was = openId; setOpenId(null); if (was) pills.current.get(was)?.focus(); };
+  const onKeyDown = (e: KeyboardEvent<HTMLElement>) => { if (e.key === 'Escape' && openId) { e.preventDefault(); e.stopPropagation(); close(); } };
+  if (!items.length) return null;
+  return (
+    <div className={cx('ui-pill-group', className)} {...rest}>
+      <div role="group" aria-label={label} className="ui-pill-row">
+        {items.map((it, i) => (
+          <button key={it.id} ref={el => { pills.current.set(it.id, el); }} type="button" className={cx('ui-pill', openId === it.id && 'is-open')} data-pill={it.id}
+            aria-expanded={openId === it.id} aria-controls={`${id}-p${i}`} title={it.hint} onKeyDown={onKeyDown}
+            onClick={() => (openId === it.id ? close() : setOpenId(it.id))}>
+            <span className="ui-pill-label">{it.label}</span>
+            <svg className="ui-pill-chevron" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+        ))}
+      </div>
+      {open && <div id={`${id}-p${items.indexOf(open)}`} role="region" aria-label={open.label} className="ui-pill-panel" onKeyDown={onKeyDown}>{open.content}</div>}
+    </div>
+  );
+}
+
 /* ── SettingRow ──────────────────────────────────────────────────────────────────────────────────────────────────── */
 /** Label, one line of help, and the control, on one row (stacked on narrow screens). No orphan text. */
 export function SettingRow({ label, help, control, htmlFor, className, ...rest }: { label: ReactNode; help?: ReactNode; control: ReactNode; htmlFor?: string; className?: string } & HTMLAttributes<HTMLDivElement>) {
@@ -282,6 +312,27 @@ export function Donut({ segments, centre, label, className, ...rest }: { segment
         {segs.map(s => <li key={s.label} className="ui-donut-legend-item"><span className={`ui-donut-swatch is-${s.tone}`} aria-hidden="true" /><span className="ui-donut-legend-label">{s.label}</span><span className="ui-donut-legend-count">{s.value}</span></li>)}
       </ul>
     </div>
+  );
+}
+
+/* ── Legend ──────────────────────────────────────────────────────────────────────────────────────────────────────── */
+export type LegendTone = 'accent' | 'green' | 'amber' | 'red' | 'text' | 'neutral' | 'green-accent';
+export type LegendMark = 'line' | 'dot' | 'square' | 'diamond';
+export interface LegendItem { id: string; label: ReactNode; tone: LegendTone; mark?: LegendMark; value?: ReactNode; detail?: ReactNode }
+/** The key to a chart: one entry per plotted series, a mark drawn in the series' own shape and colour, and a plain-word
+ *  name, so no colour is left to guess. The words carry the meaning; the mark only matches it to the chart. */
+export function Legend({ items, label, className, ...rest }: { items: ReadonlyArray<LegendItem>; label: string } & Omit<HTMLAttributes<HTMLUListElement>, 'children'>) {
+  return (
+    <ul className={cx('ui-legend', className)} aria-label={label} {...rest}>
+      {items.map(i => (
+        <li key={i.id} className="ui-legend-item" data-legend-series={i.id}>
+          <span className={`ui-legend-mark is-${i.mark ?? 'square'} is-${i.tone}`} aria-hidden="true" />
+          <span className="ui-legend-label">{i.label}</span>
+          {i.value != null && <span className="ui-legend-value">{i.value}</span>}
+          {i.detail != null && <span className="ui-legend-detail">{i.detail}</span>}
+        </li>
+      ))}
+    </ul>
   );
 }
 

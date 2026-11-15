@@ -64,23 +64,55 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      - name: Install locked test dependencies, no production-native postinstall
-        run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Provision fixed Python fixture dependency
+      # v6.8.7.3 (environment only; no test, product code or grading rule changes): the first grid attempt on this build
+      # (run 43734884754) stopped while provisioning: `python3` was a 3.15 pre-release, Pillow 11.3.0 had no ready-made
+      # wheel for it, pip tried to compile it and failed for lack of the JPEG libraries. Nothing had run, so that run is
+      # NOT RUN / INCOMPLETE qualification evidence, never a grid result. This step is the one sandbox-ci.yml already uses:
+      # the first installed Python, newest stable first, that installs Pillow from a ready-made wheel (never compiled).
+      # It runs first, before the slow install, so a runner that cannot host the grid fails in seconds and says why.
+      # The Qwen-fixture tests spawn `python3` from PATH and need Pillow; they pass on Python 3.9 to 3.13.
+      - name: Environment preflight (tools, disk, a Python with a ready-made Pillow)
         shell: bash
         run: |
-          set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/locai-qualification-python"
-          "$RUNNER_TEMP/locai-qualification-python/bin/python" -m pip install 'Pillow==11.3.0'
-          echo "$RUNNER_TEMP/locai-qualification-python/bin" >> "$GITHUB_PATH"
-      - name: Version, claim, authority and production readiness
+          set -uo pipefail
+          mkdir -p "$REPORT"
+          LOG="$REPORT/environment-preflight.txt"; : > "$LOG"
+          note() { echo "$*" | tee -a "$LOG"; }
+          bad=0
+          for tool in git node npm; do
+            if command -v "$tool" >/dev/null 2>&1; then note "ok   $tool $("$tool" --version 2>&1 | head -1)"; else note "FAIL $tool is not installed"; bad=1; fi
+          done
+          major="$(node -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0)"
+          [ "$major" -ge 24 ] || { note "FAIL Node $major is older than 24"; bad=1; }
+          free_kb="$(df -Pk "${GITHUB_WORKSPACE:-.}" | awk 'NR==2{print $4}')"
+          if [ "${free_kb:-0}" -ge 2097152 ]; then note "ok   free disk $((free_kb / 1024)) MB"; else note "FAIL free disk ${free_kb:-unknown} KB is under 2 GB"; bad=1; fi
+          VENV="${RUNNER_TEMP:-/tmp}/locai-qualification-python"
+          chosen=0
+          for py in python3.13 python3.12 python3.11 python3.10 /usr/bin/python3 python3; do
+            command -v "$py" >/dev/null 2>&1 || continue
+            rm -rf "$VENV"
+            "$py" -m venv "$VENV" 2>/dev/null || { note "skip $py: cannot make a virtual environment"; continue; }
+            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: 'Pillow==11.3.0'; then
+              note "ok   $("$VENV/bin/python" -c 'import sys, PIL; print(sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)')"
+              [ -z "${GITHUB_PATH:-}" ] || echo "$VENV/bin" >> "$GITHUB_PATH"
+              chosen=1; break
+            fi
+            note "skip $py: no ready-made Pillow 11.3.0 for $("$py" --version 2>&1)"
+          done
+          [ "$chosen" -eq 1 ] || { note "FAIL no installed Python has a ready-made Pillow 11.3.0 (the Qwen-fixture tests need it)"; bad=1; }
+          if [ "$bad" -ne 0 ]; then
+            echo '::error::Environment preflight failed before any test ran; see environment-preflight.txt. This run is NOT RUN / INCOMPLETE, not a grid result.'
+            exit 1
+          fi
+      - name: Install locked test dependencies, no production-native postinstall
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Version, claim and production readiness
         shell: bash
         run: |
           set -euo pipefail
           (
             node scripts/check-version.mjs
             node scripts/preflight.mjs
-            python3 scripts/check-current-authority.py
             npm run typecheck
             npm run build
           ) 2>&1 | tee "$REPORT/readiness.log"

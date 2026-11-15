@@ -1,5 +1,0 @@
-# Swift pin: swift-6.2-RELEASE (Ubuntu 24.04 archive, SHA-256 8e3d63a3371caad495e694414b9b9a22c5f68c6473077406c7296472a41bc077, GPG VALIDSIG 52BB7E3DE28A71BE22EC05FFEF80A866B47A981F). swiftc: Swift version 6.2 (swift-6.2-RELEASE)
-
-> locai-studio@6.8.6 typecheck
-> tsc -b --pretty false
-

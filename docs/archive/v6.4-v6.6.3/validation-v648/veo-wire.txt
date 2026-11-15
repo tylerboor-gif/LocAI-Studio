@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-
-> locai-studio@6.4.7 test:veo-wire
-> node scripts/run-veo-wire-tests.mjs
-
-Veo Wire: 3/3 passed ($0, no network).

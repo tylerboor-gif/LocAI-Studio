@@ -1,3 +1,0 @@
-PASS r1.wallet.valid_readonly_legacy_atomic_reload_and_cross_tab — production-behavior @ hydrateBudgets → strict readonly snapshot / atomic migration; real IndexedDB substrate
-
-Wallet hydration only; admission, Unknown exposure and atomic migration preserved: all production assertions passed. $0 — no provider, no network.

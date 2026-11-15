@@ -110,10 +110,10 @@ try {
     const said = c.say('Talk for a while.');
     await until(() => c.getSnapshot().turns.some(t => t.role === 'assistant' && (t as TaiAssistantTurnV1).delivery === 'playing'), 'playing');
     const bridge = launcherSpeechBridge(L.localFetch);
-    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'bits of my own voice', quiet: true });   // heard, refused by the energy gate
+    await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'my own voice', quiet: true });   // heard, refused by the energy gate
     await new Promise(r => setTimeout(r, 150));
     const text = JSON.stringify(c.getSnapshot().turns);
-    assert.ok(!text.includes('bits of my own voice'), 'words of a refused interruption are not shown as the owner speaking');
+    assert.ok(!text.includes('my own voice'), 'words of a refused interruption are not shown as the owner speaking');
     assert.equal((c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1).delivery, 'playing');
     await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'wait hold on' });
     await until(() => (c.getSnapshot().turns.find(t => t.role === 'assistant') as TaiAssistantTurnV1).endedBy === 'barge-in', 'an authorized interruption still stops TAI');

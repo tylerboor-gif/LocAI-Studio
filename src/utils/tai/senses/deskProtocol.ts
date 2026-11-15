@@ -1,0 +1,91 @@
+// ── senses/deskProtocol.ts (v6.8.7.3 Desk Lab rework) — what LocAI Senses tells the page about the desk, and what the page records ──
+//
+// LocAI Senses (Senses/HandPoseModule.swift, DeskMemory.swift, DeskVision.swift; twin: scripts/tai-native/fixture-senses.mjs)
+// keeps desk memory and sends, through `handPose`:
+//   track  {deviceId, fps, preview, desk?: {corners}}   the joints stream. With `desk.corners` (the marked work area: four
+//          [x, y] pairs, 0–1 of the analysed frame, in the order near-left, near-right, far-right, far-left) every frame
+//          message carries `desk: DeskStatus`, and after each event a separate message `{ deskObject: DeskObjectInfo }`
+//          follows (same `id` as the event) once Apple's foreground mask has looked at that part of the picture.
+//          More sides (D5, Desk Checkpoint 2): after a "removed" event, while the hand holding that object is in view and
+//          steady, LocAI Senses may try up to four closer views of it (at least 1.2 s apart, within 30 s, until it is set
+//          down again); each try sends `{ deskSide: DeskSideInfo }` (`object` = the removed event's id). A found view's
+//          picture is held under `side` for the lift; a try that found nothing adds nothing and says why (`reason`, `ratio`). No model decides.
+//   desk   {do: 'corners', corners | null}   mark the work area again (null: desk memory off)        → { corners: boolean }
+//          {do: 'relearn'}                   learn the desk again                                     → { relearning: boolean }
+//          {do: 'point', x, y, avoid?}       what is at this spot of the frame (Ty points at it)      → DeskObjectInfo (id ≥ 100000)
+//          {do: 'snapshot'}                  what desk memory sees now, grids at analysis size        → DeskSnapshot
+//          {do: 'clip', seconds}             record brightness grids and joints to the exchange dir   → { recorded, file, frames, bytes }
+//   replay {file}                            play a saved clip through desk memory instead of the camera (same messages, `replay: true`)
+// and through `objectLift`:
+//   lift   {object: id}                      the picture desk memory took of that object at rest (or a closer view: id = `side`) → the usual lift result
+// All coordinates are 0–1 of the analysed frame, top-left origin, not mirrored.
+import type { LiftBox } from './objectLift';
+
+export type DeskCorners = [[number, number], [number, number], [number, number], [number, number]];
+export type DeskMemoryState = 'learning' | 'watching' | 'relearning' | 'no-area';
+export interface DeskEventInfo { id: number; kind: 'appeared' | 'removed' | 'changed'; box: LiftBox; outline: Array<[number, number]>; /** the outline's share of the work area */ share: number; cells: number; live: number; ref: number }
+export interface DeskStatus { state: DeskMemoryState; /** referenceNoise: share of the area that "changed" on its own over 10 s with no hand in view */ noise: number; changed: number; recalibrate: boolean; relearned: boolean; events: DeskEventInfo[] }
+export interface DeskObjectInfo {
+  id: number; found: boolean; reason?: 'nothing-there' | 'too-big' | 'your-hand' | 'vision-failed' | 'stopped';
+  /** the outline and the picture follow Apple's instance (it agreed with the region, or it was pointed at) */ fromInstance: boolean;
+  instances: number; inside: number; cover: number; /** how well the best instance and the changed region overlap, 0–1 */ score: number;
+  /** a picture of it at rest is held in LocAI Senses for the lift */ picture: boolean; box?: LiftBox; outline?: Array<[number, number]>; width?: number; height?: number; bytes?: number;
+}
+/** Why a try at a closer view found nothing (deskSideCut in DeskMemory.swift, deskFindSide in DeskVision.swift):
+ *  nothing reached into the hand's grip / most of what was there was the hand / too small / much bigger than the object
+ *  at rest / a thin sliver / Vision returned no mask / the part of the picture around the hand was too small / no
+ *  picture could be made of what was found. */
+export type DeskSideReason = 'no-foreground' | 'only-hand' | 'too-small' | 'too-big' | 'sliver' | 'no-mask' | 'crop-too-small' | 'no-picture';
+/** One try at a closer view of a picked-up object (D5 "more sides"). */
+export interface DeskSideInfo { /** the "removed" event's id (the object that was picked up) */ object: number; /** the id the view is held under for `lift {object}` */ side: number;
+  /** views found so far for this pick-up (at most 4) */ n: number; found: boolean; width?: number; height?: number; bytes?: number;
+  /** when found is false: why */ reason?: DeskSideReason; /** when found is false: the area kept against the object's area at rest, 2 places (-1 unknown) */ ratio?: number }
+export interface DeskSnapshot { desk: boolean; state: DeskMemoryState; noise: number; changed: number; corners: Array<[number, number]>; w?: number; h?: number; cols?: number; rows?: number; maskCells?: number; frames?: number;
+  /** base64 of w*h brightness bytes */ brightness?: string; /** base64 of cols*rows cell states: 0 outside, 1 calm, 2 changed, 3 hand near, 4 not learned */ cells?: string;
+  /** base64 of the last foreground-instance label grid Vision made (labelsWidth × labelsHeight) */ labels?: string; labelsWidth?: number; labelsHeight?: number }
+
+/* ── what the page records in LocAI's local telemetry store (suite hands-workspace; numbers and flags only, never a
+ *    picture or a name). The probe stage `desk-1` reads these back. ── */
+export interface DeskRecords {
+  /** the work area was marked and saved */
+  'desk-calibrated': { saved: boolean; areaShare: number; recalibrated: boolean };
+  /** once a second while desk memory is on */
+  'desk-sample': { watching: boolean; learning: boolean; relearning: boolean; noise: number; changed: number; objects: number; deskMs: number; rateFps: number; hands: number; replay: boolean };
+  /** the desk was learned again */
+  'desk-relearn': { suggestedRecalibrate: boolean; byButton: boolean };
+  /** an object was outlined and numbered, or its outline was refined, or it came back */
+  'desk-object': { number: number; appeared: boolean; removed: boolean; pointed: boolean; returned: boolean; moved: boolean; refined: boolean; agreement: number; instanceScore: number; outlineShare: number; fromInstance: boolean; dashed: boolean; picture: boolean };
+  /** an object was selected */
+  'desk-select': { number: number; byPoint: boolean; byGrab: boolean; byTag: boolean; holdMs: number; agreement: number };
+  /** a copy was asked for: by picking the object up, by pointing longer, or with the Lift button */
+  'desk-lift': { number: number; byPickup: boolean; byPointHold: boolean; byButton: boolean; found: boolean; /** from the object leaving (or the ring filling, or the press) to the copy on the stage */ ms: number; cutoutWidth: number; cutoutHeight: number; cutoutBytes: number };
+  /** the first frame of each way of handling a copy (one flag true) */
+  'replica-gesture': { grab: boolean; grabPinch: boolean; grabFist: boolean; move: boolean; turn: boolean; twoHand: boolean; resize: boolean; enlarged: boolean; drop: boolean; dock: boolean; shovePush: boolean; shoveSwipe: boolean; hover: boolean; /** the holding wrist rolled over: the copy flipped */ flip: boolean; /** a grab that took a copy back off the shelf */ fromShelf: boolean; twoHandsInView: boolean };
+  /** when a grab ends: frames held while moving and frames the closed shape was not read, for the shape that grabbed */
+  'desk-hold': { pinch: boolean; fist: boolean; held: number; missed: number; ms: number };
+  /** "Save what the Desk Lab saw" / "Record a test clip" */
+  'desk-debug': { snapshot: boolean; clip: boolean; saved: boolean; frames: number; bytes: number };
+  /** a replayed clip ended */
+  'desk-replay': { frames: number; events: number; objects: number; selections: number; noise: number; relearns: number };
+  /* ── Desk Checkpoint 2 (D5 "more sides", D10–D12); the probe stage `desk-2` reads these ── */
+  /** Mini TAI on the preview: one row when he arrives, one when he leaves, one each time he moves aside or turns */
+  'desk-tai': { arrived: boolean; left: boolean; movedAside: boolean; turned: boolean; /** a hand was over him when this was recorded */ underHand: boolean; /** he was over one of the preview's controls */ overControl: boolean };
+  /** TAI looked at the desk (one object's picture, or the work area with the numbers drawn on it) */
+  'desk-look': { object: boolean; desk: boolean; /** the object's number, -1 for the whole desk */ number: number; /** objects numbered on the picture */ objects: number;
+    byDemonstrative: boolean; byRouter: boolean; byHandOver: boolean; byButton: boolean; /** the picture reached the on-device model's turn */ attached: boolean;
+    flashed: boolean; /** written to TAI Activity */ activity: boolean; /** a conversation was on (he answered aloud) */ conversation: boolean; /** refused: the switch is off, no picture, or no on-device model that sees */ refused: boolean;
+    /** why it was refused: the model that sees isn't started or hasn't passed its vision check / there is no picture of that object yet */ noVision: boolean; noPicture: boolean; ms: number };
+  /** the routing decision was asked whether a turn needs the desk (one flag true); `failed`: Apple's model gave no decision */
+  'desk-decision': { none: boolean; object: boolean; desk: boolean; failed: boolean; ms: number };
+  /** TAI outlined an object by its number */
+  'desk-highlight': { number: number; /** the number exists on the desk */ known: boolean; labelled: boolean };
+  /** a closer view of a picked-up object was added (or tried) */
+  'desk-side': { number: number; added: boolean; /** sides the copy has now, the at-rest picture included */ sides: number;
+    /** LocAI Senses found a view (added false with found true: no copy of that object took it) */ found: boolean;
+    /** why a try found nothing (DeskSideReason; crop-too-small counts as tooSmall; no-picture sets none); all false when found */
+    noForeground: boolean; onlyHand: boolean; tooSmall: boolean; tooBig: boolean; sliver: boolean; noMask: boolean;
+    /** the area kept against the object's area at rest, -1 when unknown */ ratio: number };
+  /** an object got a name */
+  'desk-name': { number: number; /** TAI's look suggested it */ suggested: boolean; /** Ty accepted the suggestion */ accepted: boolean; /** Ty said or typed it */ byOwner: boolean };
+}
+export type DeskRecordName = keyof DeskRecords;

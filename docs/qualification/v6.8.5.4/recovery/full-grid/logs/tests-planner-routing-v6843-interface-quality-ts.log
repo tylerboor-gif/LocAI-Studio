@@ -1,3 +1,0 @@
-PASS v6843.fairness.interface_and_quality_are_independent — production-behavior @ same realistic case/choices → existing native vs generated parsers → versioned read-only interpretation; no historical rewrite
-
-v6.8.4.3 versioned interface/quality fairness interpretation: all production assertions passed. $0 — no provider, no network.

@@ -317,12 +317,12 @@ try {
     const card = (ambient: typeof off | { armed: true; wakePhrases: string[]; until: number; endedBy: null }, canArm = true) => <AmbientListeningSetting ambient={ambient as never} modeLabel="Qwen + Apple Intelligence" canArm={canArm} onArm={o => armed.push(o)} onDisarm={() => { disarmed++; }} />;
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<TaiModelSettings mode="qwen-apple" live={false} ambient={card(off)} />); });
-    // Order: the Apple Cloud section (with Escalate automatically), then Ambient listening, in the same switch card.
+    // Order: the Apple Cloud section (with the private-cloud permission switch, v6.8.7.3 D1), then Ambient listening, in the same switch card.
     const order: string[] = [];
     const walk = (n: TestRenderer.ReactTestInstance) => { if (typeof n.type === 'string') { if (n.props['data-tai-cloud-lane'] === 'apple-cloud') order.push('apple-cloud'); if (n.props['data-tai-ambient-setting'] !== undefined) order.push('ambient'); } for (const ch of n.children) if (typeof ch !== 'string') walk(ch); };
     walk(r.root); assert.deepEqual(order, ['apple-cloud', 'ambient'], 'directly beneath Apple Cloud');
     const switches = r.root.findAll(n => n.type === 'button' && n.props.role === 'switch').map(n => String(n.props['aria-label']).split(':')[0]);
-    assert.deepEqual(switches.slice(-3), ['Apple Cloud', 'Escalate automatically', 'Ambient listening'], 'the accepted CapabilitySwitch treatment, in order');
+    assert.deepEqual(switches.slice(-3), ['Apple Cloud', 'Let TAI use Apple’s private cloud when he needs to', 'Ambient listening'], 'the accepted CapabilitySwitch treatment, in order');
     const amb = () => r.root.findAll(n => n.type === 'button' && n.props.role === 'switch' && String(n.props['aria-label']).startsWith('Ambient listening'))[0];
     assert.ok(r.root.findAll(n => n.props['data-tai-ambient-setup'] !== undefined).length >= 1, 'wake phrases and time stay one fold away');
     await act(async () => { r.root.findAll(n => n.type === 'input' && n.props['aria-label'] === 'Wake phrases')[0].props.onChange({ target: { value: 'Hey TAI, Computer' } }); });

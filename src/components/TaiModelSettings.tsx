@@ -90,7 +90,7 @@ function LocalBrainSetting() {
   const [error, setError] = useState('');
   const reported = appleContextBasis() === 'runtime-reported';
   return <div data-tai-local-brain>
-    <SettingRow label="TAI's local brain" help={`Automatic: ${reported ? "Apple Intelligence answers first on this Mac" : "Apple first needs macOS 27's reported context window; until then LocAI's existing route decides"}. Qwen answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says so. Applies from the next turn.`}
+    <SettingRow label="TAI's local brain" help={`Automatic: Apple Intelligence answers quick things; Qwen answers anything that needs explaining, and music, technical, advice and planning questions${reported ? '' : " (this Mac doesn't report Apple's context window, so each turn is decided before anyone answers)"}. Qwen also answers images, requests too long for Apple, and whenever Apple is unavailable or fails; the reply says who answered. Applies from the next turn.`}
       control={<Select label="TAI's local brain" width="sm" value={loadLocalBrainPreference()} options={LOCAL_BRAIN_OPTIONS} onChange={value => { try { saveLocalBrainPreference(value); setError(''); } catch { setError("TAI's local brain could not be saved."); } }} />} />
     {error && <p className="ui-alert" role="alert">{error}</p>}
   </div>;

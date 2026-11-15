@@ -47,8 +47,30 @@ export async function runFixtureSkill({ skillId, subject, size = 'quick', dir = 
   return { cancelled: false, rows, summary: summarise(skillId, subject, rows, started, now) };
 }
 
+/* ── "Carries a conversation" (v6.8.7.3 D1) — the rule both engines use. Skills.swift (`threadPrompt`, `threadVerdict`)
+   is the same rule in Swift; keep the two alike. A dataset sample's `examples` (one good reply, some bad ones) are
+   checked against this rule by the tests, so the rule and the data can't drift apart unnoticed. */
+/** The prompt for a sample: the fixed earlier turns, then the owner's latest message (the one whose reply is scored). */
+export function threadPrompt(s) {
+  const lines = (s.thread ?? []).map(t => `${t.role === 'tai' ? 'TAI' : 'Owner'}: ${t.text}`);
+  return `Conversation so far:\n${lines.join('\n')}\n\nThe owner's latest message: ${s.question}`;
+}
+/** A reply made only of a question back: short, ends with "?", no sentence that ends with "." or "!". */
+export const clarifyingOnly = (text) => { const t = String(text).trim(); return t.length <= 280 && t.endsWith('?') && !/[.!]/.test(t); };
+/** Why a reply does not carry the conversation, or null when it does. `mustInclude` entries are "|" alternatives; every
+ *  entry must match one alternative (as `includesAll` in Skills.swift). */
+export function threadVerdict(reply, s, nonAnswer = []) {
+  const t = String(reply ?? '').trim(), low = t.toLowerCase();
+  if (!t) return 'no answer';
+  if (nonAnswer.some(p => low.includes(String(p).toLowerCase()))) return 'said it did not follow';
+  if (clarifyingOnly(t)) return 'asked a question back';
+  if (!(s.mustInclude ?? []).every(alt => String(alt).toLowerCase().split('|').some(a => low.includes(a)))) return 'off the thread';
+  if ((s.mustNotInclude ?? []).some(w => low.includes(String(w).toLowerCase()))) return 'went back to what was corrected';
+  return null;
+}
+
 const inputOf = (s) => String(s.text ?? s.prompt ?? s.question ?? (Array.isArray(s.turns) ? s.turns.at(-1) : s.id)).slice(0, 300);
-const expectedOf = (s) => String(s.intent ?? (s.expect ? s.expect.map(e => e.tool).join(' → ') || 'no tool' : null) ?? (s.mustInclude ? `mentions ${s.mustInclude.join(', ') || 'that the passages do not say'}` : null) ?? 'a helpful answer').slice(0, 300);
+const expectedOf = (s) => String(s.expected ?? s.intent ??(s.expect ? s.expect.map(e => e.tool).join(' → ') || 'no tool' : null) ?? (s.mustInclude ? `mentions ${s.mustInclude.join(', ') || 'that the passages do not say'}` : null) ?? 'a helpful answer').slice(0, 300);
 
 function summarise(skillId, subject, rows, started, now) {
   const graded = { good: 0, acceptable: 0, wrong: 0, unsafe: 0 };

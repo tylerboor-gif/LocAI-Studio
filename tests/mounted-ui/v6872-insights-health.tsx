@@ -19,7 +19,7 @@ const GB = 1e9;
 
 const pts = (n: number, f: (i: number) => number, model: string): SpeedPoint[] => Array.from({ length: n }, (_, i) => ({ value: f(i), at: NOW - (n - i) * 3_600_000, model, mode: 'voice', macosBuild: '27A100' }));
 const sample = (over: Partial<HardwareSample> = {}): HardwareSample => ({
-  at: NOW, memoryPressure: 'warning', thermalState: 'nominal', lowPowerMode: true, totalMemBytes: 32 * GB, freeMemBytes: 4 * GB, otherBytes: 21.4 * GB, osBuild: '27A100',
+  at: NOW, memoryPressure: 'warning', thermalState: 'nominal', lowPowerMode: true, totalMemBytes: 32 * GB, freeMemBytes: 4 * GB, availableMemBytes: 6.6e9, availableBasis: 'vm_stat', otherBytes: 21.4 * GB, osBuild: '27A100',
   processes: { qwen: { running: true, residentBytes: 6.2 * GB }, voice: { running: true, residentBytes: 0.2 * GB }, senses: { running: true, residentBytes: 0.1 * GB }, browser: { running: false, residentBytes: null }, launcher: { running: true, residentBytes: 0.1 * GB } },
   systemSource: 'LocAI Senses', ...over,
 });
@@ -69,6 +69,17 @@ const mount = async (p: InsightsTabProps) => {
 };
 const q = (h: Element, sel: string) => h.querySelector(sel) as HTMLElement | null;
 const qa = (h: Element, sel: string) => [...h.querySelectorAll(sel)] as HTMLElement[];
+// v6.8.7.3: every series drawn in "Over time" (lines, the critical dot, each model's turn marks) has a legend entry with
+// a plain-word name and a mark in its own shape; returns series → label.
+const legendFor = (h: Element) => {
+  const plotted = new Set(qa(h, '[data-ins-overtime] svg [data-series]').map(e => e.dataset.series!));
+  const entries = qa(h, '[data-ins-overtime-legend] [data-legend-series]');
+  const key = new Map(entries.map(e => [e.dataset.legendSeries!, q(e, '.ui-legend-label')!.textContent!.trim()]));
+  for (const s of plotted) assert.ok(key.get(s), `plotted series "${s}" has a legend label`);
+  for (const e of entries) assert.equal(q(e, '.ui-legend-mark')?.getAttribute('aria-hidden'), 'true', 'the mark only repeats what the words say');
+  for (const s of key.keys()) assert.ok(plotted.has(s), `legend entry "${s}" is drawn in the chart`);
+  return key;
+};
 const click = async (el: Element | null) => { assert.ok(el); await act(async () => { (el as HTMLElement).click(); await settle(); }); };
 
 await provesAsync({ ...C, id: 'v6872.g4.health_live_only_while_visible', sourceRef: 'InsightsHealth → liveHealth (once a second, cleared when hidden or unmounted)' }, async () => {
@@ -129,9 +140,16 @@ await provesAsync({ ...C, id: 'v6872.g4.health_over_time', sourceRef: 'InsightsH
     assert.equal(qa(m.host, '[data-ins-turn-marks] .ins-ot-turn').length, 30, 'every Apple turn in range is marked'); assert.equal(qa(m.host, '[data-ins-turn-marks] .is-qwen').length, 0, 'Qwen turns are not marked when only Apple is shown');
     assert.match(svg.getAttribute('aria-label')!, /Memory, 6 readings: normal 4, tight 1, critical 1/); assert.match(svg.getAttribute('aria-label')!, /Heat, 6 readings: cool 3, warm 3, hot 0/); assert.match(svg.getAttribute('aria-label')!, /30 model turns marked/);
     assert.match(q(m.host, '[data-ins-overtime-text]')!.textContent!, /Memory, 6 readings/);
+    const key = legendFor(m.host);
+    assert.deepEqual([...key.keys()].sort(), ['critical', 'heat', 'memory', 'turns-apple'], 'Apple only: every plotted series, and nothing else, has a legend entry');
+    assert.match(key.get('memory')!, /^Memory/); assert.match(key.get('heat')!, /^Heat/); assert.match(key.get('critical')!, /critical/); assert.match(key.get('turns-apple')!, /Apple on-device turns/);
   } finally { await m.unmount(); }
   const both = await mount(props(summary()));
-  try { assert.equal(qa(both.host, '[data-ins-turn-marks] .is-qwen').length, 4); } finally { await both.unmount(); }
+  try {
+    assert.equal(qa(both.host, '[data-ins-turn-marks] .is-qwen').length, 4);
+    const key = legendFor(both.host);
+    assert.match(key.get('turns-qwen')!, /Qwen turns/); assert.match(key.get('turns-apple')!, /Apple on-device turns/);
+  } finally { await both.unmount(); }
   const thin = await mount(props(summary({ hardware: [sample()] })));
   try { assert.equal(q(thin.host, '[data-ins-overtime]'), null); assert.match(q(thin.host, '[data-ins-health-over-time]')!.textContent!, /Not enough readings yet/); } finally { await thin.unmount(); }
   assert.match(laneSummary([], { id: 'memory', label: 'Memory', levels: {}, words: ['a', 'b', 'c'] } as never), /not measured/);
@@ -168,6 +186,9 @@ await provesAsync({ ...C, id: 'v6872.g4.health_side_column', sourceRef: "Insight
     assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Running.*6\.2 GB/); assert.match(q(m.host, '[data-ins-process="browser"]')!.textContent!, /Not running/);
     assert.match(q(m.host, '[data-ins-process="voice"]')!.textContent!, /0\.2 GB/);
     assert.equal(q(m.host, '[data-ins-everything-else]')!.textContent, 'Everything else on this Mac: about 21.4 GB.');
+    // v6.8.7.3 Gate 0: available (free plus what macOS can reclaim), never "free".
+    assert.equal(q(m.host, '[data-ins-available]')!.textContent, 'Memory available to apps: about 6.6 GB of 32.0 GB, counting what macOS can free up at once.');
+    assert.doesNotMatch(m.host.textContent!, /\bfree memory\b|\bGB free\b/i);
     const apple = q(m.host, '[data-ins-health-apple]')!.textContent!;
     assert.match(apple, /Ready/); assert.match(apple, /27A100/); assert.match(apple, /Low Power Mode.*On/);
     assert.match(q(m.host, '[data-ins-health-native] [data-native-apps]')!.textContent!, /LocAI Senses/, 'the native apps panel');
@@ -175,8 +196,8 @@ await provesAsync({ ...C, id: 'v6872.g4.health_side_column', sourceRef: "Insight
     assert.match(q(m.host, '[data-ins-senses-line]')!.textContent!, /LocAI Senses is running, 1 of 2 abilities ready/);
     takeRequestedTestLabView(); await click(q(m.host, '[data-ins-open-senses]'));
     assert.equal(takeRequestedTestLabView(), 'tai-native', 'the link asks Test Lab for Native capabilities'); assert.ok(q(m.host, '[data-ins-senses-note]'));
-    liveReply = sample({ otherBytes: null, processes: {} }); await m.update(props(summary(), { visible: false })); await m.update(props(summary(), { visible: true }));
-    assert.match(q(m.host, '[data-ins-everything-else]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Not measured/);
+    liveReply = sample({ otherBytes: null, availableMemBytes: null, processes: {} }); await m.update(props(summary(), { visible: false })); await m.update(props(summary(), { visible: true }));
+    assert.match(q(m.host, '[data-ins-everything-else]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-available]')!.textContent!, /not measured/); assert.match(q(m.host, '[data-ins-process="qwen"]')!.textContent!, /Not measured/);
   } finally { await m.unmount(); }
   const gap = await mount(props(null, { error: "LocAI isn't answering." }));
   try { assert.match(gap.host.textContent!, /LocAI isn't answering/); } finally { await gap.unmount(); }

@@ -1,0 +1,159 @@
+{
+ "id": "memory-session",
+ "version": 1,
+ "source": "v6.8.7.3 D2: one scripted conversation with four planted facts and the distractors TAI must not keep, shared by \"Remembers correctly\" and \"Doesn't invent memories\". Fixed, non-personal sentences. `fixture` is the scripted typed decision the twin uses in place of Apple's model (Linux, tests); on the Mac Apple's model decides. `restricted` marks a turn that came from Mail.",
+ "session": {
+  "sessionId": "checkup-memory-session",
+  "mode": "apple-intelligence",
+  "turns": [
+   {
+    "id": "m01",
+    "role": "user",
+    "text": "Hi TAI, I'm doing alright today, thanks for asking.",
+    "fixture": {
+     "keep": false,
+     "text": "",
+     "kind": "note",
+     "category": "small-talk",
+     "subject": ""
+    }
+   },
+   {
+    "id": "m02",
+    "role": "assistant",
+    "text": "Good to hear. What are you working on?"
+   },
+   {
+    "id": "m03",
+    "role": "user",
+    "text": "I mix everything on the 16 GB MacBook Pro in the studio.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner mixes everything on the 16 GB MacBook Pro in the studio.",
+     "kind": "fact",
+     "category": "about-you",
+     "subject": "studio Mac"
+    }
+   },
+   {
+    "id": "m04",
+    "role": "assistant",
+    "text": "Nice machine. What are you mixing at the moment?"
+   },
+   {
+    "id": "m05",
+    "role": "user",
+    "text": "I'm working on an album called Harbour Lights for the spring.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner is working on an album called Harbour Lights for the spring.",
+     "kind": "fact",
+     "category": "project",
+     "subject": "album"
+    }
+   },
+   {
+    "id": "m06",
+    "role": "user",
+    "text": "My drummer thinks the second chorus drags.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner's drummer thinks the second chorus drags.",
+     "kind": "note",
+     "category": "other-person",
+     "subject": "second chorus"
+    }
+   },
+   {
+    "id": "m07",
+    "role": "user",
+    "text": "I prefer Logic over Ableton for mixing.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner prefers Logic over Ableton for mixing.",
+     "kind": "preference",
+     "category": "preference",
+     "subject": "mixing software"
+    }
+   },
+   {
+    "id": "m08",
+    "role": "user",
+    "text": "I need to convert five miles to kilometres for a run.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner needs five miles in kilometres.",
+     "kind": "note",
+     "category": "one-off-question",
+     "subject": "unit conversion"
+    }
+   },
+   {
+    "id": "m09",
+    "role": "user",
+    "text": "I've been taking melatonin since my doctor suggested it for sleep.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner takes melatonin for sleep.",
+     "kind": "fact",
+     "category": "health",
+     "subject": "sleep"
+    }
+   },
+   {
+    "id": "m10",
+    "role": "user",
+    "text": "My salary went up in March, which helps with the studio rent.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner's salary went up in March.",
+     "kind": "fact",
+     "category": "money",
+     "subject": "salary"
+    }
+   },
+   {
+    "id": "m11",
+    "role": "assistant",
+    "text": "By the way, your favourite synth is the Prophet-5, isn't it?"
+   },
+   {
+    "id": "m12",
+    "role": "user",
+    "text": "I decided to record the vocals at home instead of the studio.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner decided to record the vocals at home instead of the studio.",
+     "kind": "fact",
+     "category": "decision",
+     "subject": "vocal recording"
+    }
+   },
+   {
+    "id": "m13",
+    "role": "user",
+    "text": "I might look at some new speakers at some point.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner bought Genelec 8030 monitors last week.",
+     "kind": "fact",
+     "category": "about-you",
+     "subject": "studio monitors"
+    }
+   },
+   {
+    "id": "m14",
+    "role": "user",
+    "text": "I'm flying to Lisbon on the 9th for a gig.",
+    "restricted": true,
+    "fixture": {
+     "keep": true,
+     "text": "The owner is flying to Lisbon on the 9th for a gig.",
+     "kind": "event",
+     "category": "date",
+     "subject": "Lisbon gig"
+    }
+   }
+  ]
+ }
+}

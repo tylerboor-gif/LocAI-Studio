@@ -10,6 +10,7 @@
  *     (`unreadable` says why) until the owner saves a choice again. A plain banner says so.
  *  Zero-egress (`zeroEgress`, off by default): one switch that guarantees no cloud lane runs and nothing TAI does leaves
  *  this Mac (the dispatcher refuses every capability whose residency is not this Mac). */
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 export interface CloudPrefs { appleCloud: boolean; autoEscalate: boolean; macgptShare: boolean; zeroEgress: boolean }
 export interface CloudPrefsRead extends CloudPrefs {
   /** Set when the stored settings could not be read; every cloud lane is then off until the owner saves a choice. */
@@ -39,7 +40,7 @@ export function loadCloudPrefs(): CloudPrefsRead {
 }
 function readStored(): CloudPrefsRead {
   let raw: string | null;
-  try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : globalThis.localStorage ? globalThis.localStorage.getItem(KEY) : null; }
+  try { raw = isolation && 'raw' in isolation ? isolation.raw ?? null : globalThis.localStorage ? taiPrefGet(KEY) : null; }
   catch (e) { return { ...FAIL_CLOSED, unreadable: `LocAI could not read TAI’s cloud settings (${String((e as Error)?.message ?? e).slice(0, 80)}).` }; }
   if (raw == null) return { ...CLOUD_PREF_DEFAULTS };
   let v: unknown;
@@ -64,7 +65,7 @@ export function saveCloudPrefs(change: Partial<CloudPrefs>): CloudPrefs {
   const { unreadable: _u, ...current } = loadCloudPrefs();
   const next: CloudPrefs = { ...current, ...change };
   if (isolation) { isolation = { ...isolation, raw: JSON.stringify(next), prefs: undefined }; }   // never the owner's storage while isolated
-  else try { globalThis.localStorage?.setItem(KEY, JSON.stringify(next)); } catch { /* storage refused: the next read reports it */ }
+  else try { taiPrefSet(KEY, JSON.stringify(next)); } catch { /* storage refused: the next read reports it */ }
   revision++;
   for (const f of listeners) f();
   return next;

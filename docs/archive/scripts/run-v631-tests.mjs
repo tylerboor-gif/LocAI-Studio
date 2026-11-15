@@ -1,5 +1,0 @@
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { runBundledTest } from './run-bundled-test.mjs';
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-process.exit(await runBundledTest(resolve(root, 'tests/v631-contracts.ts'), 'v631'));

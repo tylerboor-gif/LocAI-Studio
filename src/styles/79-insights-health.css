@@ -14,9 +14,6 @@
 .ins-ot-dot.is-level-2 { fill: var(--red, #d0453b); }
 .ins-ot-turn { fill: var(--text); }
 .ins-ot-turn.is-qwen { fill: var(--green, #3aa56b); }
-.ins-ot-key { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-dim); font-size: 0.8rem; }
-.ins-ot-swatch { display: inline-block; width: 9px; height: 9px; background: var(--text); border-radius: 50%; vertical-align: -1px; }
-.ins-ot-swatch.is-qwen { background: var(--green, #3aa56b); border-radius: 1px; transform: rotate(45deg); }
 .ins-receipts, .ins-receipt-fails { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ins-receipts > li { padding-bottom: 10px; border-bottom: 1px solid var(--ui-glass-border, rgba(127, 127, 127, 0.2)); }
 .ins-receipt-fails { margin-top: 4px; gap: 2px; color: var(--text); font-size: 0.88rem; }

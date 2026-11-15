@@ -1,5 +1,0 @@
-PASS v6843.github.owner_preview_conflict_and_retry — production-callsite+production-behavior @ launcher service → real preview/approval mutation boundary against fake private GitHub
-PASS v6843.github.ambiguous_write_reconciles_without_duplicate — production-behavior @ durable operation identity and remote marker reconciliation
-PASS v6843.github.native_owner_presence_fail_closed — production-behavior @ loopback capability cannot grant native owner consent; native dialog cancellation and changed remote refuse writes
-
-v6.8.4.3 owner issue writes, conflict, explicit closure and idempotent retry: all production assertions passed. $0 — no provider, no network.

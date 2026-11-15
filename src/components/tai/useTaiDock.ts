@@ -1,6 +1,7 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import { horizon, subscribeHorizon } from './horizon/horizonBus';
 import { claimOrbVoid, releaseOrbVoid } from '../../surface/voidField';
+import { deskPresence, deskPresenceStage, DESK_TAI_ORB } from '../../utils/tai/senses/deskPresence';
 
 /** Dock destination; only measured occupied chrome contributes (every route; v6.8.5.3 Gate A). */
 export function taiDockLeft(viewport: number, dockWidth: number, occupiedLeft: number, occupiedRight = viewport, margin = 16): number {
@@ -157,7 +158,9 @@ export const TAI_MOVE_WARP = { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)'
 let ownerSpot: { left: number; top: number; size: number } | null = null;
 export function __resetTaiDockForTests(): void { ownerSpot = null; }
 
-export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>, mover?: { current: TaiDockMover | null }): void {
+/** `dockEl`: the Mini's orb element as rendered now. A new one (the dock rendered into the Desk Lab's 2× view or back out,
+ *  or rewrapped when a conversation appears) re-runs the placement on the new dock instead of the detached old one. */
+export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTMLDivElement | null>, mover?: { current: TaiDockMover | null }, dockEl?: HTMLElement | null): void {
   useLayoutEffect(() => {
     const orb = ref.current, dock = orb?.closest<HTMLElement>('.tai-dock');
     if (!active || !dock || !orb) return;
@@ -189,7 +192,44 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       if (pane.scrollTop !== before) { e.preventDefault(); e.stopPropagation(); }
     };
     dock.addEventListener('wheel', wheel, { passive: false });
+    /* v6.8.7.3 D10 — while a Desk Lab run is on he sits on its preview (deskPresence.ts says where, as a share of the
+       stage as shown) and follows it through scrolling, resizing and the 2× view. Arriving, moving aside and leaving use
+       the owner's move warp; following the stage does not animate. Off: the normal placement below, unchanged. */
+    let onDesk = false, deskPlaceShown: unknown = null, follow: number | null = null;
+    const deskPlace = (): boolean => {
+      const s = deskPresence.state();
+      if (!s.on) return false;
+      const stage = deskPresenceStage(), r = stage?.getBoundingClientRect();
+      if (!s.place || !r || r.width < 1 || r.height < 1) return true;   // the stage is changing: he holds still
+      const size = DESK_TAI_ORB, first = dock.getBoundingClientRect();
+      const left = r.left + s.place.x * r.width - size / 2, top = r.top + s.place.y * r.height - size / 2;
+      dock.dataset.taiDockPlacement = 'desk'; dock.dataset.taiDockSize = String(size);
+      const near = (a: string, b: number) => Math.abs(parseFloat(a) - b) < 0.5;
+      if (near(dock.style.left, left) && near(dock.style.top, top) && near(dock.style.width, size)) { onDesk = true; deskPlaceShown = s.place; return true; }
+      const warp = !onDesk || deskPlaceShown !== s.place;
+      onDesk = true; deskPlaceShown = s.place;
+      if (warp || animation?.playState !== 'running') { animation?.cancel(); animation = null; }
+      dock.style.width = `${size}px`; orb.style.width = orb.style.height = `${size}px`;
+      dock.style.right = dock.style.bottom = 'auto'; dock.style.left = `${left}px`; dock.style.top = `${top}px`;
+      releaseOrbVoid(voidOwner);
+      const next = dock.getBoundingClientRect();
+      if (warp && placed && !reduced && dock.animate && (first.left !== next.left || first.top !== next.top)) {
+        animation = dock.animate([{ transform: `translate(${first.left - next.left}px, ${first.top - next.top}px)` }, { transform: 'none' }], TAI_MOVE_WARP);
+        dock.dataset.taiDockAnimation = 'desk-warp';
+        horizon.trackTransition(animation);
+      }
+      placed = true;
+      return true;
+    };
+    const followStage = () => { follow = null; if (!deskPresence.state().on) return; deskPlace(); follow = requestAnimationFrame(followStage); };
+    const deskChanged = () => {
+      if (deskPresence.state().on) { deskPlace(); if (follow == null) follow = requestAnimationFrame(followStage); return; }
+      if (follow != null) { cancelAnimationFrame(follow); follow = null; }
+      if (onDesk) { onDesk = false; deskPlaceShown = null; moving = true; place(); moving = false; }   // back where he was
+    };
+    const unsubscribeDesk = deskPresence.subscribe(deskChanged);
     const place = () => {
+      if (deskPlace()) return;
       const t0 = performance.now();
       const { hard, ownerHard, soft, hardEls } = gatherDockObstacles(document, dock);
       // A composer that grows (multi-line draft) resizes: observed, so TAI moves only if it now overlaps him.
@@ -240,6 +280,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       placed = true;
     };
     place();
+    if (deskPresence.state().on) deskChanged();
     const spotFor = (cx: number, cy: number) => {
       const size = last?.size ?? TAI_DOCK_SIZES[0], f = lastFootprint(size), ringPx = size * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size);
       const left = Math.round(cx - f.width / 2), top = Math.round(cy - ringPx / 2);
@@ -275,6 +316,6 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     let settle: number | null = null;
     const routed = () => { if (settle != null) cancelAnimationFrame(settle); settle = requestAnimationFrame(() => { settle = null; queue(); }); };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
-    return () => { dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('scroll', scrolled, true); if (scrollSettle) clearTimeout(scrollSettle); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
-  }, [active, reduced, ref]);
+    return () => { unsubscribeDesk(); if (follow != null) cancelAnimationFrame(follow); dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', queue); document.removeEventListener('scroll', scrolled, true); if (scrollSettle) clearTimeout(scrollSettle); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+  }, [active, reduced, ref, dockEl]);
 }

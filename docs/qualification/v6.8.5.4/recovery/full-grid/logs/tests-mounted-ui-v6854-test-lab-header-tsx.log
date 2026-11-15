@@ -1,3 +1,0 @@
-PASS v6854.header.canonical_publication_clock_and_lifecycle — production-mount+production-behavior @ TestLabShell → LocalSurfaceHeader → canonical StudioPageHeader/BannerSlot; real DOM with controlled clock
-
-v6.8.5.4 Test Lab header — canonical ownership and bounded local clock: all production assertions passed. $0 — no provider, no network.

@@ -1,6 +1,0 @@
-npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm.
-
-> locai-studio@6.5.1.1 test:v660
-> node scripts/run-v660-tests.mjs
-
-PASS v660 Gate 0: shared eligibility, preflight, draft preservation, Auto migration, coverage, local path parity, tooltip production wiring.

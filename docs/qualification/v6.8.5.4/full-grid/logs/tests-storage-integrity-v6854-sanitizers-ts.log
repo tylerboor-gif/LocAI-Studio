@@ -1,4 +1,0 @@
-PASS v6854.f.sanitizer_control_boundaries_and_unicode — production-behavior @ RoleIconPicker.sanitizeRoleIcon and canonicalizeLocalRef; exhaustive ASCII control boundaries + non-BMP glyphs
-PASS v6854.f.reference_failure_retains_original_cause — production-behavior @ Real IndexedDB reference → failed fetch → preparation error → numbered collection error; no provider
-
-v6.8.5.4 maintenance sanitizer boundaries and retained reference cause: all production assertions passed. $0 — no provider, no network.
