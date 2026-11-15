@@ -1,53 +1,42 @@
 # v6.8.7.3 — Pick It Up
 
-**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `25e25e69d6082664695091c88fc5635abeda23ca` (the
+**CANDIDATE, AWAITING GRID · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `25e25e69d6082664695091c88fc5635abeda23ca` (the
 v6.8.7.2 merge). Branch `claude/brave-fermat-w9igus`.
 Plan: [build plan](docs/build-contract/v6.8.7.3/LocAI_v6_8_7_3_PICK_IT_UP_BUILD_PLAN_2026-11-13.md) (revision 2).
+Close-out: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md) (what Ty's `desk-2` run showed and what he accepted).
 Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2/RESUME_AT_CLOSE.md).
 
 ## State
 
-Version 6.8.7.3. Every gate of the original plan is built. The Desk Lab was **reworked** from
-[Desk Lab rework](docs/build-contract/v6.8.7.3/LocAI_v6_8_7_3_DESK_LAB_REWORK_2026-11-14.md) in two checkpoints.
-Ty ran Desk Checkpoint 1 on `c90d681b` and Desk Checkpoint 2 on `37df728c` (`desk-2`: 4 pass, 1 fail, 5 not run).
-**The fixes from his `desk-2` run are built and waiting for him**; see "After Ty's `desk-2` run" in
-[Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md). No candidate is named.
+Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15.** The candidate is the branch tip of the closing push
+(its SHA is in the session report; house rule 14). The only changes in that push are documents and the words of the
+release notes; the Desk Lab code is exactly what ran on Ty's Mac as `bb9a2bd6`.
 
 | Part | State |
 |---|---|
-| Gates 0–7, Checkpoints A and B | Done. Reports in [the build's folder](docs/build-contract/v6.8.7.3/). Checkpoint B's Desk Lab answers are replaced by the rework. |
-| Desk Checkpoint 1 (D1–D9, D13–D15) | Run by Ty. Receipt read and acted on. |
-| Desk Checkpoint 2 (D5 "more sides", D10–D12) | Run by Ty once. The main failure (every desk look refused: the vision check was never run) is fixed with its cause proven; his other notes are fixed or instrumented. **The fixes have not run on his Mac.** Needs a second `desk-2` receipt. |
-| Owner Checkpoint B again (`pickup-b`, hands-on list, candidate) | After Desk Checkpoint 2 is clean or sorted. |
+| Gates 0–7, Checkpoints A and B | Done. Reports in [the build's folder](docs/build-contract/v6.8.7.3/). Checkpoint B's Desk Lab answers were replaced by the rework. |
+| Desk Lab rework, Desk Checkpoint 1 (`desk-1` on `c90d681b`) | Run by Ty: 8 pass, 1 fail, 3 not run. The three not-run steps are owner-accepted (exception 10). The one fail, `desk-select` (1 of 3 selected by pointing), was never re-run and is **not** on Ty's accepted list: open, flagged to the planner. |
+| Desk Lab rework, Desk Checkpoint 2 (`desk-2` on `37df728c`, then `bb9a2bd6`) | Run twice. Second run: 4 pass, 3 fail, 3 not run, sorted by Ty. What worked by hand, what is accepted debt: see exception 9 and [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md). |
+| `pickup-b` after the rework | Not re-run. Owner-accepted. |
+| Release notes and Gate 7 hands-on list | Rewritten for the reworked Desk Lab (no raising or framing); they say plainly that looks are slow and "more sides" does not work yet. |
+| Milestone grid | **Not run.** Ty dispatches it on the candidate SHA. |
 
 ## Continue here (for a fresh session)
 
-1. **Wait for Ty.** He runs `npm run probe -- --stage desk-2 --sha $(git rev-parse HEAD)` again.
-2. **Read the `desk-2` receipt** from issue #101 (last comment; `get_comments` with `perPage: 1` and the last page).
-   Fix one thing at a time, the receipt naming the cause (house rule 15). What to look for:
-   - `desk2-what-is-this`: `LOOK_REFUSED_VISION_NOT_READY` → Qwen isn't started or fails its vision check on his Mac
-     (TAI's own sentence says which; `ensureVisionReady` in `senses/look.ts`). `LOOK_REFUSED_NO_PICTURE` → the object
-     has no at-rest picture. `medianMs` is the time to arm the look; a slow ANSWER after that is Qwen, and the question
-     becomes memory (his Mac is short of it with the Desk Lab on).
-   - `desk2-where-to-start`: `DECISION_SAID_NO_DESK_LOOK` → Apple's decision answered none (the field's description and
-     `deskRouterInstructions` in `router/intents.ts`); `DECISION_NOT_ANSWERED` → it failed; `NO_DESK_LOOK_RECORDED`
-     with no decisions → the turn wasn't flagged by the pre-screen or Apple wasn't ready; `NO_HIGHLIGHT` → Qwen
-     didn't say "number N".
-   - `desk2-sides`: the reason counts and `medianRatio` say which bound to move (`deskSideCut` in `DeskMemory.swift`
-     and its twin; `deskFindSide` in `DeskVision.swift`).
-   - `desk2-tai-preview`: `underHandRows`, `movedAside`.
-   - If conversations still drop out: ask for the export of one that did; read `record.evidence.timeline.events`
-     (the stop event's reason, its time against the start, any error on the first reply).
-   - The desk-1 steps that came back "not run" are still worth one more `desk-1` run.
+1. **Wait for Ty.** He starts the sandbox Mac and dispatches `milestone-full-grid` on `locai-sandbox` for the candidate.
+   Never dispatch the grid, merge, or claim owner-Mac acceptance from Linux. A push ends the candidate (rule 14).
+2. **When Ty says "grid is done":** read the run through the Actions API. Fix nothing, push nothing. For every failure
+   report the test, its first assertion line, and evidence for one of: **real code regression**; **test apparatus** (the
+   grid was reworked by this build's cleanup: say whether D10 touched that test or its fixtures); **inherited** (does it
+   fail on `main` `25e25e69`?); **environment**. Give a recommendation per failure, then stop. Ty and the planner decide.
 3. **A clip Ty attaches can be replayed here:** `node -e "import('./scripts/tai-native/desk-memory.mjs').then(async m => { const { gunzipSync } = await import('node:zlib'); const { readFileSync } = await import('node:fs'); console.log(m.replayClip(m.decodeClip(gunzipSync(readFileSync(process.argv[1])))).lines.join('\n')); })" <clip.ldc.gz>`.
    Never commit a snapshot, a clip or an exported conversation.
-4. **Then** Owner Checkpoint B as the original plan has it (full `pickup-b`, hands-on list, candidate named only when clean or sorted).
-5. Run `npm run test:quick` and `npm run typecheck` before each push (a fresh clone needs
-   `git fetch --depth=200 origin main` first). Never dispatch the grid or merge.
-6. **Swift on Linux:** Ty allowed downloading Apple's open-source Swift. A fresh cloud session installs it with
+4. **Swift on Linux:** Ty allowed downloading Apple's open-source Swift. A fresh cloud session installs it with
    `mkdir -p /opt/swift && curl -sS https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz | tar xz --strip-components=1 -C /opt/swift`
    and puts `/opt/swift/usr/bin` on `PATH`. It compiles `DeskMemory.swift` (Foundation only); the camera code still
    needs the sandbox Mac.
+5. **Next builds:** v6.8.7.4 is TAI optimization (its Gate 0 is diagnostics, starting from "Carried to v6.8.7.4" below);
+   the Hub and code-map build follows it.
 
 ## How the Desk Lab is put together now
 
@@ -71,12 +60,13 @@ Ty ran Desk Checkpoint 1 on `c90d681b` and Desk Checkpoint 2 on `37df728c` (`des
   (a picture LocAI Senses holds → the local vision model's single-use slot; bytes from the page are never accepted);
   the first reply's wait for a warming Pocket voice is in `scripts/locai-tai-services.mjs`.
 
-## Loose ends
+## Carried to v6.8.7.4
+
+Everything here goes to v6.8.7.4 (TAI optimization), none of it is fixed in v6.8.7.3. The first list is the Loose ends
+list exactly as it stood (one item removed, below).
 
 - The three desk-1 steps that came back "not run" are explained by a reading (Ty did them before the probe asked), not
   by proof. One more `desk-1` run settles it.
-- The release notes and the hands-on list (Gate 7) still describe raising and framing. Rewrite them for the reworked
-  Desk Lab before Owner Checkpoint B.
 - Same number on return is by size only (Ty: fine for now).
 - Person segmentation is not used to keep arms out; the joints and a forearm brush are.
 - An object lying across the edge of the work area is never outlined.
@@ -95,9 +85,21 @@ Ty ran Desk Checkpoint 1 on `c90d681b` and Desk Checkpoint 2 on `37df728c` (`des
 - A Say with no LocAI window open: a later build (Ty's answer).
 - `docs/TEST_DISPOSITION.md`: the grand totals at the top were stale before this build.
 
+Done at the close, so taken out of the list above: the release notes and the Gate 7 hands-on list used to describe raising
+and framing; they now describe the reworked Desk Lab.
+
+**Added at the close (Ty's desk-2 run, 2026-11-14):**
+
+- **Slow desk looks.** Transcript `tai-mwhzf59l-guamep`: about 85 s from the question to the first audio, of which Qwen's
+  own answer was 6.5 s. Where the rest went is not measured (this is where v6.8.7.4's Gate 0 diagnostics start).
+- **The composer's "not listening" line** should say what TAI is doing (looking, thinking, speaking).
+- **Conversations dropping out at the start.** Already in the list above, still no cause found; no new evidence.
+- "More sides" does not work yet (exception 9); "where do I start?" and name suggestions are unproven (exception 9).
+- **`desk-select`** (desk-1: 1 of 3 selected by pointing) was never re-run, and Ty's acceptances at the close do not name it. Not accepted; the planner and Ty decide whether it is debt.
+
 ## Questions for Ty
 
-1. **Conversations dropping out.** If it happens again, export that conversation and attach it to the session. Did it
+1. **Conversations dropping out** (carried to v6.8.7.4). If it happens again, export that conversation and attach it to the session. Did it
    happen with the Desk Lab stopped as well, or only while it was running?
 2. **"It".** Still open: "what is this" looks by rule; "what is it" is left to Apple's routing decision.
 3. **Still open from before:** "Ty" as TAI's name while talking over him (if a receipt says `…_YIELDED`); a full shelf
@@ -107,7 +109,7 @@ Answered on 2026-11-14: corners in a fixed order (yes); same number by size (yes
 `apple-bridge` (keep it); a wrist turn should flip the copy over (built); TAI's size on the picture is right;
 "a pick-up needs the object selected first": hold off.
 
-## Owner-accepted exceptions (carried unchanged from v6.8.7.2)
+## Owner-accepted exceptions (1–8 carried unchanged from v6.8.7.2; 9 and 10 added at the v6.8.7.3 close)
 
 1. Native Hands on real Chrome was not demonstrated on Ty's Mac (LocAI Browser replaces it).
 2. Gate 8 real parking booking: deferred, not run.
@@ -117,6 +119,18 @@ Answered on 2026-11-14: corners in a fixed order (yes); same number by size (yes
 6. R3's stricter assertion in `v686-iphone-senses.ts`, and display capture cropped to the window.
 7. Exceptions inherited from v6.8.6.6.
 8. **apple-bridge `v683.b.apple_end_to_end`** failed only on Ty's Mac (it read his real Pocket voices; made hermetic in Desk Checkpoint 1, kept by Ty's answer).
+
+9. **`desk-2` on `bb9a2bd6`: 4 pass, 3 fail, 3 not run (issue #101), sorted by Ty on 2026-11-15:**
+   - `desk2-what-is-this` (`LOOK_NOT_IN_ACTIVITY`): Ty repeated it by hand on `bb9a2bd6` and the look worked.
+     **Owner-confirmed by hand.** The probe's result is attributed to answering before TAI's turn finished; not proven.
+   - `desk2-look-switch` (not run): Ty turned the switch off by hand and no look was taken. **Owner-confirmed by hand.**
+   - `desk2-hand-to-tai`: worked by hand, very slow. **Owner-accepted.**
+   - `desk2-sides` (`NO_SIDE_ADDED`: 26 tried, 0 added, 23 no foreground): "more sides" does not work yet.
+     **Owner-accepted debt.**
+   - `desk2-where-to-start` (no desk look or decision recorded) and `desk2-names` (no suggestion): unproven on Ty's Mac.
+     **Owner-accepted debt.**
+10. **The three `desk-1` steps that never ran** (`desk-objects`, `desk-pickup`, `desk-replay`), **and `pickup-b` not re-run
+    after the rework: owner-accepted.**
 
 **Inherited:** five Linux-only script test failures (`brand-check`, `check-auth-invariant`, `grok-pwa-plugin`,
 `with-app-env`, `write-atomic`). **Environment only:** `gallery-radial-preview` needs commit `94815e99` (shallow clone);

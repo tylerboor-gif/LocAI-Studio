@@ -1,31 +1,35 @@
 # Gate 7: close
 
-Everything here was built and checked on Linux. Nothing new in v6.8.7.3 is proven on Ty's Mac yet; Checkpoint B is
-where that happens.
+Written at the original close and **rewritten on 2026-11-15** for the reworked Desk Lab (the rework replaced raising and
+framing; see [CLOSEOUT](CLOSEOUT.md)). Everything here was built and checked on Linux. What Ty's Mac has shown of the Desk
+Lab is in [CLOSEOUT](CLOSEOUT.md): his hands-only run (`desk-1`) and his two runs with TAI (`desk-2`), with what was accepted as debt.
 
 ## What changed at close
 
 - **Version 6.8.7.3** in `package.json`, `package-lock.json` and `APP_VERSION` (`src/types.ts`).
 - **Release notes:** the v6.8.7.3 entry in `src/pages/Releases.tsx` (routing, memory, Mac-side store, Say and late
-  delivery, source pills, Desk Lab, the replicator, keeping objects, talking over TAI, chart legends, cleanup). It
-  states nothing as proven on the Mac and keeps "candidate, not released".
+  delivery, source pills, the reworked Desk Lab, keeping objects, talking over TAI, chart legends, cleanup). Rewritten at
+  the close: corners, desk memory, numbered objects, selecting by pointing or closing a hand, the copy from the at-rest
+  picture, open and closed hand, TAI on the picture, the look switch. It says plainly that looks are slow and "more sides"
+  does not work yet, and keeps "candidate, not released".
 - **Probe kit:** `docs/PROBE_KIT.md` lists `pickup-a` and `pickup-b` as they are in `scripts/probe/probe-list.json`.
 - **Reports:** every gate has its report in this folder ([Gate 6](GATE_6.md) is the last). `RESUME.md` and
   `BUILD_STATE.md` are the lead builder's.
 
-## Checkpoint B: the command
+## The probe commands
 
-Have ready: LocAI and Qwen running, the sandbox Mac shut down, an object to hold (a capo, a pick, a small box with a
-label), and your iPhone if you want to try it as the close-up camera. Then pull the branch in GitHub Desktop and run:
+`pickup-b` was **not re-run after the Desk Lab rework** (Ty accepted that at the close). The Desk Lab has its own two
+stages, `desk-1` (hands only) and `desk-2` (TAI on the desk). Have ready: LocAI and Qwen running, the sandbox Mac shut
+down, and an object to hold (a capo, a pick, a small box with a label). Then pull the branch in GitHub Desktop and run:
 
 ```bash
-npm run probe -- --stage pickup-b --sha $(git rev-parse HEAD)
+npm run probe -- --stage desk-2 --sha $(git rev-parse HEAD)
 ```
 
-It runs everything in `pickup-a`, then the Desk Lab and replicator steps. It asks you to speak, start the Desk Lab, hold
-something up and make gestures when it needs you. It shows you the post before it sends anything.
+It asks you to move a hand over TAI, point and ask, drop a copy on him, and so on, and shows you the post before it sends
+anything. `--stage desk-1` is the hands-only one.
 
-## Ten things to try by hand
+## Things to try by hand
 
 Start a Qwen + Apple Intelligence conversation in TAI unless a step says otherwise.
 
@@ -41,24 +45,34 @@ Start a Qwen + Apple Intelligence conversation in TAI unless a step says otherwi
    a conversation: TAI should tell you it came late.
 6. **Sources.** Ask something current that TAI looks up on the web. Sources should appear as pills under the answer,
    and TAI should not read out any web address.
-7. **Desk Lab.** Test Lab › Desk Lab, choose the desk webcam, Start. The picture and the hand joints should move
-   smoothly, with no stutter.
-8. **Lift and handle** (changed after Checkpoint B). Hold your object in one hand and keep it still: a border appears
-   around what LocAI found. Raise it toward the camera and a copy of just that object lifts onto the stage. Also try
-   an object lying on the desk: frame it with both hands until the border appears, then widen them. Then pinch the
-   copy and drag it, rotate it with two pinched hands, pinch it and hold for the magnifier, put it on the shelf and
-   bring it back, lift the other side and flip it, then let it go. Your other hand can rest in view.
-   (The cut-out's edges are rough around your fingers in this first version.)
-9. **Ask about it.** Lift it again and enlarge it (the Expand gesture, or "Enlarge for TAI"). Only now does TAI look.
-   Ask "what is this?" and "read the label". Then ask something unrelated: that turn should carry no picture.
-10. **Keep it.** Press Keep beside the copy's buttons (or say "keep this object"). Stop the Desk Lab, close the
+7. **Mark the desk.** Test Lab › Desk Lab, choose the desk webcam, Start, then "Mark the corners" and click the four
+   corners of your work area in the order it asks. The outline should stay on the picture, the picture and the hand
+   joints should move smoothly, and everything outside the outline should be ignored.
+8. **Objects and selecting.** Set something down inside the area and take your hand away: it should get an outline and a
+   number. Pick it up and put it back. Point at an object (index finger out, the others curled) and hold still, or close
+   an open hand on it: its outline and number should light up. (A black object on a black mat is the known weak case.)
+9. **Copy, handle, shelf.** Pick up the selected object: its copy, from the picture of it lying at rest, should stay on
+   the stage. For something you can't pick up, keep pointing a second longer or press Lift on its number. Close a hand
+   (a pinch or a fist) on the copy to move it, open the hand to let it stay, twist your wrist to turn it, close both hands
+   to turn and stretch it, let go of it at a side edge to shelve it, and roll your hand over to flip it. Use **Normal
+   size** if it gets too big. The wrist roll and the shelf by hand have not yet been seen on a real hand.
+10. **TAI on the desk.** TAI should fly onto the picture when you press Start, step aside when a hand comes near and turn
+    toward the selected object, and go back when you press Stop. Point at an object and ask "what is this?": the picture
+    should flash and the look should appear in TAI Activity. **It will be slow** (one was measured at about 85 seconds to
+    the first sound). Drop a copy on TAI. Turn **Let TAI see the desk while the Desk Lab is on** off, ask again, and no
+    look should be taken. Then turn it back on.
+11. **Keep it.** Press Keep beside the copy's buttons (or say "keep this object"). Stop the Desk Lab, close the
     conversation, start a new one, Start the Desk Lab again and say "show me my ⟨its name⟩": it should come back on
     the stage. Then say "forget this object" and check "Kept objects" shows it gone.
+
+**Known not working yet (do not expect these):** "more sides" (turning a held object to add closer pictures) found
+nothing in 26 tries on Ty's desk; "where do I start?" outlining a part by its number and TAI's name suggestions have not
+yet been seen working. The old steps for raising an object or framing it with both hands are gone.
 
 When you're done, type "receipts are in".
 
 ## Checked on Linux for this gate
 
-`npm run typecheck`, `npm run check:design`, `npm run check:artifacts`, `npm run probe:test`, `npm run build`, and the
-app's release-notes test (`tests/mounted-ui/app-root.tsx`). The milestone grid has not been run; Ty dispatches it once,
-on the candidate SHA, after Checkpoint B.
+At the close push (2026-11-15): `npm run typecheck`, the full quick lane, `node scripts/preflight.mjs` and
+`npm run check:design`; the results are in the session report. The milestone grid has not been run; Ty dispatches it
+once, on the candidate SHA.

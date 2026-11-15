@@ -1,24 +1,39 @@
-# v6.8.7.3 — Pick It Up (Desk Lab rework: fixes from Ty's desk-2 run, waiting for Ty)
+# v6.8.7.3 — Pick It Up (closed by Ty as it stands: CANDIDATE, AWAITING GRID)
 
-**QUALIFICATION IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus`
-from `main` at `25e25e69`. All gates of the original plan are built, and the Desk Lab was reworked in two checkpoints.
-**Desk Checkpoint 1 (hands only)** ran on Ty's Mac on `c90d681b` (`desk-1`: 8 pass, 1 fail, 3 not run): desk memory held
-on his black mat (shimmer 0, no relearns), objects were outlined with all three signals agreeing, handling was
-recognised, 26 analyses a second while moving. The three "not run" steps and the one fail are read as steps done before
-the probe asked (not proven); the probes now count the whole run. His notes are fixed: a held copy is see-through, a
-copy stops stretching at 2.5× and has a Normal size button; and the first reply of a conversation waits up to 4 s for a
-Pocket voice that is still loading instead of using Apple's voice. **Desk Checkpoint 2 (TAI) is built:** Mini TAI on the
-camera picture; the desk as one of TAI's senses (a demonstrative about what Ty indicates, or the routing decision's new
-`needs_desk_look`, takes one picture for the on-device model only; a flash and a TAI Activity entry each time; one
-switch, on by default); highlighting by number; handing a copy to TAI; names; more sides of a picked-up object; probe
-stage `desk-2`. Verified on Linux and by the sandbox Mac on `9e2410e9` (Senses compiles, Swift tests 10 of 10, quick lane 166 of 166). Ty ran it on `37df728c` (`desk-2`: 4 pass, 1 fail, 5 not run): every desk look was refused because Qwen's
-vision check was never run before one (proven; fixed, and TAI now says why when he can't look), and his other notes
-are fixed or instrumented (TAI's background, handing a copy over, reasons for a failed side, a wrist roll flips a
-copy, the shelf, fewer routing decisions with the desk on). **Those fixes have not run on his Mac.** No candidate.
-Status and next steps: [RESUME](RESUME.md) · [Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md) ·
-[Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md).
+**CANDIDATE, AWAITING GRID · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from
+`main` at `25e25e69`. The candidate is the branch tip of the closing push (its SHA is in the session report). The
+milestone grid has **not** been run; Ty dispatches `milestone-full-grid` on `locai-sandbox` for that SHA.
 
-# v6.8.7.2 — Check-Up (in development)
+**What is built:** every gate of the plan (routing, memory and its screen, Mac-side store, Say and late delivery, source
+pills, talking over TAI, check-up skills, cleanup) and the reworked Desk Lab (corners, desk memory, numbered objects,
+selecting by pointing or a closing hand, the copy from the at-rest picture, open and closed hand, TAI on the picture, the
+look switch, names, "more sides").
+
+**What Ty's Mac showed (his `desk-1` and `desk-2` runs):** desk memory held on his black mat (shimmer 0, no relearns);
+handling was recognised; TAI flew onto the picture and moved out of a hand's way. His second `desk-2` run on `bb9a2bd6`
+was 4 pass, 3 fail, 3 not run. By hand, he confirmed the "what is this" look and the look switch (the probe's failure is
+put down to answering before TAI's turn finished; not proven), and accepted handing a copy to TAI (very slow).
+**Accepted debt:** "more sides" does not work yet (26 tried, 0 added); "where do I start?" and name suggestions are
+unproven on his Mac; the three `desk-1` steps that never ran; `pickup-b` not re-run after the rework. Looks are slow
+(one: about 85 s from question to first audio; Qwen's own answer was 6.5 s of it). **Open and not on his accepted list:**
+`desk-select` (1 of 3 by pointing in `desk-1`) was never re-run.
+
+**What was checked where:** Linux (typecheck, quick lane, preflight, design lint: results in the session report) and the
+sandbox Mac on `525a877a` (the code of the fixes; `bb9a2bd6`, the commit Ty ran, differs from it in documents only).
+Nothing in the Desk Lab changed after `bb9a2bd6`. No Mac receipt exists for the closing
+push itself, which changes documents and the words of the release notes only.
+
+Close-out: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md) · status and exceptions: [RESUME](RESUME.md) (also kept as
+[RESUME at close](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md)). Next: v6.8.7.4 (TAI optimization; Gate 0 is
+diagnostics), then the Hub and code-map build.
+
+# v6.8.7.3 — earlier state (superseded by the entry above; historical)
+
+Desk Checkpoints 1 and 2 were built and run in turn on Ty's Mac (`c90d681b`, `37df728c`, `bb9a2bd6`); see the entry above
+and [Desk Checkpoint 1](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_1.md) and
+[Desk Checkpoint 2](docs/build-contract/v6.8.7.3/DESK_CHECKPOINT_2.md) for the working detail.
+
+# v6.8.7.2 — Check-Up (merged into main at 25e25e69; historical)
 
 **IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.2. Branch `claude/determined-goodall-sby9f7` from `main`
 at `1033685b`. Done and pushed: Gate 0 (leftovers probe-first, exact Apple counts, Ollama removed, insight blocks), Gate 1
