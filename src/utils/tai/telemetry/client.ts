@@ -84,13 +84,13 @@ export const clearTelemetry = (kind: 'bench' | 'turns' | 'decisions' | 'all') =>
 };
 export const telemetryRetention = () => getJson<{ days: number }>('retention');
 export const setTelemetryRetention = (days: number) => postJson<{ days: number }>('retention', { days });
-export const telemetryExportUrl = (kind: 'turns' | 'bench', format: 'json' | 'csv') => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}`;
-export async function fetchTelemetryExport(kind: 'turns' | 'bench', format: 'json' | 'csv'): Promise<string> {
+export const telemetryExportUrl = (kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv') => `/launcher/tai/telemetry/export?kind=${kind}&format=${format}`;
+export async function fetchTelemetryExport(kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv'): Promise<string> {
   const r = await fetchImpl(telemetryExportUrl(kind, format), { headers: { 'X-LocAI-Client': 'locai-app' } });
   if (!r.ok) throw new Error(`Export failed (HTTP ${r.status})`);
   return r.text();
 }
-export async function downloadTelemetryExport(kind: 'turns' | 'bench', format: 'json' | 'csv', fileName: string): Promise<void> {
+export async function downloadTelemetryExport(kind: 'turns' | 'bench' | 'checkup', format: 'json' | 'csv', fileName: string): Promise<void> {
   const blob = new Blob([await fetchTelemetryExport(kind, format)], { type: format === 'csv' ? 'text/csv' : 'application/json' });
   const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName; a.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
@@ -133,3 +133,15 @@ export async function flushDecisions(): Promise<void> {
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => { void flushDecisions(); });
 export const pendingDecisionRecords = () => pendingDecisions.length;
 export const telemetryClearEpoch = () => clearEpoch;
+
+// ── "Feels fast" (v6.8.7.4 D0) ──
+export interface FeelsFastStat { n: number; medianMs: number | null; worstTenthMs: number | null }
+export interface FeelsFast {
+  generatedAt: number; days: number; since: number; turns: number;
+  /** End of speech (or a typed send) to the first sound of the reply, by who answered; `all` is every reply. */
+  toSound: Record<string, FeelsFastStat>;
+  unheard: { n: number; share: number | null; interrupted: number; cancelled: number; reasons: Record<string, number> };
+  waits: Record<string, FeelsFastStat>; beforeRouting: FeelsFastStat; splits: Record<string, FeelsFastStat>;
+  qwen: { turns: number; promptRead: FeelsFastStat; medianCachedTokens: number | null; turnsReported: number; turnsWithCache: number };
+}
+export const feelsFast = (days = 7) => getJson<FeelsFast>(`feels-fast?days=${days}`);

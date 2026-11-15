@@ -50,7 +50,21 @@ export function speedView(summary: InsightsSummary, model: ModelKey, flags: Cont
   };
 }
 
-export interface SkillView { skillId: string; name: string; subject: string; verdict: Verdict; passRate: number | null; trend: number[]; judged: boolean; latest: SkillHistory['runs'][number] | null }
+export interface SkillView { skillId: string; name: string; subject: string; verdict: Verdict; passRate: number | null; trend: number[]; judged: boolean; latest: SkillHistory['runs'][number] | null;
+  /** v6.8.7.4 D0, "Stays fast" only: seconds, not a pass rate. `seconds`: first words on real turns (what the verdict is
+   *  about); `wholeTurnSeconds`: a whole real turn; `aloneSeconds`: the model on its own in the last check-up. */
+  speed?: { seconds: number | null; wholeTurnSeconds: number | null; aloneSeconds: number | null } }
+export const SPEED_SKILL = 'latency';
+/** v6.8.7.4 D0: "Stays fast" said Good while Health said Struggling. The check-up timed the model alone (first words
+ *  within 3 s counted as a pass, and two passes of two read "Good"), while Health timed real turns. The skill's verdict
+ *  is now the same measurement Health shows: first words on Ty's real turns, through everything a turn does, in seconds,
+ *  judged by the same speed bands. The check-up's own timing stays beside it as "the model alone". */
+export function speedSkillView(base: SkillView, summary: InsightsSummary, model: ModelKey, flags: ContextFlags = {}): SkillView {
+  const sv = speedView(summary, model, flags);
+  const alone = Object.entries(base.latest?.metrics ?? {}).filter(([k, v]) => k.endsWith('FirstWordsMs') && Number.isFinite(v) && v >= 0).map(([, v]) => v / 1000);
+  return { ...base, verdict: sv.firstWords,
+    speed: { seconds: typeof sv.firstWords.value === 'number' ? Math.round(sv.firstWords.value * 10) / 10 : null, wholeTurnSeconds: sv.wholeTurn.seconds, aloneSeconds: alone.length ? Math.round(median(alone) * 10) / 10 : null } };
+}
 export function skillView(h: SkillHistory, judged = false): SkillView {
   const runs = [...h.runs].sort((a, b) => b.at - a.at);
   const latest = runs[0] ?? null;

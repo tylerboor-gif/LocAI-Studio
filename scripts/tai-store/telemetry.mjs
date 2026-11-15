@@ -7,10 +7,11 @@
 //   POST /tai/telemetry/turns        {records:[…≤100]}  batched upsert (an outcome update re-sends the record)
 //   GET  /tai/telemetry/turns        ?limit=50&mode=
 //   GET  /tai/telemetry/summary      Intelligence panel over the last 50 turns (+ control-mode medians)
+//   GET  /tai/telemetry/feels-fast   ?days=7  end of speech to first sound, replies never heard, named waits (v6.8.7.4)
 //   POST /tai/telemetry/fingerprint  {fingerprint}       → {id}
 //   POST /tai/telemetry/bench        {run}               a benchmark or probe run
 //   GET  /tai/telemetry/bench        ?suite=&limit=
-//   GET  /tai/telemetry/export       ?kind=turns|bench&format=json|csv
+//   GET  /tai/telemetry/export       ?kind=turns|bench|checkup&format=json|csv
 //   POST /tai/telemetry/clear        {kind:'bench'|'turns'|'all'}
 //   GET|POST /tai/telemetry/retention {days}
 import { createHash } from 'node:crypto';
@@ -47,7 +48,8 @@ const MIGRATIONS = [
 ];
 /** v6.8.7.2 D10: the bench table's kinds. `evaluation` is a check-up run (Apple's Evaluations or LocAI's own checker). */
 export const BENCH_KINDS = Object.freeze(['benchmark', 'probe', 'micro-bench', 'perf', 'evaluation']);
-const SAMPLE_SOURCES = new Set(['turn', 'evaluation', 'probe']);
+// v6.8.7.4 D0: `desk-lab` is one reading every five seconds while the Desk Lab runs (with its analysis rate).
+const SAMPLE_SOURCES = new Set(['turn', 'evaluation', 'probe', 'desk-lab']);
 const PRESSURES = new Set(['normal', 'warning', 'critical', 'unknown']);
 const THERMALS = new Set(['nominal', 'fair', 'serious', 'critical', 'unknown']);
 // v6.8.7.3 Gate 0: where available memory and a process's memory figure came from (scripts/tai-native/health.mjs).
@@ -58,6 +60,15 @@ export const DEFAULT_THRESHOLDS = Object.freeze({ minSamples: 10, demoteRate: 0.
 const MAX_RECORD_BYTES = 256 * 1024;
 const median = (xs) => { const a = xs.filter((x) => Number.isFinite(x)).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
 const firstWordMs = (r) => { const s = r.stages ?? {}; const start = s.transcriptFinal ?? s.routeStart ?? s.turnStart; const end = s.firstAudioOut ?? s.brainFirstToken; return Number.isFinite(start) && Number.isFinite(end) ? end - start : null; };
+/** v6.8.7.4 D0: the worst tenth (nearest-rank 90th percentile); null with no samples. */
+export const worstTenth = (xs) => { const a = xs.filter((x) => Number.isFinite(x)).sort((p, q) => p - q); return a.length ? a[Math.min(a.length - 1, Math.ceil(a.length * 0.9) - 1)] : null; };
+/** v6.8.7.4 D0: end of speech (or a typed send) to the first sound of the reply: the acknowledgment if one played first. */
+const soundMs = (r) => { const s = r.stages ?? {}; const start = s.speechEnd ?? s.transcriptFinal; const ends = [s.ackOut, s.firstAudioOut].filter((x) => Number.isFinite(x)); const end = ends.length ? Math.min(...ends) : null; return Number.isFinite(start) && end != null && end >= start ? end - start : null; };
+/** v6.8.7.4 D0: timed and named, but not part of "what he waited for before routing": the routing decision itself, and
+ *  steps that answer the turn themselves (a follow-up from web pages already read). */
+const NOT_A_WAIT_BEFORE = new Set(['routing-decision', 'web-follow-up', 'end-of-speech-delay']);
+/** v6.8.7.4 D0: why a reply was not heard (src/utils/tai/telemetry/types.ts UnheardReason). */
+export const UNHEARD_REASONS = new Set(['owner-stop', 'talked-over', 'replaced', 'desk-event', 'error', 'conversation-ended', 'unknown']);
 
 export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now() }) {
   let commit = null;
@@ -182,7 +193,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     for (const run of evals) {
       const k = `${run.suiteId}|${run.subject}`;
       (skills[k] ??= { skillId: run.suiteId, subject: run.subject, runs: [] }).runs.push({ runId: run.runId, at: run.at, size: run.size, engine: run.engine, judge: run.judge ?? null,
-        samples: run.summary?.samples ?? 0, passed: run.summary?.passed ?? 0, graded: run.summary?.graded ?? {}, osBuild: run.fingerprint?.macOS?.build ?? null,
+        samples: run.summary?.samples ?? 0, passed: run.summary?.passed ?? 0, graded: run.summary?.graded ?? {}, metrics: run.summary?.metrics ?? null, osBuild: run.fingerprint?.macOS?.build ?? null,
         failures: (run.samples ?? []).filter((x) => x && x.pass === false).slice(0, 20) });
     }
     const latest = evals[0] ?? null;
@@ -194,6 +205,57 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     })() : null;
     return { generatedAt: t, range: r, since, turns: inRange, models, routing, byIntent, skills: Object.values(skills), lastCheckup,
       hardware: samples({ since, limit: 2000 }), retentionDays: setting('retentionDays', null) };
+  }
+
+  /** v6.8.7.4 D0 — "Feels fast": how long Ty waits for a sound, and how many replies he never hears. Numbers only (no
+   *  text leaves this function), so the Health card and the `onit-0` probe read the same figures.
+   *  - `toSound`: end of speech (the last partial transcript; a typed turn's send) to the first sound of the reply, by
+   *    who answered: median and worst tenth.
+   *  - `unheard`: replies that ended interrupted or cancelled, with the recorded reason for each.
+   *  - `waits`: every named wait before the model was asked, and `splits`: where the time between stages went. */
+  function feelsFast({ days = 7 } = {}) {
+    const d = Number.isFinite(Number(days)) && Number(days) > 0 ? Math.min(90, Number(days)) : 7;
+    const t = now(), since = t - d * 86_400_000;
+    const rows = db.prepare('SELECT record FROM turns WHERE at >= ? ORDER BY at ASC LIMIT 5000').all(since).map((x) => JSON.parse(x.record)).filter((r) => r.answeredBy && r.answeredBy !== 'none');
+    const stat = (xs) => ({ n: xs.length, medianMs: median(xs), worstTenthMs: worstTenth(xs) });
+    const toSound = {}, all = [];
+    const splitKeys = [['endOfSpeechToFinal', 'speechEnd', 'transcriptFinal'], ['finalToRouteStart', 'transcriptFinal', 'routeStart'], ['routing', 'routeStart', 'routeEnd'],
+      ['turnStartToBrainRequest', 'turnStart', 'brainRequestStart'], ['brainRequestToFirstWords', 'brainRequestStart', 'brainFirstToken'],
+      ['firstWordsToVoiceRequest', 'brainFirstToken', 'voiceRequest'], ['voiceRequestToFirstSound', 'voiceRequest', 'firstAudioOut'], ['firstWordsToFirstSound', 'brainFirstToken', 'firstAudioOut'],
+      ['endOfSpeechToAcknowledgment', 'speechEnd', 'ackOut'], ['endOfSpeechToPicture', 'speechEnd', 'pictureCaptured']];
+    const splits = Object.fromEntries(splitKeys.map(([k]) => [k, []])), waits = {}, beforeRouting = [];
+    const reasons = {}; let interrupted = 0, cancelled = 0, withCache = 0, qwenTurns = 0; const promptReadMs = [], cachedTokens = [];
+    for (const r of rows) {
+      const ms = soundMs(r);
+      if (ms != null) { (toSound[r.answeredBy] ??= []).push(ms); all.push(ms); }
+      const s = r.stages ?? {};
+      for (const [k, a, b] of splitKeys) { const from = a === 'speechEnd' ? (s.speechEnd ?? s.transcriptFinal) : s[a]; if (Number.isFinite(from) && Number.isFinite(s[b]) && s[b] >= from) splits[k].push(s[b] - from); }
+      let before = 0;
+      for (const w of Array.isArray(r.waits) ? r.waits : []) {
+        if (!w || typeof w.name !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/.test(w.name) || !Number.isFinite(w.ms) || w.ms < 0) continue;
+        (waits[w.name] ??= []).push(w.ms);
+        if ((w.phase === 'before-routing' || w.phase === 'before-reply') && !NOT_A_WAIT_BEFORE.has(w.name)) before += w.ms;
+      }
+      if (Array.isArray(r.waits)) beforeRouting.push(before);
+      const delivery = r.outcome?.delivery;
+      if (delivery === 'interrupted' || delivery === 'cancelled') {
+        if (delivery === 'interrupted') interrupted++; else cancelled++;
+        const why = typeof r.outcome?.unheardReason === 'string' && UNHEARD_REASONS.has(r.outcome.unheardReason) ? r.outcome.unheardReason : 'not-recorded';
+        reasons[why] = (reasons[why] ?? 0) + 1;
+      }
+      if (r.qwen) {
+        qwenTurns++;
+        if (Number.isFinite(r.qwen.promptReadMs)) promptReadMs.push(r.qwen.promptReadMs);
+        if (Number.isFinite(r.qwen.cachedPromptTokens)) { cachedTokens.push(r.qwen.cachedPromptTokens); if (r.qwen.cachedPromptTokens > 0) withCache++; }
+      }
+    }
+    const unheardN = interrupted + cancelled;
+    return { generatedAt: t, days: d, since, turns: rows.length,
+      toSound: { all: stat(all), ...Object.fromEntries(Object.entries(toSound).map(([k, xs]) => [k, stat(xs)])) },
+      unheard: { n: unheardN, share: rows.length ? unheardN / rows.length : null, interrupted, cancelled, reasons },
+      waits: Object.fromEntries(Object.entries(waits).map(([k, xs]) => [k, stat(xs)])), beforeRouting: stat(beforeRouting),
+      splits: Object.fromEntries(Object.entries(splits).map(([k, xs]) => [k, stat(xs)])),
+      qwen: { turns: qwenTurns, promptRead: stat(promptReadMs), medianCachedTokens: median(cachedTokens), turnsReported: cachedTokens.length, turnsWithCache: withCache } };
   }
 
   function putFingerprint(fp) {
@@ -212,7 +274,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
   /** v6.8.7.2 D10: one resource sample. Numbers, booleans and fixed words only; process names are LocAI's own. */
   const PROCESS_KEYS = new Set(['qwen', 'voice', 'senses', 'browser', 'launcher']);
   function putSample(x) {
-    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[\w:.-]{1,120}$/.test(x.id) || !SAMPLE_SOURCES.has(x.source)) throw Object.assign(new Error('sample needs id and source (turn, evaluation, probe)'), { code: 'invalid' });
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[\w:.-]{1,120}$/.test(x.id) || !SAMPLE_SOURCES.has(x.source)) throw Object.assign(new Error('sample needs id and source (turn, evaluation, probe, desk-lab)'), { code: 'invalid' });
     const num = (v) => (Number.isFinite(v) && v >= 0 ? Number(v) : null);
     const processes = {};
     for (const [k, v] of Object.entries(x.processes ?? {})) if (PROCESS_KEYS.has(k)) processes[k] = { running: v?.running === true, residentBytes: num(v?.residentBytes),
@@ -221,7 +283,8 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       memoryPressure: PRESSURES.has(x.memoryPressure) ? x.memoryPressure : 'unknown', thermalState: THERMALS.has(x.thermalState) ? x.thermalState : 'unknown',
       lowPowerMode: typeof x.lowPowerMode === 'boolean' ? x.lowPowerMode : null, totalMemBytes: num(x.totalMemBytes), freeMemBytes: num(x.freeMemBytes),
       ...(Number.isFinite(x.availableMemBytes) ? { availableMemBytes: num(x.availableMemBytes), availableBasis: AVAILABLE_BASES.has(x.availableBasis) ? x.availableBasis : 'unknown' } : {}),
-      load1: num(x.load1), otherBytes: num(x.otherBytes), processes, ...(typeof x.model === 'string' ? { model: x.model.slice(0, 40) } : {}), ...(typeof x.osBuild === 'string' ? { osBuild: x.osBuild.slice(0, 40) } : {}) };
+      load1: num(x.load1), otherBytes: num(x.otherBytes), processes,
+      ...(Number.isFinite(x.analysisPerSecond) ? { analysisPerSecond: num(x.analysisPerSecond) } : {}), ...(Number.isFinite(x.cpuPercent) ? { cpuPercent: num(x.cpuPercent) } : {}), ...(typeof x.model === 'string' ? { model: x.model.slice(0, 40) } : {}), ...(typeof x.osBuild === 'string' ? { osBuild: x.osBuild.slice(0, 40) } : {}) };
     db.prepare('INSERT INTO samples(id,at,source,json) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET json=excluded.json').run(clean.id, clean.at, clean.source, JSON.stringify(clean));
     return { stored: clean.id };
   }
@@ -306,10 +369,34 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (kind === 'decisions' || kind === 'all') setSetting('clearedAt:decisions', at);
     return { cleared: kind, clearedAt: at };
   }
-  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId'];
+  const CSV_COLS = ['turnId', 'sessionId', 'mode', 'at', 'answeredBy', 'route.tier', 'route.intent', 'route.routeMs', 'apple.ttftMs', 'apple.totalMs', 'qwen.ttftMs', 'qwen.tokensPerSecond', 'outcome.reaskedWithin30s', 'outcome.cancelledByBargeIn', 'fingerprintId',
+    // v6.8.7.4 D0: the stage times, the named waits and why a reply was not heard.
+    'outcome.delivery', 'outcome.unheardReason', 'stages.speechEnd', 'stages.transcriptFinal', 'stages.routeStart', 'stages.routeEnd', 'stages.ackOut', 'stages.pictureCaptured', 'stages.brainRequestStart',
+    'stages.brainFirstToken', 'stages.voiceRequest', 'stages.firstAudioOut', 'stages.turnEnd', 'qwen.promptTokens', 'qwen.cachedPromptTokens', 'qwen.promptReadMs', 'waits'];
   const pick = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o);
-  const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  const csvCell = (v0) => { const v = Array.isArray(v0) ? v0.map((w) => `${w?.name}:${w?.ms}`).join(' ') : v0; const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+  /* v6.8.7.4 D0: check-up results with their scores and times. The benchmarks export listed six columns and no score,
+     and read the newest 500 rows of every kind, so a busy Desk Lab session pushed check-ups out of it. This reads
+     check-up runs only: one CSV line per question (pass, grade, judge scores, milliseconds), under its run's totals. */
+  const CHECKUP_COLS = ['runId', 'at', 'size', 'skillId', 'subject', 'engine', 'judge', 'runSamples', 'runPassed', 'runMs', 'sampleId', 'pass', 'grade', 'ms', 'scores', 'judgeMissing', 'firstWordsMs', 'judgeMs'];
+  function checkupRows() {
+    const out = [];
+    for (const run of benchByKind({ kind: 'evaluation', limit: 1000 })) {
+      const head = { runId: run.runId ?? run.id, at: run.at, size: run.size ?? null, skillId: run.suiteId, subject: run.subject ?? null, engine: run.engine ?? null, judge: run.judge ?? null,
+        runSamples: run.summary?.samples ?? null, runPassed: run.summary?.passed ?? null, runMs: run.timing?.totalMs ?? run.timing?.ms ?? null };
+      const samples = Array.isArray(run.samples) ? run.samples : [];
+      if (!samples.length) { out.push(head); continue; }
+      for (const s of samples) out.push({ ...head, sampleId: s?.id ?? null, pass: s?.pass ?? null, grade: s?.grade ?? null, ms: Number.isFinite(s?.ms) ? Math.round(s.ms) : null,
+        scores: s?.scores && Object.keys(s.scores).length ? Object.entries(s.scores).map(([k, v]) => `${k}=${v}`).join(' ') : null, judgeMissing: s?.judgeMissing ?? null,
+        firstWordsMs: Number.isFinite(s?.timing?.firstMs) ? Math.round(s.timing.firstMs) : null, judgeMs: Number.isFinite(s?.timing?.judgeMs) ? Math.round(s.timing.judgeMs) : null });
+    }
+    return out;
+  }
   function exportData(kind, format) {
+    if (kind === 'checkup') {
+      if (format === 'csv') return [CHECKUP_COLS.join(','), ...checkupRows().map((r) => CHECKUP_COLS.map((c) => csvCell(r[c])).join(','))].join('\n') + '\n';
+      return { schema: 'locai-tai-checkup-export/1', kind, exportedAt: new Date(now()).toISOString(), fingerprints: fingerprints(), rows: benchByKind({ kind: 'evaluation', limit: 1000 }) };
+    }
     const rows = kind === 'bench' ? bench({ limit: 500 }) : turns({ limit: 1000 });
     if (format === 'csv') {
       if (kind === 'bench') return ['id,kind,suiteId,suiteHash,at,fingerprintId', ...rows.map((r) => [r.id, r.kind, r.suiteId, r.suiteHash, r.at, r.fingerprintId].map(csvCell).join(','))].join('\n') + '\n';
@@ -328,6 +415,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       if (isGet) {
         if (p === 'turns') { json(200, { turns: turns({ limit: Number(url.searchParams.get('limit')) || 50, mode: url.searchParams.get('mode') }) }); return true; }
         if (p === 'summary') { json(200, summary()); return true; }
+        if (p === 'feels-fast') { json(200, feelsFast({ days: Number(url.searchParams.get('days')) || 7 })); return true; }
         if (p === 'bench') { json(200, { runs: bench({ suite: url.searchParams.get('suite'), limit: Number(url.searchParams.get('limit')) || 50, since: Number(url.searchParams.get('since')) || 0 }), fingerprints: fingerprints() }); return true; }
         if (p === 'retention') { json(200, { days: setting('retentionDays', 90) }); return true; }
         if (p === 'samples') { json(200, { samples: samples({ since: url.searchParams.get('since'), limit: Number(url.searchParams.get('limit')) || 2000 }) }); return true; }
@@ -335,7 +423,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if (p === 'decisions') { json(200, { decisions: decisions({ limit: Number(url.searchParams.get('limit')) || 100, kind: url.searchParams.get('kind') }) }); return true; }
         if (p === 'rules') { json(200, rules({ changes: url.searchParams.get('changes') !== '0' })); return true; }
         if (p === 'export') {
-          const kind = url.searchParams.get('kind') === 'bench' ? 'bench' : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
+          const k = url.searchParams.get('kind'), kind = k === 'bench' || k === 'checkup' ? k : 'turns', format = url.searchParams.get('format') === 'csv' ? 'csv' : 'json';
           const out = exportData(kind, format);
           if (format === 'csv') { res.statusCode = 200; res.setHeader('Content-Type', 'text/csv'); res.end(out); return true; }
           json(200, out); return true;
@@ -361,7 +449,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, insightsSummary, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
+  return { handle, feelsFast, insightsSummary, putSample, samples, benchByKind, prune, environment, putDecisions, decisions, rules, setPin, adapt, putTurns, turns, summary, putFingerprint, putBench, bench, fingerprints, clear, exportData, close: () => store.close(), path: store.path };
 }
 
 export const telemetryDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'telemetry');

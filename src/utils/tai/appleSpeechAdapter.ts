@@ -8,6 +8,7 @@
  * by default) — never from Laya and never from a paid service unless the owner explicitly selects one.
  * A failure here never falls back to Grok.
  */
+import { beginTurnTimings, markTurn, noteUnheardCause, timedWait } from './telemetry/turnTimings';
 import { noteOwnerActivity } from '../knowing/workPriority';
 import { bindSignalToTurn } from './origin/turnOrigin';
 import { ambientCapture, disarmAmbient, noteAmbientEngagement, noteAmbientEnded } from './ambient/ambient';
@@ -235,6 +236,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.6.1 Gate F: a Qwen3-TTS voice is synthesized by the launcher and played by LocAI Voice (same playback facts);
       // the owner's fallback Apple voice speaks the sentence if Qwen3-TTS is not ready, too slow to start, or fails.
       const generated = isGeneratedVoice(voiceId) && spoken.text.length <= 400;
+      markTurn(j.turnId, 'voiceRequest');   // v6.8.7.4 D0: the first request to the voice for this reply
       void command({ cmd: generated ? 'speakGenerated' : 'speak', utteranceId, text: spoken.text, replyId: j.id, ...(captureAmbient ? { ambientTurnId: j.turnId } : {}), ...(final ? { final: true } : {}),
         ...voiceFields(generated) }).catch(err => { cleanup(); reject(err); });
       if (generated) prefetchNext(j, seq);
@@ -317,9 +319,10 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
   async function speakReply(userText: string, turnId: string, origin: TaiTurnOrigin) {
     const waitingContext = ctx;
-    if (wakeAcknowledgment && !await wakeAcknowledgment) return;
+    // v6.8.7.4 D0: both waits are named in the turn record (telemetry/turnTimings.ts); a newer turn replacing a reply says so.
+    if (wakeAcknowledgment && !await timedWait(turnId, 'wake-acknowledgment', wakeAcknowledgment, { beforeReply: true })) return;
     if (!ctx || ctx !== waitingContext || ctx.signal.aborted) return;
-    if (reply) { const prior = reply; await interruptReply(prior.id); await prior.settled; }   // the cancelled reply settles first
+    if (reply) { const prior = reply; noteUnheardCause('replaced'); await timedWait(turnId, 'previous-reply-settle', (async () => { await interruptReply(prior.id); await prior.settled; })(), { beforeReply: true }); }   // the cancelled reply settles first
     const c = ctx, turnIndex = ++replies;
     let done: () => void = () => {};
     // Stage 3 U.1: reply ids are unique per session. They restarted at apple-r1 in every new session, and the launcher's
@@ -348,6 +351,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   }
   async function answer(j: Reply, c: TaiAdapterConnectContext, userText: string, turnId: string, origin: TaiTurnOrigin, turnIndex: number) {
     const abort = () => j.abort.abort(); c.signal.addEventListener('abort', abort, { once: true });
+    beginTurnTimings(turnId);   // v6.8.7.4 D0
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
     const buffer = new SpeechSegments(isGeneratedVoice(voiceId) ? 400 : 1800);
     let queued: Promise<void> = Promise.resolve();
@@ -390,6 +394,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         j.spoken = speakable(text);
         // A reply that is nothing but an address: a short spoken pointer instead (all of it heard = the reply as written).
         if (!j.spoken.text.trim()) { const note = 'The link is on screen.'; j.spoken = { text: note, original: text, map: [...Array<number>(note.length).fill(0), text.length], changed: true }; }
+        markTurn(j.turnId, 'voiceRequest');
         await command({ cmd: 'speak', utteranceId: j.id, text: j.spoken.text, replyId: j.id, final: true, ...voiceFields(false) });
         return;
       }

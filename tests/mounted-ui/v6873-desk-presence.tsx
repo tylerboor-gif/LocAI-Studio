@@ -23,6 +23,7 @@ import { ttsLauncher } from '../support/v6861-tts-launcher';
 import { setTelemetryTransportForTests } from '../../src/utils/tai/telemetry/client';
 import { DESK_TAI_ORB } from '../../src/utils/tai/senses/deskPresence';
 import type * as THREE from 'three';
+import { emitHandsEvent, flushHandsSamples, SAMPLE_BATCH_MS } from '../../src/utils/tai/hands/events';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: ['production-mount', 'production-callsite', 'production-behavior'] as Array<'production-mount' | 'production-callsite' | 'production-behavior'> };
@@ -195,6 +196,35 @@ await provesAsync({ ...C, id: 'v6873.desk_presence.rows_reach_the_launcher_throu
     await D.poll(() => tai().some(m => m.left === true), 'the leaving row');
     for (const m of tai()) assert.deepEqual(Object.keys(m).sort(), ['arrived', 'left', 'movedAside', 'overControl', 'turned', 'underHand'], 'flags only');
   } finally { await D.close(); }
+});
+
+// v6.8.7.4 D0: the two once-a-second readings are no longer a stored row each. They are kept in the page and stored as
+// one row every ten seconds, and at once when the camera stops; every other row is stored as it happens.
+await provesAsync({ ...C, id: 'v6874.d0.desk_lab_per_second_readings_are_batched', sourceRef: 'hands/events.ts emitHandsEvent (gesture-sample, desk-sample → one sample-batch row) → putBenchRun; probes unpack with sourceRows' }, async () => {
+  const posted: Array<Record<string, unknown>> = [];
+  setTelemetryTransportForTests((async (_input: RequestInfo | URL, init?: RequestInit) => { posted.push(JSON.parse(String(init?.body)).run); return Response.json({ stored: 'ok' }); }) as typeof fetch);
+  try {
+    for (let i = 0; i < 20; i++) { void emitHandsEvent('gesture-sample', 'run-a', { summary: true, hands: 1, analysisRate: 30 }); void emitHandsEvent('desk-sample', 'run-a', { watching: true, hands: 0 }); }
+    await settle(20);
+    assert.equal(posted.length, 0, 'forty readings: nothing stored yet');
+    void emitHandsEvent('desk-object', 'run-a', { appeared: true });
+    await settle(20);
+    assert.deepEqual(posted.map(r => r.event), ['desk-object'], 'a row for something that happened is stored as it happens');
+    void emitHandsEvent('camera-off', 'run-a', { error: false });
+    await settle(20);
+    assert.deepEqual(posted.map(r => r.event).sort(), ['camera-off', 'desk-object', 'sample-batch'], 'stopping the camera stores the readings collected so far, as one row');
+    const batch = posted.find(r => r.event === 'sample-batch') as { samples: Array<{ event: string; at: number; metrics: Record<string, unknown> }>; metrics: { samples: number }; runId: string; suiteId: string };
+    assert.deepEqual([batch.samples.length, batch.metrics.samples, batch.runId, batch.suiteId], [40, 40, 'run-a', 'hands-workspace']);
+    assert.deepEqual(batch.samples[0], { event: 'gesture-sample', at: batch.samples[0]!.at, metrics: { summary: true, hands: 1, analysisRate: 30 } });
+    // A new run never shares a row with the one before it; an empty flush stores nothing.
+    posted.length = 0;
+    void emitHandsEvent('gesture-sample', 'run-b', { summary: true }); void emitHandsEvent('gesture-sample', 'run-c', { summary: true });
+    await settle(20);
+    assert.deepEqual(posted.map(r => [r.event, r.runId]), [['sample-batch', 'run-b']]);
+    flushHandsSamples(); flushHandsSamples(); await settle(20);
+    assert.deepEqual(posted.map(r => r.runId), ['run-b', 'run-c']);
+    assert.equal(SAMPLE_BATCH_MS, 10_000);
+  } finally { flushHandsSamples(); setTelemetryTransportForTests(null); }
 });
 
 finishEvidenceSuite('v6.8.7.3 Desk Lab rework — Mini TAI flies onto the Desk Lab preview and back');

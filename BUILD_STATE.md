@@ -1,3 +1,15 @@
+# v6.8.7.4 — On It (Gate 0 built; stopped at Checkpoint 0)
+
+**IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
+(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **Gate 0 (measure first) is built and
+Linux-verified only; no Mac receipt yet.** A turn now records every wait by name, when a look's picture was captured,
+each brain's request, the voice's request, Qwen's prompt reading time and cached tokens, and why a reply wasn't heard.
+The check-up's "Answers from the web", Qwen's "Follows instructions" and "Stays fast" are corrected, every skill asks
+five questions in a quick run, and results export with scores and times. The Desk Lab stores its per-second readings
+ten seconds at a time and a health reading every five seconds. Health has a "Feels fast" card with a speed check.
+**Stopped: Ty runs `onit-0`; Ty and the planner set the targets; Gate 1 does not start before that.** The test grid is
+not touched by this build. Report: [GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md) · status: [RESUME](RESUME.md).
+
 # v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
 
 **CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from

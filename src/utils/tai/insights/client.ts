@@ -23,9 +23,11 @@ export interface HardwareSample {
   /** v6.8.7.3 Gate 0: free plus what macOS can reclaim at once (vm_stat), the number to show; "free" alone misleads on macOS. */
   availableMemBytes?: number | null; availableBasis?: 'vm_stat' | 'os' | 'unknown';
   processes: Partial<Record<'qwen' | 'voice' | 'senses' | 'browser' | 'launcher', ProcessReading>>;
+  /** v6.8.7.4 D0: a Desk Lab reading (`source: 'desk-lab'`, `refId` the run): frames analysed a second, LocAI Senses' processor use (one core = 100). */
+  refId?: string; analysisPerSecond?: number | null; cpuPercent?: number | null;
   osBuild?: string | null; notMeasured?: Record<string, string>; systemSource?: string; model?: string;
 }
-export interface SkillRun { runId: string; at: number; size: 'quick' | 'full'; engine: string; judge: string | null; samples: number; passed: number; graded: Record<string, number>; osBuild: string | null;
+export interface SkillRun { runId: string; at: number; size: 'quick' | 'full'; engine: string; judge: string | null; samples: number; passed: number; graded: Record<string, number>; osBuild: string | null; /** v6.8.7.4: the run's own numbers (e.g. first words per question, ms). */ metrics?: Record<string, number> | null;
   failures: Array<{ id: string; input?: string; expected?: string; actual?: string; grade?: string }> }
 export interface SkillHistory { skillId: string; subject: string; runs: SkillRun[] }
 export interface InsightsSummary {
@@ -55,6 +57,8 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
 export const insightsSummary = (range: InsightsRange, signal?: AbortSignal) => get<InsightsSummary>(`/tai/insights/summary?range=${range}`, signal);
 /** One live sample for the Health tab while it is visible. Not stored. */
 export const liveHealth = (signal?: AbortSignal) => get<HardwareSample>('/tai/insights/health', signal);
+/** v6.8.7.4 D0: one STORED reading for a running Desk Lab (every five seconds), with its analysis rate. */
+export const recordDeskLabHealth = (reading: { runId: string; analysisPerSecond?: number; cpuPercent?: number }) => post<HardwareSample>('/tai/insights/health/desk-lab', reading);
 
 // ── check-ups (the launcher's `evals` service) ──
 export interface EvalSkill { id: string; name: string; subjects: string[]; judged: boolean; quickMs: number; fullMs: number }

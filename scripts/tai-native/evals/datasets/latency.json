@@ -1,8 +1,14 @@
 {
  "id": "latency",
- "version": 2,
- "source": "bench/runner.ts latency (v1) plus the Speed pass: cold and warm first words, whole-turn time against your normal.",
+ "version": 3,
+ "source": "bench/runner.ts latency (v1) plus the Speed pass. v6.8.7.4: five questions (the model alone: first words, cold then warm). The skill's verdict comes from your real turns (end of speech to first words, in seconds, the same speed bands as Health); these five are the model on its own, for comparison.",
  "prompt": "In one sentence, what is a compressor?",
- "quick": ["cold", "warm"],
- "samples": [{"id": "cold", "prewarm": false, "repeats": 3}, {"id": "warm", "prewarm": true, "repeats": 5}]
+ "quick": ["cold", "warm", "q3", "q4", "q5"],
+ "samples": [
+  {"id": "cold", "prewarm": false, "repeats": 3},
+  {"id": "warm", "prewarm": true, "repeats": 5},
+  {"id": "q3", "prewarm": true, "repeats": 3, "prompt": "What is the capital of Portugal?"},
+  {"id": "q4", "prewarm": true, "repeats": 3, "prompt": "Give me one tip for tuning a guitar by ear."},
+  {"id": "q5", "prewarm": true, "repeats": 3, "prompt": "In two sentences, why do studio monitors sit on stands?"}
+ ]
 }

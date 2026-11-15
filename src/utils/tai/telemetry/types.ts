@@ -12,6 +12,12 @@ export interface EnvironmentFingerprint {
   runtime: { thermalState: string; lowPowerMode: boolean | null };
 }
 
+/** v6.8.7.4 D0: why a reply was not heard. `unknown` is an honest answer: the reply was stopped and nothing said why. */
+export type UnheardReason = 'owner-stop' | 'talked-over' | 'replaced' | 'desk-event' | 'error' | 'conversation-ended' | 'unknown';
+/** v6.8.7.4 D0: one named wait in a turn. `before-reply`: after the transcript, before the reply began; `before-routing`:
+ *  before LocAI decided who answers (or, with no routing, before the model was asked); `after-routing`: after that. */
+export interface TurnWait { name: string; ms: number; phase: 'before-reply' | 'before-routing' | 'after-routing' }
+
 export interface TaiTurnRecord {
   schema: 'locai-tai-turn/1';
   turnId: string;            // the assistant response id
@@ -20,13 +26,22 @@ export interface TaiTurnRecord {
   at: number;
   fingerprintId: string | null;
   /** Epoch-ms stage timestamps; any missing stage is absent (never filled in). */
-  stages: { speechEnd?: number; transcriptFinal?: number; routeStart?: number; routeEnd?: number; brainFirstToken?: number; firstAudioOut?: number; turnEnd?: number; turnStart?: number };
+  stages: { speechEnd?: number; transcriptFinal?: number; routeStart?: number; routeEnd?: number; brainFirstToken?: number; firstAudioOut?: number; turnEnd?: number; turnStart?: number;
+    /** v6.8.7.4 D0: the first acknowledgment sound; a look's picture captured; the answering brain's request sent (and
+     *  each brain's own, when both were asked); the first request to the voice. `firstAudioOut` is the voice's first sound. */
+    ackOut?: number; pictureCaptured?: number; brainRequestStart?: number; appleRequestStart?: number; qwenRequestStart?: number; voiceRequest?: number };
+  /** v6.8.7.4 D0: every wait the turn pipeline named, in the order they finished. Absent on records made before it. */
+  waits?: TurnWait[];
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;
   answeredBy: TaiTurnRoute['answeredBy'];
   assists: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;
   apple: (NonNullable<TaiTurnRoute['apple']> & { estimateBasis: string }) | null;
-  qwen: { ttftMs: number | null; tokensPerSecond: number | null; promptTokens: number | null; outputTokens: number | null; contextTokens: number | null } | null;
-  outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null };
+  qwen: { ttftMs: number | null; tokensPerSecond: number | null; promptTokens: number | null; outputTokens: number | null; contextTokens: number | null;
+    /** v6.8.7.4 D0: how long Qwen took to read its prompt, and how many prompt tokens came from the prefix cache. */
+    promptReadMs?: number | null; cachedPromptTokens?: number | null } | null;
+  outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null;
+    /** v6.8.7.4 D0: set only when the reply ended interrupted or cancelled. */
+    unheardReason?: UnheardReason };
   resources: { app: 'voice' | 'senses'; residentBytes: number; memoryPressure: string; thermalState: string } | null;
   /** Full prompt and response text, kept locally only (owner decision D22). */
   text: { prompt: string; response: string };

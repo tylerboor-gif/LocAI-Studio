@@ -1,4 +1,5 @@
 import { withHandsTaskContext } from '../hands/taskContext';
+import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from '../workingMode';
 import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
@@ -198,7 +199,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
-      context = await withHandsTaskContext(userText, context);
+      context = await timedWait(context.currentTurnId, 'hands-context', withHandsTaskContext(userText, context));   // v6.8.7.4 D0
       const signal = context.signal ?? new AbortController().signal;
       // v6.8.5.2: standing alone, Apple Intelligence cannot see pixels; a look request gets the truthful host sentence
       // (nothing captured) instead of a model guess. In Qwen + Apple the hybrid sends looks to Qwen before this.
@@ -207,7 +208,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'This Apple conversation route has no image attachment. Native window inspection is a separate approved surface; nothing captured here.' });
         context.onText?.(reply); return reply;
       }
-      await open(context.behaviorText ?? loadTaiBehavior().text, signal);
+      await timedWait(context.currentTurnId, 'apple-session-open', open(context.behaviorText ?? loadTaiBehavior().text, signal));
       const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
       const tools = toolSet, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
       // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
@@ -243,6 +244,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
         if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
         // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
+        markTurn(context.currentTurnId, 'appleRequestStart');
         const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
           'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,
             ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },

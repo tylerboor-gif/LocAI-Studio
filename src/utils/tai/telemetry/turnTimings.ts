@@ -1,0 +1,89 @@
+// ── telemetry/turnTimings.ts (v6.8.7.4 D0) — what a turn waited for, by name ──
+//
+// The turn record knew when a reply started and when its first sound played, but not what happened in between. This
+// module is where the turn pipeline writes that down: a few moments (marks), every wait before the model is asked (by
+// name, with its milliseconds), and why a reply that was not heard was stopped. It measures; it changes nothing: a
+// wait is timed around the same promise, never delayed, and a failure here never reaches the turn.
+//
+// Keyed by the owner's turn id (`TaiResponderContext.currentTurnId`). Code that has no turn id at hand (the Desk Lab's
+// look, which the brain calls) writes to the turn in progress. The turn recorder takes a turn's timings when it
+// finishes the record; nothing else reads them and nothing is sent anywhere from here.
+import type { TurnWait, UnheardReason } from './types';
+
+export type TurnMark = 'routeDecided' | 'ackOut' | 'pictureCaptured' | 'appleRequestStart' | 'qwenRequestStart' | 'voiceRequest';
+export interface TurnTimings { marks: Partial<Record<TurnMark, number>>; waits: TurnWait[] }
+
+const MAX_TURNS = 40, MAX_WAITS = 60;
+const turns = new Map<string, TurnTimings>();
+let current: string | null = null;
+let clock: () => number = () => Date.now();
+export function setTurnTimingClockForTests(now: (() => number) | null): void { clock = now ?? (() => Date.now()); }
+
+function entry(turnId: string | null | undefined, create = true): TurnTimings | null {
+  const id = turnId ?? current;
+  if (!id) return null;
+  let t = turns.get(id);
+  if (!t && create) {
+    t = { marks: {}, waits: [] };
+    turns.set(id, t);
+    if (turns.size > MAX_TURNS) turns.delete(turns.keys().next().value!);
+  }
+  return t ?? null;
+}
+
+/** A reply to this owner turn is starting: its timings start empty (a restarted reply does not inherit the first try's). */
+export function beginTurnTimings(turnId: string): void {
+  current = turnId;
+  const kept = turns.get(turnId)?.waits.filter(w => w.phase === 'before-reply') ?? [];   // waited before the reply began
+  turns.delete(turnId);
+  entry(turnId)!.waits.push(...kept);
+}
+/** The first time this moment happened in the turn (later calls keep the first). */
+export function markTurn(turnId: string | null | undefined, mark: TurnMark, at: number = clock()): void {
+  try { const t = entry(turnId); if (t && t.marks[mark] == null) t.marks[mark] = at; } catch { /* measuring never breaks a turn */ }
+}
+const phaseOf = (t: TurnTimings, before?: boolean): TurnWait['phase'] => before ? 'before-reply' : t.marks.routeDecided != null || t.marks.qwenRequestStart != null ? 'after-routing' : 'before-routing';
+/** Record a wait that was measured elsewhere. */
+export function noteTurnWait(turnId: string | null | undefined, name: string, ms: number, opts: { beforeReply?: boolean } = {}): void {
+  try {
+    const t = entry(turnId);
+    if (!t || !Number.isFinite(ms) || ms < 0 || t.waits.length >= MAX_WAITS) return;
+    t.waits.push({ name, ms: Math.round(ms), phase: phaseOf(t, opts.beforeReply) });
+  } catch { /* measuring never breaks a turn */ }
+}
+/** Time one awaited step of the turn under a name. The promise is returned as it is: same value, same error, no delay. */
+export function timedWait<T>(turnId: string | null | undefined, name: string, work: Promise<T> | (() => Promise<T>), opts: { beforeReply?: boolean } = {}): Promise<T> {
+  const t0 = clock();
+  let p: Promise<T>;
+  try { p = typeof work === 'function' ? work() : work; } catch (e) { return Promise.reject(e); }
+  const t = entry(turnId), phase = t ? phaseOf(t, opts.beforeReply) : null;   // the phase is where the wait began
+  const done = () => { try { if (t && phase && t.waits.length < MAX_WAITS) t.waits.push({ name, ms: Math.max(0, Math.round(clock() - t0)), phase }); } catch { /* measuring never breaks a turn */ } };
+  p.then(done, done);
+  return p;
+}
+/** The recorder's read: this turn's timings, removed. */
+export function takeTurnTimings(turnId: string): TurnTimings | null {
+  const t = turns.get(turnId) ?? null;
+  turns.delete(turnId);
+  if (current === turnId) current = null;
+  return t;
+}
+export const peekTurnTimings = (turnId: string): TurnTimings | null => turns.get(turnId) ?? null;
+
+// ── why a reply was not heard ──
+// The session only knows "interrupted" or "cancelled". The code that causes it knows why (Ty's Stop, a newer turn, the
+// Desk Lab handing something over), so it says so just before it acts; the recorder reads the cause when the reply ends.
+const CAUSE_WINDOW_MS = 2000;
+let cause: { reason: UnheardReason; at: number } | null = null;
+/** Say why the reply about to be stopped is being stopped. A Desk Lab cause is not overwritten by the "newer turn" it
+ *  then starts; anything else replaces what was noted before. */
+export function noteUnheardCause(reason: UnheardReason): void {
+  const at = clock();
+  if (reason === 'replaced' && cause && cause.reason === 'desk-event' && at - cause.at <= 250) return;
+  cause = { reason, at };
+}
+/** The cause noted within the last two seconds, if any. Not consumed: one cause can end more than one reply. */
+export function recentUnheardCause(at: number = clock()): UnheardReason | null {
+  return cause && at - cause.at >= 0 && at - cause.at <= CAUSE_WINDOW_MS ? cause.reason : null;
+}
+export function resetTurnTimingsForTests(): void { turns.clear(); current = null; cause = null; }

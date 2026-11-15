@@ -2,8 +2,16 @@ import { launcher } from './launcher-client.mjs';
 const boundaries = new Map();
 const unknown = code => ({ status: 'not-run', code: `UNKNOWN_${code}` });
 const answer = value => String(value ?? '').trim().toLowerCase().split(/\s+/)[0]; // optional notes never leave the Mac
+/** v6.8.7.4 D0: the Desk Lab stores its once-a-second readings ten seconds at a time (one `sample-batch` row). A batch is
+ *  unpacked here into the per-second rows the probes have always read. */
+export const unpackSamples = r => r?.event === 'sample-batch' && Array.isArray(r.samples)
+  ? r.samples.filter(s => s && typeof s.event === 'string' && Number.isFinite(s.at)).map(s => ({ id: `${r.id}:${s.at}:${s.event}`, kind: r.kind, suiteId: r.suiteId, runId: r.runId, source: r.source, event: s.event, at: s.at, metrics: s.metrics ?? {} }))
+  : [r];
+/** How long a probe waits before reading, so the page's current ten-second batch has reached the store. */
+export const SAMPLE_SETTLE_MS = 11_500;
 export function sourceRows(rows, identity, since, suite = 'hands-workspace') {
-  return (Array.isArray(rows) ? rows : []).filter(r => r.suiteId === suite && r.source?.commit === identity.commit && r.source?.tree === identity.tree && r.source?.dirty === false && r.at >= since && r.at <= Date.now() + 1000);
+  return (Array.isArray(rows) ? rows : []).filter(r => r.suiteId === suite && r.source?.commit === identity.commit && r.source?.tree === identity.tree && r.source?.dirty === false)
+    .flatMap(unpackSamples).filter(r => r.at >= since && r.at <= Date.now() + 1000);
 }
 async function rows(ctx) {
   const response = await launcher(ctx, '/tai/telemetry/bench?suite=hands-workspace&limit=500');

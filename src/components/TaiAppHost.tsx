@@ -1,4 +1,6 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
+import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
+import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
 import { nativeExecutionPresence, subscribeNativeExecution, stopNativeExecution } from '../utils/tai/hands/nativeExecution';
 import { TaiBoard } from './TaiWorkspaceFrame';
@@ -292,6 +294,12 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef,
     start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }), [controller]);
   const composer = useLabComposer({ active: taiMounted, onNavigate: composerNavigate, onSay: submitTyped });
+  // v6.8.7.4 D0: Health's speed check types its fixed questions through this same typed turn (telemetry/speedScript.ts).
+  useEffect(() => {
+    if (!taiMounted) return;
+    registerSpeedScriptHost({ say: text => submitTyped(text), replyActive: () => replyInProgress(controller.getSnapshot()) });
+    return () => registerSpeedScriptHost(null);
+  }, [taiMounted, submitTyped, controller]);
   /* v6.8.6.3 Stage 2 Gate D — Remote TAI: a paired phone's messages run here, as typed turns through the same controller
      and governed dispatcher (src/utils/tai/remote/remoteRelay.ts). Idle unless the owner turned Remote access on. */
   /* v6.8.6.3 Stage 3 Gate G — due trigger runs execute here, through the governed dispatcher under origin trigger:<id>.
@@ -309,7 +317,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
     session: () => controller.getSnapshot(),
-    stop: async () => { stopSaying(); await controller.interrupt('stop-control'); },
+    stop: async () => { stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
   }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
@@ -474,7 +482,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
   const [ambientError, setAmbientError] = useState('');
   const live = !ENDED.includes(session.state);
-  const ownerStop = useCallback(() => { stopSaying(); pauseHandsForOwnerAction(); discardLook('session-ended'); void controller.stop('stopped by owner'); }, [controller]);
+  const ownerStop = useCallback(() => { stopSaying(); pauseHandsForOwnerAction(); discardLook('session-ended'); noteUnheardCause('owner-stop'); void controller.stop('stopped by owner'); }, [controller]);
   useEffect(() => {
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
@@ -607,7 +615,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
-        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
+        imageDraft={onTaiImageDraft ? { context: radialContext, onOpenDraft: onTaiImageDraft, onReadText: readImageText, onAskTai: text => { noteUnheardCause('replaced'); void controller.say(`Here is text read from an image I gave you:\n\n${text.slice(0, 4000)}`); } } : undefined}
         selected={selected}
         ambient={{ armed: ambient.armed, engaged: ambient.engaged, wakePhrase: ambient.wakePhrases[0] ?? 'Hey TAI' }}
         vision={vision}
@@ -632,15 +640,15 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onVoiceOn: () => { void controller.startCapture().then(r => { if (!r.started && r.reason) setError(r.reason); }); },
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
-          onInterrupt: () => { stopSaying(); void controller.interrupt('stop-control'); },
+          onInterrupt: () => { stopSaying(); noteUnheardCause('owner-stop'); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           minutesPanel: <TaiMinutesSettings cloudAvailable={cloudReady} />,
           approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,
-          vision: <TaiVisionEvidence session={session} onAsk={text => controller.say(text)} onStartLocal={() => startSession('qwen-local')} />,
-          onSay: text => void controller.say(text),
+          vision: <TaiVisionEvidence session={session} onAsk={text => { noteUnheardCause('replaced'); return controller.say(text); }} onStartLocal={() => startSession('qwen-local')} />,
+          onSay: text => { noteUnheardCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
           renderVisionEvidence: (s, responseId, onClose) => <TaiVisionInspect session={s} responseId={responseId} onClose={onClose} />,
           renderTurnChip: userTurnId => <TaiVerificationChip turnId={userTurnId} onOpen={openActivity} />,

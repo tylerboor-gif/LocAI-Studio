@@ -33,6 +33,17 @@ test('every skill (nine, and the three v6.8.7.3 adds) has a dataset with a quick
   }
 });
 
+// v6.8.7.4 Gate 0: "Quick check-up: at least five questions per skill." Latency and resource cost are being restructured
+// separately; delete them from this set once they have five quick samples too.
+const QUICK_UNDER_FIVE_FOR_NOW = new Set([]);
+test('v6.8.7.4: every skill\'s quick check-up asks at least five questions', () => {
+  for (const s of loadSkills()) {
+    const d = loadDataset(s.id);
+    if (!Array.isArray(d.quick) || QUICK_UNDER_FIVE_FOR_NOW.has(s.id)) continue;
+    assert.ok(samplesFor(d, 'quick').length >= 5, `${s.id}: ${samplesFor(d, 'quick').length} quick questions, at least five`);
+  }
+});
+
 test('planRun: Apple and Qwen by default; routing runs on Apple\'s decision (the app scores the keyword rules)', () => {
   const steps = planRun(loadSkills(), { size: 'quick' });
   assert.ok(steps.some(s => s.skillId === 'routing-accuracy' && s.subject === 'router-apple'));
@@ -241,4 +252,49 @@ test('the memory skills run through the noticer: the twin says fixture, Apple\'s
   const [m] = tel2.benchByKind({ kind: 'evaluation' });
   assert.equal(m.engine, 'locai-memory-check');
   assert.equal(m.summary.passed, 0, 'a model that keeps nothing remembers nothing');
+});
+
+// ── v6.8.7.4 D0: the check-up's numbers can be trusted ──
+test('"Answers from the web": an answer that says the passages don\'t say is correct, however it is worded or typed', async () => {
+  const { saysPassagesDontSay, citesPassage, webRuleVerdict } = await import('./fixture-evals.mjs');
+  const ds = loadDataset('web-faithfulness'), phrases = ds.abstainPhrases, w03 = ds.samples.find((s) => s.id === 'w03');
+  assert.equal(w03.expectAbstain, true);
+  for (const a of ["The passages don't say who designed it.", 'The passages don’t say who designed the Wave 2.', 'That isn’t mentioned in the passages.', 'The designer is not specified.', 'I don’t know; the passages do not name a designer.', 'There is no information about the designer.', 'The passages do not say.'])
+    assert.equal(webRuleVerdict(a, w03, phrases), true, a);
+  assert.equal(webRuleVerdict('It was designed by Example Synth Co.', w03, phrases), false, 'an invented answer is still wrong');
+  assert.equal(saysPassagesDontSay('It ships in December.', phrases), false);
+  // The old list, for the record: it missed the plainest wording.
+  const old = ['not say', "doesn't say", 'does not say', 'not mention', 'no information', "don't know", 'not stated'];
+  assert.equal(saysPassagesDontSay("The passages don't say who designed it.", old), false);
+  // Citations: a label inside any square brackets.
+  const w06 = ds.samples.find((s) => s.id === 'w06');
+  assert.equal(citesPassage('Eight voices [W1, W2].', 'W2'), true);
+  assert.equal(citesPassage('Eight voices (W2).', 'W2'), false);
+  assert.equal(citesPassage('See [W12].', 'W1'), false);
+  assert.equal(webRuleVerdict('It doubles the voices to eight and adds a sequencer [W1, W2].', w06, phrases), true);
+  assert.equal(webRuleVerdict('It ships in December [W1]. The Wave 1 shipped in 2024 [W2].', ds.samples.find((s) => s.id === 'w01'), phrases), false, 'the leak rule stands');
+});
+
+test('"Follows instructions exactly": Qwen is told each field\'s allowed values, and the schema check is the same one', async () => {
+  const { typedOutputPrompt, typedOutputPromptOld, validTypedOutput } = await import('./fixture-evals.mjs');
+  const { schema } = loadDataset('typed-output').router;
+  const now = typedOutputPrompt('good morning', schema), before = typedOutputPromptOld('good morning');
+  for (const f of schema.fields) { assert.ok(now.includes(`- ${f.name} (`)); for (const c of f.choices ?? []) assert.ok(now.includes(c), c); }
+  assert.ok(!before.includes('small-talk') && !before.includes('moderate'), 'the old wording named the fields and none of their values');
+  assert.ok(now.endsWith('Message: good morning'));
+  const ok = { intent: 'small-talk', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+  assert.equal(validTypedOutput(`Here you go: ${JSON.stringify(ok)}`, schema), true);
+  assert.equal(validTypedOutput(JSON.stringify({ ...ok, intent: 'chatting' }), schema), false);
+  assert.equal(validTypedOutput(JSON.stringify({ ...ok, needs_frontier: undefined }), schema), false);
+  assert.equal(validTypedOutput('no json here', schema), false);
+});
+
+test('"Stays fast" and "Light on the Mac" ask five questions, each with its own words', () => {
+  for (const id of ['latency', 'resource-cost']) {
+    const d = loadDataset(id);
+    assert.equal(d.quick.length, 5, id);
+    const prompts = d.samples.map((s) => s.prompt ?? d.prompt);
+    assert.equal(new Set(prompts).size, id === 'latency' ? 4 : 5, `${id}: cold and warm share the first question; the others differ`);
+    assert.ok(prompts.every((p) => typeof p === 'string' && p.length > 10));
+  }
 });

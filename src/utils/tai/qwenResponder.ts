@@ -1,4 +1,5 @@
 import { withHandsTaskContext } from './hands/taskContext';
+import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
@@ -119,7 +120,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       prepared = false; if (opts.stopOnClose !== false) await call('stop', {}).catch(() => undefined);
     },
     async respond(userText: string, context: TaiResponderContext) {
-      context = await withHandsTaskContext(userText, context, 'qwen');
+      const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
+      context = await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
       if (signal.aborted) throw abortError();
@@ -130,8 +132,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // (lookDirect.ts). "Visual analysis" still asks "Screen or camera?"; several cameras/displays → "Which one?".
       let look: ArmedLook | null = null, lookText = userText;
       const runLook = async (source: LookSource, question: string | null, target?: LookTargetOption, subject?: LookSubject) => {
-        const r = await directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}), ...(subject ? { subject } : {}) });
+        const r = await timedWait(turnId, 'look-capture', directLook({ source, question, origin: context.origin, heard: userText, signal, deps: opts.lookDeps, sessionId: context.sessionId, ...(target ? { target } : {}), ...(subject ? { subject } : {}) }));
         if (r.kind === 'reply') return hostReply(r.text, r.reason);
+        markTurn(turnId, 'pictureCaptured');
         look = r.look; lookText = question ?? userText; return null;
       };
       // v6.8.5.3 Gate E corrective — "Which camera?" is answered here, by the host, never by the model. An unclear answer
@@ -218,13 +221,14 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       try {
         const sampling = opts.getSampling?.();
         // A cancelled reply's request may still be closing: let it end first (bounded), never overlap it.
-        await Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]);
+        await timedWait(turnId, 'previous-request-settle', Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]));
         if (signal.aborted) throw abortError();
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
         const keep = historyIds[0] === 'assist-summary' && messages.length > 3 ? [1] : undefined;
         const body = { requestId, messages, ...(keep ? { keep } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         requestBody = JSON.stringify(body); requestSent = true;
+        markTurn(turnId, 'qwenRequestStart');
         let r = await call('generate', body, signal);
         // v6.8.6.3 Gate A (§3.1): the launcher is bringing a lost worker back by itself: wait for it (bounded), once.
         if (r.status === 503 && (await r.clone().json().catch(() => ({}))).code === 'restarting') {

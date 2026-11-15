@@ -1,0 +1,18 @@
+{
+ "about": "v6.8.7.4 onit-0: the thirteen fixed sentences of the speed check. Health's 'Run the speed check' types them through the real conversation (routing, the models, the voice); the onit-turns probe finds their turn records by these exact sentences and reports numbers only. Light: a short answer is enough. Thinking: needs reasoning. Follow-up: continues the thinking turn before it.",
+ "turns": [
+  {"id": "l1", "kind": "light", "text": "Good morning. Say hello back in one short sentence."},
+  {"id": "l2", "kind": "light", "text": "What is seven times eight?"},
+  {"id": "l3", "kind": "light", "text": "What is the capital of Portugal?"},
+  {"id": "l4", "kind": "light", "text": "How many centimetres are in two metres?"},
+  {"id": "l5", "kind": "light", "text": "Thanks, that helps."},
+  {"id": "t1", "kind": "thinking", "text": "Why does a minor chord sound sadder than a major chord? Explain the reason in three sentences."},
+  {"id": "f1", "kind": "follow-up", "text": "And how does that change if the chord is played very fast?"},
+  {"id": "t2", "kind": "thinking", "text": "I have two hours to tidy a small studio. Give me a plan with three steps and say why that order."},
+  {"id": "f2", "kind": "follow-up", "text": "Which of those steps could I skip if I only had one hour?"},
+  {"id": "t3", "kind": "thinking", "text": "Compare recording a guitar with one microphone against two microphones, with one advantage of each."},
+  {"id": "f3", "kind": "follow-up", "text": "Which would you pick for a quiet fingerpicked song, and why?"},
+  {"id": "t4", "kind": "thinking", "text": "Explain what a compressor does to a vocal and when using one makes the sound worse."},
+  {"id": "t5", "kind": "thinking", "text": "What are the trade-offs between practising a little every day and practising a lot once a week?"}
+ ]
+}

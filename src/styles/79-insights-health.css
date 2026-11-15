@@ -13,8 +13,10 @@
 .ins-ot-dot { fill: currentColor; }
 .ins-ot-dot.is-level-2 { fill: var(--red, #d0453b); }
 .ins-ot-turn { fill: var(--text); }
+.ins-ot-run { fill: var(--text); fill-opacity: 0.09; }
 .ins-ot-turn.is-qwen { fill: var(--green, #3aa56b); }
 .ins-receipts, .ins-receipt-fails { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .ins-receipts > li { padding-bottom: 10px; border-bottom: 1px solid var(--ui-glass-border, rgba(127, 127, 127, 0.2)); }
 .ins-receipt-fails { margin-top: 4px; gap: 2px; color: var(--text); font-size: 0.88rem; }
 @media (prefers-reduced-motion: reduce) { .ins-health * { transition: none !important; animation: none !important; } }
+.ins-feels-waits { margin: 0; padding-left: 1.1rem; font-size: 0.85rem; color: var(--text-dim); display: grid; gap: 2px; }

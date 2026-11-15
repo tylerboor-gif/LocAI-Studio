@@ -12,7 +12,8 @@ import { createLocalServices } from '../../scripts/locai-local-services.mjs';
 import { createTelemetryStore } from '../../scripts/tai-store/telemetry.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { setTelemetryTransportForTests, queueTurnRecord, flushTelemetry, pendingTelemetry, routingRules, flushDecisions } from '../../src/utils/tai/telemetry/client';
-import { createTurnRecorder, isReask } from '../../src/utils/tai/telemetry/turnRecorder';
+import { createTurnRecorder, isReask, unheardReasonFor } from '../../src/utils/tai/telemetry/turnRecorder';
+import { beginTurnTimings, markTurn, noteTurnWait, noteUnheardCause, peekTurnTimings, resetTurnTimingsForTests, setTurnTimingClockForTests, timedWait } from '../../src/utils/tai/telemetry/turnTimings';
 import { createTaiTelemetry } from '../../src/utils/tai/telemetry/session';
 import { getAppleActivity, appleActivity } from '../../src/utils/tai/telemetry/appleActivity';
 import { resetFingerprintCacheForTests } from '../../src/utils/tai/telemetry/fingerprint';
@@ -111,6 +112,85 @@ try {
     const quiet: TaiTurnRecord[] = []; const tel = createTaiTelemetry({ queue: r => quiet.push(r), fingerprint: async () => { throw new Error('no fingerprint read for unrecorded modes'); } });
     for (const mode of ['text', 'fixture', 'apple-local'] as const) { let q = newTaiSession({ sessionId: `q-${mode}`, mode, at: 0 }); for (const e of mode === 'text' ? [{ type: 'user.typed', turnId: 'n1', text: 'buy strings' }] : voiceTurn(`r-${mode}`, mode)) { t += 10; q = reduceTaiSession(q, { epoch: q.epoch, at: t, ...e } as TaiSessionEvent); tel.observe({ epoch: q.epoch, at: t, ...e } as TaiSessionEvent, q); } }
     assert.equal(quiet.length, 0, 'notes and rehearsals are not recorded');
+  });
+
+  // v6.8.7.4 D0: the record says what the turn waited for (by name), when the picture was captured, each brain's request
+  // and the first request to the voice, how long Qwen read and how much came from the cache, and why a reply was not heard.
+  await provesAsync({ claim: ['v685.telemetry_record'], id: 'v6874.d0.record_names_waits_moments_and_why_unheard', evidence: 'production-behavior', sourceRef: 'telemetry/turnTimings (timedWait, markTurn, noteUnheardCause) → turnRecorder.finalize; hybridBrain.respond timed waits; unheardReasonFor' }, async () => {
+    resetTurnTimingsForTests();
+    let clock = 5000; setTurnTimingClockForTests(() => clock);
+    // A wait is timed around the same promise: same value, same error, and the phase is where it began.
+    beginTurnTimings('u-w');
+    const slow = <T,>(ms: number, v: T) => { const p = Promise.resolve(v); clock += ms; return p; };
+    assert.equal(await timedWait('u-w', 'memory-recall', () => slow(300, 'recalled')), 'recalled');
+    await assert.rejects(timedWait('u-w', 'calendar-read', () => { clock += 40; return Promise.reject(new Error('no calendar')); }), /no calendar/);
+    markTurn('u-w', 'routeDecided'); markTurn('u-w', 'routeDecided', 1);   // the first time is kept
+    await timedWait(null, 'vision-readiness', () => slow(900, true));        // no turn id at hand: the turn in progress
+    markTurn(null, 'pictureCaptured');
+    await new Promise(r => setTimeout(r, 0));
+    const w = peekTurnTimings('u-w')!;
+    assert.deepEqual(w.waits, [{ name: 'memory-recall', ms: 300, phase: 'before-routing' }, { name: 'calendar-read', ms: 40, phase: 'before-routing' }, { name: 'vision-readiness', ms: 900, phase: 'after-routing' }]);
+    assert.equal(w.marks.routeDecided, 5340); assert.equal(w.marks.pictureCaptured, 6240);
+    // A restarted reply starts clean, but keeps what was waited before the reply began.
+    noteTurnWait('u-w', 'previous-reply-settle', 700, { beforeReply: true });
+    beginTurnTimings('u-w');
+    assert.deepEqual(peekTurnTimings('u-w'), { marks: {}, waits: [{ name: 'previous-reply-settle', ms: 700, phase: 'before-reply' }] });
+    setTurnTimingClockForTests(null); resetTurnTimingsForTests();
+
+    // The hybrid brain names its own waits and marks the decision; nothing is delayed or changed by the measuring.
+    const said: string[] = [];
+    const apple = { model: { requested: 'apple', resolved: 'apple' }, async prepare() {}, async prewarm() {}, async close() {}, async respond() { return 'apple'; }, async summarize() { return { summary: '', ms: 0 }; } } as unknown as Parameters<typeof createHybridBrain>[0]['apple'];
+    const hybrid = createHybridBrain({ qwen: fakeQwen(), apple, assists: false, senses: { forTurn: async () => { await new Promise(r => setTimeout(r, 25)); return { facts: [] }; } } as unknown as NonNullable<Parameters<typeof createHybridBrain>[0]['senses']> });
+    beginTurnTimings('u-h');
+    const out = await hybrid.respond('why is the sky blue', { turnIndex: 1, currentTurnId: 'u-h', onText: d => said.push(d) });
+    assert.equal(out, 'Qwen answer to why is the sky blue'); assert.deepEqual(said, [out]);
+    const h = peekTurnTimings('u-h')!;
+    assert.deepEqual(h.waits.map(x => [x.name, x.phase]), [['routing-decision', 'before-routing'], ['senses', 'after-routing']]);
+    assert.ok(h.waits[1].ms >= 20, 'the senses read is timed'); assert.ok(Number.isFinite(h.marks.routeDecided));
+
+    // The recorder puts all of it in the record, and says why a reply was not heard.
+    const records: TaiTurnRecord[] = []; let t = Date.now();
+    const rec = createTurnRecorder({ queue: r => { const i = records.findIndex(x => x.turnId === r.turnId); if (i >= 0) records[i] = r; else records.push(r); }, now: () => t });
+    const run = (id: string, events: Array<Record<string, unknown>>, before?: (e: Record<string, unknown>) => void) => {
+      let s = newTaiSession({ sessionId: `s-${id}`, mode: 'qwen-apple', at: 0 });
+      for (const e of [{ type: 'session.connected' }, { type: 'user.final', turnId: `u-${id}`, text: 'look at this', source: 'apple-transcribed', voiceTiming: { closedOn: 'provisional', partialTurnDelayMs: 1600, settleWaitMs: 450 } }, { type: 'response.started', responseId: `r-${id}`, source: 'qwen-apple' }, ...events]) {
+        before?.(e); t += 10; s = reduceTaiSession(s, { epoch: s.epoch, at: t, ...e } as TaiSessionEvent); rec.observe({ epoch: s.epoch, at: t, ...e } as TaiSessionEvent, s);
+      }
+      return records.find(r => r.turnId === `r-${id}`)!;
+    };
+    const heardEvents = (id: string) => [{ type: 'response.route', responseId: `r-${id}`, route: { answeredBy: 'apple-then-qwen', tier: 'rules', intent: 'look' } },
+      { type: 'response.local-receipt', responseId: `r-${id}`, receipt: { requestId: 'q1', modelId: 'qwen', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: 'x', contextTokens: 8192, promptTokens: 924, promptProcessingMs: 4738.6, cachedPromptTokens: 512, firstVisibleTextMs: 5100 } },
+      { type: 'response.generated', responseId: `r-${id}`, text: 'A capo.', cumulative: false }, { type: 'response.completed', responseId: `r-${id}`, audible: true }, { type: 'playback.started', responseId: `r-${id}` }, { type: 'playback.ended', responseId: `r-${id}`, heardText: 'A capo.', heardMs: 300, completed: true }];
+    const heard = run('ok', heardEvents('ok'), e => {
+      if (e.type !== 'response.started') return;
+      beginTurnTimings('u-ok'); noteTurnWait('u-ok', 'memory-recall', 120); markTurn('u-ok', 'appleRequestStart', t + 1); markTurn('u-ok', 'routeDecided', t + 2);
+      markTurn('u-ok', 'pictureCaptured', t + 3); markTurn('u-ok', 'qwenRequestStart', t + 4); markTurn('u-ok', 'voiceRequest', t + 6);
+    });
+    assert.deepEqual(heard.waits, [{ name: 'end-of-speech-delay', ms: 1600, phase: 'before-reply' }, { name: 'provisional-settle', ms: 450, phase: 'before-reply' }, { name: 'memory-recall', ms: 120, phase: 'before-routing' }]);
+    assert.equal(heard.stages.brainRequestStart, heard.stages.qwenRequestStart, 'Qwen answered, so the answering brain\'s request is Qwen\'s');
+    for (const k of ['pictureCaptured', 'appleRequestStart', 'qwenRequestStart', 'voiceRequest', 'firstAudioOut'] as const) assert.ok(Number.isFinite(heard.stages[k]), `stage ${k}`);
+    assert.deepEqual([heard.qwen!.promptReadMs, heard.qwen!.cachedPromptTokens, heard.qwen!.promptTokens], [4739, 512, 924]);
+    assert.equal(heard.outcome.unheardReason, undefined, 'a reply that was heard has no reason');
+    assert.equal(peekTurnTimings('u-ok'), null, 'the timings are taken once');
+
+    const speaking = [{ type: 'response.generated', responseId: 'x', text: 'long answer', cumulative: false }, { type: 'playback.started', responseId: 'x' }];
+    const ends = (id: string, last: Record<string, unknown>, cause?: Parameters<typeof noteUnheardCause>[0]) =>
+      run(id, [...speaking.map(e => ({ ...e, responseId: `r-${id}` })), last], e => { if (e === last && cause) noteUnheardCause(cause); }).outcome;
+    resetTurnTimingsForTests();
+    assert.equal(ends('talk', { type: 'interruption.detected', cause: 'user-speech' }).unheardReason, 'talked-over');
+    assert.equal(ends('stop', { type: 'interruption.detected', cause: 'stop-control' }).unheardReason, 'owner-stop', 'the Stop control with nothing else noted is Ty\'s Stop');
+    resetTurnTimingsForTests();
+    assert.equal(ends('typed', { type: 'interruption.detected', cause: 'stop-control' }, 'replaced').unheardReason, 'replaced', 'a newer typed turn is not Ty\'s Stop');
+    resetTurnTimingsForTests();
+    noteUnheardCause('desk-event'); noteUnheardCause('replaced');   // the Desk Lab hands something over, which starts a newer turn
+    assert.equal(ends('desk', { type: 'interruption.detected', cause: 'stop-control' }).unheardReason, 'desk-event');
+    resetTurnTimingsForTests();
+    assert.equal(ends('cancel', { type: 'response.cancelled', responseId: 'r-cancel' }).unheardReason, 'unknown', 'nothing said why: unknown, never a guess');
+    assert.equal(ends('err', { type: 'error', reason: 'the voice failed', retryable: true }).unheardReason, 'error');
+    assert.equal(ends('end', { type: 'session.stopped', reason: 'LocAI closed' }).unheardReason, 'conversation-ended');
+    assert.equal(ends('ownerend', { type: 'session.stopped', reason: 'stopped by owner' }, 'owner-stop').unheardReason, 'owner-stop');
+    assert.equal(unheardReasonFor({ delivery: 'heard', endedBy: undefined }, 'owner-stop'), undefined);
+    resetTurnTimingsForTests();
   });
 
   await provesAsync({ claim: ['v685.typed_routing'], id: 'v685.m5.router_typed_fallback_invalid_guardrail_pins', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'router.createTypedRouter → nativeClient → broker fixture appleModel.decide; decision records; routing rules' }, async () => {

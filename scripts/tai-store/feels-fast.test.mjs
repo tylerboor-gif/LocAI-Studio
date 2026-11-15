@@ -1,0 +1,112 @@
+// v6.8.7.4 D0 — "Feels fast", the check-up export and the Desk Lab's health readings, in the telemetry store.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createTelemetryStore, worstTenth } from './telemetry.mjs';
+
+const T = Date.UTC(2026, 10, 15, 15, 0, 0), DAY = 86_400_000;
+const store = () => createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-feels-')), now: () => T });
+const turn = (id, at, answeredBy, o = {}) => ({ turnId: id, sessionId: 's1', mode: 'qwen-apple', at, answeredBy, fingerprintId: null,
+  stages: { speechEnd: at, transcriptFinal: at + 1600, turnStart: at + 1650, ...(o.sound != null ? { firstAudioOut: at + o.sound } : {}), ...(o.ack != null ? { ackOut: at + o.ack } : {}), turnEnd: at + 9000, ...(o.stages ?? {}) },
+  ...(o.waits ? { waits: o.waits } : {}), route: null, assists: [], apple: null, qwen: o.qwen ?? null,
+  outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: null, cancelledByBargeIn: false, delivery: o.delivery ?? 'heard', endedBy: null, ...(o.why ? { unheardReason: o.why } : {}) }, resources: null, text: { prompt: 'p', response: 'r' } });
+
+test('worst tenth is the nearest-rank 90th percentile', () => {
+  assert.equal(worstTenth([]), null);
+  assert.equal(worstTenth([5]), 5);
+  assert.equal(worstTenth([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]), 9);
+  assert.equal(worstTenth([10, 1, NaN, 3]), 10);
+});
+
+test('end of speech to first sound, by who answered: median and worst tenth; an acknowledgment counts as the first sound', () => {
+  const tel = store();
+  tel.putTurns([
+    turn('a1', T - 1000, 'apple', { sound: 2000 }), turn('a2', T - 2000, 'apple', { sound: 4000 }), turn('a3', T - 3000, 'apple', { sound: 3000 }),
+    turn('q1', T - 4000, 'qwen', { sound: 11000, ack: 1500 }), turn('q2', T - 5000, 'qwen', { sound: 9000 }),
+    turn('n1', T - 6000, 'none', { sound: 100 }),             // LocAI's own sentence: not a reply by a model
+    turn('old', T - 9 * DAY, 'apple', { sound: 500 }),        // outside the seven days
+  ]);
+  const f = tel.feelsFast({ days: 7 });
+  assert.equal(f.turns, 5);
+  assert.deepEqual(f.toSound.apple, { n: 3, medianMs: 3000, worstTenthMs: 4000 });
+  assert.deepEqual(f.toSound.qwen, { n: 2, medianMs: 5250, worstTenthMs: 9000 }, 'the acknowledgment at 1.5 s is that turn\'s first sound');
+  assert.equal(f.toSound.all.n, 5);
+  assert.equal(f.splits.endOfSpeechToAcknowledgment.n, 1);
+});
+
+test('replies never heard are counted with their reasons; a record from before reasons existed says so', () => {
+  const tel = store();
+  tel.putTurns([
+    turn('h', T - 1000, 'apple', { sound: 2000 }),
+    turn('i1', T - 2000, 'qwen', { delivery: 'interrupted', why: 'replaced' }), turn('i2', T - 3000, 'qwen', { delivery: 'interrupted', why: 'talked-over' }),
+    turn('c1', T - 4000, 'qwen', { delivery: 'cancelled', why: 'desk-event' }), turn('c2', T - 5000, 'qwen', { delivery: 'cancelled' }),
+    turn('c3', T - 6000, 'qwen', { delivery: 'cancelled', why: 'made-up-reason' }),
+  ]);
+  const u = tel.feelsFast({}).unheard;
+  assert.deepEqual([u.n, u.interrupted, u.cancelled], [5, 2, 3]);
+  assert.equal(Math.round(u.share * 100), 83);
+  assert.deepEqual(u.reasons, { replaced: 1, 'talked-over': 1, 'desk-event': 1, 'not-recorded': 2 }, 'an unknown word is never passed through as a reason');
+});
+
+test('named waits: per name, and the time before routing leaves out the routing decision and the end-of-speech delay', () => {
+  const tel = store();
+  const w = (name, ms, phase = 'before-routing') => ({ name, ms, phase });
+  tel.putTurns([
+    turn('t1', T - 1000, 'qwen', { sound: 8000, waits: [w('end-of-speech-delay', 1600, 'before-reply'), w('memory-recall', 300), w('routing-decision', 900), w('senses', 200, 'after-routing')], qwen: { promptReadMs: 5900, cachedPromptTokens: 0 } }),
+    turn('t2', T - 2000, 'qwen', { sound: 6000, waits: [w('memory-recall', 100), w('previous-reply-settle', 4000, 'before-reply'), w('bad name!', 5)], qwen: { promptReadMs: 1500, cachedPromptTokens: 800 } }),
+    turn('t3', T - 3000, 'apple', { sound: 2000, waits: [] }),
+    turn('t4', T - 4000, 'apple', { sound: 2000 }),   // recorded before waits existed: not counted as "waited 0"
+  ]);
+  const f = tel.feelsFast({});
+  assert.deepEqual(f.waits['memory-recall'], { n: 2, medianMs: 200, worstTenthMs: 300 });
+  assert.equal(f.waits['bad name!'], undefined);
+  assert.deepEqual(f.beforeRouting, { n: 3, medianMs: 300, worstTenthMs: 4100 });
+  assert.deepEqual([f.qwen.turns, f.qwen.turnsReported, f.qwen.turnsWithCache, f.qwen.promptRead.medianMs], [2, 2, 1, 3700]);
+});
+
+test('the route answers with numbers only (no prompt or reply text)', async () => {
+  const tel = store();
+  tel.putTurns([turn('a1', T - 1000, 'apple', { sound: 2000 })]);
+  let body = null;
+  await tel.handle(new URL('http://127.0.0.1/tai/telemetry/feels-fast?days=7'), { method: 'GET', headers: { host: '127.0.0.1:8890', 'x-locai-client': 'locai-app' } }, (code, b) => { body = { code, b }; }, {});
+  assert.equal(body.code, 200);
+  assert.equal(body.b.turns, 1);
+  assert.doesNotMatch(JSON.stringify(body.b), /"prompt"|"response"|"text"/);
+});
+
+test('the turns CSV carries the new stage times, the reason and the waits', () => {
+  const tel = store();
+  tel.putTurns([turn('i1', T - 2000, 'qwen', { delivery: 'interrupted', why: 'replaced', waits: [{ name: 'memory-recall', ms: 300, phase: 'before-routing' }], stages: { voiceRequest: T + 5 }, qwen: { promptTokens: 924, cachedPromptTokens: 512, promptReadMs: 2100 } })]);
+  const [head, row] = tel.exportData('turns', 'csv').trim().split('\n');
+  const col = (name) => row.split(',')[head.split(',').indexOf(name)];
+  assert.equal(col('outcome.unheardReason'), 'replaced');
+  assert.equal(col('qwen.cachedPromptTokens'), '512');
+  assert.equal(col('stages.voiceRequest'), String(T + 5));
+  assert.equal(col('waits'), 'memory-recall:300');
+});
+
+test('the check-up export has one line per question with its score and time, and only check-up runs', () => {
+  const tel = store();
+  tel.putBench({ id: 'r1:web-faithfulness:qwen', kind: 'evaluation', suiteId: 'web-faithfulness', at: T - 1000, runId: 'r1', subject: 'qwen', size: 'quick', engine: 'locai-checker', judge: 'apple-on-device',
+    summary: { samples: 2, passed: 1, graded: { good: 1, wrong: 1 } }, timing: { totalMs: 9000 },
+    samples: [{ id: 'w01', pass: true, grade: 'good', ms: 2100.4, scores: { faithful: 5 }, timing: { firstMs: 800, judgeMs: 1200 } }, { id: 'w03', pass: false, grade: 'wrong', ms: 1900, scores: {}, judgeMissing: 'rule-failed-not-judged' }] });
+  for (let i = 0; i < 600; i++) tel.putBench({ id: `hands-${i}`, kind: 'probe', suiteId: 'hands-workspace', at: T - i, event: 'desk-object', metrics: {} });   // a busy Desk Lab session
+  const lines = tel.exportData('checkup', 'csv').trim().split('\n');
+  assert.equal(lines.length, 3, 'a flood of Desk Lab rows no longer pushes check-ups out of the export');
+  assert.equal(lines[1], 'r1,' + (T - 1000) + ',quick,web-faithfulness,qwen,locai-checker,apple-on-device,2,1,9000,w01,true,good,2100,faithful=5,,800,1200');
+  assert.match(lines[2], /,w03,false,wrong,1900,,rule-failed-not-judged,,$/);
+  const json = tel.exportData('checkup', 'json');
+  assert.equal(json.rows.length, 1); assert.equal(json.schema, 'locai-tai-checkup-export/1');
+});
+
+test('a Desk Lab health reading keeps its analysis rate and processor use; each reading of a run is kept', () => {
+  const tel = store();
+  tel.putSample({ id: 'desk-lab:run1:1', at: T - 10_000, source: 'desk-lab', refId: 'run1', memoryPressure: 'warning', thermalState: 'fair', analysisPerSecond: 14.6, cpuPercent: 61, ownerText: 'never stored' });
+  tel.putSample({ id: 'desk-lab:run1:2', at: T - 5000, source: 'desk-lab', refId: 'run1', memoryPressure: 'normal', thermalState: 'nominal', analysisPerSecond: 5 });
+  const s = tel.samples({ since: T - DAY });
+  assert.deepEqual(s.map((x) => [x.source, x.refId, x.analysisPerSecond, x.cpuPercent]), [['desk-lab', 'run1', 14.6, 61], ['desk-lab', 'run1', 5, undefined]]);
+  assert.equal('ownerText' in s[0], false);
+  assert.throws(() => tel.putSample({ id: 'x', source: 'somewhere-else' }), /source/);
+});

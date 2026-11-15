@@ -1,5 +1,6 @@
 // Prepared notices are host data, never prompt instructions. Reminders lead the answer; briefs are retrieved explicitly
 // or offered on a greeting. Consumption follows actual text display / reported spoken range, not model generation.
+import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type TriggerNotice } from './client';
 const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
@@ -37,7 +38,7 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     if (offered && REST.test(text)) { const n = offered; offered = null; return say(n, full(n), context); }
     offered = null;
-    const list = (await load()).filter(n => !consumed.has(n.id) && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
+    const list = (await timedWait(context.currentTurnId, 'automation-notices', load())).filter(n => !consumed.has(n.id) && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
     const greeting = GREETING.test(text);
     const n = ASK.test(text) ? list.find(brief)
       : UPDATES.test(text) ? list.find(status) ?? list.find(n => !brief(n))

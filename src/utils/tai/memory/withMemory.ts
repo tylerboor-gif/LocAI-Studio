@@ -1,6 +1,7 @@
 // ── memory/withMemory.ts (v6.8.5 M7) — every local TAI option recalls from the one master memory ──
 // Before each turn, recall once from the launcher store and give the brain both packings (Apple reads the compact
 // one, Qwen the full one). A recall that fails or finds nothing changes nothing: the turn goes on without memory.
+import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
 import { packMemory, dayOf, type PackedMemory, type ActionRecord } from './packer';
@@ -101,8 +102,8 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     // definition) recalls nothing (round 2 R.2: "12 plus 30" was answered after memory commentary).
     if (simpleTurn(text)) return responder.respond(text, context);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
-    const run = await dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
-      exec: async () => ({ value: await recallFor(text, context.signal, opts.search, {}, context.currentTurnId) }) });
+    const run = await timedWait(context.currentTurnId, 'memory-recall', dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
+      exec: async () => ({ value: await recallFor(text, context.signal, opts.search, {}, context.currentTurnId) }) }));   // v6.8.7.4 D0: named in the turn record
     const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;

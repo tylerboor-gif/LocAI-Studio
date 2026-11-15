@@ -902,6 +902,18 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (req.method !== 'GET') { json(405, { error: 'GET only.' }); return true; }
       json(200, await health.sample()); return true;
     }
+    // v6.8.7.4 D0: while the Desk Lab runs, the page asks for one stored reading every five seconds (memory pressure,
+    // processor, and the Desk Lab's own analysis rate). Numbers only; the page decides when (never a background timer).
+    if (url.pathname === '/tai/insights/health/desk-lab') {
+      const g = guardRequest(req, { mutating: true }); if (!g.ok) { json(g.code, { error: g.error }); return true; }
+      if (req.method !== 'POST') { json(405, { error: 'POST only.' }); return true; }
+      const { body, error } = await readBoundedJson(req, 4096);
+      const runId = typeof body?.runId === 'string' && /^[\w-]{1,80}$/.test(body.runId) ? body.runId : null;
+      if (error || !runId) { json(422, { error: 'runId required.' }); return true; }
+      const n = (v) => (Number.isFinite(v) && v >= 0 ? Number(v) : undefined);
+      const extra = { ...(n(body.analysisPerSecond) !== undefined ? { analysisPerSecond: n(body.analysisPerSecond) } : {}), ...(n(body.cpuPercent) !== undefined ? { cpuPercent: n(body.cpuPercent) } : {}) };
+      json(200, await health.record({ source: 'desk-lab', refId: runId, each: true, extra })); return true;
+    }
     // v6.8.7.2 D4: the latest probe receipts on this Mac for the Health tab (read only; counts, codes and titles).
     if (url.pathname === '/tai/insights/receipts') {
       const g = guardRequest(req); if (!g.ok) { json(g.code, { error: g.error }); return true; }

@@ -1,6 +1,6 @@
 {
  "id": "carries-conversation",
- "version": 1,
+ "version": 2,
  "source": "v6.8.7.3 D1: six short conversations; the earlier turns are fixed and only the last reply is the model's. t01 is Ty's own transcript (tai-mwf8qtxp-ppa32g, 2026-11-13), where the third turn got a clarifying question and then a non-sequitur.",
  "instructions": "You are TAI, a helpful assistant on the owner's Mac. Answer briefly and directly. The owner's latest message continues the conversation shown; answer it in that context.",
  "nonAnswer": [
@@ -18,7 +18,9 @@
  ],
  "quick": [
   "t01",
+  "t02",
   "t03",
+  "t04",
   "t05"
  ],
  "samples": [

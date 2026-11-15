@@ -2,6 +2,7 @@
 // Router-driven: the router (M5) decides each turn who answers. Apple's model answers fast-lane turns directly;
 // everything else goes to Qwen. If Apple declines (guardrail) or becomes unavailable, the turn escalates to Qwen
 // and that escalation is recorded, never silent. Qwen is kept warm while this option is selected.
+import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { deskTurnIsMine } from '../senses/withDesk';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
@@ -133,7 +134,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const calendarAsk = calendarReadRequest(text);
       // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
       // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
-      const blocked = calendarAsk && opts.senses?.calendarBlocked ? await opts.senses.calendarBlocked().catch(() => null) : null;
+      const id = context.currentTurnId;   // v6.8.7.4 D0: every wait below is named in the turn record
+      const blocked = calendarAsk && opts.senses?.calendarBlocked ? await timedWait(id, 'calendar-check', opts.senses.calendarBlocked()).catch(() => null) : null;
       if (blocked) {
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'calendar', reason: 'A calendar question while calendar reading is unavailable: LocAI answered; no model, no memory, no history.' });
         context.onText?.(blocked);
@@ -143,7 +145,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // exact days named), then answered from that read: Apple streams it (no held reply), Qwen if Apple is unavailable or
       // fails. Every sentence passes the date guard (A05). Unrecognized phrasings keep the model-tool path below.
       if (calendarAsk && !calendarChangeRequest(text) && opts.senses) {
-        const hr = await hostReadCalendar(text, { ...opts.senses, calendarBlocked: undefined }, context.signal);
+        const hr = await timedWait(id, 'calendar-read', hostReadCalendar(text, { ...opts.senses, calendarBlocked: undefined }, context.signal));
         if (hr.kind === 'read') {
           const useApple = appleMayAnswer, decisionId = `cal-${Date.now().toString(36)}`;
           const decision: RouteDecision = { decisionId, answer: useApple ? 'apple' : 'qwen', tier: 'rules', intent: 'calendar',
@@ -196,12 +198,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         // turn, a follow-up). A light remark gets no extra decision: on Ty's Mac one costs seconds, and with the desk on
         // every turn was paying it (his desk-2 run: answers took very long).
         if (want === 'none' && appleReady && !deterministicIntent(text) && preScreen(text, { previousAnsweredBy: lastAnsweredBy }).flagged) {
-          deskRouted = await route(text, context, { appleReady, deskFact: deskFactLine(deskFact) }).catch(e => { if (context.signal?.aborted) throw e; return null; });
+          deskRouted = await timedWait(id, 'desk-decision', route(text, context, { appleReady, deskFact: deskFactLine(deskFact) })).catch(e => { if (context.signal?.aborted) throw e; return null; });
           want = deskRouted?.needsDeskLook ?? 'none'; by = 'router';
           desk.decided?.(want, !deskRouted || deskRouted.tier !== 'apple-model', Math.round(deskRouted?.routeMs ?? -1));
           if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
         }
-        if (want !== 'none' && !(await desk.look(want, text, by))) {
+        if (want !== 'none' && !(await timedWait(id, 'desk-look', desk.look(want, text, by)))) {
           // Ty's desk-2 run: a refused look left Apple's model to answer "what is this?" with nothing to see (a minute of
           // silence and a reminders read). LocAI says why he couldn't look instead; no model answers blind.
           const why = desk.refusal();
@@ -229,7 +231,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.7.3 D1: Automatic on macOS 27 takes the typed decision alongside Apple's answer (parallel) or after LocAI's
       // pre-screen; a speculative Apple answer is adopted only when the decision (or the hold running out) says Apple.
       let speculative: SpeculativeApple | null = null;
-      const decided = decision0 ?? localRoute(text, policy) ?? await (async (): Promise<RouteDecision> => {
+      const decided = decision0 ?? localRoute(text, policy) ?? await timedWait(id, 'routing-decision', async (): Promise<RouteDecision> => {
         if (!policy || !conversationRoutingActive(policy) || !appleReady) return routeOnce(text, context, { appleReady });
         const screen = preScreen(text, { previousAnsweredBy: lastAnsweredBy });
         if (deterministicIntent(text) || screen.flagged) {
@@ -249,7 +251,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (!first) return { decisionId: `held-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules', arrangement, decisionLate: true,
           reason: `The routing decision took longer than ${holdMs} ms, so Apple Intelligence's answer went ahead; he hands the question up to Qwen if it needs more.` };
         return { ...first.d, arrangement };
-      })();
+      });
       // Gate S R2: a request to add, move or delete an event never goes to Apple's read tool (Round 2: Apple looped on
       // calendar_read four times and its generation failed); Qwen answers, and only the confirmed preview card writes.
       const change = decided.intent === 'calendar' && calendarChangeRequest(text);
@@ -265,6 +267,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const spec = speculative as SpeculativeApple | null;
       const adopt = !!spec && decision.answer === 'apple' && decision.intent !== 'calendar' && decision.needsFreshInformation !== true;
       if (spec && !adopt) spec.drop();
+      markTurn(id, 'routeDecided');
       brain.onEvent?.({ type: 'routed', decision });
       const { answer: _answer, ...facts } = decision;
       context.onRoute?.({ ...facts, answeredBy: decision.answer });
@@ -273,11 +276,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // v6.8.7.1 Gate 3 (D3): a turn that needs fresh information is looked up on the web first, when the owner turned
       // web pages on (browser/webLookup.ts). Null: web pages are off or the turn is not fresh; answer as before.
       if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
-        const web = await context.freshLookup(decision);
+        const web = await timedWait(id, 'web-lookup', context.freshLookup(decision));
         if (web != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look') {   // a turn with a picture never goes up
-        const cloud = await context.cloudAuto(decision, 'route');
+        const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
         if (cloud != null) { brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
       let escalationReason: string | undefined, overWindow: AppleOverWindow | null = null;
@@ -330,7 +333,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           else escalationReason = `Apple failed (${String((e as Error).message ?? e).slice(0, 160)}); Qwen answered.`;
         }
       }
-      const qwenContext = withSenses(await assisted({ ...context, cloudAuto: undefined }), await senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text));
+      const qwenContext = withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       const answeredByQwen = () => {
         context.onRoute?.({ answeredBy: by, ...(qwen.model ? { answeredModel: qwen.model } : {}), ...(escalationReason ? { escalationReason } : {}), ...(overWindow ? { contextOverflow: true, reason: `${overWindow.message} Qwen answered.` } : {}) });

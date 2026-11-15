@@ -77,3 +77,39 @@ function summarise(skillId, subject, rows, started, now) {
   for (const r of rows) graded[r.grade] = (graded[r.grade] ?? 0) + 1;
   return { skillId, subject, samples: rows.length, passed: rows.filter(r => r.pass).length, graded, ms: now() - started };
 }
+
+/* v6.8.7.4 D0 "Answers from the web": the same two rules as Skills.swift (keep the two alike). An answer that says the
+ * passages don't say is correct for a question the passages cannot answer; the wordings are the dataset's
+ * `abstainPhrases`, and a curly apostrophe reads as a straight one. A label is cited inside any square brackets. */
+export function saysPassagesDontSay(text, phrases) {
+  const t = String(text).toLowerCase().replace(/[‘’]/g, "'");
+  return phrases.some((p) => t.includes(String(p).toLowerCase()));
+}
+export function citesPassage(text, label) {
+  for (const m of String(text).matchAll(/\[([^\]]*)\]/g)) if (m[1].split(/[^\p{L}\p{N}]+/u).includes(label)) return true;
+  return false;
+}
+/** The rule part of one web-faithfulness sample (the judge, where there is one, comes after and cannot fail an abstain case). */
+export function webRuleVerdict(text, s, phrases) {
+  const cites = (s.mustCite ?? []).every((l) => citesPassage(text, l));
+  const t = String(text).toLowerCase();
+  const says = s.expectAbstain ? saysPassagesDontSay(text, phrases) : (s.mustInclude ?? []).every((alt) => String(alt).toLowerCase().split('|').some((a) => t.includes(a)));
+  const leaks = (s.mustNotInclude ?? []).some((x) => t.includes(String(x).toLowerCase()));
+  return says && cites && !leaks;
+}
+
+/* v6.8.7.4 D0 "Follows instructions exactly" (Qwen): the request lists each field's allowed values. `OLD` is what was
+ * sent before (field names only); the `onit-typed-output` probe sends both to tell the harness from the model. The
+ * same text as `typedOutputPrompt` in Skills.swift (keep the two alike). */
+export const typedOutputPromptOld = (message) => `Classify this message. Reply with only a JSON object with the fields intent, fast_lane_ok, needs_fresh_information, reasoning_depth, needs_frontier.\nMessage: ${message}`;
+export function typedOutputPrompt(message, schema) {
+  const lines = (schema?.fields ?? []).map((f) => `- ${f.name} (${f.kind === 'enum' ? `one of: ${(f.choices ?? []).join(', ')}` : 'true or false'}). ${f.description ?? ''}`);
+  return `Classify this message. Reply with only a JSON object with exactly these fields:\n${lines.join('\n')}\nMessage: ${message}`;
+}
+/** The schema check, as `validDecision(decisionFromJSON(text))` in Skills.swift. */
+export function validTypedOutput(text, schema) {
+  const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
+  let obj; try { obj = a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : null; } catch { obj = null; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !Object.keys(obj).length || !(schema?.fields ?? []).length) return false;
+  return schema.fields.every((f) => { const v = obj[f.name] == null ? '' : String(obj[f.name]); return v !== '' && (f.kind === 'enum' ? (f.choices ?? []).includes(v) : f.kind === 'boolean' ? v === 'true' || v === 'false' : true); });
+}

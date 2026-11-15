@@ -11,6 +11,7 @@
 // With a conversation on, TAI answers aloud in it. With none, he answers once in text beside himself; no session starts.
 // From the answer: a name for the object (a suggestion until Ty accepts it, D12) and, for a desk look, the number TAI
 // points to, which LocAI outlines if that number exists (`desk.highlight`).
+import { markTurn, noteUnheardCause, timedWait } from '../telemetry/turnTimings';
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { confirmLook, discardCapture, ensureVisionReady, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
 import { liftKnownObject, liftLook } from './objectLift';
@@ -119,22 +120,23 @@ export class DeskLooks {
     try {
       let side: PictureSide | null = o.side ?? null;
       if (!side) {
-        const id = kind === 'object' ? (target?.picture ? target.pictureId : null) : await (this.deps.deskPicture ?? deskLookPicture)(objects.filter(x => x.state === 'resting').map(x => [x.number, x.box.x + x.box.w / 2, x.box.y] as [number, number, number]));
-        const lifted = id == null ? null : await (this.deps.lift ?? liftKnownObject)(id);
+        const id = kind === 'object' ? (target?.picture ? target.pictureId : null) : await timedWait(null, 'desk-picture', (this.deps.deskPicture ?? deskLookPicture)(objects.filter(x => x.state === 'resting').map(x => [x.number, x.box.x + x.box.w / 2, x.box.y] as [number, number, number])));
+        const lifted = id == null ? null : await timedWait(null, 'desk-picture-read', (this.deps.lift ?? liftKnownObject)(id));
         side = lifted && lifted.found ? { sha256: lifted.sha256, dataUri: lifted.dataUri, width: lifted.width, height: lifted.height, bytes: lifted.bytes } : null;
       }
       if (!side || !side.sha256) return no(NO_PICTURE_LINE, { noPicture: true });
+      markTurn(null, 'pictureCaptured');   // v6.8.7.4 D0: the picture exists; everything below is getting it to the model
       // Ty's desk-2 receipt (37df728c): both looks were refused. The launcher shows a picture to the local model only after
       // that model's vision check has passed, and nothing here had run it (a spoken "look" does, lookDirect.ts).
-      try { await (this.deps.ready ?? (this.deps.hold ? async () => undefined : ensureVisionReady))(); }
+      try { await timedWait(null, 'vision-readiness', (this.deps.ready ?? (this.deps.hold ? async () => undefined : ensureVisionReady))()); }
       catch (e) { return no(`I couldn’t look: ${cleanWhy(e)}`, { noVision: true }); }
-      capture = await (this.deps.hold ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.bytes });
+      capture = await timedWait(null, 'look-hold', (this.deps.hold ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.bytes }));
       const op = (this.deps.request ?? requestLook)('camera', text, { direct: true, ...(kind === 'desk' ? { subject: 'desk' as const } : {}) });
       if (!(this.deps.show ?? showCapture)(capture, { targetLabel: kind === 'desk' ? 'your desk' : target?.name ?? `object ${o.number ?? ''}`.trim(), operationId: op })) return no('I couldn’t look: the picture expired before I could see it. Ask again.');
-      await (this.deps.confirm ?? confirmLook)({ question: text, note: this.note(kind, target, objects) });
+      await timedWait(null, 'look-confirm', (this.deps.confirm ?? confirmLook)({ question: text, note: this.note(kind, target, objects) }));
       this.pending = { op, kind, number: o.number ?? -1 };
       this.deps.flash(); this.whyNot = null; this.ease(true);
-      const activity = await this.toActivity(kind, o.number ?? -1, objects.length, by, side, talk.live);
+      const activity = await timedWait(null, 'look-activity', this.toActivity(kind, o.number ?? -1, objects.length, by, side, talk.live));
       row({ attached: true, flashed: true, activity, ms: Math.round(this.now() - t0) });
       return true;
     } catch (e) {
@@ -177,7 +179,7 @@ export class DeskLooks {
     if (talk.live && talk.cantSee) { await this.take('object', text, by, { number, side: rep.side }); this.deps.bubble(talk.cantSee); return; }
     const armed = await this.take('object', text, by, { number, side: rep.side });
     if (!armed) { this.deps.bubble(this.whyNot ?? NO_VISION_LINE); return; }
-    if (talk.live) { await this.deps.say(text); return; }
+    if (talk.live) { noteUnheardCause('desk-event'); await this.deps.say(text); return; }   // v6.8.7.4 D0: a reply this replaces says why
     // No conversation: one answer in text beside him. No session starts.
     this.deps.bubble('Looking…');
     try {

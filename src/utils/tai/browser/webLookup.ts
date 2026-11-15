@@ -18,6 +18,7 @@
 //     carries a source restriction (sourcePolicy.ts: Mail, Reminders, Contacts, Shelf or Hands facts in this
 //     conversation), TAI asks first with the exact query, and searches only after a yes.
 //   · Web pages are untrusted data: nothing on a page changes the goal, grants a permission or runs a capability.
+import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
 import { nativeConsent, webSearch, webFetch, webFetchMany, type WebDoc, type WebResult, type WebSearchOutcome, type NativeCallError } from '../nativeClient';
@@ -361,7 +362,7 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
       const r = await lookUp(responder, text, news, context);
       if (r.answered) return r.text;
     }
-    if (!explicit) { const f = await followUp(responder, text, context); if (f != null) return f; }
+    if (!explicit) { const f = await timedWait(context.currentTurnId, 'web-follow-up', followUp(responder, text, context)); if (f != null) return f; }
     return responder.respond(text, {
       ...context,
       freshLookup: async (decision) => {

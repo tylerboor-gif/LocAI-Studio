@@ -8,6 +8,8 @@ import type { TaiAssistantTurnV1, TaiSessionEvent, TaiSessionV1, TaiUserTurnV1, 
 import type { TaiTurnRecord } from './types';
 import { queueTurnRecord } from './client';
 import { appleActivity } from './appleActivity';
+import { recentUnheardCause, takeTurnTimings } from './turnTimings';
+import type { TurnWait, UnheardReason } from './types';
 
 const TERMINAL = new Set(['heard', 'interrupted', 'cancelled', 'text-only']);
 const CORRECTION = /^\s*(no[,.!]|nope\b|that'?s (wrong|not (right|it|what))|wrong\b|i meant\b|actually,|not what i (asked|meant))/i;
@@ -26,6 +28,21 @@ const answeredByFor = (mode: TaiSessionMode, t: TaiAssistantTurnV1): TaiTurnReco
   if (mode === 'xai-realtime' || mode.startsWith('gemini-live-') || mode === 'macgpt') return 'cloud';
   return 'none';
 };
+
+/** v6.8.7.4 D0: why a reply that ended interrupted or cancelled was not heard. What the session itself knows comes
+ *  first (talked over, an error, the conversation ended); otherwise the cause the stopping code noted just before
+ *  (turnTimings.noteUnheardCause); the interrupt control alone is Ty's Stop; otherwise `unknown`, never a guess. Ty's Stop also ends as `session-stopped` when he
+ *  stops the whole conversation, so a noted owner stop wins over "the conversation ended". */
+export function unheardReasonFor(t: Pick<TaiAssistantTurnV1, 'delivery' | 'endedBy'>, noted: UnheardReason | null): UnheardReason | undefined {
+  if (t.delivery !== 'interrupted' && t.delivery !== 'cancelled') return undefined;
+  if (t.endedBy === 'barge-in') return 'talked-over';
+  if (t.endedBy === 'error') return 'error';
+  if (t.endedBy === 'session-stopped') return noted === 'owner-stop' ? 'owner-stop' : 'conversation-ended';
+  // The interrupt control with nothing else noted is Ty's Stop: that is what the control is. A newer turn or the Desk
+  // Lab uses the same control and says so first.
+  if (t.endedBy === 'interrupt-control') return noted ?? 'owner-stop';
+  return noted ?? 'unknown';
+}
 
 export interface TurnRecorderOptions {
   fingerprintId?: () => string | null;
@@ -48,6 +65,15 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     const user = [...s.turns].reverse().find((u): u is TaiUserTurnV1 => u.role === 'user' && u.startedAt <= t.startedAt);
     const r = t.route, rec = t.generationReceipt;
     const rs = routeStart.get(t.responseId);
+    // v6.8.7.4 D0: what the pipeline timed for this owner turn (telemetry/turnTimings.ts), and why it was not heard.
+    const timed = user ? takeTurnTimings(user.id) : null, m = timed?.marks ?? {};
+    const byQwen = r?.answeredBy === 'qwen' || r?.answeredBy === 'apple-then-qwen' || (!r?.answeredBy && !!rec);
+    const brainRequestStart = byQwen ? m.qwenRequestStart : m.appleRequestStart ?? m.qwenRequestStart;
+    const unheardReason = unheardReasonFor(t, recentUnheardCause(at));
+    // The time LocAI Voice waited to be sure Ty had finished (its own delay setting), and any wait for provisional words to settle.
+    const vt = user?.transcriptionReceipt?.voiceTiming, closeMs = vt ? (vt.closedOn === 'final' ? vt.finalTurnDelayMs : vt.partialTurnDelayMs) : undefined;
+    const spoken: TurnWait[] = [...(closeMs != null && closeMs >= 0 ? [{ name: 'end-of-speech-delay', ms: Math.round(closeMs), phase: 'before-reply' as const }] : []),
+      ...(vt?.settleWaitMs != null && vt.settleWaitMs >= 0 ? [{ name: 'provisional-settle', ms: Math.round(vt.settleWaitMs), phase: 'before-reply' as const }] : [])];
     const record: TaiTurnRecord = {
       schema: 'locai-tai-turn/1', turnId: t.responseId, sessionId: s.sessionId, mode: s.mode, at: t.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
       stages: {
@@ -58,13 +84,18 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
         ...(firstGen.has(t.responseId) ? { brainFirstToken: firstGen.get(t.responseId) } : {}),
         ...(firstAudio.has(t.responseId) || t.playbackStartedAt ? { firstAudioOut: firstAudio.get(t.responseId) ?? t.playbackStartedAt } : {}),
         turnEnd: at,
+        ...(m.ackOut != null ? { ackOut: m.ackOut } : {}), ...(m.pictureCaptured != null ? { pictureCaptured: m.pictureCaptured } : {}),
+        ...(brainRequestStart != null ? { brainRequestStart } : {}), ...(m.appleRequestStart != null ? { appleRequestStart: m.appleRequestStart } : {}),
+        ...(m.qwenRequestStart != null ? { qwenRequestStart: m.qwenRequestStart } : {}), ...(m.voiceRequest != null ? { voiceRequest: m.voiceRequest } : {}),
       },
+      ...(timed || spoken.length ? { waits: [...spoken, ...(timed?.waits ?? [])] } : {}),
       route: r ? (({ apple: _a, answeredBy: _b, assists: _c, ...rest }) => rest)(r) : null,
       answeredBy: answeredByFor(s.mode, t),
       assists: r?.assists ?? [],
       apple: r?.apple ? { ...r.apple, estimateBasis: 'Apple reports no token count on Tahoe: estTokens = characters ÷ 4.' } : null,
-      qwen: rec ? { ttftMs: rec.firstVisibleTextMs ?? rec.firstGeneratedTokenMs ?? null, tokensPerSecond: rec.outputTokensPerSecond ?? null, promptTokens: rec.promptTokens ?? null, outputTokens: rec.outputTokens ?? null, contextTokens: rec.contextTokens ?? null } : null,
-      outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: ratings.get(t.responseId) ?? null, cancelledByBargeIn: t.endedBy === 'barge-in', delivery: t.delivery, endedBy: t.endedBy ?? null },
+      qwen: rec ? { ttftMs: rec.firstVisibleTextMs ?? rec.firstGeneratedTokenMs ?? null, tokensPerSecond: rec.outputTokensPerSecond ?? null, promptTokens: rec.promptTokens ?? null, outputTokens: rec.outputTokens ?? null, contextTokens: rec.contextTokens ?? null,
+        promptReadMs: rec.promptProcessingMs != null ? Math.round(rec.promptProcessingMs) : null, cachedPromptTokens: rec.cachedPromptTokens ?? null } : null,
+      outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: ratings.get(t.responseId) ?? null, cancelledByBargeIn: t.endedBy === 'barge-in', delivery: t.delivery, endedBy: t.endedBy ?? null, ...(unheardReason ? { unheardReason } : {}) },
       resources: null,
       text: { prompt: user?.text ?? '', response: t.generatedText },
     };

@@ -20,6 +20,7 @@
 //             it to add sides · N of 5" and, after a try that found nothing, why (`sideMissed`, one plain line). A copy
 //             lifted with the button or by pointing says "Pick the object up to add more sides." until it is (`openSides`).
 // Seam for keeping objects: `expandedReplica()` (front and back PNG bytes, name, notes) and `addReplica()`.
+import { noteUnheardCause } from '../telemetry/turnTimings';
 import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
 import { liftLook, liftKnownObject, liftRelease, liftStandby, pngDataUri, type LiftBox, type LiftResult } from './objectLift';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode, type ReplicaReading } from './replicaGestures';
@@ -410,6 +411,7 @@ export class ReplicaStage {
       await (this.deps.confirm ?? confirmLook)({ question: text });
       try { this.deps.onLook?.(rep); } catch { /* a record never breaks the look */ }
       if (first && this.deps.readText) void this.deps.readText(side.dataUri).then(lines => this.addCallouts(rep.id, lines, 'text')).catch(() => undefined);
+      noteUnheardCause('desk-event');   // v6.8.7.4 D0
       await this.tai!.ask(text);
     } catch (e) {
       fail('failed', `TAI couldn’t look: ${String((e as Error)?.message ?? e).slice(0, 160)}`);

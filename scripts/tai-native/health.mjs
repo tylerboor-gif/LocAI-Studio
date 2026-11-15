@@ -169,11 +169,12 @@ export function createHealthSampler({ supervisor = null, qwen = null, telemetry 
   }
 
   /** Take a sample and store it (a model turn or a check-up run). Live samples go through `sample()` and are not stored. */
-  async function record({ source, refId = null, model = null }) {
+  async function record({ source, refId = null, model = null, each = false, extra = {} }) {
     const s = await sample();
-    const id = `${source}:${refId ?? s.at}`;
-    tel()?.putSample({ id, source, ...(refId ? { refId } : {}), ...(model ? { model } : {}), ...s });
-    return { id, ...s };
+    // v6.8.7.4 D0: `each` keeps every reading of one run (the Desk Lab's five-second readings share a run id).
+    const id = each && refId ? `${source}:${refId}:${s.at}` : `${source}:${refId ?? s.at}`;
+    tel()?.putSample({ id, source, ...(refId ? { refId } : {}), ...(model ? { model } : {}), ...s, ...extra });
+    return { id, ...s, ...extra };
   }
 
   return { sample, record };
