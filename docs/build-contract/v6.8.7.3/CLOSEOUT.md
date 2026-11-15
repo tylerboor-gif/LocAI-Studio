@@ -82,7 +82,29 @@ reports it as NOT_RUN_OR_INCOMPLETE as before.
 GitHub-hosted and `locai-sandbox` runners have not run it yet. **A workflow runs from the ref it is dispatched from:** to use
 the fix, start the grid with "Use workflow from" set to `claude/brave-fermat-w9igus`, not `main`.
 
+**Milestone full grid attempt 2** (run 43738723676, 2026-11-15, source `61ed832a`, on `locai-sandbox`, dispatched from the
+branch): **NOT RUN / INCOMPLETE.** The Python fix worked (environment preflight, `npm ci` and version, claim and production
+readiness all passed). The grid then stopped in its native preflight, before any qualification test:
+`PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: screen-geometry Swift compile failed`. The grid's own summary files were never written,
+so the verify step reported `NOT_RUN_OR_INCOMPLETE: full grid artifacts absent`. Kept as incomplete evidence, never a pass or fail.
+
+**The diagnostic gap, fixed.** The simulator (`screen-geometry-sim.mjs`) captures the compiler's version, whether it compiled
+and the last 4000 characters of its output, but `scripts/preflight.mjs` threw only the reason, so the real error was lost.
+`validateNativeResult` now appends the compiler, the `compiled` flag and the captured output to the error (for every native
+simulation), with a test for the text. Nothing about what passes or fails changed. Checked independently on Linux (Swift
+6.0.3): a stand-in compiler that fails produces the full evidence in the preflight error; the real `node scripts/preflight.mjs
+--native` passes all 8 simulations.
+
+**Classification of the screen-geometry failure: PROVISIONAL, evidence pending.**
+- **Not an application regression:** `ScreenGeometry.swift`, `screen-geometry-sim.mjs` and its scenarios are byte-identical
+  to `main` `25e25e69` (checked with `git diff`), the Swift is Foundation-only, and it compiles and passes all 5 scenarios with
+  Swift 6.0.3 on Linux.
+- **Environmental or inherited is not yet decided.** Only the sandbox's own compiler output can say which. A diagnostic
+  workflow, `.github/workflows/screen-geometry-diagnostic.yml` (runs ONLY this simulation on `locai-sandbox`; prints the
+  toolchain and the compiler's exact output; fires once when its own file changes, or by hand), was pushed on `f6baa6e6`. When
+  this was written the runner had not picked it up (the sandbox Mac was likely off), so **no compiler error has been seen yet.**
+
 ## After the grid
 
-Ty authorizes the next full-grid attempt on the new candidate. Pull request #110 was written on the earlier tip and is to be
+Ty authorizes the next full-grid attempt on the new candidate, after the screen-geometry error is read. Pull request #110 was written on the earlier tip and is to be
 superseded; no new pull request is opened until the grid results are in.

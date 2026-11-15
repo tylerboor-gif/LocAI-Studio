@@ -2,12 +2,14 @@
 
 **CANDIDATE, AWAITING GRID · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from
 `main` at `25e25e69`. The candidate is the branch tip of the push that records this (its SHA is in the session report).
-**The milestone full grid has not run.** Attempt 1 (run 43734884754, source `289dd1b4`) is NOT RUN / INCOMPLETE: it failed
-in environment provisioning (Python 3.15 and Pillow), before any test. `milestone-full-grid.yml` now has an early
-environment preflight using `sandbox-ci.yml`'s Python selection (workflow file only; no product code, test or grading
-rule changed). Dispatch the next attempt from the branch so the fixed workflow is used. Separately, the sandbox CI on
-`609c6f4e` (run 43731794850, not the grid) passed except `evals-package-build`, because the sandbox VM has no full Xcode
-(environment; Ty accepted it). Pull request #110 predates this and is to be superseded after the grid results.
+**The milestone full grid has not completed.** Attempt 1 (run 43734884754, source `289dd1b4`) failed provisioning (Python 3.15
+and Pillow; fixed in `milestone-full-grid.yml`). Attempt 2 (run 43738723676, source `61ed832a`) passed provisioning and
+readiness, then stopped in the native preflight (`screen-geometry Swift compile failed`) before any test. **Both are NOT RUN /
+INCOMPLETE evidence, never a pass or a fail.** The preflight now reports the compiler's output; the screen-geometry cause is
+not yet classified (the Swift is identical to `main` and passes on Linux; a sandbox diagnostic is waiting for the sandbox Mac).
+No product code, test or grading rule changed. Separately, the sandbox CI on `609c6f4e` (run 43731794850, not the grid) passed
+except `evals-package-build` (no full Xcode on the VM; environment; Ty accepted it). Pull request #110 predates this and is to
+be superseded after the grid results.
 
 **What is built:** every gate of the plan (routing, memory and its screen, Mac-side store, Say and late delivery, source
 pills, talking over TAI, check-up skills, cleanup) and the reworked Desk Lab (corners, desk memory, numbered objects,

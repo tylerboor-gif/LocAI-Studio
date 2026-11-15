@@ -9,11 +9,15 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 ## State
 
 Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15.** The sandbox CI on `609c6f4e` passed except `evals-package-build` (the VM
-has no full Xcode; environment, accepted, exception 11). The milestone full grid has **not** run: attempt 1 (run 43734884754,
-source `289dd1b4`) is **NOT RUN / INCOMPLETE**: it failed in environment provisioning (Python 3.15 and Pillow). Since then only
-documents and `.github/workflows/milestone-full-grid.yml` changed (an early environment preflight using `sandbox-ci.yml`'s
-Python selection); no product code and no grading rule. The candidate is the branch tip of the push that records this (its
-SHA is in the session report; house rule 14). Details: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md#the-grid).
+has no full Xcode; environment, accepted, exception 11). The milestone full grid has **not** completed. Both attempts are kept
+as **NOT RUN / INCOMPLETE** evidence, never a pass or a fail: attempt 1 (run 43734884754) failed provisioning (Python 3.15 and
+Pillow, fixed in the workflow); attempt 2 (run 43738723676, `61ed832a`) passed provisioning and readiness, then stopped in the
+native preflight: `PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: screen-geometry Swift compile failed`. The preflight now keeps the
+compiler's output. The cause is **not yet classified**: the Swift files are identical to `main` and compile and pass on Linux,
+and a diagnostic on `locai-sandbox` (`screen-geometry-diagnostic.yml`) is waiting for the sandbox Mac. Since the candidate
+`609c6f4e` only documents, workflow files, `scripts/preflight.mjs` and its test changed; no product code, no test weakened, no
+grading rule changed. The candidate is the branch tip of the push that records this (its SHA is in the session report; rule 14).
+Details: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md#the-grid).
 
 | Part | State |
 |---|---|
@@ -23,7 +27,7 @@ SHA is in the session report; house rule 14). Details: [CLOSEOUT](docs/build-con
 | `pickup-b` after the rework | Not re-run. Owner-accepted. |
 | Release notes and Gate 7 hands-on list | Rewritten for the reworked Desk Lab (no raising or framing); they say plainly that looks are slow and "more sides" does not work yet. |
 | Sandbox CI on `609c6f4e` (`locai-sandbox`, run 43731794850) | 7 pass, 1 fail (`evals-package-build`: environment, accepted, exception 11), 1 not run (quick lane ESCALATED, 166 of 166 files pass). Not the milestone grid. |
-| Milestone full grid | **Not run.** Attempt 1 (run 43734884754) is NOT RUN / INCOMPLETE (provisioning). Ty authorizes the next attempt, started from `claude/brave-fermat-w9igus` so the fixed workflow is used. |
+| Milestone full grid | **Not completed.** Attempt 1 (run 43734884754, provisioning) and attempt 2 (run 43738723676, native preflight: screen-geometry compile) are NOT RUN / INCOMPLETE. Ty authorizes the next attempt, from `claude/brave-fermat-w9igus`, once the screen-geometry error is read and classified. |
 | Pull request #110 | Predates the workflow change; to be superseded. No new pull request until the grid results are in. |
 
 ## Continue here (for a fresh session)
