@@ -75,6 +75,12 @@ test('native validation distinguishes historical comparators and exact existing 
   assert.throws(()=>validateNativeResult('ambient',{ran:true,compiler:'fixture',rows:[{scenario:'privacy',correct:false}]}),/CURRENT_FAILURE/);
 });
 
+test('a failed native compile reports the compiler and its output, not only the reason', () => {
+  const failed = { ran: false, compiled: false, reason: 'Swift compile failed', compiler: 'Apple Swift version X', output: 'ScreenGeometry.swift:9:3: error: example compiler message' };
+  assert.throws(() => validateNativeResult('screen-geometry', failed), err => /NOT_RUN_OR_EMPTY: screen-geometry Swift compile failed/.test(err.message) && /compiler: Apple Swift version X/.test(err.message) && /compiled: false/.test(err.message) && /error: example compiler message/.test(err.message));
+  assert.throws(() => validateNativeResult('screen-geometry', { ran: false, reason: 'Swift toolchain missing' }), /Swift toolchain missing$/);
+});
+
 import { lifecycle, assertLifecycle, LifecycleError } from './qualification-lifecycle.mjs';
 import { historicalBytes, validateRetirementEntry } from './historical-evidence.mjs';
 

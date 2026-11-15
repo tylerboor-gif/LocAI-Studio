@@ -43,8 +43,18 @@ export function claimProblems(path, current, baseline, declared, retired = []) {
 export function retiredClaimsFor(retired, path) {
   return retired.filter(r => !r.file || (path !== undefined && r.file === path)).map(r => r.claim);
 }
+/** v6.8.7.3: what the simulator captured (compiler version, whether it compiled, the last 4000 characters of the compiler's
+ *  or the simulation's own output). It used to be dropped, so a failed Swift compile said only "Swift compile failed". */
+export function nativeEvidence(out) {
+  if (!out || typeof out !== 'object') return '';
+  const parts = [];
+  if (typeof out.compiler === 'string') parts.push('compiler: ' + out.compiler);
+  if (typeof out.compiled === 'boolean') parts.push('compiled: ' + out.compiled);
+  if (typeof out.output === 'string' && out.output.trim()) parts.push('--- output (last 4000 characters) ---\n' + out.output.trim());
+  return parts.length ? '\n' + parts.join('\n') : '';
+}
 export function validateNativeResult(sim, out) {
-  if (!out || out.ran !== true || typeof out.compiler !== 'string' || !Array.isArray(out.rows) || !out.rows.length) throw new Error('PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: ' + sim + ' ' + (out?.reason ?? ''));
+  if (!out || out.ran !== true || typeof out.compiler !== 'string' || !Array.isArray(out.rows) || !out.rows.length) throw new Error('PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: ' + sim + ' ' + (out?.reason ?? '') + nativeEvidence(out));
   const seen = new Set();
   for (const row of out.rows) {
     const key = row.scenario + ':' + (row.listener ?? '');

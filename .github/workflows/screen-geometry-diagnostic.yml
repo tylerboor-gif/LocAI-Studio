@@ -1,0 +1,48 @@
+# v6.8.7.3 diagnostic, NOT a qualification run and NOT release evidence. Runs ONLY the isolated screen-geometry Swift
+# simulation (the one native preflight check that failed in milestone attempt 2, run 43738723676) on the self-hosted
+# sandbox runner, and prints the toolchain and the exact compiler output the preflight used to discard.
+# It fires only when this file changes, or by hand. It tests nothing else and changes nothing.
+name: LocAI screen-geometry diagnostic (sandbox, NOT qualification)
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/screen-geometry-diagnostic.yml'
+permissions:
+  contents: read
+jobs:
+  screen-geometry:
+    runs-on: [self-hosted, locai-sandbox]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Toolchain as this runner sees it
+        shell: bash
+        run: |
+          set +e
+          echo "source: $(git rev-parse HEAD)"
+          sw_vers 2>&1; uname -m
+          echo "xcode-select: $(xcode-select -p 2>&1)"
+          echo "swiftc on PATH: $(command -v swiftc 2>&1)"
+          swiftc --version 2>&1
+          echo "LOCAI_SWIFTC=${LOCAI_SWIFTC:-<unset>}"
+          xcrun --show-sdk-path 2>&1; xcrun --show-sdk-version 2>&1
+          ls /Applications 2>&1 | grep -i xcode || echo "no Xcode in /Applications"
+      - name: The isolated simulation, exactly as the preflight calls it
+        shell: bash
+        run: |
+          set +e
+          # same call as scripts/preflight.mjs: the function's JSON, with the captured compiler output
+          node --input-type=module -e 'const m=await import("./scripts/tai-native/screen-geometry-sim.mjs"); const o=m.runScreenGeometrySim(); console.log(JSON.stringify({ran:o.ran,compiled:o.compiled,reason:o.reason,compiler:o.compiler,rows:o.rows?.length}, null, 2)); if(o.output){console.log("----- compiler/simulation output (last 4000 characters) -----"); console.log(o.output);} process.exit(o.ran?0:1)' 2>&1 | tee /tmp/screen-geometry-diagnostic.txt
+          code=${PIPESTATUS[0]}
+          { echo '### screen-geometry diagnostic (not qualification)'; echo; echo '```'; tail -c 6000 /tmp/screen-geometry-diagnostic.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      - name: The same file through the plain command line
+        if: always()
+        shell: bash
+        run: node scripts/tai-native/screen-geometry-sim.mjs 2>&1 | tail -c 6000
