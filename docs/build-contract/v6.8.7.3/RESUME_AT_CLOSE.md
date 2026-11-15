@@ -1,6 +1,6 @@
 # v6.8.7.3 — Pick It Up
 
-**CANDIDATE, AWAITING GRID · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `25e25e69d6082664695091c88fc5635abeda23ca` (the
+**CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · MILESTONE GRID NOT COMPLETED · PR OPEN FOR TY · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `25e25e69d6082664695091c88fc5635abeda23ca` (the
 v6.8.7.2 merge). Branch `claude/brave-fermat-w9igus`.
 Plan: [build plan](docs/build-contract/v6.8.7.3/LocAI_v6_8_7_3_PICK_IT_UP_BUILD_PLAN_2026-11-13.md) (revision 2).
 Close-out: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md) (what Ty's `desk-2` run showed and what he accepted).
@@ -8,16 +8,15 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 ## State
 
-Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15.** The sandbox CI on `609c6f4e` passed except `evals-package-build` (the VM
-has no full Xcode; environment, accepted, exception 11). The milestone full grid has **not** completed. Both attempts are kept
-as **NOT RUN / INCOMPLETE** evidence, never a pass or a fail: attempt 1 (run 43734884754) failed provisioning (Python 3.15 and
-Pillow, fixed in the workflow); attempt 2 (run 43738723676, `61ed832a`) passed provisioning and readiness, then stopped in the
-native preflight: `PREFLIGHT_NATIVE_NOT_RUN_OR_EMPTY: screen-geometry Swift compile failed`. The preflight now keeps the
-compiler's output. The cause is **not yet classified**: the Swift files are identical to `main` and compile and pass on Linux,
-and a diagnostic on `locai-sandbox` (`screen-geometry-diagnostic.yml`) is waiting for the sandbox Mac. Since the candidate
-`609c6f4e` only documents, workflow files, `scripts/preflight.mjs` and its test changed; no product code, no test weakened, no
-grading rule changed. The candidate is the branch tip of the push that records this (its SHA is in the session report; rule 14).
-Details: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md#the-grid).
+Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15 and accepted the failures below (exceptions 11 and 12).** The milestone full
+grid never completed. Both attempts are kept as **NOT RUN / INCOMPLETE** evidence, never a pass or a fail: attempt 1 (run
+43734884754) failed provisioning (Python 3.15 and Pillow; fixed in the workflow); attempt 2 (run 43738723676, `61ed832a`)
+passed provisioning and readiness, then stopped in the native preflight (`screen-geometry Swift compile failed`) before any
+test. The cause was never classified: the Swift files are identical to `main` and pass on Linux, and the sandbox diagnostic
+never ran (the Mac was off). **Ty: "we'll fix it next time."** **The testing apparatus / grid modernization effort from this
+build remains OPEN** and is carried to v6.8.7.4. No qualification is claimed. After `609c6f4e` only documents, workflow
+files, `scripts/preflight.mjs` and its test changed; no product code, no test weakened, no grading rule changed. Details:
+[CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md#the-grid).
 
 | Part | State |
 |---|---|
@@ -27,18 +26,15 @@ Details: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md#the-grid).
 | `pickup-b` after the rework | Not re-run. Owner-accepted. |
 | Release notes and Gate 7 hands-on list | Rewritten for the reworked Desk Lab (no raising or framing); they say plainly that looks are slow and "more sides" does not work yet. |
 | Sandbox CI on `609c6f4e` (`locai-sandbox`, run 43731794850) | 7 pass, 1 fail (`evals-package-build`: environment, accepted, exception 11), 1 not run (quick lane ESCALATED, 166 of 166 files pass). Not the milestone grid. |
-| Milestone full grid | **Not completed.** Attempt 1 (run 43734884754, provisioning) and attempt 2 (run 43738723676, native preflight: screen-geometry compile) are NOT RUN / INCOMPLETE. Ty authorizes the next attempt, from `claude/brave-fermat-w9igus`, once the screen-geometry error is read and classified. |
-| Pull request #110 | Predates the workflow change; to be superseded. No new pull request until the grid results are in. |
+| Milestone full grid | **Not completed; failures owner-accepted (exception 12).** Attempts 1 and 2 are NOT RUN / INCOMPLETE. Grid modernization stays OPEN (Carried to v6.8.7.4). |
+| Pull request #110 | Open for Ty to review and merge into `main` (updated to the final tip). Nobody else merges. |
 
 ## Continue here (for a fresh session)
 
-1. **Wait for Ty** to authorize and dispatch `milestone-full-grid` on the candidate (workflow from the branch, not `main`).
-   Never dispatch the grid, merge, or claim owner-Mac acceptance from Linux. A push ends the candidate (rule 14).
-2. **When Ty says "grid is done":** read the run through the Actions API. Fix nothing, push nothing. For every failure
-   report the test, its first assertion line, and evidence for one of: **real code regression**; **test apparatus** (the
-   grid was reworked by this build's cleanup: say whether D10 touched that test or its fixtures); **inherited** (does it
-   fail on `main` `25e25e69`?); **environment**. Recommend per failure, then stop. Ty and the planner decide. Then, and only
-   then, a new pull request supersedes #110.
+1. **Ty reviews and merges PR #110.** Never merge it for him, never dispatch the milestone grid, and never claim owner-Mac
+   acceptance or qualification from Linux.
+2. **Next:** v6.8.7.4 is TAI optimization (its Gate 0 is diagnostics, starting from "Carried to v6.8.7.4" below, which
+   includes the open grid modernization); the Hub and code-map build follows it.
 3. **A clip Ty attaches can be replayed here:** `node -e "import('./scripts/tai-native/desk-memory.mjs').then(async m => { const { gunzipSync } = await import('node:zlib'); const { readFileSync } = await import('node:fs'); console.log(m.replayClip(m.decodeClip(gunzipSync(readFileSync(process.argv[1])))).lines.join('\n')); })" <clip.ldc.gz>`.
    Never commit a snapshot, a clip or an exported conversation.
 4. **Swift on Linux:** Ty allowed downloading Apple's open-source Swift. A fresh cloud session installs it with
@@ -105,6 +101,11 @@ and framing; they now describe the reworked Desk Lab.
 - **The composer's "not listening" line** should say what TAI is doing (looking, thinking, speaking).
 - **Conversations dropping out at the start.** Already in the list above, still no cause found; no new evidence.
 - "More sides" does not work yet (exception 9); "where do I start?" and name suggestions are unproven (exception 9).
+- **Testing apparatus / grid modernization (this build's effort): OPEN.** The milestone full grid has not completed on v6.8.7.3:
+  attempt 1 (provisioning; workflow fixed) and attempt 2 (native preflight: `screen-geometry Swift compile failed`, cause
+  unclassified) are NOT RUN / INCOMPLETE. To do: run `screen-geometry-diagnostic.yml` on `locai-sandbox` (a job from this
+  build may still be queued there) to read the compiler's exact error, classify it (environmental, inherited or regression),
+  then complete a full grid. The preflight now keeps compiler output; `evals-package-build` needs full Xcode on the sandbox VM.
 - **`desk-select`** (desk-1: 1 of 3 selected by pointing) was never re-run, and Ty's acceptances at the close do not name it. Not accepted; the planner and Ty decide whether it is debt.
 
 ## Questions for Ty
@@ -119,7 +120,7 @@ Answered on 2026-11-14: corners in a fixed order (yes); same number by size (yes
 `apple-bridge` (keep it); a wrist turn should flip the copy over (built); TAI's size on the picture is right;
 "a pick-up needs the object selected first": hold off.
 
-## Owner-accepted exceptions (1–8 carried unchanged from v6.8.7.2; 9–11 added at the v6.8.7.3 close)
+## Owner-accepted exceptions (1–8 carried unchanged from v6.8.7.2; 9–12 added at the v6.8.7.3 close)
 
 1. Native Hands on real Chrome was not demonstrated on Ty's Mac (LocAI Browser replaces it).
 2. Gate 8 real parking booking: deferred, not run.
@@ -143,6 +144,10 @@ Answered on 2026-11-14: corners in a fixed order (yes); same number by size (yes
     after the rework: owner-accepted.**
 
 11. **`evals-package-build` fails on the sandbox VM only** (sandbox CI on `609c6f4e`, not the milestone grid): the VM has the Command Line Tools, not full Xcode, so the build reports `plugin for module 'TestingMacros' not found` (`xcodeUsed: false`). Environment, not code; Ty will address the VM separately.
+
+12. **The milestone full grid did not complete on v6.8.7.3; Ty accepted both failed attempts** (attempt 1, run 43734884754:
+    provisioning; attempt 2, run 43738723676: native preflight `screen-geometry Swift compile failed`, cause unclassified).
+    Both stay NOT RUN / INCOMPLETE evidence. The grid modernization effort **remains OPEN** and is carried to v6.8.7.4.
 
 **Inherited:** five Linux-only script test failures (`brand-check`, `check-auth-invariant`, `grok-pwa-plugin`,
 `with-app-env`, `write-atomic`). **Environment only:** `gallery-radial-preview` needs commit `94815e99` (shallow clone);

@@ -4,7 +4,7 @@ Ty has decided to close v6.8.7.3 as it stands. This page records what his second
 showed, how Ty sorted it, and what is carried forward. Nothing here is new product work: this push changes documents
 and the words of the release notes only.
 
-**Status: CANDIDATE, AWAITING GRID.** The milestone full grid has not completed (see "The grid" below). Pull request #110 predates the grid-workflow change and is to be superseded; no new pull request until the grid results. Nothing here claims acceptance on Ty's Mac beyond what is written below as owner-confirmed.
+**Status: CLOSED with owner-accepted exceptions.** The milestone full grid did not complete (see "The grid"); Ty accepted that and the grid modernization effort remains OPEN. PR #110 carries the close for his review and merge.
 
 ## Ty's `desk-2` receipt on `bb9a2bd6`
 
@@ -104,7 +104,13 @@ simulation), with a test for the text. Nothing about what passes or fails change
   toolchain and the compiler's exact output; fires once when its own file changes, or by hand), was pushed on `f6baa6e6`. When
   this was written the runner had not picked it up (the sandbox Mac was likely off), so **no compiler error has been seen yet.**
 
-## After the grid
+## Owner decision (2026-11-15)
 
-Ty authorizes the next full-grid attempt on the new candidate, after the screen-geometry error is read. Pull request #110 was written on the earlier tip and is to be
-superseded; no new pull request is opened until the grid results are in.
+After attempt 2, Ty decided: "we'll fix it next time." He **accepted both failed milestone attempts** and asked that the
+**testing apparatus / grid modernization effort from this build be recorded as OPEN**. Recorded as exception 12 in `RESUME.md`
+and under "Carried to v6.8.7.4". Neither attempt is a pass or a fail; no qualification is claimed. The screen-geometry
+diagnostic never ran (the sandbox Mac was off), so that failure's cause stays unclassified: not an application regression
+(identical to `main`, passes on Linux), environmental or inherited undecided.
+
+Left open for v6.8.7.4: read the screen-geometry compiler error on the sandbox, classify it, and complete a full grid; give the
+sandbox VM a full Xcode (`evals-package-build`). Pull request #110 carries the close; Ty reviews and merges it.
