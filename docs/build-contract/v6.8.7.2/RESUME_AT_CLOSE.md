@@ -1,6 +1,6 @@
 # v6.8.7.2 — Check-Up
 
-**IN DEVELOPMENT · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `1033685ba3f80160417e8ba742660066788e2977` (the
+**CLOSED AND MERGED into `main` (`25e25e69`, the baseline v6.8.7.3 was built on) · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `1033685ba3f80160417e8ba742660066788e2977` (the
 v6.8.7.1 merge). Branch `claude/determined-goodall-sby9f7`.
 Plan: [build plan](docs/build-contract/v6.8.7.2/LocAI_v6_8_7_2_CHECK_UP_BUILD_PLAN_2026-11-12_FINAL.md) (revision 3).
 Model facts: [four-model reference](docs/build-contract/v6.8.7.2/LocAI_v6.8.7.2_FOUR_MODEL_REFERENCE_2026-11-12.md) (Ty's, verified 2026-11-12).

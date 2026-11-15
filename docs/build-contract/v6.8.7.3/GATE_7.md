@@ -74,5 +74,4 @@ When you're done, type "receipts are in".
 ## Checked on Linux for this gate
 
 At the close push (2026-11-15): `npm run typecheck`, the full quick lane, `node scripts/preflight.mjs` and
-`npm run check:design`; the results are in the session report. The milestone grid has not been run; Ty dispatches it
-once, on the candidate SHA.
+`npm run check:design`; the results are in the session report. The sandbox Mac graded candidate `609c6f4e` on 2026-11-15; see [CLOSEOUT](CLOSEOUT.md#the-grid).

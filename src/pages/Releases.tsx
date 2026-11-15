@@ -44,7 +44,7 @@ const RELEASES: Release[] = [
     {type:'🐛',text:'Talking over TAI now works on a quiet microphone, and one word, “stop” or “wait”, stops him.'},
     {type:'🎨',text:'Charts in Health and Routing now have legends that name every colour and marker.'},
     {type:'💡',text:'The repository was cleaned up: old evidence and build papers moved to an archive branch, and a check stops new ones being added.'},
-    {type:'⚠️',text:'Owner-accepted exceptions are carried from v6.8.7.2, and the Desk Lab items above that did not pass on your Mac are accepted debt for the next build. The milestone grid has not been run on this version. This is a candidate, NOT RELEASED and NOT QUALIFIED.'},
+    {type:'⚠️',text:'Owner-accepted exceptions are carried from v6.8.7.2, and the Desk Lab items above that did not pass on your Mac are accepted debt for the next build. The sandbox Mac ran this version: everything passed except one check that needs full Xcode, which the sandbox lacks (accepted). This is a candidate, NOT RELEASED and NOT QUALIFIED.'},
   ]},
   {version:'v6.8.7.2',date:'Nov 13, 2026',label:'Check-Up · Owner smoke: exceptions recorded (v6.8.7.1’s carried; Checkpoints A and B pending) · Qualification in progress · Candidate, not released',changes:[
     {type:'✨',text:'Decision Lab › TAI’s models: one sentence on how TAI is doing, then Overview, Health, Skills, Routing, Turns and Workbench. Every reading says a word (Good, OK, Struggling), what it means and the number, and compares with your normal once there are 20 turns to go on.'},

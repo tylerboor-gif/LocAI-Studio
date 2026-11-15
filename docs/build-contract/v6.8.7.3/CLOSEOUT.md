@@ -4,9 +4,7 @@ Ty has decided to close v6.8.7.3 as it stands. This page records what his second
 showed, how Ty sorted it, and what is carried forward. Nothing here is new product work: this push changes documents
 and the words of the release notes only.
 
-**Status: CANDIDATE, AWAITING GRID.** The candidate is the branch tip of the push that adds this page (the SHA is in the
-session report; naming it any earlier would be a guess, house rule 14). The milestone grid has not been run. Nothing
-here claims acceptance on Ty's Mac beyond what is written below as owner-confirmed.
+**Status: CLOSED.** The candidate was `609c6f4e`, graded on the sandbox Mac (see "The grid" below); a pull request now carries the close for Ty to review and merge. Nothing here claims acceptance on Ty's Mac beyond what is written below as owner-confirmed.
 
 ## Ty's `desk-2` receipt on `bb9a2bd6`
 
@@ -55,10 +53,23 @@ framing, the [Desk Lab rework](LocAI_v6_8_7_3_DESK_LAB_REWORK_2026-11-14.md) rep
 
 The list carried into v6.8.7.4 is in `RESUME.md` ("Carried to v6.8.7.4").
 
+## The grid
+
+Run on `locai-sandbox` for candidate `609c6f4e` (run 43731794850, 2026-11-15). **7 pass, 1 fail, 1 not run.**
+
+| Check | Result |
+|---|---|
+| Typecheck, production build, design lint, native apps build | Pass |
+| Browser simulation | Pass, 32 of 32 steps |
+| Swift-only tests | Pass, 10 of 10 files |
+| Quick lane | 166 of 166 files pass; ESCALATED (the expected build-wide escalations), so "not run" as a grade |
+| `evals-package-build` | **Fail** `BUILD_FAILED`. First error line: `LocAIEvalsTests.swift:40:28: error: external macro implementation type 'TestingMacros.SuiteDeclarationMacro' could not be found for macro 'Suite'; plugin for module 'TestingMacros' not found`. `xcodeUsed: false`. |
+
+**Cause: environment.** The sandbox VM has the Command Line Tools, not full Xcode, so Apple's Testing macros are not there. No product file is involved, and Ty's Mac (full Xcode) is where this check passes. **Ty accepted it** and will address the VM separately (exception 11 in `RESUME.md`). Nothing else failed, so there is no code regression, test-apparatus or inherited failure to report.
+
+One note on what was read: this run is the sandbox CI workflow on the `locai-sandbox` runner (its `sandbox-ci` probe stage). I found no separately dispatched `milestone-full-grid` run for this SHA.
+
 ## After the grid
 
-Ty dispatches `milestone-full-grid` on `locai-sandbox` for the candidate SHA. When he says "grid is done", the builder
-reads the run through the Actions API and reports each failure with its first assertion line and evidence for one of:
-real code regression, test apparatus (the grid was reworked by this build's cleanup; whether D10 touched that test or its
-fixtures), inherited (does it fail on `main` `25e25e69`?), or environment, with a recommendation. The builder fixes and
-pushes nothing: a push ends the candidate. Ty and the planner decide.
+Ty reviewed the result, accepted the one failure and asked for the close. The close is a pull request carrying this
+folder's documents; it changes no product file after the candidate. Ty reviews and merges it.
