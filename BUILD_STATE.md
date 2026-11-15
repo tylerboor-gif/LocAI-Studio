@@ -1,7 +1,13 @@
-# v6.8.7.3 — Pick It Up (CLOSED; grid run; PR open for Ty's review and merge)
+# v6.8.7.3 — Pick It Up (closed by Ty as it stands: CANDIDATE, AWAITING GRID)
 
-**CLOSED · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from `main` at `25e25e69`.
-The candidate was `609c6f4e`; the sandbox Mac (`locai-sandbox`) ran the candidate `609c6f4e` on 2026-11-15 (run 43731794850): 7 pass, 1 fail, 1 not run. Typecheck, production build, the browser simulation (32 of 32), the Swift-only tests (10 of 10) and the design lint pass; the quick lane's 166 of 166 files pass (ESCALATED, as expected). The one failure, `evals-package-build`, is the sandbox VM having only the Command Line Tools (no full Xcode, so Apple's Testing macros are missing: "plugin for module 'TestingMacros' not found"). **Ty accepted it as an environment failure that he will address separately.** The pull request that closes the build changes documents only after that candidate (the Desk Lab and every product file are identical to it); Ty reviews and merges it.
+**CANDIDATE, AWAITING GRID · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from
+`main` at `25e25e69`. The candidate is the branch tip of the push that records this (its SHA is in the session report).
+**The milestone full grid has not run.** Attempt 1 (run 43734884754, source `289dd1b4`) is NOT RUN / INCOMPLETE: it failed
+in environment provisioning (Python 3.15 and Pillow), before any test. `milestone-full-grid.yml` now has an early
+environment preflight using `sandbox-ci.yml`'s Python selection (workflow file only; no product code, test or grading
+rule changed). Dispatch the next attempt from the branch so the fixed workflow is used. Separately, the sandbox CI on
+`609c6f4e` (run 43731794850, not the grid) passed except `evals-package-build`, because the sandbox VM has no full Xcode
+(environment; Ty accepted it). Pull request #110 predates this and is to be superseded after the grid results.
 
 **What is built:** every gate of the plan (routing, memory and its screen, Mac-side store, Say and late delivery, source
 pills, talking over TAI, check-up skills, cleanup) and the reworked Desk Lab (corners, desk memory, numbered objects,
@@ -19,7 +25,7 @@ unproven on his Mac; the three `desk-1` steps that never ran; `pickup-b` not re-
 
 **What was checked where:** Linux (typecheck, quick lane, preflight, design lint: results in the session report) and the
 sandbox Mac on `525a877a` (the code of the fixes; `bb9a2bd6`, the commit Ty ran, differs from it in documents only).
-Nothing in the Desk Lab changed after `bb9a2bd6`. The closing push changes documents and the words of the release notes only.
+Nothing in the Desk Lab changed after `bb9a2bd6`. The closing pushes change documents, the words of the release notes and the milestone workflow file only.
 
 Close-out: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md) · status and exceptions: [RESUME](RESUME.md) (also kept as
 [RESUME at close](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md)). Next: v6.8.7.4 (TAI optimization; Gate 0 is

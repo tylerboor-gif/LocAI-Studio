@@ -1,6 +1,6 @@
 # v6.8.7.3 — Pick It Up
 
-**CLOSED · GRID RUN · PR OPEN FOR TY · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `25e25e69d6082664695091c88fc5635abeda23ca` (the
+**CANDIDATE, AWAITING GRID · NOT RELEASED · NOT QUALIFIED.** Base: `main` at `25e25e69d6082664695091c88fc5635abeda23ca` (the
 v6.8.7.2 merge). Branch `claude/brave-fermat-w9igus`.
 Plan: [build plan](docs/build-contract/v6.8.7.3/LocAI_v6_8_7_3_PICK_IT_UP_BUILD_PLAN_2026-11-13.md) (revision 2).
 Close-out: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md) (what Ty's `desk-2` run showed and what he accepted).
@@ -8,7 +8,12 @@ Previous build's status at close: [v6.8.7.2 RESUME](docs/build-contract/v6.8.7.2
 
 ## State
 
-Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15.** The candidate was `609c6f4e`; the sandbox Mac (`locai-sandbox`) ran the candidate `609c6f4e` on 2026-11-15 (run 43731794850): 7 pass, 1 fail, 1 not run. Typecheck, production build, the browser simulation (32 of 32), the Swift-only tests (10 of 10) and the design lint pass; the quick lane's 166 of 166 files pass (ESCALATED, as expected). The one failure, `evals-package-build`, is the sandbox VM having only the Command Line Tools (no full Xcode, so Apple's Testing macros are missing: "plugin for module 'TestingMacros' not found"). **Ty accepted it as an environment failure that he will address separately.** After it, only documents changed (house rule 14: that is a new tip, named in the pull request), so the Desk Lab code is exactly what ran on Ty's Mac as `bb9a2bd6`.
+Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15.** The sandbox CI on `609c6f4e` passed except `evals-package-build` (the VM
+has no full Xcode; environment, accepted, exception 11). The milestone full grid has **not** run: attempt 1 (run 43734884754,
+source `289dd1b4`) is **NOT RUN / INCOMPLETE**: it failed in environment provisioning (Python 3.15 and Pillow). Since then only
+documents and `.github/workflows/milestone-full-grid.yml` changed (an early environment preflight using `sandbox-ci.yml`'s
+Python selection); no product code and no grading rule. The candidate is the branch tip of the push that records this (its
+SHA is in the session report; house rule 14). Details: [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md#the-grid).
 
 | Part | State |
 |---|---|
@@ -17,13 +22,19 @@ Version 6.8.7.3. **Ty closed the build as it stands on 2026-11-15.** The candida
 | Desk Lab rework, Desk Checkpoint 2 (`desk-2` on `37df728c`, then `bb9a2bd6`) | Run twice. Second run: 4 pass, 3 fail, 3 not run, sorted by Ty. What worked by hand, what is accepted debt: see exception 9 and [CLOSEOUT](docs/build-contract/v6.8.7.3/CLOSEOUT.md). |
 | `pickup-b` after the rework | Not re-run. Owner-accepted. |
 | Release notes and Gate 7 hands-on list | Rewritten for the reworked Desk Lab (no raising or framing); they say plainly that looks are slow and "more sides" does not work yet. |
-| Grid on the candidate (`locai-sandbox`, run 43731794850) | Run. 7 pass, 1 fail (`evals-package-build`, the VM has no full Xcode: environment, accepted by Ty, exception 11), 1 not run (quick lane ESCALATED, 166 of 166 files pass). |
-| Pull request | Open for Ty to review and merge into `main`. Nobody else merges. |
+| Sandbox CI on `609c6f4e` (`locai-sandbox`, run 43731794850) | 7 pass, 1 fail (`evals-package-build`: environment, accepted, exception 11), 1 not run (quick lane ESCALATED, 166 of 166 files pass). Not the milestone grid. |
+| Milestone full grid | **Not run.** Attempt 1 (run 43734884754) is NOT RUN / INCOMPLETE (provisioning). Ty authorizes the next attempt, started from `claude/brave-fermat-w9igus` so the fixed workflow is used. |
+| Pull request #110 | Predates the workflow change; to be superseded. No new pull request until the grid results are in. |
 
 ## Continue here (for a fresh session)
 
-1. **Ty reviews and merges the pull request.** Never merge it for him, and never claim owner-Mac acceptance from Linux.
-2. **The sandbox VM** needs a full Xcode before `evals-package-build` can pass there (Ty will address it separately). It passes on his Mac.
+1. **Wait for Ty** to authorize and dispatch `milestone-full-grid` on the candidate (workflow from the branch, not `main`).
+   Never dispatch the grid, merge, or claim owner-Mac acceptance from Linux. A push ends the candidate (rule 14).
+2. **When Ty says "grid is done":** read the run through the Actions API. Fix nothing, push nothing. For every failure
+   report the test, its first assertion line, and evidence for one of: **real code regression**; **test apparatus** (the
+   grid was reworked by this build's cleanup: say whether D10 touched that test or its fixtures); **inherited** (does it
+   fail on `main` `25e25e69`?); **environment**. Recommend per failure, then stop. Ty and the planner decide. Then, and only
+   then, a new pull request supersedes #110.
 3. **A clip Ty attaches can be replayed here:** `node -e "import('./scripts/tai-native/desk-memory.mjs').then(async m => { const { gunzipSync } = await import('node:zlib'); const { readFileSync } = await import('node:fs'); console.log(m.replayClip(m.decodeClip(gunzipSync(readFileSync(process.argv[1])))).lines.join('\n')); })" <clip.ldc.gz>`.
    Never commit a snapshot, a clip or an exported conversation.
 4. **Swift on Linux:** Ty allowed downloading Apple's open-source Swift. A fresh cloud session installs it with
@@ -127,7 +138,7 @@ Answered on 2026-11-14: corners in a fixed order (yes); same number by size (yes
 10. **The three `desk-1` steps that never ran** (`desk-objects`, `desk-pickup`, `desk-replay`), **and `pickup-b` not re-run
     after the rework: owner-accepted.**
 
-11. **`evals-package-build` fails on the sandbox VM only** (grid on `609c6f4e`): the VM has the Command Line Tools, not full Xcode, so the build reports `plugin for module 'TestingMacros' not found` (`xcodeUsed: false`). Environment, not code; Ty will address the VM separately.
+11. **`evals-package-build` fails on the sandbox VM only** (sandbox CI on `609c6f4e`, not the milestone grid): the VM has the Command Line Tools, not full Xcode, so the build reports `plugin for module 'TestingMacros' not found` (`xcodeUsed: false`). Environment, not code; Ty will address the VM separately.
 
 **Inherited:** five Linux-only script test failures (`brand-check`, `check-auth-invariant`, `grok-pwa-plugin`,
 `with-app-env`, `write-atomic`). **Environment only:** `gallery-radial-preview` needs commit `94815e99` (shallow clone);

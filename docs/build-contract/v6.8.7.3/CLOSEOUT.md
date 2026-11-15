@@ -4,7 +4,7 @@ Ty has decided to close v6.8.7.3 as it stands. This page records what his second
 showed, how Ty sorted it, and what is carried forward. Nothing here is new product work: this push changes documents
 and the words of the release notes only.
 
-**Status: CLOSED.** The candidate was `609c6f4e`, graded on the sandbox Mac (see "The grid" below); a pull request now carries the close for Ty to review and merge. Nothing here claims acceptance on Ty's Mac beyond what is written below as owner-confirmed.
+**Status: CANDIDATE, AWAITING GRID.** The milestone full grid has not completed (see "The grid" below). Pull request #110 predates the grid-workflow change and is to be superseded; no new pull request until the grid results. Nothing here claims acceptance on Ty's Mac beyond what is written below as owner-confirmed.
 
 ## Ty's `desk-2` receipt on `bb9a2bd6`
 
@@ -55,21 +55,34 @@ The list carried into v6.8.7.4 is in `RESUME.md` ("Carried to v6.8.7.4").
 
 ## The grid
 
-Run on `locai-sandbox` for candidate `609c6f4e` (run 43731794850, 2026-11-15). **7 pass, 1 fail, 1 not run.**
+**Correction (2026-11-15).** The run first read as "the grid" was the sandbox CI on `locai-sandbox`, not the milestone full
+grid. The milestone full grid has **not** run on this build.
 
-| Check | Result |
-|---|---|
-| Typecheck, production build, design lint, native apps build | Pass |
-| Browser simulation | Pass, 32 of 32 steps |
-| Swift-only tests | Pass, 10 of 10 files |
-| Quick lane | 166 of 166 files pass; ESCALATED (the expected build-wide escalations), so "not run" as a grade |
-| `evals-package-build` | **Fail** `BUILD_FAILED`. First error line: `LocAIEvalsTests.swift:40:28: error: external macro implementation type 'TestingMacros.SuiteDeclarationMacro' could not be found for macro 'Suite'; plugin for module 'TestingMacros' not found`. `xcodeUsed: false`. |
+**Sandbox CI on candidate `609c6f4e`** (run 43731794850): 7 pass, 1 fail, 1 not run. Typecheck, production build, design
+lint, native apps build, browser simulation (32 of 32) and the Swift-only tests (10 of 10) pass; the quick lane's 166 of 166
+files pass (ESCALATED, as expected). The one failure, `evals-package-build`, has first error line `LocAIEvalsTests.swift:40:28
+… plugin for module 'TestingMacros' not found` and `xcodeUsed: false`: the sandbox VM has the Command Line Tools, not full
+Xcode. Environment, not code. Ty accepted it and will address the VM separately (exception 11 in `RESUME.md`).
 
-**Cause: environment.** The sandbox VM has the Command Line Tools, not full Xcode, so Apple's Testing macros are not there. No product file is involved, and Ty's Mac (full Xcode) is where this check passes. **Ty accepted it** and will address the VM separately (exception 11 in `RESUME.md`). Nothing else failed, so there is no code regression, test-apparatus or inherited failure to report.
+**Milestone full grid attempt 1** (run 43734884754, 2026-11-15, source `289dd1b4`): **NOT RUN / INCOMPLETE.** It failed while
+provisioning, before any qualification test. That run was started from `main`, so it used `main`'s copy of the workflow:
+`python3` was a 3.15 pre-release, Pillow 11.3.0 had no ready-made wheel for it, pip tried to compile it and failed for lack
+of the JPEG libraries. It is kept as evidence of an incomplete run. It is never a pass or a fail of the build, and no
+grading rule was applied to it.
 
-One note on what was read: this run is the sandbox CI workflow on the `locai-sandbox` runner (its `sandbox-ci` probe stage). I found no separately dispatched `milestone-full-grid` run for this SHA.
+**The change** (`milestone-full-grid.yml` only; no product code, test or grading rule): the Python provisioning step is
+replaced by an early *Environment preflight*, placed before the slow install. It checks git, node (24 or newer) and npm, free
+disk (2 GB), and then uses `sandbox-ci.yml`'s solution: the first installed Python, newest stable first, that installs Pillow
+11.3.0 from a ready-made wheel only (`--only-binary=:all:`, so nothing is ever compiled). A runner that cannot host the grid now
+fails in seconds with the reason (written to `environment-preflight.txt` in the uploaded artifact), and the verify step
+reports it as NOT_RUN_OR_INCOMPLETE as before.
+
+**Checked independently** (Linux, the step's own script lifted from the YAML): healthy run exits 0 and puts the venv first on
+`PATH`; Node older than 24 fails; an unobtainable Pillow fails with "no ready-made Pillow" rather than compiling. The real
+GitHub-hosted and `locai-sandbox` runners have not run it yet. **A workflow runs from the ref it is dispatched from:** to use
+the fix, start the grid with "Use workflow from" set to `claude/brave-fermat-w9igus`, not `main`.
 
 ## After the grid
 
-Ty reviewed the result, accepted the one failure and asked for the close. The close is a pull request carrying this
-folder's documents; it changes no product file after the candidate. Ty reviews and merges it.
+Ty authorizes the next full-grid attempt on the new candidate. Pull request #110 was written on the earlier tip and is to be
+superseded; no new pull request is opened until the grid results are in.
