@@ -42,14 +42,12 @@ const refused = async () => { throw Object.assign(new Error('refused'), { cause:
 const noText = (x) => assert.doesNotMatch(JSON.stringify(x), /never read|NOTE-SECRET|snare|Martin|What were we just talking/i, 'no conversation or note text in a result');
 const forms = await loadNoteForms(ROOT);
 
-test('the Gate 3 steps sit after the Gate 2 steps and before the check-up; the stage ends with the check-up that carries the new skill, once', () => {
+test('the continuity part: Ty runs the continuity check, then the thread, the note and recall are read; the script opens the second conversation last', () => {
   const { list } = loadProbeList(ROOT);
-  const s = list.stages['onit-a'];
-  for (const id of ['onit-a-handover-note', 'onit-a-thread', 'onit-a-recall-topic']) assert.ok(list.probes[id], id);
-  assert.deepEqual(s.slice(s.indexOf('onit-a-qwen-picture-cache')), ['onit-a-qwen-picture-cache', 'onit-a-handover-note', 'onit-a-thread', 'onit-a-recall-topic', 'insights-hardware-sample', 'evals-package-build', 'onit-a-checkup-layouts']);
-  assert.ok(!s.includes('insights-checkup-quick'), 'the layouts step already runs every skill for both models: no third check-up');
-  assert.ok(PERSONA_SKILLS.includes('picks-up-where-left-off'), 'and compares the new skill in both of Qwen\'s layouts');
-  assert.equal(SECOND?.id, 'c1'); assert.equal(SCRIPT.at(-1).kind, 'second-conversation', 'the speed check opens the second conversation last');
+  assert.deepEqual(list.stages['onit-a-continuity'].slice(2), ['onit-a-continuity-ask', 'onit-a-thread', 'onit-a-handover-note', 'onit-a-recall-topic']);
+  assert.ok(PERSONA_SKILLS.includes('picks-up-where-left-off'), 'the check-up part compares the new skill in both of Qwen\'s layouts');
+  assert.equal(SECOND?.id, 'c1'); assert.equal(SCRIPT.at(-1).kind, 'second-conversation', 'the continuity check opens the second conversation last');
+  assert.equal(SCRIPT.at(-2).kind, 'continuity-lead', 'after one sentence that gives it something to carry');
 });
 
 test('handover note: written and loaded; sizes are the app\'s own forms against 1,400 and 480; parts, pins and edits counted', async () => {

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { loadScript, setScriptSince } from './probes/onit-lib.mjs';
-import { qwenCacheMetrics, qwenCacheStep, cacheSettingsMetrics, pictureCacheStep, shadowMetrics, shadowStep, compareLayouts, checkupLayoutsStep, loadCheckupInstructions, PERSONA_SKILLS } from './probes/onit-a-qwen-lib.mjs';
+import { qwenCacheMetrics, qwenCacheStep, cacheSettingsMetrics, pictureCacheStep, compareLayouts, checkupLayoutsStep, loadCheckupInstructions, PERSONA_SKILLS } from './probes/onit-a-qwen-lib.mjs';
 import { PERSONA_SKILLS as SERVICE_PERSONA_SKILLS } from '../tai-native/evals.mjs';
 import { sanitizeResult } from './receipt.mjs';
 
@@ -27,9 +27,11 @@ const IDENTITY = 'You are ' + 'TAI';   // split: the identity sentence lives onl
 const noText = (x) => assert.doesNotMatch(JSON.stringify(x), new RegExp(`never read|${IDENTITY}|PERSONA TEXT|minor chord|floors creak`, 'i'), 'no text in a result');
 const byKind = (kind) => SCRIPT.filter((t) => t.kind === kind);
 
-test('the speed check gained three thinking + shadowed follow-up pairs, kept out of the existing kinds', () => {
-  assert.deepEqual([byKind('light').length, byKind('thinking').length, byKind('follow-up').length, byKind('thinking-shadow-lead').length, byKind('follow-up-shadow').length], [5, 5, 3, 3, 3]);
+test('the speed check: five light, five thinking, three follow-ups; the shadowed pairs are gone (decision B); every sentence distinct', () => {
+  assert.deepEqual([byKind('light').length, byKind('thinking').length, byKind('follow-up').length, byKind('thinking-shadow-lead').length, byKind('follow-up-shadow').length], [5, 5, 3, 0, 0]);
   assert.equal(new Set(SCRIPT.map((t) => t.text)).size, SCRIPT.length, 'every sentence is distinct (records are found by sentence)');
+  const speed = SCRIPT.filter((t) => t.part === 'speed');
+  for (const t of speed.filter((x) => x.kind === 'thinking')) assert.equal(speed[speed.indexOf(t) - 1].kind, 'light', 'each thinking turn follows a light one, so it is a fresh harder question');
 });
 
 test('Qwen cache: first Qwen turn warm from the prime, later turns cached against 1.5 s, settings that ran; each failing way has its code', async () => {
@@ -60,18 +62,6 @@ test('picture turns: reported as not supported by mlx-vlm 0.7.8 (never a pass), 
   const r = await pictureCacheStep({ root: ROOT, now: () => T, fetchImpl: fetchWith({ '/tai/local/status': status, '/tai/telemetry/turns': { turns: [look] } }) });
   assert.deepEqual([r.status, r.code, r.metrics.lookTurnsWeek, r.metrics.lookPromptReadMedianMs, r.metrics.lookTurnsWithCache], ['not-run', 'PICTURE_CACHE_NOT_SUPPORTED', 1, 6500, 0]);
   noText(r);
-});
-
-test('shadowed follow-ups: the cost against plain follow-ups, the decision\'s time, arrived first, would have said Apple; NOT RUN without one', async () => {
-  setScriptSince(T - 1);
-  const plain = byKind('follow-up').map((t, i) => rec(t.text, T + i, { qwen: { ttftMs: 3000 + i * 100 } }));
-  const shadow = byKind('follow-up-shadow').map((t, i) => rec(t.text, T + 100 + i, { qwen: { ttftMs: 3400 }, route: { shadowDecision: { firstWordsMs: 3400, decisionMs: 900 + i * 100, arrivedBeforeFirstWords: i < 2, wouldAnswer: i === 0 ? 'apple' : 'qwen' } } }));
-  const r = await shadowStep({ root: ROOT, now: () => T + 60_000, fetchImpl: fetchWith({ '/tai/telemetry/turns': { turns: [...plain, ...shadow] } }) });
-  assert.deepEqual([r.status, r.code, r.metrics.plainFirstWordsMedianMs, r.metrics.shadowedFirstWordsMedianMs, r.metrics.shadowCostMs, r.metrics.decisionMedianMs, r.metrics.arrivedBeforeFirstWords, r.metrics.wouldAnswerApple],
-    ['pass', 'MEASURED', 3100, 3400, 300, 1000, 2, 1]);
-  noText(r);
-  assert.equal(shadowMetrics([]).shadowedFollowUps, 0);
-  assert.deepEqual([(await shadowStep({ root: ROOT, now: () => T + 60_000, fetchImpl: fetchWith({ '/tai/telemetry/turns': { turns: plain } }) })).code], ['NO_SHADOWED_TURN']);
 });
 
 test('check-up in two layouts: per-skill pass counts side by side; a drop is named; the text never reaches the receipt', async () => {

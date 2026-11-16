@@ -95,30 +95,6 @@ export async function pictureCacheStep(ctx) {
   return { status: 'not-run', code: 'PICTURE_CACHE_NOT_SUPPORTED', metrics };
 }
 
-/** Step: `onit-a-follow-up-shadow` (report only). Plain follow-ups against the ones with the routing decision run
- *  alongside (route.shadowDecision): Qwen's first words (the cost), the decision's time, how many arrived first, and how
- *  many would have said Apple. */
-export function shadowMetrics(found) {
-  const plain = found.filter((t) => t.kind === 'follow-up' && t.record?.qwen).map((t) => t.record);
-  const shadowed = found.filter((t) => t.kind === 'follow-up-shadow').map((t) => t.record).filter((r) => r?.route?.shadowDecision);
-  const m = { plainFollowUps: plain.length, shadowedFollowUps: shadowed.length, shadowScripted: found.filter((t) => t.kind === 'follow-up-shadow').length };
-  put(m, 'plainFirstWordsMedianMs', median(plain.map((r) => num(r.qwen.ttftMs))));
-  put(m, 'shadowedFirstWordsMedianMs', median(shadowed.map((r) => num(r.qwen?.ttftMs) ?? num(r.route.shadowDecision.firstWordsMs))));
-  if (m.plainFirstWordsMedianMs != null && m.shadowedFirstWordsMedianMs != null) m.shadowCostMs = m.shadowedFirstWordsMedianMs - m.plainFirstWordsMedianMs;
-  put(m, 'decisionMedianMs', median(shadowed.map((r) => num(r.route.shadowDecision.decisionMs))));
-  m.arrivedBeforeFirstWords = shadowed.filter((r) => r.route.shadowDecision.arrivedBeforeFirstWords === true).length;
-  m.wouldAnswerApple = shadowed.filter((r) => r.route.shadowDecision.wouldAnswer === 'apple').length;
-  m.wouldAnswerQwen = shadowed.filter((r) => r.route.shadowDecision.wouldAnswer === 'qwen').length;
-  return m;
-}
-export async function shadowStep(ctx) {
-  const read = await readTurns(ctx); if (read.notRun) return read.notRun;
-  const found = scriptTurns(read.turns, ctx.script ?? loadScript(ctx.root), getScriptSince(nowOf(ctx)));
-  const metrics = shadowMetrics(found);
-  if (!metrics.shadowedFollowUps) return { status: 'not-run', code: 'NO_SHADOWED_TURN', metrics };
-  return { status: 'pass', code: 'MEASURED', metrics };
-}
-
 /* ── Step: `onit-a-checkup-layouts` — the quick check-up for Qwen twice, with its real instructions in the old and the new
    layout, side by side (and Apple once). The instructions come from the app's own code (`qwenCheckupInstructions`), read
    here through esbuild; they travel to the launcher's check-up on loopback and are never in the receipt. ── */

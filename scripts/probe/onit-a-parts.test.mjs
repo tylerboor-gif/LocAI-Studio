@@ -1,0 +1,147 @@
+// v6.8.7.4 Owner Checkpoint A — the split probe parts and the correctives' measurements, on fixtures. node --test.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { warmReadMetrics, voiceStartMetrics, voiceStartCode, headStartMetrics, headStartCode, loadMetrics, loadCode, spokenMatch, spokenMetrics, SPOKEN, ownerPart, readMarkers,
+  checkupGatedStep, pccStep, PCC_MAX_CALLS, PCC_SENTENCE, kindCountsStep, speedLightStep, ASK_SPEED, ASK_SPOKEN, ASK_DESK } from './probes/onit-a-parts-lib.mjs';
+import { loadScript } from './probes/onit-lib.mjs';
+import { turnKind, unheardOf } from '../tai-store/turn-measures.mjs';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const T = 1_800_000_000_000;
+const tmpRoot = () => { const d = mkdtempSync(join(tmpdir(), 'locai-parts-')); mkdirSync(join(d, 'scripts', 'probe'), { recursive: true }); copyFileSync(join(ROOT, 'scripts', 'probe', 'onit-script.json'), join(d, 'scripts', 'probe', 'onit-script.json')); return d; };
+const fetchWith = (routes) => async (url) => { const u = String(url), k = Object.keys(routes).find((x) => u.includes(x)); return { ok: true, status: 200, json: async () => (k ? routes[k] : { days: 90 }) }; };
+const q = (at, o = {}) => ({ at, sessionId: o.session ?? 's', answeredBy: 'qwen', stages: { speechEnd: at, turnStart: at + 10, turnEnd: at + (o.len ?? 8000) }, route: {}, outcome: { delivery: 'heard' },
+  qwen: { promptTokens: 2000, cachedPromptTokens: o.cached ?? 1400, promptReadMs: o.read ?? 1200, ...(o.warm ? { warmRead: o.warm } : {}) }, text: { prompt: 'x', response: 'y' } });
+
+test('C5 warm read: outcomes counted, and the cached share back to back against after a pause', () => {
+  const recs = [q(T, { cached: 700, warm: { state: 'read', history: false, ms: 900 } }), q(T + 9000, { cached: 1000, read: 1700, warm: { state: 'yielded', history: true } }),
+    q(T + 20_000, { cached: 1100, warm: { state: 'pending', history: true } }), q(T + 200_000, { cached: 1800, read: 500, warm: { state: 'read', history: true, ms: 1500 } })];
+  const m = warmReadMetrics(recs);
+  assert.deepEqual([m.qwenTurns, m.withWarmRecord, m.warmRead, m.warmYielded, m.warmPending, m.warmWithHistory], [4, 4, 2, 1, 1, 1]);
+  assert.deepEqual([m.backToBackTurns, m.afterPauseTurns, m.backToBackCachedSharePct, m.afterPauseCachedSharePct, m.afterPauseReadMedianMs], [2, 1, 53, 90, 500], 'a turn right after another finds less cached than one after a pause (the read had time to finish)');
+  assert.equal(warmReadMetrics([q(T)]).withWarmRecord, 0, 'records from before this build simply have no warm-read record');
+});
+
+test('C6 voice start: the parts per turn, and the code names the largest', () => {
+  const v = (o) => ({ at: T, answeredBy: o.by ?? 'qwen', voiceStart: o });
+  const m = voiceStartMetrics([v({ wordsToRequestMs: 400, requestToSoundMs: 4200, queueWaitMs: 100, synthFirstAudioMs: 4000, brainStillWriting: true, firstSentenceChars: 60 }),
+    v({ wordsToRequestMs: 500, requestToSoundMs: 3800, queueWaitMs: 120, synthFirstAudioMs: 3600, brainStillWriting: true, firstSentenceChars: 80 }),
+    v({ wordsToRequestMs: 450, requestToSoundMs: 700, queueWaitMs: 80, synthFirstAudioMs: 600, brainStillWriting: false, firstSentenceChars: 50 }),
+    v({ by: 'apple', wordsToRequestMs: 100, requestToSoundMs: 120, brainStillWriting: false })]);
+  assert.deepEqual([m.qwenWithParts, m.qwenBrainStillWriting, m.qwenSoundWhileWritingMedianMs, m.qwenSoundAfterWritingMedianMs, m.appleRequestToSoundMedianMs], [3, 2, 4000, 700, 120]);
+  assert.equal(voiceStartCode(m), 'SYNTHESIS_WHILE_QWEN_WRITES');
+  assert.equal(voiceStartCode(voiceStartMetrics([v({ wordsToRequestMs: 300, requestToSoundMs: 3000, behindAckMs: 2600, synthFirstAudioMs: 300, queueWaitMs: 50 })])), 'LARGEST_BEHIND_ACKNOWLEDGMENT');
+  assert.equal(voiceStartCode(voiceStartMetrics([{ at: T, answeredBy: 'qwen' }])), 'NOT_RECORDED_ON_THIS_BUILD');
+});
+
+test('C9 head start: adopted and dropped counted with their costs; a loss is said, never assumed', () => {
+  const h = (headStart, o = {}) => ({ at: T, answeredBy: headStart === 'adopted' ? 'qwen' : 'apple', route: { headStart, preScreen: 'question-word', tier: 'apple-model' }, stages: { speechEnd: T, firstAudioOut: T + (o.answer ?? 5000) },
+    waits: [{ name: 'routing-decision', ms: o.decision ?? 1400 }], apple: headStart === 'dropped' ? { ttftMs: o.ttft ?? 2800 } : null, qwen: headStart === 'adopted' ? { promptReadMs: 900 } : null });
+  const plainApple = { at: T, answeredBy: 'apple', route: { path: 'light' }, stages: {}, apple: { ttftMs: 1700 } };
+  const loss = headStartMetrics([h('adopted'), h('dropped'), h('dropped'), h('dropped'), h('dropped'), plainApple]);
+  assert.deepEqual([loss.adopted, loss.dropped, loss.droppedCostToAppleMs], [1, 4, 1100]);
+  assert.equal(headStartCode(loss), 'LOSS_MORE_DROPPED_THAN_ADOPTED');
+  assert.equal(headStartCode(headStartMetrics([h('adopted'), h('adopted'), h('adopted'), h('dropped'), h('dropped')])), 'GAIN_MORE_ADOPTED_THAN_DROPPED');
+  assert.equal(headStartCode(headStartMetrics([h('adopted')])), 'TOO_FEW_TO_JUDGE', 'one adopted head start (onit-a) is not enough to judge');
+  assert.equal(headStartCode(headStartMetrics([plainApple])), 'NO_HEAD_STARTS');
+});
+
+test('load: the code names where the slowest call went', () => {
+  const l = (load) => ({ at: T, load });
+  assert.equal(loadCode(loadMetrics([l({ calls: 3, pageWorstMs: 4100, launcherWorstMs: 40, nativeWorstMs: 12, lagWorstMs: 80, stalledWorstMs: 3900 })])), 'SLOWEST_BROWSER_HELD_REQUESTS');
+  assert.equal(loadCode(loadMetrics([l({ calls: 3, pageWorstMs: 4100, launcherWorstMs: 4000, nativeWorstMs: 3900, lagWorstMs: 60, stalledWorstMs: 5 })])), 'SLOWEST_NATIVE_APP_SLOW');
+  assert.equal(loadCode(loadMetrics([l({ calls: 3, pageWorstMs: 4100, launcherWorstMs: 4000, nativeWorstMs: 20, lagWorstMs: 60, stalledWorstMs: 5 })])), 'SLOWEST_LAUNCHER_SLOW');
+  assert.equal(loadCode(loadMetrics([l({ calls: 3, pageWorstMs: 4100, launcherWorstMs: 30, nativeWorstMs: 20, lagWorstMs: 3800, stalledWorstMs: 5 })])), 'SLOWEST_PAGE_THREAD_BUSY');
+  assert.equal(loadCode(loadMetrics([l({ calls: 2, pageWorstMs: 90, lagWorstMs: 0 })])), 'NO_SLOW_CALLS');
+  assert.equal(loadCode(loadMetrics([{ at: T }])), 'NOT_RECORDED_ON_THIS_BUILD');
+});
+
+test('P4 spoken part: five sentences found by their words; how each was closed, cut-offs, restarts, starts; no text in the numbers', () => {
+  assert.equal(SPOKEN.length, 5);
+  assert.deepEqual([spokenMatch('what is that'), spokenMatch('What is the capital of France'), spokenMatch('tell me in one sentence why the sky is blue'), spokenMatch('thanks that helps'), spokenMatch('play some music')], ['p1', 'p2', 'p3', 'p5', null]);
+  const s = (text, at, o = {}) => ({ at, answeredBy: 'apple', stages: { speechEnd: at, firstAudioOut: at + (o.sound ?? 1500), turnEnd: at + 5000 }, finish: o.finish, waits: o.waits ?? [{ name: 'end-of-speech-delay', ms: o.finish?.silenceMs ?? 2200 }],
+    outcome: { delivery: o.why ? 'cancelled' : 'heard', ...(o.why ? { unheardReason: o.why } : {}), ...(o.cutOff ? { cutOff: true } : {}) }, ...(o.ack ? { ack: o.ack } : {}), text: { prompt: text, response: 'never read' } });
+  const quick = { rule: 'complete-request', silenceMs: 350 }, slow = { rule: 'default', silenceMs: 2200 };
+  const recs = [s('What is that?', T, { finish: quick }), s('What is the capital of France?', T + 10_000, { finish: quick }),
+    s('Tell me', T + 20_000, { finish: slow, why: 'late-revision', cutOff: true }), s('Tell me, in one sentence, why the sky is blue.', T + 20_400, { finish: slow, cutOff: true, waits: [{ name: 'revision-settle', ms: 380 }, { name: 'end-of-speech-delay', ms: 2200 }], ack: { doing: 'thinking', line: 0, heard: true } }),
+    s('I am thinking about moving my desk closer to the window so what should I check first', T + 40_000, { finish: quick }), s('Thanks, that helps.', T + 50_000, { finish: slow })];
+  const m = spokenMetrics(recs, [{ kind: 'conversation-start', outcome: 'answered', firstSoundMs: 2100 }]);
+  assert.deepEqual([m.sentencesHeard, m.replies, m.finishCompleteRequest, m.finishDefault, m.finishCompleteMedianMs, m.cutOffs, m.restarts, m.revisionSettleMedianMs, m.pointingClosedEarly, m.starts, m.startsAnswered, m.ackHeard],
+    [5, 5, 3, 2, 350, 1, 0, 380, true, 1, 1, 1], '"Tell me" alone matched no sentence; the full sentence carries the cut-off');
+  assert.doesNotMatch(JSON.stringify(m), /sky|France|desk|never read/);
+});
+
+test('P3: a step that waits says so with a sound, sets its marker, and "r" reads the last run again without resetting it', async () => {
+  const root = tmpRoot();
+  try {
+    let out = ''; const asked = [];
+    const ctx = (answer, now) => ({ root, now: () => now, settleMs: 0, silent: true, out: { write: (s) => { out += s; } }, ask: async (qn) => { asked.push(qn); return answer; }, fetchImpl: fetchWith({}) });
+    const first = await ownerPart(ctx('y', T), 'speed', ASK_SPEED);
+    assert.deepEqual([first.since, first.reread, readMarkers({ root }).speed], [T, false, T]);
+    assert.match(out, /\u0007/); assert.match(out, /WAITING FOR YOU/);
+    assert.doesNotMatch(asked[0], /r to read the last run/, 'nothing to read again the first time');
+    const again = await ownerPart(ctx('r', T + 600_000), 'speed', ASK_SPEED);
+    assert.deepEqual([again.since, again.reread, readMarkers({ root }).speed], [T, true, T], 'the marker from the run itself is used and kept');
+    assert.match(asked[1], /r to read the last run again/);
+    assert.equal((await ownerPart(ctx('s', T + 700_000), 'speed', ASK_SPEED)).out.code, 'OWNER_SKIPPED');
+    assert.equal(readMarkers({ root }).speed, T);
+    for (const a of [ASK_SPEED, ASK_SPOKEN, ASK_DESK]) assert.match(a, /about (four|three) minutes|sandbox VM/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('P2: the speed step states the real duration; a reply the script ended is not "never heard"; kinds are counted by what LocAI did', async () => {
+  const root = tmpRoot();
+  try {
+    const script = loadScript(root).filter((t) => t.part === 'speed');
+    const turns = script.map((t, i) => ({ turnId: `r${i}`, at: T + 1000 + i * 9000, sessionId: 's', answeredBy: t.kind === 'light' ? 'apple' : 'qwen',
+      stages: { speechEnd: T + 1000 + i * 9000, turnStart: T + 1010 + i * 9000, firstAudioOut: T + 2500 + i * 9000, turnEnd: T + 8000 + i * 9000 },
+      route: t.kind === 'light' ? { path: 'light' } : t.id === 't3' ? { path: 'slow', preScreen: 'follow-up' } : t.kind === 'follow-up' ? { path: 'slow', preScreen: 'follow-up' } : { path: 'slow', preScreen: 'question-word' },
+      outcome: { delivery: 'interrupted', unheardReason: 'script-ended' }, qwen: null, apple: null, text: { prompt: t.text, response: 'never read' } }));
+    const ctx = { root, now: () => T, settleMs: 0, silent: true, out: { write: () => undefined }, ask: async () => 'y', fetchImpl: fetchWith({ '/tai/telemetry/turns': { turns } }) };
+    const r = await speedLightStep(ctx);
+    assert.equal(r.status, 'pass');
+    assert.deepEqual([r.metrics.turns, r.metrics.speedCheckDurationMs, r.metrics.scriptEnded], [5, 14 * 9000 + 6990, 15], 'fifteen sentences in about two minutes here; the receipt carries the real figure');
+    assert.deepEqual([unheardOf(turns).n, unheardOf(turns).of], [0, 15], 'ended by the script after its first sound: heard');
+    const k = await kindCountsStep(ctx);
+    assert.deepEqual([k.code, k.metrics.thinkingByScript, k.metrics.thinkingByWhatLocaiDid, k.metrics.followUpByScript, k.metrics.followUpByWhatLocaiDid, k.metrics.relabelled], ['SOME_TURNS_COUNTED_BY_WHAT_LOCAI_DID', 5, 4, 3, 4, 1],
+      'a "thinking" sentence LocAI kept with Qwen as a follow-up counts as a follow-up, here and on the Health card');
+    assert.equal(turnKind({ route: { path: 'slow', preScreen: 'follow-up' } }, 'thinking'), 'follow-up');
+    assert.equal(turnKind({ route: {} }, 'thinking'), 'thinking', 'the script\'s label decides only when the record says nothing');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('P5: the check-up runs only when the prompt text changed since the last passing run on this Mac', async () => {
+  const root = tmpRoot();
+  try {
+    let runs = 0, text = { old: 'old layout', new: 'new layout' };
+    const ctx = () => ({ root, now: () => T, checkupInstructions: async () => text, checkupRun: async () => { runs++; return { status: 'pass', code: 'CHECKUP_NEW_AT_LEAST_OLD', metrics: {} }; } });
+    assert.equal((await checkupGatedStep(ctx())).code, 'CHECKUP_NEW_AT_LEAST_OLD');
+    const second = await checkupGatedStep(ctx());
+    assert.deepEqual([second.status, second.code, runs], ['not-run', 'PROMPT_UNCHANGED_SINCE_PASS', 1], 'same text: not run, and never called a pass');
+    text = { old: 'old layout', new: 'new layout, one line changed' };
+    const third = await checkupGatedStep(ctx());
+    assert.deepEqual([third.code, third.metrics.promptChangedSincePass, runs], ['CHECKUP_NEW_AT_LEAST_OLD', true, 2]);
+    const failing = { root, now: () => T, checkupInstructions: async () => ({ old: 'a', new: 'b' }), checkupRun: async () => ({ status: 'fail', code: 'CHECKUP_NEW_WORSE', metrics: {} }) };
+    await checkupGatedStep(failing); let again = 0;
+    await checkupGatedStep({ ...failing, checkupRun: async () => { again++; return { status: 'fail', code: 'CHECKUP_NEW_WORSE', metrics: {} }; } });
+    assert.equal(again, 1, 'a failing run is never remembered as passing');
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('P6: fm respond --model pcc on LocAI\'s own sentence and a synthetic picture, at most two calls; report only', async () => {
+  const calls = [];
+  const exec = async (cmd, args) => { calls.push([cmd, ...args]); return { ms: args.includes('--image') ? 4200 : 2100, code: 0, chars: 30 }; };
+  const cloud = { at: T - 1000, answeredBy: 'cloud', stages: { speechEnd: T - 1000, firstAudioOut: T + 5000 }, waits: [{ name: 'private-cloud', ms: 5200 }] };
+  const r = await pccStep({ exec, now: () => T, fetchImpl: fetchWith({ '/tai/telemetry/turns': { turns: [cloud] } }) });
+  assert.deepEqual([r.status, r.code, r.metrics.calls, r.metrics.textMs, r.metrics.pictureMs, r.metrics.shortcutTurnsWeek, r.metrics.shortcutWaitMedianMs], ['pass', 'MEASURED_TEXT_AND_PICTURE', 2, 2100, 4200, 1, 5200]);
+  assert.ok(calls.length <= PCC_MAX_CALLS && calls.every((c) => c[0] === 'fm' && c[1] === 'respond' && c[3] === 'pcc'));
+  assert.equal(calls[0].at(-1), PCC_SENTENCE, 'only LocAI\'s own fixed sentence is sent, never a turn\'s words');
+  assert.doesNotMatch(JSON.stringify(r), /sky|shape/);
+  assert.equal((await pccStep({ exec: async () => ({ ms: 3, code: 'ENOENT', chars: 0 }), now: () => T, fetchImpl: fetchWith({}) })).code, 'FM_NOT_FOUND');
+  const noPic = await pccStep({ exec: async (_c, a) => (a.includes('--image') ? { ms: 50, code: 2, chars: 0 } : { ms: 1900, code: 0, chars: 12 }), now: () => T, fetchImpl: fetchWith({ '/tai/telemetry/turns': { turns: [] } }) });
+  assert.deepEqual([noPic.code, noPic.metrics.pictureExit], ['MEASURED_TEXT_ONLY', 2], 'a picture the tool will not take is reported with its exit code, not as a failure of LocAI');
+});

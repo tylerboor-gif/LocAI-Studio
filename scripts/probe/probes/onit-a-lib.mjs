@@ -9,7 +9,7 @@
 import { launcher } from './launcher-client.mjs';
 import { getScriptSince, loadScript, readTurns, scriptTurns, turnMetrics, setScriptSince } from './onit-lib.mjs';
 import { ASK as SPEED_CHECK_ASK } from './onit-turns.mjs';
-import { TARGETS, RULES, ackMs, answerMs, firstSoundMs, finishMs, hadAck, isLight, isLook, median, replacedBeforeSoundOf, unheardOf, waitedOnRouting, worstTenth } from '../../tai-store/turn-measures.mjs';
+import { turnKind, TARGETS, RULES, ackMs, answerMs, firstSoundMs, finishMs, hadAck, isLight, isLook, median, replacedBeforeSoundOf, unheardOf, waitedOnRouting, worstTenth } from '../../tai-store/turn-measures.mjs';
 
 const DAY = 86_400_000, WEEK_DAYS = 7;
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
@@ -72,10 +72,14 @@ export function kindMetrics(kind, found, scripted) {
 }
 export async function kindStep(ctx, kind) {
   const r = await speedCheck(ctx); if (r.notRun) return r.notRun;
-  const want = r.script.filter((t) => t.kind === kind).length, found = r.found.filter((t) => t.kind === kind);
+  // Checkpoint A: a turn counts by what LocAI did with it (turnKind: the Health card's rule), not by the script's label;
+  // `scripted` is how many sentences the script labels this way, `turns` how many the figure rests on.
+  const want = r.script.filter((t) => t.kind === kind).length, figure = r.found.filter((t) => FIGURE_KINDS.includes(t.kind));
+  const found = figure.filter((t) => turnKind(t.record, t.kind) === kind);
   const { metrics, code } = kindMetrics(kind, found, want);
-  if (!found.length) return { status: 'not-run', code: 'NO_SPEED_CHECK_TURNS', metrics: { scripted: want, turns: 0 } };
-  if (found.length < want) return { status: 'fail', code: 'SPEED_CHECK_INCOMPLETE', metrics };
+  if (!figure.length) return { status: 'not-run', code: 'NO_SPEED_CHECK_TURNS', metrics: { scripted: want, turns: 0 } };
+  if (figure.length < r.script.filter((t) => FIGURE_KINDS.includes(t.kind)).length) return { status: 'fail', code: 'SPEED_CHECK_INCOMPLETE', metrics };
+  if (!found.length) return { status: 'not-run', code: 'NO_TURNS_OF_THIS_KIND', metrics };
   if (!metrics.withSound) return { status: 'fail', code: 'NO_REPLY_HAD_A_SOUND', metrics };
   return { status: 'pass', code, metrics };
 }
@@ -100,7 +104,7 @@ export function ackCounts(found) {
     const r = t.record, a = answerMs(r), ack = hadAck(r);
     if (isLight(r, t.kind)) { if (a != null && a <= RULES.lightInTimeMs) { m.lightInTime++; if (ack) m.lightInTimeWithAck++; } continue; }
     if (a != null && a <= RULES.ackAfterMs) continue;
-    const k = t.kind === 'follow-up' ? 'followUpSlow' : 'thinkingSlow';
+    const k = turnKind(r, t.kind) === 'follow-up' ? 'followUpSlow' : 'thinkingSlow';
     m[k]++; if (ack) m[`${k}WithAck`]++;
   }
   m.ackAfterMs = RULES.ackAfterMs; m.lightInTimeMs = RULES.lightInTimeMs;

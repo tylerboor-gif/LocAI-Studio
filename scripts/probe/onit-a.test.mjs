@@ -28,11 +28,15 @@ const launcherWith = (turns, extra = {}) => async (url) => ({ ok: true, status: 
 } });
 const noText = (x) => assert.doesNotMatch(JSON.stringify(x), /never read|kitchen knife|guitar solo|Good morning|what is this/i, 'no conversation text in a result');
 
-test('the stage is registered with its steps in order, and the script gained two questions Apple may refuse', () => {
+test('onit-a is six parts Ty runs alone, each with its own steps; the script kept two questions Apple may refuse', () => {
   const { list } = loadProbeList(ROOT);
-  assert.deepEqual(list.stages['onit-a'].filter((id) => id.startsWith('onit-a-')),
-    ['onit-a-light', 'onit-a-thinking', 'onit-a-follow-up', 'onit-a-ack', 'onit-a-cut-offs', 'onit-a-apple-refuses', 'onit-a-unheard', 'onit-a-starts', 'onit-a-desk-look', 'onit-a-apple-picture',
-      'onit-a-qwen-cache', 'onit-a-follow-up-shadow', 'onit-a-qwen-picture-cache', 'onit-a-handover-note', 'onit-a-thread', 'onit-a-recall-topic', 'onit-a-checkup-layouts']);
+  assert.equal(list.stages['onit-a'], undefined, 'the 45-minute stage is gone');
+  const parts = ['onit-a-speed', 'onit-a-spoken', 'onit-a-continuity', 'onit-a-desk', 'onit-a-checkup', 'onit-a-week'];
+  for (const p of parts) { assert.ok(Array.isArray(list.stages[p]) && list.stages[p].length >= 5, p); for (const id of list.stages[p]) assert.ok(list.probes[id], `${p}: ${id}`); }
+  const asks = { 'onit-a-speed': 'onit-a-speed-light', 'onit-a-spoken': 'onit-a-spoken', 'onit-a-continuity': 'onit-a-continuity-ask', 'onit-a-desk': 'onit-a-desk-look-part' };
+  for (const [p, id] of Object.entries(asks)) assert.equal(list.stages[p].filter((x) => ['onit-a-speed-light', 'onit-a-spoken', 'onit-a-continuity-ask', 'onit-a-desk-look-part'].includes(x)).join(), id, `${p} asks Ty for one thing`);
+  assert.ok(list.stages['onit-a-checkup'].includes('onit-a-checkup-gated') && !list.stages['onit-a-speed'].includes('onit-a-checkup-layouts'), 'the check-up is its own part');
+  for (const id of ['onit-a-speed-light', 'onit-a-spoken', 'onit-a-continuity-ask', 'onit-a-desk-look-part']) assert.ok(list.probes[id].timeoutSec >= 900, `${id}: the limit is well past its honest estimate`);
   assert.deepEqual([of('light').length, of('thinking').length, of('follow-up').length, of('apple-may-refuse').length], [5, 5, 3, 2]);
   assert.deepEqual(TARGETS, { lightFirstSoundMs: 3000, thinkingAckMs: 2000, thinkingAnswerMs: 5000, followUpFirstSoundMs: 4000, lightRoutingWaits: 0, qwenPromptReadMs: 1500, finishCompleteMs: 1000, deskAckMs: 2500, deskAnswerMs: 10_000, unheardShare: 0.1 });
 });
@@ -72,7 +76,7 @@ test('the acknowledgment: fired on slow answers, not on quick light answers; cod
     ...found('apple-may-refuse', (t, i) => rec(t.text, T + i, { answer: 9000 }))];
   const m = ackCounts(ok);
   assert.deepEqual([m.thinkingSlow, m.thinkingSlowWithAck, m.lightInTime, m.lightInTimeWithAck, m.missing, m.extra], [5, 5, 5, 0, 0, 0], 'the questions Apple may refuse are not judged here');
-  const bad = ackCounts([...found('follow-up', (t, i) => rec(t.text, T + i, { path: 'slow', answer: 4000 })), ...found('light', (t, i) => rec(t.text, T + i, { path: 'light', ack: 1200, answer: 2500 }))]);
+  const bad = ackCounts([...found('follow-up', (t, i) => rec(t.text, T + i, { path: 'slow', route: { preScreen: 'follow-up' }, answer: 4000 })), ...found('light', (t, i) => rec(t.text, T + i, { path: 'light', ack: 1200, answer: 2500 }))]);
   assert.deepEqual([bad.followUpSlow, bad.followUpSlowWithAck, bad.missing, bad.extra], [3, 0, 3, 5]);
   const fast = ackCounts(found('thinking', (t, i) => rec(t.text, T + i, { path: 'slow', answer: 1100 })));
   assert.equal(fast.thinkingSlow, 0, 'an answer inside 1.2 s needs no acknowledgment');
