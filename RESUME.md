@@ -46,9 +46,13 @@ Checkpoint A and give him the `onit-a` command.**
 | Gate | State |
 |---|---|
 | 0 (D0, measure first) | Built; `onit-0` passed on Ty's Mac. |
-| 1 (D1, the floor) | **In progress.** |
-| 2 (D2, Qwen stops re-reading) | Not started. |
-| 3 (D3, continuity) | Not started. |
+| 1 (D1, the floor) | Built, Linux only: [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md). **One piece still in work: the acknowledgment in the Pocket voice** (synthesise once at warm-up, replay). D1.10 (Apple against Qwen on a picture) not built: needs new Swift. |
+| 2 (D2, Qwen stops re-reading) | **In progress.** Diagnosis and the audit are done: [INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md). Why the cache stops at 1,024: reuse is only from a checkpoint every 512 tokens, and the prompt first changes at the date-and-time line about 1,150–1,300 tokens in (the working-mode line is first and the capability list sits mid-persona). Being built: fixed + slow text first and unchanging, per-turn text moved to the final user message, the trim to about 3,000 characters, a `prime` request at warm-up, checkpoint settings, picture turns behind a Mac-only check, the check-up using the real prompt. |
+| 3 (D3, continuity) | **In progress:** the handover note, threads (four hours), recall by topic. Still to do after it: the check-up skill "Picks up where you left off" and the `onit-a` steps for Gates 2 and 3. |
+
+**How this session works:** the lead (Fable) designs and reviews; helpers build one slice each with a list of files
+they own. Work-in-progress commits are pushed often and say "not a candidate". A gate is done when its report is in
+`docs/build-contract/v6.8.7.4/` and the quick lane has been run.
 
 ## Continue here (for a fresh session)
 
@@ -77,6 +81,27 @@ Checkpoint A and give him the `onit-a` command.**
 - Probes: `scripts/probe/probes/onit-*.mjs`.
 
 ## Questions for Ty
+
+**New at Gates 1–2 (2026-11-16):**
+
+- **A. The acknowledgment on a light turn.** The plan says 1.2 s for every turn. Apple's floor is about 2.7 s, so
+  every light turn would get "Thinking about that." before a two-word answer. Built: a light turn gets one only if it
+  passes 3.0 s (your target) or Apple hands it up. Is that right?
+- **B. Deep follow-ups and Apple's private cloud.** A follow-up to a Qwen answer now goes straight to Qwen with no
+  routing decision (that is what removes the 1.5 s). So a deep follow-up no longer goes up to the private cloud by
+  itself; "think harder" still does, and so does a non-answer from Qwen. Acceptable?
+- **C. Replies replaced before any sound** are counted on their own line and left out of the "never heard" share
+  (nothing had been said). Agree?
+- **D. Apple against Qwen on a picture (D1.10).** Apple's model cannot be handed a picture through anything LocAI has.
+  It needs a new piece of Swift that cannot be compiled or proven from Linux. Write it blind for you to try, or leave
+  it for a later build?
+- **E. The check-up never used Qwen's real prompt** (a 90-character stand-in), so "check-up unchanged" could not see a
+  bad trim. Gate 2 makes it use the real prompt where that is a small change; the comparison then starts from a new
+  check-up on your Mac, not from `onit-0`.
+- **F. Conversations dropping at the start:** measured only. A possible cause in the code (any error event from LocAI
+  Voice, even a harmless one, ends the conversation) is not fixed until `onit-a` names it.
+
+**Earlier:**
 
 1. **"Stays fast".** The plan says to measure the whole turn through the production path. A check-up runs silently in
    the launcher and cannot speak a turn, so the skill's verdict now comes from your **real turns** (the same first-words

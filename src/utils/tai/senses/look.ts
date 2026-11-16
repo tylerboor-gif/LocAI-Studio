@@ -17,6 +17,7 @@
 // what actually happened: selecting → capturing → confirming (owner inspects) → armed → sending → examining (Qwen has
 // the pixels) → responding → answered / refused / failed / cancelled, or discarded. Apple Intelligence cannot see
 // pixels; looks are offered only with a Qwen option.
+import { noteUnheardCause } from '../telemetry/turnTimings';
 import { nativeConsentGrant, nativeLook, launcherGet, launcherPost, nativeInvoke, type NativeReceipt } from '../nativeClient';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { CAMERA_LOOK_PURPOSE } from '../cameraPolicy';
@@ -205,6 +206,8 @@ function replaceOperation() {
   return state.operationId + 1;
 }
 export function requestLook(source: LookSource, question: string | null = null, opts: { direct?: boolean; subject?: LookSubject } = {}): number {
+  // v6.8.7.4 D1.7: a reply still working on the previous look is stopped by this one (its signal follows the operation).
+  if (['sending', 'examining', 'responding'].includes(state.phase)) noteUnheardCause('new-look');
   const operationId = replaceOperation();
   set({ ...idle(), operationId, source, question, phase: 'requested', direct: opts.direct === true, surface, subject: source === 'camera' ? opts.subject ?? null : null });
   return operationId;

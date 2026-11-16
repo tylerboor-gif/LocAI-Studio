@@ -6,6 +6,7 @@
 // clears its draft only when the outcome is `accepted`. Round 1: typed prompts were silently recorded as notes (no
 // session) or lost, while spoken prompts worked.
 import { noteUnheardCause } from './telemetry/turnTimings';
+import { replySpeaking } from './floor/replySpeaking';
 import type { TaiSessionController } from './sessionController';
 import type { TaiSessionMode } from './sessionProtocol';
 import { bindTurnOrigin, closeTurnOrigin, originPhrase, type TurnOrigin } from './origin/turnOrigin';
@@ -39,8 +40,8 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
   const origin = o.origin ?? { kind: 'local' as const }, from = originPhrase(origin);
   // v6.8.7.4 D0: a newer typed turn, not Ty's Stop. D1.7: a reply already speaking is not stopped by it (the turn waits for
   // the reply to finish), so nothing is noted for it.
-  const now = controller.getSnapshot(), active = now.activeResponseId ? now.turns.find(t => t.role === 'assistant' && t.responseId === now.activeResponseId) : null;
-  if (now.activeResponseId && !(active?.role === 'assistant' && (active.delivery === 'playing' || active.playbackStartedAt != null))) noteUnheardCause('replaced');
+  const now = controller.getSnapshot();
+  if (now.activeResponseId && !replySpeaking(now)) noteUnheardCause('replaced');
   const out = await controller.submitTyped(text, { ...(from ? { from } : {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
   return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason };
 }

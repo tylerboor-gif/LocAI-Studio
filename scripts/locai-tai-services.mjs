@@ -108,6 +108,19 @@ const VERBS = {
     // the reply ended) instead of occupying the serial worker for audio nobody will play.
     return { utteranceId: c.utteranceId, text: c.text, voiceId: c.voiceId, ...(typeof c.replyId === 'string' && /^[\w.:-]{1,80}$/.test(c.replyId) ? { replyId: c.replyId } : {}) };
   },
+  /* v6.8.7.4 D1.2: TAI's acknowledgment lines in his Pocket voice, synthesised once in the background (never on a turn's
+     path) and kept in memory; `ackSpeak` replays one as a sentence of the reply (same playback, Stop and barge-in). */
+  ackPrepare: (c) => {
+    if (typeof c.voiceId !== 'string' || !isPocketVoiceId(c.voiceId)) throw new Error('ackPrepare needs a Kyutai Pocket TTS voice id');
+    if (!Array.isArray(c.lines) || !c.lines.length || c.lines.length > 16 || !c.lines.every(l => typeof l === 'string' && l.trim() && l.length <= 80)) throw new Error('ackPrepare needs 1–16 short lines');
+    return { voiceId: c.voiceId, lines: [...new Set(c.lines)] };
+  },
+  ackSpeak: (c) => {
+    const base = VERBS.speak(c);
+    if (typeof c.voiceId !== 'string' || !isPocketVoiceId(c.voiceId)) throw new Error('ackSpeak needs a Kyutai Pocket TTS voice id');
+    if (c.text.length > 80) throw new Error('ackSpeak replays one short line');
+    return { ...base, voiceId: c.voiceId, ...(typeof c.speed === 'number' && c.speed >= 0.75 && c.speed <= 1.5 && c.speed !== 1 ? { speed: c.speed } : {}) };
+  },
   scribeStop: () => ({}),
   scribeCancel: () => ({}),
   scribeStatus: () => ({}),
@@ -383,6 +396,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   function abortReplyJobs(match, why) { for (const [k, j] of [...jobs]) if (!j.claimed && match(j.info.replyId)) { j.ac.abort(why); j.wake?.(); jobs.delete(k); } }
   function startJob(f, purpose) {
     if (heldJobs.size) yieldHeld(purpose);
+    ackYield();   // v6.8.7.4 D1.2: the acknowledgment warm-up never holds up a reply's sentence
     const ac = new AbortController(), info = { purpose, utteranceId: f.utteranceId, ...(f.replyId ? { replyId: f.replyId } : {}) };
     const job = { id: f.utteranceId, text: f.text, voiceId: f.voiceId, chunks: [], done: false, error: null, metrics: null, wake: null, ac, at: now(), info, claimed: false };
     const poke = () => { const w = job.wake; job.wake = null; w?.(); };
@@ -580,6 +594,60 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     } catch (e) { deliver({ type: 'error', code: 'play-audio', message: `LocAI Voice could not play the generated audio: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
     finally { jobs.delete(job.id); }
   }
+  /* ── v6.8.7.4 D1.2 — the acknowledgment lines, kept in TAI's Pocket voice ─────────────────────────────────────────
+     Synthesised once per voice through the same Pocket synthesis a reply's sentence uses (same voice; speed is applied at
+     playback, as for a reply), one line at a time and only while no reply is being synthesised or played: a reply's job
+     starting cancels the line in progress, which is tried again afterwards. Kept in memory for the current voice only;
+     another voice, or LocAI Voice stopping, drops it. Nothing is downloaded, deleted or replaced (house rule 5). */
+  const ACK_WARM_GIVE_UP_MS = 120_000;
+  let ack = null;   // { voiceId, lines: Map<text, chunks>, pending: text[], current: AbortController | null }
+  const ackBusy = () => jobs.size > 0 || heldJobs.size > 0 || activeSpeaks.size > 0;
+  function ackYield() { const c = ack?.current; if (c && !c.signal.aborted) c.abort('yield-to-reply'); }
+  function ackDrop() { ackYield(); ack = null; }
+  function ackPrepare(f) {
+    if (ack?.voiceId !== f.voiceId) { ackDrop(); ack = { voiceId: f.voiceId, lines: new Map(), pending: [], current: null, failures: 0 }; }
+    const state = ack, ready = f.lines.filter(l => state.lines.has(l));
+    const fresh = f.lines.filter(l => !state.lines.has(l) && !state.pending.includes(l));
+    const idle = !state.pending.length;
+    state.pending.push(...fresh);
+    if (idle && state.pending.length) void ackWarmLoop(state);
+    return { ready, pending: [...state.pending] };
+  }
+  async function ackWarmLoop(state) {
+    const pause = (ms) => new Promise(r => { const t = setTimeout(r, ms); t.unref?.(); });
+    const started = now();
+    while (ack === state && state.pending.length) {
+      // Only when the voice is loaded and nothing of a reply is being synthesised or played.
+      if (ackBusy() || !pocket.isWarm(state.voiceId)) { if (now() - started > ACK_WARM_GIVE_UP_MS && !pocket.isWarm(state.voiceId)) { state.pending.length = 0; return; } await pause(150); continue; }
+      const text = state.pending[0], ac = new AbortController(), chunks = [];
+      state.current = ac;
+      let failed = null;
+      try { await pocket.synthesize({ voiceId: state.voiceId, text }, c => { chunks.push(c); if (ackBusy()) ac.abort('yield-to-reply'); }, ac.signal, { purpose: 'acknowledgment' }); }
+      catch (e) { failed = e; }
+      state.current = null;
+      if (ack !== state) return;
+      if (ac.signal.aborted) { await pause(150); continue; }   // yielded to a reply: tried again once it is done
+      if (failed || !chunks.length) { if (++state.failures > 8) { state.pending.length = 0; return; } state.pending.push(state.pending.shift()); await pause(500); continue; }
+      state.pending.shift(); state.lines.set(text, chunks);
+      deliver({ type: 'ackReady', voiceId: state.voiceId, text, at: now() });
+    }
+  }
+  /** Replay a kept line as one sentence of the reply `replyId`: the same playAudio hand-off as a reply's sentence, so
+   *  LocAI Voice reports it (ttsStarted/ttsEnded), treats it as TAI speaking, and Stop or talking over it stops it. */
+  async function ackSpeak(f) {
+    const chunks = ack?.voiceId === f.voiceId ? ack.lines.get(f.text) : null;
+    if (!chunks) return false;
+    if (isStopped(f.replyId)) return true;
+    const meta = { utteranceId: f.utteranceId, text: f.text, engine: 'pocket', ...(f.replyId ? { replyId: f.replyId } : {}), ...(f.speed ? { speed: f.speed } : {}) };
+    if (f.replyId) activeSpeaks.add(f.replyId);
+    try {
+      let sent = 0;
+      for (const c of chunks) { if (isStopped(f.replyId)) return true; await voiceInvoke('playAudio', { ...meta, seq: ++sent, sampleRate: c.sampleRate, pcm16: c.pcm16, last: false }); }
+      if (!isStopped(f.replyId)) await voiceInvoke('playAudio', { ...meta, seq: sent + 1, last: true });
+    } catch (e) { deliver({ type: 'error', code: 'play-audio', message: `LocAI Voice could not play the acknowledgment: ${e.message}`, utteranceId: f.utteranceId, at: now() }); }
+    finally { if (f.replyId) activeSpeaks.delete(f.replyId); }
+    return true;
+  }
   /** Where a job was when its sentence's deadline passed (queued behind other work, loading, generating). No text. */
   function describeJob(job) {
     const r = job.info?.receipt;
@@ -699,6 +767,15 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     },
     async command(body) {
       const verb = String(body?.cmd ?? '');
+      if (verb === 'ackPrepare' || verb === 'ackSpeak') {   // v6.8.7.4 D1.2
+        let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
+        if (brokerStarting) await brokerStarting;
+        if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
+        if (verb === 'ackPrepare') return { code: 200, body: { ok: true, ...ackPrepare(f) } };
+        if (!(ack?.voiceId === f.voiceId && ack.lines.has(f.text))) return { code: 409, body: { error: 'That line is not ready in this voice.', code: 'not-ready' } };
+        void ackSpeak(f);
+        return { code: 202, body: { ok: true } };
+      }
       if (verb === 'speakGenerated' || verb === 'ttsPrefetch') {
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }
         if (brokerStarting) await brokerStarting;
@@ -741,7 +818,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       catch (e) { return { code: e.code === 'invalid' || e.code === 'bad-speak' ? 422 : 409, body: { error: e.message, code: e.code } }; }
     },
     async stop() {
-      abortGenerated('stop');
+      abortGenerated('stop'); ackDrop();
       if (native.status().apps.voice.state !== 'ready') return { code: 200, body: { ok: true, stopped: false, note: 'LocAI Voice is not running.' } };
       await retain({ ambient: true }); captureMode = null;
       voiceWasReady = false;
@@ -798,7 +875,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     let fields;
     try { fields = build(body); } catch (e) { return { code: 422, body: { error: e.message } }; }
     if (verb === 'replyEnd' || verb === 'interruptionPolicy') return { code: 202, body: { ok: true, forwarded: false } };
-    if (verb === 'speakGenerated' || verb === 'ttsPrefetch') return { code: 409, body: { error: 'Qwen3-TTS voices need LocAI Voice; the legacy speech helper does not play generated audio.' } };   // v6.8.3 helper: unchanged comparison path
+    if (verb === 'speakGenerated' || verb === 'ttsPrefetch' || verb === 'ackPrepare' || verb === 'ackSpeak') return { code: 409, body: { error: 'Qwen3-TTS voices need LocAI Voice; the legacy speech helper does not play generated audio.' } };   // v6.8.3 helper: unchanged comparison path
     if (verb === 'start' && fields.ambient) return { code: 409, body: { error: 'Ambient listening needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (SCRIBE_VERBS.has(verb)) return { code: 409, body: { error: 'Taking minutes needs LocAI Voice; the legacy speech helper (LOCAI_TAI_VOICE_PATH=legacy) does not have it.' } };
     if (!safeWrite(helper.stdin, JSON.stringify({ cmd: verb, ...fields }) + '\n', 'helper-stdin'))

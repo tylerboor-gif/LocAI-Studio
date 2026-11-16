@@ -244,7 +244,19 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     const guard = setTimeout(finish, ACK_PLAY_GUARD_MS);
     acks.set(utteranceId, { turnId, choice, finish, started: false });
     j.abort.signal.addEventListener('abort', finish, { once: true });
-    void command({ cmd: 'speak', utteranceId, text: choice.text, replyId: j.id, ...voiceFields(false) }).catch(finish);
+    // A Pocket voice replays the line's kept audio (the launcher refuses a line it does not hold: then nothing is said).
+    const speed = loadTtsPrefs().speed;
+    void command(ackBank.kept ? { cmd: 'ackSpeak', utteranceId, text: choice.text, replyId: j.id, voiceId, ...(speed !== 1 ? { speed } : {}) }
+      : { cmd: 'speak', utteranceId, text: choice.text, replyId: j.id, ...voiceFields(false) }).catch(finish);
+  }
+  /** v6.8.7.4 D1.2: warm-up, in the background: a Pocket voice's lines are synthesised once by the launcher and kept;
+   *  each becomes ready here when the launcher holds its audio (now, or later by `ackReady`). Never on a turn's path. */
+  function prepareAckLines(c: TaiAdapterConnectContext) {
+    const v = voiceId, lines = ackBank.prepare(v);
+    if (!lines.length) return;
+    void bridge.post('/tai/speech/command', { cmd: 'ackPrepare', voiceId: v, lines }).then(r => {
+      if (ctx === c && r.ok && Array.isArray(r.body.ready)) for (const l of r.body.ready) ackBank.markReady(v, String(l));
+    }).catch(() => undefined);
   }
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
@@ -622,6 +634,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       case 'partial': if (e.held === true) break; noteOwnerActivity(); emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); onPartial(String(e.turnId), String(e.text), at); break;
       // v6.8.7.4 D1.4: LocAI Voice dropped a turn heard over TAI that was never an interruption: nothing begun on it is kept.
       case 'echoSuppressed': if (e.reason === 'playback-turn-without-confirmed-interruption') { if (open?.id === e.turnId) clearOpen(); discardEarly(); } break;
+      case 'ackReady': if (typeof e.text === 'string') ackBank.markReady(typeof e.voiceId === 'string' ? e.voiceId : null, e.text); break;   // v6.8.7.4 D1.2
       case 'tuningApplied': if (e.values && typeof e.values === 'object') noteTuned(e.values as Record<string, unknown>); break;   // v6.8.7.4 D1.3: Ty's delays
       case 'final': onFinal(e, at); break;
       case 'ttsStarted': {
@@ -776,7 +789,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async connect(c) {
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
-      clearOpen(); lastPartialAt.clear(); ackBank.prepare(voiceId);   // v6.8.7.4 D1.2: the acknowledgment lines in this voice, once
+      clearOpen(); lastPartialAt.clear(); ackBank.drop();   // v6.8.7.4 D1.2: the lines are prepared afresh for this voice below
       if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');
@@ -789,6 +802,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
         throw new Error('This local option requires the native Apple speech helper (LocAI Voice). Simulated audio cannot be presented as a genuine local session.');
       const fmt: TaiAudioFormat = { channels: 1, sampleRateHz: 16000, encoding: 'system' };
       detachScribe?.(); detachScribe = scribeTransport(c);
+      prepareAckLines(c);
       emit({ type: 'session.connected', at: now(), inputFormat: fmt, outputFormat: { channels: 1, sampleRateHz: 0, encoding: 'system' }, model: responder.model });
     },
     async startCapture() {
@@ -813,7 +827,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       stream?.abort(); stream = null;
       await responder.close?.();
     },
-    dispose() { clearOpen(); discardEarly(); detachScribe?.(); detachScribe = null; scribeCapture = false; noteAmbientEngagement(false); reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
+    dispose() { clearOpen(); discardEarly(); ackBank.drop(); detachScribe?.(); detachScribe = null; scribeCapture = false; noteAmbientEngagement(false); reply?.abort.abort(); stream?.abort(); stream = null; ctx = null; for (const pending of speech.values()) pending.cancel(); for (const cancel of cancelledWaiters) cancel(); waiters.clear(); },
   };
   return adapter;
 }

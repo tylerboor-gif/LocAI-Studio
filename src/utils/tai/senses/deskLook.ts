@@ -15,7 +15,8 @@
 // starts and kept (refreshed in the background), not at look time; the picture can be taken as Ty asks (`prepare`) and
 // held a few seconds for the look; every wait in a look is bounded and ends in a true refusal; the Activity write runs
 // after the look is armed, never in its way. What a look shows the model and writes to Activity is unchanged.
-import { markTurn, noteUnheardCause, timedWait } from '../telemetry/turnTimings';
+import { markTurn, timedWait } from '../telemetry/turnTimings';
+import { noteReplacingCause } from '../floor/replySpeaking';
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookOperationCurrent, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
 import { liftKnownObject, liftLook } from './objectLift';
@@ -335,7 +336,7 @@ export class DeskLooks {
     if (talk.live && talk.cantSee) { await this.take('object', text, by, { number, side: rep.side }); this.deps.bubble(talk.cantSee); return; }
     const armed = await this.take('object', text, by, { number, side: rep.side });
     if (!armed) { this.deps.bubble(this.whyNot ?? NO_VISION_LINE); return; }
-    if (talk.live) { noteUnheardCause('desk-event'); await this.deps.say(text); return; }   // v6.8.7.4 D0: a reply this replaces says why
+    if (talk.live) { noteReplacingCause('desk-event'); await this.deps.say(text); return; }   // v6.8.7.4 D0: a reply this replaces says why (D1.7: none while one is speaking; it waits)
     // No conversation: one answer in text beside him. No session starts.
     this.deps.bubble('Looking…');
     try {
