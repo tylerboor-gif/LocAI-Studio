@@ -5,8 +5,9 @@
 // named waits. Ty starts it from Health; the `onit-0` probe then reads those records by the script's exact sentences
 // and posts numbers only. The script never runs by itself, and Stop ends it (house rule 3).
 import script from '../../../../scripts/probe/onit-script.json';
+import { armFollowUpShadow } from '../localBrain';
 
-export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse'; text: string }
+export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse' | 'thinking-shadow-lead' | 'follow-up-shadow'; text: string }
 export const SPEED_SCRIPT: readonly SpeedScriptTurn[] = script.turns as SpeedScriptTurn[];
 
 /** What the TAI host offers: the composer's own typed turn, and whether a reply is still under way. */
@@ -31,6 +32,8 @@ export async function runSpeedScript(o: { onProgress?: (p: SpeedScriptProgress) 
   for (const turn of turns) {
     if (o.signal?.aborted) return report({ done, total, state: 'stopped' });
     report({ done, total, state: 'running' });
+    // v6.8.7.4 Gate 2 (report only): the routing decision runs alongside this follow-up, unused, so its cost is measured.
+    if (turn.kind === 'follow-up-shadow') armFollowUpShadow();
     const out = await h.say(turn.text).catch(e => ({ accepted: false, reason: String((e as Error)?.message ?? e) }) as Awaited<ReturnType<SpeedScriptHost['say']>>);
     if (!out.accepted) return report({ done, total, state: 'failed', reason: out.reason ?? 'TAI did not take the question.' });
     const t0 = Date.now();
