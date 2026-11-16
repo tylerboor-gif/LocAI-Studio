@@ -54,6 +54,9 @@ export const memorySetBackend = (backend: 'apple-nl' | 'keyword' | 'browser') =>
 /** The owner's switch for the memory probe's aging step; the launcher refuses the route while it is off. */
 export const memorySetProbeAging = (allowed: boolean) => call<MemoryStatus>('probe-aging', { allowed });
 export const memoryReindex = () => call<{ indexed: number }>('reindex', {});
+/** v6.8.7.4 D3: TAI's handover note (its own kind in this store; never a memory, never returned by search). */
+export const handoverGet = () => call<{ note: import('./handoverNote').HandoverNote | null }>('handover').then(r => r.note ?? null);
+export const handoverPut = (note: import('./handoverNote').HandoverNote) => call<{ note: import('./handoverNote').HandoverNote }>('handover', { note }).then(r => r.note);
 
 /** MemoryContract v1 over the launcher store. */
 export function launcherMemory(manifest: MemoryStoreManifest): MemoryContract {

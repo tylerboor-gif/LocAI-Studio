@@ -19,6 +19,8 @@ import { newTaiSession, type TaiAssistantTurnV1, type TaiUserTurnV1 } from '../.
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../../src/utils/tai/floor/replySpeaking';
+import { ttsLauncher } from '../support/v6861-tts-launcher';
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 const until = async (f: () => boolean, label: string, ms = 5000) => { const end = Date.now() + ms; while (!f()) { if (Date.now() > end) throw new Error(`Timed out: ${label}`); await sleep(5); } };
@@ -112,6 +114,9 @@ let push: (e: HelperEvent) => void = () => {};
 const cmds: Cmd[] = [], events: Array<{ at: number; type: string; utteranceId?: string }> = [];
 const playing = new Map<string, { timers: Array<ReturnType<typeof setTimeout>>; started: boolean }>();
 let startDelay = 20, speakMs = 120, ackMs = 120;
+// The fake launcher's kept acknowledgment audio: a line is "synthesised" once per voice at warm-up (after warmMs), then replayed.
+const kept = new Map<string, Set<string>>(), synthesised: Array<{ voiceId: string; text: string }> = [];
+let warmMs = 150;
 const send = (e: HelperEvent) => { events.push({ at: Date.now(), type: e.type, utteranceId: e.utteranceId as string | undefined }); push(e); };
 const bridge: SpeechBridge = {
   get: async () => ({ ok: true, status: 200, body: { running: true, ready: true } }),
@@ -121,7 +126,14 @@ const bridge: SpeechBridge = {
       cmds.push({ at: Date.now(), cmd: String(b.cmd), utteranceId: b.utteranceId as string | undefined, text: b.text as string | undefined, replyId: b.replyId as string | undefined });
       if (b.cmd === 'hello') setTimeout(() => send({ type: 'ready', transcriberAvailable: true, fixture: true }), 1);
       if (b.cmd === 'start') setTimeout(() => send({ type: 'micStarted' }), 1);
-      if (b.cmd === 'speak') {
+      if (b.cmd === 'ackPrepare') {
+        const v = String(b.voiceId), lines = b.lines as string[], have = kept.get(v) ?? new Set<string>();
+        if (!kept.has(v)) { kept.clear(); kept.set(v, have); }   // another voice: the old one's audio is dropped
+        setTimeout(() => { for (const text of lines) if (kept.get(v) === have && !have.has(text)) { synthesised.push({ voiceId: v, text }); have.add(text); send({ type: 'ackReady', voiceId: v, text }); } }, warmMs);
+        return { ok: true, status: 200, body: { ok: true, ready: lines.filter(l => have.has(l)) } };
+      }
+      if (b.cmd === 'ackSpeak' && !kept.get(String(b.voiceId))?.has(String(b.text))) return { ok: false, status: 409, body: { error: 'not ready', code: 'not-ready' } };
+      if (b.cmd === 'speak' || b.cmd === 'speakGenerated' || b.cmd === 'ackSpeak') {
         const id = String(b.utteranceId), dur = id.endsWith('-ack') ? ackMs : speakMs, p = { timers: [] as Array<ReturnType<typeof setTimeout>>, started: false };
         playing.set(id, p);
         p.timers.push(setTimeout(() => { p.started = true; send({ type: 'ttsStarted', utteranceId: id }); }, startDelay));
@@ -145,11 +157,11 @@ const responder: TaiResponder = {
 };
 const records: TaiTurnRecord[] = [], decisions: Array<Record<string, unknown>> = [];
 const recorder = createTurnRecorder({ queue: r => { const i = records.findIndex(x => x.turnId === r.turnId); if (i >= 0) records[i] = r; else records.push(r); }, queueDecision: d => decisions.push(d) });
-async function session() {
+async function session(voiceId: string | null = null) {
   resetTurnTimingsForTests(); setTurnTimingClockForTests(null); resetTurnFloorForTests(); resetAcknowledgmentForTests(); resetEarlyStartForTests();
   cmds.length = 0; events.length = 0; asked.length = 0; records.length = 0; decisions.length = 0; replyDelay = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
   const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder, speechTimeoutMs: 5000 }) }, observe: (e, s) => recorder.observe(e, s) });
-  await c.start('qwen-local'); await sleep(10);
+  await c.start('qwen-local', { voiceId }); await sleep(10);
   return c;
 }
 const speaks = () => cmds.filter(x => x.cmd === 'speak');
@@ -309,6 +321,94 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_9.conversation_star
   await c.stop('stopped by owner');
   assert.deepEqual(decisions.map(d => d.outcome), ['answered'], 'answered once, and no early-drop record');
   assert.ok(Number(decisions[0].firstSoundMs) >= 0);
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.pocket_ack_kept_at_warm_up_and_replayed', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.connect → prepareAckLines (ackPrepare) → ackReady → ackBank.markReady; playAck → ackSpeak (replay); Stop' }, async () => {
+  kept.clear(); synthesised.length = 0; warmMs = 1500;
+  let c = await session('pocket:jane');
+  replyDelay = 1500;
+  assert.deepEqual(cmds.filter(x => x.cmd === 'ackPrepare').length, 1, 'warm-up asks for the lines once, at connect');
+  // Before the lines are kept: a slow turn gets no acknowledgment (never a synthesis on the turn).
+  await c.submitTyped('Tell me about the tides'); await until(() => replies(c)[0]?.delivery === 'heard', 'first answer', 6000);
+  assert.equal(cmds.filter(x => x.cmd === 'ackSpeak' || (x.text && ACK_LINES.thinking.includes(x.text))).length, 0, 'not ready: nothing said');
+  await until(() => synthesised.length === Object.values(ACK_LINES).flat().length, 'every line kept in Pocket', 3000);
+  assert.ok(synthesised.every(x => x.voiceId === 'pocket:jane'));
+  // Kept: replayed, and only replayed.
+  const before = synthesised.length;
+  await c.submitTyped('Tell me about the moon'); await until(() => replies(c)[1]?.delivery === 'heard', 'second answer', 6000);
+  const ackCmds = cmds.filter(x => x.cmd === 'ackSpeak');
+  assert.equal(ackCmds.length, 1); assert.ok(ACK_LINES.thinking.includes(ackCmds[0].text!)); assert.equal(ackCmds[0].replyId, replies(c)[1].responseId);
+  assert.equal(synthesised.length, before, 'no synthesis on the turn');
+  assert.ok(!cmds.some(x => (x.cmd === 'speakGenerated' || x.cmd === 'ttsPrefetch' || x.cmd === 'speak') && ACK_LINES.thinking.includes(x.text ?? '')), 'the line is never sent for synthesis');
+  await until(() => records.length === 2, 'records'); assert.deepEqual(records[1].ack, { doing: 'thinking', line: ACK_LINES.thinking.indexOf(ackCmds[0].text!) }); assert.equal(records[0].ack, undefined);
+  // Stop while the line plays: it stops, and the answer never speaks.
+  ackMs = 1500; replyDelay = 1300;
+  await c.submitTyped('One more question for you'); await until(() => events.some(e => e.type === 'ttsStarted' && e.utteranceId === `${replies(c)[2]?.responseId}-ack`), 'line playing', 4000);
+  noteUnheardCause('owner-stop'); await c.interrupt('stop-control');
+  await sleep(500);
+  assert.ok(events.some(e => e.type === 'ttsEnded' && e.utteranceId?.endsWith('-ack')), 'the line was stopped');
+  assert.ok(!speaks().some(x => x.replyId === replies(c)[2].responseId && x.cmd !== 'ackSpeak'), 'Stop: the answer never speaks');
+  await c.stop();
+  // Another voice: rebuilt. Jane's lines are not Anna's; a stale ackReady for Jane is ignored.
+  warmMs = 2500; c = await session('pocket:anna'); replyDelay = 1500;
+  push({ type: 'ackReady', voiceId: 'pocket:jane', text: 'Thinking about that.' });
+  await c.submitTyped('Question in a new voice'); await until(() => replies(c)[0]?.delivery === 'heard', 'answer in anna', 6000);
+  assert.equal(cmds.filter(x => x.cmd === 'ackSpeak').length, 0, 'Anna\'s lines were not ready yet');
+  await until(() => synthesised.some(x => x.voiceId === 'pocket:anna'), 'rebuilt for anna', 4000);
+  await c.stop();
+  warmMs = 150;
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.d1_7.callers_note_no_cause_while_a_reply_speaks', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'floor/replySpeaking.noteReplacingCause (TaiAppHost probe; deskLook, replicaStage, TaiAppHost callers)' }, async () => {
+  const c = await session();
+  const off = setReplySpeakingProbe(() => replySpeaking(c.getSnapshot()));
+  speakMs = 600;
+  await c.submitTyped('First question for you'); await until(() => replies(c)[0]?.delivery === 'playing', 'speaking');
+  resetTurnTimingsForTests();
+  noteReplacingCause('desk-event'); const ask = c.say('again from the desk');
+  assert.equal(recentUnheardCause(), null, 'a Desk Lab event that waits notes nothing');
+  await until(() => replies(c)[1]?.delivery === 'heard', 'the desk ask ran after the reply', 6000); await ask;
+  await until(() => records.length >= 2, 'records');
+  assert.equal(records[0].outcome.delivery, 'heard'); assert.equal(records[0].outcome.unheardReason, undefined, 'finished normally, no desk-event cause');
+  // Not speaking (thinking): the cause is noted, because the reply will be replaced.
+  replyDelay = 800; void c.submitTyped('Slow thinking question'); await sleep(50);
+  noteReplacingCause('desk-event'); assert.equal(recentUnheardCause(), 'desk-event');
+  off(); await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.launcher_keeps_pocket_lines_and_replays_them', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'locai-tai-services ackPrepare → ackWarmLoop (pocket.synthesize, yields to a reply) → ackReady; ackSpeak → playAudio (fixture LocAI Voice); interrupt; voice change drops' }, async () => {
+  const L = await ttsLauncher('all-downloaded', { LOCAI_POCKET_FIXTURE: '1' });
+  const post = (body: Record<string, unknown>) => L.bridge.post('/tai/speech/command', body);
+  const pocketJson = (path: string, body?: unknown) => L.fetcher(`/launcher/tai/pocket/${path}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }).then(r => r.json());
+  const ackReceipts = async () => ((await pocketJson('status')).receipts as Array<{ purpose?: string; outcome?: string }>).filter(r => r.purpose === 'acknowledgment');
+  try {
+    await L.listen();
+    await pocketJson('warm', { voiceId: 'pocket:jane' });
+    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r0-ack', replyId: 'r0', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409, 'nothing kept yet: refused, nothing said');
+    const prep = await post({ cmd: 'ackPrepare', voiceId: 'pocket:jane', lines: ['Let me think.', 'One moment.'] });
+    assert.equal(prep.ok, true); assert.deepEqual(prep.body.ready, []);
+    // A reply's sentence arrives during the warm-up: the warm-up yields to it.
+    await post({ cmd: 'speakGenerated', utteranceId: 'rr-s1', replyId: 'rr', voiceId: 'pocket:jane', fallbackVoiceId: 'fixture.voice.ava', text: 'The reply comes first.', whenNotReady: 'apple', final: true });
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'rr-s1'), 'the reply spoke');
+    assert.ok(!L.events.some(e => e.type === 'ttsFallback' && e.utteranceId === 'rr-s1'), 'the reply was not pushed to the fallback voice');
+    await until(() => L.events.filter(e => e.type === 'ackReady' && e.voiceId === 'pocket:jane').length === 2, 'both lines kept', 8000);
+    const made = (await ackReceipts()).filter(r => r.outcome === 'completed').length;
+    assert.equal(made, 2, 'each line synthesised once');
+    assert.deepEqual((await post({ cmd: 'ackPrepare', voiceId: 'pocket:jane', lines: ['Let me think.', 'One moment.'] })).body.ready, ['Let me think.', 'One moment.'], 'kept: nothing is made again');
+    // Replayed through LocAI Voice's playback, as a sentence of the reply; no synthesis.
+    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r1-ack', replyId: 'r1', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 202);
+    await until(() => L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'r1-ack'), 'the line played');
+    assert.ok(L.events.some(e => e.type === 'ttsStarted' && e.utteranceId === 'r1-ack' && e.generated === true), 'LocAI Voice played it as generated speech');
+    assert.equal((await ackReceipts()).filter(r => r.outcome === 'completed').length, made, 'replay is not synthesis');
+    // Stop while it is handed over: nothing more of it plays.
+    await post({ cmd: 'ackSpeak', utteranceId: 'r2-ack', replyId: 'r2', voiceId: 'pocket:jane', text: 'One moment.' });
+    await post({ cmd: 'interrupt', cause: 'stop-control' });
+    await sleep(800);
+    assert.ok(!L.events.some(e => e.type === 'ttsEnded' && e.utteranceId === 'r2-ack' && e.completed === true), 'Stop stops the line');
+    // Another voice: Jane's lines are dropped.
+    await post({ cmd: 'ackPrepare', voiceId: 'pocket:anna', lines: ['Let me think.'] });
+    assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r3-ack', replyId: 'r3', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409);
+  } finally { await L.close(); }
 });
 
 finishEvidenceSuite('v6.8.7.4 Gate 1 — the floor: acknowledgment, finishing, early start, unheard replies, start drops');

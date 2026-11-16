@@ -26,7 +26,8 @@ await provesAsync({ id: 'v687.continuity.working_mode_preserves_style_and_sessio
     const sent = calls.filter(c=>c.op==='respond'); assert.match(sent[0].args.prompt,/Propose changes for review/); assert.match(sent[1].args.prompt,/never repeat an uncertain submission/i);
     assert.equal(calls.some(c=>c.op==='grant'||c.op==='acquire'||c.op==='press'),false,'a working mode supplies no action authority');
     assert.equal(workingProfileFor('plan a trip','auto'),'planning'); assert.equal(workingProfileFor('inspect this window','auto'),'inspection');
-    assert.match(workingGuidance('research'),/General web research and unrestricted navigation are unavailable/);
+    // v6.8.7.4 D2 (audit C2): research mode no longer says web research is unavailable (the capability list may say it is on).
+    assert.equal(workingGuidance('research'),'Working state: research. Review only supplied or explicitly authorized sources.');
     assert.throws(()=>saveWorkingMode('unrestricted' as never));
   } finally { await brain.close!(); saveTaiProfile(beforeStyle); saveWorkingMode(beforeMode); }
 });

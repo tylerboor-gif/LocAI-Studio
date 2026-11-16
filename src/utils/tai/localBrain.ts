@@ -53,6 +53,13 @@ const HEAD_START_KEY = 'locai:tai:qwen-head-start:v1';
 export function loadQwenHeadStart(): boolean { try { return taiPrefGet(HEAD_START_KEY) !== 'off'; } catch { return true; } }
 export function saveQwenHeadStart(on: boolean) { taiPrefSet(HEAD_START_KEY, on ? 'on' : 'off'); revision++; for (const fn of listeners) fn(); }
 
+/** v6.8.7.4 D1.1 (planner, 2026-11-16; measurement only): the next follow-up also takes the typed decision alongside
+ *  Qwen, unused, so `onit-a` can report what it costs Qwen's first words and whether it would arrive before them.
+ *  Armed by the speed check for one turn; routing never reads the result. */
+let shadowArmed = false;
+export function armFollowUpShadow(): void { shadowArmed = true; }
+export function takeFollowUpShadow(): boolean { const on = shadowArmed; shadowArmed = false; return on; }
+
 /** Who answers an ordinary turn by the owner's own setting (after LocAI's image, file and calendar rules).
  *  `null`: the typed route decides (Automatic, on every Mac since v6.8.7.3). */
 export function localBrainChoice(p: LocalBrainPolicy, turn: { appleReady: boolean; ownerAskedQwen?: boolean }): { answer: 'apple' | 'qwen'; reason: string } | null {

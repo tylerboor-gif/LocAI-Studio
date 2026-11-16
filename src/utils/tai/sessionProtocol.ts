@@ -287,6 +287,9 @@ export interface TaiTurnRoute {
   path?: 'light' | 'slow';
   headStart?: 'adopted' | 'dropped';
   earlyRoute?: boolean;
+  /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
+   *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
+  shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
   nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice' };
   answeredModel?: { requested: string; resolved: string | null };
   /** v6.8.7.3 D1: why an automatic step up to Apple's private cloud was not taken (private sources, or the quota). */

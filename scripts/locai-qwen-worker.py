@@ -38,6 +38,21 @@ CONTEXT_TOKENS = 16384
 MAX_BODY = 256 * 1024
 MAX_OUTPUT_TOKENS = 768
 PREFIX_CACHE_MAX_GB = 1.0   # v6.8.6.3: the memory-only prefix cache's ceiling (16 GB Mac; the model stays resident)
+# v6.8.7.4 Gate 2 — the prefix cache's checkpoint settings, from the environment the launcher passes (cache_settings()).
+# Qwen3.5 mixes recurrent (linear-attention) layers with full attention, so mlx-vlm 0.7.8 reuses a prefix only from a
+# whole prompt-cache snapshot ("checkpoint") taken during prefill: at every `interval` tokens (the last `entries - 1` of
+# them) and one token before the prompt's end. A snapshot is reusable only when its every token is a prefix of the new
+# prompt. `entries` is also the total number of snapshots kept (oldest dropped first), and all snapshots share the
+# 1 GB ceiling. Defaults are the v6.8.6.3 values: what each snapshot costs depends on the model's cache sizes, which
+# could not be read off the Mac, so lowering the interval is left to a measured owner-Mac run.
+APC_CHECKPOINT_INTERVAL_DEFAULT, APC_CHECKPOINT_ENTRIES_DEFAULT = 512, 8
+APC_CHECKPOINT_INTERVAL_RANGE, APC_CHECKPOINT_ENTRIES_RANGE = (16, 4096), (2, 64)
+# v6.8.7.4 Gate 2 — priming: read a prompt's start into the prefix cache while TAI is idle (see MlxRuntime.prime).
+PRIME_TAILS = ("A", "B")      # two one-letter user turns; their renders differ only in that letter
+PRIME_GUARD = "A"             # one token after the shared start, so mlx-vlm's final checkpoint lands exactly on it
+PRIME_PREFILL_STEP = 128      # smaller prefill chunks than a turn's 512, so a real turn waits at most one short chunk
+PRIME_YIELD_WAIT_S = 5.0      # a turn that arrives during a prime waits this long (bounded) for it to stop
+PRIME_REMEMBER = 8            # primes remembered (by content hash) so the same content is not read twice
 # v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
 DEFAULT_TEMPERATURE, DEFAULT_TOP_P = 0.6, 0.95
 TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)

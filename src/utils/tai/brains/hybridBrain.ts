@@ -5,7 +5,7 @@
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor';
 import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
-import { loadQwenHeadStart } from '../localBrain';
+import { loadQwenHeadStart, takeFollowUpShadow } from '../localBrain';
 import { deskTurnIsMine } from '../senses/withDesk';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
@@ -262,6 +262,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // alongside the decision (his words are held until it lands), and the decision itself may already be under way from
       // the partial transcript.
       let head: SpeculativeQwen | null = null;
+      let shadow: { t0: number; ms: number | null; answer: string | null } | null = null;
       const typedDecision = async (): Promise<RouteDecision> => {
         if (deskRouted) return deskRouted;
         const early = takeEarly<RouteDecision | null>('routing-decision', text);
@@ -277,6 +278,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           return screen.flagged ? { ...d, preScreen: screen.why } : d;
         }
         const follow = screen.why === 'follow-up' && !deskRouted && !FRESH_WORDS.test(text) ? followUpKind(text) : null;
+        if (follow === 'question' && takeFollowUpShadow()) {
+          // Measurement only (onit-a): the typed decision runs alongside and is never used.
+          const sh = shadow = { t0: Date.now(), ms: null as number | null, answer: null as string | null };
+          void route(text, context, { appleReady }).then(d => { sh.ms = Date.now() - sh.t0; sh.answer = d.answer; }, () => undefined);
+        }
         if (follow === 'question') return { decisionId: `follow-${Date.now().toString(36)}`, answer: 'qwen', tier: 'rules', preScreen: 'follow-up',
           reason: "A follow-up to a turn Qwen answered (LocAI's rule, no router model): Qwen keeps the thread." };
         if (follow === 'remark') return { decisionId: `light-${Date.now().toString(36)}`, answer: 'apple', tier: 'rules',
@@ -397,6 +403,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       const taken = headStart; headStart = null;
       if (taken) context.onRoute?.({ answeredBy: 'qwen', headStart: 'adopted' });
       const qwenContext = taken ? null : withSenses(await assisted({ ...context, cloudAuto: undefined }), await timedWait(id, 'senses', senseTurn(calendarAsk ? 'calendar' : decision.intent, context, text)));
+      const shadowed = shadow as { t0: number; ms: number | null; answer: string | null } | null;
+      if (shadowed && context.onText) {
+        const pass = context.onText; let first = true;
+        context = { ...context, onText: (d: string) => { if (first) { first = false; context.onRoute?.({ answeredBy: 'qwen', shadowDecision: { firstWordsMs: Date.now() - shadowed.t0, decisionMs: shadowed.ms, arrivedBeforeFirstWords: shadowed.ms != null, ...(shadowed.answer ? { wouldAnswer: shadowed.answer as 'apple' | 'qwen' } : {}) } }); } pass(d); } };
+      }
       const askQwen = (onText?: (d: string) => void): Promise<string> => taken ? taken.adopt(onText) : qwen.respond(text, { ...qwenContext!, ...(onText ? { onText } : {}) });
       const by = escalationReason ? 'apple-then-qwen' : 'qwen';
       const answeredByQwen = () => {

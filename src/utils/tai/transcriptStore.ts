@@ -10,7 +10,10 @@ export interface TaiHistoryPreferences { enabled:boolean;maxSessions:10|20|50;ma
 export interface TaiHistoryEntry { id:string;title:string;mode:string;startedAt:number;updatedAt:number;bytes:number;state:string }
 export interface TaiHistoryIndex { version:1;preferences:TaiHistoryPreferences;entries:TaiHistoryEntry[];deletedIds:string[] }
 /** v6.8.5.1 #65 — `evidence` is optional and versioned on its own: records retained before it load unchanged. */
-export interface TaiTranscriptRecord { version:1;retainedAt:number;session:TaiSessionV1;rawAudioPersisted:false;evidence?:TaiSessionEvidenceV1 }
+export interface TaiTranscriptRecord { version:1;retainedAt:number;session:TaiSessionV1;rawAudioPersisted:false;evidence?:TaiSessionEvidenceV1;
+  /** v6.8.7.4 D3: each turn's source restrictions (sourcePolicy.ts) are kept with it, so a conversation carried into the next
+   *  one (memory/thread.ts) carries them too. Absent on records saved before: their restrictions are unknown. */
+  restrictionsKept?:true }
 const initial=():TaiHistoryIndex=>({version:1,preferences:{enabled:true,maxSessions:20,maxAgeDays:30},entries:[],deletedIds:[]});
 const listeners=new Set<()=>void>();let version=0;
 const changed=()=>{version++;for(const f of listeners)f();};
@@ -48,12 +51,13 @@ function prune(index:TaiHistoryIndex,at:number,writes:Record<string,IdbValue|nul
 /** Explicit projection. Future adapter audio/secret/opaque handle fields cannot enter the archive accidentally. */
 export function taiTranscriptRecord(s:TaiSessionV1,at=Date.now(),evidence?:TaiSessionEvidenceV1):TaiTranscriptRecord {
   if(!validId(s.sessionId))throw new Error('Invalid TAI session identity');
-  const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{
+  const marks=(t:TaiTurnV1)=>({...(t.restrictedSources?.length?{restrictedSources:[...t.restrictedSources]}:{}),...(t.mailDerived?{mailDerived:true as const}:{})});
+  const turns:TaiTurnV1[]=s.turns.map(t=>t.role==='user'?{...marks(t),
     id:t.id,role:'user',source:t.source,recognizedOn:t.recognizedOn,text:t.text,status:t.status,startedAt:t.startedAt,updatedAt:t.updatedAt,revisions:t.revisions,transcriptionReceipt:t.transcriptionReceipt,...(t.from?{from:t.from.slice(0,60)}:{}),
-  }:{id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
+  }:{...marks(t),id:t.id,role:'assistant',responseId:t.responseId,source:t.source,model:t.model,speechSource:t.speechSource,generationReceipt:t.generationReceipt,
     generatedText:t.generatedText,heardText:t.heardText,heardMs:t.heardMs,delivery:t.delivery,heardBasis:t.heardBasis,startedAt:t.startedAt,updatedAt:t.updatedAt,
     playbackStartedAt:t.playbackStartedAt,stopLatencyMs:t.stopLatencyMs,...(t.endedBy?{endedBy:t.endedBy}:{}),...(t.route?{route:t.route}:{}),...(t.interruptions?{interruptions:t.interruptions}:{}),cancelledRemotely:t.cancelledRemotely,evidenceReceipts:t.evidenceReceipts,governorRecommendation:t.governorRecommendation});
-  return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
+  return structuredClone({version:1,retainedAt:at,rawAudioPersisted:false,restrictionsKept:true,session:{version:s.version,sessionId:s.sessionId,mode:s.mode,voice:s.voice,state:s.state,epoch:s.epoch,
     startedAt:s.startedAt,endedAt:s.endedAt,inputFormat:s.inputFormat,outputFormat:s.outputFormat,turns,activeResponseId:s.activeResponseId,
     captureActive:s.captureActive,playbackResponseId:s.playbackResponseId,model:s.model,behaviorHash:s.behaviorHash,...(s.interruptionPolicy?{interruptionPolicy:s.interruptionPolicy}:{}),privacy:{...s.privacy,rawAudioPersisted:false},spend:s.spend,
     error:s.error,billing:s.billing,providerUsage:s.providerUsage,economicRequestId:s.economicRequestId},...(evidence?{evidence:projectEvidence(evidence)}:{})});
