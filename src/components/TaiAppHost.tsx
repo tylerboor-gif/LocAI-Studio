@@ -48,6 +48,7 @@ import type { SpaceId } from '../spaces';
 import { loadExperiments } from '../utils/testLab/experiments';
 import { useLabComposer, type ComposerSayOutcome } from '../utils/testLab/useLabComposer';
 import { LabComposer, LabComposerHelp } from './LabComposer';
+import { TaiThreadLine } from './tai/TaiThreadLine';   // v6.8.7.4 D3: "Continuing from 2:14 pm" and Start fresh
 import type { RadialContext, RadialSource, RehearsalReceipt } from './RadialSendTo';
 import { TaiCompanion, type TaiCompanionProps } from './tai/TaiCompanion';
 import { readDroppedImageText } from '../utils/tai/senses/vision';
@@ -646,7 +647,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onInterrupt: () => { stopSaying(); noteUnheardCause('owner-stop'); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
-          afterTurns: <><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
+          afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           minutesPanel: <TaiMinutesSettings cloudAvailable={cloudReady} />,
           approvals: <TaiRetrievalApprovals />, tools: <LabComposerHelp m={composer} />,

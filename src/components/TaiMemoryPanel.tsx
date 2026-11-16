@@ -7,7 +7,7 @@
 // a memory. Built from the shared blocks. Reads once when opened, on Refresh and when the log filter changes; no polling.
 import { useCallback, useEffect, useState } from 'react';
 import type { TaiMemory } from '../utils/tai/contracts';
-import { learnedLog, memoryExport, memoryForgetNoticed, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
+import { handoverGet, learnedLog, memoryExport, memoryForgetNoticed, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
 import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict } from './ui';
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
 import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
@@ -40,9 +40,11 @@ export function TaiMemoryPanel() {
   const [query, setQuery] = useState(''), [found, setFound] = useState<{ basis: string; ids: string[] } | null>(null);
   const [draft, setDraft] = useState(''), [note, setNote] = useState(''), [error, setError] = useState('');
   const [confirmForget, setConfirmForget] = useState(false);
+  const [handover, setHandover] = useState<import('../utils/tai/memory/handoverNote').HandoverNote | null | undefined>(undefined);
   const refresh = useCallback(async () => {
     try {
-      const [s, m, l] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter)]);
+      const [s, m, l, h] = await Promise.all([memoryStatus(), memoryList({ limit: 500 }), learnedLog(30, filter === 'all' ? undefined : filter), handoverGet().catch(() => null)]);
+      setHandover(h);   // v6.8.7.4 D3: TAI's note, read with everything else
       if (!s?.manifest) throw new Error('LocAI answered without a memory status');
       setStatus(s); setMemories(Array.isArray(m) ? m : []); setLog(Array.isArray(l) ? l : []); setError('');   // an unexpected reply never breaks TAI Activity
       setBrowser(await browserMemorySources().catch(() => []));
@@ -100,7 +102,7 @@ export function TaiMemoryPanel() {
           <Button variant="primary" disabled={!draft.trim()} onClick={() => void act(async () => { await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); }, 'Added. TAI keeps it until you delete it.')}>Add</Button></div>
       </Surface>
 
-      <TaiHandoverNote />
+      <TaiHandoverNote note={handover ?? null} reload={refresh} />
 
       <Disclosure title="Past conversations" hint={`${episodes.length} kept`} data-tai-episodes>
         <p className="tai-fine">A short summary of each finished conversation, so TAI can answer "what did we decide last week?". Deleting one removes its summary for good; the conversation itself stays where it is.</p>

@@ -539,7 +539,7 @@ class MlxRuntime:
             check = mlx_apc.self_check_model_apc(self.model, log=False)
             if not check.ok:
                 raise RuntimeError("layout self-check failed: " + "; ".join(str(u) for u in check.unsupported)[:160])
-            s = self.settings
+            s = getattr(self, "settings", None) or cache_settings()
             # v6.8.7.4 Gate 2: checkpoint spacing and count come from the launcher's configuration (defaults unchanged).
             manager = cancel_aware_manager(mlx_apc.APCManager)(num_blocks=2048, block_size=16, disk=None,
                                          overrides={"memory_max_gb": PREFIX_CACHE_MAX_GB, "checkpoint_entries": s["checkpointEntries"], "checkpoint_interval_tokens": s["checkpointIntervalTokens"]})
@@ -574,7 +574,7 @@ class MlxRuntime:
 
     def _arm_warm_abort(self, apc, event):
         if apc is not None and apc is not False and hasattr(apc, "cancel_event"):
-            apc.cancel_event = event if self.warm_abort else None
+            apc.cancel_event = event if getattr(self, "warm_abort", False) else None
 
     # ── v6.8.7.4 Gate 2: priming ──────────────────────────────────────────────────────────────────────────────────────
     def prime_supported(self):

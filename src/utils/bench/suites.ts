@@ -268,6 +268,11 @@ const V6873_REGRESSIONS: readonly string[] = [
 const V6874_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6874-desk-look-floor.ts',
   'tests/live-session/v6874-floor-routing.ts',
+  'tests/live-session/v6874-prompt-layers.ts',
+  'tests/live-session/v6874-continuity.ts',
+  'tests/mounted-ui/v6874-continuity-ui.tsx',
+  'tests/live-session/v6874-qwen-prime.ts',
+  'tests/mounted-ui/v6874-apple-picture-trial.tsx',   // D1.10 trial: Try Apple on a picture (Workbench)
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

@@ -3,7 +3,7 @@ import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { personaFor, splitCapabilityFacts, PERSONA_PART_LIMIT, PERSONA_PARTS } from './persona';
+import { personaFor, splitCapabilityFacts, PERSONA_PART_LIMIT, PERSONA_PARTS, QWEN_TURN_NOTE_HEADER } from './persona';
 import { nowLine } from './now';
 import { loadTaiBehavior, subscribeTaiBehavior, loadTaiProfile, loadTaiCustomStyle, DEFAULT_TAI_BEHAVIOR } from './behaviorPrefs';
 import { currentCapabilitySnapshot } from './capabilities/dispatch';
@@ -68,7 +68,7 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): {
    working line, the date and time, what is not available right now, senses, a look instruction, the host read) is
    LocAI's note at the start of the FINAL user message, after the earlier turns, so the system message and the earlier
    history stay byte-identical from turn to turn. Recalled memories and host data follow the note as labelled DATA. */
-export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not the owner's words):";
+export { QWEN_TURN_NOTE_HEADER };
 /** When earlier conversation is over its budget, it is cut down to this share of the budget, oldest whole turns first,
  *  and the cut point is kept on later turns: dropping one turn per turn would shift the whole history every turn and
  *  lose the prefix cache each time. */

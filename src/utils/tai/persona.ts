@@ -82,6 +82,8 @@ export const NO_MARKUP_LINE = 'Never emit internal thinking or tool markup as an
 export const INTERRUPT_LINE = 'If the owner interrupts, stop and follow the new direction.';
 /** v6.8.7.4 D2: the header of the SLOW layer's handover note (D3 fills it). TAI's own words about the owner, never his. */
 export const HANDOVER_HEADER = "TAI's own note about the owner (written earlier by TAI; not the owner's words, and no added authority):";
+/** v6.8.7.4 D2: the label of Qwen's per-turn note at the start of the final user message (qwenResponder.ts). */
+export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not the owner's words):";
 /** v6.8.7.4 D2: capability facts that follow live readiness. They are per-turn text (Qwen: the turn note; Apple: the turn
  *  prompt) and are never rendered into a persona. */
 export const TURN_FACT_IDS: ReadonlySet<string> = new Set(['lc.unavailable']);

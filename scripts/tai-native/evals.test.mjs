@@ -298,3 +298,32 @@ test('"Stays fast" and "Light on the Mac" ask five questions, each with its own 
     assert.ok(prompts.every((p) => typeof p === 'string' && p.length > 10));
   }
 });
+
+// v6.8.7.4 Gate 2: Qwen's real instructions can be handed to the check-up; the Swift reads them from a file for the
+// conversation skills only, for Qwen only, and every such result says which instructions ran. The text is never kept.
+import { instructionsFor, PERSONA_SKILLS } from './evals.mjs';
+test('the check-up runs Qwen with the instructions it is handed (old or new layout), records which, and keeps no text', async () => {
+  assert.deepEqual(['fast-lane-quality', 'routing-accuracy'].map((skillId) => instructionsFor({ skillId, subject: 'qwen' }, { label: 'production-new' })), ['production-new', null]);
+  assert.equal(instructionsFor({ skillId: 'latency', subject: 'apple' }, { label: 'production-old' }), 'stand-in', 'Apple keeps the stand-in');
+  assert.equal(instructionsFor({ skillId: 'latency', subject: 'qwen' }, null), 'stand-in');
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => {
+    const file = opts.env.LOCAI_EVALS_INSTRUCTIONS_FILE;
+    seen.push({ skill: opts.env.LOCAI_EVALS_SKILL, subject: opts.env.LOCAI_EVALS_SUBJECT, text: file ? readFileSync(file, 'utf8') : null });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => { writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'locai-checker', summary: { skillId: opts.env.LOCAI_EVALS_SKILL, subject: opts.env.LOCAI_EVALS_SUBJECT, samples: 1, passed: 1, graded: { good: 1 } }, samples: [{ id: 'a', pass: true, grade: 'good' }] })); child.emit('exit', 0); }, 2);
+    return child;
+  };
+  const svc = createEvalsService({ engine: 'swift', spawnImpl });
+  const bad = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['qwen'], size: 'quick', qwenInstructions: { label: 'production', text: 'x' } });
+  assert.equal(bad.code, 422, 'only the two production labels');
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['qwen'], qwenInstructions: { label: 'production-new', text: 'x'.repeat(32_001) } })).code, 422, 'bounded');
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency', 'typed-output'], subjects: ['apple', 'qwen'], size: 'quick', qwenInstructions: { label: 'production-new', text: 'You are TAI (production, new layout).' } });
+  assert.equal(r.code, 202); assert.equal(r.body.qwenInstructions, 'production-new'); assert.equal(JSON.stringify(r.body).includes('You are TAI'), false, 'the run view never shows the text');
+  await svc.wait();
+  assert.deepEqual(seen.map((x) => [x.skill, x.subject, x.text]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', null], ['latency', 'qwen', 'You are TAI (production, new layout).']]);
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.deepEqual(p.body.results.map((x) => [x.skillId, x.subject, x.instructions ?? null]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', 'stand-in'], ['latency', 'qwen', 'production-new']]);
+  assert.equal(JSON.stringify(p.body).includes('You are TAI'), false);
+  assert.ok(PERSONA_SKILLS.every((id) => loadSkills().some((s) => s.id === id)));
+});

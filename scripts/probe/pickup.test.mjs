@@ -127,7 +127,7 @@ test('pickup-routing-flagged: the whole harness runs the production brains again
   assert.ok(['ROUTED', 'RETAINED_NOT_REPORTED'].includes(r.code), JSON.stringify(r));
   assert.equal(r.metrics.nonAnswerScripted, true);
   assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedPreScreened, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
-  assert.ok(W.requests.some(q => q.messages.at(-1).content === QUESTION));
+  assert.ok(W.requests.some(q => String(q.messages.at(-1).content).includes(QUESTION)));   // v6.8.7.4 Gate 2: per-turn text now travels in the final user message with the question
   // Checkpoint B (FOLLOW_UP_WITHOUT_HISTORY): the real Qwen responder sent the first question with the follow-up, and
   // the probe reads that from Qwen's generation receipt.
   const followUp = W.requests.find(q => q.messages.at(-1).content === FOLLOW_UP);

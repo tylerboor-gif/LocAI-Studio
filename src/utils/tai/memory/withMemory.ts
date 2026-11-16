@@ -1,7 +1,7 @@
 // ── memory/withMemory.ts (v6.8.5 M7) — every local TAI option recalls from the one master memory ──
 // Before each turn, recall once from the launcher store and give the brain both packings (Apple reads the compact
 // one, Qwen the full one). A recall that fails or finds nothing changes nothing: the turn goes on without memory.
-import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
+import { earlyKey, registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
@@ -134,7 +134,7 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
         const search: typeof memorySearch = async (q, sig) => {
           const mine = first && early && q.text === query && q.limit === 12; first = false;
           const got = mine ? await early.catch(() => null) : null;
-          return (got && got.query === query ? got.found : null) ?? base(q, sig);
+          return (got && earlyKey(got.query) === earlyKey(query) ? got.found : null) ?? base(q, sig);   // same words and topic (a final full stop aside)
         };
         return { value: await recallFor(text, context.signal, early ? search : opts.search, {}, context.currentTurnId, query) };
       } }));   // v6.8.7.4 D0: named in the turn record

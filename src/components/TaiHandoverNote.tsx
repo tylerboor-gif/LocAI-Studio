@@ -11,15 +11,20 @@ import { Button, ButtonRow, Surface, SurfaceHead, TextArea } from './ui';
 export const BY_LABEL: Readonly<Record<HandoverBy, string>> = { 'apple-model': "Apple's on-device model", template: 'a plain template (no model was available)', 'owner-edit': 'you' };
 export const writtenLine = (n: Pick<HandoverNote, 'writtenAt' | 'by'>) => `Written ${new Date(n.writtenAt).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} by ${BY_LABEL[n.by]}`;
 
-export function TaiHandoverNote({ deps = {} }: { deps?: { get?: typeof handoverGet; save?: (n: HandoverNote) => Promise<HandoverNote>; rewrite?: () => Promise<HandoverNote | null> } }) {
-  const [note, setNote] = useState<HandoverNote | null | undefined>(undefined);
+/** `note` given: TAI memory read it with everything else (one read when opened), and `reload` reads again after a change. */
+export function TaiHandoverNote({ deps = {}, note: given, reload }: { note?: HandoverNote | null; reload?: () => Promise<void>; deps?: { get?: typeof handoverGet; save?: (n: HandoverNote) => Promise<HandoverNote>; rewrite?: () => Promise<HandoverNote | null> } }) {
+  const [own, setNote] = useState<HandoverNote | null | undefined>(undefined);
+  const controlled = given !== undefined, note = controlled ? given : own;
   const [editing, setEditing] = useState<{ k: HandoverSection; i: number; text: string } | null>(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const get = deps.get ?? handoverGet;
-  const refresh = useCallback(async () => { try { setNote(await get()); setError(''); } catch (e) { setNote(null); setError((e as Error).message); } }, [get]);
-  useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh]);
+  const refresh = useCallback(async () => {
+    if (controlled) { await reload?.(); return; }
+    try { setNote(await get()); setError(''); } catch (e) { setNote(null); setError((e as Error).message); }
+  }, [get, controlled, reload]);
+  useEffect(() => { if (controlled) return; const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh, controlled]);
   const save = async (next: HandoverNote) => {
-    try { setNote(await (deps.save ?? (n => saveOwnerEdit(n)))(next)); setError(''); } catch (e) { setError((e as Error).message); }
+    try { const saved = await (deps.save ?? (n => saveOwnerEdit(n)))(next); setError(''); if (controlled) await reload?.(); else setNote(saved); } catch (e) { setError((e as Error).message); }
   };
   const change = (k: HandoverSection, i: number, f: (l: HandoverNote['sections'][HandoverSection][number]) => HandoverNote['sections'][HandoverSection][number] | null) => {
     if (!note) return;

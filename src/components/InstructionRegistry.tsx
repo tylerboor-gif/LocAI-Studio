@@ -6,7 +6,7 @@ import { subscribeInstructionOverrides } from '../utils/instructions/store';
 import { subscribeLab } from '../utils/governor/store';
 
 const AREAS: Array<{ area: InstructionArea; title: string; note: string }> = [
-  { area: 'tai', title: 'TAI — one persona for every brain', note: 'Qwen, Apple Intelligence, Grok and Gemini all receive this same persona, rendered full, compact or for realtime voice.' },
+  { area: 'tai', title: 'TAI — one persona for every brain', note: 'Qwen, Apple Intelligence, Grok and Gemini all receive this same persona, rendered full, compact or for realtime voice: a fixed layer (identity, rules, what LocAI can do, boundaries), then a slow layer (your preferences). Per-turn text (time, readiness, memories, senses) is added with each turn.' },
   { area: 'governor', title: 'Governor', note: 'Instructions every Governor candidate receives in Decision Lab. Editing a question starts a new question revision.' },
   { area: 'router', title: 'Router', note: 'How TAI decides who answers a turn.' },
   { area: 'inventory', title: 'Every other place that sends instructions (read-only)', note: 'Listed so nothing reaches a model without being visible here.' },
@@ -39,7 +39,7 @@ export function InstructionRegistry() {
               <div key={e.id} className="instr-row" data-instruction-id={e.id}>
                 <div className="instr-head">
                   <span className="instr-name">{e.title}</span>
-                  <span className="mem-prov">{e.consumers} · {e.source}</span>
+                  <span className="mem-prov">{e.consumers} · {e.source}{e.layer ? ` · ${e.layer} layer` : ''}</span>
                   {e.editable ? (e.effective !== e.template && <span className="wlog-count">edited</span>) : <span className="wlog-count" title={e.lockedReason}>locked</span>}
                 </div>
                 <div className="mem-body">

@@ -59,7 +59,7 @@ export async function measure(ctx, prefix, ask, { budgetMs = BUDGET_MS, startedA
     const left = budgetMs - (now() - startedAt);
     if (left < 1500 && !(i === 0 && firstAnswer)) { skipped++; continue; }
     ctx.event?.(`${prefix}: picture ${i + 1} of ${PICTURES.length}`);
-    const a = i === 0 && firstAnswer ? firstAnswer : await ask(ctx, p, Math.min(CALL_DEADLINE_MS, Math.max(1000, left - 500)));
+    const a = i === 0 && firstAnswer ? firstAnswer : await ask(ctx, p, Math.round(Math.min(CALL_DEADLINE_MS, Math.max(1000, left - 500))));
     if (a.ok) {
       answered++; ms.push(a.ms); if (a.ttftMs != null) ttft.push(a.ttftMs);
       const hit = answerHits(p, a.text); if (hit) hits++;

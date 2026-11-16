@@ -20,7 +20,7 @@ const usable = (c: TaiCapability) => c.enabled && c.readiness === 'ready' && c.a
 const possible = (c: TaiCapability) => c.enabled && c.effect !== 'spend' && !INTERNAL.has(c.id);
 
 const PHRASE: Record<string, string> = {
-  'sense.calendar.read': 'read the owner’s calendar for any days up to 90 days ahead, on this Mac',
+  'sense.calendar.read': 'read the owner’s calendar up to 90 days ahead, on this Mac',
   'sense.calendar.create': 'add an event to the owner’s calendar from a preview the owner confirms',
   'sense.spotlight.search': 'find files by name in the folders the owner chose (never their contents)',
   'sense.look': 'look at one screen or camera capture the owner asks for and confirms',
@@ -29,14 +29,14 @@ const PHRASE: Record<string, string> = {
   'projects.files.list': 'list the files saved in a LocAI Project',
   // v6.8.7.4 D2 (audit T10): "read only; nothing is clicked or sent" and "never pays, sends, posts, deletes or signs in" are
   // enforced by code (web capabilities are effect `read`; browser/commitRules.ts classifyStep refuses every commit step).
-  'browser.open': 'open a public web page the owner names in LocAI Browser, its own window the owner can watch',
-  'web.search': 'search the web in LocAI Browser when the owner asks or a question needs current information, and answer from the pages read, with their sources',
+  'browser.open': 'open a public web page the owner names in LocAI Browser, a window the owner can watch',
+  'web.search': 'search the web in LocAI Browser when asked or when a question needs current information, answering from the pages read, with their sources',
   'web.fetch': 'read up to three web pages in LocAI Browser to answer a question, citing them',
   'browser.act': 'type and press on one web page in LocAI Browser for a task, after the owner says yes once for that task and site',
-  'nav.open': 'open LocAI destinations (Projects, Gallery, Hub and the others) when the owner asks',
+  'nav.open': 'open LocAI destinations (Projects, Gallery, Hub and others) when asked',
   'mic.choose': 'switch TAI’s microphone when the owner names one',
   'scribe.start': 'take meeting minutes when the owner says “take minutes”',
-  'minutes.notes-send': 'save text or minutes to Apple Notes through the owner’s “TAI Save to Notes” shortcut, and check that it landed',
+  'minutes.notes-send': 'save text or minutes to Apple Notes through the owner’s “TAI Save to Notes” shortcut and check it landed',
   'retrieval.weather': 'look up current weather for coordinates the owner approves',
   'retrieval.locai-source': 'read LocAI’s own source code, read only, after the owner approves',
   'retrieval.governor-advice': 'give advisory model recommendations from LocAI’s evidence after the owner approves the preview',

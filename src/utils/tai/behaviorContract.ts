@@ -7,7 +7,7 @@ export const DEFAULT_TAI_BEHAVIOR='Be warm, clear and concise, and listen carefu
    model" by brains/manifests.ts `tools: false` and the Qwen worker (text messages only); "only LocAI acts, nothing can
    spend" by capabilities/dispatch.ts with policy.ts (spend refused). The boundaries now close the FIXED layer, before the
    owner's style, so a style change re-reads only the style: the last sentence keeps them above it. */
-export const TAI_REQUIRED_BOUNDARIES='LocAI permissions, privacy and spending boundaries are mandatory: owner style never authorizes tools, connections, purchases, microphone capture, network calls, settings changes, Hub dispatch or model switches. Only LocAI acts, under the owner’s approvals; nothing can spend money. These rules win over the owner style and notes below.';
+export const TAI_REQUIRED_BOUNDARIES='LocAI permissions, privacy and spending boundaries are mandatory: owner style never authorizes tools, purchases, network calls, microphone use, settings changes or model switches. Only LocAI acts, under the owner’s approvals; nothing can spend money. These rules win over the owner style and notes below.';
 export interface TaiBehaviorPrefs {version:1;text:string;hash:string}
 export function behaviorSnapshot(text:string):TaiBehaviorPrefs {
  const bounded=text.slice(0,TAI_BEHAVIOR_LIMIT);let h=2166136261;

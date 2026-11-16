@@ -206,14 +206,17 @@ export async function saveOwnerEdit(note: HandoverNote, deps: Pick<HandoverDeps,
 }
 
 /* ── when it is written: idle time after a conversation ends ───────────────────────────────────────────────────── */
-/** Wait until the Mac-side noticer has saved the finished conversation's summary and no conversation is live. */
-export async function noticerIdle(signal?: AbortSignal, maxMs = 5 * 60_000, everyMs = 5000): Promise<void> {
+/** Wait until the Mac-side noticer has saved the finished conversation's summary and no conversation is live (the
+ *  noticer is told when one starts: memory/observer.ts). True once that is confirmed; false when it could not be (the
+ *  launcher did not answer, or it stayed busy): then nothing is written this time. */
+export async function noticerIdle(signal?: AbortSignal, maxMs = 5 * 60_000, everyMs = 5000): Promise<boolean> {
   const end = Date.now() + maxMs;
   while (Date.now() < end && !signal?.aborted) {
     const s = await memoryNoticeStatus().catch(() => null);
-    if (!s || (!s.queued && !s.running && !s.active)) return;
+    if (s && typeof s === 'object' && !s.queued && !s.running && !s.active) return true;
     await new Promise(r => setTimeout(r, everyMs));
   }
+  return false;
 }
 let inFlight: Promise<HandoverNote | null> | null = null, again = false;
 export const handoverStats = { scheduled: 0, written: 0, failed: 0, lastBy: null as HandoverBy | null };
@@ -222,14 +225,18 @@ export const handoverStats = { scheduled: 0, written: 0, failed: 0, lastBy: null
  * on the background lane. One at a time; a call while one runs asks for one more pass. One function, so a later gate can
  * run it as a job. Resolves the note written, or null (nothing written: an error, or cancelled).
  */
-export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: AbortSignal) => Promise<void> } = {}): Promise<HandoverNote | null> {
+export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: AbortSignal) => Promise<boolean | void> } = {}): Promise<HandoverNote | null> {
   handoverStats.scheduled++;
   if (inFlight) { again = true; return inFlight; }
   inFlight = (async () => {
     let note: HandoverNote | null = null;
     do {
       again = false;
-      try { await (deps.idle ?? noticerIdle)(deps.signal); if (deps.signal?.aborted) return null; note = await writeHandoverNote(deps); handoverStats.written++; handoverStats.lastBy = note.by; }
+      try {
+        const idle = await (deps.idle ?? noticerIdle)(deps.signal);
+        if (deps.signal?.aborted || idle === false) return note;   // not idle (or not known to be): nothing is written now
+        note = await writeHandoverNote(deps); handoverStats.written++; handoverStats.lastBy = note.by;
+      }
       catch { handoverStats.failed++; note = null; }
     } while (again && !deps.signal?.aborted);
     return note;
