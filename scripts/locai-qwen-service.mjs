@@ -46,6 +46,21 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
      its defaults and reports what ran on /health → cacheSettings). Unset keys are not passed. */
   const cacheEnv = Object.fromEntries(CACHE_ENV_KEYS.map(k => [k, envValue(k)]).filter(([, v]) => typeof v === 'string' && v.trim() !== '').map(([k, v]) => [k, v.trim().slice(0, 16)]));
   let primePending = false;
+  /* Checkpoint A (C5): onit-a read 0 warm reads although first turns arrived partly cached. The worker's counters live in
+     the worker and start again at 0 with every worker start (LocAI stops Qwen when a conversation ends unless it is kept
+     ready), so a probe run after the conversations read an empty worker. These live in the launcher, per LocAI start:
+     every warm read asked for, how it ended, and how many times the worker was started. Numbers only. */
+  const primeStats = { asked: 0, read: 0, remembered: 0, yielded: 0, refusedBusy: 0, refusedNotReady: 0, failed: 0, systemOnly: 0, withHistory: 0, workerStarts: 0, lastAt: null, lastMs: null, lastBoundaryTokens: null, lastCachedTokens: null };
+  const notePrime = (messages, status, b) => {
+    primeStats.asked++;
+    const code = b?.code ?? b?.error?.code;
+    if (status === 200) { if (b?.remembered === true) primeStats.remembered++; else { primeStats.read++; primeStats[messages.length > 1 ? 'withHistory' : 'systemOnly']++; }
+      primeStats.lastAt = now(); primeStats.lastMs = Number.isFinite(b?.ms) ? Math.round(b.ms) : null; primeStats.lastBoundaryTokens = Number.isFinite(b?.boundaryTokens) ? b.boundaryTokens : null; primeStats.lastCachedTokens = Number.isFinite(b?.cachedPromptTokens) ? b.cachedPromptTokens : null; }
+    else if (code === 'prime-yielded') primeStats.yielded++;
+    else if (code === 'busy' || code === 'busy-generating' || code === 'prime-busy') primeStats.refusedBusy++;
+    else if (code === 'not-ready' || code === 'restarting') primeStats.refusedNotReady++;
+    else primeStats.failed++;
+  };
   let child = null, token = '', port = null, launchedAt = null, readyObservedAt = null, lastError = null, launchPending = null, stopping = null, readinessTimer = null;
   const streams = new Set();
   const cancelledRequests = new Set();
@@ -141,7 +156,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort, cache: { ...cacheEnv } },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
-      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null,
+      restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null, primeStats: { ...primeStats },
       vision: { check: health?.visionCheck ?? null, limits: health?.image ?? null,
         pending: slot ? { source: slot.source, expiresAt: slot.expiresAt, width: slot.meta.width ?? null, height: slot.meta.height ?? null, confirmed: slot.confirmed } : null, lastDiscard } };
   }
@@ -153,7 +168,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       return { code: 424, body: { error: 'The configured Qwen interpreter/model is missing. Set LOCAI_QWEN_PYTHON and LOCAI_QWEN_MODEL_PATH; nothing was installed or downloaded.' } };
     if (configuredPort && await portAnswers(configuredPort))
       return { code: 409, body: { error: 'The configured port is occupied. The unrelated process was left alone; use port 0 for automatic selection.' } };
-    token = randomBytes(24).toString('hex'); port = null; lastError = null; launchedAt = now(); readyObservedAt = null;
+    token = randomBytes(24).toString('hex'); port = null; lastError = null; launchedAt = now(); primeStats.workerStarts++; readyObservedAt = null;
     try {
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: false,
         env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath,
@@ -290,9 +305,10 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       // v6.8.7.4 Gate 2: read the start of the next turn (the system message, optionally the conversation so far ending
       // with TAI's reply) into Qwen's prefix cache while idle. Never while a reply is being written; a reply that arrives
       // during a prime stops it in the worker (the turn wins). Answers numbers only: no text is generated for anyone.
-      if (!child || !port) { json(503, { ok: false, error: 'Qwen is not ready; nothing was primed.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
-      if (activeRequest) { json(409, { ok: false, error: 'Qwen is answering; nothing was primed.', code: 'busy-generating' }); return true; }
-      if (primePending) { json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true; }
+      const asked = Array.isArray(body?.messages) ? body.messages : [];
+      if (!child || !port) { notePrime(asked, 503, { code: 'not-ready' }); json(503, { ok: false, error: 'Qwen is not ready; nothing was primed.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+      if (activeRequest) { notePrime(asked, 409, { code: 'busy-generating' }); json(409, { ok: false, error: 'Qwen is answering; nothing was primed.', code: 'busy-generating' }); return true; }
+      if (primePending) { notePrime(asked, 409, { code: 'prime-busy' }); json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true; }
       const messages = body?.messages;
       if (!Array.isArray(messages) || !messages.length || messages.length > 63 || messages[0]?.role !== 'system') { json(422, { ok: false, error: 'A prime is { messages: [{ role: "system", content }, …] }.', code: 'prime-messages' }); return true; }
       primePending = true;
@@ -301,9 +317,10 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       try {
         const r = await workerCall('/prime', { messages }, ctl.signal);
         const b = await r.json().catch(() => ({}));
+        notePrime(messages, r.status, b);
         if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms });
         else json(r.status, { ok: false, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
-      } catch { json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
+      } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
       finally { clearTimeout(timer); streams.delete(ctl); primePending = false; }
       return true;
     }

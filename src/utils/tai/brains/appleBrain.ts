@@ -1,5 +1,6 @@
+import { loadHandoverNote } from '../memory/handoverNote';
 import { withHandsTaskContext } from '../hands/taskContext';
-import { markTurn, timedWait } from '../telemetry/turnTimings';
+import { markTurn, timedWait, noteTurnWait } from '../telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from '../workingMode';
 import { recordModelSaw } from '../../knowing/modelSaw';
 import { withPriority, RESOURCES } from '../../knowing/workPriority';
@@ -160,11 +161,14 @@ interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; 
   nativeProfile?: boolean;
   /** v6.8.7.4 D2/D3: the handover note (compact form) this session was opened with, and whether it has answered a turn.
    *  Once it has, a changed note does not reopen it (the note is loaded once per conversation; same text every turn). */
-  note?: string; answered?: boolean }
+  note?: string; answered?: boolean; openedWhy?: 'first' | 'note' | 'instructions' | 'tools' }
 
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
-  refuseOverWindow?: () => boolean } = {}): AppleBrain {
+  refuseOverWindow?: () => boolean;
+  /** Checkpoint A (C3): the handover note in Apple's compact form, for opening the sessions at warm-up (default: the store's). */
+  loadNote?: () => Promise<string | undefined> } = {}): AppleBrain {
+  const defaultNote = async () => (await loadHandoverNote())?.apple?.trim() || undefined;
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
@@ -216,10 +220,16 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       if (!a.available) throw new AppleUnavailable(readiness ?? 'unknown', a.reason ?? 'Apple Intelligence is unavailable.');
       if (opts.tools) await refreshCapabilityInputs();   // before the session opens: never on a reply's critical path
       const behaviorText = loadTaiBehavior().text;
-      await open(main, behaviorText, signal, false);
+      // Checkpoint A (C3): the sessions are opened with the handover note the conversation will carry. Before, they were
+      // opened without it, so the first turn that brought the note found different instructions and closed and reopened
+      // the session on the turn's own path (14.3 s on a light turn in Ty's desk session; 0 on turns with no note).
+      let noteTimer: ReturnType<typeof setTimeout> | undefined;
+      const note = await Promise.race([(opts.loadNote ?? defaultNote)().catch(() => undefined), new Promise<undefined>(r => { noteTimer = setTimeout(() => r(undefined), 800); })]);
+      clearTimeout(noteTimer);
+      await open(main, behaviorText, signal, false, note);
       // v6.8.7.4 Gate 1: the light session is opened now too, so a light turn finds it open and warm. If it cannot open,
       // light turns use the tool session, as before.
-      if (separateLight()) await open(light, behaviorText, signal, false).catch(() => undefined);
+      if (separateLight()) await open(light, behaviorText, signal, false, note).catch(() => undefined);
       await brain.prewarm();
     },
     toolNames: () => main.tools.decls.map(d => d.name),
@@ -260,10 +270,10 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     // tool schemas in its context). With no room for a second native session, the tool session answers it as before.
     let isLight = isLightTurn(context), s = main;
     if (isLight && separateLight()) {
-      try { await timedWait(context.currentTurnId, 'apple-session-open', open(light, behaviorText, signal, true, note)); s = light; }
+      try { if (await timedWait(context.currentTurnId, 'apple-session-open', open(light, behaviorText, signal, true, note))) noteTurnWait(context.currentTurnId, `apple-session-reopened-${light.openedWhy ?? 'first'}`, 0); s = light; }
       catch (e) { if (!(e instanceof NativeCallError && e.code === 'busy')) throw e; isLight = false; }
     }
-    if (s === main) await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal, true, note));
+    if (s === main && await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal, true, note))) noteTurnWait(context.currentTurnId, `apple-session-reopened-${main.openedWhy ?? 'first'}`, 0);
     const sessionId = s.id, seen = s.seen, instructions = s.instructions;
     const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
     const tools = s.tools, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
@@ -392,6 +402,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}`;
     lastBehavior = behaviorText; lastNote = note;
     if (s.id && s.hash === wanted) return false;
+    // Checkpoint A (C3): why a session is (re)opened, for the turn record when it happens on a turn's path.
+    s.openedWhy = !s.id ? 'first' : s.personaHash !== persona.hash ? (s.note !== note ? 'note' : 'instructions') : 'tools';
     if (s.id) await closeSlot(s);
     const c = closes;
     const id = `${opts.sessionPrefix ?? 'tai'}-${s.kind === 'light' ? 'light-' : ''}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;

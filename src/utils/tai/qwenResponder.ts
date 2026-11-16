@@ -126,6 +126,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
      failure (or a launcher without prime) is ignored. */
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
+  let lastWarm: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending'; history: boolean; at: number; ms?: number; boundaryTokens?: number } | null = null;
   const currentPrefix = () => qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
     capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: lastHandover });
   /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
@@ -142,8 +143,16 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       messages = [{ role: 'system', content: prefix }];
     }
     priming = true; primed = messages[0].content; const ac = primeAbort = new AbortController();
-    try { const r = await call('prime', { messages }, ac.signal); await r.json().catch(() => null); }
-    catch { /* an optimisation; never fatal */ }
+    // Checkpoint A (C5): what became of this warm read is kept for the next turn's record (it used to be thrown away, so
+    // a refused or failed read looked the same as one that ran).
+    const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now() };
+    try {
+      const r = await call('prime', { messages }, ac.signal), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      w.at = Date.now();
+      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
+      else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
+    }
+    catch { w.at = Date.now(); w.state = ac.signal.aborted ? 'yielded' : 'failed'; primed = null; /* an optimisation; never fatal */ }
     finally { priming = false; if (primeAbort === ac) primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
   };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
@@ -206,6 +215,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     async respond(userText: string, context: TaiResponderContext) {
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
       // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
+      const warm = lastWarm; lastWarm = null;   // Checkpoint A (C5): the warm read this turn found, for its record
+      const warmRead = warm ? { state: warm.state, history: warm.history, ...(warm.ms != null ? { ms: warm.ms } : {}), ...(warm.boundaryTokens != null ? { boundaryTokens: warm.boundaryTokens } : {}), ...(warm.state === 'pending' ? {} : { agoMs: Math.max(0, Date.now() - warm.at) }) } : { state: 'none' as const };
       primeAbort?.abort(); nextPrefix = null; primeAgain = false;
       context = await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
@@ -303,7 +314,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         history: sent.map((m, i) => ({ id: historyIds[i] ?? `m${i}`, kind: historyIds[i] === 'assist-summary' ? 'summary' : 'turn', text: m.content })) }).manifest;
       contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
-        promptSections, promptLayers, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
+        promptSections, promptLayers, warmRead, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),

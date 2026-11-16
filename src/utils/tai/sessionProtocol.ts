@@ -72,6 +72,11 @@ export interface TaiLocalGenerationReceipt {
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
   /** v6.8.7.4 D2: characters per prompt layer: the system message's fixed and slow layers, and the final user message. */
   promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
+  /** v6.8.7.4 Checkpoint A (C5): the warm read that came before this request. `state`: `read` (Qwen read the text),
+   *  `remembered` (already held), `yielded` (a turn arrived), `refused` (Qwen was busy or not ready), `failed`, `pending`
+   *  (still running when the turn came) or `none` (none was asked for). `history`: it covered the conversation so far,
+   *  not only the fixed text. `agoMs`: how long before this request it ended. */
+  warmRead?: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending' | 'none'; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number };
   cachedPromptTokens?: number;
   historyBudgetDropped?: number;
   /** v6.8.6.5 Gate 4a (R64-06): the history turn ids the WORKER actually kept after its token trim (the final prompt), and
