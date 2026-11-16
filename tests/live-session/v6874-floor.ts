@@ -247,6 +247,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_3.cut_off_counted_a
 
 await provesAsync({ claim: undefined as never, id: 'v6874.d1_4.early_start_caller', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onPartial → beginEarly after 300 ms unchanged; stop/interrupt → discardEarly; typed turns never' }, async () => {
   const c = await session();
+  replyDelay = 3000; void c.submitTyped('a typed turn starts nothing early'); await sleep(20);   // a reply in progress, still thinking
   const begun: Array<{ text: string; signal: AbortSignal }> = [];
   registerEarlyWork('probe', async (text, signal) => { begun.push({ text, signal }); return text; });
   push({ type: 'partial', turnId: 'apple-u1', text: 'remind me about', cumulative: true });
@@ -254,11 +255,10 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_4.early_start_calle
   push({ type: 'partial', turnId: 'apple-u1', text: 'remind me about the', cumulative: true });
   await sleep(EARLY_START_STABLE_MS - 100); assert.equal(begun.length, 0, 'a changing partial starts nothing');
   await sleep(200); assert.deepEqual(begun.map(b => b.text), ['remind me about the']);
-  assert.equal(speaks().length, 0, 'nothing is spoken on a partial'); assert.equal(asked.length, 0, 'nothing is asked on a partial');
-  await c.interrupt('stop-control');
+  assert.equal(speaks().length, 0, 'nothing is spoken on a partial'); assert.deepEqual(asked, ['a typed turn starts nothing early'], 'nothing is asked on a partial');
+  noteUnheardCause('owner-stop'); await c.interrupt('stop-control');
   assert.equal(begun[0].signal.aborted, true, 'Stop throws the early work away');
-  await c.submitTyped('a typed turn starts nothing early'); await until(settled(c), 'typed answered');
-  assert.equal(begun.length, 1);
+  assert.equal(begun.length, 1, 'the typed turn started nothing early');
   push({ type: 'partial', turnId: 'apple-u2', text: 'tell me', cumulative: true }); await sleep(EARLY_START_STABLE_MS + 50);
   assert.equal(begun.length, 2);
   await c.stop(); assert.equal(begun[1].signal.aborted, true, 'the conversation ending throws it away');

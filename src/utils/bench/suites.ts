@@ -267,6 +267,7 @@ const V6873_REGRESSIONS: readonly string[] = [
 /** v6.8.7.4 (On It): new regression files, carried by the development manifest. */
 const V6874_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6874-desk-look-floor.ts',
+  'tests/live-session/v6874-floor-routing.ts',
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
