@@ -185,7 +185,7 @@ proves({ ...C, id: 'v6874.d2.checkup_old_and_new_layouts', sourceRef: "qwenRespo
   const snapshot = resolveTaiCapabilities(inputs());
   const old = qwenCheckupInstructions('old', { snapshot }), nw = qwenCheckupInstructions('new', { snapshot });
   assert.equal(old, qwenCheckupInstructions('old', { snapshot }), 'deterministic'); assert.ok(old.endsWith(LEGACY_NEUTRAL_DATE_LINE));
-  for (const removed of ['Tools remain off inside the model itself', 'If the owner interrupts, stop', 'Never emit internal thinking or tool markup', 'Acknowledge only actions actually performed', 'Working state: conversation', 'after the owner says yes', 'Communication style:'])
+  for (const removed of ['Tools remain off inside the model itself', 'If the owner interrupts, stop', 'Never emit internal thinking or tool markup', 'Acknowledge only actions actually performed', 'Working state: conversation', ', after the owner says yes.', 'Communication style:'])
     { assert.ok(old.includes(removed), `old keeps: ${removed}`); assert.ok(!nw.includes(removed), `new drops: ${removed}`); }
   assert.equal(nw, qwenSystemPrefix({ behaviorText: behaviorText(), capabilityFacts: fullCapabilityFacts(snapshot) }), "'new' is what the warm-up primes");
   assert.ok(nw.length < FIXED_SLOW_BOUND && old.length > 4500, `old ${old.length}, new ${nw.length}`);
