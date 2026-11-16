@@ -14,7 +14,6 @@ import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } 
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
-import { fixtureRespondImage } from './fixture-apple-picture.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
 const argv = process.argv.slice(2);
@@ -461,7 +460,10 @@ const appleModel = {
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
     // v6.8.7.4 D1.10 trial (fixture-apple-picture.mjs): the probe's and the Workbench's picture question; no turn calls it.
     // Behave `apple-no-picture` answers as an SDK without image input does.
+    // Loaded on first use: it reads the probe's pictures (scripts/probe), which a broker started from a bare
+    // scripts/tai-native copy (runNativeCheck's selfRoot) does not have; a static import stopped that broker starting.
     if (call.op === 'respondImage') {
+      const { fixtureRespondImage } = await import('./fixture-apple-picture.mjs');
       const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state });
       if (o.result) { const t = setTimeout(() => call.finish(o.result), behave.has('apple-slow') ? 120 : 4); call.onCancel = () => clearTimeout(t); return; }
       return call.fail(o.code, o.message, o.cls);

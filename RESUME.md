@@ -77,7 +77,8 @@ the Pocket voice as usual):
 npm run probe -- --stage onit-a --sha $(git rev-parse HEAD)
 ```
 
-It asks him to press **Run the speed check** on Health's "Feels fast" card (spoken aloud; it ends the conversation and
+It asks him to press **Run the speed check** on Health's "Feels fast" card (22 questions, spoken aloud, roughly ten
+minutes, not timed on a Mac; it ends the conversation and
 starts a second one by itself), then to open the Desk Lab, point at an object and ask "what is this?" once, then it
 waits up to five minutes for the handover note and runs the check-up (Qwen twice: old prompt layout and new).
 Separately, by hand: Decision Lab › TAI's models › Workbench › "Try Apple on a picture".
@@ -177,12 +178,15 @@ Full text: [v6.8.7.1 RESUME at close](docs/build-contract/v6.8.7.1/RESUME_AT_CLO
 
 ## Escalations for the one milestone run
 
-- **E4 (Gate 0):** the change is wide (the turn pipeline's files), so the quick lane's selection is about 637 s against its
-  240 s budget: it ran 79 protected tests (all pass) and deferred 73. The deferred files were run by hand on Linux
-  afterwards. They pass except these, which fail the same way on untouched `main` (inherited, not Gate 0's):
-  `tai-persona-registry.tsx` (`pickup-routing-cost.mjs` and `noticer.mjs` are not in the instruction registry; a second
-  "You are TAI" in `pickup-routing-cost.mjs`), `v686-macos27-readiness.ts`, `v6873-desk-routing.ts` (two cases),
-  `tai-vision-evidence.tsx`, `tai-native-rail.tsx` (does not build), and the files that need Swift.
-- **E3:** `scripts/tai-store/telemetry.mjs`, `src/utils/tai/triggers/nextConversation.ts` (protected; their protected tests ran and pass).
-- **E2:** `src/utils/tai/insights/targets.ts` (no direct test; its transitive set ran).
-- **E1:** none (no broad file changed; new tests are script tests or sit in files already registered).
+- **Gates 1–3 (final run):** the quick lane ends **ESCALATED, not a pass**: E1 (`src/utils/bench/suites.ts` gained
+  `V6874_REGRESSIONS`), E4 (about 868 s selected against 240 s; 102 protected tests ran and pass, the rest deferred),
+  E2/E3, and 18 `scripts/probe/probes/onit-a-*` files UNCOVERED by a bundled test (they have script tests:
+  `onit-a*.test.mjs`). The deferred and changed tests were then run by hand: 123 files, 112 pass, 5 need Swift, the rest
+  are the inherited failures below. Details: [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md#verified-on-linux-gates-13-together-final-run).
+- **Inherited, failing the same way on untouched `main`:** `tai-persona-registry.tsx` (now only the second "You are TAI"
+  in `scripts/probe/probes/pickup-routing-cost.mjs`; left alone because the one-line fix would change what that probe
+  sends to Apple's model), `v686-macos27-readiness.ts`, `v6873-desk-routing.ts` (two cases), `tai-vision-evidence.tsx`,
+  `tai-native-rail.tsx` (does not build), and the files that need Swift.
+- **E4 (Gate 0), E3, E2:** as recorded at Gate 0 (`scripts/tai-store/telemetry.mjs`, `triggers/nextConversation.ts`
+  protected; `insights/targets.ts` no direct test). Gate 1 adds `scripts/tai-store/turn-measures.mjs`, imported by the
+  protected `telemetry.mjs`.

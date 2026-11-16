@@ -48,7 +48,7 @@ import type { SpaceId } from '../spaces';
 import { loadExperiments } from '../utils/testLab/experiments';
 import { useLabComposer, type ComposerSayOutcome } from '../utils/testLab/useLabComposer';
 import { LabComposer, LabComposerHelp } from './LabComposer';
-import { TaiThreadLine } from './tai/TaiThreadLine';   // v6.8.7.4 D3: "Continuing from 2:14 pm" and Start fresh
+import { TaiThreadLine } from './TaiThreadLine';   // v6.8.7.4 D3: "Continuing from 2:14 pm" and Start fresh
 import type { RadialContext, RadialSource, RehearsalReceipt } from './RadialSendTo';
 import { TaiCompanion, type TaiCompanionProps } from './tai/TaiCompanion';
 import { readDroppedImageText } from '../utils/tai/senses/vision';

@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import TestRenderer, { act } from 'react-test-renderer';
 import { TaiHandoverNote, writtenLine } from '../../src/components/TaiHandoverNote';
 import { TaiMemoryPanel } from '../../src/components/TaiMemoryPanel';
-import { TaiThreadLine } from '../../src/components/tai/TaiThreadLine';
+import { TaiThreadLine } from '../../src/components/TaiThreadLine';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { setMemoryTransportForTests, handoverGet, memoryList } from '../../src/utils/tai/memory/client';
