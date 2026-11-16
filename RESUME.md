@@ -166,4 +166,21 @@ Full text: [v6.8.7.1 RESUME at close](docs/build-contract/v6.8.7.1/RESUME_AT_CLO
 
 ## Escalations for the one milestone run
 
-VERIFY_PLACEHOLDER
+- **Checkpoint A correctives and Gate 4 (final run on Linux):** typecheck, production build, preflight, repository
+  hygiene, design lint: pass. Probe kit tests 117 of 117. Script tests 477 of 486; the 9 failures are in the five
+  inherited Linux-only files. Each of the six probe parts dry-runs to a valid receipt (nothing posted).
+- **The quick lane ends ESCALATED, not a pass:** E1 (`src/utils/bench/suites.ts` registers this build's tests), E4
+  (about 908 s selected against 240 s; the 103 protected tests ran and pass, 124 deferred), E2/E3, and 29 probe module
+  files UNCOVERED by a bundled test (they have script tests). The deferred tests were then run by hand: 118 files; the
+  only failures are the inherited ones below and the files that need Swift. Two host changes made after that hand run
+  (TAI appearing reads nothing from the launcher; the badge passed into Mini TAI) were re-run on the 12 files they touch:
+  all pass.
+- **Inherited, failing the same way on untouched `main`:** `tai-persona-registry.tsx`, `v686-macos27-readiness.ts`,
+  `v6873-desk-routing.ts` (two cases), `tai-vision-evidence.tsx`, `tai-native-rail.tsx` (does not build), and the files
+  that need Swift.
+- **E3 in this build:** `scripts/tai-store/activity.mjs` (the jobs table), `scripts/tai-store/telemetry.mjs`,
+  `triggers/nextConversation.ts`, `capabilities/capabilityList.ts`. **E2:** `memory/rollingSummary.ts`,
+  `senses/lastLook.ts`, `insights/targets.ts`, `qwenPrompt.ts`.
+- **A test whose wording followed a decision:** `v6862-persona-truth` (audit C8, decision I), `v6874-continuity`
+  (a pointing sentence in a continued thread, C4), `v6863-u-corrections` (Stop reply also stops jobs, house rule 3).
+  No test was weakened or removed.
