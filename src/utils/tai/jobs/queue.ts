@@ -83,7 +83,7 @@ export interface JobQueue {
   /** Stop: every queued and running job ends as cancelled. */
   stopAll(why?: string): number;
   jobs(): Job[]; get(id: string): Job | null;
-  /** The heavy job Ty asked for that is running now (not part of a turn), if any. */
+  /** The heavy job Ty asked for that is in progress (running, or put back while he talks) and not part of a turn, if any. */
   running(o?: { sessionId?: string | null }): Job | null;
   /** Update a finished or waiting job on the board (seen, delivered, dismissed). */
   mark(id: string, patch: Partial<Pick<Job, 'seen' | 'delivered' | 'state' | 'progress' | 'offeredAgain'>>): Job | null;
@@ -111,6 +111,9 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     for (const fn of [...listeners]) { try { fn(); } catch { /* a reader never breaks a job */ } }
   };
   const heavyRunning = () => [...entries.values()].filter(e => e.job.state === 'running' && e.job.heavy);
+  /** A heavy job Ty asked for that outlives its turn and is not finished: running, or put back while he talks. */
+  const ownerInProgress = (sessionId?: string | null) => [...entries.values()].filter(e => e.job.heavy && e.job.origin === 'conversation' && !e.spec.inTurn
+    && (sessionId == null || e.job.sessionId == null || e.job.sessionId === sessionId)).sort((a, b) => Number(b.job.state === 'running') - Number(a.job.state === 'running') || a.job.createdAt - b.job.createdAt);
 
   function finish<T>(e: Entry<T>, state: 'done' | 'failed' | 'cancelled', o: { value?: T; error?: unknown; why?: string } = {}) {
     if (e.settled) return;
@@ -173,7 +176,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
       const e: Entry<T> = { job, spec, run, ac: null, resolve, reject, result: opts.result, pauses: 0, settled: false };
       // Rule 1, for the turn's own heavy work: a heavy job Ty asked for is already running. The turn is told so.
       if (spec.heavy && spec.inTurn) {
-        const busy = heavyRunning().find(x => x.job.origin === 'conversation' && !x.spec.inTurn);
+        const busy = ownerInProgress()[0];
         if (busy) { job.state = 'cancelled'; job.endedAt = now(); job.progress = ''; job.error = `Still working on ${busy.job.title}.`; changed(job); reject(new JobBusy(busy.job.title, busy.job.id)); return { job, done }; }
       }
       entries.set(job.id, e as Entry);
@@ -219,7 +222,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     jobs: () => [...board.values()].map(j => ({ ...j, activityIds: [...j.activityIds] })),
     get: id => { const j = board.get(id); return j ? { ...j, activityIds: [...j.activityIds] } : null; },
     running(o = {}) {
-      const e = heavyRunning().find(x => x.job.origin === 'conversation' && !x.spec.inTurn && (o.sessionId == null || x.job.sessionId == null || x.job.sessionId === o.sessionId));
+      const e = ownerInProgress(o.sessionId)[0];
       return e ? { ...e.job } : null;
     },
     mark(id, patch) {

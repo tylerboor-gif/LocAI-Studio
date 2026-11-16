@@ -276,6 +276,9 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6874-apple-picture-trial.tsx',   // D1.10 trial: Try Apple on a picture (Workbench)
   'tests/live-session/v6874-picks-up-skill.ts',        // D3 check-up skill: picks up where you left off
   'tests/live-session/v6874-speed-check-second-conversation.ts',   // D3: the speed check starts a second conversation
+  'tests/live-session/v6874-jobs.ts',                  // D4: the job queue, never mind, no empty promises, delivery
+  'tests/mounted-ui/v6874-jobs-board.tsx',             // D4: the jobs board and the Mini TAI badge
+  'tests/live-session/v6874-checkpoint-a.ts',          // Checkpoint A correctives C1-C7
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [
