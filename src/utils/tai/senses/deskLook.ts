@@ -11,9 +11,13 @@
 // With a conversation on, TAI answers aloud in it. With none, he answers once in text beside himself; no session starts.
 // From the answer: a name for the object (a suggestion until Ty accepts it, D12) and, for a desk look, the number TAI
 // points to, which LocAI outlines if that number exists (`desk.highlight`).
+// v6.8.7.4 D1.1 (nothing slow before TAI's first sound): the model's vision readiness is checked when the Desk Lab
+// starts and kept (refreshed in the background), not at look time; the picture can be taken as Ty asks (`prepare`) and
+// held a few seconds for the look; every wait in a look is bounded and ends in a true refusal; the Activity write runs
+// after the look is armed, never in its way. What a look shows the model and writes to Activity is unchanged.
 import { markTurn, noteUnheardCause, timedWait } from '../telemetry/turnTimings';
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
-import { confirmLook, discardCapture, ensureVisionReady, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
+import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookOperationCurrent, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
 import { liftKnownObject, liftLook } from './objectLift';
 import { deskLookPicture, deskYield } from './deskLab';
 import { DESK_SEE_LABEL, deskSeeAllowed, type DeskLookBy, type DeskLooker, type IndicatedHow } from './deskSense';
@@ -25,6 +29,53 @@ export const SWITCH_OFF_LINE = `I can’t see the desk: “${DESK_SEE_LABEL}” 
 export const NO_VISION_LINE = 'I can’t look right now: the model that sees isn’t ready on this Mac.';
 export const NO_PICTURE_LINE = 'I don’t have a picture of that yet. Set it down, take your hand away and try again.';
 export const HIGHLIGHT_MS = 8000;
+/** v6.8.7.4 D1.1: the longest each step of a look may take before TAI says so instead of waiting on (ms). `prepared`:
+ *  how long a picture taken as Ty asked is kept for the look; `visionRecheck`/`visionRetry`: how often the kept vision
+ *  answer is refreshed in the background while it says ready / not ready; `visionTrustNo`: how long a fresh "not ready"
+ *  is believed at look time without asking again. */
+export const LOOK_LIMITS = { picture: 4000, pictureRead: 4000, vision: 3000, hold: 4000, confirm: 3000, prepared: 6000, visionTick: 5000, visionRecheck: 60_000, visionRetry: 15_000, visionTrustNo: 3000 };
+export type LookLimits = typeof LOOK_LIMITS;
+export const SLOW_PICTURE = 'the desk camera took too long to give me the picture. Ask again.';
+export const SLOW_VISION = 'the model that sees is still getting ready. Ask again in a moment.';
+export const SLOW_HOLD = 'the picture took too long to reach the model that sees. Ask again.';
+export const STOPPED_LINE = 'I stopped looking.';
+/** A step of a look ran past its limit (`stopped`: Pause or Stop ended it). */
+export class LookWaitEnded extends Error { constructor(message: string, readonly stopped = false) { super(message); } }
+/** `p`, or a LookWaitEnded after `ms` or when `signal` aborts. `p` itself is not cancelled: the caller tidies its late result. */
+export function boundedWait<T>(p: Promise<T>, ms: number, why: string, signal?: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const onAbort = () => { done(); reject(new LookWaitEnded(STOPPED_LINE, true)); };
+    const done = () => { if (t) clearTimeout(t); signal?.removeEventListener('abort', onAbort); };
+    if (signal?.aborted) { onAbort(); return; }
+    t = setTimeout(() => { done(); reject(new LookWaitEnded(why)); }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+    p.then(v => { done(); resolve(v); }, e => { done(); reject(e); });
+  });
+}
+
+/** v6.8.7.4 D1.1: the model that sees, ready or not, as last checked. A check runs once at a time and never rejects;
+ *  the answer is kept until the next one. `ok` null: never checked (or forgotten). */
+export class VisionReadiness {
+  private ok: boolean | null = null; private why: string | null = null; private raw: string | null = null; private at = -Infinity;
+  private running: Promise<void> | null = null; private gen = 0;
+  constructor(private check: () => Promise<unknown>, private now: () => number = () => Date.now()) {}
+  get answer(): { ok: boolean | null; why: string | null; raw: string | null; at: number; checking: boolean } { return { ok: this.ok, why: this.why, raw: this.raw, at: this.at, checking: !!this.running }; }
+  /** Check now (or join the check already running). Resolves when it has answered; never rejects. */
+  refresh(): Promise<void> {
+    if (this.running) return this.running;
+    const gen = ++this.gen;
+    const run = this.running = (async () => {
+      await null;   // nothing runs before `running` is set
+      try { await this.check(); if (gen === this.gen) { this.ok = true; this.why = null; this.raw = null; } }
+      catch (e) { if (gen === this.gen) { this.ok = false; this.why = cleanWhy(e); this.raw = String((e as Error)?.message ?? e).slice(0, 200); } }
+      finally { if (gen === this.gen) { this.at = this.now(); this.running = null; } }
+    })();
+    return run;
+  }
+  /** What was kept may be wrong now (the launcher refused a look the answer said was fine): forget it. */
+  forget() { this.gen++; this.ok = null; this.why = null; this.raw = null; this.at = -Infinity; this.running = null; }
+}
 
 export interface PictureSide { sha256: string | null; dataUri: string; width: number; height: number; bytes: number }
 export interface DeskLookDeps {
@@ -50,6 +101,8 @@ export interface DeskLookDeps {
   /** the on-device model that sees must be started and have passed its vision check (run here the first time) */ ready?: () => Promise<unknown>;
   /** hold the camera analysis back while the model reads the picture, and let it go after */ yieldCamera?: (on: boolean) => unknown;
   request?: typeof requestLook; show?: typeof showCapture; confirm?: typeof confirmLook; discard?: typeof discardCapture;
+  /** v6.8.7.4 D1.1: end the look operation a step ran out of time on (look.ts discardLook) */ cancel?: typeof discardLook;
+  /** v6.8.7.4 D1.1: the limits a look's steps run under (tests shorten them) */ limits?: Partial<LookLimits>;
 }
 
 /** The number TAI points to in an answer about the numbered desk: "number 3", "object 3", "#3". */
@@ -71,6 +124,19 @@ export function nameInAnswer(text: string): string | null {
 /** An error's own sentence, without the parts that only make sense on a capture ("nothing was captured"). */
 const cleanWhy = (e: unknown) => String((e as Error)?.message ?? e).replace(/\s*Nothing was (?:captured|shown to TAI)[^.]*\.?/gi, '').replace(/;\s*nothing was (?:captured|shown to TAI)[^.]*\.?/gi, '.').trim().slice(0, 200) || 'the model that sees isn’t ready.';
 interface Pending { op: number; kind: 'object' | 'desk'; number: number }
+/** v6.8.7.4 D1.1: one picture taken as Ty asked, kept for the look it was taken for (`key`), for `LOOK_LIMITS.prepared`. */
+interface Prepared { key: string; at: number; side: Promise<PictureSide | null>; timer: ReturnType<typeof setTimeout> }
+/** The vision answer the Desk Lab's looks and the replicator's enlarged copy share (the production check, look.ts). */
+export const deskVision = new VisionReadiness(() => ensureVisionReady());
+/** v6.8.7.4 D1.1: for a look outside a turn (the enlarged copy's buttons): the kept answer when it says ready, else one
+ *  bounded check. Throws the check's own sentence when the model that sees isn't ready. */
+export async function deskVisionReady(vision: VisionReadiness = deskVision, ms = LOOK_LIMITS.vision): Promise<void> {
+  if (vision.answer.ok === true) return;
+  await boundedWait(vision.refresh(), ms, SLOW_VISION);
+  const a = vision.answer;
+  if (a.ok !== true) throw new Error(a.raw ?? SLOW_VISION);
+}
+const tagsOf = (resting: readonly DeskObject[]) => resting.map(x => [x.number, x.box.x + x.box.w / 2, x.box.y] as [number, number, number]);
 export class DeskLooks {
   private pending: Pending | null = null;
   /** Why the last look wasn't taken, in TAI's words (null after one that was). The turn code says it instead of answering blind. */
@@ -79,6 +145,9 @@ export class DeskLooks {
   private now: () => number;
   constructor(private deps: DeskLookDeps) {
     this.now = deps.now ?? (() => Date.now());
+    this.limits = { ...LOOK_LIMITS, ...deps.limits };
+    // Tests that hand in the slot's stand-in and no check have no model to check (as before: no vision check then).
+    this.vision = deps.ready ? new VisionReadiness(deps.ready, this.now) : deps.hold ? new VisionReadiness(async () => undefined, this.now) : deskVision;
     this.unsub = subscribeLook(s => {
       const p = this.pending, answer = s.evidence?.answer;
       if (!p || s.operationId !== p.op) return;
@@ -86,12 +155,80 @@ export class DeskLooks {
       else if (['answered', 'refused', 'failed', 'cancelled', 'discarded', 'idle'].includes(s.phase)) { this.pending = null; this.ease(false); }
     });
   }
-  dispose() { this.unsub(); this.pending = null; this.ease(false); }
+  dispose() { this.unsub(); this.pending = null; this.ease(false); this.cool(); }
+  private limits: LookLimits;
+  /** v6.8.7.4 D1.1: is the model that sees ready? Checked at warm-up and kept; a look reads it. */
+  readonly vision: VisionReadiness;
+  private prepared: Prepared | null = null;
+  private tick: ReturnType<typeof setInterval> | null = null;
+  private lastLive: boolean | null = null;
+  private background = new Set<Promise<unknown>>();
+  /** The Desk Lab run started: check vision readiness now, once, and keep the answer fresh in the background (on a
+   *  timer while the run lasts, and whenever a conversation starts or ends). */
+  warm() {
+    try { this.lastLive = this.deps.conversation().live; } catch { this.lastLive = null; }
+    void this.vision.refresh();
+    if (!this.tick) this.tick = setInterval(() => this.freshen(), this.limits.visionTick);
+  }
+  /** The run ended: stop refreshing, and drop any picture held for a look (house rule 3). */
+  cool() { if (this.tick) { clearInterval(this.tick); this.tick = null; } this.drop(); }
+  private freshen() {
+    try {
+      const live = this.deps.conversation().live, a = this.vision.answer, age = this.now() - a.at;
+      if (a.checking) return;
+      if (live !== this.lastLive || a.ok === null || (a.ok === false && age >= this.limits.visionRetry) || (a.ok === true && age >= this.limits.visionRecheck)) { this.lastLive = live; void this.vision.refresh(); }
+    } catch { /* the next tick tries again */ }
+  }
+  /** Every write still running after its look was armed (Activity). Tests and the recorder can wait for them. */
+  settled(): Promise<void> { return Promise.all([...this.background]).then(() => undefined); }
+  private later(p: Promise<unknown>) { const q = p.catch(() => undefined).finally(() => this.background.delete(q)); this.background.add(q); }
+  private drop() { if (this.prepared) { clearTimeout(this.prepared.timer); this.prepared = null; } }
+  /** What a look of this kind sees now: the object asked about, and the objects resting on the desk (a desk look numbers them). */
+  private scene(kind: 'object' | 'desk', number?: number) {
+    const all = this.deps.objects(), objects = all.filter(x => x.state === 'resting' || x.number === number);
+    const target = kind === 'object' ? all.find(x => x.number === number) ?? null : null;
+    const resting = objects.filter(x => x.state === 'resting');
+    return { objects, target, resting, key: kind === 'object' ? `object:${number ?? -1}:${target?.picture ? target.pictureId : 'none'}` : `desk:${resting.map(x => x.number).join(',')}` };
+  }
+  /** The look's picture: an object's at-rest picture, or the work area with the numbers drawn. Read-only, on this Mac. */
+  private async picture(kind: 'object' | 'desk', target: DeskObject | null, resting: readonly DeskObject[], signal?: AbortSignal, timed = true): Promise<PictureSide | null> {
+    const L = this.limits, step = <T>(name: string, p: Promise<T>, ms: number) => { const b = boundedWait(p, ms, SLOW_PICTURE, signal); return timed ? timedWait(null, name, b) : b; };
+    const id = kind === 'object' ? (target?.picture ? target.pictureId : null) : await step('desk-picture', (this.deps.deskPicture ?? deskLookPicture)(tagsOf(resting)), L.picture);
+    const lifted = id == null ? null : await step('desk-picture-read', (this.deps.lift ?? liftKnownObject)(id), L.pictureRead);
+    return lifted && lifted.found ? { sha256: lifted.sha256, dataUri: lifted.dataUri, width: lifted.width, height: lifted.height, bytes: lifted.bytes } : null;
+  }
+  /** v6.8.7.4 D1.1: Ty is asking: take the picture a look of this kind would take, now, and keep it for
+   *  `LOOK_LIMITS.prepared`. One at most; a newer one replaces it. Not a look: nothing is flashed, held for the model,
+   *  written to Activity or recorded, and an unused picture is simply dropped. Respects Ty's switch. Never throws. */
+  prepare(kind: 'object' | 'desk', number?: number) {
+    try {
+      if (!(this.deps.allowed ?? deskSeeAllowed)()) return;
+      const talk = this.deps.conversation();
+      if (talk.live && talk.cantSee) return;
+      // A turn is starting: if the kept answer says the model can't see, the conversation may have changed that. Ask again alongside.
+      const a = this.vision.answer; if (a.ok !== true && !a.checking) void this.vision.refresh();
+      const sc = this.scene(kind, number), held = this.prepared;
+      if (held && held.key === sc.key && this.now() - held.at <= this.limits.prepared) return;
+      this.drop();
+      if (kind === 'object' && !sc.target?.picture) return;
+      const side = this.picture(kind, sc.target, sc.resting, undefined, false).catch(() => null);
+      const p: Prepared = { key: sc.key, at: this.now(), side, timer: setTimeout(() => { if (this.prepared === p) this.prepared = null; }, this.limits.prepared) };
+      this.prepared = p;
+    } catch { /* getting ready never breaks a turn */ }
+  }
+  /** The picture `prepare` took for this look, if it is still fresh (taken from the store: single use). */
+  private preparedFor(key: string): Promise<PictureSide | null> | null {
+    const p = this.prepared;
+    if (!p || p.key !== key) return null;
+    this.drop();
+    return this.now() - p.at <= this.limits.prepared ? p.side : null;
+  }
   private easing = false;
   /** The camera analysis eases off while TAI's model reads a picture (they share the chip), and comes back after. */
   private ease(on: boolean) { if (on === this.easing) return; this.easing = on; try { void (this.deps.yieldCamera ?? (this.deps.hold ? () => undefined : deskYield))(on); } catch { /* best effort */ } }
   /** For senses/deskSense.ts: the turn code asks for a look through this. */
-  readonly looker: DeskLooker = (kind, text, by, number) => this.take(kind, text, by, { number });
+  readonly looker: DeskLooker = Object.assign((kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number, signal?: AbortSignal) => this.take(kind, text, by, { number, signal }),
+    { warm: () => this.warm(), cool: () => this.cool(), prepare: (kind: 'object' | 'desk', number?: number) => this.prepare(kind, number) });
 
   /** TAI's answer to a look: a name suggestion for the object, or the number he points to on the desk. */
   private read(p: Pending, answer: string) {
@@ -107,41 +244,60 @@ export class DeskLooks {
     return known;
   }
 
-  /** Take one look and arm it for the turn `text`. True when the picture is armed for the on-device model. */
-  async take(kind: 'object' | 'desk', text: string, by: DeskLookBy, o: { number?: number; side?: PictureSide } = {}): Promise<boolean> {
-    const t0 = this.now(), objects = this.deps.objects().filter(x => x.state === 'resting' || x.number === o.number), talk = this.deps.conversation();
-    const target = kind === 'object' ? this.deps.objects().find(x => x.number === o.number) ?? null : null;
+  /** Take one look and arm it for the turn `text`. True when the picture is armed for the on-device model.
+   *  v6.8.7.4 D1.1: every step is bounded (LOOK_LIMITS) and ends in a true refusal; `signal` (the turn's) stops it. */
+  async take(kind: 'object' | 'desk', text: string, by: DeskLookBy, o: { number?: number; side?: PictureSide; signal?: AbortSignal } = {}): Promise<boolean> {
+    const t0 = this.now(), sc = this.scene(kind, o.number), { objects, target } = sc, talk = this.deps.conversation(), L = this.limits, signal = o.signal;
     const row = (m: Partial<DeskRecords['desk-look']>) => this.deps.record('desk-look', { object: kind === 'object', desk: kind === 'desk', number: kind === 'object' ? o.number ?? -1 : -1, objects: kind === 'desk' ? objects.length : 1,
       byDemonstrative: by === 'demonstrative', byRouter: by === 'router', byHandOver: by === 'hand-over', byButton: by === 'button', attached: false, flashed: false, activity: false, conversation: talk.live, refused: false, noVision: false, noPicture: false, ms: Math.round(this.now() - t0), ...m });
     const no = (why: string, m: Partial<DeskRecords['desk-look']> = {}) => { this.whyNot = why; row({ refused: true, ...m }); return false; };
-    if (!(this.deps.allowed ?? deskSeeAllowed)()) return no(SWITCH_OFF_LINE);
+    if (!(this.deps.allowed ?? deskSeeAllowed)()) { this.drop(); return no(SWITCH_OFF_LINE); }
     if (talk.live && talk.cantSee) return no(`I can’t look: ${talk.cantSee}`, { noVision: true });
-    let capture: LookCapture | null = null;
+    if (signal?.aborted) return no(STOPPED_LINE);
+    // D1.1: vision readiness was checked at warm-up and kept. Only when there is no answer to trust is it checked now,
+    // alongside the picture, and never for longer than LOOK_LIMITS.vision.
+    const v0 = this.vision.answer, trustNo = v0.ok === false && !v0.checking && this.now() - v0.at <= L.visionTrustNo;
+    if (trustNo) return no(`I couldn’t look: ${v0.why ?? cleanWhy('')}`, { noVision: true });   // known not to see, just now: no picture is taken
+    const checking = v0.ok === true ? null : this.vision.refresh();
+    let capture: LookCapture | null = null, armedPhase = false;
     try {
       let side: PictureSide | null = o.side ?? null;
       if (!side) {
-        const id = kind === 'object' ? (target?.picture ? target.pictureId : null) : await timedWait(null, 'desk-picture', (this.deps.deskPicture ?? deskLookPicture)(objects.filter(x => x.state === 'resting').map(x => [x.number, x.box.x + x.box.w / 2, x.box.y] as [number, number, number])));
-        const lifted = id == null ? null : await timedWait(null, 'desk-picture-read', (this.deps.lift ?? liftKnownObject)(id));
-        side = lifted && lifted.found ? { sha256: lifted.sha256, dataUri: lifted.dataUri, width: lifted.width, height: lifted.height, bytes: lifted.bytes } : null;
+        const early = this.preparedFor(sc.key);   // D1.1: the picture taken as Ty asked, if it is still fresh
+        if (early) side = await timedWait(null, 'look-prepared', boundedWait(early, L.picture + L.pictureRead, SLOW_PICTURE, signal));
+        if (!side) side = await this.picture(kind, target, sc.resting, signal);
       }
       if (!side || !side.sha256) return no(NO_PICTURE_LINE, { noPicture: true });
       markTurn(null, 'pictureCaptured');   // v6.8.7.4 D0: the picture exists; everything below is getting it to the model
       // Ty's desk-2 receipt (37df728c): both looks were refused. The launcher shows a picture to the local model only after
-      // that model's vision check has passed, and nothing here had run it (a spoken "look" does, lookDirect.ts).
-      try { await timedWait(null, 'vision-readiness', (this.deps.ready ?? (this.deps.hold ? async () => undefined : ensureVisionReady))()); }
-      catch (e) { return no(`I couldn’t look: ${cleanWhy(e)}`, { noVision: true }); }
-      capture = await timedWait(null, 'look-hold', (this.deps.hold ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.bytes }));
+      // that model's vision check has passed (a spoken "look" runs it, lookDirect.ts); here it runs at warm-up (D1.1).
+      if (checking) {
+        try { await timedWait(null, 'vision-readiness', boundedWait(checking, L.vision, SLOW_VISION, signal)); }
+        catch (e) { if (e instanceof LookWaitEnded && e.stopped) throw e; return no(`I couldn’t look: ${cleanWhy(e)}`, { noVision: true }); }
+      }
+      const v = this.vision.answer;
+      if (v.ok !== true) return no(`I couldn’t look: ${v.why ?? cleanWhy('')}`, { noVision: true });
+      armedPhase = true;
+      const holding = (this.deps.hold ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.bytes });
+      try { capture = await timedWait(null, 'look-hold', boundedWait(holding, L.hold, SLOW_HOLD, signal)); }
+      catch (e) { if (e instanceof LookWaitEnded) void holding.then(c => (this.deps.discard ?? discardCapture)(c.imageRef)).catch(() => undefined); throw e; }   // held too late: let it go
       const op = (this.deps.request ?? requestLook)('camera', text, { direct: true, ...(kind === 'desk' ? { subject: 'desk' as const } : {}) });
       if (!(this.deps.show ?? showCapture)(capture, { targetLabel: kind === 'desk' ? 'your desk' : target?.name ?? `object ${o.number ?? ''}`.trim(), operationId: op })) return no('I couldn’t look: the picture expired before I could see it. Ask again.');
-      await timedWait(null, 'look-confirm', (this.deps.confirm ?? confirmLook)({ question: text, note: this.note(kind, target, objects) }));
+      const confirming = (this.deps.confirm ?? confirmLook)({ question: text, note: this.note(kind, target, objects) });
+      try { await timedWait(null, 'look-confirm', boundedWait(confirming, L.confirm, SLOW_HOLD, signal)); }
+      catch (e) { if (e instanceof LookWaitEnded) { void confirming.catch(() => undefined); if (lookOperationCurrent(op)) (this.deps.cancel ?? discardLook)(e.stopped ? 'owner' : 'expired'); } throw e; }   // a late confirmation must not arm a look TAI refused
       this.pending = { op, kind, number: o.number ?? -1 };
       this.deps.flash(); this.whyNot = null; this.ease(true);
-      const activity = await timedWait(null, 'look-activity', this.toActivity(kind, o.number ?? -1, objects.length, by, side, talk.live));
-      row({ attached: true, flashed: true, activity, ms: Math.round(this.now() - t0) });
+      // D1.1: the Activity write is started here and finishes behind the look; it is never lost and its failure never
+      // fails the look (the row says `activity: false`, as before). The row is written when it has answered.
+      const armedMs = Math.round(this.now() - t0);
+      this.later(this.toActivity(kind, o.number ?? -1, objects.length, by, side, talk.live).then(activity => row({ attached: true, flashed: true, activity, ms: armedMs })));
       return true;
     } catch (e) {
       if (capture) void (this.deps.discard ?? discardCapture)(capture.imageRef).catch(() => undefined);
-      return no(`I couldn’t look: ${cleanWhy(e)}`);
+      // The kept vision answer said ready and the launcher still refused: it may be stale. Ask again in the background.
+      if (armedPhase && !(e instanceof LookWaitEnded)) { this.vision.forget(); void this.vision.refresh(); }
+      return no(e instanceof LookWaitEnded && e.stopped ? STOPPED_LINE : `I couldn’t look: ${cleanWhy(e)}`);
     }
   }
   private note(kind: 'object' | 'desk', target: DeskObject | null, objects: readonly DeskObject[]): string {

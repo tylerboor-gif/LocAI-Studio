@@ -33,6 +33,9 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
     const signal = context.signal ?? new AbortController().signal;
     const scope = `Test Lab / turn ${context.currentTurnId ?? context.turnIndex}`;
     let evidence = ''; const receipts: string[] = [];
+    // v6.8.7.4 D1.1: a head start (context.hold) asks for nothing and retrieves nothing until LocAI has decided who answers.
+    const decidedFirst = async () => { if (context.hold) { await context.hold; if (signal.aborted) throw new DOMException('Cancelled', 'AbortError'); } };
+    if (context.hold && (/\b(weather|temperature|forecast)\b/i.test(text) || /\b(which|recommend|choose|best)\b[\s\S]*\b(model|worker)\b|\bmodel\b[\s\S]*\b(hub|build)\b/i.test(text) || fileSearchRequest(text))) await decidedFirst();
     if (/\b(weather|temperature|forecast)\b/i.test(text)) {
       const run = await dispatchCapability<Awaited<ReturnType<typeof currentWeather>>>({ id: 'retrieval.weather', args: { latitude: '', longitude: '', nonCommercial: false }, requestedBy: 'conductor', turnId: context.currentTurnId, signal,
         approve: card(WEATHER_TOOL_ID, context), callerAlwaysAsks: true, exec: async (args) => ({ value: await currentWeather(args, signal, opts.fetchImpl) }) });
@@ -131,6 +134,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
     } else {
       const source = createLocaiSourceAuthority(text, 'auto', (receipt) => { receipts.push(`${scope} · ${receipt}`); });
       if (source.enabled) {
+        await decidedFirst();
         const path = text.match(/\b(?:src|scripts|docs)\/[\w./-]+/)?.[0];
         const tool = path && /\b(read|inspect|show)\b/i.test(text) ? 'locai_source_read' : /\b(list)\b/i.test(text) ? 'locai_source_list' : 'locai_source_search';
         const parameters = tool === 'locai_source_read' ? { path, start: 1, end: 120 } : tool === 'locai_source_list' ? { path: path ?? '' } : { query: text.slice(0,500), scope: '' };

@@ -1,0 +1,117 @@
+// ── scripts/tai-store/turn-measures.mjs (v6.8.7.4 D1) — the targets' measures, from turn records ──
+// One definition of each measure Ty and the planner set a target for (scripts/probe/onit-targets.json), shared by
+// Health's "Feels fast" (telemetry.mjs `feelsFast`) and the `onit-a` probes, so the card and the receipt agree.
+// Pure: records in, numbers out. A record's text is never read here. Every field read is optional (records made before
+// a field existed simply don't count towards that measure; they are never counted as zero).
+import { readFileSync } from 'node:fs';
+
+const file = JSON.parse(readFileSync(new URL('../probe/onit-targets.json', import.meta.url), 'utf8'));
+/** The targets (milliseconds, a count, or a share), and the rules the measures use. */
+export const TARGETS = Object.freeze({ ...file.targets });
+export const RULES = Object.freeze({ ...file.rules });
+
+export const median = (xs) => { const a = xs.filter(Number.isFinite).sort((p, q) => p - q); if (!a.length) return null; const m = a.length >> 1; return a.length % 2 ? a[m] : Math.round((a[m - 1] + a[m]) / 2); };
+export const worstTenth = (xs) => { const a = xs.filter(Number.isFinite).sort((p, q) => p - q); return a.length ? a[Math.min(a.length - 1, Math.ceil(a.length * 0.9) - 1)] : null; };
+export const stat = (xs) => { const a = xs.filter(Number.isFinite); return { n: a.length, medianMs: median(a), worstTenthMs: worstTenth(a) }; };
+
+const startOf = (s) => s.speechEnd ?? s.transcriptFinal;
+const since = (r, key) => { const s = r?.stages ?? {}, a = startOf(s), b = s[key]; return Number.isFinite(a) && Number.isFinite(b) && b >= a ? b - a : null; };
+/** End of speech (a typed turn's send) to the acknowledgment's first sound. */
+export const ackMs = (r) => since(r, 'ackOut');
+/** End of speech to the ANSWER's first sound (`firstAudioOut` stays the answer's). */
+export const answerMs = (r) => since(r, 'firstAudioOut');
+/** End of speech to the first sound of any kind: the acknowledgment if it played first. */
+export const firstSoundMs = (r) => { const xs = [ackMs(r), answerMs(r)].filter((x) => x != null); return xs.length ? Math.min(...xs) : null; };
+export const pictureMs = (r) => since(r, 'pictureCaptured');
+export const hadAck = (r) => Number.isFinite(r?.stages?.ackOut);
+
+/** A light turn: LocAI's own rule sent it straight to Apple (`route.path`). With no path recorded, the speed script's
+ *  kind decides (probes only pass one). */
+export const isLight = (r, scriptKind = null) => (r?.route?.path === 'light' ? true : r?.route?.path === 'slow' ? false : scriptKind === 'light');
+/** A light turn that waited on the routing decision (expected never). */
+export const waitedOnRouting = (r) => Array.isArray(r?.waits) && r.waits.some((w) => w?.name === 'routing-decision' && Number.isFinite(w.ms) && w.ms > RULES.routingWaitCountsAboveMs);
+/** A look at the desk (or any picture) in this turn. */
+export const isLook = (r) => Number.isFinite(r?.stages?.pictureCaptured) || r?.route?.intent === 'look';
+
+/** How long LocAI took to be sure Ty had finished, on a turn closed by the complete-request rule (null otherwise):
+ *  the end-of-speech wait when recorded, else end of speech to the final transcript, else the rule's own silence. */
+export function finishMs(r) {
+  if (r?.finish?.rule !== 'complete-request') return null;
+  const w = Array.isArray(r.waits) ? r.waits.find((x) => x?.name === 'end-of-speech-delay' && Number.isFinite(x.ms)) : null;
+  if (w) return w.ms;
+  const s = r.stages ?? {};
+  if (Number.isFinite(s.speechEnd) && Number.isFinite(s.transcriptFinal) && s.transcriptFinal > s.speechEnd) return s.transcriptFinal - s.speechEnd;
+  return Number.isFinite(r.finish.silenceMs) ? r.finish.silenceMs : null;
+}
+
+/** Why a reply was not heard (telemetry/types.ts UnheardReason, plus Gate 1's two). */
+export const UNHEARD_REASONS = Object.freeze(['owner-stop', 'talked-over', 'replaced', 'replaced-before-sound', 'late-revision', 'desk-event', 'error', 'conversation-ended', 'unknown']);
+/** Replaced before it made any sound: nothing had been said, so it is counted on its own, never as "never heard". */
+export const SILENT_REPLACEMENT = 'replaced-before-sound';
+/** null when heard; else the recorded reason, or 'not-recorded' (a record made before reasons were kept, or an unknown word). */
+export function unheardReason(r) {
+  const d = r?.outcome?.delivery;
+  if (d !== 'interrupted' && d !== 'cancelled') return null;
+  const why = r.outcome?.unheardReason;
+  return typeof why === 'string' && UNHEARD_REASONS.includes(why) ? why : 'not-recorded';
+}
+/** Replies never heard: the headline leaves out replies replaced before any sound, in the count and in the total. */
+export function unheardOf(records) {
+  const reasons = {}; let n = 0, interrupted = 0, cancelled = 0, silent = 0;
+  for (const r of records) {
+    const why = unheardReason(r);
+    if (!why) continue;
+    if (why === SILENT_REPLACEMENT) { silent++; continue; }
+    n++; if (r.outcome.delivery === 'interrupted') interrupted++; else cancelled++;
+    reasons[why] = (reasons[why] ?? 0) + 1;
+  }
+  const of = records.length - silent;
+  return { n, of, share: of > 0 ? n / of : null, interrupted, cancelled, reasons, replacedBeforeSound: silent };
+}
+
+/** The kind of a real turn for the targets: a look, light, a follow-up, or thinking (slow). null when the record
+ *  predates `route.path` and is not a look. */
+export function turnKind(r, scriptKind = null) {
+  if (isLook(r)) return 'look';
+  if (isLight(r, scriptKind)) return 'light';
+  if (scriptKind === 'follow-up' || (scriptKind == null && r?.route?.preScreen === 'follow-up')) return 'follow-up';
+  if (scriptKind === 'thinking' || (scriptKind == null && r?.route?.path === 'slow')) return 'thinking';
+  return null;
+}
+
+/** Every target's measure over a set of records. `kindOf(record)` may give a script kind (probes). */
+export function targetMeasures(records, kindOf = () => null) {
+  const by = { look: [], light: [], 'follow-up': [], thinking: [] };
+  for (const r of records) { const k = turnKind(r, kindOf(r)); if (k) by[k].push(r); }
+  const q = records.filter((r) => r?.qwen && Number.isFinite(r.qwen.promptReadMs));
+  const fin = records.filter((r) => r?.finish && typeof r.finish.rule === 'string');
+  return {
+    lightFirstSound: stat(by.light.map(firstSoundMs)),
+    thinkingAck: stat(by.thinking.map(firstSoundMs)),
+    thinkingAnswer: stat(by.thinking.map(answerMs)),
+    followUpFirstSound: stat(by['follow-up'].map(firstSoundMs)),
+    lightRoutingWaits: { n: by.light.length, waited: by.light.filter(waitedOnRouting).length },
+    qwenPromptRead: stat(q.map((r) => r.qwen.promptReadMs)),
+    finishComplete: { ...stat(fin.map(finishMs)), completeRequest: fin.filter((r) => r.finish.rule === 'complete-request').length, byDefault: fin.filter((r) => r.finish.rule === 'default').length },
+    deskAck: stat(by.look.map(firstSoundMs)),
+    deskAnswer: stat(by.look.map(answerMs)),
+    unheard: unheardOf(records),
+  };
+}
+
+/** Met, missed, or not measured (null), for each target. Times compare the median. */
+export function targetVerdicts(m) {
+  const time = (s, t) => (s.n ? s.medianMs <= t : null);
+  return {
+    lightFirstSound: time(m.lightFirstSound, TARGETS.lightFirstSoundMs),
+    thinkingAck: time(m.thinkingAck, TARGETS.thinkingAckMs),
+    thinkingAnswer: time(m.thinkingAnswer, TARGETS.thinkingAnswerMs),
+    followUpFirstSound: time(m.followUpFirstSound, TARGETS.followUpFirstSoundMs),
+    lightRoutingWaits: m.lightRoutingWaits.n ? m.lightRoutingWaits.waited <= TARGETS.lightRoutingWaits : null,
+    qwenPromptRead: time(m.qwenPromptRead, TARGETS.qwenPromptReadMs),
+    finishComplete: m.finishComplete.n ? m.finishComplete.medianMs < TARGETS.finishCompleteMs : null,
+    deskAck: time(m.deskAck, TARGETS.deskAckMs),
+    deskAnswer: time(m.deskAnswer, TARGETS.deskAnswerMs),
+    unheard: m.unheard.share == null ? null : m.unheard.share < TARGETS.unheardShare,
+  };
+}

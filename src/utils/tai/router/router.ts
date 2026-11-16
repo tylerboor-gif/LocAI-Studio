@@ -30,11 +30,33 @@ export const appleDecide: Decide = async (prompt, signal, deskFact) => {
   return result;
 };
 
-/** The pre-v6.8.5 keyword rules (qwenConductor), now only the fallback tier. */
+/** The keyword rules: the fallback tier, used only when Apple's typed decision is unavailable (Qwen answers either way;
+ *  the intent decides which senses the turn gets and what the record says).
+ *  v6.8.7.4 D1.6: they named 3 of the check-up's 12 (weather, calendar and model advice were the only words they knew).
+ *  One ordered list now, most specific first; anything it does not recognise stays `unknown`, which goes to Qwen. */
+const DAY = '(mon|tues|wednes|thurs|fri|satur|sun)day|today|tonight|tomorrow';
+const KEYWORD_RULES: ReadonlyArray<readonly [Intent, RegExp]> = [
+  ['weather', /\b(weather|temperature|forecast|rain(ing|y)?|snow(ing)?|how (cold|hot|warm|windy) is it)\b/],
+  ['calendar', new RegExp(`\\b(on my calendar|my (calendar|schedule|diary)|anything booked|am i (free|busy))\\b|\\b(add|book|move|cancel|reschedule)\\b.*\\b(${DAY})\\b`)],
+  ['news', /\b(news|headlines?|what happened (in|with|to|at))\b/],
+  ['model-advice', /\b(which|best|recommend\w*)\b.*\bmodel\b|\bmodel advice\b|\b(qwen|grok|gemini|gpt|claude|luna)\b.*\b(or|vs|versus)\b.*\bbetter\b/],
+  ['memory', /^(please )?(remember|forget|don't forget)\b|\bwhat did i (tell|say)\b|\bdo you remember\b/],
+  ['locai-help', /\b(locai|decision lab|test lab|hub job|the hub|tai memory|tai activity|desk lab)\b/],
+  ['summarize', /\b(summari[sz]e|summary of|sum up|key points|recap|tl;?dr)\b/],
+  ['writing-help', /\b(make this (sentence|email|message|text|paragraph)?|rewrite|rephrase|reword|proofread|fix the (grammar|spelling)|(shorter|better|nicer|politer) way to say|turn this into|friendlier|more (polite|formal|casual))\b/],
+  ['definition', /^define\b|\bwhat does [a-z0-9' -]{1,40} (mean|stand for)\b|\bmeaning of\b/],
+  ['math', /\d\s*(percent|%)\s+of\s+\d|^(divide|multiply|add|subtract)\s+-?\d|\d\s*(\+|-|\*|x|×|\/|times|plus|minus|divided by|over)\s*-?\d|\bsquare root of\b/],
+  ['unit-conversion', /^convert\b|\bhow many [a-z ]{2,24} (are |is )?(there )?in\b|\b(in|to) (celsius|fahrenheit|metres|meters|feet|inches|miles|kilometres|kilometers|pounds|kilos?|kilograms|ounces|grams|litres|liters|gallons)\b/],
+  ['planning', /\b(plan|schedule|roadmap|timeline|steps to|itinerary)\b/],
+  ['advice', /^(should i|is it worth|would you|do you think i should)\b|\bhow (do|should|can) i (deal|cope|handle)\b|\bwhat should i do\b/],
+  ['technical', /\b(debug|typescript|javascript|python|swift|rust|build fail\w*|compil\w+|stack trace|socket|unix|linux|api|server|database|regex|git|terminal|command line|code|script|drop(ping|s)? out|driver|firmware)\b/],
+  ['music-studio', /\b(mix(ing|es)?|master(ing)?|compress(ion|or)|side-?chain|plugins?|vocals?|buffer size|logic|ableton|pro tools|daw|drums?|reverb|eq|bus|chords?|tracking|microphones?|preamp|saturation|tempo|bpm)\b/],
+  ['quick-fact', /^(who|whose|what year|what is the (capital|population|currency|largest|smallest|tallest|longest)|when (did|was|is)|where (is|was|are)|how (many|much|tall|long|old|far|big)|spell)\b/],
+];
 export function keywordIntent(text: string): Intent {
-  if (/\b(weather|temperature|forecast)\b/i.test(text)) return 'weather';
   if (calendarReadRequest(text)) return 'calendar';   // Gate S R1 (CAL-02)
-  if (/\b(which|best|recommend\w*)\b.*\bmodel\b|\bmodel advice\b/i.test(text)) return 'model-advice';
+  const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
+  for (const [intent, rule] of KEYWORD_RULES) if (rule.test(t)) return intent;
   return 'unknown';
 }
 
@@ -42,7 +64,7 @@ export function keywordIntent(text: string): Intent {
  *  1.5 s per turn on the owner's Mac). Only short, clearly light turns: greetings and thanks, arithmetic, unit
  *  conversions and definitions. Anything that needs fresh information (today, now, news, prices, weather…) or names a
  *  LocAI action never matches, and the owner's pins still decide. Returns the intent, or null to use the router. */
-const FRESH = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
+export const FRESH_WORDS = /\b(today|tonight|tomorrow|now|current(ly)?|latest|news|price|cost|weather|forecast|score|stock|calendar|schedule|meeting|remind|remember|open|save|notes?|minutes|look|screen|camera|file|project|shortcut)\b/i;
 /** v6.8.6.3 Gate S round 2 (CORR-04): ordinary greetings and check-ins, as whole messages only ("Hi TAI, how is your day
  *  going?" missed the v6.8.6.3 list and went to the router model: 7.3 s on the owner's Mac). Each alternative is a complete
  *  pleasantry; anything that continues into a request ("…, can you check my calendar") does not match. Checked before the
@@ -58,7 +80,7 @@ export function smallTalk(text: string): boolean {
 export function deterministicIntent(text: string): Intent | null {
   if (smallTalk(text)) return 'small-talk';
   const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/^(hey |hi |ok |okay )?tai[,!.]?\s*/, '');
-  if (!t || t.length > 120 || FRESH.test(t)) return null;
+  if (!t || t.length > 120 || FRESH_WORDS.test(t)) return null;
   if (/^(what('s| is)|calculate|compute)?\s*-?\d[\d.,]*\s*(\+|-|\*|x|×|times|plus|minus|divided by|over|\/)\s*-?\d[\d.,]*\s*\??$/.test(t)) return 'math';
   if (/^(convert\s+)?-?\d[\d.,]*\s*[a-z°]+\s+(to|in|into)\s+[a-z°]+\??$/.test(t) || /^how many [a-z ]{2,20} (are )?in (a |an |one |\d+ )?[a-z ]{2,20}\??$/.test(t)) return 'unit-conversion';
   if (/^(define|what does [a-z' -]{1,40} mean|what's the meaning of [a-z' -]{1,40})\b[^?]{0,50}\??$/.test(t)) return 'definition';

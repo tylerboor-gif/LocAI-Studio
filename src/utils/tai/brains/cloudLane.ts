@@ -24,6 +24,7 @@ import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
 import type { Brain } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { cloudSafeHistory, type SourceCloudPermissions } from '../sourcePolicy';
+import { whileTurnDoing } from '../floor/turnFloor';
 import { readPccQuota, autoEscalationAllowed, spentNotice, notePccEscalation, notePccQuotaError, looksLikeQuotaError, type PccQuota } from './pccQuota';
 /** v6.8.6.5 Gate 4c: no private source may go off-device in this build (each needs its own permission, none granted). */
 const SOURCE_CLOUD_PERMISSIONS: SourceCloudPermissions = Object.freeze({});
@@ -90,7 +91,8 @@ export async function runCloudLane(lane: CloudLane, text: string, context: TaiRe
   // sentences are unchanged (the binding checks readiness itself and records the failure, as in v6.8.6).
   const run = await dispatchCapability<string>({ id: lane === 'apple-cloud' ? 'cloud.apple-cloud' : 'cloud.macgpt', args: { trigger: opts.trigger }, requestedBy: opts.trigger === 'auto' ? 'system' : 'owner-intent',
     turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: `${LANE_LABEL[lane]} (${opts.trigger})`, readinessCheckedByBinding: true,
-    exec: async () => ({ value: await runCloudLaneNow(lane, text, context, opts) }) });
+    // v6.8.7.4 D1: the floor says so only while the private cloud is really being asked (the acknowledgment and the composer's line read it).
+    exec: async () => ({ value: lane === 'apple-cloud' ? await whileTurnDoing(context.currentTurnId, 'private-cloud', () => runCloudLaneNow(lane, text, context, opts)) : await runCloudLaneNow(lane, text, context, opts) }) });
   if (run.status === 'ran') return run.result!.value;
   if (run.error) throw run.error;
   const reason = run.reason, startedAt = (opts.deps?.now ?? Date.now)();

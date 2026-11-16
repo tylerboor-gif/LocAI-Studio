@@ -12,8 +12,11 @@ export interface EnvironmentFingerprint {
   runtime: { thermalState: string; lowPowerMode: boolean | null };
 }
 
-/** v6.8.7.4 D0: why a reply was not heard. `unknown` is an honest answer: the reply was stopped and nothing said why. */
-export type UnheardReason = 'owner-stop' | 'talked-over' | 'replaced' | 'desk-event' | 'error' | 'conversation-ended' | 'unknown';
+/** v6.8.7.4 D0: why a reply was not heard. `unknown` is an honest answer: the reply was stopped and nothing said why.
+ *  v6.8.7.4 D1.7: `replaced-before-sound`: a newer turn replaced it before its first sound (dropped silently, nothing of it
+ *  spoken), counted apart from `replaced` (a reply cut off mid-speech). `late-revision`: Ty's transcript was revised after
+ *  the turn closed and the reply was restarted with the full words. */
+export type UnheardReason = 'owner-stop' | 'talked-over' | 'replaced' | 'replaced-before-sound' | 'late-revision' | 'desk-event' | 'error' | 'conversation-ended' | 'unknown';
 /** v6.8.7.4 D0: one named wait in a turn. `before-reply`: after the transcript, before the reply began; `before-routing`:
  *  before LocAI decided who answers (or, with no routing, before the model was asked); `after-routing`: after that. */
 export interface TurnWait { name: string; ms: number; phase: 'before-reply' | 'before-routing' | 'after-routing' }
@@ -32,6 +35,10 @@ export interface TaiTurnRecord {
     ackOut?: number; pictureCaptured?: number; brainRequestStart?: number; appleRequestStart?: number; qwenRequestStart?: number; voiceRequest?: number };
   /** v6.8.7.4 D0: every wait the turn pipeline named, in the order they finished. Absent on records made before it. */
   waits?: TurnWait[];
+  /** v6.8.7.4 D1.2: the acknowledgment that played before the answer: the table row (what the turn was doing) and which line. */
+  ack?: { doing: string; line: number };
+  /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
+  finish?: { rule: 'complete-request' | 'default'; silenceMs: number };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;
   answeredBy: TaiTurnRoute['answeredBy'];
   assists: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;
@@ -41,7 +48,9 @@ export interface TaiTurnRecord {
     promptReadMs?: number | null; cachedPromptTokens?: number | null } | null;
   outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null;
     /** v6.8.7.4 D0: set only when the reply ended interrupted or cancelled. */
-    unheardReason?: UnheardReason };
+    unheardReason?: UnheardReason;
+    /** v6.8.7.4 D1.3: Ty's turn was closed and then reopened by a late transcript revision (a cut-off). */
+    cutOff?: true };
   resources: { app: 'voice' | 'senses'; residentBytes: number; memoryPressure: string; thermalState: string } | null;
   /** Full prompt and response text, kept locally only (owner decision D22). */
   text: { prompt: string; response: string };

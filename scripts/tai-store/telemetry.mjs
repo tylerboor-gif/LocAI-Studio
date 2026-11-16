@@ -20,6 +20,7 @@ import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { openStore, tx } from './sqlite.mjs';
+import { targetMeasures, unheardOf, UNHEARD_REASONS as REASONS, TARGETS, RULES, hadAck } from './turn-measures.mjs';
 
 const MIGRATIONS = [
   (db) => db.exec(`
@@ -67,8 +68,9 @@ const soundMs = (r) => { const s = r.stages ?? {}; const start = s.speechEnd ?? 
 /** v6.8.7.4 D0: timed and named, but not part of "what he waited for before routing": the routing decision itself, and
  *  steps that answer the turn themselves (a follow-up from web pages already read). */
 const NOT_A_WAIT_BEFORE = new Set(['routing-decision', 'web-follow-up', 'end-of-speech-delay']);
-/** v6.8.7.4 D0: why a reply was not heard (src/utils/tai/telemetry/types.ts UnheardReason). */
-export const UNHEARD_REASONS = new Set(['owner-stop', 'talked-over', 'replaced', 'desk-event', 'error', 'conversation-ended', 'unknown']);
+/** v6.8.7.4 D0: why a reply was not heard (src/utils/tai/telemetry/types.ts UnheardReason; Gate 1 adds
+ *  `replaced-before-sound` and `late-revision`). The words and the headline rule live in turn-measures.mjs. */
+export const UNHEARD_REASONS = new Set(REASONS);
 
 export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () => Date.now() }) {
   let commit = null;
@@ -224,7 +226,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
       ['firstWordsToVoiceRequest', 'brainFirstToken', 'voiceRequest'], ['voiceRequestToFirstSound', 'voiceRequest', 'firstAudioOut'], ['firstWordsToFirstSound', 'brainFirstToken', 'firstAudioOut'],
       ['endOfSpeechToAcknowledgment', 'speechEnd', 'ackOut'], ['endOfSpeechToPicture', 'speechEnd', 'pictureCaptured']];
     const splits = Object.fromEntries(splitKeys.map(([k]) => [k, []])), waits = {}, beforeRouting = [];
-    const reasons = {}; let interrupted = 0, cancelled = 0, withCache = 0, qwenTurns = 0; const promptReadMs = [], cachedTokens = [];
+    let withCache = 0, qwenTurns = 0; const promptReadMs = [], cachedTokens = [];
     for (const r of rows) {
       const ms = soundMs(r);
       if (ms != null) { (toSound[r.answeredBy] ??= []).push(ms); all.push(ms); }
@@ -237,22 +239,25 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
         if ((w.phase === 'before-routing' || w.phase === 'before-reply') && !NOT_A_WAIT_BEFORE.has(w.name)) before += w.ms;
       }
       if (Array.isArray(r.waits)) beforeRouting.push(before);
-      const delivery = r.outcome?.delivery;
-      if (delivery === 'interrupted' || delivery === 'cancelled') {
-        if (delivery === 'interrupted') interrupted++; else cancelled++;
-        const why = typeof r.outcome?.unheardReason === 'string' && UNHEARD_REASONS.has(r.outcome.unheardReason) ? r.outcome.unheardReason : 'not-recorded';
-        reasons[why] = (reasons[why] ?? 0) + 1;
-      }
       if (r.qwen) {
         qwenTurns++;
         if (Number.isFinite(r.qwen.promptReadMs)) promptReadMs.push(r.qwen.promptReadMs);
         if (Number.isFinite(r.qwen.cachedPromptTokens)) { cachedTokens.push(r.qwen.cachedPromptTokens); if (r.qwen.cachedPromptTokens > 0) withCache++; }
       }
     }
-    const unheardN = interrupted + cancelled;
+    // v6.8.7.4 D1: the headline leaves out replies replaced before any sound (nothing had been said); they are counted
+    // on their own (`unheard.replacedBeforeSound`), and `unheard.of` is the total the share is taken over.
+    const { n: _n, ...unheard } = unheardOf(rows);
+    // v6.8.7.4 D1: each measure Ty and the planner set a target for (turn-measures.mjs), with the target beside it.
+    const { unheard: _u, ...measures } = targetMeasures(rows);
+    const routes = rows.map((r) => r.route ?? {});
     return { generatedAt: t, days: d, since, turns: rows.length,
       toSound: { all: stat(all), ...Object.fromEntries(Object.entries(toSound).map(([k, xs]) => [k, stat(xs)])) },
-      unheard: { n: unheardN, share: rows.length ? unheardN / rows.length : null, interrupted, cancelled, reasons },
+      unheard: { n: _n, ...unheard },
+      targets: { values: TARGETS, rules: RULES, measures },
+      floor: { acknowledged: rows.filter(hadAck).length, cutOffs: rows.filter((r) => r.outcome?.cutOff === true).length,
+        headStartAdopted: routes.filter((x) => x.headStart === 'adopted').length, headStartDropped: routes.filter((x) => x.headStart === 'dropped').length,
+        earlyRoute: routes.filter((x) => x.earlyRoute === true).length, escalated: routes.filter((x) => typeof x.escalationReason === 'string' && x.escalationReason).length },
       waits: Object.fromEntries(Object.entries(waits).map(([k, xs]) => [k, stat(xs)])), beforeRouting: stat(beforeRouting),
       splits: Object.fromEntries(Object.entries(splits).map(([k, xs]) => [k, stat(xs)])),
       qwen: { turns: qwenTurns, promptRead: stat(promptReadMs), medianCachedTokens: median(cachedTokens), turnsReported: cachedTokens.length, turnsWithCache: withCache } };

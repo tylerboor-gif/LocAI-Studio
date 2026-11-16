@@ -1,6 +1,7 @@
 // ── memory/withMemory.ts (v6.8.5 M7) — every local TAI option recalls from the one master memory ──
 // Before each turn, recall once from the launcher store and give the brain both packings (Apple reads the compact
 // one, Qwen the full one). A recall that fails or finds nothing changes nothing: the turn goes on without memory.
+import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
@@ -97,13 +98,26 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
 
 export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch } = {}): T {
   const wrapped = Object.create(responder) as T;
+  // v6.8.7.4 D1.4: the memory search may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
+  // It only reads. The turn uses it when the final words say the same; the recall itself (packing, the record of what
+  // was recalled) still happens in the turn.
+  type Found = Awaited<ReturnType<typeof memorySearch>>;
+  registerEarlyWork<Found | null>('memory-search', async (t, signal) => simpleTurn(t) ? null : (opts.search ?? memorySearch)({ text: t, limit: 12 }, signal));
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     // v6.8.6.3 Gate S round 3 (TOOLS-01): a simple turn LocAI's rule recognizes (a greeting, arithmetic, a unit conversion, a
     // definition) recalls nothing (round 2 R.2: "12 plus 30" was answered after memory commentary).
     if (simpleTurn(text)) return responder.respond(text, context);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
     const run = await timedWait(context.currentTurnId, 'memory-recall', dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
-      exec: async () => ({ value: await recallFor(text, context.signal, opts.search, {}, context.currentTurnId) }) }));   // v6.8.7.4 D0: named in the turn record
+      exec: async () => {
+        const early = takeEarly<Found | null>('memory-search', text), base = opts.search ?? memorySearch;
+        let first = true;
+        const search: typeof memorySearch = async (q, sig) => {
+          const mine = first && early && q.text === text && q.limit === 12; first = false;
+          return (mine ? await early.catch(() => null) : null) ?? base(q, sig);
+        };
+        return { value: await recallFor(text, context.signal, early ? search : opts.search, {}, context.currentTurnId) };
+      } }));   // v6.8.7.4 D0: named in the turn record
     const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;

@@ -36,6 +36,10 @@ export interface TaiResponderContext {
   cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean },
     /** v6.8.7.3 D1: `route` (the typed decision says deep or frontier) or `qwen-non-answer` (Qwen's reply was caught). */
     why?: 'route' | 'qwen-non-answer') => Promise<string | null>;
+  /** v6.8.7.4 D1.1: this request was started before LocAI decided who answers. Until `hold` resolves the responder shows,
+   *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
+   *  head start is aborted). */
+  hold?: Promise<void>;
   /** v6.8.7.3 D1: Apple may hand this turn up with the exact exit sentinel (Qwen + Apple only; router/conversation.ts). */
   appleExit?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route

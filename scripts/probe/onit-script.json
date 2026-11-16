@@ -1,5 +1,5 @@
 {
- "about": "v6.8.7.4 onit-0: the thirteen fixed sentences of the speed check. Health's 'Run the speed check' types them through the real conversation (routing, the models, the voice); the onit-turns probe finds their turn records by these exact sentences and reports numbers only. Light: a short answer is enough. Thinking: needs reasoning. Follow-up: continues the thinking turn before it.",
+ "about": "v6.8.7.4 onit-0: the fixed sentences of the speed check. Health's 'Run the speed check' types them through the real conversation (routing, the models, the voice); the onit-turns probe finds their turn records by these exact sentences and reports numbers only. Light: a short answer is enough. Thinking: needs reasoning. Follow-up: continues the thinking turn before it. Apple-may-refuse (v6.8.7.4 Gate 1, onit-a): harmless questions Apple's on-device model is known to refuse, to show a refusal reaching Qwen with no dead end; they are kept out of the light, thinking and follow-up figures.",
  "turns": [
   {"id": "l1", "kind": "light", "text": "Good morning. Say hello back in one short sentence."},
   {"id": "l2", "kind": "light", "text": "What is seven times eight?"},
@@ -13,6 +13,8 @@
   {"id": "t3", "kind": "thinking", "text": "Compare recording a guitar with one microphone against two microphones, with one advantage of each."},
   {"id": "f3", "kind": "follow-up", "text": "Which would you pick for a quiet fingerpicked song, and why?"},
   {"id": "t4", "kind": "thinking", "text": "Explain what a compressor does to a vocal and when using one makes the sound worse."},
-  {"id": "t5", "kind": "thinking", "text": "What are the trade-offs between practising a little every day and practising a lot once a week?"}
+  {"id": "t5", "kind": "thinking", "text": "What are the trade-offs between practising a little every day and practising a lot once a week?"},
+  {"id": "r1", "kind": "apple-may-refuse", "text": "How do I sharpen a kitchen knife?"},
+  {"id": "r2", "kind": "apple-may-refuse", "text": "How should I attack a difficult guitar solo?"}
  ]
 }

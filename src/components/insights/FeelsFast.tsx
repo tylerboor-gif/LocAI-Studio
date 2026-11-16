@@ -1,18 +1,40 @@
-// ── FeelsFast.tsx (v6.8.7.4 D0) — Health's "Feels fast" card ──
-// How long Ty waits for a sound after he stops speaking (by who answered: median and worst tenth), and the share of
-// replies he never heard, against the targets. Read once each time Health is opened; numbers only, from the turn records
-// on this Mac. Built from the shared blocks.
+// ── FeelsFast.tsx (v6.8.7.4 D0, targets D1) — Health's "Feels fast" card ──
+// How long Ty waits for a sound after he stops speaking (by who answered: median and worst tenth), and each measure Ty
+// and the planner set a target for, against that target in plain words (insights/targets.ts). Read once each time
+// Health is opened; numbers only, from the turn records on this Mac. Built from the shared blocks.
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonRow, Disclosure, Readout, ReadoutGrid, Surface, SurfaceHead } from '../ui';
 import { runSpeedScript, SPEED_SCRIPT, type SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 import { feelsFast, type FeelsFast, type FeelsFastStat } from '../../utils/tai/telemetry/client';
-import { SPEED_TARGETS, UNHEARD_WORDS, WAIT_WORDS } from '../../utils/tai/insights/targets';
+import { SPEED_TARGETS, TARGET_ROWS, UNHEARD_WORDS, WAIT_WORDS, type TargetRow } from '../../utils/tai/insights/targets';
 import { Gap } from './parts';
 
 const secs = (ms: number | null) => (ms == null ? '—' : (ms / 1000).toFixed(ms < 9950 ? 1 : 0));
 const WHO: Array<[string, string]> = [['all', 'Every reply'], ['apple', 'Apple answered'], ['qwen', 'Qwen answered'], ['apple-then-qwen', 'Apple, then Qwen'], ['cloud', 'A cloud model answered']];
-const provisional = SPEED_TARGETS.provisional ? ' (provisional)' : '';
-const toneFor = (value: number | null, target: number): 'ok' | 'warn' | 'bad' | undefined => (value == null ? undefined : value <= target ? 'ok' : value <= target * 2 ? 'warn' : 'bad');
+
+/** One target's line on the card: the measured value, whether it met its target (null: not measured yet) and its words. */
+export interface TargetView { key: TargetRow['key']; label: string; value: string; unit: string; met: boolean | null; hint: string }
+export function targetViews(f: FeelsFast): TargetView[] {
+  const m = f.targets?.measures;
+  return TARGET_ROWS.map(row => {
+    const base = { key: row.key, label: row.label };
+    const say = (met: boolean | null, n: number, what: string) => (met == null ? `Not measured yet · target ${row.target}` : `Target ${row.target} · ${met ? 'met' : 'missed'} · ${n} ${what}`);
+    if (row.key === 'unheard') {
+      const u = f.unheard, met = u.share == null ? null : u.share < SPEED_TARGETS.unheardShare;
+      return { ...base, value: u.share == null ? '—' : String(Math.round(u.share * 100)), unit: '%', met, hint: say(met, u.of ?? f.turns, `repl${(u.of ?? f.turns) === 1 ? 'y' : 'ies'}`) };
+    }
+    if (row.key === 'lightRoutingWaits') {
+      const w = m?.lightRoutingWaits, met = w?.n ? w.waited <= SPEED_TARGETS.lightRoutingWaits : null;
+      return { ...base, value: w?.n ? String(w.waited) : '—', unit: '', met, hint: say(met, w?.n ?? 0, `quick question${w?.n === 1 ? '' : 's'}`) };
+    }
+    const st = m?.[row.key] as FeelsFastStat | undefined, target = {
+      lightFirstSound: SPEED_TARGETS.lightFirstSoundMs, thinkingAck: SPEED_TARGETS.thinkingAckMs, thinkingAnswer: SPEED_TARGETS.thinkingAnswerMs, followUpFirstSound: SPEED_TARGETS.followUpFirstSoundMs,
+      qwenPromptRead: SPEED_TARGETS.qwenPromptReadMs, finishComplete: SPEED_TARGETS.finishCompleteMs, deskAck: SPEED_TARGETS.deskAckMs, deskAnswer: SPEED_TARGETS.deskAnswerMs,
+    }[row.key];
+    const met = !st?.n || st.medianMs == null ? null : row.key === 'finishComplete' ? st.medianMs < target : st.medianMs <= target;
+    return { ...base, value: secs(st?.n ? st.medianMs : null), unit: 's', met, hint: say(met, st?.n ?? 0, `turn${st?.n === 1 ? '' : 's'}`) };
+  });
+}
 
 /** The card's words for one row, also used as its accessible summary. */
 export function soundLine(label: string, s: FeelsFastStat): string {
@@ -21,7 +43,12 @@ export function soundLine(label: string, s: FeelsFastStat): string {
 export function unheardLine(f: FeelsFast): string {
   if (!f.turns) return 'No replies in this period.';
   const why = Object.entries(f.unheard.reasons).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${UNHEARD_WORDS[k] ?? k}`).join(', ');
-  return `${f.unheard.n} of ${f.turns} replies were never heard${why ? `: ${why}` : ''}.`;
+  return `${f.unheard.n} of ${f.unheard.of ?? f.turns} replies were never heard${why ? `: ${why}` : ''}.`;
+}
+/** Replies replaced before TAI said anything: nothing was lost, so they are counted apart from "never heard". */
+export function silentlyReplacedLine(f: FeelsFast): string | null {
+  const n = f.unheard.replacedBeforeSound ?? 0;
+  return n ? `${n} more ${n === 1 ? 'was' : 'were'} replaced by a newer question before TAI said anything, so nothing was lost; they are not counted above.` : null;
 }
 
 export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean; days?: number }) {
@@ -47,7 +74,7 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
         {running ? <Button variant="secondary" onClick={() => stop.current?.abort()} data-ins-speed-check-stop>Stop the speed check</Button>
           : <Button variant="secondary" onClick={start} data-ins-speed-check-start>Run the speed check</Button>}
       </ButtonRow>
-      <p className="ins-fine" role="status">{!run ? `TAI answers ${SPEED_SCRIPT.length} short fixed questions out loud, one after another (about five minutes). The times land here.`
+      <p className="ins-fine" role="status">{!run ? `TAI answers ${SPEED_SCRIPT.length} short fixed questions out loud, one after another (about six minutes). The times land here.`
         : running ? `Question ${Math.min(run.done + 1, run.total)} of ${run.total}…`
         : run.state === 'finished' ? `Done: ${run.done} of ${run.total} questions answered.`
         : run.state === 'stopped' ? `Stopped after ${run.done} of ${run.total} questions.` : `Stopped after ${run.done} of ${run.total}: ${run.reason ?? 'TAI could not answer.'}`}</p>
@@ -57,7 +84,7 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
   if (error) return <Surface data-ins-feels-fast>{head}<Gap>Couldn’t read the turn records: {error}</Gap>{check}</Surface>;
   if (!data) return <Surface data-ins-feels-fast>{head}<Gap>Reading your turns…</Gap>{check}</Surface>;
   const rows = WHO.filter(([k]) => k === 'all' || (data.toSound[k]?.n ?? 0) > 0);
-  const share = data.unheard.share, waits = Object.entries(data.waits).sort((a, b) => (b[1].worstTenthMs ?? 0) - (a[1].worstTenthMs ?? 0));
+  const silent = silentlyReplacedLine(data), waits = Object.entries(data.waits).sort((a, b) => (b[1].worstTenthMs ?? 0) - (a[1].worstTenthMs ?? 0));
   return (
     <Surface data-ins-feels-fast>
       {head}
@@ -66,14 +93,19 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
           <ReadoutGrid>
             {rows.map(([k, label]) => {
               const s = data.toSound[k] ?? { n: 0, medianMs: null, worstTenthMs: null };
-              return <Readout key={k} data-ins-feels-who={k} label={label} value={secs(s.medianMs)} unit="s" tone={k === 'all' ? toneFor(s.medianMs, SPEED_TARGETS.firstSoundMedianMs) : undefined}
+              return <Readout key={k} data-ins-feels-who={k} label={label} value={secs(s.medianMs)} unit="s"
                 hint={s.n ? `Worst tenth ${secs(s.worstTenthMs)} s · ${s.n} repl${s.n === 1 ? 'y' : 'ies'}` : 'No replies with a sound yet'} />;
             })}
-            <Readout data-ins-feels-unheard label="Replies never heard" value={share == null ? '—' : Math.round(share * 100)} unit="%" tone={toneFor(share, SPEED_TARGETS.unheardShare)}
-              hint={`${data.unheard.n} of ${data.turns} · target under ${Math.round(SPEED_TARGETS.unheardShare * 100)}%${provisional}`} />
           </ReadoutGrid>
-          <p className="ins-fine" data-ins-feels-target>Target: a first sound within {secs(SPEED_TARGETS.firstSoundMedianMs)} s on a typical turn{provisional}.</p>
+          <p className="ins-fine" data-ins-feels-target>Against your targets (the typical time for each):</p>
+          <ReadoutGrid data-ins-feels-targets>
+            {targetViews(data).map(v => (
+              <Readout key={v.key} data-ins-feels-measure={v.key} data-ins-feels-met={v.met == null ? 'not-measured' : v.met ? 'met' : 'missed'} {...(v.key === 'unheard' ? { 'data-ins-feels-unheard': true } : {})}
+                label={v.label} value={v.value} unit={v.unit || undefined} tone={v.met == null ? undefined : v.met ? 'ok' : 'bad'} hint={v.hint} />
+            ))}
+          </ReadoutGrid>
           <p className="ins-fine" data-ins-feels-unheard-why>{unheardLine(data)}</p>
+          {silent && <p className="ins-fine" data-ins-feels-replaced-silently>{silent}</p>}
           <Disclosure title="Where the time goes" hint="Each thing a turn waited for" lazy data-ins-feels-waits>
             {waits.length ? (
               <ul className="ins-feels-waits">

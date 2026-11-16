@@ -1,5 +1,6 @@
 import {postureFor,type TaiSessionV1} from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual,escalationLabel} from './taiModel';
+import type {TurnFloorState,TurnDoing} from '../../utils/tai/floor/turnFloor';
 const COPY={rest:'Resting',listening:'Listening',thinking:'Thinking',speaking:'Speaking',interrupted:'Interrupted',error:'Needs attention'} as const;
 /** Passive projection of the existing session. Readiness/selection never means microphone capture. */
 export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|null){
@@ -10,8 +11,16 @@ export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|
  const label=pending?'Permission pending':runtime.escalation?escalationLabel(runtime.escalation):posture==='listening'&&!runtime.micOn&&!s.captureActive?'Waiting':COPY[posture];
  const destination=runtime.micOn?(s.privacy.egress==='none'?'Local':s.privacy.egress==='google-live'?'Google':'xAI'):'';
  const privacy=runtime.micOn?`${ambientMic==='hot'&&['listening','rest','transcribing'].includes(runtime.state)?'Ambient microphone on · waiting for your wake phrase':'Microphone on'} · ${s.privacy.egress==='none'?'audio stays on this Mac':s.privacy.egress==='google-live'?'audio is sent to Google':'audio is sent to xAI'}`:s.mode==='fixture'?'Rehearsal · simulated events · no audio':live?s.connectedAt!=null?'Transport connected · microphone off':'Connecting · microphone off':s.mode==='text'?'Typing only · microphone off':'No live session · microphone off';
- return {micOn:runtime.micOn,label,destination,privacy,description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};
+ return {micOn:runtime.micOn,posture,label,destination,privacy,description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};
 }
 export type TaiComposerStatus=ReturnType<typeof taiSessionPresentation>;
 /** v6.8.6.3 Stage 3 U.3: TAI is producing a reply right now (the composer's control is Stop reply, not End session). */
 export const replyInProgress=(s:TaiSessionV1)=>!['idle','stopped','error'].includes(s.state)&&(s.activeResponseId!=null||['deciding','responding','speaking','recovering'].includes(s.state));
+/** v6.8.7.4 D1.8: what TAI is doing while he thinks, in the composer's line. Read from the turn's floor
+ *  (floor/turnFloor.ts), which the turn pipeline already keeps; the line adds no work and starts nothing. */
+export const DOING_COPY:Readonly<Record<TurnDoing,string>>={thinking:'Thinking',looking:'Looking at the desk',calendar:'Checking your calendar','looking-up':'Looking that up','private-cloud':'Asking Apple’s private cloud'};
+/** The composer's line: "Listening", "Speaking", or while he thinks, what he is doing for this turn. Anything more
+ *  specific the session already says (permission pending, the private cloud's own elapsed time, "Waiting") wins. */
+export function composerLine(status:Pick<TaiComposerStatus,'posture'|'label'>,floor:Pick<TurnFloorState,'doing'>|null):string{
+ return status.posture==='thinking'&&status.label===COPY.thinking&&floor?DOING_COPY[floor.doing]??status.label:status.label;
+}

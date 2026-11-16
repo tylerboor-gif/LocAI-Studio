@@ -264,7 +264,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           }
           throw new Error(message);
         }
-        reader = r.body.getReader();
+        reader = r.body.getReader(); let held = false;
         const dec = new TextDecoder(); let buffer = '';
         const packet = (line: string) => {
           if (signal.aborted) throw abortError();
@@ -316,7 +316,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (done) { buffer += dec.decode(); if (buffer.trim()) packet(buffer); break; }
           buffer += dec.decode(value, { stream: true });
           if (buffer.length > 64000) throw new Error('Oversized local stream frame.');
-          let i; while ((i = buffer.indexOf('\n')) >= 0) { const line = buffer.slice(0, i); buffer = buffer.slice(i + 1); if (line.trim()) packet(line); }
+          let i; while ((i = buffer.indexOf('\n')) >= 0) {
+            const line = buffer.slice(0, i); buffer = buffer.slice(i + 1);
+            if (!line.trim()) continue;
+            // v6.8.7.4 D1.1: a head start's first word waits for the routing decision (context.hold); a dropped one ends here.
+            if (context.hold && !held && /"type"\s*:\s*"text"/.test(line)) { held = true; await context.hold; if (signal.aborted) throw abortError(); }
+            packet(line);
+          }
         }
         if (signal.aborted) throw abortError();
         if (!finished || !text.trim()) throw new Error('Local response ended without a complete safe answer.');

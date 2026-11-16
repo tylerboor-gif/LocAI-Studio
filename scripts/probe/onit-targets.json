@@ -1,0 +1,20 @@
+{
+ "about": "v6.8.7.4 targets, set by Ty and the planner at Checkpoint 0 (2026-11-16) from onit-0 (RESUME.md 'Targets'). One source: Health's 'Feels fast' card (src/utils/tai/insights/targets.ts) and the onit-a probes read these numbers. Each time is compared as a median. 'Light' means LocAI's own rule sent the turn straight to Apple (route.path 'light').",
+ "targets": {
+  "lightFirstSoundMs": 3000,
+  "thinkingAckMs": 2000,
+  "thinkingAnswerMs": 5000,
+  "followUpFirstSoundMs": 4000,
+  "lightRoutingWaits": 0,
+  "qwenPromptReadMs": 1500,
+  "finishCompleteMs": 1000,
+  "deskAckMs": 2500,
+  "deskAnswerMs": 10000,
+  "unheardShare": 0.10
+ },
+ "rules": {
+  "routingWaitCountsAboveMs": 50,
+  "ackAfterMs": 1200,
+  "lightInTimeMs": 3000
+ }
+}

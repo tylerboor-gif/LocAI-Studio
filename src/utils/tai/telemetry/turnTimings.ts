@@ -11,7 +11,9 @@
 import type { TurnWait, UnheardReason } from './types';
 
 export type TurnMark = 'routeDecided' | 'ackOut' | 'pictureCaptured' | 'appleRequestStart' | 'qwenRequestStart' | 'voiceRequest';
-export interface TurnTimings { marks: Partial<Record<TurnMark, number>>; waits: TurnWait[] }
+export interface TurnTimings { marks: Partial<Record<TurnMark, number>>; waits: TurnWait[];
+  /** v6.8.7.4 D1.2: the acknowledgment line that played for this reply (which table row, which line of it). */
+  ack?: { doing: string; line: number } }
 
 const MAX_TURNS = 40, MAX_WAITS = 60;
 const turns = new Map<string, TurnTimings>();
@@ -51,13 +53,23 @@ export function noteTurnWait(turnId: string | null | undefined, name: string, ms
     t.waits.push({ name, ms: Math.round(ms), phase: phaseOf(t, opts.beforeReply) });
   } catch { /* measuring never breaks a turn */ }
 }
+// v6.8.7.4 D1: the waits started and not yet finished, by turn (what the turn is waiting on right now).
+const flights = new Map<string, Map<number, string>>();
+let flightSeq = 0;
+/** Names of the timedWait calls of this turn (default: the turn in progress) that have started and not finished. */
+export function waitsInFlight(turnId?: string | null): string[] {
+  const id = turnId ?? current;
+  return id ? [...(flights.get(id)?.values() ?? [])] : [];
+}
 /** Time one awaited step of the turn under a name. The promise is returned as it is: same value, same error, no delay. */
 export function timedWait<T>(turnId: string | null | undefined, name: string, work: Promise<T> | (() => Promise<T>), opts: { beforeReply?: boolean } = {}): Promise<T> {
   const t0 = clock();
   let p: Promise<T>;
   try { p = typeof work === 'function' ? work() : work; } catch (e) { return Promise.reject(e); }
   const t = entry(turnId), phase = t ? phaseOf(t, opts.beforeReply) : null;   // the phase is where the wait began
-  const done = () => { try { if (t && phase && t.waits.length < MAX_WAITS) t.waits.push({ name, ms: Math.max(0, Math.round(clock() - t0)), phase }); } catch { /* measuring never breaks a turn */ } };
+  const id = turnId ?? current, token = ++flightSeq;
+  try { if (id) { const f = flights.get(id) ?? new Map<number, string>(); f.set(token, name); flights.set(id, f); if (flights.size > MAX_TURNS) flights.delete(flights.keys().next().value!); } } catch { /* measuring never breaks a turn */ }
+  const done = () => { try { const f = id ? flights.get(id) : null; if (f) { f.delete(token); if (!f.size) flights.delete(id!); } if (t && phase && t.waits.length < MAX_WAITS) t.waits.push({ name, ms: Math.max(0, Math.round(clock() - t0)), phase }); } catch { /* measuring never breaks a turn */ } };
   p.then(done, done);
   return p;
 }
@@ -69,6 +81,28 @@ export function takeTurnTimings(turnId: string): TurnTimings | null {
   return t;
 }
 export const peekTurnTimings = (turnId: string): TurnTimings | null => turns.get(turnId) ?? null;
+/** v6.8.7.4 D1.2: the acknowledgment's first sound played for this turn's reply: which line (the mark is `ackOut`). */
+export function noteTurnAck(turnId: string | null | undefined, ack: { doing: string; line: number }): void {
+  try { const t = entry(turnId); if (t && !t.ack) t.ack = { ...ack }; } catch { /* measuring never breaks a turn */ }
+}
+
+// ── v6.8.7.4 D1.3: how the owner's turn was closed, and whether a late revision reopened it ──
+// Kept apart from the reply's timings: a restarted reply starts its timings again, but the turn was closed once.
+export interface TurnClose { finish?: { rule: 'complete-request' | 'default'; silenceMs: number }; cutOff?: true }
+const closes = new Map<string, TurnClose>();
+const close = (turnId: string): TurnClose => {
+  let c = closes.get(turnId);
+  if (!c) { c = {}; closes.set(turnId, c); if (closes.size > MAX_TURNS) closes.delete(closes.keys().next().value!); }
+  return c;
+};
+/** Which rule closed the owner's turn, and after how much silence. The first close counts. */
+export function noteTurnFinish(turnId: string, finish: NonNullable<TurnClose['finish']>): void {
+  try { const c = close(turnId); if (!c.finish && Number.isFinite(finish.silenceMs)) c.finish = { rule: finish.rule, silenceMs: Math.max(0, Math.round(finish.silenceMs)) }; } catch { /* never breaks a turn */ }
+}
+/** The turn was closed, then its transcript was revised (a cut-off: TAI took the turn before Ty had finished). */
+export function noteTurnCutOff(turnId: string): void { try { close(turnId).cutOff = true; } catch { /* never breaks a turn */ } }
+/** The recorder's read. Not removed: every reply to the turn carries it. */
+export const turnClose = (turnId: string): TurnClose | null => { const c = closes.get(turnId); return c ? { ...c } : null; };
 
 // ── why a reply was not heard ──
 // The session only knows "interrupted" or "cancelled". The code that causes it knows why (Ty's Stop, a newer turn, the
@@ -86,4 +120,7 @@ export function noteUnheardCause(reason: UnheardReason): void {
 export function recentUnheardCause(at: number = clock()): UnheardReason | null {
   return cause && at - cause.at >= 0 && at - cause.at <= CAUSE_WINDOW_MS ? cause.reason : null;
 }
-export function resetTurnTimingsForTests(): void { turns.clear(); current = null; cause = null; }
+/** v6.8.7.4 D1.7: the newer turn or Desk Lab event that noted a cause did not stop anything after all (it waits for the
+ *  reply to finish speaking), so the cause it noted is withdrawn; any other cause stays. */
+export function withdrawUnheardCause(...reasons: UnheardReason[]): void { if (cause && reasons.includes(cause.reason)) cause = null; }
+export function resetTurnTimingsForTests(): void { turns.clear(); current = null; cause = null; flights.clear(); closes.clear(); }

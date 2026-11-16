@@ -1,11 +1,12 @@
-// ── telemetry/speedScript.ts (v6.8.7.4 D0) — the speed check: thirteen fixed questions through the real conversation ──
-// Five light turns, five thinking turns and three follow-ups, typed one after another through the same path as the
+// ── telemetry/speedScript.ts (v6.8.7.4 D0) — the speed check: fixed questions through the real conversation ──
+// Five light turns, five thinking turns, three follow-ups and (Gate 1) two questions Apple's model is known to refuse
+// harmlessly, typed one after another through the same path as the
 // composer (routing, the models, memory, the voice), so each leaves an ordinary turn record with its stage times and
 // named waits. Ty starts it from Health; the `onit-0` probe then reads those records by the script's exact sentences
 // and posts numbers only. The script never runs by itself, and Stop ends it (house rule 3).
 import script from '../../../../scripts/probe/onit-script.json';
 
-export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up'; text: string }
+export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse'; text: string }
 export const SPEED_SCRIPT: readonly SpeedScriptTurn[] = script.turns as SpeedScriptTurn[];
 
 /** What the TAI host offers: the composer's own typed turn, and whether a reply is still under way. */

@@ -17,6 +17,9 @@ import {
   type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
+import { withdrawUnheardCause } from './telemetry/turnTimings';
+import { queueDecisionRecord } from './telemetry/client';
+import { conversationStartRecord } from './floor/conversationStart';
 
 export interface TaiPaidConsent {
   /** The exact published base rate the owner saw and accepted. Must match the adapter disclosure. */
@@ -60,6 +63,8 @@ export interface TaiSessionControllerOptions {
   /** v6.8.6.3 Gate A (A04): the host's Zero-egress check. A sentence means a session that would leave this Mac (any
    *  adapter whose egress is not 'none') must not connect; null means it may. The controller itself reads no settings. */
   egressBlocked?: () => string | null;
+  /** v6.8.7.4 D1.9: where the conversation-start record goes (default: the decision records, telemetry/client.ts). */
+  recordDecision?: (record: Record<string, unknown>) => void;
 }
 
 const defaultTimers: TaiTimers = {
@@ -85,6 +90,10 @@ export class TaiSessionController {
   private stopRevision = 0;
   /** Serializes start/stop so a rapid Apple↔Grok switch can never overlap two live adapters. */
   private queue: Promise<unknown> = Promise.resolve();
+  /** v6.8.7.4 D1.7: a newer typed turn or Desk Lab event waiting for the reply that is speaking to finish (at most one). */
+  private waiting: { epoch: number; run: () => void; drop: () => void } | null = null;
+  /** v6.8.7.4 D1.9: when this conversation's first sound played (any of TAI's sounds), once per conversation. */
+  private firstSound: { epoch: number; at: number } | null = null;
 
   constructor(private readonly opts: TaiSessionControllerOptions) {
     this.now = opts.now ?? (() => Date.now());
@@ -135,12 +144,14 @@ export class TaiSessionController {
         const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
+          if (this.firstSound?.epoch !== epoch) this.noteFirstSound(epoch, event.at);
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); void this.stop('Audio ownership failed'); return; }
         }
         const accepted = this.dispatch(event);
         if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled' || event.type === 'response.text-only') { this.audio.release(this.playback); this.playback = null; }
+        if (this.waiting && !this.isSpeaking()) this.runWaiting();   // v6.8.7.4 D1.7: the reply finished speaking
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
         if (event.type === 'mic.stopped' && event.reason !== 'switch') { this.audio.release(this.mic); this.mic = null; }
         /* Natural barge-in: the owner started speaking while TAI is audible. One place decides it. */
@@ -235,11 +246,24 @@ export class TaiSessionController {
     if (!this.adapter || s.mode === 'text') return { outcome: 'blocked', reason: 'No TAI conversation is running, so nothing would answer.' };
     if (this.adapter.capabilities.responder === 'none') return { outcome: 'blocked', reason: 'This session has no responder.' };
     if (['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { outcome: 'blocked', reason: s.state === 'error' ? `The session stopped: ${s.error?.reason ?? 'an error'}.` : `The session is ${s.state}; try again in a moment.` };
-    if (s.activeResponseId) await this.interrupt('stop-control');
-    const adapter = this.adapter, epoch = this.session.epoch;
-    if (!adapter) return { outcome: 'blocked', reason: 'The session ended.' };
+    // v6.8.7.4 D1.7: a reply already speaking is not cut off by a newer typed turn: the turn waits its turn (Ty's Stop and
+    // talking over it still stop the reply, and Stop drops the waiting turn too). One still thinking is replaced as before.
+    if (this.isSpeaking()) {
+      const turnId = this.newId('typed'), epoch = s.epoch;
+      opts.bind?.(turnId);
+      let finished: () => void = () => {};
+      const done = new Promise<void>(r => { finished = r; });
+      this.wait(epoch, () => { void this.sendTyped(turnId, trimmed, opts, epoch).then(out => out.outcome === 'accepted' ? out.done : undefined).finally(finished); }, () => { opts.release?.(turnId); finished(); });
+      return { outcome: 'accepted', turnId, done };
+    }
+    if (s.activeResponseId) await this.interrupt('stop-control', true);
     const turnId = this.newId('typed');
     opts.bind?.(turnId);
+    return this.sendTyped(turnId, trimmed, opts, this.session.epoch);
+  }
+  private async sendTyped(turnId: string, trimmed: string, opts: { from?: string; release?: (turnId: string) => void }, epochAtSubmit: number): Promise<TaiTypedOutcome> {
+    const adapter = this.adapter, epoch = this.session.epoch;
+    if (!adapter || epoch !== epochAtSubmit) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session ended.' }; }
     if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed, ...(opts.from ? { from: opts.from } : {}) })) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session did not take the turn.' }; }
     const done = adapter.sendText(turnId, trimmed).finally(() => opts.release?.(turnId)).then(() => undefined, (err) => {
       // A responder that refuses the turn outright (e.g. it lost its context) is reported, never silently dropped.
@@ -273,15 +297,46 @@ export class TaiSessionController {
   async say(text: string): Promise<string | null> {
     const trimmed = text.trim();
     if (!trimmed) return null;
-    if (this.session.activeResponseId) await this.interrupt('stop-control');
+    if (this.isSpeaking()) {   // v6.8.7.4 D1.7: waits for the reply that is speaking, as a typed turn does
+      const epoch = this.session.epoch;
+      return new Promise<string | null>(resolve => this.wait(epoch, () => { void this.say(trimmed).then(resolve, () => resolve(null)); }, () => resolve(null)));
+    }
+    if (this.session.activeResponseId) await this.interrupt('stop-control', true);
     const turnId = this.newId('typed');
     if (!this.dispatch({ type: 'user.typed', epoch: this.session.epoch, at: this.now(), turnId, text: trimmed })) return null;
     if (this.adapter && this.adapter.capabilities.responder !== 'none') await this.adapter.sendText(turnId, trimmed);
     return turnId;
   }
 
-  /** Idempotent interruption. Stops audible output first, then cancels remotely where supported. */
-  async interrupt(cause: 'user-speech' | 'stop-control' | 'keyword' = 'stop-control'): Promise<boolean> {
+  /** v6.8.7.4 D1.7: TAI's reply has played its first sound and is still going (thinking is not speaking). */
+  private isSpeaking(): boolean {
+    const id = this.session.activeResponseId;
+    if (!id) return false;
+    const a = this.session.turns.find(t => t.role === 'assistant' && t.responseId === id);
+    return !!a && a.role === 'assistant' && (a.delivery === 'playing' || a.playbackStartedAt != null);
+  }
+  /** Keep one turn waiting for the speaking reply to finish; a later one replaces it (the earlier is dropped, said by `drop`).
+   *  The stop cause a newer turn or Desk Lab event noted is withdrawn: nothing was stopped. */
+  private wait(epoch: number, run: () => void, drop: () => void) {
+    withdrawUnheardCause('replaced', 'desk-event');
+    const before = this.waiting;
+    this.waiting = { epoch, run, drop };
+    try { before?.drop(); } catch { /* a dropped turn never breaks the conversation */ }
+  }
+  private runWaiting() {
+    const w = this.waiting; this.waiting = null;
+    if (!w) return;
+    if (w.epoch !== this.session.epoch || !this.adapter || ['idle', 'stopped', 'error'].includes(this.session.state)) { w.drop(); return; }
+    // After the current event is reduced and observed: the finished reply's own receipt goes first.
+    queueMicrotask(() => { if (w.epoch === this.session.epoch && this.adapter) w.run(); else w.drop(); });
+  }
+  /** Stop, an interruption and the end of the conversation drop the waiting turn (house rule 3). */
+  private dropWaiting() { const w = this.waiting; this.waiting = null; try { w?.drop(); } catch { /* never breaks a stop */ } }
+
+  /** Idempotent interruption. Stops audible output first, then cancels remotely where supported. `replacing`: a newer
+   *  turn is taking over a reply that has not spoken yet (internal); anything else also drops a waiting turn. */
+  async interrupt(cause: 'user-speech' | 'stop-control' | 'keyword' = 'stop-control', replacing = false): Promise<boolean> {
+    if (!replacing) this.dropWaiting();
     const id = this.session.activeResponseId;
     if (!id) return false;
     this.dispatch({ type: 'interruption.detected', epoch: this.session.epoch, at: this.now(), cause });
@@ -295,6 +350,7 @@ export class TaiSessionController {
     // Abort setup/generation now; serialized cleanup must not wait out a model load.
     this.stopRevision++;
     this.abort?.abort();
+    this.dropWaiting();   // v6.8.7.4 D1.7: nothing queued resumes behind Ty's back
     const run = () => this.stopNow(reason);
     const task = this.queue.then(run, run);
     this.queue = task.catch(() => undefined);
@@ -311,6 +367,7 @@ export class TaiSessionController {
 
   private async teardown(reason: string) {
     const adapter = this.adapter, epoch = this.session.epoch;
+    this.dropWaiting();
     this.stopMeter(true); // final derived tick while the adapter's disclosure is still known
     this.adapter = null;
     this.abort?.abort(); this.abort = null;
@@ -319,10 +376,21 @@ export class TaiSessionController {
     this.audio.releaseOwner(this.session.mode, epoch);
     this.mic = null; this.playback = null;
     this.dispatch({ type: 'session.stopped', epoch, at: this.now(), reason });
-    if (this.connectedAt != null) {
+    // v6.8.7.4 D1.9 (measurement only): a conversation that ended within 20 s without any sound from TAI.
+    if (adapter) this.recordStart(conversationStartRecord(this.session, { endedAt: this.now(), endedBy: reason, firstSoundAt: this.firstSound?.epoch === epoch ? this.firstSound.at : null }));
       try { await this.opts.onClosed?.(this.session, this.connectedAt, this.consent); } catch { /* accounting cannot prevent cleanup */ }
     }
     this.connectedAt = null; this.consent = null;
+  }
+
+  /** v6.8.7.4 D1.9: the conversation's first sound: one 'answered' record, so the early-drop rate has its denominator. */
+  private noteFirstSound(epoch: number, at: number) {
+    this.firstSound = { epoch, at };
+    this.recordStart(conversationStartRecord(this.session, { firstSoundAt: at }));
+  }
+  private recordStart(record: Record<string, unknown> | null) {
+    if (!record) return;
+    try { (this.opts.recordDecision ?? queueDecisionRecord)(record); } catch { /* measuring never breaks the conversation */ }
   }
 
   /* ── spend meter: a DERIVED elapsed-time estimate for metered adapters; never a settled invoice ── */

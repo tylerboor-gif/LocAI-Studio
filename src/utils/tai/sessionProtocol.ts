@@ -281,6 +281,12 @@ export interface TaiTurnRoute {
   preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
   arrangement?: 'parallel' | 'prescreen';
   decisionLate?: boolean;
+  /** v6.8.7.4 D1.1: `path` is the floor's reading of the turn (`light`: LocAI's own rule sent it straight to Apple);
+   *  `headStart`: Qwen was started alongside the typed decision and then kept or dropped unheard; `earlyRoute`: the
+   *  decision was begun on the partial transcript. */
+  path?: 'light' | 'slow';
+  headStart?: 'adopted' | 'dropped';
+  earlyRoute?: boolean;
   nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice' };
   answeredModel?: { requested: string; resolved: string | null };
   /** v6.8.7.3 D1: why an automatic step up to Apple's private cloud was not taken (private sources, or the quota). */

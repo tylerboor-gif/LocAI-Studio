@@ -25,7 +25,7 @@ export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSe
         context.onText?.(named);
         return named;
       }
-      if (deskPreScreen(text, fact) === 'object' && !(await desk.look('object', text, 'demonstrative'))) {
+      if (deskPreScreen(text, fact) === 'object' && !(await desk.look('object', text, 'demonstrative', undefined, context.signal))) {
         const why = desk.refusal();   // he was asked about what Ty is showing him and couldn't look: say so, don't answer blind
         if (why) { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'look', reason: 'A question about what you are indicating on the desk, and the look could not be taken: LocAI said why; no model.' }); context.onText?.(why); return why; }
       }

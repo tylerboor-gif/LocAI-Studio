@@ -169,6 +169,7 @@ proves({ ...C, id: 'v6873.desk_sense.number_and_name_in_answers', sourceRef: 'de
 await provesAsync({ ...C, id: 'v6873.desk_sense.object_look_arms_its_at_rest_picture_for_that_turn', sourceRef: 'DeskLooks.take(object) → liftKnownObject(pictureId) → liftLook → requestLook/showCapture/confirmLook({question, note}) → flash, activityAppend, desk-look' }, async () => {
   const R = looks();
   assert.equal(await R.L.take('object', 'What is this?', 'demonstrative', { number: 2 }), true);
+  await R.L.settled();   // v6.8.7.4 D1.1: the Activity write (and the row that reports it) finishes behind the armed look
   assert.deepEqual(R.calls.lift, [502], 'the object’s own at-rest picture'); assert.equal(R.calls.deskPicture.length, 0); assert.equal(R.calls.hold.length, 1);
   const armed = lookState().armed!;
   assert.equal(lookState().phase, 'armed'); assert.equal(armed.question, 'What is this?', 'armed for exactly that turn'); assert.equal(armed.subject, undefined);
@@ -185,6 +186,7 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.object_look_arms_its_at_rest_pic
 await provesAsync({ ...C, id: 'v6873.desk_sense.desk_look_draws_the_numbers_and_says_so', sourceRef: 'DeskLooks.take(desk) → deskLookPicture(tags of resting objects) → liftKnownObject(id) → confirmLook note lists the numbers; subject desk' }, async () => {
   const R = looks({ objects: [obj(1, { name: 'capo' }), obj(2), obj(3, { state: 'away' }), obj(4)] });
   assert.equal(await R.L.take('desk', 'Where do I start?', 'router'), true);
+  await R.L.settled();
   assert.equal(R.calls.deskPicture.length, 1);
   const tags = R.calls.deskPicture[0]!;
   assert.deepEqual(tags.map(t => t[0]), [1, 2, 4], 'only objects resting on the desk are numbered');
@@ -249,6 +251,7 @@ await provesAsync({ ...C, id: 'v6873.desk_sense.activity_failure_still_attaches'
   const R = looks({ activityFails: true });
   assert.equal(await R.L.take('object', 'What is this?', 'demonstrative', { number: 3 }), true);
   assert.equal(lookState().phase, 'armed'); assert.equal(R.calls.flash, 1);
+  await R.L.settled();
   const row = R.of('desk-look')[0]!; assert.deepEqual([row.attached, row.activity, row.refused], [true, false, false]);
 });
 
