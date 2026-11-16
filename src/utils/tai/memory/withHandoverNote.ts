@@ -33,7 +33,10 @@ interface Conversation {
 const MAX = 20;
 const conversations = new Map<string, Conversation>();
 const listeners = new Set<() => void>();
-const changed = () => { for (const f of listeners) { try { f(); } catch { /* a listener never breaks a turn */ } } };
+let version = 0;
+/** Changes whenever a conversation's continuity changes (a stable snapshot for useSyncExternalStore). */
+export const continuityVersion = () => version;
+const changed = () => { version++; for (const f of listeners) { try { f(); } catch { /* a listener never breaks a turn */ } } };
 export const subscribeContinuity = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 
 /** Start loading the note and the thread for a conversation (idempotent). The screen calls it when a conversation starts,

@@ -3,9 +3,14 @@ import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { personaFor, splitCapabilityFacts } from './persona';
+import { personaFor, splitCapabilityFacts, PERSONA_PART_LIMIT, PERSONA_PARTS } from './persona';
 import { nowLine } from './now';
-import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
+import { loadTaiBehavior, subscribeTaiBehavior, loadTaiProfile, loadTaiCustomStyle, DEFAULT_TAI_BEHAVIOR } from './behaviorPrefs';
+import { currentCapabilitySnapshot } from './capabilities/dispatch';
+import { fullCapabilityFacts } from './capabilities/personaFacts';
+import type { CapabilitySnapshot } from './capabilities/resolve';
+import { legacyQwenSystem, LEGACY_STYLE, LEGACY_DEFAULT_STYLE, LEGACY_PERSONALITY } from './legacyQwenPrompt';
+import { getOverride } from '../instructions/store';
 import { subscribeInstructionOverrides } from '../instructions/store';
 import type { CapabilityFact } from './contracts';
 import type { WorkingProfile } from './workingMode';
@@ -79,6 +84,20 @@ export function qwenSystemLayers(i: QwenPromptInputs): { fixed: string; slow: st
 }
 /** v6.8.7.4 D2: the exact fixed + slow system prefix a TAI turn sends (what the warm-up primes). */
 export const qwenSystemPrefix = (i: QwenPromptInputs): string => qwenSystemLayers(i).text;
+/** v6.8.7.4 D2 — the check-up comparison (owner's probe): Qwen's real system text for the owner's current settings, in the
+ *  layout before Gate 2 ('old': frozen in legacyQwenPrompt.ts; working line first, untrimmed rules, live capability
+ *  sentences, a fixed neutral date line) or after it ('new': the fixed + slow prefix, exactly what the warm-up primes).
+ *  Never used by a turn. Same inputs for both: the capability snapshot (default: LocAI's current one) and the mode. */
+export function qwenCheckupInstructions(layout: 'old' | 'new', i: { snapshot?: CapabilitySnapshot | null; brain?: BrainManifest } = {}): string {
+  const snapshot = i.snapshot !== undefined ? i.snapshot : (() => { try { return currentCapabilitySnapshot(); } catch { return null; } })();
+  const brain = i.brain ?? BRAIN_MANIFESTS.qwen;
+  if (layout === 'new') return qwenSystemPrefix({ brain, behaviorText: loadTaiBehavior().text, capabilityFacts: snapshot ? fullCapabilityFacts(snapshot) : [] });
+  const profile = loadTaiProfile(), custom = profile === 'custom' ? loadTaiCustomStyle() : '';
+  const overlay = profile === 'custom' ? (custom === DEFAULT_TAI_BEHAVIOR ? LEGACY_DEFAULT_STYLE : custom) : LEGACY_STYLE[profile];
+  const o = getOverride(PERSONA_PARTS.personality);
+  return legacyQwenSystem({ snapshot, overlay, personality: o?.text.trim() ? o.text.slice(0, PERSONA_PART_LIMIT) : LEGACY_PERSONALITY, typed: brain.speech === 'none' });
+}
+
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
 export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string }): string {
   const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? ''].filter(Boolean);

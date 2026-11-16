@@ -10,6 +10,7 @@ import type { TaiMemory } from '../utils/tai/contracts';
 import { learnedLog, memoryExport, memoryForgetNoticed, memoryList, memoryPut, memoryRemove, memorySearch, memorySetBackend, memorySetProbeAging, memoryStatus, memoryUpdate, type LearnedEntry, type MemoryStatus } from '../utils/tai/memory/client';
 import { Button, ButtonRow, Disclosure, Field, Select, SettingRow, Surface, SurfaceHead, TextArea, Toggle, Verdict } from './ui';
 import { browserMemorySources, importBrowserMemory } from '../utils/tai/memory/importer';
+import { TaiHandoverNote } from './TaiHandoverNote';   // v6.8.7.4 D3
 
 const ACTION: Record<LearnedEntry['action'], string> = { learned: 'Learned', noticed: 'Noticed', reinforced: 'Came up again', promoted: 'Now known', corrected: 'Corrected', superseded: 'Replaced', expired: 'Faded', deleted: 'Deleted' };
 type Tier = 'core' | 'known' | 'noticed';
@@ -98,6 +99,8 @@ export function TaiMemoryPanel() {
         <div className="tmem-row"><Field width="lg" aria-label="Add a memory" value={draft} onChange={e => setDraft(e.target.value)} placeholder="Something TAI should remember" />
           <Button variant="primary" disabled={!draft.trim()} onClick={() => void act(async () => { await memoryPut({ text: draft, kind: 'fact', source: 'owner', sourceRefs: [] }); setDraft(''); }, 'Added. TAI keeps it until you delete it.')}>Add</Button></div>
       </Surface>
+
+      <TaiHandoverNote />
 
       <Disclosure title="Past conversations" hint={`${episodes.length} kept`} data-tai-episodes>
         <p className="tai-fine">A short summary of each finished conversation, so TAI can answer "what did we decide last week?". Deleting one removes its summary for good; the conversation itself stays where it is.</p>

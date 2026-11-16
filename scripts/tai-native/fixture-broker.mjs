@@ -14,6 +14,7 @@ import { addressedToTai, recognitionLed, MAX_YIELD_MS as DEFAULT_MAX_YIELD_MS } 
 import { connect } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createSensesTwins } from './fixture-senses.mjs';
+import { fixtureRespondImage } from './fixture-apple-picture.mjs';
 import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_PARAMETERS, validateVoiceTuning } from './voice-tuning.mjs';
 
 const argv = process.argv.slice(2);
@@ -454,10 +455,17 @@ function fixtureToolRequests(prompt, s) {
   return out;
 }
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   async invoke(call) {
     const a = call.args, r = appleState();
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
+    // v6.8.7.4 D1.10 trial (fixture-apple-picture.mjs): the probe's and the Workbench's picture question; no turn calls it.
+    // Behave `apple-no-picture` answers as an SDK without image input does.
+    if (call.op === 'respondImage') {
+      const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state });
+      if (o.result) { const t = setTimeout(() => call.finish(o.result), behave.has('apple-slow') ? 120 : 4); call.onCancel = () => clearTimeout(t); return; }
+      return call.fail(o.code, o.message, o.cls);
+    }
     if (call.op !== 'close' && r.state !== 'available') return call.fail('unavailable', `${r.state}: ${r.detail}`, 'unavailable');
     if (call.op === 'open') {
       if (typeof a.sessionId !== 'string' || typeof a.instructions !== 'string' || a.instructions.length > 8000) return call.fail('invalid', 'open needs sessionId and instructions (≤ 8,000 characters).', 'invalid');

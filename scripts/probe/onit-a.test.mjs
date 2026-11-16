@@ -31,7 +31,8 @@ const noText = (x) => assert.doesNotMatch(JSON.stringify(x), /never read|kitchen
 test('the stage is registered with its steps in order, and the script gained two questions Apple may refuse', () => {
   const { list } = loadProbeList(ROOT);
   assert.deepEqual(list.stages['onit-a'].filter((id) => id.startsWith('onit-a-')),
-    ['onit-a-light', 'onit-a-thinking', 'onit-a-follow-up', 'onit-a-ack', 'onit-a-cut-offs', 'onit-a-apple-refuses', 'onit-a-unheard', 'onit-a-starts', 'onit-a-desk-look', 'onit-a-apple-picture']);
+    ['onit-a-light', 'onit-a-thinking', 'onit-a-follow-up', 'onit-a-ack', 'onit-a-cut-offs', 'onit-a-apple-refuses', 'onit-a-unheard', 'onit-a-starts', 'onit-a-desk-look', 'onit-a-apple-picture',
+      'onit-a-qwen-cache', 'onit-a-follow-up-shadow', 'onit-a-qwen-picture-cache', 'onit-a-checkup-layouts']);
   assert.deepEqual([of('light').length, of('thinking').length, of('follow-up').length, of('apple-may-refuse').length], [5, 5, 3, 2]);
   assert.deepEqual(TARGETS, { lightFirstSoundMs: 3000, thinkingAckMs: 2000, thinkingAnswerMs: 5000, followUpFirstSoundMs: 4000, lightRoutingWaits: 0, qwenPromptReadMs: 1500, finishCompleteMs: 1000, deskAckMs: 2500, deskAnswerMs: 10_000, unheardShare: 0.1 });
 });

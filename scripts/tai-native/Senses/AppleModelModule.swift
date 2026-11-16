@@ -12,8 +12,10 @@
 // chunk { type: "toolCall", callId, name, arguments } on the active `respond` call, then it AWAITS the `toolResult` op
 // from TypeScript, where LocAI's dispatcher decides and runs the capability. Nothing executes in Swift.
 
+import CoreGraphics
 import Foundation
 import FoundationModels
+import ImageIO
 
 // ── adapters (VERIFY against the owner's SDK 26.5) ───────────────────────────────────────────────
 /// Readiness, mapped to LocAI's exact states. Never guessed: an unrecognised state is reported as "unknown".
@@ -201,6 +203,8 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
     let version = "1"
     private var conversations: [String: AppleConversation] = [:]
     private var tasks: [String: Task<Void, Never>] = [:]
+    /// v6.8.7.4 D1.10 trial: one picture question at a time.
+    private var imageTrialCall: String? = nil
     let toolBroker = AppleToolBroker()
     static let maxConversations = 4
     static let maxPromptChars = 24_000
@@ -210,7 +214,7 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
         let r = appleModelReadiness()
         let context = appleRuntimeContextSize()
         return ["id": id, "version": version,
-                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "countTokens"],
+                "operations": ["availability", "open", "prewarm", "respond", "decide", "close", "toolResult", "countTokens", "respondImage"],
                 "tools": ["supported": true, "maxTools": AppleToolLimits.maxTools, "maxDescriptionChars": AppleToolLimits.maxDescriptionChars,
                           "maxCallsPerTurn": AppleToolLimits.maxCallsPerTurn, "maxResultChars": AppleToolLimits.maxResultChars, "defaultDeadlineMs": AppleToolLimits.defaultDeadlineMs],
                 "readiness": r.state == "available" ? "ready" : r.state, "readinessReason": r.detail,
@@ -400,6 +404,42 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
             }
             tasks[call.id] = task
             call.onCancel = { task.cancel() }
+        case "respondImage":
+            // v6.8.7.4 D1.10 TRIAL. Callable ONLY by the probe step onit-a-apple-picture and the Workbench's "Try Apple on a
+            // picture" panel. Nothing in src/utils/tai/brains, router or senses may call it, and it is wired into no turn:
+            // TAI's conversations still send pictures to Qwen. A fresh throwaway session, no tools, no history.
+            guard let prompt = a["prompt"] as? String, !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, prompt.count <= AppleImageTrial.maxPromptChars,
+                  let image = a["image"] as? [String: Any], let base64 = image["base64"] as? String,
+                  let mime = image["mime"] as? String, AppleImageTrial.mimes.contains(mime) else {
+                call.fail("invalid", "respondImage needs a prompt (≤ 2,000 characters) and an image { base64, mime: image/png | image/jpeg }.", .invalid); return
+            }
+            guard appleImageTrialAvailable() else { call.fail("unavailable", "Apple's model takes a picture only with the macOS 27 SDK and runtime.", .unavailable); return }
+            if refuseUnlessReady(call) { return }
+            guard imageTrialCall == nil else { call.fail("busy", "Apple is already answering about a picture.", .refused); return }
+            imageTrialCall = call.id
+            let started = brokerNowMs()
+            let task = Task { @MainActor [weak self] in
+                defer { self?.imageTrialCall = nil; self?.tasks[call.id] = nil }
+                let decoded = appleImageTrialDecode(base64: base64, mime: mime)
+                guard let cgImage = decoded.image else { call.fail(decoded.code, decoded.message, decoded.code == "too-large" ? .refused : .invalid); return }
+                do {
+                    let text = try await appleImageTrialRespond(cgImage, question: prompt)
+                    if call.finished { return }
+                    // Not streamed (as HandsInterpretation): no time to first token is known, so ttftMs is null.
+                    call.finish(["text": text, "ms": Int(brokerNowMs() - started), "ttftMs": NSNull(), "imageWidth": cgImage.width, "imageHeight": cgImage.height,
+                                 "tools": 0, "historyIncluded": false, "route": "apple-on-device", "trial": true])
+                } catch {
+                    if call.finished { return }
+                    if let e = error as? AppleImageTrialError, case .unavailable(let why) = e { call.fail("unavailable", why, .unavailable); return }
+                    let cls = appleErrorClass(error)
+                    if cls == "guardrail" { call.fail("guardrail-refusal", "Apple's guardrails declined this picture.", .guardrail) }
+                    else if cls == "cancelled" { call.fail("cancelled", "Cancelled.", .cancelled) }
+                    else if cls == "context-overflow" { call.fail("context-overflow", "The picture did not fit Apple's context window.", .error) }
+                    else { call.fail("apple-image-error", "On-device image inference failed.", .error) }
+                }
+            }
+            tasks[call.id] = task
+            call.onCancel = { task.cancel() }
         default:
             call.fail("unknown-op", "appleModel has no operation \(call.op).", .invalid)
         }
@@ -488,4 +528,60 @@ func appleSDKContextOverflow(_ error: Error) -> Bool { false }
     catch { counts["basis"] = "count-failed" }
     counts["countMs"] = Int(brokerNowMs() - started)
     return counts
+}
+
+// ── v6.8.7.4 D1.10 TRIAL — `respondImage`: Apple's on-device model answers one question about one picture ──────────────
+// Callable ONLY by the probe step onit-a-apple-picture and the Workbench's "Try Apple on a picture" panel. Nothing in
+// src/utils/tai/brains, router or senses may call it; it is wired into no turn (TAI's conversations still send pictures
+// to Qwen). The model call mirrors HandsInterpretation.swift handsInterpretImage: the same `#if LOCAI_SDK_27` +
+// `#available(macOS 27.0, *)` gate, `LanguageModelSession.Profile { Instructions(...) }`, `LanguageModelSession(profile:)`,
+// `Prompt { text; Attachment<ImageAttachmentContent>(image) }` and `session.respond(to:options:).content`. Decoding mirrors
+// HandsModule.swift (ImageIO CGImageSourceCreateWithData → CGImageSourceCreateImageAtIndex), with the size read from the
+// header first so an oversized picture is refused before it is decoded.
+enum AppleImageTrial {
+    static let instruction = "Answer the question about the picture in one short sentence."
+    static let maxBytes = 4 * 1024 * 1024
+    static let maxSide = 2048
+    static let maxPromptChars = 2000
+    static let mimes = ["image/png", "image/jpeg"]
+}
+enum AppleImageTrialError: Error { case unavailable(String) }
+
+func appleImageTrialAvailable() -> Bool {
+#if LOCAI_SDK_27
+    if #available(macOS 27.0, *) { return true }
+#endif
+    return false
+}
+
+/// Base64 → bounded CGImage, or a code: "too-large" (over 4 MB or a side over 2,048 px) or "decode-failed".
+func appleImageTrialDecode(base64: String, mime: String) -> (image: CGImage?, code: String, message: String) {
+    if base64.utf8.count > (AppleImageTrial.maxBytes + 2) / 3 * 4 + 4 { return (nil, "too-large", "The picture is over 4 MB.") }
+    guard let data = Data(base64Encoded: base64), !data.isEmpty else { return (nil, "decode-failed", "The picture could not be decoded.") }
+    if data.count > AppleImageTrial.maxBytes { return (nil, "too-large", "The picture is over 4 MB.") }
+    let magic: [UInt8] = mime == "image/png" ? [0x89, 0x50, 0x4E, 0x47] : [0xFF, 0xD8, 0xFF]
+    guard data.count > magic.count, Array(data.prefix(magic.count)) == magic else { return (nil, "decode-failed", "The picture is not the PNG or JPEG it says it is.") }
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let width = props[kCGImagePropertyPixelWidth] as? Int, let height = props[kCGImagePropertyPixelHeight] as? Int, width > 0, height > 0 else {
+        return (nil, "decode-failed", "The picture could not be decoded.")
+    }
+    if max(width, height) > AppleImageTrial.maxSide { return (nil, "too-large", "The picture's longest side is over 2,048 pixels.") }
+    guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return (nil, "decode-failed", "The picture could not be decoded.") }
+    return (image, "", "")
+}
+
+@MainActor func appleImageTrialRespond(_ image: CGImage, question: String) async throws -> String {
+#if LOCAI_SDK_27
+    if #available(macOS 27.0, *) {
+        try Task.checkCancellation()
+        let profile = LanguageModelSession.Profile { Instructions(AppleImageTrial.instruction) }
+        let session = LanguageModelSession(profile: profile)   // fresh and thrown away: no tools, no history
+        let prompt = Prompt { question; Attachment<ImageAttachmentContent>(image) }
+        let answer = try await session.respond(to: prompt, options: appleOptions(temperature: 0, maxTokens: 128)).content
+        try Task.checkCancellation()
+        return answer
+    }
+#endif
+    throw AppleImageTrialError.unavailable("Apple's model takes a picture only with the macOS 27 SDK and runtime.")
 }
