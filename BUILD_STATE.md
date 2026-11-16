@@ -1,14 +1,21 @@
-# v6.8.7.4 — On It (Gate 0 built; stopped at Checkpoint 0)
+# v6.8.7.4 — On It (Gates 0–3 built; stopped at Owner Checkpoint A)
 
 **IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
-(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **Gate 0 (measure first) is built and
-Linux-verified only; no Mac receipt yet.** A turn now records every wait by name, when a look's picture was captured,
-each brain's request, the voice's request, Qwen's prompt reading time and cached tokens, and why a reply wasn't heard.
-The check-up's "Answers from the web", Qwen's "Follows instructions" and "Stays fast" are corrected, every skill asks
-five questions in a quick run, and results export with scores and times. The Desk Lab stores its per-second readings
-ten seconds at a time and a health reading every five seconds. Health has a "Feels fast" card with a speed check.
-**Stopped: Ty runs `onit-0`; Ty and the planner set the targets; Gate 1 does not start before that.** The test grid is
-not touched by this build. Report: [GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md) · status: [RESUME](RESUME.md).
+(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7.
+
+- **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685` (13 pass, issue #101). Ty and the planner set
+  the targets from it on 2026-11-16 (in [RESUME](RESUME.md)).
+- **Gate 1 (the floor), Gate 2 (Qwen stops re-reading), Gate 3 (continuity):** built and **Linux-verified only; no Mac
+  receipt yet.** Reports: [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md) ·
+  [GATE_2](docs/build-contract/v6.8.7.4/GATE_2.md) · [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md) ·
+  [INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md).
+- **No time in this build is proven.** Every target is measured by `onit-a` on Ty's Mac. Several Swift changes were
+  written without a compiler (Apple's token counting, the picture trial, the check-up's prompt hand-over and new skill,
+  one wording line); `onit-a` builds them first and says so if they do not compile.
+- **Not delivered:** finer cache checkpoints and cache reuse on picture turns (Gate 2 report); Qwen measured on the
+  picture trial's pictures; a fix for conversations dropping at the start (measured only, by the planner's decision).
+- **Stopped at Owner Checkpoint A: Ty runs `onit-a`.** Gates 4–7 are not started. The test grid is not touched by this
+  build and was not dispatched.
 
 # v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
 

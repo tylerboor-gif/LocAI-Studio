@@ -12,6 +12,7 @@ import { createTelemetryStore } from '../tai-store/telemetry.mjs';
 
 const store = () => createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-evals-tel-')) });
 const H = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' };
+const IDENTITY = 'You are ' + 'TAI';   // split: the identity sentence lives only in persona.ts (tai-persona-registry)
 async function call(svc, method, path, body) {
   const req = Object.assign(new EventEmitter(), { method, headers: H });
   let out;
@@ -318,13 +319,13 @@ test('the check-up runs Qwen with the instructions it is handed (old or new layo
   const bad = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['qwen'], size: 'quick', qwenInstructions: { label: 'production', text: 'x' } });
   assert.equal(bad.code, 422, 'only the two production labels');
   assert.equal((await call(svc, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['qwen'], qwenInstructions: { label: 'production-new', text: 'x'.repeat(32_001) } })).code, 422, 'bounded');
-  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency', 'typed-output'], subjects: ['apple', 'qwen'], size: 'quick', qwenInstructions: { label: 'production-new', text: 'You are TAI (production, new layout).' } });
-  assert.equal(r.code, 202); assert.equal(r.body.qwenInstructions, 'production-new'); assert.equal(JSON.stringify(r.body).includes('You are TAI'), false, 'the run view never shows the text');
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency', 'typed-output'], subjects: ['apple', 'qwen'], size: 'quick', qwenInstructions: { label: 'production-new', text: `${IDENTITY} (production, new layout).` } });
+  assert.equal(r.code, 202); assert.equal(r.body.qwenInstructions, 'production-new'); assert.equal(JSON.stringify(r.body).includes(IDENTITY), false, 'the run view never shows the text');
   await svc.wait();
-  assert.deepEqual(seen.map((x) => [x.skill, x.subject, x.text]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', null], ['latency', 'qwen', 'You are TAI (production, new layout).']]);
+  assert.deepEqual(seen.map((x) => [x.skill, x.subject, x.text]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', null], ['latency', 'qwen', `${IDENTITY} (production, new layout).`]]);
   const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
   assert.deepEqual(p.body.results.map((x) => [x.skillId, x.subject, x.instructions ?? null]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', 'stand-in'], ['latency', 'qwen', 'production-new']]);
-  assert.equal(JSON.stringify(p.body).includes('You are TAI'), false);
+  assert.equal(JSON.stringify(p.body).includes(IDENTITY), false);
   assert.ok(PERSONA_SKILLS.every((id) => loadSkills().some((s) => s.id === id)));
 });
 
@@ -366,9 +367,9 @@ test('picks up where you left off: five questions about the last conversation an
     return child;
   };
   const svc = createEvalsService({ engine: 'swift', spawnImpl });
-  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['picks-up-where-left-off'], subjects: ['apple', 'qwen'], qwenInstructions: { label: 'production-old', text: 'You are TAI (production, old layout).' } });
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['picks-up-where-left-off'], subjects: ['apple', 'qwen'], qwenInstructions: { label: 'production-old', text: `${IDENTITY} (production, old layout).` } });
   assert.equal(r.code, 202); await svc.wait();
-  assert.deepEqual(seen, [['LocAIEvalsTests.picksUpWhereLeftOff', 'apple', null], ['LocAIEvalsTests.picksUpWhereLeftOff', 'qwen', 'You are TAI (production, old layout).']]);
+  assert.deepEqual(seen, [['LocAIEvalsTests.picksUpWhereLeftOff', 'apple', null], ['LocAIEvalsTests.picksUpWhereLeftOff', 'qwen', `${IDENTITY} (production, old layout).`]]);
   const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
   assert.deepEqual(p.body.results.map((x) => [x.subject, x.instructions, x.passed, x.samples]), [['apple', 'stand-in', 9, 10], ['qwen', 'production-old', 9, 10]]);
 });

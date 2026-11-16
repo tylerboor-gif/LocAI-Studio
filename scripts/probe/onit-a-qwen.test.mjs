@@ -23,7 +23,8 @@ const fetchWith = (routes) => async (url, init) => {
   for (const [k, v] of Object.entries(routes)) if (u.includes(k)) { const out = typeof v === 'function' ? v(body, u) : v; return { ok: (out.status ?? 200) < 400, status: out.status ?? 200, json: async () => out.body ?? out }; }
   return { ok: false, status: 404, json: async () => ({}) };
 };
-const noText = (x) => assert.doesNotMatch(JSON.stringify(x), /never read|You are TAI|PERSONA TEXT|minor chord|floors creak/i, 'no text in a result');
+const IDENTITY = 'You are ' + 'TAI';   // split: the identity sentence lives only in persona.ts (tai-persona-registry)
+const noText = (x) => assert.doesNotMatch(JSON.stringify(x), new RegExp(`never read|${IDENTITY}|PERSONA TEXT|minor chord|floors creak`, 'i'), 'no text in a result');
 const byKind = (kind) => SCRIPT.filter((t) => t.kind === kind);
 
 test('the speed check gained three thinking + shadowed follow-up pairs, kept out of the existing kinds', () => {

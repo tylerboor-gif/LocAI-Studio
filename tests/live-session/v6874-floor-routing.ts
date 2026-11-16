@@ -42,6 +42,8 @@ interface RigOpts {
   gate?: () => Promise<void>;
   headStart?: boolean; arrangement?: 'parallel' | 'prescreen';
   apple?: (text: string) => string | Error;
+  /** What Qwen says to a turn (default: `Qwen: <text>`). */
+  qwenSays?: (text: string) => string;
 }
 interface QwenCall { text: string; c: TaiResponderContext; startedAt: number }
 
@@ -59,10 +61,11 @@ function rig(o: RigOpts = {}) {
       qwenCalls.push({ text, c, startedAt: Date.now() });
       c.onRoute?.({ answeredBy: 'qwen', reason: 'QWEN-OWN-FACT' });
       c.onReceipt?.({ qwen: true } as never);
-      c.onText?.(`Qwen: ${text}`);
+      const said = o.qwenSays ? o.qwenSays(text) : `Qwen: ${text}`;
+      c.onText?.(said);
       await sleep(1);
       if (c.signal?.aborted) throw abortError();
-      return `Qwen: ${text}`;
+      return said;
     } };
   const apple = {
     source: 'apple-intelligence', label: 'Apple', streaming: true, lastMetrics: null, lastCatchUp: null, readiness: null,
@@ -131,6 +134,34 @@ await provesAsync({ ...C, id: 'v6874.d1.follow_up_rule_skips_the_typed_decision'
   assert.equal(f.routeCalls.length, 2, 'a fresh-information follow-up takes the typed decision');
   assert.equal(fr.receipt.tier, 'apple-model'); assert.equal(fr.receipt.preScreen, 'follow-up');
   await f.close();
+});
+
+/* ── A follow-up Qwen answers by LocAI's rule still goes up when Qwen's reply is a non-answer ── */
+await provesAsync({ ...C, id: 'v6874.d1.follow_up_non_answer_still_goes_to_the_private_cloud', sourceRef: "hybridBrain.respond follow-up rule (no typed decision) → createReplyGate → context.cloudAuto(decision, 'qwen-non-answer')" }, async () => {
+  const FOLLOW = 'Why does that happen in a minor key?';
+  const NON_ANSWER = "I'm not sure what you mean. Could you clarify?";
+  assert.equal(followUpKind(FOLLOW), 'question'); assert.equal(FRESH_WORDS.test(FOLLOW), false);
+  for (const cloudAnswers of [true, false]) {
+    const r = rig({ qwenSays: t => t === FOLLOW ? NON_ANSWER : `Qwen: ${t}` }); await r.ready();
+    await r.ask(QUESTION);
+    const asked: Array<{ why: string; decisionId: string; tier?: string }> = [];
+    const cloudAuto = async (d: RouteDecision, why: string) => { asked.push({ why, decisionId: d.decisionId, tier: d.tier }); return why === 'qwen-non-answer' && cloudAnswers ? 'Cloud: because the minor third is lower.' : null; };
+    const f = await r.ask(FOLLOW, { cloudAuto: cloudAuto as never });
+    assert.equal(r.routeCalls.length, 1, 'no typed decision for the follow-up'); assert.equal(f.receipt.preScreen, 'follow-up'); assert.equal(f.receipt.tier, 'rules');
+    assert.equal(r.qwenCalls.length, 2, 'Qwen answered the follow-up'); assert.equal(r.qwenCalls[1]!.c.cloudAuto, undefined);
+    assert.ok(f.routes.some(x => x.nonAnswer?.by === 'qwen' && x.nonAnswer.kind === 'wording'), "Qwen's reply was caught as a non-answer");
+    if (cloudAnswers) {
+      assert.deepEqual(asked.map(a => a.why), ['route', 'qwen-non-answer'], 'asked once on the route (declined), once after the catch');
+      assert.match(asked[1]!.decisionId, /^follow-/); assert.equal(asked[1]!.tier, 'rules');
+      assert.equal(f.out, 'Cloud: because the minor third is lower.'); assert.equal(f.receipt.answeredBy, 'cloud');
+      assert.match(f.receipt.escalationReason!, /Qwen's reply was not an answer/);
+      assert.equal(f.shown.includes('not sure'), false, "Qwen's words never reached the turn"); assert.equal(f.shown, '');
+    } else {
+      assert.deepEqual(asked.map(a => a.why), ['route', 'qwen-non-answer']);
+      assert.equal(f.out, NON_ANSWER, "the cloud could not go: Qwen's answer stands"); assert.equal(f.shown, NON_ANSWER); assert.equal(f.receipt.answeredBy, 'qwen');
+    }
+    await r.close();
+  }
 });
 
 /* ── Qwen's head start ── */

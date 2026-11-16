@@ -18,7 +18,7 @@ Every time in this page is a design figure; the real ones are Ty's `onit-a` rece
 | D1.7 Replies never heard | A newer typed turn or a Desk Lab event waits while a reply is speaking; one waits at most. Stop and talking over still stop everything. A reply replaced before any sound is dropped silently and counted on its own line, outside the headline share. | `sessionController.ts`, `typedTurn.ts`, `telemetry/*` |
 | D1.8 Composer's line | Listening, Thinking, Looking at the desk, Checking your calendar, Looking that up, Asking Apple's private cloud, Speaking. Reads state; starts nothing. | `floor/turnFloor.ts`, `components/tai/sessionPresentation.ts`, `LabComposer.tsx` |
 | D1.9 Conversations dropping at the start | **Measured, not fixed** (house rule 15: no receipt names the cause yet). Each conversation records whether it reached a first sound or ended first, with a code. A possible cause seen in the code, unproven: any error event from LocAI Voice, even "unknown-command", ends the conversation (`appleSpeechAdapter.ts`, `sessionController.ts`). | `floor/conversationStart.ts`, `onit-a-starts` |
-| D1.10 Apple against Qwen on a picture | **Not built.** Apple's model cannot be handed a picture through any bridge call LocAI has; it needs new Swift. The probe step reports NOT RUN `APPLE_TAKES_NO_PICTURE_ON_THIS_BRIDGE`. Question for Ty. | `onit-a-apple-picture` |
+| D1.10 Apple against Qwen on a picture | A trial, in the probe and the Workbench only (planner, 2026-11-16); routing unchanged. A new bridge operation `respondImage` lets Apple's model answer one question about one picture (no tools, no history). Five synthetic pictures. **Swift not compiled.** Qwen cannot be handed a probe's picture (it accepts only a look Ty confirmed), so the step reports Apple alone (`MEASURED_APPLE_ONLY`). | `AppleModelModule.swift`, `onit-a-apple-picture`, `components/insights/ApplePictureTrial.tsx` |
 
 ## New in the turn record
 
@@ -27,14 +27,20 @@ Every time in this page is a design figure; the real ones are Ty's `onit-a` rece
 (`adopted` / `dropped`), `earlyRoute`. Decision records of kind `conversation-start`. Wait `look-prepared` is new;
 `look-activity` is no longer a wait.
 
-## Readings taken where the plan and the code disagreed (also in RESUME, Questions for Ty)
+## Readings taken, and the planner's answers (2026-11-16)
 
-- **A light turn's acknowledgment waits until 3.0 s**, not 1.2 s. Apple's floor is about 2.7 s, so at 1.2 s every
-  light turn would get "Thinking about that." before a two-word answer.
-- **Follow-ups skip the typed decision**, so a deep follow-up no longer goes to Apple's private cloud by itself
-  (a non-answer from Qwen still can, and "think harder" still does).
-- **The headline "never heard" share leaves out replies replaced before any sound.**
+- **A light turn's acknowledgment waits until 3.0 s** (or until Apple hands the turn up), not 1.2 s. *Agreed; this
+  replaces the plan's 1.2 s rule for light turns.*
+- **Follow-ups skip the typed decision.** *Accepted, provided a caught non-answer still escalates a Qwen follow-up to
+  Apple's private cloud (tested in `v6874-floor-routing`).* Report-only in `onit-a-follow-up-shadow`: the decision run
+  alongside Qwen on a follow-up, its cost to Qwen's first words, and whether it would arrive before them.
+- **Replies replaced before any sound** are left out of the headline share. *Agreed.* They have their own line with
+  the time they cost, and any that delayed the eventual answer by more than 1 s is flagged.
+- **Conversations dropping at the start:** *measure only until `onit-a` names the cause.*
 - **LocAI Voice's own finish floor (400 / 800 ms, Swift) was left alone.** LocAI closes the turn itself.
+- **The acknowledgment in the Pocket voice:** the lines are synthesised once at warm-up through the existing Pocket
+  path (stepping aside for replies), kept in the launcher's memory for the current voice, and replayed through the same
+  playback as a reply sentence. Nothing is downloaded or replaced.
 
 ## Verified on Linux, and not
 

@@ -46,24 +46,41 @@ Checkpoint A and give him the `onit-a` command.**
 | Gate | State |
 |---|---|
 | 0 (D0, measure first) | Built; `onit-0` passed on Ty's Mac. |
-| 1 (D1, the floor) | Built, Linux only: [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md). **One piece still in work: the acknowledgment in the Pocket voice** (synthesise once at warm-up, replay). D1.10 (Apple against Qwen on a picture) not built: needs new Swift. |
-| 2 (D2, Qwen stops re-reading) | **In progress.** Diagnosis and the audit are done: [INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md). Why the cache stops at 1,024: reuse is only from a checkpoint every 512 tokens, and the prompt first changes at the date-and-time line about 1,150–1,300 tokens in (the working-mode line is first and the capability list sits mid-persona). Being built: fixed + slow text first and unchanging, per-turn text moved to the final user message, the trim to about 3,000 characters, a `prime` request at warm-up, checkpoint settings, picture turns behind a Mac-only check, the check-up using the real prompt. |
-| 3 (D3, continuity) | **In progress:** the handover note, threads (four hours), recall by topic. Still to do after it: the check-up skill "Picks up where you left off" and the `onit-a` steps for Gates 2 and 3. |
+| 1 (D1, the floor) | Built, Linux only: [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md). |
+| 2 (D2, Qwen stops re-reading) | Built, Linux only: [GATE_2](docs/build-contract/v6.8.7.4/GATE_2.md), [INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md). |
+| 3 (D3, continuity) | Built, Linux only: [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md). |
+| — | **STOPPED AT OWNER CHECKPOINT A. Waiting for Ty to run `onit-a`.** Gates 4–7 not started. |
 
-**How this session works:** the lead (Fable) designs and reviews; helpers build one slice each with a list of files
-they own. Work-in-progress commits are pushed often and say "not a candidate". A gate is done when its report is in
-`docs/build-contract/v6.8.7.4/` and the quick lane has been run.
+**How the building session worked:** the lead designed and reviewed; helpers built one slice each with a list of files
+they owned. Never `git stash` or reset a tree several helpers share (it happened once; nothing was lost).
 
 ## Continue here (for a fresh session)
 
 1. Read this file, `docs/HOUSE_RULES.md`, the build plan, and the gate reports in `docs/build-contract/v6.8.7.4/`.
-2. Finish the gate marked in progress above, push, then the next. Stop at Owner Checkpoint A with the `onit-a` command.
-3. Never merge, never dispatch the milestone grid, never claim owner-Mac acceptance from Linux. Never rebase or
+2. **Checkpoint A:** Ty runs `onit-a` (command below). Read the receipt from issue #101 yourself (the last comment, or
+   `npm run probe:verify -- --sha <tip> --stage onit-a`). House rule 15: a Mac-only fix needs the receipt naming its
+   cause, and a corrective changes one thing. Expect first: whether the Swift compiles (`native-apps-build`,
+   `evals-package-build`), then each target met or missed.
+3. Then Gate 4 (D4, jobs), unless Ty or the planner says otherwise. `scheduleHandoverNote()` is the first thing to
+   wrap as a job.
+4. Never merge, never dispatch the milestone grid, never claim owner-Mac acceptance from Linux. Never rebase or
    force-push. **Leave the test grid alone** (`milestone-full-grid.yml`, the quick lane's selection logic,
    `docs/TEST_DISPOSITION.md`): Ty and the planner are analysing it separately.
-4. Gates 1–4 suit Fable; 5–7 suit Opus. Delegate inventories, conversions, test runs and reports to subagents.
-5. Swift on Linux and replaying a desk clip: see the [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#continue-here-for-a-fresh-session).
-6. Ty is not a coder: plain English, he only pulls in GitHub Desktop and runs commands given to him.
+5. Gates 1–4 suit Fable; 5–7 suit Opus. Delegate inventories, conversions, test runs and reports to subagents.
+6. Swift on Linux and replaying a desk clip: see the [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#continue-here-for-a-fresh-session).
+7. Ty is not a coder: plain English, he only pulls in GitHub Desktop and runs commands given to him.
+
+**Ty's command for Checkpoint A** (GitHub Desktop: this branch, Pull origin; restart LocAI; start Qwen; talk to TAI in
+the Pocket voice as usual):
+
+```bash
+npm run probe -- --stage onit-a --sha $(git rev-parse HEAD)
+```
+
+It asks him to press **Run the speed check** on Health's "Feels fast" card (spoken aloud; it ends the conversation and
+starts a second one by itself), then to open the Desk Lab, point at an object and ask "what is this?" once, then it
+waits up to five minutes for the handover note and runs the check-up (Qwen twice: old prompt layout and new).
+Separately, by hand: Decision Lab › TAI's models › Workbench › "Try Apple on a picture".
 
 ## Where Gate 0 lives
 
@@ -82,24 +99,24 @@ they own. Work-in-progress commits are pushed often and say "not a candidate". A
 
 ## Questions for Ty
 
-**New at Gates 1–2 (2026-11-16):**
+**Answered by the planner on 2026-11-16 (recorded in GATE_1):** the light-turn acknowledgment (3.0 s, agreed);
+follow-ups skipping the decision (accepted; the non-answer catch still escalates, tested; the decision alongside is
+measured report-only); replaced-before-sound on its own line with its time cost (agreed); the Apple picture trial in the
+probe and Workbench only (built); the check-up with the real prompt in both layouts in one receipt (built);
+conversations dropping at the start (measure only).
 
-- **A. The acknowledgment on a light turn.** The plan says 1.2 s for every turn. Apple's floor is about 2.7 s, so
-  every light turn would get "Thinking about that." before a two-word answer. Built: a light turn gets one only if it
-  passes 3.0 s (your target) or Apple hands it up. Is that right?
-- **B. Deep follow-ups and Apple's private cloud.** A follow-up to a Qwen answer now goes straight to Qwen with no
-  routing decision (that is what removes the 1.5 s). So a deep follow-up no longer goes up to the private cloud by
-  itself; "think harder" still does, and so does a non-answer from Qwen. Acceptable?
-- **C. Replies replaced before any sound** are counted on their own line and left out of the "never heard" share
-  (nothing had been said). Agree?
-- **D. Apple against Qwen on a picture (D1.10).** Apple's model cannot be handed a picture through anything LocAI has.
-  It needs a new piece of Swift that cannot be compiled or proven from Linux. Write it blind for you to try, or leave
-  it for a later build?
-- **E. The check-up never used Qwen's real prompt** (a 90-character stand-in), so "check-up unchanged" could not see a
-  bad trim. Gate 2 makes it use the real prompt where that is a small change; the comparison then starts from a new
-  check-up on your Mac, not from `onit-0`.
-- **F. Conversations dropping at the start:** measured only. A possible cause in the code (any error event from LocAI
-  Voice, even a harmless one, ends the conversation) is not fixed until `onit-a` names it.
+**Open now:**
+
+- **G. Finer cache checkpoints for Qwen** were left at today's setting because their memory cost could not be
+  established from Linux. `onit-a-qwen-cache` reports the settings and the cached share; if the 1.5 s target is missed
+  by the rounding, the planner decides whether to try 256 or 128 on your Mac.
+- **H. Picture turns cannot reuse Qwen's cache** with this model runner. Leave it, or look for another route later?
+- **I. The remaining audit items** (contradictions C4, C7–C10 and duplicates D9–D18, D20) are listed, not fixed.
+  Which gate should carry them?
+- **J. A thread carries the last conversation's saved summary**, not the in-conversation rolling one (it is not saved).
+  Good enough, or should the rolling summary be saved at the end of each conversation?
+- **K. Carried turns that are not private can reach Apple's private cloud** like any other history. Keep, or hold
+  carried turns on the Mac?
 
 **Earlier:**
 
