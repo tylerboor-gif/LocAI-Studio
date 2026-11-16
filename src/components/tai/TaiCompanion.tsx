@@ -1,3 +1,4 @@
+import { TaiJobsBadge } from '../TaiJobs';
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
@@ -827,6 +828,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
           {handsStop}
           {liveView}
           <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
+            <TaiJobsBadge />
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
               : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}

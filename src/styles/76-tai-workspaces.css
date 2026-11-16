@@ -71,6 +71,7 @@
 .tai-native-group{margin-top:26px}.tai-native-group>h3{font-size:18px;margin:0 0 14px}.tai-workspace .ncl-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--workspace-gap)}
 .tai-workspace .ncl-card{min-width:0;padding:22px;border-radius:16px;font-size:13px;line-height:1.6}.tai-workspace .ncl-card h3{font-size:16px}.tai-workspace .ncl-card dl{grid-template-columns:minmax(110px,.35fr) minmax(0,1fr);gap:8px 12px}.tai-workspace .ncl-card dd{overflow-wrap:anywhere}.tai-workspace .ncl-what,.tai-workspace .ncl-fine{font-size:13px;color:var(--text-dim)}
 .tai-dock-actions{display:flex!important;justify-content:center;align-items:center;gap:4px!important;max-width:280px;flex-wrap:nowrap!important}
+.tai-jobs-badge{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-size:11px;font-weight:650;background:var(--accent,#3b82f6);color:#fff;flex:none}
 .tai-dock-actions>.btn{min-height:32px;height:32px;padding:4px 8px!important;font-size:11px;flex:none;line-height:1}
 .tai-dock-actions>[data-tai-action="stop-reply"],.tai-dock-actions>[data-tai-action="end-session"]{width:32px;font-size:16px}
 /* The persistent scene host fills the orb even without WebGL. Keep the decorative

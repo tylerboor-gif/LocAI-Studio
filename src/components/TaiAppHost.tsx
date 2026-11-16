@@ -1,5 +1,7 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
+import { taiJobs, loadOpenJobs, registerJobRerun } from '../utils/tai/jobs/client';
+import { startJobDelivery } from '../utils/tai/jobs/conversation';
 import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../utils/tai/floor/replySpeaking';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
@@ -320,7 +322,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
     session: () => controller.getSnapshot(),
-    stop: async () => { stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
+    stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
   }), [controller]);
   const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? 'Notes mode records text without a model. Select and start Local Qwen text/Apple voice, Grok or Gemini Live for replies.'
@@ -347,6 +349,19 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.6.2 Gate S R1 (PERF-01): each recorded stall notes what TAI was doing (state only; no content).
   // v6.8.7.4 D1.7: a newer turn or Desk Lab event waits for a speaking reply, so it notes no stop cause then.
   useEffect(() => setReplySpeakingProbe(() => replySpeaking(controller.getSnapshot())), [controller]);
+  // v6.8.7.4 D4: jobs. After a start, the jobs LocAI's restart interrupted come back to the board (offered, never re-run
+  // silently); a finished job that outlived its turn is said in the conversation when it is on and neither is speaking,
+  // otherwise it stays a card; "Run it again" types Ty's own words back in.
+  useEffect(() => {
+    if (!taiMounted) return;
+    void loadOpenJobs();
+    const offs = ['web-lookup', 'desk-look', 'private-cloud'].map(kind => registerJobRerun(kind, job => (job.input ? submitTyped(job.input) : undefined)));
+    const stop = startJobDelivery({ say: sayHostLine, conversation: () => {
+      const s = controller.getSnapshot(), last = s.turns.at(-1);
+      return { live: !!s.sessionId && !ENDED.includes(s.state), sessionId: s.sessionId ?? null, replyActive: replyInProgress(s), ownerSpeaking: !!last && last.role === 'user' && last.status !== 'final' };
+    } });
+    return () => { stop(); for (const off of offs) off(); };
+  }, [taiMounted, controller, submitTyped]);
   useEffect(() => { setStallContext(() => { const s = controller.getSnapshot(); return `TAI ${s.mode ?? 'none'} · ${s.state}${s.activeResponseId ? ' · replying' : ''}`; }); return () => setStallContext(null); }, [controller]);
   useEffect(() => onVerificationFollowUp(f => { const s = controller.getSnapshot(); if (f.sessionId && f.sessionId === s.sessionId && !ENDED.includes(s.state)) void sayHostLine(f.text); }), [controller]);
   /* v6.8.6.3 Gate S round 3 (READY-01): ONE Check Readiness, the Universal Composer's button. It runs the shared readiness
@@ -487,7 +502,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { ambient, endAmbient } = useAmbientLifecycle({ active: labActive, sessionState: session.state, liveState, stopSession });
   const [ambientError, setAmbientError] = useState('');
   const live = !ENDED.includes(session.state);
-  const ownerStop = useCallback(() => { stopSaying(); pauseHandsForOwnerAction(); discardLook('session-ended'); noteUnheardCause('owner-stop'); void controller.stop('stopped by owner'); }, [controller]);
+  const ownerStop = useCallback(() => { taiJobs.stopAll('owner-stop'); stopSaying(); pauseHandsForOwnerAction(); discardLook('session-ended'); noteUnheardCause('owner-stop'); void controller.stop('stopped by owner'); }, [controller]);
   useEffect(() => {
     const emergencyStop = (e: KeyboardEvent) => {
       const current = controller.getSnapshot();
@@ -560,7 +575,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     : composerReadiness?.readiness ? READINESS_COPY[composerReadiness.readiness]
     : ['text', 'fixture'].includes(composerMode) ? 'No provider call'
     : localModes.includes(composerMode) ? 'Local · Not started' : 'Not checked';
-  const stopReply = useCallback(() => { void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3 (LocAI Voice's interrupt also cuts a Say being spoken)
+  const stopReply = useCallback(() => { taiJobs.stopAll('owner-stop'); void controller.interrupt('stop-control'); }, [controller]);   // Stage 3 U.3 (LocAI Voice's interrupt also cuts a Say being spoken)
   const composerLiveStatus=taiSessionPresentation(session,ambient.armed&&!ambient.engaged&&session.captureActive?'hot':null);
   const composerFeedback = <span title={composerStatus} data-composer-readiness-state={composerReport?.checking ? 'checking' : composerReport?.error ? 'failed' : composerReport?.report?.overall ?? 'unchecked'}>{composerCompactStatus}</span>;
   const composerControls = <>
@@ -645,7 +660,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onVoiceOn: () => { void controller.startCapture().then(r => { if (!r.started && r.reason) setError(r.reason); }); },
           onStart: (mode, consent) => void (getAmbient().armed ? endAmbient('owner').then(() => startSession(mode, consent)) : startSession(mode, consent)),   // a live session ends ambient first
           onStop: ownerStop,
-          onInterrupt: () => { stopSaying(); noteUnheardCause('owner-stop'); void controller.interrupt('stop-control'); },
+          onInterrupt: () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,

@@ -10,6 +10,7 @@
  */
 import { beginTurnTimings, markTurn, noteTurnAck, noteTurnAckFact, noteTurnAckState, noteTurnCutOff, noteTurnFinish, noteTurnWait, noteUnheardCause, noteVoiceStart, timedWait } from './telemetry/turnTimings';
 import { startLagMeter, widenResourceTimings } from './telemetry/pageLoad';
+import { taiJobs } from './jobs/client';
 import type { UnheardReason } from './telemetry/types';
 import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
 import { ACK_DEADLINE_MS, noteAckSpoken, scheduleAcknowledgment, type AckChoice, type AckHandle } from './floor/acknowledgment';
@@ -432,7 +433,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       settled: new Promise<void>(r => { done = r; }), startedAt: now(), endedAt };
     if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // reloads after an idle unload while the model thinks
     reply = j;
+    taiJobs.turnBegan(j.id);   // v6.8.7.4 D4: a turn comes first, to the end of its speech: idle heavy work waits
     try { await answer(j, c, userText, turnId, origin, turnIndex); } finally {
+      taiJobs.turnEnded(j.id);
       // v6.8.6.3 Gate A (§3.2b/§3.5): how this reply's speech played (smoke sections A3/A4 read it from the turn).
       if (ctx === c && (j.played || j.held)) {
         const gaps = j.gaps ?? [];
