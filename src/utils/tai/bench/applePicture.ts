@@ -55,3 +55,27 @@ export async function readDroppedPicture(file: Blob): Promise<{ image: PictureIm
   try { return { image: { mime: file.type, base64: base64Of(new Uint8Array(await file.arrayBuffer())) } }; }
   catch { return { problem: "That picture couldn't be read." }; }
 }
+
+/** v6.8.7.4 Checkpoint A (C8): a picture as a data URI (a desk look's) made ready for the bridge. The 200 KB limit is
+ *  LocAI's own (the launcher reads at most 300 KB per request), so a larger picture is scaled down here, in this page,
+ *  until it fits: nothing is uploaded and the original is not changed. Returns null when it cannot be read or made to fit. */
+export async function pictureFromDataUri(dataUri: string, maxBytes: number = BRIDGE_MAX_PICTURE_BYTES): Promise<{ image: PictureImage; scaled: boolean } | null> {
+  const m = /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/=]+)$/.exec(dataUri);
+  if (!m) return null;
+  const bytesOf = (b64: string) => Math.floor(b64.length * 3 / 4);
+  if (bytesOf(m[2]!) <= maxBytes) return { image: { base64: m[2]!, mime: m[1] as PictureMime }, scaled: false };
+  if (typeof document === 'undefined' || typeof Image === 'undefined') return null;
+  try {
+    const img = new Image();
+    await new Promise<void>((res, rej) => { img.onload = () => res(); img.onerror = () => rej(new Error('unreadable')); img.src = dataUri; });
+    for (let side = 1280; side >= 256; side = Math.round(side * 0.75)) {
+      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext('2d'); if (!g) return null;
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+      const b64 = c.toDataURL('image/jpeg', 0.85).split(',')[1] ?? '';
+      if (b64 && bytesOf(b64) <= maxBytes) return { image: { base64: b64, mime: 'image/jpeg' }, scaled: true };
+    }
+  } catch { /* fall through */ }
+  return null;
+}

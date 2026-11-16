@@ -17,6 +17,7 @@
 // after the look is armed, never in its way. What a look shows the model and writes to Activity is unchanged.
 import { markTurn, timedWait } from '../telemetry/turnTimings';
 import { noteReplacingCause } from '../floor/replySpeaking';
+import { noteLastLook, noteLastLookAnswer } from './lastLook';
 import { activityAppend, type ActivityEntryInput } from '../activity/client';
 import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookOperationCurrent, lookState, requestLook, showCapture, subscribeLook, type LookCapture } from './look';
 import { liftKnownObject, liftLook } from './objectLift';
@@ -124,7 +125,7 @@ export function nameInAnswer(text: string): string | null {
 
 /** An error's own sentence, without the parts that only make sense on a capture ("nothing was captured"). */
 const cleanWhy = (e: unknown) => String((e as Error)?.message ?? e).replace(/\s*Nothing was (?:captured|shown to TAI)[^.]*\.?/gi, '').replace(/;\s*nothing was (?:captured|shown to TAI)[^.]*\.?/gi, '.').trim().slice(0, 200) || 'the model that sees isn’t ready.';
-interface Pending { op: number; kind: 'object' | 'desk'; number: number }
+interface Pending { op: number; kind: 'object' | 'desk'; number: number; /** when the picture was armed (C8: Qwen's time on it) */ at: number }
 /** v6.8.7.4 D1.1: one picture taken as Ty asked, kept for the look it was taken for (`key`), for `LOOK_LIMITS.prepared`. */
 interface Prepared { key: string; at: number; side: Promise<PictureSide | null>; timer: ReturnType<typeof setTimeout> }
 /** The vision answer the Desk Lab's looks and the replicator's enlarged copy share (the production check, look.ts). */
@@ -152,7 +153,7 @@ export class DeskLooks {
     this.unsub = subscribeLook(s => {
       const p = this.pending, answer = s.evidence?.answer;
       if (!p || s.operationId !== p.op) return;
-      if (s.phase === 'answered' && answer) { this.pending = null; this.ease(false); this.read(p, answer); }
+      if (s.phase === 'answered' && answer) { this.pending = null; this.ease(false); noteLastLookAnswer(p.at, answer, this.now()); this.read(p, answer); }
       else if (['answered', 'refused', 'failed', 'cancelled', 'discarded', 'idle'].includes(s.phase)) { this.pending = null; this.ease(false); }
     });
   }
@@ -287,7 +288,9 @@ export class DeskLooks {
       const confirming = (this.deps.confirm ?? confirmLook)({ question: text, note: this.note(kind, target, objects) });
       try { await timedWait(null, 'look-confirm', boundedWait(confirming, L.confirm, SLOW_HOLD, signal)); }
       catch (e) { if (e instanceof LookWaitEnded) { void confirming.catch(() => undefined); if (lookOperationCurrent(op)) (this.deps.cancel ?? discardLook)(e.stopped ? 'owner' : 'expired'); } throw e; }   // a late confirmation must not arm a look TAI refused
-      this.pending = { op, kind, number: o.number ?? -1 };
+      const armedAt = this.now();
+      this.pending = { op, kind, number: o.number ?? -1, at: armedAt };
+      noteLastLook({ dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.bytes, question: text, at: armedAt });   // C8: kept in this page only, for the Workbench trial
       this.deps.flash(); this.whyNot = null; this.ease(true);
       // D1.1: the Activity write is started here and finishes behind the look; it is never lost and its failure never
       // fails the look (the row says `activity: false`, as before). The row is written when it has answered.

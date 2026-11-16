@@ -107,9 +107,11 @@ proves({ ...C, id: 'v6862.g.disabled_and_unready_absent', evidence: 'production-
 proves({ ...C, id: 'v6862.g.privacy_qualified', evidence: 'production-behavior', sourceRef: 'persona.ts brainFacts' }, () => {
   for (const id of ['qwen', 'apple-intelligence', 'qwen-apple-hybrid'] as const) {
     const f = brainFacts(BRAIN_MANIFESTS[id], 'full').join(' ');
-    assert.match(brainFacts(BRAIN_MANIFESTS[id], 'compact').join(' '), /does not leave it\. Only approved look-ups, and Apple Cloud when on, send anything out\./, `${id} compact`);
-    // v6.8.7.4 D2 (audit B4.2): every rendering uses the short qualified wording.
-    assert.match(f, /this conversation does not leave it\. Only approved look-ups, and Apple Cloud when on, send anything out\./, id);
+    assert.match(brainFacts(BRAIN_MANIFESTS[id], 'compact').join(' '), /does not leave it\. Only approved look-ups send anything out\./, `${id} compact`);
+    // v6.8.7.4 D2 (audit B4.2): every rendering uses the short qualified wording. Checkpoint A (audit C8): the persona no
+    // longer names Apple Cloud (a route that may be off); the capability list names it only while it is on.
+    assert.match(f, /this conversation does not leave it\. Only approved look-ups send anything out\./, id);
+    assert.doesNotMatch(f, /Apple Cloud when on/, id);
   }
   assert.match(brainFacts(BRAIN_MANIFESTS['apple-cloud']).join(' '), /left this Mac for Apple's cloud/, 'cloud lanes keep their v6.8.6 wording');
 });

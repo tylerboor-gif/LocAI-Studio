@@ -12,7 +12,8 @@ import { takeRequestedTestLabView } from '../../src/utils/tai/hostBridge';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import type { FeelsFast } from '../../src/utils/tai/telemetry/client';
 import { soundLine, unheardLine, silentlyReplacedLine, targetViews } from '../../src/components/insights/FeelsFast';
-import { registerSpeedScriptHost, runSpeedScript, SPEED_SCRIPT, type SpeedScriptProgress } from '../../src/utils/tai/telemetry/speedScript';
+import { registerSpeedScriptHost, runSpeedScript, speedScriptPart, type SpeedScriptProgress } from '../../src/utils/tai/telemetry/speedScript';
+const SPEED_PART = speedScriptPart('speed');   // Checkpoint A: the speed check is the script's first part (fifteen sentences)
 import { skillRows } from '../../src/utils/tai/insights/skillsView';
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });
@@ -247,7 +248,7 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     // The speed check button: with TAI not open here it says so, and nothing is typed.
     registerSpeedScriptHost(null);
     await click(q(card, '[data-ins-speed-check-start]'));
-    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_SCRIPT.length}: TAI is not open in this window\\.`));
+    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_PART.length}: TAI is not open in this window\\.`));
   } finally { await m.unmount(); }
   feelsReply = null;
   const down = await mount(props(summary()));
@@ -266,13 +267,13 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
   registerSpeedScriptHost({ say: async text => { assert.equal(active, false, 'never typed over a reply still under way'); typed.push(text); active = true; return { accepted: true, done: new Promise<void>(r => setTimeout(() => { active = false; r(); }, 5)) }; }, replyActive: () => active });
   const seen: SpeedScriptProgress[] = [];
   const end = await runSpeedScript({ settleMs: 0, onProgress: p => seen.push(p) });
-  assert.deepEqual([end.state, end.done, end.total], ['finished', SPEED_SCRIPT.length, SPEED_SCRIPT.length]); assert.deepEqual(typed, SPEED_SCRIPT.map(t => t.text));
-  assert.deepEqual(['light', 'thinking', 'follow-up', 'apple-may-refuse'].map(k => SPEED_SCRIPT.filter(t => t.kind === k).length), [5, 5, 3, 2]);
+  assert.deepEqual([end.state, end.done, end.total], ['finished', SPEED_PART.length, SPEED_PART.length]); assert.deepEqual(typed, SPEED_PART.map(t => t.text));
+  assert.deepEqual(['light', 'thinking', 'follow-up', 'apple-may-refuse'].map(k => SPEED_PART.filter(t => t.kind === k).length), [5, 5, 3, 2]);
   const ac = new AbortController(); typed.length = 0;
   const stopped = await runSpeedScript({ settleMs: 0, signal: ac.signal, onProgress: p => { if (p.done === 2) ac.abort(); } });
   assert.equal(stopped.state, 'stopped'); assert.ok(typed.length <= 3, 'Stop ends the script: no further question is typed');
   registerSpeedScriptHost({ say: async () => ({ accepted: false, reason: 'TAI is still starting.' }), replyActive: () => false });
-  assert.deepEqual(await runSpeedScript({ settleMs: 0 }), { done: 0, total: SPEED_SCRIPT.length, state: 'failed', reason: 'TAI is still starting.' });
+  { const r = await runSpeedScript({ settleMs: 0 }); assert.deepEqual([r.done, r.total, r.state, r.reason, r.part], [0, SPEED_PART.length, 'failed', 'TAI is still starting.', 'speed']); }
   registerSpeedScriptHost(null);
 });
 
