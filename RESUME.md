@@ -1,145 +1,133 @@
 # v6.8.7.4 — On It
 
-**GATE 0 BUILT · CHECKPOINT 0 PASSED (2026-11-16) · BUILDING GATES 1–3 · NOT RELEASED · NOT QUALIFIED.** Base: `main` at
-`2cb96156888588eb819277d4ad2be8da2eb226b0` (the v6.8.7.3 merge, PR #110). Branch `claude/locai-v6-8-7-4-gate-0-546rz2`.
-Plan: [build plan](docs/build-contract/v6.8.7.4/LocAI_v6_8_7_4_ON_IT_BUILD_PLAN_2026-11-15.md).
-Gate 0 report: [GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md).
-Previous build's status at close: [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md).
+**CHECKPOINT A CORRECTIVES AND GATE 4 BUILT · STOPPED, WAITING FOR TY'S PROBE PARTS · NOT RELEASED · NOT QUALIFIED.**
+Base: `main` at `2cb96156` (the v6.8.7.3 merge, PR #110). Branch `claude/locai-v6-8-7-4-gate-0-546rz2`. **The candidate
+is the tip of this branch.** Linux-verified only; nothing here is proven on Ty's Mac.
 
-## Targets (set by Ty and the planner, 2026-11-16, from `onit-0` on `55821685`)
+Reports: [build plan](docs/build-contract/v6.8.7.4/LocAI_v6_8_7_4_ON_IT_BUILD_PLAN_2026-11-15.md) ·
+[GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md) · [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md) ·
+[GATE_2](docs/build-contract/v6.8.7.4/GATE_2.md) · [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md) ·
+[Checkpoint A correctives](docs/build-contract/v6.8.7.4/CHECKPOINT_A_CORRECTIVES.md) ·
+[GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md).
 
-These replace the plan's provisional table. The receipt is the last `onit-0` comment on issue #101 (13 pass, 0 fail).
+## Targets and where Checkpoint A left them
 
-| Measure | onit-0 | Target |
-|---|---|---|
-| Light turn, first sound | 6.1 s | 3.0 s |
-| Thinking turn | 9.9 s | acknowledgment by 2 s, answer by 5 s |
-| Follow-up, first sound | 7.3 s | 4 s |
-| Routing decision wait on a light turn | 1.5 s | not waited on |
-| Qwen reading its prompt | 3.3 s | 1.5 s |
-| Finish-detection, complete sentence | 1.5–2.3 s | under 1 s |
-| Desk look | 55–85 s | acknowledgment by 2.5 s, answer by 10 s |
-| Replies never heard, a week of real use | 28% | under 10% |
+Receipt: the last `onit-a` comment on issue #101 (`0333ebb6`: 18 pass, 3 fail, 4 not run).
 
-**What `onit-0` showed (do not rediscover):**
+| Measure | onit-0 | onit-a | Target |
+|---|---|---|---|
+| Light turn, first sound | 6.1 s | 1.4 s | 3.0 s |
+| Thinking turn, answer | 9.9 s | 9.6 s | acknowledgment by 2 s, answer by 5 s |
+| Follow-up, first sound | 7.3 s | 1.9 s scripted (3 turns); 2.9 s over 14 real ones | 4 s |
+| Qwen reading its prompt | 3.3 s | 1.0 s on plain follow-ups, 1.7 s later turns | 1.5 s |
+| Finish-detection | 1.5–2.3 s | not measured (the script types) | under 1 s |
+| Desk look | 55–85 s | about 38 s to a refusal, no picture | acknowledgment by 2.5 s, answer by 10 s |
+| Replies never heard, a week | 28% | 23.5% | under 10% |
 
-- The routing decision (about 1.46 s, every turn) is the largest named wait. Light turns must not wait on it.
-- Apple's own first token is 1.9 s and the voice 0.8 s, so a light turn's floor is about 2.7 s. Look at Apple's prompt
-  size and session reuse.
-- 2 of 5 light turns were handed from Apple to Qwen (worst case 10 s).
-- Qwen's prefix cache does hit: about 1,024 of 2,000 tokens, read still 3.3 s (1.9 s on follow-ups). It shows 0 on
-  picture turns. D2's job is to shrink the uncached part and cover first turns and picture turns, not to switch the
-  cache on.
-- The wait before routing was 0.06 s here. The 5–55 s stalls belong to Desk Lab looks; measure them there.
-- No reply was lost in the script; 22 of 78 were over the last week. Use the "why" field on real turns to find the cause.
-- Memory pressure was normal on 11 of 13 turns with Chrome and iMovie open.
-- `onit-typed-output`: `HARNESS_OLD_WORDING_WAS_THE_CAUSE` (old question 2 is settled: the check-up, not Qwen).
-- Check-up on `55821685` (the "must not get worse" baseline for D2): every skill full marks except Apple tools 4/5,
-  guardrail false refusals Qwen 7/8 and Apple 6/8, routing 11/12.
+Do not rediscover: the findings and their causes are in the correctives report. Short form: the desk look sat behind
+every step that gathers words; a revised sentence started a reply per revision; "What's this?" could not close early
+(a five-word rule); Apple's session was reopened on the first turn that carried the note; three waits had no limit;
+the warm-read counters were reset with the worker (the reads ran); conversation starts were refused by the store.
+
+## Decisions (Ty and the planner, 2026-11-16)
+
+- **B.** Follow-ups go straight to Qwen; the shadow run is removed. **D.** Looks stay on Qwen; Ty decides after the
+  side-by-side on a real desk picture (Workbench › "Try Apple on a picture" › "The last desk look's picture").
+- **G.** Cache checkpoints stay 512 / 8 until C5 is explained; then, only if reading still misses 1.5 s, try 256 in the
+  probe and report memory. **H.** Picture turns keep no cache reuse.
+- **I.** Audit contradictions C4 and C8 fixed now; the rest at Gate 7. **J.** The rolling summary is saved when a
+  conversation ends. **K.** Carried turns may reach Apple's private cloud after the explicit-only screen.
+- Earlier question 1 ("Stays fast" from real turns): accepted. 3 (reading and writing speed per model): Gate 7.
+  4 (desk probes waiting about 11 s): fine.
+- Qwen stays out of Apple's Dynamic Profiles; the Auto working mode is not this build's work. Qwen's 512-token reply cap
+  stays. Routing to Apple's private cloud does not change in this build.
 
 ## State
 
-Version still 6.8.7.3 in `package.json` (it becomes 6.8.7.4 at Gate 7). Gate 0 is built and Ty's `onit-0` passed.
-**Ty's instruction (2026-11-16): build Gates 1, 2 and 3 (D1, D2, D3), push at each gate, then stop at Owner
-Checkpoint A and give him the `onit-a` command.**
-
 | Gate | State |
 |---|---|
-| 0 (D0, measure first) | Built; `onit-0` passed on Ty's Mac. |
-| 1 (D1, the floor) | Built, Linux only: [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md). |
-| 2 (D2, Qwen stops re-reading) | Built, Linux only: [GATE_2](docs/build-contract/v6.8.7.4/GATE_2.md), [INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md). |
-| 3 (D3, continuity) | Built, Linux only: [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md). |
-| — | **STOPPED AT OWNER CHECKPOINT A. Waiting for Ty to run `onit-a`.** Gates 4–7 not started. |
+| 0–3 | Built; `onit-0` passed; `onit-a` read (above). |
+| Checkpoint A correctives C1–C9, probe repairs P1–P6 | Built, Linux only. C1's picture time, C6 and one part of C7 ship a measurement, not a fix (no cause named yet). |
+| 4 (D4, jobs) | Built, Linux only. A slow answer as a job of its own is built and switched off; five things are not wrapped yet (GATE_4). |
+| — | **STOPPED. Ty runs the probe parts below. Gates 5–7 not started (a fresh Opus session after the checkpoint).** |
 
-**How the building session worked:** the lead designed and reviewed; helpers built one slice each with a list of files
-they owned. Never `git stash` or reset a tree several helpers share (it happened once; nothing was lost).
+## Ty: what to run
+
+GitHub Desktop: this branch, **Pull origin**. Restart LocAI, start Qwen, open a conversation with TAI in the Pocket
+voice. Each part is one command and posts its own receipt; a part that fails can be run again by itself. When a part
+waits for you it rings and says so; answer `r` to read the last run again without doing it.
+
+| Part | You do | Honest time |
+|---|---|---|
+| `onit-a-speed` | Health › "Feels fast" › **Run the speed check** | about 5 minutes (the check itself about 4; not yet timed on your Mac) |
+| `onit-a-spoken` | Start a new voice conversation and read five sentences aloud | about 4 minutes |
+| `onit-a-continuity` | Health › **Run the continuity check**, then wait for the note | 2 to 7 minutes (it waits up to 5 for TAI's note) |
+| `onit-a-desk` | **Shut the sandbox VM down first.** Desk Lab on, point, say "What's this?" once | about 3 minutes |
+| `onit-a-checkup` | Nothing | about 11 minutes (it runs because the prompt text changed) |
+| `onit-a-week` | Nothing | about 2 minutes |
+
+```bash
+npm run probe -- --stage onit-a-speed --sha $(git rev-parse HEAD)
+```
+
+```bash
+npm run probe -- --stage onit-a-spoken --sha $(git rev-parse HEAD)
+```
+
+```bash
+npm run probe -- --stage onit-a-continuity --sha $(git rev-parse HEAD)
+```
+
+```bash
+npm run probe -- --stage onit-a-desk --sha $(git rev-parse HEAD)
+```
+
+```bash
+npm run probe -- --stage onit-a-checkup --sha $(git rev-parse HEAD)
+```
+
+```bash
+npm run probe -- --stage onit-a-week --sha $(git rev-parse HEAD)
+```
+
+By hand, after the desk part: Decision Lab › TAI's models › Workbench › "Try Apple on a picture" › choose "The last
+desk look's picture" › Ask. Qwen's time and answer from your look are beside Apple's.
 
 ## Continue here (for a fresh session)
 
-1. Read this file, `docs/HOUSE_RULES.md`, the build plan, and the gate reports in `docs/build-contract/v6.8.7.4/`.
-2. **Checkpoint A:** Ty runs `onit-a` (command below). Read the receipt from issue #101 yourself (the last comment, or
-   `npm run probe:verify -- --sha <tip> --stage onit-a`). House rule 15: a Mac-only fix needs the receipt naming its
-   cause, and a corrective changes one thing. Expect first: whether the Swift compiles (`native-apps-build`,
-   `evals-package-build`), then each target met or missed.
-3. Then Gate 4 (D4, jobs), unless Ty or the planner says otherwise. `scheduleHandoverNote()` is the first thing to
-   wrap as a job.
-4. Never merge, never dispatch the milestone grid, never claim owner-Mac acceptance from Linux. Never rebase or
-   force-push. **Leave the test grid alone** (`milestone-full-grid.yml`, the quick lane's selection logic,
-   `docs/TEST_DISPOSITION.md`): Ty and the planner are analysing it separately.
-5. Gates 1–4 suit Fable; 5–7 suit Opus. Delegate inventories, conversions, test runs and reports to subagents.
-6. Swift on Linux and replaying a desk clip: see the [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#continue-here-for-a-fresh-session).
-7. Ty is not a coder: plain English, he only pulls in GitHub Desktop and runs commands given to him.
-
-**Ty's command for Checkpoint A** (GitHub Desktop: this branch, Pull origin; restart LocAI; start Qwen; talk to TAI in
-the Pocket voice as usual):
-
-```bash
-npm run probe -- --stage onit-a --sha $(git rev-parse HEAD)
-```
-
-It asks him to press **Run the speed check** on Health's "Feels fast" card (22 questions, spoken aloud, roughly ten
-minutes, not timed on a Mac; it ends the conversation and
-starts a second one by itself), then to open the Desk Lab, point at an object and ask "what is this?" once, then it
-waits up to five minutes for the handover note and runs the check-up (Qwen twice: old prompt layout and new).
-Separately, by hand: Decision Lab › TAI's models › Workbench › "Try Apple on a picture".
-
-## Where Gate 0 lives
-
-- `src/utils/tai/telemetry/turnTimings.ts` (waits, moments, the cause of a stop), `turnRecorder.ts`, `types.ts`;
-  call sites in `appleSpeechAdapter.ts`, `sessionController.ts`, `brains/hybridBrain.ts`, `brains/appleBrain.ts`,
-  `qwenResponder.ts`, `memory/withMemory.ts`, `triggers/nextConversation.ts`, `objects/objectTurns.ts`,
-  `browser/webLookup.ts`, `senses/deskLook.ts`, `senses/replicaStage.ts`, `components/TaiAppHost.tsx`.
-- `scripts/tai-store/telemetry.mjs`: `feelsFast`, the `checkup` export, `desk-lab` samples.
-- `src/components/insights/FeelsFast.tsx`, `src/utils/tai/insights/targets.ts`, `telemetry/speedScript.ts`,
-  `scripts/probe/onit-script.json`.
-- Check-up: `scripts/tai-native/evals/` (`Skills.swift`, datasets, `skills.json`), twin rules in
-  `scripts/tai-native/fixture-evals.mjs`, `insights/view.ts` `speedSkillView`.
-- Desk Lab: `src/utils/tai/hands/events.ts` (batching), `scripts/probe/probes/hands-workspace-evidence.mjs`
-  (`sourceRows` unpacks), `/tai/insights/health/desk-lab` in `scripts/locai-tai-services.mjs`.
-- Probes: `scripts/probe/probes/onit-*.mjs`.
+1. Read this file, `docs/HOUSE_RULES.md`, the plan and the reports above. Read the six receipts on issue #101 yourself.
+2. Read first in the receipts: `onit-a-load` (where slow launcher calls go: it decides C1's picture and C3's 14 s),
+   `onit-a-voice-start` (C6), `onit-a-warm-read` (C5, then decision G), `onit-a-spoken` (finish-detection and
+   cut-offs on real speech), `onit-a-head-start` (C9), the desk look's waits.
+3. House rule 15: fix only what a receipt names. Then Gate 5 (D5), 6, 7 (Opus).
+4. Never merge, dispatch the milestone grid, rebase or force-push. Leave the test grid alone.
+5. Swift on Linux and replaying a desk clip: [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#continue-here-for-a-fresh-session).
+6. `npm ci` fails in the cloud container on one package's download; `npm ci --ignore-scripts` works.
+7. Ty is not a coder: plain English, verdict first; he pulls in GitHub Desktop and pastes commands.
 
 ## Questions for Ty
 
-**Answered by the planner on 2026-11-16 (recorded in GATE_1):** the light-turn acknowledgment (3.0 s, agreed);
-follow-ups skipping the decision (accepted; the non-answer catch still escalates, tested; the decision alongside is
-measured report-only); replaced-before-sound on its own line with its time cost (agreed); the Apple picture trial in the
-probe and Workbench only (built); the check-up with the real prompt in both layouts in one receipt (built);
-conversations dropping at the start (measure only).
-
-**Open now:**
-
-- **G. Finer cache checkpoints for Qwen** were left at today's setting because their memory cost could not be
-  established from Linux. `onit-a-qwen-cache` reports the settings and the cached share; if the 1.5 s target is missed
-  by the rounding, the planner decides whether to try 256 or 128 on your Mac.
-- **H. Picture turns cannot reuse Qwen's cache** with this model runner. Leave it, or look for another route later?
-- **I. The remaining audit items** (contradictions C4, C7–C10 and duplicates D9–D18, D20) are listed, not fixed.
-  Which gate should carry them?
-- **J. A thread carries the last conversation's saved summary**, not the in-conversation rolling one (it is not saved).
-  Good enough, or should the rolling summary be saved at the end of each conversation?
-- **K. Carried turns that are not private can reach Apple's private cloud** like any other history. Keep, or hold
-  carried turns on the Mac?
-
-**Earlier:**
-
-1. **"Stays fast".** The plan says to measure the whole turn through the production path. A check-up runs silently in
-   the launcher and cannot speak a turn, so the skill's verdict now comes from your **real turns** (the same first-words
-   time Health shows, in seconds, same speed bands), and the speed check on Health is what runs real turns on demand.
-   Is that the reading you and the planner want, or should a check-up itself speak a few test turns aloud?
-2. *(Settled by `onit-0`: the check-up's wording was the cause, not Qwen.)*
-3. **Reading and writing speed per model in the check-up** (the plan's "model watch" line under D7): not in Gate 0.
-   Which gate should carry it?
-4. **Desk probes** (`desk-1`, `desk-2`, `pickup-b`) now wait about 11 seconds before reading, because the Desk Lab stores
-   its per-second readings ten seconds at a time. Say if that is a nuisance.
-5. Carried from v6.8.7.3, still open: conversations dropping out at the start (export one if it happens again; was the
-   Desk Lab running?); "what is it" left to Apple's routing decision; "Ty" as TAI's name while talking over him; a full
-   shelf refuses a lift; an unnamed object kept as "Object kept ⟨date⟩".
+1. **Should a web lookup you ask for become a job of its own, so you can keep talking?** It is built and off. On your
+   Mac it would wait whenever you talk (one heavy thing at a time), and its spoken answer has no source pills (they are
+   on the board card). *Recommended: leave it off until `onit-b`, then try it by hand once.*
+2. **A short pointing question now closes after 350 ms** ("what's this", "who is that"). If you often go on after
+   those words ("what's this … thing on the left called"), TAI will start early and restart once. *Recommended: keep it;
+   `onit-a-spoken` counts the cut-offs.*
+3. **Memory waits at most half a second.** Under heavy load a turn is now answered without memory instead of late.
+   *Recommended: keep it; the record counts every time it happens.*
+4. **A prepared reminder that arrives late leads your next turn, not the one in progress.** *Recommended: keep it.*
+5. **Jobs not wrapped yet** (camera and screen looks, browser tasks, minutes, memory noticing, the morning brief):
+   *recommended: Gate 6 wraps them with the heartbeat, which needs them anyway.*
+6. **`fm respond` with a picture:** the probe guesses the flag is `--image`. If the receipt shows a picture exit code,
+   tell the planner the right flag.
+7. Carried from v6.8.7.3, still open: "what is it" left to Apple's routing decision; "Ty" as TAI's name while talking
+   over him; a full shelf refuses a lift; an unnamed object kept as "Object kept ⟨date⟩".
 
 ## Carried from v6.8.7.3
 
-The whole list is in the [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#carried-to-v6874). In this
-build's scope (D7): slow looks (D1, D4), conversations dropping out at the start (D1), the composer's line (D1).
-Parked, unchanged: "more sides", "where do I start?", name suggestions, `desk-select`, the other loose ends.
-**Grid modernization stays OPEN and is not this build's work** (Ty and the planner).
+The list is in the [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#carried-to-v6874). Parked,
+unchanged: "more sides", "where do I start?", name suggestions, `desk-select`. **Grid modernization stays OPEN and is
+not this build's work.**
 
 ## Owner-accepted exceptions (1–8 carried unchanged from v6.8.7.2; 9–12 added at the v6.8.7.3 close)
 
@@ -178,15 +166,4 @@ Full text: [v6.8.7.1 RESUME at close](docs/build-contract/v6.8.7.1/RESUME_AT_CLO
 
 ## Escalations for the one milestone run
 
-- **Gates 1–3 (final run):** the quick lane ends **ESCALATED, not a pass**: E1 (`src/utils/bench/suites.ts` gained
-  `V6874_REGRESSIONS`), E4 (about 868 s selected against 240 s; 102 protected tests ran and pass, the rest deferred),
-  E2/E3, and 18 `scripts/probe/probes/onit-a-*` files UNCOVERED by a bundled test (they have script tests:
-  `onit-a*.test.mjs`). The deferred and changed tests were then run by hand: 123 files, 112 pass, 5 need Swift, the rest
-  are the inherited failures below. Details: [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md#verified-on-linux-gates-13-together-final-run).
-- **Inherited, failing the same way on untouched `main`:** `tai-persona-registry.tsx` (now only the second "You are TAI"
-  in `scripts/probe/probes/pickup-routing-cost.mjs`; left alone because the one-line fix would change what that probe
-  sends to Apple's model), `v686-macos27-readiness.ts`, `v6873-desk-routing.ts` (two cases), `tai-vision-evidence.tsx`,
-  `tai-native-rail.tsx` (does not build), and the files that need Swift.
-- **E4 (Gate 0), E3, E2:** as recorded at Gate 0 (`scripts/tai-store/telemetry.mjs`, `triggers/nextConversation.ts`
-  protected; `insights/targets.ts` no direct test). Gate 1 adds `scripts/tai-store/turn-measures.mjs`, imported by the
-  protected `telemetry.mjs`.
+VERIFY_PLACEHOLDER

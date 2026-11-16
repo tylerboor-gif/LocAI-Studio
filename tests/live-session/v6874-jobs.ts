@@ -75,6 +75,9 @@ await provesAsync({ ...C, id: 'v6874.d4.the_turns_own_work_takes_the_heavy_slot_
   const done = asTurnJob({ currentTurnId: 'u1', sessionId: 's1' }, { kind: 'desk-look', title: 'Looking at your desk' }, signal => look.run({ signal }), { queue: q });
   const lookJob = q.jobs().find(j => j.kind === 'desk-look')!;
   assert.deepEqual([lookJob.state, lookJob.origin, lookJob.inTurn, lookJob.turnId, state(q, ji.job.id)], ['running', 'conversation', true, 'u1', 'queued'], 'the look runs now, as the turn’s job; the idle job waits');
+  // A step of the turn that asks for another (a lookup that goes up to the private cloud) does not wait on itself.
+  const inner = asTurnJob({ currentTurnId: 'u1', sessionId: 's1' }, { kind: 'private-cloud', title: 'Asking Apple’s private cloud' }, async () => 'answer', { queue: q });
+  assert.equal(await inner, 'answer', 'the inner step ran while the outer one was still running');
   look.release(); assert.equal(await done, true);
   const finished = q.get(lookJob.id)!;
   assert.deepEqual([finished.state, finished.delivered, finished.seen], ['done', 'spoken', true], 'the turn says its own result: no card to look at, no badge');

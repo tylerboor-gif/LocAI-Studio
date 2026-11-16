@@ -28,7 +28,7 @@ test('the script is five light turns, five thinking turns and three follow-ups, 
 
 test('script turns are found by the exact sentence, newest per sentence, since the check began; other turns are ignored', () => {
   const l1 = SCRIPT[0].text;
-  const found = scriptTurns([rec(l1, T - 50_000, { sound: 9000 }), rec(l1, T + 1000, { sound: 2000 }), rec(`  ${l1.toUpperCase()} `, T + 2000, { sound: 1000 }), rec('what is on my calendar', T + 3000), rec(SCRIPT[5].text, T + 4000, { by: 'qwen' })], SCRIPT, T);
+  const found = scriptTurns([rec(l1, T - 50_000, { sound: 9000 }), rec(l1, T + 1000, { sound: 2000 }), rec(`  ${l1.toUpperCase()} `, T + 2000, { sound: 1000 }), rec('what is on my calendar', T + 3000), rec(SCRIPT.find((t) => t.id === 't1').text, T + 4000, { by: 'qwen' })], SCRIPT, T);
   assert.deepEqual(found.map((f) => [f.id, f.kind, f.record.at]), [['l1', 'light', T + 2000], ['t1', 'thinking', T + 4000]]);
 });
 

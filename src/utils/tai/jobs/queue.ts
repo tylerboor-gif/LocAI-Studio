@@ -153,6 +153,9 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     if (wake != null) { clear(wake); wake = null; }
     // Light jobs start at once.
     for (const e of entries.values()) if (e.job.state === 'queued' && !e.job.heavy) start(e);
+    // The turn's own work never waits on itself: a lookup that asks for a look, or goes up to the private cloud, is one
+    // turn doing one thing after another (the outer step is waiting on the inner one), so each starts when it is asked for.
+    for (const e of [...entries.values()]) if (e.job.state === 'queued' && e.job.heavy && e.spec.inTurn) start(e);
     if (heavyRunning().length) return;
     const queued = [...entries.values()].filter(e => e.job.state === 'queued' && e.job.heavy)
       .sort((a, b) => Number(!!b.spec.inTurn) - Number(!!a.spec.inTurn) || RANK[a.job.origin] - RANK[b.job.origin] || a.job.createdAt - b.job.createdAt);

@@ -1,21 +1,24 @@
-# v6.8.7.4 — On It (Gates 0–3 built; stopped at Owner Checkpoint A)
+# v6.8.7.4 — On It (Gates 0–4 built; Checkpoint A correctives built; stopped for Ty's probe parts)
 
 **IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
-(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7.
+(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. The candidate is the branch tip.
 
-- **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685` (13 pass, issue #101). Ty and the planner set
-  the targets from it on 2026-11-16 (in [RESUME](RESUME.md)).
-- **Gate 1 (the floor), Gate 2 (Qwen stops re-reading), Gate 3 (continuity):** built and **Linux-verified only; no Mac
-  receipt yet.** Reports: [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md) ·
-  [GATE_2](docs/build-contract/v6.8.7.4/GATE_2.md) · [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md) ·
-  [INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md).
-- **No time in this build is proven.** Every target is measured by `onit-a` on Ty's Mac. Several Swift changes were
-  written without a compiler (Apple's token counting, the picture trial, the check-up's prompt hand-over and new skill,
-  one wording line); `onit-a` builds them first and says so if they do not compile.
-- **Not delivered:** finer cache checkpoints and cache reuse on picture turns (Gate 2 report); Qwen measured on the
-  picture trial's pictures; a fix for conversations dropping at the start (measured only, by the planner's decision).
-- **Stopped at Owner Checkpoint A: Ty runs `onit-a`.** Gates 4–7 are not started. The test grid is not touched by this
-  build and was not dispatched.
+- **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685`.
+- **Gates 1–3 (the floor, Qwen stops re-reading, continuity):** built; Ty ran `onit-a` on `0333ebb6` (18 pass, 3 fail,
+  4 not run, issue #101). It proved: light turns 1.4 s to first sound (target 3.0), Qwen's reading 1.0–1.7 s, the
+  check-up no worse in the new prompt layout, all Swift compiling, a thread carried after 55 minutes. It showed as not
+  good: thinking answers 9.6 s, a desk look that took about 38 s to refuse with no picture, voice start 4 s on Qwen's
+  turns, missing and repeated acknowledgments. Finish-detection, cut-offs and conversation starts were not measured.
+- **Checkpoint A correctives (C1–C9) and probe repairs (P1–P6):** built, **Linux-verified only**. Report:
+  [CHECKPOINT_A_CORRECTIVES](docs/build-contract/v6.8.7.4/CHECKPOINT_A_CORRECTIVES.md). Three items ship a measurement
+  and no fix because no cause is named yet: where the desk picture's time goes, the voice's 4 s start, and the line Ty
+  heard four times.
+- **Gate 4 (jobs):** built, **Linux-verified only**. Report: [GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md). A slow
+  answer as a job of its own is built and switched off; camera and screen looks, browser tasks, minutes, memory noticing
+  and the morning brief are not wrapped as jobs yet.
+- **No time in this build is proven on Ty's Mac.** No Swift file changed after `0333ebb6`.
+- **Stopped. Ty runs six probe parts** (commands in [RESUME](RESUME.md)). Gates 5–7 are not started. The test grid is
+  not touched by this build and was not dispatched.
 
 # v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
 

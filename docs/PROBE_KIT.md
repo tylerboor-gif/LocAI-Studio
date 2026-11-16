@@ -59,6 +59,16 @@ capture shield: nothing that needs Apple's model, audio, a running LocAI or you)
 `locai-sandbox`, on every push to `claude/**` and by hand. It never posts; the receipt is printed in the log and on the
 run page and kept as an artifact. It stays queued until that runner exists.
 
+## v6.8.7.4: `onit-a` in parts
+
+`onit-a` ran 45 minutes and lost three steps, so it is six stages Ty runs alone, each with its own receipt:
+`onit-a-speed`, `onit-a-spoken`, `onit-a-continuity`, `onit-a-desk`, `onit-a-checkup`, `onit-a-week`
+(steps in `scripts/probe/probes/onit-a-parts-lib.mjs`). A step that waits for Ty rings the terminal bell, plays a system
+sound and prints "THIS STEP IS WAITING FOR YOU". Answer `y` when done, `s` to skip, or `r` to read the last run of that
+part again: the time he was asked is kept in `.locai/probe/onit-markers.json` and `r` does not reset it. The check-up
+part runs only when TAI's prompt text changed since the last passing run on that Mac
+(`.locai/probe/onit-checkup-pass.json`); otherwise it reports NOT RUN `PROMPT_UNCHANGED_SINCE_PASS`.
+
 ## What it posts, and what it never posts
 
 It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).
