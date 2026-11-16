@@ -3,9 +3,9 @@
 // Health's "Feels fast" (telemetry.mjs `feelsFast`) and the `onit-a` probes, so the card and the receipt agree.
 // Pure: records in, numbers out. A record's text is never read here. Every field read is optional (records made before
 // a field existed simply don't count towards that measure; they are never counted as zero).
-import { readFileSync } from 'node:fs';
+// Imported, not read from disk: a bundled copy of this file (the tests bundle it) has no folder beside it to read from.
+import file from '../probe/onit-targets.json' with { type: 'json' };
 
-const file = JSON.parse(readFileSync(new URL('../probe/onit-targets.json', import.meta.url), 'utf8'));
 /** The targets (milliseconds, a count, or a share), and the rules the measures use. */
 export const TARGETS = Object.freeze({ ...file.targets });
 export const RULES = Object.freeze({ ...file.rules });
