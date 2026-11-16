@@ -293,6 +293,8 @@ export interface TaiTurnRoute {
    *  decision was begun on the partial transcript. */
   path?: 'light' | 'slow';
   headStart?: 'adopted' | 'dropped';
+  /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line. */
+  promiseReplaced?: boolean;
   earlyRoute?: boolean;
   /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
    *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */

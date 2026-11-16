@@ -30,6 +30,10 @@ export interface Job {
   restricted: boolean;
   /** Ty's words that started it (for "Run it again"); stays on this Mac */
   input?: string;
+  /** part of the turn that asked (the turn itself says the result); false for a job that outlives its turn */
+  inTurn?: boolean;
+  /** why it was cancelled: `never-mind`, `owner-stop`, `turn-ended` (its turn was stopped or replaced) */
+  why?: string;
 }
 export interface JobSpec {
   kind: string; title: string; origin: JobOrigin; heavy: boolean;
@@ -54,6 +58,8 @@ export const IDLE_AFTER_TURN_MS = 1500;
 /** A job put back for a turn this many times stays queued until the conversation has been quiet for longer. */
 export const MAX_PAUSES = 3;
 export const LONG_QUIET_MS = 15_000;
+/** "Never mind" also names a job that ended this recently because the turn it belonged to was replaced by that very sentence. */
+export const NEVER_MIND_WINDOW_MS = 5000;
 const KEEP_FINISHED = 60;
 const RANK: Record<JobOrigin, number> = { conversation: 0, automation: 1, heartbeat: 2 };
 
@@ -110,9 +116,10 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     if (e.settled) return;
     e.settled = true; entries.delete(e.job.id); e.unlink?.();
     e.job.state = state; e.job.endedAt = now();
+    if (e.spec.inTurn) { e.job.delivered = state === 'cancelled' ? null : 'spoken'; e.job.seen = true; }   // the turn says its own result
     if (state === 'done') { try { e.job.result = e.result ? e.result(o.value as T) : null; } catch { e.job.result = null; } e.job.progress = ''; }
     else if (state === 'failed') { e.job.error = String((o.error as Error)?.message ?? o.error ?? 'failed').slice(0, 300); e.job.progress = ''; }
-    else e.job.progress = o.why === 'owner-stop' ? 'Stopped.' : o.why === 'never-mind' ? 'Cancelled.' : '';
+    else { e.job.why = o.why ?? 'cancelled'; e.job.progress = o.why === 'owner-stop' ? 'Stopped.' : o.why === 'never-mind' ? 'Cancelled.' : ''; }
     changed(e.job);
     if (state === 'done') e.resolve(o.value as T); else e.reject(state === 'cancelled' ? new JobCancelled(o.why ?? 'cancelled') : o.error);
     pump();
@@ -159,7 +166,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     submit<T>(spec: JobSpec, run: JobRun<T>, opts: { result?: (v: T) => string | null } = {}): JobHandle<T> {
       const job: Job = { id: newId(), kind: spec.kind, title: spec.title.slice(0, 200), state: 'queued', progress: '', result: null, origin: spec.origin, heavy: spec.heavy,
         createdAt: now(), startedAt: null, endedAt: null, sessionId: spec.sessionId ?? null, turnId: spec.turnId ?? null, activityIds: [], error: null, delivered: null, seen: false, offeredAgain: false,
-        restricted: spec.restricted === true, ...(spec.input ? { input: spec.input.slice(0, 400) } : {}) };
+        restricted: spec.restricted === true, ...(spec.input ? { input: spec.input.slice(0, 400) } : {}), ...(spec.inTurn ? { inTurn: true } : {}) };
       let resolve!: (v: T) => void, reject!: (e: unknown) => void;
       const done = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
       done.catch(() => undefined);   // a job nobody awaits never becomes an unhandled rejection
@@ -199,9 +206,14 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     cancelCurrent(sessionId) {
       const mine = [...entries.values()].filter(e => e.job.origin === 'conversation' && (sessionId == null || e.job.sessionId == null || e.job.sessionId === sessionId));
       const pick = mine.find(e => e.job.state === 'running') ?? mine.sort((a, b) => b.job.createdAt - a.job.createdAt)[0];
-      if (!pick) return null;
-      queue.cancel(pick.job.id, 'never-mind');
-      return pick.job;
+      if (pick) { queue.cancel(pick.job.id, 'never-mind'); return pick.job; }
+      // "Never mind" is itself a new turn, and a new turn has already stopped the reply it replaced, with that reply's
+      // own job. That job is the one Ty means: it is marked as cancelled by him.
+      const just = [...board.values()].filter(j => j.origin === 'conversation' && j.state === 'cancelled' && j.why === 'turn-ended' && j.endedAt != null && now() - j.endedAt <= NEVER_MIND_WINDOW_MS
+        && (sessionId == null || j.sessionId == null || j.sessionId === sessionId)).sort((a, b) => (b.endedAt ?? 0) - (a.endedAt ?? 0))[0];
+      if (!just) return null;
+      just.why = 'never-mind'; just.progress = 'Cancelled.'; changed(just);
+      return { ...just };
     },
     stopAll(why = 'owner-stop') { const ids = [...entries.keys()]; for (const id of ids) queue.cancel(id, why); return ids.length; },
     jobs: () => [...board.values()].map(j => ({ ...j, activityIds: [...j.activityIds] })),

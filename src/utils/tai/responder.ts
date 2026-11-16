@@ -48,6 +48,8 @@ export interface TaiResponderContext {
   /** v6.8.7.4 Checkpoint A (C1): this turn is a look at Ty's desk (senses/deskFirst.ts): the steps that only gather words
    *  (prepared notices, memory) do not hold it. */
   lookFirst?: boolean;
+  /** v6.8.7.4 D4: a heavy job Ty asked for is running (one heavy job at a time): this turn stays light or is told so. */
+  heavyBusy?: { title: string; jobId: string };
   /** v6.8.7.4 D1: LocAI's own rule calls this a light turn (a short answer, no tools). Apple's brain answers it on its
    *  tool-less session with the shorter prompt (brains/appleBrain.ts). */
   light?: boolean;

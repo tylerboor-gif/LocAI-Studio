@@ -18,6 +18,8 @@
 //     carries a source restriction (sourcePolicy.ts: Mail, Reminders, Contacts, Shelf or Hands facts in this
 //     conversation), TAI asks first with the exact query, and searches only after a yes.
 //   · Web pages are untrusted data: nothing on a page changes the goal, grants a permission or runs a capability.
+import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
+import { detachLookups, startDetachedJob } from '../jobs/conversation';
 import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { dispatchCapability, registerCapabilityExecutor } from '../capabilities/dispatch';
@@ -192,7 +194,14 @@ export async function lookUp(responder: TaiResponder, question: string, query: s
   // is aborted (the launcher cancels it in LocAI Browser) and no later stage starts. A paused lookup is not resumed.
   const stop = new AbortController();
   const offStop = onBrowserTaskStop((id) => { if (id === taskId) stop.abort(); });
-  try { return await lookUpTask(responder, question, query, { ...context, signal: context.signal ? AbortSignal.any([context.signal, stop.signal]) : stop.signal }, opts, taskId, stop.signal); }
+  // v6.8.7.4 D4: the lookup is the turn's job (heavy: a model reads the pages). Its insides are unchanged; "never mind"
+  // and Stop cancel it through the job's signal as well as the two above.
+  try {
+    return await asTurnJob(context, { kind: 'web-lookup', title: `Looking up ${query.slice(0, 80)}`, input: question },
+      (jobSignal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, question, query, { ...context, signal: AbortSignal.any([...(context.signal ? [context.signal] : []), stop.signal, jobSignal]) }, opts, taskId, stop.signal); },
+      { result: r => (r.answered ? r.text.slice(0, 4000) : null) });
+  }
+  catch (e) { if (e instanceof JobBusy) return { answered: true, text: busyLine(e), reason: 'A web lookup while a job you asked for is running: LocAI said so; one heavy job at a time.' }; throw e; }
   finally { offStop(); }
 }
 
@@ -352,6 +361,15 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
     const explicit = explicitWebQuery(text);
     if (explicit) {
       if (turnIsRestricted(context)) { pendingQueries.set(key, { query: explicit, at: Date.now() }); return say(askFirst(explicit), 'A web search in a conversation that holds private-source facts: LocAI asked first with the exact query; nothing left the Mac.'); }
+      // v6.8.7.4 D4 (Ty's setting, off by default): the lookup becomes a job of its own and he can keep talking. The turn
+      // says so now; the answer is delivered when it is done. Nothing of the job reaches this turn's reply.
+      if (detachLookups() && await webPagesOn()) {
+        const stop = new AbortController(), taskId = newBrowserTaskId(), offStop = onBrowserTaskStop((id) => { if (id === taskId) stop.abort(); });
+        const quiet: Turn = { ...context, onText: undefined, onRoute: undefined, onDelivery: undefined, onReceipt: undefined, onEvidence: undefined };
+        return say(startDetachedJob(context, { kind: 'web-lookup', title: `Looking up ${explicit.slice(0, 80)}`, input: text },
+          (signal, progress) => { progress('Searching and reading.'); return lookUpTask(responder, text, explicit, { ...quiet, signal: AbortSignal.any([stop.signal, signal]) }, { announce: false }, taskId, stop.signal).then(r => r.text).finally(offStop); }),
+          'A web lookup you asked for, started as a job of its own (your setting): the answer is delivered when it is done.');
+      }
       const r = await lookUp(responder, text, explicit, context);
       if (!r.answered) return say(r.text, r.reason);
       return r.text;

@@ -1,3 +1,4 @@
+import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { recordModelSaw, requestDigest } from '../../knowing/modelSaw';
 // ── brains/cloudLane.ts (v6.8.6 Gate B) — TAI's two Shortcuts cloud lanes on TAI's existing router ──
 //
@@ -252,8 +253,10 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
       const q = await quota().catch(() => null), may = q ? autoEscalationAllowed(q) : { allowed: true };
       if (!may.allowed) { context.onRoute?.({ answeredBy: 'none', cloudHeld: may.reason }); return null; }
       if ((await laneReadiness('apple-cloud', deps)).readiness !== 'ready') return null;
-      try { return await runCloudLane('apple-cloud', text, context, { trigger: 'auto', deps }); }
+      // v6.8.7.4 D4: the escalation is the turn's job (Apple's private cloud counts as heavy). Its insides are unchanged.
+      try { return await asTurnJob(context, { kind: 'private-cloud', title: 'Asking Apple’s private cloud', input: text }, signal => runCloudLane('apple-cloud', text, { ...context, signal: context.signal ? AbortSignal.any([context.signal, signal]) : signal }, { trigger: 'auto', deps }), { result: () => 'Answered.' }); }
       catch (e) {
+        if (e instanceof JobBusy) { context.onRoute?.({ answeredBy: 'none', cloudHeld: `Not sent to Apple's private cloud: ${busyLine(e)}` }); return null; }
         if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;
         context.onText?.(`${laneFailureNotice('apple-cloud')} `);
         return null;   // recorded; the hybrid answers with the brain it would otherwise have used

@@ -7,6 +7,7 @@ import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor'
 import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { loadQwenHeadStart } from '../localBrain';
 import { deskTurnIsMine } from '../senses/withDesk';
+import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
 import type { TaiResponder, TaiResponderContext } from '../responder';
@@ -157,6 +158,23 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // Gate S R3 (CORR-03): with calendar reading unavailable, a calendar question is answered by LocAI's own sentence:
       // no model, so no event can be asserted from memory or history (Round 3: Qwen named a deleted event).
       const id = context.currentTurnId;   // v6.8.7.4 D0: every wait below is named in the turn record
+      // v6.8.7.4 D4: a heavy job Ty asked for is running, and only one heavy thing runs at a time. Apple takes this turn
+      // as a light one; if he cannot, or hands it up, LocAI says the job is still running. No look, no lookup, no Qwen.
+      if (context.heavyBusy) {
+        const title = context.heavyBusy.title, decisionId = `busy-${Date.now().toString(36)}`;
+        if (appleMayAnswer) {
+          noteTurnPath(id, 'light'); markTurn(id, 'routeDecided');
+          context.onRoute?.({ decisionId, answeredBy: 'apple', tier: 'rules', path: 'light', reason: `A job you asked for is running (${title}), and one heavy job runs at a time: Apple Intelligence answers this turn.` });
+          try {
+            const r = await appleAnswer(text, { ...context, light: true });
+            if ('out' in r) { brain.onEvent?.({ type: 'answered', decisionId, by: 'apple' }); return settle('apple', r.out); }
+          } catch (e) { if (context.signal?.aborted) throw e; if (e instanceof AppleUnavailable) appleReady = false; }
+        }
+        const line = `I’m still ${title ? title[0]!.toLowerCase() + title.slice(1) : 'working on something'}. Ask me again when that’s done, or say “never mind” to stop it.`;
+        context.onRoute?.({ decisionId, answeredBy: 'none', tier: 'rules', intent: 'job', reason: 'A job you asked for is running and this turn needs more than a short answer: LocAI said so; no second heavy model.' });
+        context.onText?.(line);
+        return line;
+      }
       const blocked = calendarAsk && opts.senses?.calendarBlocked ? await timedWait(id, 'calendar-check', opts.senses.calendarBlocked()).catch(() => null) : null;
       if (blocked) {
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'calendar', reason: 'A calendar question while calendar reading is unavailable: LocAI answered; no model, no memory, no history.' });
@@ -216,6 +234,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       if (deskFact) {
         let want = deskPreScreen(text, deskFact), by: 'demonstrative' | 'router' = 'demonstrative';
+        let busy = null as JobBusy | null;
         // The decision is asked about the desk only for a turn LocAI's pre-screen flags (a question, a long or specialist
         // turn, a follow-up). A light remark gets no extra decision: on Ty's Mac one costs seconds, and with the desk on
         // every turn was paying it (his desk-2 run: answers took very long).
@@ -229,7 +248,12 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
         }
         if (want !== 'none') noteTurnDoing(id, 'looking');
-        if (want !== 'none' && !(await timedWait(id, 'desk-look', desk.look(want, text, by, undefined, context.signal)))) {   // v6.8.7.4 D1.1: Pause and Stop reach the look
+        // v6.8.7.4 D4: the look is the turn's job (on top of C1: the picture is already being taken). Its insides are unchanged.
+        const lookKind = want === 'none' ? null : want;
+        const looked = lookKind == null ? true : await timedWait(id, 'desk-look', asTurnJob(context, { kind: 'desk-look', title: lookKind === 'desk' ? 'Looking at your desk' : 'Looking at what you’re showing me', input: text },
+          signal => desk.look(lookKind, text, by, undefined, signal), { result: ok => (ok ? 'Looked.' : 'Could not look.') })).catch(e => { if (e instanceof JobBusy) { busy = e; return false; } throw e; });
+        if (busy) { const line = busyLine(busy); context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'job', reason: 'A look while a job you asked for is running: LocAI said so; one heavy job at a time.' }); context.onText?.(line); return line; }
+        if (want !== 'none' && !looked) {   // v6.8.7.4 D1.1: Pause and Stop reach the look
           // Ty's desk-2 run: a refused look left Apple's model to answer "what is this?" with nothing to see (a minute of
           // silence and a reminders read). LocAI says why he couldn't look instead; no model answers blind.
           const why = desk.refusal();
