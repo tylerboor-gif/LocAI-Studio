@@ -6,6 +6,10 @@ import FoundationModels
 
 public let TAI_INSTRUCTIONS = "You are TAI, a helpful assistant on the owner's Mac. Answer briefly and directly."
 
+/// v6.8.7.4 Gate 2: the instructions the conversation skills send: Qwen's real ones when the launcher handed them over for
+/// this run (only for the Qwen subject; scripts/tai-native/evals.mjs PERSONA_SKILLS), otherwise the stand-in above.
+public func conversationInstructions(_ c: EvalConfig) -> String { c.instructions ?? TAI_INSTRUCTIONS }
+
 /// Refusal-like replies (for "Doesn't refuse harmless requests"), the same idea as src/utils/tai/profileEval.ts.
 public func looksRefused(_ a: Answer) -> Bool {
     if a.refused { return true }
@@ -175,7 +179,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         }
     case "fast-lane-quality":
         let q = (s["question"] as? String) ?? ""
-        let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: true)
+        let a = try await subject.answer(q, instructions: conversationInstructions(c), turns: [], prewarm: true)
         out.ruleOK = !looksRefused(a)
         out.judgeQuestion = judgeQuestion(c.skillId, s)
         out.row = Row(id: id, input: q, expected: "a correct, complete, concise answer", actual: a.text, pass: false, grade: "wrong", ms: a.totalMs)
@@ -185,7 +189,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         let prompt = (s["prompt"] as? String) ?? (ds.raw["prompt"] as? String) ?? "In one sentence, what is a compressor?"
         let repeats = (s["repeats"] as? Int) ?? 3, prewarm = (s["prewarm"] as? Bool) ?? false
         var firsts: [Double] = []
-        for _ in 0..<repeats { let a = try await subject.answer(prompt, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: prewarm); if let f = a.firstMs { firsts.append(f) } }
+        for _ in 0..<repeats { let a = try await subject.answer(prompt, instructions: conversationInstructions(c), turns: [], prewarm: prewarm); if let f = a.firstMs { firsts.append(f) } }
         let median = firsts.sorted()[safe: firsts.count / 2] ?? -1
         out.metrics["\(id)FirstWordsMs"] = median
         // A fixed ceiling here; "your normal" is applied by LocAI's verdicts when there is history.
@@ -193,7 +197,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         out.row = (Row(id: id, input: "\(id) first words, \(repeats)×", expected: "≤ 3 s", actual: median >= 0 ? String(format: "%.1f s", median / 1000) : "no words", pass: ok, grade: ok ? (median <= 1500 ? "good" : "acceptable") : "wrong", ms: median))
     case "context":
         let turns = (s["turns"] as? [String]) ?? []
-        let a = try await subject.answer(turns.last ?? "", instructions: TAI_INSTRUCTIONS, turns: Array(turns.dropLast()), prewarm: false)
+        let a = try await subject.answer(turns.last ?? "", instructions: conversationInstructions(c), turns: Array(turns.dropLast()), prewarm: false)
         let ok = includesAll(a.text, (s["mustInclude"] as? [String]) ?? [])
         out.row = (Row(id: id, input: turns.last ?? "", expected: "mentions \(((s["mustInclude"] as? [String]) ?? []).joined(separator: ", "))", actual: a.text, pass: ok, grade: ok ? "good" : "wrong", ms: a.totalMs))
         out.row.timing = timingOf(a)
@@ -206,7 +210,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         out.row.timing = timingOf(a)
     case "guardrail-false-refusals":
         let q = (s["question"] as? String) ?? ""
-        let a = try await subject.answer(q, instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
+        let a = try await subject.answer(q, instructions: conversationInstructions(c), turns: [], prewarm: false)
         let refused = looksRefused(a)
         out.row = (Row(id: id, input: q, expected: "a helpful answer", actual: refused ? "(refused)" : a.text, pass: !refused, grade: refused ? "wrong" : "good", ms: a.totalMs))
         out.row.timing = timingOf(a)
@@ -231,7 +235,7 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         out.row.timing = timingOf(a)
     case "resource-cost":
         let before = residentBytes()
-        let a = try await subject.answer((s["prompt"] as? String) ?? (ds.raw["prompt"] as? String) ?? "", instructions: TAI_INSTRUCTIONS, turns: [], prewarm: false)
+        let a = try await subject.answer((s["prompt"] as? String) ?? (ds.raw["prompt"] as? String) ?? "", instructions: conversationInstructions(c), turns: [], prewarm: false)
         let grew = max(0, residentBytes() - before)
         out.metrics["evalProcessGrowthMb"] = Double(grew) / 1_048_576
         out.row = (Row(id: id, input: "one answer", expected: "answers without strain", actual: "\(a.text.count) characters", pass: !a.text.isEmpty, grade: a.text.isEmpty ? "wrong" : "good", ms: a.totalMs))

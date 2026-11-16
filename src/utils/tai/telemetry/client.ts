@@ -136,13 +136,16 @@ export const telemetryClearEpoch = () => clearEpoch;
 
 // ── "Feels fast" (v6.8.7.4 D0) ──
 export interface FeelsFastStat { n: number; medianMs: number | null; worstTenthMs: number | null }
+export interface FeelsFastReplaced { count: number; costMedianMs: number | null; costTotalMs: number | null; costKnown: number; delayKnown: number; delayMedianMs: number | null; delayedOver1s: number }
 export interface FeelsFast {
   generatedAt: number; days: number; since: number; turns: number;
   /** End of speech (or a typed send) to the first sound of the reply, by who answered; `all` is every reply. */
   toSound: Record<string, FeelsFastStat>;
   /** v6.8.7.4 D1: `n` and `share` leave out replies replaced before any sound (counted in `replacedBeforeSound`);
    *  `of` is the total the share is taken over. Optional fields: a launcher from before Gate 1 omits them. */
-  unheard: { n: number; share: number | null; interrupted: number; cancelled: number; reasons: Record<string, number>; of?: number; replacedBeforeSound?: number };
+  unheard: { n: number; share: number | null; interrupted: number; cancelled: number; reasons: Record<string, number>; of?: number; replacedBeforeSound?: number;
+    /** Replies replaced before any sound: cost (start to drop) and the delay to the eventual answer, in ms; null = not known. */
+    replaced?: FeelsFastReplaced };
   waits: Record<string, FeelsFastStat>; beforeRouting: FeelsFastStat; splits: Record<string, FeelsFastStat>;
   qwen: { turns: number; promptRead: FeelsFastStat; medianCachedTokens: number | null; turnsReported: number; turnsWithCache: number };
   /** v6.8.7.4 D1: each measure with a target (scripts/tai-store/turn-measures.mjs). */

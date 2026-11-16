@@ -47,8 +47,12 @@ export function unheardLine(f: FeelsFast): string {
 }
 /** Replies replaced before TAI said anything: nothing was lost, so they are counted apart from "never heard". */
 export function silentlyReplacedLine(f: FeelsFast): string | null {
-  const n = f.unheard.replacedBeforeSound ?? 0;
-  return n ? `${n} more ${n === 1 ? 'was' : 'were'} replaced by a newer question before TAI said anything, so nothing was lost; they are not counted above.` : null;
+  const r = f.unheard.replaced, n = r?.count ?? f.unheard.replacedBeforeSound ?? 0;
+  if (!n) return null;
+  if (!r) return `${n} more ${n === 1 ? 'was' : 'were'} replaced by a newer question before TAI said anything, so nothing was lost; they are not counted above.`;
+  const cost = r.costMedianMs == null ? '' : `, costing ${secs(r.costMedianMs)} s${n === 1 ? '' : ' each (median)'}`;
+  const flag = r.delayedOver1s > 0 ? ` ${r.delayedOver1s === n ? (n === 1 ? 'It' : 'All of them') : `${r.delayedOver1s} of them`} delayed your answer by more than a second.` : '';
+  return `${n} ${n === 1 ? 'reply was' : 'replies were'} replaced before any sound${cost}. Not counted above.${flag}`;
 }
 
 export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean; days?: number }) {

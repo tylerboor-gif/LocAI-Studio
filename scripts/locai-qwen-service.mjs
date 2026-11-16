@@ -35,11 +35,17 @@ const SHA256 = /^[0-9a-f]{64}$/;
  *   drainWaitMs      a new request waits this long for a cancelled one to drain instead of being refused as busy.
  *   autoRestart      a worker lost to the last-resort safeguard or a crash restarts by itself (bounded), quietly. */
 export const AUTO_RESTART_LIMIT = 3, AUTO_RESTART_WINDOW_MS = 10 * 60_000;
+/** v6.8.7.4 Gate 2: the worker's prefix-cache configuration (scripts/locai-qwen-worker.py cache_settings). */
+export const CACHE_ENV_KEYS = Object.freeze(['LOCAI_QWEN_APC_CHECKPOINT_INTERVAL', 'LOCAI_QWEN_APC_CHECKPOINT_ENTRIES', 'LOCAI_QWEN_PRIME_HISTORY']);
 export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetchImpl = fetch, now = () => Date.now(), loadTimeoutMs = 120_000, cancelGraceMs = 2000,
   prefillGraceMs = 4000, drainWaitMs = 3000, autoRestart = true, autoRestartDelayMs = 1500 }) {
   const python = resolvePath(envValue('LOCAI_QWEN_PYTHON') || '~/locai-qwen/.venv/bin/python', selfRoot);
   const modelPath = resolvePath(envValue('LOCAI_QWEN_MODEL_PATH') || '~/locai-qwen/model', selfRoot);
   const configuredPort = Number(envValue('LOCAI_QWEN_PORT') || 0);
+  /* v6.8.7.4 Gate 2: the prefix cache's settings, passed to the worker as configured (it validates them, falls back to
+     its defaults and reports what ran on /health → cacheSettings). Unset keys are not passed. */
+  const cacheEnv = Object.fromEntries(CACHE_ENV_KEYS.map(k => [k, envValue(k)]).filter(([, v]) => typeof v === 'string' && v.trim() !== '').map(([k, v]) => [k, v.trim().slice(0, 16)]));
+  let primePending = false;
   let child = null, token = '', port = null, launchedAt = null, readyObservedAt = null, lastError = null, launchPending = null, stopping = null, readinessTimer = null;
   const streams = new Set();
   const cancelledRequests = new Set();
@@ -132,7 +138,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     }
     return { state: child ? health?.state ?? 'starting' : lastError ? 'failed' : 'stopped', owned: !!child, pid: child?.pid ?? null,
       configured: { python, pythonExists: existsSync(python), modelPath, modelExists: existsSync(join(modelPath, 'config.json')), modelId: QWEN_MODEL,
-        contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort },
+        contextTokens: 16384, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configuredPort, cache: { ...cacheEnv } },
       port, launchedAt, readyObservedAt, coldStartMs: readyObservedAt !== null ? readyObservedAt - launchedAt : null, health,
       lastError: health?.error ?? lastError, cancels: cancels.slice(-12),
       restarts: restarts.slice(-10), restarting: restartPending ? { ...restartPending } : null,
@@ -151,7 +157,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
     try {
       child = spawnImpl(python, [join(selfRoot, 'scripts/locai-qwen-worker.py')], { cwd: selfRoot, stdio: ['ignore', 'pipe', 'pipe'], detached: false,
         env: { PATH: process.env.PATH, HOME: process.env.HOME, LOCAI_WORKER_TOKEN: token, LOCAI_WORKER_PORT: String(configuredPort), LOCAI_QWEN_MODEL_PATH: modelPath,
-          HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1' } });
+          HF_HUB_OFFLINE: '1', TRANSFORMERS_OFFLINE: '1', HF_HUB_DISABLE_TELEMETRY: '1', PYTHONUNBUFFERED: '1', ...cacheEnv } });
     } catch { child = null; return { code: 500, body: { error: 'Qwen interpreter could not be started.' } }; }
     const mine = child;
     mine.on('error', (e) => { if (child === mine) { child = null; port = null; lastError = { code: 'spawn', message: `Qwen process failed (${e.code ?? 'error'}).` }; } });
@@ -280,6 +286,27 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       catch { json(503, { error: 'The vision check did not finish; nothing fell back to a provider.' }); }
       return true;
     }
+    if (url.pathname === '/tai/local/prime') {
+      // v6.8.7.4 Gate 2: read the start of the next turn (the system message, optionally the conversation so far ending
+      // with TAI's reply) into Qwen's prefix cache while idle. Never while a reply is being written; a reply that arrives
+      // during a prime stops it in the worker (the turn wins). Answers numbers only: no text is generated for anyone.
+      if (!child || !port) { json(503, { ok: false, error: 'Qwen is not ready; nothing was primed.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
+      if (activeRequest) { json(409, { ok: false, error: 'Qwen is answering; nothing was primed.', code: 'busy-generating' }); return true; }
+      if (primePending) { json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true; }
+      const messages = body?.messages;
+      if (!Array.isArray(messages) || !messages.length || messages.length > 63 || messages[0]?.role !== 'system') { json(422, { ok: false, error: 'A prime is { messages: [{ role: "system", content }, …] }.', code: 'prime-messages' }); return true; }
+      primePending = true;
+      const ctl = new AbortController(); streams.add(ctl);
+      const timer = setTimeout(() => ctl.abort(), 120_000); timer.unref?.();
+      try {
+        const r = await workerCall('/prime', { messages }, ctl.signal);
+        const b = await r.json().catch(() => ({}));
+        if (r.ok) json(200, { ok: true, remembered: b.remembered === true, promptTokens: b.promptTokens, cachedPromptTokens: b.cachedPromptTokens, boundaryTokens: b.boundaryTokens, exactBoundary: b.exactBoundary, ms: b.ms });
+        else json(r.status, { ok: false, error: b?.error?.message ?? 'Qwen refused the prime.', code: b?.error?.code ?? 'prime-refused' });
+      } catch { json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
+      finally { clearTimeout(timer); streams.delete(ctl); primePending = false; }
+      return true;
+    }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }
     if (!res || !child || !port) { json(503, { error: restartPending ? 'Qwen is restarting; try again in a moment.' : 'Qwen is not ready; explicitly start the local session.', code: restartPending ? 'restarting' : 'not-ready' }); return true; }
     // v6.8.6.3 Gate A (§3.1): one in-flight generation; a new request from the same conversation supersedes the old one
@@ -321,7 +348,9 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       let payload = body;
       if ('supersedes' in payload) { const { supersedes: _s, ...rest } = payload; payload = rest; }
       if (image) {
-        payload = { requestId, messages: body.messages, maxTokens: body.maxTokens,
+        // v6.8.7.4 Gate 2: `keep` (the summary the history trim must keep, qwenResponder) travels with a look too; it was
+        // dropped here, so a long look turn could trim the summary away first.
+        payload = { requestId, messages: body.messages, maxTokens: body.maxTokens, ...(body.keep !== undefined ? { keep: body.keep } : {}),
           ...(body.temperature !== undefined ? { temperature: body.temperature } : {}), ...(body.topP !== undefined ? { topP: body.topP } : {}),
           image: { format: image.format, data: image.bytes.toString('base64'), source: image.source, sha256: image.sha256 } };
         image.bytes.fill(0); image = null;

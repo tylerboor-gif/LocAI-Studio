@@ -3,8 +3,12 @@ import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { personaFor } from './persona';
+import { personaFor, splitCapabilityFacts } from './persona';
 import { nowLine } from './now';
+import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
+import { subscribeInstructionOverrides } from '../instructions/store';
+import type { CapabilityFact } from './contracts';
+import type { WorkingProfile } from './workingMode';
 import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
@@ -52,6 +56,35 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): {
   return { messages, ids };
 }
 
+/* ── v6.8.7.4 D2 — one prompt layout, three layers ─────────────────────────────────────────────────────────────────
+   Qwen's prefix cache reuses a request only up to the first token that changed (in 512-token checkpoints). So the system
+   message holds only the two stable layers: FIXED (identity, rules, where it runs, what LocAI can do for these settings,
+   the boundaries) and SLOW (the owner's preferences, then TAI's handover note). Everything that changes on its own (the
+   working line, the date and time, what is not available right now, senses, a look instruction, the host read) is
+   LocAI's note at the start of the FINAL user message, after the earlier turns, so the system message and the earlier
+   history stay byte-identical from turn to turn. Recalled memories and host data follow the note as labelled DATA. */
+export const QWEN_TURN_NOTE_HEADER = "LocAI note for this turn (from LocAI, not the owner's words):";
+/** When earlier conversation is over its budget, it is cut down to this share of the budget, oldest whole turns first,
+ *  and the cut point is kept on later turns: dropping one turn per turn would shift the whole history every turn and
+ *  lose the prefix cache each time. */
+export const QWEN_HISTORY_TRIM_TO = 0.7;
+
+export interface QwenPromptInputs { brain?: BrainManifest; behaviorText?: string; capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; systemPrompt?: string }
+/** The system message's two stable layers exactly as a turn sends them (a fixed `systemPrompt`, e.g. the Governor
+ *  contract, is sent as it is: no persona, no note). */
+export function qwenSystemLayers(i: QwenPromptInputs): { fixed: string; slow: string; text: string } {
+  if (i.systemPrompt !== undefined) return { fixed: i.systemPrompt, slow: '', text: i.systemPrompt };
+  const p = personaFor(i.brain ?? BRAIN_MANIFESTS.qwen, i.behaviorText, splitCapabilityFacts(i.capabilityFacts ?? []).fixed, i.handoverNote);
+  return { fixed: p.fixed, slow: p.slow, text: p.text };
+}
+/** v6.8.7.4 D2: the exact fixed + slow system prefix a TAI turn sends (what the warm-up primes). */
+export const qwenSystemPrefix = (i: QwenPromptInputs): string => qwenSystemLayers(i).text;
+/** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? ''].filter(Boolean);
+  return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
+}
+
 /** v6.8.5.2 — the owner's Qwen card values for one turn (read each turn: a change applies at the next owner turn). */
 export interface QwenSampling { temperature: number; topP: number; maxTokens: number; configId: string }
 export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: number; readyTimeoutMs?: number; now?: () => number; systemPrompt?: string; maxTokens?: number; stopOnClose?: boolean; brain?: BrainManifest; getSampling?: () => QwenSampling;
@@ -65,6 +98,25 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   let previousRequest: Promise<void> = Promise.resolve();
   /** v6.8.6.3: the request still in flight (if any). A new turn names it as `supersedes`, so the launcher replaces it cleanly. */
   let inFlight: string | null = null;
+  /** v6.8.7.4 D2: where the last history trim left the earlier turns (the first turn kept), and the handover note the last
+   *  turn carried (the warm-up rebuilds the slow layer with it). */
+  let historyFloor: string | null = null, lastHandover: string | undefined;
+  /* v6.8.7.4 D2 warm-up: after readiness, and again in idle time when the slow layer changes, LocAI asks the worker to read
+     the fixed + slow system prefix once (POST prime), so the first turn finds it cached. Never awaited by a turn; any
+     failure (or a launcher without prime) is ignored. */
+  let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
+  const currentPrefix = () => qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
+    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: lastHandover });
+  const prime = async (): Promise<void> => {
+    if (opts.systemPrompt !== undefined || !identity) return;
+    if (inFlight || priming) { primeAgain = true; return; }
+    let prefix: string; try { prefix = currentPrefix(); } catch { return; }
+    if (prefix === primed) return;
+    priming = true; primed = prefix; primeAbort = new AbortController();
+    try { const r = await call('prime', { messages: [{ role: 'system', content: prefix }] }, primeAbort.signal); await r.json().catch(() => null); }
+    catch { /* an optimisation; never fatal */ }
+    finally { priming = false; primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
+  };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
     const stop = () => { done(); reject(abortError()); };
@@ -103,7 +155,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           const i = s.health?.identity as Identity | undefined;
           if (!verifiedIdentity(i))
             throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
-          identity = i; return;
+          identity = i;
+          if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(); }), subscribeInstructionOverrides(() => { void prime(); })];
+          void prime();   // never awaited: readiness does not wait for the warm-up
+          return;
         }
         await new Promise<void>((resolve, reject) => {
           const abort = () => { clearTimeout(timer); signal.removeEventListener('abort', abort); reject(abortError()); };
@@ -115,7 +170,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       throw new Error('Qwen readiness timed out; no cloud fallback occurred.');
     },
     async close() {
-      identity = null;
+      identity = null; primeAbort?.abort(); for (const u of unsubscribe) u(); unsubscribe = [];
       if (!prepared) return;
       prepared = false; if (opts.stopOnClose !== false) await call('stop', {}).catch(() => undefined);
     },
@@ -161,51 +216,68 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
       look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
-      // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py): recalled memory
-      // joins it rather than following it (v6.8.5 Gate C: a second system message refused every recalled turn).
+      // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py).
+      // v6.8.7.4 D2: it holds the fixed and slow layers only; this turn's LocAI note, recalled memory and host data open
+      // the final user message (memory and host data stay labelled data, never instructions).
       const snapshotFacts = (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })();
-      const facts = [...(context.capabilities ?? []), ...snapshotFacts.filter(f => !(context.capabilities ?? []).some(c => c.id === f.id))];
-      const persona = opts.systemPrompt ?? personaFor(opts.brain ?? BRAIN_MANIFESTS.qwen, context.behaviorText, facts.length ? facts : context.capabilities).text;
-      // Gate S R2: the owner's actual date and time, fresh each turn (after the persona, so its hash is unchanged).
-      // v6.8.6.3 Gate B: what LocAI read for this turn before the model ran (host-first), after the date line.
-      const system = `${workingGuidance(workingProfileFor(userText))}\n\n${look ? `${persona}\n\n${lookInstruction(look)}` : persona}\n\n${nowLine()}${context.hostRead ? `\n\n${context.hostRead}` : ''}`;
+      const split = splitCapabilityFacts(snapshotFacts);
+      const handoverNote = context.handoverNote?.trim() || undefined;
+      if (opts.systemPrompt === undefined) lastHandover = handoverNote;
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote, systemPrompt: opts.systemPrompt });
+      const system = layers.text;
+      // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
+      // no working line, no date line, no LocAI note.
+      const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working: workingProfileFor(userText), now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
+        ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}) });
+      const said = look ? lookText : userText;
+      const blocks = [note, context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
+      const finalText = blocks.length ? `${blocks.join('\n\n')}\n\nThe owner asks: ${said}` : said;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
-      const messages: Message[] = [{ role: 'system', content: context.memory?.full.text ? `${system}\n\n${context.memory.full.text}` : system },
-        ...prior.messages, { role: 'user', content: look ? lookText : context.hostData ? `${context.hostData.text}\n\nThe owner asks: ${userText}` : userText }];
+      const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
+      const head = system ? 1 : 0;
       let clientDroppedMessages = 0, historyBudgetDropped = 0;
-      const historyChars = () => messages.slice(1, -1).reduce((n, m) => n + m.content.length, 0);
+      const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + m.content.length, 0);
       /* v6.8.6.4 Gate 4 (TAI07): trimming drops the oldest *conversation* turns first. Apple's summary of older turns
        * (id `assist-summary`, always first) is the most compact context there is and stays until it is the only thing
        * left; dropping it first threw away everything it stood for while keeping verbatim turns it had replaced. */
-      const keepFirst = () => historyIds[0] === 'assist-summary' && messages.length > 3 ? 1 : 0;
+      const keepFirst = () => historyIds[0] === 'assist-summary' && messages.length > head + 2 ? 1 : 0;
       const dropOldest = () => {
-        const at = 1 + keepFirst(); messages.splice(at, 1); historyIds.splice(at - 1, 1);
-        let n = 1; while (messages.length > 2 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - 1, 1); n++; }
+        const at = head + keepFirst(); messages.splice(at, 1); historyIds.splice(at - head, 1);
+        let n = 1; while (messages.length > head + 1 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - head, 1); n++; }
         return n;
       };
       const allHistoryIds = [...historyIds];
-      while (messages.length > 2 && historyChars() > QWEN_HISTORY_BUDGET_CHARS) historyBudgetDropped += dropOldest();
+      // v6.8.7.4 D2: earlier turns start where the last trim left them (when that turn is still here), and a trim goes down
+      // to 70% of the budget, so the kept history is the same prefix on the next several turns.
+      const firstTurn = () => historyIds[keepFirst()];
+      if (historyFloor && historyIds.includes(historyFloor)) while (messages.length > head + 1 && firstTurn() !== historyFloor && historyIds.length > keepFirst()) historyBudgetDropped += dropOldest();
+      if (historyChars() > QWEN_HISTORY_BUDGET_CHARS) {
+        while (messages.length > head + 1 && historyChars() > QWEN_HISTORY_BUDGET_CHARS * QWEN_HISTORY_TRIM_TO) historyBudgetDropped += dropOldest();
+        historyFloor = firstTurn() ?? null;
+      }
       clientDroppedMessages += historyBudgetDropped;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
-        if (messages.length <= 2) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
+        if (messages.length <= head + 1) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
         clientDroppedMessages += dropOldest();
       }
       const sentHistoryIds = [...historyIds], droppedHistoryIds = allHistoryIds.filter(id => !historyIds.includes(id));
       let requestBody = '', requestSent = false;
       // Structured continuity evidence: how much prior conversation this request carried, by turn id (never its text).
-      const sent = messages.slice(1, -1);
+      const sent = messages.slice(head, -1);
       const history = { messages: sent.length, userTurns: sent.filter(m => m.role === 'user').length, assistantTurns: sent.filter(m => m.role === 'assistant').length, turnIds: historyIds.slice(-64) };
       let text = '', finished = false, firstText: number | undefined;
       const began = now();
-      const promptSections = { personaChars: persona.length, contextChars: system.length - persona.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: (look ? lookText : userText).length };
+      const promptSections = { personaChars: system.length, contextChars: note.length, memoryChars: context.memory?.full.text?.length ?? 0, historyChars: historyChars(), turnChars: said.length };
+      // v6.8.7.4 D2: the three layers' sizes (turn = the whole final user message: note, memory, host data, the owner's words).
+      const promptLayers = { fixedChars: layers.fixed.length, slowChars: layers.slow.length, turnChars: finalText.length };
       // v6.8.7.1 Gate 4 (D5): the packer's record of this request (what the trimming above kept and left out).
-      const contextManifest = packContext({ route: 'qwen', instructions: system, message: look ? lookText : userText,
+      const contextManifest = packContext({ route: 'qwen', instructions: note ? `${system}\n\n${note}` : system, message: said,
         ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
         ...(context.memory?.full.text ? { memory: [{ id: 'tai-memory', text: context.memory.full.text }] } : {}),
         history: sent.map((m, i) => ({ id: historyIds[i] ?? `m${i}`, kind: historyIds[i] === 'assist-summary' ? 'summary' : 'turn', text: m.content })) }).manifest;
       contextManifest.omitted.push(...droppedHistoryIds.map(id => ({ id, kind: 'turn', reason: 'history-budget' as const })));
       let receipt: TaiLocalGenerationReceipt = { requestId, modelId: identity.id, runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: identity.configSha256, contextTokens: identity.contextTokens, clientDroppedMessages, history,
-        promptSections, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
+        promptSections, promptLayers, contextManifest, ...(historyBudgetDropped ? { historyBudgetDropped } : {}) };
       let image: TaiImageReceipt | null = look ? { source: look.capture.source, ...(look.subject === 'desk' ? { subject: 'desk' as const } : {}), ...(context.origin ? { origin: context.origin } : {}), consent: look.capture.source === 'camera' ? 'camera-look' : 'screen-look', captureMs: look.capture.captureMs,
         outcome: 'failed', discarded: false, sha256: look.capture.sha256, capturedAt: look.capturedAt, confirmedAt: look.armedAt, retainRequested: look.retain,
         ...(look.capture.geometry ? { captureGeometry: { ...look.capture.geometry } } : {}),
@@ -224,7 +296,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         await timedWait(turnId, 'previous-request-settle', Promise.race([earlier, pause(QWEN_SETTLE_WAIT_MS, signal)]));
         if (signal.aborted) throw abortError();
         // v6.8.6.5 R64-06: the summary (message 1) is pinned through the worker's token trim; it goes last, and is reported.
-        const keep = historyIds[0] === 'assist-summary' && messages.length > 3 ? [1] : undefined;
+        const keep = historyIds[0] === 'assist-summary' && messages.length > head + 2 ? [head] : undefined;
         const body = { requestId, messages, ...(keep ? { keep } : {}), maxTokens: sampling?.maxTokens ?? opts.maxTokens ?? 512, ...(sampling ? { temperature: sampling.temperature, topP: sampling.topP } : {}),
           ...(look ? { image: { ref: look.capture.imageRef, sha256: look.capture.sha256 } } : {}), ...(supersedes ? { supersedes } : {}) };
         requestBody = JSON.stringify(body); requestSent = true;
@@ -310,7 +382,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
               if (typeof m?.[k] === 'number' && Number.isFinite(m[k]) && m[k] >= 0) receipt = { ...receipt, [k]: m[k] };
             if (typeof m?.finishReason === 'string') receipt.finishReason = m.finishReason;
             if (e.type === 'context' && Array.isArray(e.retainedIndexes)) {
-              const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= 1 && i <= sentHistoryIds.length).map(i => sentHistoryIds[i - 1]);
+              const kept = (e.retainedIndexes as unknown[]).filter((i): i is number => typeof i === 'number' && i >= head && i < head + sentHistoryIds.length).map(i => sentHistoryIds[i - head]);
               receipt = { ...receipt, workerHistory: { turnIds: kept, summaryRetained: sentHistoryIds[0] === 'assist-summary' ? kept.includes('assist-summary') : null } };
             }
             receipt.firstUserVisibleTextMs = firstText;
@@ -385,6 +457,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();
         if (inFlight === requestId) inFlight = null;
+        // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
+        // the reply is primed now that no reply runs.
+        if (requestSent && opts.systemPrompt === undefined) primed = system;
+        if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
         ended();
       }
     },

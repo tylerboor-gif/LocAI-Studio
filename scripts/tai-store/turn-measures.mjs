@@ -45,7 +45,7 @@ export function finishMs(r) {
 }
 
 /** Why a reply was not heard (telemetry/types.ts UnheardReason, plus Gate 1's two). */
-export const UNHEARD_REASONS = Object.freeze(['owner-stop', 'talked-over', 'replaced', 'replaced-before-sound', 'late-revision', 'desk-event', 'error', 'conversation-ended', 'unknown']);
+export const UNHEARD_REASONS = Object.freeze(['owner-stop', 'talked-over', 'replaced', 'replaced-before-sound', 'late-revision', 'new-look', 'desk-event', 'error', 'conversation-ended', 'unknown']);
 /** Replaced before it made any sound: nothing had been said, so it is counted on its own, never as "never heard". */
 export const SILENT_REPLACEMENT = 'replaced-before-sound';
 /** null when heard; else the recorded reason, or 'not-recorded' (a record made before reasons were kept, or an unknown word). */
@@ -67,6 +67,39 @@ export function unheardOf(records) {
   }
   const of = records.length - silent;
   return { n, of, share: of > 0 ? n / of : null, interrupted, cancelled, reasons, replacedBeforeSound: silent };
+}
+
+/** Where a reply began: its turn start, else the final transcript, else the end of speech, else when it was recorded. */
+const replyStart = (r) => { const s = r?.stages ?? {}; return [s.turnStart, s.transcriptFinal, s.speechEnd, r?.at].find(Number.isFinite) ?? null; };
+/** Replies replaced before any sound, with what each cost. Pure; numbers only.
+ *  - cost: from the dropped reply's start to its `turnEnd` (null when either is missing: never counted as zero).
+ *  - delay to the eventual answer: for the NEXT reply in the same session that made a first sound (`firstAudioOut`),
+ *    (that sound - the dropped reply's start) - (that sound - that reply's own start), i.e. how much later Ty heard an
+ *    answer than if the conversation had begun with that reply. Never negative; null when no later reply in the session
+ *    made a sound or a stage is missing.
+ *  `delayedOver1s` counts delays above RULES.replacedDelayFlagMs. */
+export function replacedBeforeSoundOf(records) {
+  const bySession = new Map();
+  for (const r of records) { if (r && typeof r === 'object') { const k = r.sessionId ?? ''; (bySession.get(k) ?? bySession.set(k, []).get(k)).push(r); } }
+  const costs = [], delays = [];
+  let count = 0;
+  for (const rs of bySession.values()) {
+    const ordered = rs.map((r, i) => ({ r, i, start: replyStart(r) })).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity) || a.i - b.i);
+    ordered.forEach((d, idx) => {
+      if (d.r.outcome?.unheardReason !== SILENT_REPLACEMENT) return;
+      count++;
+      const end = d.r.stages?.turnEnd;
+      if (Number.isFinite(d.start) && Number.isFinite(end) && end >= d.start) costs.push(end - d.start);
+      if (!Number.isFinite(d.start)) return;
+      const next = ordered.slice(idx + 1).find((o) => o.r.outcome?.unheardReason !== SILENT_REPLACEMENT && Number.isFinite(o.r.stages?.firstAudioOut));
+      if (!next || !Number.isFinite(next.start)) return;
+      const sound = next.r.stages.firstAudioOut;
+      if (sound < next.start || sound < d.start) return;
+      delays.push(Math.max(0, (sound - d.start) - (sound - next.start)));
+    });
+  }
+  return { count, costMedianMs: median(costs), costTotalMs: costs.length ? costs.reduce((a, b) => a + b, 0) : null, costKnown: costs.length,
+    delayKnown: delays.length, delayMedianMs: median(delays), delayedOver1s: delays.filter((x) => x > RULES.replacedDelayFlagMs).length };
 }
 
 /** The kind of a real turn for the targets: a look, light, a follow-up, or thinking (slow). null when the record

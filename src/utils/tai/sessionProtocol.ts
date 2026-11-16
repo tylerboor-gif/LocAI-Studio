@@ -70,6 +70,8 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.6.3 Gate A (§3.5): what the prompt was made of (characters per section; tokens are the worker's promptTokens),
    *  how many prompt tokens came from the prefix cache, and history dropped by the token budget. */
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
+  /** v6.8.7.4 D2: characters per prompt layer: the system message's fixed and slow layers, and the final user message. */
+  promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
   cachedPromptTokens?: number;
   historyBudgetDropped?: number;
   /** v6.8.6.5 Gate 4a (R64-06): the history turn ids the WORKER actually kept after its token trim (the final prompt), and

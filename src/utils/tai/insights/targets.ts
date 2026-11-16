@@ -30,7 +30,7 @@ export const SPEED_TARGETS = Object.freeze({
 export const UNHEARD_WORDS: Record<string, string> = {
   'owner-stop': 'you pressed Stop', 'talked-over': 'you talked over him', replaced: 'a newer turn replaced it', 'desk-event': 'the Desk Lab handed him something',
   error: 'something failed', 'conversation-ended': 'the conversation ended', unknown: 'stopped, cause not known', 'not-recorded': 'recorded before reasons were kept',
-  'replaced-before-sound': 'a newer turn replaced it before he said anything', 'late-revision': 'your last words changed after he had started',
+  'replaced-before-sound': 'a newer turn replaced it before he said anything', 'new-look': 'a new look replaced it', 'late-revision': 'your last words changed after he had started',
 };
 /** The plain names of the waits a turn records (telemetry/turnTimings.ts). An unlisted name is shown as it is. */
 export const WAIT_WORDS: Record<string, string> = {

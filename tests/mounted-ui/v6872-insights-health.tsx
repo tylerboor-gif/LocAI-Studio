@@ -258,6 +258,8 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
   const old = { ...fullReply, unheard: { ...fullReply.unheard, replacedBeforeSound: undefined }, targets: undefined } as FeelsFast;
   assert.ok(targetViews(old).filter(v => v.key !== 'unheard').every(v => v.met === null));
   assert.equal(silentlyReplacedLine(old), null);
+  const withCost = { ...fullReply, unheard: { ...fullReply.unheard, replacedBeforeSound: 3, replaced: { count: 3, costMedianMs: 800, costTotalMs: 2400, costKnown: 3, delayKnown: 2, delayMedianMs: 1200, delayedOver1s: 1 } } } as FeelsFast;
+  assert.equal(silentlyReplacedLine(withCost), '3 replies were replaced before any sound, costing 0.8 s each (median). Not counted above. 1 of them delayed your answer by more than a second.');
 
   // The script itself: one question at a time, the next only when the reply before it has finished; Stop ends it.
   const typed: string[] = []; let active = false;

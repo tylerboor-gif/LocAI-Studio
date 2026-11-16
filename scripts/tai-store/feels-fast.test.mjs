@@ -145,3 +145,16 @@ test('never heard leaves out replies replaced before any sound, in the count and
   assert.deepEqual([u.n, u.of, u.replacedBeforeSound, u.reasons], [1, 4, 2, { 'late-revision': 1 }]);
   assert.equal(u.share, 0.25);
 });
+
+test('replaced-before-sound replies: counted on their own with cost and delay to the eventual answer; the headline leaves them out', () => {
+  const tel = store();
+  const at = T - 60_000;
+  const dropped = turn('d', at, 'qwen', { delivery: 'cancelled', why: 'replaced-before-sound', stages: { turnEnd: at + 1650 + 800 } });
+  const next = turn('n', at + 2000, 'qwen', { sound: 3000 });
+  tel.putTurns([dropped, next, turn('h', T - 1000, 'apple', { sound: 2000 }), turn('nl', T - 5000, 'qwen', { delivery: 'cancelled', why: 'new-look' })]);
+  const u = tel.feelsFast({}).unheard;
+  assert.equal(u.replacedBeforeSound, 1, 'the existing count stays a number');
+  assert.deepEqual(u.replaced, { count: 1, costMedianMs: 800, costTotalMs: 800, costKnown: 1, delayKnown: 1, delayMedianMs: 2000, delayedOver1s: 1 });
+  assert.deepEqual(u.reasons, { 'new-look': 1 }, 'a new look is a recorded reason, counted in the headline');
+  assert.equal(u.n, 1);
+});

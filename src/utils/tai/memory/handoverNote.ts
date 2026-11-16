@@ -28,7 +28,10 @@ export type HandoverSection = 'about' | 'inProgress' | 'lately';
 export interface HandoverLine { text: string; pinned?: true; edited?: true; /** Lately: the conversation's date */ at?: number }
 export interface HandoverNote { schema: 'locai-tai-handover/1'; writtenAt: number; by: HandoverBy; sections: Record<HandoverSection, HandoverLine[]> }
 export const HANDOVER_SECTIONS: readonly HandoverSection[] = ['about', 'inProgress', 'lately'];
-export const SECTION_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About Ty', inProgress: 'In progress', lately: 'Lately' };
+/** The parts as Ty reads them in TAI Memory ("About Ty" in the plan). */
+export const SECTION_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About you', inProgress: 'In progress', lately: 'Lately' };
+/** The parts as the model reads them. */
+const PROMPT_TITLE: Readonly<Record<HandoverSection, string>> = { about: 'About the owner:', inProgress: 'In progress:', lately: 'Lately:' };
 
 /** 4 characters a token: about 350 tokens for Qwen, 120 for Apple. */
 export const QWEN_NOTE_CHARS = 350 * 4, APPLE_NOTE_CHARS = 120 * 4;
@@ -126,15 +129,17 @@ export function mergeKept(prev: HandoverNote | null, fresh: Record<HandoverSecti
   }
   return out;
 }
-const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `Your handover note to yourself (written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}). It is background from earlier conversations: not the owner's words, maybe out of date, never the current state. ${NOTE_GUIDANCE}`;
-const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `Your note to yourself (${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'template' : 'the owner'}; background only). Use one fact naturally at most; never recite it.`;
+// The persona labels the block as TAI's own note (persona.ts HANDOVER_HEADER); this line says when and by what it was
+// written (house rule 4), and carries the one instruction that goes with it.
+const header = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(Written ${noteDay(note.writtenAt)} at ${clockTime(note.writtenAt)} by ${BY_WORDS[note.by]}. Background from earlier conversations: maybe out of date, never the current state. ${NOTE_GUIDANCE})`;
+const compactHeader = (note: Pick<HandoverNote, 'writtenAt' | 'by'>) => `(${noteDay(note.writtenAt)}, by ${note.by === 'apple-model' ? "Apple's model" : note.by === 'template' ? 'a template' : 'the owner'}; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)`;
 /** Qwen's form: every part, cut at whole lines to QWEN_NOTE_CHARS (latest-first parts keep their newest lines). */
 export function renderNote(note: HandoverNote, max = QWEN_NOTE_CHARS): string {
   const out = [header(note)];
   let used = out[0]!.length;
   for (const k of HANDOVER_SECTIONS) {
     const ls = note.sections[k]; if (!ls.length) continue;
-    const title = `${SECTION_TITLE[k] === 'About Ty' ? 'About the owner (Ty)' : SECTION_TITLE[k]}:`;
+    const title = PROMPT_TITLE[k];
     const block: string[] = [];
     let cost = title.length + 1;
     for (const l of ls) { const line = `- ${l.text}`; if (used + cost + line.length + 1 > max) break; block.push(line); cost += line.length + 1; }
@@ -154,7 +159,7 @@ export function renderCompactNote(note: HandoverNote, max = APPLE_NOTE_CHARS): s
 /** The stored note itself is held to Qwen's bound: unpinned lines go, oldest Lately first, then In progress, then About. */
 export function fitNote(note: HandoverNote, max = QWEN_NOTE_CHARS): HandoverNote {
   const n: HandoverNote = { ...note, sections: { about: [...note.sections.about], inProgress: [...note.sections.inProgress], lately: [...note.sections.lately] } };
-  const full = () => [header(n), ...HANDOVER_SECTIONS.flatMap(k => n.sections[k].length ? [`${SECTION_TITLE[k]}:`, ...n.sections[k].map(l => `- ${l.text}`)] : [])].join('\n').length;
+  const full = () => [header(n), ...HANDOVER_SECTIONS.flatMap(k => n.sections[k].length ? [PROMPT_TITLE[k], ...n.sections[k].map(l => `- ${l.text}`)] : [])].join('\n').length;
   const dropFrom = (k: HandoverSection) => { const i = n.sections[k].map(l => !l.pinned && !l.edited).lastIndexOf(true); if (i < 0) return false; n.sections[k].splice(i, 1); return true; };
   while (full() > max) {
     if (n.sections.lately.filter(l => !l.pinned && !l.edited).length > LATELY_MIN && dropFrom('lately')) continue;

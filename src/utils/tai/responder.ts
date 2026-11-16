@@ -16,6 +16,11 @@ export interface TaiResponderContext {
   /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
   sessionId?: string;
   behaviorText?: string;
+  /** v6.8.7.4 D2 slot for D3: TAI's own note about the owner (the handover note). Rendered at the end of the persona's
+   *  SLOW layer, labelled as TAI's note; absent or empty: nothing is rendered. */
+  handoverNote?: string;
+  /** v6.8.7.4 D3: the same note in Apple's compact form (about 120 tokens: pinned lines, then About, then the newest Lately line). */
+  handoverNoteCompact?: string;
   onText?: (delta: string) => void;
   /** Observe completion of a leading host notice, using the transport's actual delivery facts. */
   onDelivery?: (text: string, delivered: (basis: 'spoken' | 'text-shown') => void) => void;

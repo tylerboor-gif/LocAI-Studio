@@ -20,7 +20,7 @@ import { cpus, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { openStore, tx } from './sqlite.mjs';
-import { targetMeasures, unheardOf, UNHEARD_REASONS as REASONS, TARGETS, RULES, hadAck } from './turn-measures.mjs';
+import { targetMeasures, unheardOf, replacedBeforeSoundOf, UNHEARD_REASONS as REASONS, TARGETS, RULES, hadAck } from './turn-measures.mjs';
 
 const MIGRATIONS = [
   (db) => db.exec(`
@@ -253,7 +253,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     const routes = rows.map((r) => r.route ?? {});
     return { generatedAt: t, days: d, since, turns: rows.length,
       toSound: { all: stat(all), ...Object.fromEntries(Object.entries(toSound).map(([k, xs]) => [k, stat(xs)])) },
-      unheard: { n: _n, ...unheard },
+      unheard: { n: _n, ...unheard, replaced: replacedBeforeSoundOf(rows) },
       targets: { values: TARGETS, rules: RULES, measures },
       floor: { acknowledged: rows.filter(hadAck).length, cutOffs: rows.filter((r) => r.outcome?.cutOff === true).length,
         headStartAdopted: routes.filter((x) => x.headStart === 'adopted').length, headStartDropped: routes.filter((x) => x.headStart === 'dropped').length,

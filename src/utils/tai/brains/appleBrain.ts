@@ -8,7 +8,7 @@ import { withPriority, RESOURCES } from '../../knowing/workPriority';
 // becomes active (and again when the owner starts speaking). Replies stream token by token. Fails closed with the
 // exact readiness state: no silent fallback to another brain (the hybrid decides fallbacks, and logs them).
 import { nativeInvoke as defaultInvoke, NativeCallError } from '../nativeClient';
-import { personaFor } from '../persona';
+import { personaFor, splitCapabilityFacts } from '../persona';
 import { loadTaiBehavior } from '../behaviorPrefs';
 import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from './manifests';
 import type { Brain, BrainManifest } from '../contracts';
@@ -19,7 +19,7 @@ import { noteAppleGuardrailModes, configReceipt, type TaiConfigValues } from '..
 import { noteAppleContextTokens, estimateAppleRequest } from '../appleContext';
 import { sliceChars } from '../context/budget';
 import { packContextExact } from '../context/appleCounts';
-import { nowLine } from '../now';
+import { nowLine, shortNowLine } from '../now';
 import { APPLE_EXIT_LINE } from '../router/conversation';
 import { toolEligibility, PERSONAL_DATA_TOOLS } from '../capabilities/toolRelevance';
 import { appleToolList, answerAppleToolCall, APPLE_TOOL_LIMITS, type AppleToolSet, type AppleToolReceipt } from '../capabilities/appleTools';
@@ -149,13 +149,15 @@ const TIME_WORDS = /\b(?:today|tonight|tomorrow|yesterday|date|dates|day|days|we
  *  every simple turn made Apple open "12 plus 30" with date commentary), and then short: the date, the time, whose clock. */
 export function lightDateLine(userText: string, d: Date = new Date()): string {
   if (!TIME_WORDS.test(userText)) return '';
-  const date = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  return `It is ${date}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, by the owner's Mac clock.`;
+  return shortNowLine(d);   // v6.8.7.4 D2 (audit D21): one date helper (now.ts), two lengths
 }
 
 /** One native session of this brain. `tools` declares the read tools the snapshot offers; `light` declares none (Apple's
  *  tool-less working profile), for light turns. Each keeps its own record of the shared turns it has seen. */
-interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; personaHash: string; instructions: string; tools: AppleToolSet; seen: AppleSeen; lock: Promise<unknown> }
+interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; personaHash: string; instructions: string; tools: AppleToolSet; seen: AppleSeen; lock: Promise<unknown>;
+  /** v6.8.7.4 D2 (audit D19): LocAI Senses opened this session with the native working profile (macOS 27), which already
+   *  carries the working-state line in the session instructions. */
+  nativeProfile?: boolean }
 
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
@@ -289,13 +291,20 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     try {
       const gen = opts.config?.();
       const workingMode = workingProfileFor(userText);
+      // v6.8.7.4 D2: what is not available right now follows live readiness, so it is said with the turn, never in the
+      // session instructions (a readiness flip no longer reopens the session and drops Apple's transcript).
+      const notNow = opts.tools ? splitCapabilityFacts(compactCapabilityFacts(currentCapabilitySnapshot())).turn.map(f => f.sentence).join(' ') : '';
+      // D19: on macOS 27's native working profile the session instructions already carry the working line, so the turn
+      // does not repeat it. The conversation line is kept until the Swift profile's own conversation wording matches
+      // (audit C3: "Clarify and answer while preserving the current task" is the wording behind the 2026-11-13 offers).
+      const working = s.nativeProfile && workingMode !== 'conversation' ? '' : workingGuidance(workingMode);
       // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
       // v6.8.7.4 Gate 1: a light turn carries no full date line, scope line or conversation guidance (its session has no
       // tools to scope; the hand-up line and the owner's words say what to answer); a short date line only when the
       // owner's words are about a date or time; another working state's guidance stays.
       const prompt = isLight
-        ? `${[catchUp, lightDateLine(userText), context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : workingGuidance(workingMode), context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${workingGuidance(workingMode)}${context.appleExit ? `\n\n${APPLE_EXIT_LINE}` : ''}\n\nThe owner says: ${userText}`;
+        ? `${[catchUp, lightDateLine(userText), notNow, context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : working, context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${notNow ? `${notNow}\n\n` : ''}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
@@ -370,7 +379,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     // v6.8.7.4 Gate 1: the light session declares no tools, so it is not told it may ask LocAI to look things up; every
     // other fact is the same. The hash is of the instruction text and the tool names, so a snapshot change that alters
     // neither reopens nothing.
-    const facts = opts.tools ? compactCapabilityFacts(currentCapabilitySnapshot()) : undefined;
+    // v6.8.7.4 D2: only the facts that do not follow live readiness (the persona drops "not available now"; the turn says it).
+    const facts = opts.tools ? splitCapabilityFacts(compactCapabilityFacts(currentCapabilitySnapshot())).fixed : undefined;
     const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts);
     const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}`;
     lastBehavior = behaviorText;
@@ -379,7 +389,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     const c = closes;
     const id = `${opts.sessionPrefix ?? 'tai'}-${s.kind === 'light' ? 'light-' : ''}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
-    const { result } = await invoke<{ guardrails?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}),
+    const { result } = await invoke<{ guardrails?: string; workingProfile?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}),
       ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
     // do it fails closed rather than quietly running Default.
@@ -392,7 +402,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       throw new AppleUnavailable('unknown', 'The Apple session was closed while it opened.');
     }
     s.seen.ids.clear(); s.seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
-    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; s.nativeProfile = result?.workingProfile === 'native-dynamic-profile'; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
     // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.
     if (warm) void prewarmSlot(s);
     return true;

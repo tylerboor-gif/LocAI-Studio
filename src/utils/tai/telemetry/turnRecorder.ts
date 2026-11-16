@@ -10,6 +10,7 @@ import { queueDecisionRecord, queueTurnRecord } from './client';
 import { conversationStartRecord } from '../floor/conversationStart';
 import { appleActivity } from './appleActivity';
 import { recentUnheardCause, takeTurnTimings, turnClose } from './turnTimings';
+import { continuityFacts } from './continuity';
 import type { TurnWait, UnheardReason } from './types';
 
 const TERMINAL = new Set(['heard', 'interrupted', 'cancelled', 'text-only']);
@@ -76,6 +77,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     // v6.8.7.4 D0: what the pipeline timed for this owner turn (telemetry/turnTimings.ts), and why it was not heard.
     const timed = user ? takeTurnTimings(user.id) : null, m = timed?.marks ?? {};
     const closed = user ? turnClose(user.id) : null;   // v6.8.7.4 D1.3: which rule closed Ty's turn; a cut-off
+    const cont = user ? continuityFacts(user.id) : null;   // v6.8.7.4 D3: thread and note (first turn), how memory was searched
     const byQwen = r?.answeredBy === 'qwen' || r?.answeredBy === 'apple-then-qwen' || (!r?.answeredBy && !!rec);
     const brainRequestStart = byQwen ? m.qwenRequestStart : m.appleRequestStart ?? m.qwenRequestStart;
     const unheardReason = unheardReasonFor(t, recentUnheardCause(at));
@@ -108,6 +110,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
         promptReadMs: rec.promptProcessingMs != null ? Math.round(rec.promptProcessingMs) : null, cachedPromptTokens: rec.cachedPromptTokens ?? null } : null,
       outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: ratings.get(t.responseId) ?? null, cancelledByBargeIn: t.endedBy === 'barge-in', delivery: t.delivery, endedBy: t.endedBy ?? null, ...(unheardReason ? { unheardReason } : {}), ...(closed?.cutOff ? { cutOff: true as const } : {}) },
       resources: null,
+      ...(cont?.continuity ? { continuity: { ...cont.continuity } } : {}), ...(cont?.recallQuery ? { recallQuery: { ...cont.recallQuery } } : {}),
       text: { prompt: user?.text ?? '', response: t.generatedText },
     };
     done.set(t.responseId, record); last = record;

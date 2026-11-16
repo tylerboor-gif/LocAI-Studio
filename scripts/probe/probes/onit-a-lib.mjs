@@ -9,7 +9,7 @@
 import { launcher } from './launcher-client.mjs';
 import { getScriptSince, loadScript, readTurns, scriptTurns, turnMetrics, setScriptSince } from './onit-lib.mjs';
 import { ASK as SPEED_CHECK_ASK } from './onit-turns.mjs';
-import { TARGETS, RULES, ackMs, answerMs, firstSoundMs, finishMs, hadAck, isLight, isLook, median, unheardOf, waitedOnRouting, worstTenth } from '../../tai-store/turn-measures.mjs';
+import { TARGETS, RULES, ackMs, answerMs, firstSoundMs, finishMs, hadAck, isLight, isLook, median, replacedBeforeSoundOf, unheardOf, waitedOnRouting, worstTenth } from '../../tai-store/turn-measures.mjs';
 
 const DAY = 86_400_000, WEEK_DAYS = 7;
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
@@ -171,10 +171,14 @@ export function unheardMetrics(script, week) {
     m[`${p}Turns`] = xs.length; m[`${p}NeverHeard`] = u.n; m[`${p}ReplacedBeforeSound`] = u.replacedBeforeSound;
     if (u.share != null) m[`${p}NeverHeardPct`] = Math.round(u.share * 1000) / 10;
     for (const [why, n] of Object.entries(u.reasons)) m[`${p}${cap(why)}`] = n;
+    const rp = replacedBeforeSoundOf(xs);
+    m[`${p}ReplacedCount`] = rp.count; put(m, `${p}ReplacedCostMedianMs`, rp.costMedianMs); put(m, `${p}ReplacedDelayMedianMs`, rp.delayMedianMs); m[`${p}ReplacedDelayedOver1s`] = rp.delayedOver1s;
     return u;
   };
   side(script, 'script'); const w = side(week, 'week');
   m.weekTargetPct = Math.round(TARGETS.unheardShare * 100);
+  // The last seven days, under the plain names the receipt reads.
+  m.replacedCount = m.weekReplacedCount; put(m, 'replacedCostMedianMs', m.weekReplacedCostMedianMs); put(m, 'replacedDelayMedianMs', m.weekReplacedDelayMedianMs); m.replacedDelayedOver1s = m.weekReplacedDelayedOver1s;
   if (w.share != null) m.unheardMet = w.share < TARGETS.unheardShare;
   return m;
 }
@@ -183,7 +187,7 @@ export async function unheardStep(ctx) {
   const answered = (xs) => xs.filter((x) => x.answeredBy && x.answeredBy !== 'none');
   const week = answered(lastWeek(ctx, r.all)), metrics = unheardMetrics(r.found.map((t) => t.record), week);
   if (!week.length) return { status: 'not-run', code: 'NO_TURNS_IN_SEVEN_DAYS', metrics };
-  return { status: 'pass', code: metrics.unheardMet ? 'MEASURED_ALL_MET' : 'MEASURED_TARGETS_MISSED', metrics };
+  return { status: 'pass', code: (metrics.unheardMet ? 'MEASURED_ALL_MET' : 'MEASURED_TARGETS_MISSED') + (metrics.replacedDelayedOver1s > 0 || metrics.scriptReplacedDelayedOver1s > 0 ? '_REPLACED_DELAYED_ANSWER' : ''), metrics };
 }
 
 /** Step 6: conversation starts over the last seven days (decision records of kind `conversation-start`). */

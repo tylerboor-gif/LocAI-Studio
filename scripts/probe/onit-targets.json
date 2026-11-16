@@ -15,6 +15,7 @@
  "rules": {
   "routingWaitCountsAboveMs": 50,
   "ackAfterMs": 1200,
-  "lightInTimeMs": 3000
+  "lightInTimeMs": 3000,
+  "replacedDelayFlagMs": 1000
  }
 }

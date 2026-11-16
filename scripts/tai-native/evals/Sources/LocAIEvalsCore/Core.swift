@@ -11,12 +11,16 @@ public struct EvalConfig: Sendable {
     public let outPath: String?
     public let datasets: URL
     public let qwenURL: URL
+    /// v6.8.7.4 Gate 2: Qwen's real instructions for this run, when the launcher handed them over (a file it wrote for this
+    /// step and removes after it); nil means the short stand-in, `TAI_INSTRUCTIONS`.
+    public var instructions: String? = nil
     public static func fromEnvironment() -> EvalConfig {
         let e = ProcessInfo.processInfo.environment
         let here = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return EvalConfig(skillId: e["LOCAI_EVALS_SKILL"] ?? "", subject: e["LOCAI_EVALS_SUBJECT"] ?? "apple", size: e["LOCAI_EVALS_SIZE"] ?? "quick",
                           outPath: e["LOCAI_EVALS_OUT"], datasets: URL(fileURLWithPath: e["LOCAI_EVALS_DATASETS"] ?? here.appendingPathComponent("datasets").path),
-                          qwenURL: URL(string: e["LOCAI_EVALS_QWEN_URL"] ?? "http://127.0.0.1:8890/tai/local/generate")!)
+                          qwenURL: URL(string: e["LOCAI_EVALS_QWEN_URL"] ?? "http://127.0.0.1:8890/tai/local/generate")!,
+                          instructions: e["LOCAI_EVALS_INSTRUCTIONS_FILE"].flatMap { try? String(contentsOfFile: $0, encoding: .utf8) }.flatMap { $0.isEmpty ? nil : $0 })
     }
     /// True when the launcher asked for this skill (a bare `swift test` runs nothing and passes).
     public func wants(_ id: String) -> Bool { skillId == id }

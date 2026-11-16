@@ -17,7 +17,7 @@
 // v6.8.7.3: a skill with `runner: "launcher"` (the two memory skills) runs here, through the production noticer
 // (memory-evals.mjs), with `noticeDecide` (Apple's model through LocAI Senses) on the Mac and its scripted twin elsewhere.
 import { spawn as nodeSpawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -33,6 +33,18 @@ const SIZES = new Set(['quick', 'full', 'probe']);
 const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
 /** SwiftPM's line when `swift test` has finished building the package (cached or not) and is about to run the tests. */
 const BUILD_DONE = /Build complete!|Build of product .* complete/;
+/** v6.8.7.4 Gate 2: the conversation skills that send TAI's instructions (Skills.swift `conversationInstructions`). The
+ *  others send their own fixed text (the router's, the web instruction, the thread format) and record no `instructions`. */
+export const PERSONA_SKILLS = Object.freeze(['fast-lane-quality', 'latency', 'context', 'guardrail-false-refusals', 'resource-cost']);
+/** v6.8.7.4 Gate 2: Qwen's real instructions handed in with the run (the app or the onit-a probe sends them); without
+ *  them the check-up uses the short stand-in (`TAI_INSTRUCTIONS`, Skills.swift). Apple keeps the stand-in. */
+export const INSTRUCTION_LABELS = Object.freeze(['production-old', 'production-new']);
+export const INSTRUCTIONS_MAX_CHARS = 32_000;
+/** Which instructions a step runs with: 'production-old' | 'production-new' | 'stand-in', or null (the skill's own text). */
+export function instructionsFor(step, qwenInstructions) {
+  if (!PERSONA_SKILLS.includes(step.skillId)) return null;
+  return step.subject === 'qwen' && qwenInstructions ? qwenInstructions.label : 'stand-in';
+}
 
 /**
  * v6.8.7.3 Gate 0: where one check-up step's time went. `buildMs` is `swift test` building the package (seconds when it is
@@ -88,7 +100,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
 
   const view = (r) => r && ({ runId: r.runId, state: r.state, size: r.size, engine: r.engine, startedAt: r.startedAt, endedAt: r.endedAt ?? null,
     done: r.done, total: r.total, estimateMs: r.estimateMs, step: r.stepIndex < r.steps.length ? r.steps[r.stepIndex] : null, preparing: r.preparing === true,
-    reason: r.reason ?? null, results: r.results, clock: clockOf(r) });
+    reason: r.reason ?? null, results: r.results, clock: clockOf(r), qwenInstructions: r.qwenInstructions?.label ?? null });
   // v6.8.7.3 Gate 0: the running step's phase (building the package, starting the test, samples) and how long each took
   // so far, so a waiting probe can set its deadline from the measured split instead of one fixed wait.
   const clockOf = (r) => {
@@ -106,10 +118,14 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     const skill = skillsList().find(s => s.id === step.skillId);
     run.preparing = !packageBuilt();   // a first run compiles the package: "Getting ready (first time only)"
     const clock = run.stepClock = { spawnAt: now(), buildDoneAt: null, startedAt: null };
+    // v6.8.7.4 Gate 2: Qwen's real instructions reach the Swift through a file in this step's own temporary folder (removed
+    // with it below); Skills.swift reads it for the conversation skills and falls back to the stand-in without it.
+    const production = instructionsFor(step, run.qwenInstructions)?.startsWith('production') ? join(out, 'instructions.txt') : null;
+    if (production) writeFileSync(production, run.qwenInstructions.text, { mode: 0o600 });
     const child = spawnImpl('swift', ['test', '--package-path', DIR, '--filter', `LocAIEvalsTests.${skill.swiftTest}`], {
       cwd: DIR, stdio: ['ignore', 'pipe', 'pipe'],
       // An installed Xcode when xcode-select points at the Command Line Tools: Apple's Evaluations ships with Xcode.
-      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}) },
+      env: { ...swiftEnv(), LOCAI_EVALS_SKILL: step.skillId, LOCAI_EVALS_SUBJECT: step.subject, LOCAI_EVALS_SIZE: run.size, LOCAI_EVALS_OUT: file, LOCAI_EVALS_DATASETS: join(DIR, 'datasets'), ...(qwenUrl ? { LOCAI_EVALS_QWEN_URL: qwenUrl } : {}), ...(production ? { LOCAI_EVALS_INSTRUCTIONS_FILE: production } : {}) },
     });
     run.child = child;
     let tail = '';
@@ -156,16 +172,18 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       run.done += step.samples;
       if (r.failed) { run.state = 'failed'; run.reason = r.reason; run.failTail = r.tail; break; }
       if (r.cancelled) break;
-      const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, engine: inLauncher ? r.frameworkEngine : engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
+      const instructions = instructionsFor(step, run.qwenInstructions);
+      const result = { runId: run.runId, skillId: step.skillId, subject: step.subject, size: run.size, ...(instructions ? { instructions } : {}), engine: inLauncher ? r.frameworkEngine : engine === 'swift' ? (r.frameworkEngine ?? 'apple-evaluations') : 'fixture',
         judge: (skillsList().find(s => s.id === step.skillId)?.judged ? (r.judge ?? 'apple-on-device') : null), summary: r.summary, samples: r.rows, timing: r.timing ?? null, at: now() };
-      run.results.push({ skillId: step.skillId, subject: step.subject, passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing });
+      run.results.push({ skillId: step.skillId, subject: step.subject, ...(instructions ? { instructions } : {}), passed: r.summary?.passed ?? 0, samples: r.summary?.samples ?? r.rows.length, graded: r.summary?.graded ?? null, engine: result.engine, timing: result.timing });
       try {
         tel()?.putBench({ id: `${run.runId}:${step.skillId}:${step.subject}`, kind: 'evaluation', suiteId: step.skillId, at: now(), runId: run.runId,
-          subject: step.subject, size: run.size, engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, fingerprint: fp, fingerprintId: fp?.id ?? null });
+          subject: step.subject, size: run.size, ...(instructions ? { instructions } : {}), engine: result.engine, judge: result.judge, summary: result.summary, samples: result.samples, timing: result.timing, fingerprint: fp, fingerprintId: fp?.id ?? null });
       } catch (e) { log(`[evals] store failed: ${e?.message ?? e}`); }
     }
     if (run.state === 'running') run.state = run.abort.signal.aborted ? (run.yielded ? 'yielded' : 'cancelled') : 'done';
     run.endedAt = now();
+    if (run.qwenInstructions) run.qwenInstructions = { label: run.qwenInstructions.label };   // the text is not kept after the run
     if (run.state === 'done') { try { await sampleNow?.({ source: 'evaluation', refId: run.runId }); } catch { /* a missing sample is not a failed run */ } }
     recent.set(run.runId, run); if (recent.size > 20) recent.delete(recent.keys().next().value);
     if (current === run) current = null;
@@ -178,11 +196,18 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
     if (skillIds.some(id => !skillsList().some(s => s.id === id))) return { code: 422, body: { error: 'Unknown skill.' } };
     const subjects = Array.isArray(body?.subjects) ? body.subjects : typeof body?.subject === 'string' ? [body.subject] : [];
     if (subjects.some(x => !SUBJECTS.includes(x))) return { code: 422, body: { error: 'Unknown subject.' } };
+    let qwenInstructions = null;
+    if (body?.qwenInstructions !== undefined) {
+      const qi = body.qwenInstructions;
+      if (!qi || typeof qi !== 'object' || !INSTRUCTION_LABELS.includes(qi.label) || typeof qi.text !== 'string' || !qi.text.trim() || qi.text.length > INSTRUCTIONS_MAX_CHARS)
+        return { code: 422, body: { error: `qwenInstructions is { label: ${INSTRUCTION_LABELS.join(' | ')}, text } (at most ${INSTRUCTIONS_MAX_CHARS} characters).`, code: 'instructions' } };
+      qwenInstructions = { label: qi.label, text: qi.text };
+    }
     if (voiceActive()) return { code: 409, body: { error: 'TAI is in a voice conversation; start the check-up when it ends.', code: 'voice-active' } };
     const steps = planRun(skillsList(), { skillIds, subjects, size }, DIR);
     if (!steps.length) return { code: 422, body: { error: 'Nothing to run for that choice.' } };
     const run = { runId: `eval-${now()}-${randomUUID().slice(0, 8)}`, state: 'running', size, engine, startedAt: now(), steps, stepIndex: 0, stepDone: 0, done: 0,
-      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null };
+      total: steps.reduce((n, s) => n + s.samples, 0), estimateMs: steps.reduce((n, s) => n + s.estimateMs, 0), results: [], abort: new AbortController(), child: null, qwenInstructions };
     current = run;
     void execute(run).catch((e) => { run.state = 'failed'; run.reason = String(e?.message ?? e).slice(0, 200); run.endedAt = now(); if (current === run) current = null; recent.set(run.runId, run); });
     return { code: 202, body: view(run) };
@@ -237,7 +262,7 @@ export function createEvalsService({ selfRoot, engine = 'fixture', noticeDecide 
       if (p === 'owner-set') { json(200, { count: ownerCount() }); return true; }
       json(404, { error: 'unknown evals route' }); return true;
     }
-    const { body, error } = await readBoundedJson(req, 64 * 1024);
+    const { body, error } = await readBoundedJson(req, 160 * 1024);   // v6.8.7.4: room for Qwen's instructions
     if (error) { json(400, { error: 'Bad request.' }); return true; }
     if (p === 'run') { const r = start(body); json(r.code, r.body); return true; }
     if (p === 'owner-set') { const r = ownerAdd(body); json(r.code, r.body); return true; }

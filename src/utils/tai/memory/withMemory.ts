@@ -13,6 +13,8 @@ import { calendarReadRequest, calendarChangeRequest } from '../senses/calendarRa
 import { simpleTurn } from '../router/router';
 import type { TaiMemory } from '../contracts';
 import { noteRecall, pastConversationQuestion, type RecalledItem } from './usage';
+import { pointingSentence, recallQuery, topicLine, topicAfter, noteNextTopic, upcomingTopic } from './recallTopic';
+import { noteTurnRecallQuery } from '../telemetry/continuity';
 
 /** A verified memory of a calendar action TAI performed (it cites the event id). */
 export const isCalendarActionMemory = (m: Pick<TaiMemory, 'source' | 'sourceRefs' | 'text'>) =>
@@ -64,10 +66,12 @@ export async function actionRecords(hits: readonly MemoryHit[], deps: ActionReco
   return Promise.all(verified.map(one));
 }
 
-export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string): Promise<TurnMemory | null> {
+/** v6.8.7.4 D3: `query` is what memory is searched with (the sentence and the conversation's topic line, recallTopic.ts);
+ *  the sentence itself (`text`) still decides the calendar filter and whether past conversations are asked about. */
+export async function recallFor(text: string, signal?: AbortSignal, search = memorySearch, deps: ActionRecordDeps = {}, turnId?: string, query: string = text): Promise<TurnMemory | null> {
   const t = performance.now();
   try {
-    const r = await search({ text, limit: 12 }, signal);
+    const r = await search({ text: query, limit: 12 }, signal);
     // v6.8.6.2 Gate S R3 (CORR-03): a calendar turn never recalls TAI's memories of past calendar actions ("Added … to
     // the calendar for …"): they describe what LocAI once did, not what is on the calendar now (Round 3: a deleted smoke
     // event was recalled as tomorrow's). Only this turn's calendar read says what is there.
@@ -101,22 +105,38 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
   // v6.8.7.4 D1.4: the memory search may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
   // It only reads. The turn uses it when the final words say the same; the recall itself (packing, the record of what
   // was recalled) still happens in the turn.
+  // v6.8.7.4 D3: the search is built the same way early and in the turn (the sentence and the topic line); the early one
+  // uses the topic as of the last turn and is reused only when the turn's own query is exactly the same.
   type Found = Awaited<ReturnType<typeof memorySearch>>;
-  registerEarlyWork<Found | null>('memory-search', async (t, signal) => simpleTurn(t) ? null : (opts.search ?? memorySearch)({ text: t, limit: 12 }, signal));
+  type Early = { query: string; found: Found | null } | null;
+  registerEarlyWork<Early>('memory-search', async (t, signal) => {
+    const topic = upcomingTopic();
+    if (simpleTurn(t) || (pointingSentence(t) && !topic)) return null;
+    const query = recallQuery(t, topic);
+    return { query, found: await (opts.search ?? memorySearch)({ text: query, limit: 12 }, signal) };
+  });
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     // v6.8.6.3 Gate S round 3 (TOOLS-01): a simple turn LocAI's rule recognizes (a greeting, arithmetic, a unit conversion, a
     // definition) recalls nothing (round 2 R.2: "12 plus 30" was answered after memory commentary).
+    const topic = topicLine(context.history, { turnId: context.currentTurnId, text });
+    noteNextTopic(topicAfter(context.history, { turnId: context.currentTurnId, text }));
     if (simpleTurn(text)) return responder.respond(text, context);
+    // v6.8.7.4 D3: a short pointing sentence ("what is this?") with no topic recalls nothing; with a topic it recalls by it.
+    const skippedPointing = pointingSentence(text) && !topic;
+    noteTurnRecallQuery(context.currentTurnId, { topic: !!topic, skippedPointing });
+    if (skippedPointing) return responder.respond(text, context);
+    const query = recallQuery(text, topic);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
     const run = await timedWait(context.currentTurnId, 'memory-recall', dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
       exec: async () => {
-        const early = takeEarly<Found | null>('memory-search', text), base = opts.search ?? memorySearch;
+        const early = takeEarly<Early>('memory-search', text), base = opts.search ?? memorySearch;
         let first = true;
         const search: typeof memorySearch = async (q, sig) => {
-          const mine = first && early && q.text === text && q.limit === 12; first = false;
-          return (mine ? await early.catch(() => null) : null) ?? base(q, sig);
+          const mine = first && early && q.text === query && q.limit === 12; first = false;
+          const got = mine ? await early.catch(() => null) : null;
+          return (got && got.query === query ? got.found : null) ?? base(q, sig);
         };
-        return { value: await recallFor(text, context.signal, early ? search : opts.search, {}, context.currentTurnId) };
+        return { value: await recallFor(text, context.signal, early ? search : opts.search, {}, context.currentTurnId, query) };
       } }));   // v6.8.7.4 D0: named in the turn record
     const memory = run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
