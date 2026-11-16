@@ -34,11 +34,14 @@ export function errorCode(reason: string | undefined): string | null {
 /** The record for this conversation now. With `firstSoundAt` and no `endedAt`: the `answered` record. With `endedAt`: the
  *  `ended-before-reply` record when it ended within 20 s with no sound; otherwise null (nothing to record). */
 export function conversationStartRecord(s: TaiSessionV1, o: { firstSoundAt: number | null; endedAt?: number; endedBy?: string }): Record<string, unknown> | null {
+  // Checkpoint A (onit-a: 0 starts recorded although two conversations started): the store refuses a decision record with
+  // no `id` (scripts/tai-store/telemetry.mjs putDecisions), and one refused record failed its whole batch. One id per
+  // conversation and outcome, so a repeat replaces itself.
   const base = { kind: 'conversation-start', at: s.startedAt, sessionId: s.sessionId, mode: s.mode };
-  if (o.endedAt == null) return o.firstSoundAt != null ? { ...base, outcome: 'answered', firstSoundMs: Math.max(0, Math.round(o.firstSoundAt - s.startedAt)) } : null;
+  if (o.endedAt == null) return o.firstSoundAt != null ? { ...base, id: `start-${s.sessionId}-answered`, outcome: 'answered', firstSoundMs: Math.max(0, Math.round(o.firstSoundAt - s.startedAt)) } : null;
   const msToEnd = Math.max(0, Math.round(o.endedAt - s.startedAt));
   if (o.firstSoundAt != null || msToEnd > EARLY_DROP_WINDOW_MS) return null;
   const code = errorCode(s.error?.reason);
-  return { ...base, outcome: 'ended-before-reply', endedBy: endCode(o.endedBy ?? 'unknown'), msToEnd,
+  return { ...base, id: `start-${s.sessionId}-ended`, outcome: 'ended-before-reply', endedBy: endCode(o.endedBy ?? 'unknown'), msToEnd,
     turns: s.turns.filter(t => t.role === 'user' && t.status === 'final').length, micStarted: s.microphoneStartedAt != null, ...(code ? { errorCode: code } : {}) };
 }

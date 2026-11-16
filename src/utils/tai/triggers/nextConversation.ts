@@ -8,15 +8,31 @@ const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the res
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
 /* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TAI. */
 const UPDATES = /\b(?:any (?:updates|news)|what(?:'?s| is) (?:waiting|pending)|anything (?:waiting|pending|new)|what did my (?:automations?|triggers?) do|automation (?:updates|status))\b/i;
-export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number } = {}): T {
+/** The longest a turn waits for the list of prepared notices (ms). */
+export const NOTICE_WAIT_MS = 150;
+export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: { notices?: () => Promise<TriggerNotice[]>; consume?: (id: string, basis?: string) => Promise<unknown>; present?: (id: string) => Promise<unknown>; refreshMs?: number; now?: () => number; waitMs?: number } = {}): T {
   const wrapped = Object.create(responder) as T;
   let cache: { at: number; list: TriggerNotice[] } | null = null, offered: TriggerNotice | null = null;
   const consumed = new Set<string>(), presentedTexts: string[] = [];
+  let loading: Promise<TriggerNotice[]> | null = null;
+  const fetchNow = (): Promise<TriggerNotice[]> => loading ??= (async () => {
+    try { cache = { at: Date.now(), list: await (deps.notices ?? (() => triggerNotices('next')))() }; } catch { cache ??= { at: Date.now(), list: [] }; }
+    return cache.list;
+  })().finally(() => { loading = null; });
+  /* Checkpoint A (C4): the list was fetched from the launcher on every turn and the turn waited for it (9.4 s once, with
+     the Desk Lab running). A turn now waits at most NOTICE_WAIT_MS: it takes the list as last read (read when the
+     conversation was prepared and after every turn) and the fresh read finishes behind it. A notice that arrives late
+     leads the next turn instead of this one; it is never lost (only a durable consume removes it). */
   const load = async () => {
     if (cache && Date.now() - cache.at < (deps.refreshMs ?? 0)) return cache.list;
-    try { cache = { at: Date.now(), list: await (deps.notices ?? (() => triggerNotices('next')))() }; } catch { cache = { at: Date.now(), list: [] }; }
-    return cache.list;
+    const fresh = fetchNow(), kept = cache?.list ?? [];
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const got = await Promise.race([fresh, new Promise<null>(r => { timer = setTimeout(() => r(null), deps.waitMs ?? NOTICE_WAIT_MS); })]);
+    clearTimeout(timer);
+    return got ?? kept;
   };
+  const inner = responder.prepare?.bind(responder);
+  if (inner) wrapped.prepare = async (signal: AbortSignal) => { void fetchNow(); return inner(signal); };   // read once before the first turn, never awaited
   const brief = (n: TriggerNotice) => n.kind === 'brief' || n.triggerId === 'trg-morning-brief';
   /* Only an owner reminder (or a legacy notice with no kind) leads an unrelated answer. A `status` notice never does. */
   const status = (n: TriggerNotice) => n.kind === 'status';
@@ -38,7 +54,8 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     if (offered && REST.test(text)) { const n = offered; offered = null; return say(n, full(n), context); }
     offered = null;
-    const list = (await timedWait(context.currentTurnId, 'automation-notices', load())).filter(n => !consumed.has(n.id) && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
+    // C1: a look at the desk takes the list as last read and never waits for a fresh one.
+    const list = (context.lookFirst ? (void fetchNow(), cache?.list ?? []) : await timedWait(context.currentTurnId, 'automation-notices', load())).filter(n => !consumed.has(n.id) && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
     const greeting = GREETING.test(text);
     const n = ASK.test(text) ? list.find(brief)
       : UPDATES.test(text) ? list.find(status) ?? list.find(n => !brief(n))

@@ -4,6 +4,7 @@
 // record from the final session state plus the stage times it saw. Records are queued (never written on the render
 // path). Outcomes that arrive later — a re-ask within 30 s, an owner correction, a rating — re-queue the same record.
 // Notes-only turns (no model) are recorded too, answered by "none".
+import { turnLoad } from './pageLoad';
 import type { TaiAssistantTurnV1, TaiSessionEvent, TaiSessionV1, TaiUserTurnV1, TaiSessionMode } from '../sessionProtocol';
 import type { TaiTurnRecord } from './types';
 import { queueDecisionRecord, queueTurnRecord } from './client';
@@ -81,6 +82,8 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     const byQwen = r?.answeredBy === 'qwen' || r?.answeredBy === 'apple-then-qwen' || (!r?.answeredBy && !!rec);
     const brainRequestStart = byQwen ? m.qwenRequestStart : m.appleRequestStart ?? m.qwenRequestStart;
     const unheardReason = unheardReasonFor(t, recentUnheardCause(at));
+    // Checkpoint A: where launcher calls spent their time between Ty's last word and the end of this reply.
+    const load = turnLoad(lastUser?.lastPartialAt ?? user?.updatedAt ?? t.startedAt, at);
     // The time LocAI Voice waited to be sure Ty had finished (its own delay setting), and any wait for provisional words to settle.
     // v6.8.7.4 D1.3: a turn LocAI closed itself on a complete request waited that rule's silence, not LocAI Voice's delay.
     const vt = user?.transcriptionReceipt?.voiceTiming, closeMs = closed?.finish?.rule === 'complete-request' ? closed.finish.silenceMs : vt ? (vt.closedOn === 'final' ? vt.finalTurnDelayMs : vt.partialTurnDelayMs) : undefined;
@@ -101,7 +104,9 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
         ...(m.qwenRequestStart != null ? { qwenRequestStart: m.qwenRequestStart } : {}), ...(m.voiceRequest != null ? { voiceRequest: m.voiceRequest } : {}),
       },
       ...(timed || spoken.length ? { waits: [...spoken, ...(timed?.waits ?? [])] } : {}),
-      ...(timed?.ack ? { ack: { ...timed.ack } } : {}), ...(closed?.finish ? { finish: { ...closed.finish } } : {}),
+      ...(timed?.ack ? { ack: { ...timed.ack } } : timed?.ackState ? { ackState: timed.ackState } : {}), ...(closed?.finish ? { finish: { ...closed.finish } } : {}),
+      ...(timed?.voiceStart && Object.keys(timed.voiceStart).length ? { voiceStart: { ...timed.voiceStart } as TaiTurnRecord['voiceStart'] } : {}),
+      ...(load ? { load } : {}),
       route: r ? (({ apple: _a, answeredBy: _b, assists: _c, ...rest }) => rest)(r) : null,
       answeredBy: answeredByFor(s.mode, t),
       assists: r?.assists ?? [],

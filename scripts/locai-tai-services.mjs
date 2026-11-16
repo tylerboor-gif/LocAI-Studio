@@ -570,6 +570,9 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       return fallback(job.error ? job.error.code ?? 'synthesis-failed' : job.done ? 'no-audio' : 'slow-first-audio', job.error?.message ?? (job.done ? undefined : `no audio within ${bound} ms (${describeJob(job)})`));
     }
     noteReceipt(job, { audioReadyMs: now() - dueAt, spokenBy: engine });
+    // Checkpoint A (C6): where this sentence's start went, as numbers, for the turn record (first sentences are kept).
+    { const r = job.info?.receipt ?? {}; deliver({ type: 'ttsTiming', utteranceId: f.utteranceId, replyId: f.replyId ?? null, audioReadyMs: now() - dueAt, queueWaitMs: Number.isFinite(r.queueWaitMs) ? r.queueWaitMs : null,
+      qwenWriting: r.qwenChatActiveAtStart === true, prefetched: reused === true, at: now() }); }
     let sent = 0;
     if (f.replyId) { heardReplies.add(f.replyId); while (heardReplies.size > 50) heardReplies.delete(heardReplies.values().next().value); }
     const speedField = f.speed ? { speed: f.speed } : {};
@@ -634,6 +637,10 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
   }
   /** Replay a kept line as one sentence of the reply `replyId`: the same playAudio hand-off as a reply's sentence, so
    *  LocAI Voice reports it (ttsStarted/ttsEnded), treats it as TAI speaking, and Stop or talking over it stops it. */
+  /* Checkpoint A (C7): the launcher's own count of what it replayed (numbers only): how many lines, and how many were the
+     same line as the one before. The page's record of an acknowledgment is checked against this. */
+  const ackStats = { asked: 0, played: 0, notHeld: 0, repeats: 0, lastText: null };
+  const ackHeld = (f) => (ack?.voiceId === f.voiceId ? ack.lines.has(f.text) : false);
   async function ackSpeak(f) {
     const chunks = ack?.voiceId === f.voiceId ? ack.lines.get(f.text) : null;
     if (!chunks) return false;
@@ -661,7 +668,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     addInto(retained.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn);
   }
   async function retainedStats() {
-    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient }, voiceProcessing: lastVoiceProcessing, playbackRoute: lastPlaybackRoute, playbackRoutes: { ...routeStarts }, routeRefused: lastRouteRefusal, generatedFallbacks: { ...genFallbacks },
+    const l = await liveStats(), out = { since: retained.since, voiceRunning: !!l, bargeIn: { ...retained.bargeIn }, ambient: { ...retained.ambient }, voiceProcessing: lastVoiceProcessing, playbackRoute: lastPlaybackRoute, playbackRoutes: { ...routeStarts }, routeRefused: lastRouteRefusal, generatedFallbacks: { ...genFallbacks }, acknowledgments: { asked: ackStats.asked, played: ackStats.played, notHeld: ackStats.notHeld, repeats: ackStats.repeats },
       bargeInByMode: Object.fromEntries(Object.entries(retained.bargeInByMode).map(([m, c]) => [m, { ...c }])), basis: 'scalar counts from LocAI Voice since LocAI started; no words or audio' };
     if (l) { addInto(out.bargeIn, l.bargeIn); addInto(out.ambient, l.ambient); addInto(out.bargeInByMode[captureMode ?? 'unlabelled'] ??= {}, l.bargeIn); }
     return out;
@@ -772,9 +779,12 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         if (brokerStarting) await brokerStarting;
         if (native.status().apps.voice.state !== 'ready') return { code: 409, body: { error: 'LocAI Voice is not running. Start the session again.' } };
         if (verb === 'ackPrepare') return { code: 200, body: { ok: true, ...ackPrepare(f) } };
-        if (!(ack?.voiceId === f.voiceId && ack.lines.has(f.text))) return { code: 409, body: { error: 'That line is not ready in this voice.', code: 'not-ready' } };
+        ackStats.asked++;
+        if (!ackHeld(f)) { ackStats.notHeld++; return { code: 409, body: { error: 'That line is not ready in this voice.', code: 'not-ready' } }; }
+        const repeat = ackStats.lastText === f.text;
+        ackStats.played++; if (repeat) ackStats.repeats++; ackStats.lastText = f.text;
         void ackSpeak(f);
-        return { code: 202, body: { ok: true } };
+        return { code: 202, body: { ok: true, repeat } };
       }
       if (verb === 'speakGenerated' || verb === 'ttsPrefetch') {
         let f; try { f = VERBS[verb](body); } catch (e) { return { code: 422, body: { error: e.message } }; }

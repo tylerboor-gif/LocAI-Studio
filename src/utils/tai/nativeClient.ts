@@ -7,6 +7,7 @@
 //
 // Every completed call's receipt joins the request-trace spine as a not-metered, local-zero row. Native receipts
 // do NOT go into the financial Ledger: they cost nothing, and $0 rows there would distort spend history.
+import { noteNativeHop } from './telemetry/pageLoad';
 import { beginRequestTrace, finishRequestTrace } from '../requestTrace';
 
 export type NativeApp = 'voice' | 'senses' | 'browser';
@@ -157,7 +158,7 @@ export interface InvokeOptions { deadlineMs?: number; consentRef?: string; signa
 
 /** One native call: streams chunks, resolves { result, receipt }, rejects NativeCallError with the receipt. */
 export async function nativeInvoke<T = Record<string, unknown>>(app: NativeApp, module: string, op: string, args: Record<string, unknown> = {}, opts: InvokeOptions = {}): Promise<{ result: T; receipt: NativeReceipt }> {
-  const trace = opts.trace !== false;
+  const trace = opts.trace !== false, askedAt = Date.now();
   let r: Response;
   try {
     r = await fetchImpl('/launcher/tai/native/invoke', { method: 'POST', signal: opts.signal, headers: { ...HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ app, module, op, args, deadlineMs: opts.deadlineMs, consentRef: opts.consentRef }) });
@@ -198,6 +199,7 @@ export async function nativeInvoke<T = Record<string, unknown>>(app: NativeApp, 
     throw new NativeCallError(String(terminal.code ?? 'error'), String(terminal.message ?? 'Native call failed.'), terminal.receipt ?? null);
   }
   if (trace) traceReceipt(app, module, op, terminal.receipt ?? null, 'ok');
+  noteNativeHop(Date.now() - askedAt, terminal.receipt);   // Checkpoint A: where a slow call spent its time (numbers only)
   return { result: terminal.result as T, receipt: terminal.receipt as NativeReceipt };
 }
 

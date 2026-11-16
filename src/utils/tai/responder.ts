@@ -45,6 +45,9 @@ export interface TaiResponderContext {
    *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
    *  head start is aborted). */
   hold?: Promise<void>;
+  /** v6.8.7.4 Checkpoint A (C1): this turn is a look at Ty's desk (senses/deskFirst.ts): the steps that only gather words
+   *  (prepared notices, memory) do not hold it. */
+  lookFirst?: boolean;
   /** v6.8.7.4 D1: LocAI's own rule calls this a light turn (a short answer, no tools). Apple's brain answers it on its
    *  tool-less session with the shorter prompt (brains/appleBrain.ts). */
   light?: boolean;

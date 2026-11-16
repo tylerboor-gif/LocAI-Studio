@@ -2,7 +2,7 @@
 // Before each turn, recall once from the launcher store and give the brain both packings (Apple reads the compact
 // one, Qwen the full one). A recall that fails or finds nothing changes nothing: the turn goes on without memory.
 import { earlyKey, registerEarlyWork, takeEarly } from '../floor/earlyStart';
-import { timedWait } from '../telemetry/turnTimings';
+import { noteTurnWait, timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { memorySearch } from './client';
 import { packMemory, dayOf, type PackedMemory, type ActionRecord } from './packer';
@@ -100,7 +100,11 @@ export async function recallFor(text: string, signal?: AbortSignal, search = mem
   } catch { return null; }   // memory is an aid: an unreachable store never blocks a turn
 }
 
-export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch } = {}): T {
+/** Checkpoint A (C4): the longest a turn waits for memory (ms). The search normally starts on the half-finished sentence
+ *  and takes about 60 ms; with the Desk Lab running it took 3.6–7.6 s and held TAI's answer. Past this the turn goes on
+ *  without memory (as it does when the store is unreachable) and the record says so (`memory-recall-gave-up`). */
+export const MEMORY_WAIT_MS = 500;
+export function withMemory<T extends TaiResponder>(responder: T, opts: { search?: typeof memorySearch; waitMs?: number } = {}): T {
   const wrapped = Object.create(responder) as T;
   // v6.8.7.4 D1.4: the memory search may begin on a partial transcript that has stopped changing (floor/earlyStart.ts).
   // It only reads. The turn uses it when the final words say the same; the recall itself (packing, the record of what
@@ -120,14 +124,16 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
     // definition) recalls nothing (round 2 R.2: "12 plus 30" was answered after memory commentary).
     const topic = topicLine(context.history, { turnId: context.currentTurnId, text });
     noteNextTopic(topicAfter(context.history, { turnId: context.currentTurnId, text }));
-    if (simpleTurn(text)) return responder.respond(text, context);
+    if (simpleTurn(text) || context.lookFirst) return responder.respond(text, context);   // C1: the desk answers a look, not memory
     // v6.8.7.4 D3: a short pointing sentence ("what is this?") with no topic recalls nothing; with a topic it recalls by it.
-    const skippedPointing = pointingSentence(text) && !topic;
+    // Checkpoint A (C4): a pointing sentence in a continued thread used to recall by the carried conversation's topic
+    // (7.6 s in front of Ty's desk look). Only a topic named in this conversation counts for a pointing sentence.
+    const skippedPointing = pointingSentence(text) && !(topic && topicLine(context.history, { turnId: context.currentTurnId, text }, { own: true }));
     noteTurnRecallQuery(context.currentTurnId, { topic: !!topic, skippedPointing });
     if (skippedPointing) return responder.respond(text, context);
     const query = recallQuery(text, topic);
     // v6.8.6.2 Gate B — recall is capability `memory.recall` (read, this Mac) through the governed dispatcher.
-    const run = await timedWait(context.currentTurnId, 'memory-recall', dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
+    const recalling = dispatchCapability<TurnMemory | null>({ id: 'memory.recall', requestedBy: 'system', turnId: context.currentTurnId, signal: context.signal,
       exec: async () => {
         const early = takeEarly<Early>('memory-search', text), base = opts.search ?? memorySearch;
         let first = true;
@@ -137,8 +143,14 @@ export function withMemory<T extends TaiResponder>(responder: T, opts: { search?
           return (got && earlyKey(got.query) === earlyKey(query) ? got.found : null) ?? base(q, sig);   // same words and topic (a final full stop aside)
         };
         return { value: await recallFor(text, context.signal, early ? search : opts.search, {}, context.currentTurnId, query) };
-      } }));   // v6.8.7.4 D0: named in the turn record
-    const memory = run.status === 'ran' ? run.result!.value : null;
+      } });
+    recalling.catch(() => undefined);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waitMs = opts.waitMs ?? MEMORY_WAIT_MS;
+    const run = await timedWait(context.currentTurnId, 'memory-recall', Promise.race([recalling, new Promise<null>(r => { timer = setTimeout(() => r(null), waitMs); })]));   // v6.8.7.4 D0: named in the turn record
+    clearTimeout(timer);
+    if (!run) noteTurnWait(context.currentTurnId, 'memory-recall-gave-up', waitMs);
+    const memory = run && run.status === 'ran' ? run.result!.value : null;
     if (!memory) return responder.respond(text, context);
     let noted = false;
     const recalled = { recalled: memory.full.ids.length, basis: memory.full.basis === 'embedding' ? 'embedding' as const : 'keyword' as const, ms: memory.ms, ...(memory.fallback ? { fallback: memory.fallback } : {}),

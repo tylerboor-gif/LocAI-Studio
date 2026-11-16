@@ -29,13 +29,27 @@ let lastSpoken: string | null = null;
 const rotation: Partial<Record<TurnDoing, number>> = {};
 /** The line for what the turn is doing: the next in that row, never the line said last (across turns). Pure apart from
  *  the rotation; `last` defaults to the last line actually said. */
-export function chooseAckLine(doing: TurnDoing, last: string | null = lastSpoken): AckChoice {
+export function chooseAckLine(doing: TurnDoing, last?: string | null): AckChoice;
+export function chooseAckLine(doing: TurnDoing, last: string | null, ready: (text: string) => boolean): AckChoice | null;
+export function chooseAckLine(doing: TurnDoing, last: string | null = lastSpoken, ready?: (text: string) => boolean): AckChoice | null {
   const row = ACK_LINES[doing] ? doing : 'thinking', lines = ACK_LINES[row];
-  let i = (rotation[row] ?? 0) % lines.length;
-  if (lines[i] === last && lines.length > 1) i = (i + 1) % lines.length;
-  rotation[row] = i + 1;
-  return { doing: row, line: i, text: lines[i] };
+  const start = (rotation[row] ?? 0) % lines.length;
+  // Checkpoint A (C7): the next line of the row whose audio is held, never the line said last. Before, one line that was
+  // not ready yet meant no acknowledgment at all, although the row's other lines were ready.
+  for (let k = 0; k < lines.length; k++) {
+    const i = (start + k) % lines.length;
+    if (lines[i] === last && lines.length > 1) continue;
+    if (ready && !ready(lines[i])) continue;
+    rotation[row] = i + 1;
+    return { doing: row, line: i, text: lines[i] };
+  }
+  if (!ready) { rotation[row] = start + 1; return { doing: row, line: start, text: lines[start] }; }
+  // No line of this row is ready: "One moment." is true of any turn (it claims nothing about what he is doing).
+  const any = ACK_LINES.thinking.indexOf(GENERIC_ACK_LINE);
+  return any >= 0 && GENERIC_ACK_LINE !== last && ready(GENERIC_ACK_LINE) ? { doing: 'thinking', line: any, text: GENERIC_ACK_LINE } : null;
 }
+/** The line that is true whatever the turn is doing. */
+export const GENERIC_ACK_LINE = 'One moment.';
 /** The line was really said (its first sound played). */
 export function noteAckSpoken(text: string): void { lastSpoken = text; }
 export const lastAckSpoken = (): string | null => lastSpoken;
@@ -65,8 +79,9 @@ export function scheduleAcknowledgment(o: { turnId: string; endedAt: number; rea
   const open = () => state === 'waiting' || state === 'postponed';
   const fire = () => {
     if (!open()) return;
-    const choice = chooseAckLine(floor(o.turnId)?.doing ?? 'thinking');
-    if (!o.ready(choice.text)) { settle('not-ready'); return; }   // never a synthesis on the turn: no line at all
+    const choice = chooseAckLine(floor(o.turnId)?.doing ?? 'thinking', lastSpoken, o.ready);
+    if (!choice) { settle('not-ready'); return; }   // never a synthesis on the turn: no line at all
+    lastSpoken = choice.text;   // asked for: the next turn's line is a different one even if this one's sound is never reported
     settle('fired');
     try { o.speak(choice); } catch { /* the acknowledgment never breaks a turn */ }
   };

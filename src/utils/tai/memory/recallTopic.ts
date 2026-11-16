@@ -28,8 +28,9 @@ export const isCarriedSummary = (t: TaiTurnV1) => t.id.startsWith('carried-summa
  * owner's last three turns before this one and a carried earlier conversation's summary. '' when nothing names a topic.
  * `currentTurnId`/`currentText` leave the turn being answered out (it is the sentence the topic goes with).
  */
-export function topicLine(history: readonly TaiTurnV1[] | undefined, current?: { turnId?: string; text?: string }): string {
-  const turns = [...(history ?? [])];
+export function topicLine(history: readonly TaiTurnV1[] | undefined, current?: { turnId?: string; text?: string }, o: { own?: boolean } = {}): string {
+  // `own`: only what was said in this conversation (a carried earlier conversation's summary and turns are left out).
+  const turns = (history ?? []).filter(t => !o.own || !(isCarriedSummary(t) || t.id.startsWith('carried:')));
   const last = turns.at(-1);
   if (last && last.role === 'user' && (last.id === current?.turnId || (current?.text != null && last.text.trim() === current.text.trim()))) turns.pop();
   return topicOf(turns, []);

@@ -36,8 +36,21 @@ export interface TaiTurnRecord {
     ackOut?: number; pictureCaptured?: number; brainRequestStart?: number; appleRequestStart?: number; qwenRequestStart?: number; voiceRequest?: number };
   /** v6.8.7.4 D0: every wait the turn pipeline named, in the order they finished. Absent on records made before it. */
   waits?: TurnWait[];
-  /** v6.8.7.4 D1.2: the acknowledgment that played before the answer: the table row (what the turn was doing) and which line. */
-  ack?: { doing: string; line: number };
+  /** v6.8.7.4 D1.2: the acknowledgment that played before the answer: the table row (what the turn was doing) and which line.
+   *  Checkpoint A (C7): `heard` is LocAI Voice's own report that the line's sound started; a line asked for and never
+   *  reported stays on the record with `heard: false`. `repeat`: the launcher played the same line as the one before. */
+  ack?: { doing: string; line: number; heard?: boolean; repeat?: boolean };
+  /** Checkpoint A (C7): how the acknowledgment plan for this reply ended when no line was asked for: `answered` (the answer's
+   *  sound came first), `not-ready` (no line's audio was held in TAI's voice), `said-already` (this owner turn already had
+   *  its line), `cancelled`, `waiting`/`postponed` (the reply ended before the deadline). */
+  ackState?: string;
+  /** Checkpoint A (C1/C3/C4): where launcher calls spent their time during this turn (telemetry/pageLoad.ts). Numbers only. */
+  load?: { calls: number; pageWorstMs?: number; launcherWorstMs?: number; nativeWorstMs?: number; lagWorstMs?: number; fetches?: number; stalledWorstMs?: number; firstByteWorstMs?: number };
+  /** Checkpoint A (C6): the voice's start for this reply, in parts (ms). `wordsToRequest`: Qwen's or Apple's first words
+   *  to the first request to the voice (the first sentence being written); `behindAck`: of that, spent waiting for the
+   *  acknowledgment line to finish; `requestToSound`: the voice's own start; `firstSentenceChars`: the first sentence's
+   *  length; `brainStillWriting`: the model was still writing when the voice was asked; `engine`: who synthesised. */
+  voiceStart?: { wordsToRequestMs?: number; behindAckMs?: number; requestToSoundMs?: number; firstSentenceChars?: number; brainStillWriting?: boolean; engine?: string; queueWaitMs?: number; synthFirstAudioMs?: number; qwenWritingAtSynth?: boolean; prefetched?: boolean };
   /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
   finish?: { rule: 'complete-request' | 'default'; silenceMs: number };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;

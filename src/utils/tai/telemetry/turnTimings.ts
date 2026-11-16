@@ -12,8 +12,14 @@ import type { TurnWait, UnheardReason } from './types';
 
 export type TurnMark = 'routeDecided' | 'ackOut' | 'pictureCaptured' | 'appleRequestStart' | 'qwenRequestStart' | 'voiceRequest';
 export interface TurnTimings { marks: Partial<Record<TurnMark, number>>; waits: TurnWait[];
-  /** v6.8.7.4 D1.2: the acknowledgment line that played for this reply (which table row, which line of it). */
-  ack?: { doing: string; line: number } }
+  /** v6.8.7.4 D1.2: the acknowledgment line asked for in this reply (which table row, which line of it). Checkpoint A (C7):
+   *  written when the line is asked for; `heard` once LocAI Voice reports its sound; `repeat` when the launcher says it
+   *  played the same line as the one before. */
+  ack?: { doing: string; line: number; heard?: boolean; repeat?: boolean };
+  /** Checkpoint A (C7): how the acknowledgment plan ended when no line was asked for. */
+  ackState?: string;
+  /** Checkpoint A (C6): the voice's start for this reply, in parts (telemetry/types.ts `voiceStart`). */
+  voiceStart?: Record<string, number | boolean | string> }
 
 const MAX_TURNS = 40, MAX_WAITS = 60;
 const turns = new Map<string, TurnTimings>();
@@ -82,8 +88,24 @@ export function takeTurnTimings(turnId: string): TurnTimings | null {
 }
 export const peekTurnTimings = (turnId: string): TurnTimings | null => turns.get(turnId) ?? null;
 /** v6.8.7.4 D1.2: the acknowledgment's first sound played for this turn's reply: which line (the mark is `ackOut`). */
-export function noteTurnAck(turnId: string | null | undefined, ack: { doing: string; line: number }): void {
-  try { const t = entry(turnId); if (t && !t.ack) t.ack = { ...ack }; } catch { /* measuring never breaks a turn */ }
+export function noteTurnAck(turnId: string | null | undefined, ack: { doing: string; line: number; heard?: boolean; repeat?: boolean }): void {
+  try { const t = entry(turnId); if (t && !t.ack) t.ack = { ...ack }; else if (t?.ack && t.ack.doing === ack.doing && t.ack.line === ack.line) Object.assign(t.ack, ack); } catch { /* measuring never breaks a turn */ }
+}
+/** Checkpoint A (C7): LocAI Voice reported the line's first sound; or the launcher said it repeated the line before. */
+export function noteTurnAckFact(turnId: string | null | undefined, fact: { heard?: boolean; repeat?: boolean }): void {
+  try { const t = entry(turnId, false); if (t?.ack) Object.assign(t.ack, fact); } catch { /* measuring never breaks a turn */ }
+}
+/** Checkpoint A (C7): how the reply's acknowledgment plan ended (kept only when no line was asked for). */
+export function noteTurnAckState(turnId: string | null | undefined, state: string): void {
+  try { const t = entry(turnId, false); if (t && !t.ack) t.ackState = state; } catch { /* measuring never breaks a turn */ }
+}
+/** Checkpoint A (C6): parts of the voice's start for this reply; later facts add to earlier ones. */
+export function noteVoiceStart(turnId: string | null | undefined, facts: Record<string, number | boolean | string | undefined>): void {
+  try {
+    const t = entry(turnId, false); if (!t) return;
+    const v = (t.voiceStart ??= {});
+    for (const [k, x] of Object.entries(facts)) if (x !== undefined && v[k] === undefined && (typeof x !== 'number' || (Number.isFinite(x) && x >= 0))) v[k] = typeof x === 'number' ? Math.round(x) : x;
+  } catch { /* measuring never breaks a turn */ }
 }
 
 // ── v6.8.7.4 D1.3: how the owner's turn was closed, and whether a late revision reopened it ──
