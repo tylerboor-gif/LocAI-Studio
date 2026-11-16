@@ -134,7 +134,7 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
     } else {
       const source = createLocaiSourceAuthority(text, 'auto', (receipt) => { receipts.push(`${scope} · ${receipt}`); });
       if (source.enabled) {
-        await decidedFirst();
+        if (context.hold) await decidedFirst();   // without a hold, no extra tick before the approval card
         const path = text.match(/\b(?:src|scripts|docs)\/[\w./-]+/)?.[0];
         const tool = path && /\b(read|inspect|show)\b/i.test(text) ? 'locai_source_read' : /\b(list)\b/i.test(text) ? 'locai_source_list' : 'locai_source_search';
         const parameters = tool === 'locai_source_read' ? { path, start: 1, end: 120 } : tool === 'locai_source_list' ? { path: path ?? '' } : { query: text.slice(0,500), scope: '' };

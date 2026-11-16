@@ -302,7 +302,9 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                 var accounting: [String: Any] = ["basis": "unavailable", "retainedTranscriptTokens": NSNull(), "imageTokens": NSNull()]
                 var compacted = false
                 do {
-                    accounting = try await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools)
+                    // v6.8.7.4 Gate 1: the reply starts first. The request's component counts (three tokenizer calls on macOS
+                    // 27) are taken after it, below; they only describe the request, and nothing here refuses on them (the
+                    // over-window refusal is LocAI's own estimate, before this call).
                     try Task.checkCancellation()
                     var text = ""
                     do {
@@ -313,11 +315,13 @@ final class AppleModelModule: BrokerModule, @unchecked Sendable {
                         try await self.compact(conv)
                         compacted = true
                         state.sent = 0
-                        accounting = try await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools)
                         try Task.checkCancellation()
                         text = try await attempt()
                     }
                     emitSnapshot(text)
+                    // The same counts as before, over the instructions this reply ran with (the compacted ones after an overflow).
+                    // A cancel here keeps the reply; the receipt then says "unavailable".
+                    if let counted = try? await appleNativeRequestAccounting(prompt: prompt, instructions: conv.effectiveInstructions, tools: conv.tools) { accounting = counted }
                     conv.turnCount += 1
                     conv.turns.append((role: "owner", text: prompt)); conv.turns.append((role: "tai", text: text))
                     if conv.turns.count > 40 { conv.turns.removeFirst(conv.turns.count - 40) }

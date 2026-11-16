@@ -703,12 +703,22 @@
       "timeoutSec": 420,
       "detail": true
     },
-    "onit-turns": { "title": "Speed check: the five light turns (Ty runs the thirteen-question script from Health; end of speech to first sound, time between stages, who answered, replies never heard)", "kind": "module", "module": "scripts/probe/probes/onit-turns.mjs", "platform": "darwin", "timeoutSec": 1200, "detail": true },
+    "onit-turns": { "title": "Speed check: the five light turns (Ty runs the thirteen-question script from Health; end of speech to first sound, time between stages, who answered, replies never heard)", "kind": "module", "module": "scripts/probe/probes/onit-turns.mjs", "platform": "darwin", "timeoutSec": 1500, "detail": true },
     "onit-turns-thinking": { "title": "Speed check: the five thinking turns (same numbers)", "kind": "module", "module": "scripts/probe/probes/onit-turns-thinking.mjs", "platform": "any", "timeoutSec": 60 },
     "onit-turns-follow-up": { "title": "Speed check: the three follow-ups (same numbers, with Qwen's cached prompt tokens)", "kind": "module", "module": "scripts/probe/probes/onit-turns-follow-up.mjs", "platform": "any", "timeoutSec": 60 },
     "onit-turns-waits": { "title": "Speed check: every named wait in those turns (median and worst tenth per name)", "kind": "module", "module": "scripts/probe/probes/onit-turns-waits.mjs", "platform": "any", "timeoutSec": 60 },
     "onit-week": { "title": "The last seven days of turn records: medians of every stage, by who answered, and replies never heard", "kind": "module", "module": "scripts/probe/probes/onit-week.mjs", "platform": "any", "timeoutSec": 60 },
     "onit-week-waits": { "title": "The last seven days: named waits (only turns recorded by this version have them)", "kind": "module", "module": "scripts/probe/probes/onit-week-waits.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-light": { "title": "Speed check: the light turns against their targets (Ty runs the script from Health; first sound within 3 s, no wait on deciding who answers, acknowledgments, head starts)", "kind": "module", "module": "scripts/probe/probes/onit-a-light.mjs", "platform": "darwin", "timeoutSec": 1500 },
+    "onit-a-thinking": { "title": "Speed check: the thinking turns against their targets (acknowledgment by 2 s, answer by 5 s)", "kind": "module", "module": "scripts/probe/probes/onit-a-thinking.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-follow-up": { "title": "Speed check: the follow-ups against their targets (first sound within 4 s, Qwen reading its prompt within 1.5 s)", "kind": "module", "module": "scripts/probe/probes/onit-a-follow-up.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-ack": { "title": "The acknowledgment fired on slow answers and not on quick ones (counts)", "kind": "module", "module": "scripts/probe/probes/onit-a-ack.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-cut-offs": { "title": "Turns cut off by a late revision, and how each turn's end was decided (speed check and seven days; complete sentence under 1 s)", "kind": "module", "module": "scripts/probe/probes/onit-a-cut-offs.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-apple-refuses": { "title": "Two questions Apple's model is known to refuse: who answered, an answer sound for each (no dead end)", "kind": "module", "module": "scripts/probe/probes/onit-a-apple-refuses.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-unheard": { "title": "Replies never heard by reason (speed check and seven days; under 10%, replies replaced before any sound counted apart)", "kind": "module", "module": "scripts/probe/probes/onit-a-unheard.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-starts": { "title": "Conversation starts over seven days: answered or ended before a reply, and what ended them", "kind": "module", "module": "scripts/probe/probes/onit-a-starts.mjs", "platform": "any", "timeoutSec": 60 },
+    "onit-a-desk-look": { "title": "One desk look (Ty points and asks \"what is this?\"): acknowledgment by 2.5 s, answer by 10 s, each named wait", "kind": "module", "module": "scripts/probe/probes/onit-a-desk-look.mjs", "platform": "darwin", "timeoutSec": 600 },
+    "onit-a-apple-picture": { "title": "Apple against Qwen on a picture (report only): whether Apple's model can take a picture through the bridge", "kind": "module", "module": "scripts/probe/probes/onit-a-apple-picture.mjs", "platform": "any", "timeoutSec": 30 },
     "onit-typed-output": { "title": "Qwen's 'Follows instructions exactly': the old wording against the new one on the same five messages (harness or model?)", "kind": "module", "module": "scripts/probe/probes/onit-typed-output.mjs", "platform": "darwin", "timeoutSec": 900, "detail": true }
   },
   "stages": {
@@ -1051,6 +1061,7 @@
     ],
     "desk-1": ["kit-self-check", "locai-launcher", "native-apps-build", "desk-calibration", "desk-reference-noise", "desk-objects", "desk-select", "desk-pickup", "desk-handling", "desk-hold-rates", "desk-speed", "desk-replay"],
     "desk-2": ["kit-self-check", "locai-launcher", "native-apps-build", "desk2-tai-preview", "desk2-what-is-this", "desk2-hand-to-tai", "desk2-where-to-start", "desk2-sides", "desk2-names", "desk2-look-switch"],
-    "onit-0": ["kit-self-check", "locai-launcher", "native-apps-build", "evals-package-build", "onit-turns", "onit-turns-thinking", "onit-turns-follow-up", "onit-turns-waits", "onit-week", "onit-week-waits", "onit-typed-output", "insights-hardware-sample", "insights-checkup-quick"]
+    "onit-0": ["kit-self-check", "locai-launcher", "native-apps-build", "evals-package-build", "onit-turns", "onit-turns-thinking", "onit-turns-follow-up", "onit-turns-waits", "onit-week", "onit-week-waits", "onit-typed-output", "insights-hardware-sample", "insights-checkup-quick"],
+    "onit-a": ["kit-self-check", "locai-launcher", "native-apps-build", "onit-a-light", "onit-a-thinking", "onit-a-follow-up", "onit-turns-waits", "onit-a-ack", "onit-a-cut-offs", "onit-a-apple-refuses", "onit-a-unheard", "onit-a-starts", "onit-week", "onit-week-waits", "onit-a-desk-look", "onit-a-apple-picture", "insights-hardware-sample"]
   }
 }

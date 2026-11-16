@@ -264,6 +264,10 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6873-desk-look-senses.ts',
   'tests/mounted-ui/v6873-desk-tai.tsx',
 ];
+/** v6.8.7.4 (On It): new regression files, carried by the development manifest. */
+const V6874_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6874-desk-look-floor.ts',
+];
 
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
@@ -448,7 +452,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
-      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',

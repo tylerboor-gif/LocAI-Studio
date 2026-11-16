@@ -248,20 +248,18 @@ export class TaiSessionController {
     if (['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { outcome: 'blocked', reason: s.state === 'error' ? `The session stopped: ${s.error?.reason ?? 'an error'}.` : `The session is ${s.state}; try again in a moment.` };
     // v6.8.7.4 D1.7: a reply already speaking is not cut off by a newer typed turn: the turn waits its turn (Ty's Stop and
     // talking over it still stop the reply, and Stop drops the waiting turn too). One still thinking is replaced as before.
-    if (this.isSpeaking()) {
-      const turnId = this.newId('typed'), epoch = s.epoch;
-      opts.bind?.(turnId);
-      let finished: () => void = () => {};
-      const done = new Promise<void>(r => { finished = r; });
-      this.wait(epoch, () => { void this.sendTyped(turnId, trimmed, opts, epoch).then(out => out.outcome === 'accepted' ? out.done : undefined).finally(finished); }, () => { opts.release?.(turnId); finished(); });
-      return { outcome: 'accepted', turnId, done };
-    }
-    if (s.activeResponseId) await this.interrupt('stop-control', true);
     const turnId = this.newId('typed');
     opts.bind?.(turnId);
-    return this.sendTyped(turnId, trimmed, opts, this.session.epoch);
+    return this.sendTyped(turnId, trimmed, opts, s.epoch);
   }
   private async sendTyped(turnId: string, trimmed: string, opts: { from?: string; release?: (turnId: string) => void }, epochAtSubmit: number): Promise<TaiTypedOutcome> {
+    if (this.isSpeaking()) {
+      let finished: () => void = () => {};
+      const done = new Promise<void>(r => { finished = r; });
+      this.wait(epochAtSubmit, () => { void this.sendTyped(turnId, trimmed, opts, epochAtSubmit).then(out => out.outcome === 'accepted' ? out.done : undefined).finally(finished); }, () => { opts.release?.(turnId); finished(); });
+      return { outcome: 'accepted', turnId, done };
+    }
+    if (this.session.activeResponseId && this.session.epoch === epochAtSubmit) await this.interrupt('stop-control', true);
     const adapter = this.adapter, epoch = this.session.epoch;
     if (!adapter || epoch !== epochAtSubmit) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session ended.' }; }
     if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed, ...(opts.from ? { from: opts.from } : {}) })) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session did not take the turn.' }; }
@@ -378,6 +376,7 @@ export class TaiSessionController {
     this.dispatch({ type: 'session.stopped', epoch, at: this.now(), reason });
     // v6.8.7.4 D1.9 (measurement only): a conversation that ended within 20 s without any sound from TAI.
     if (adapter) this.recordStart(conversationStartRecord(this.session, { endedAt: this.now(), endedBy: reason, firstSoundAt: this.firstSound?.epoch === epoch ? this.firstSound.at : null }));
+    if (this.connectedAt != null) {
       try { await this.opts.onClosed?.(this.session, this.connectedAt, this.consent); } catch { /* accounting cannot prevent cleanup */ }
     }
     this.connectedAt = null; this.consent = null;
