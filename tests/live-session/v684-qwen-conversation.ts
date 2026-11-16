@@ -79,7 +79,7 @@ try {
     const history = bodies[1].messages as Array<{ role: string; content: string }>;
     assert.equal(history.filter(x => x.role === 'user').length, 2);
     assert.ok(history.some(x => x.role === 'assistant' && x.content === 'Hello. Another sentence.'));
-    assert.match(history[0].content, /Use brief answers/); assert.match(history[0].content, /Tools remain off/);
+    assert.match(history[0].content, /Use brief answers/); assert.match(history[0].content, /Only LocAI acts/);   // v6.8.7.4 D2: one authority line
     assert.equal(c.getSnapshot().privacy.egress, 'none'); assert.equal(c.getSnapshot().spend.estimateUsd, 0);
     await bridge.post('/tai/speech/command', { cmd: 'simulate', text: 'a distinct spoken request' });
     await until(() => c.getSnapshot().turns.filter(t => t.role === 'assistant').length === 3, 'spoken turn');

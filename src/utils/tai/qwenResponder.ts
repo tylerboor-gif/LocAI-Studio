@@ -98,6 +98,14 @@ export function qwenCheckupInstructions(layout: 'old' | 'new', i: { snapshot?: C
   return legacyQwenSystem({ snapshot, overlay, personality: o?.text.trim() ? o.text.slice(0, PERSONA_PART_LIMIT) : LEGACY_PERSONALITY, typed: brain.speech === 'none' });
 }
 
+/** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
+export const QWEN_OWNER_LABEL = 'The owner asks: ';
+/** The owner's words in a final user message Qwen was sent (the whole text when it carries no LocAI blocks). For tests and
+ *  probes that look for the current turn. */
+export function qwenOwnerWords(content: string): string {
+  const at = content.lastIndexOf(`\n\n${QWEN_OWNER_LABEL}`);
+  return at >= 0 ? content.slice(at + 2 + QWEN_OWNER_LABEL.length) : content;
+}
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
 export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string }): string {
   const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? ''].filter(Boolean);
@@ -250,7 +258,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}) });
       const said = look ? lookText : userText;
       const blocks = [note, context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
-      const finalText = blocks.length ? `${blocks.join('\n\n')}\n\nThe owner asks: ${said}` : said;
+      const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
       const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
       const head = system ? 1 : 0;

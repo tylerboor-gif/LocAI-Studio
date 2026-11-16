@@ -157,7 +157,10 @@ export function lightDateLine(userText: string, d: Date = new Date()): string {
 interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; personaHash: string; instructions: string; tools: AppleToolSet; seen: AppleSeen; lock: Promise<unknown>;
   /** v6.8.7.4 D2 (audit D19): LocAI Senses opened this session with the native working profile (macOS 27), which already
    *  carries the working-state line in the session instructions. */
-  nativeProfile?: boolean }
+  nativeProfile?: boolean;
+  /** v6.8.7.4 D2/D3: the handover note (compact form) this session was opened with, and whether it has answered a turn.
+   *  Once it has, a changed note does not reopen it (the note is loaded once per conversation; same text every turn). */
+  note?: string; answered?: boolean }
 
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
@@ -178,7 +181,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   /* v6.8.7.4 Gate 1: replies in flight (sessions are only reopened or prewarmed in the background when none is), the
      behaviour text the sessions were last opened with, and a count of closes (a background open that a close overtook
      does not leave a session behind). */
-  let active = 0, lastBehavior: string | null = null, closes = 0;
+  let active = 0, lastBehavior: string | null = null, lastNote: string | undefined, closes = 0;
   const currentTools = (): AppleToolSet => opts.tools ? appleToolList(currentCapabilitySnapshot()) : NO_TOOLS;
   /** A separate light session only pays when the tool session declares tools; otherwise that session is already tool-less. */
   const separateLight = () => currentTools().decls.length > 0;
@@ -252,14 +255,15 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
   };
   async function reply(userText: string, context: TaiResponderContext, signal: AbortSignal): Promise<string> {
     const behaviorText = context.behaviorText ?? loadTaiBehavior().text;
+    const note = context.handoverNoteCompact?.trim() || undefined;
     // v6.8.7.4 Gate 1: a light turn runs on the session that declares no tools (Apple's tool-less working profile, and no
     // tool schemas in its context). With no room for a second native session, the tool session answers it as before.
     let isLight = isLightTurn(context), s = main;
     if (isLight && separateLight()) {
-      try { await timedWait(context.currentTurnId, 'apple-session-open', open(light, behaviorText, signal)); s = light; }
+      try { await timedWait(context.currentTurnId, 'apple-session-open', open(light, behaviorText, signal, true, note)); s = light; }
       catch (e) { if (!(e instanceof NativeCallError && e.code === 'busy')) throw e; isLight = false; }
     }
-    if (s === main) await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal));
+    if (s === main) await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal, true, note));
     const sessionId = s.id, seen = s.seen, instructions = s.instructions;
     const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
     const tools = s.tools, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
@@ -304,7 +308,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       // owner's words are about a date or time; another working state's guidance stays.
       const prompt = isLight
         ? `${[catchUp, lightDateLine(userText), notNow, context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : working, context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
-        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${notNow ? `${notNow}\n\n` : ''}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${notNow ? `${notNow}\n\n` : ''}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${working ? `${working}\n\n` : ''}${context.appleExit ? `${APPLE_EXIT_LINE}\n\n` : ''}The owner says: ${userText}`;
       const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
       if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
       // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
@@ -314,7 +318,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
           ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
         { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
       await Promise.allSettled(answering);
-      markAppleSupplied(seen, catchUpDetail, context.currentTurnId);
+      markAppleSupplied(seen, catchUpDetail, context.currentTurnId); s.answered = true;
       /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
       void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
         supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
@@ -363,17 +367,17 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     for (const s of [main, light]) {
       if (active > 0 || c !== closes || !s.id || lastBehavior == null) return;
       if (s === light && !separateLight()) { await (light.lock = light.lock.then(() => closeSlot(light)).catch(() => undefined)); continue; }
-      const reopened = await open(s, lastBehavior, new AbortController().signal).catch(() => true);
+      const reopened = await open(s, lastBehavior, new AbortController().signal, true, lastNote).catch(() => true);
       if (!reopened && active === 0 && c === closes) await prewarmSlot(s);
     }
   }
   /** Open (or keep) one native session. Opens of one session run one at a time. Resolves true when it (re)opened one. */
-  function open(s: AppleSlot, behaviorText: string, signal: AbortSignal, warm = true): Promise<boolean> {
-    const run = s.lock.then(() => openNow(s, behaviorText, signal, warm));
+  function open(s: AppleSlot, behaviorText: string, signal: AbortSignal, warm = true, note?: string): Promise<boolean> {
+    const run = s.lock.then(() => openNow(s, behaviorText, signal, warm, note));
     s.lock = run.catch(() => undefined);
     return run;
   }
-  async function openNow(s: AppleSlot, behaviorText: string, signal: AbortSignal, warm: boolean): Promise<boolean> {
+  async function openNow(s: AppleSlot, behaviorText: string, signal: AbortSignal, warm: boolean, wantedNote?: string): Promise<boolean> {
     // v6.8.6.2 Gate G: with tools on (the production Apple brains), the compact persona names what LocAI can do from the
     // capability snapshot (≤ 6 short lines); switched-off or unready capabilities are absent.
     // v6.8.7.4 Gate 1: the light session declares no tools, so it is not told it may ask LocAI to look things up; every
@@ -381,9 +385,12 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
     // neither reopens nothing.
     // v6.8.7.4 D2: only the facts that do not follow live readiness (the persona drops "not available now"; the turn says it).
     const facts = opts.tools ? splitCapabilityFacts(compactCapabilityFacts(currentCapabilitySnapshot())).fixed : undefined;
-    const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts);
+    // v6.8.7.4 D2/D3: the compact handover note closes the slow layer. A session that has answered keeps the note it opened
+    // with, so a note rewritten mid-conversation never reopens it (and never drops Apple's transcript).
+    const note = s.id && s.answered ? s.note : wantedNote;
+    const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts, note);
     const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}`;
-    lastBehavior = behaviorText;
+    lastBehavior = behaviorText; lastNote = note;
     if (s.id && s.hash === wanted) return false;
     if (s.id) await closeSlot(s);
     const c = closes;
@@ -402,7 +409,7 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       throw new AppleUnavailable('unknown', 'The Apple session was closed while it opened.');
     }
     s.seen.ids.clear(); s.seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
-    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; s.nativeProfile = result?.workingProfile === 'native-dynamic-profile'; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; s.note = note; s.answered = false; s.nativeProfile = result?.workingProfile === 'native-dynamic-profile'; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
     // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.
     if (warm) void prewarmSlot(s);
     return true;
