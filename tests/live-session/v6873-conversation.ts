@@ -155,9 +155,15 @@ await provesAsync({ ...C, id: 'v6873.d1.deep_question_skips_qwen_and_quota_or_pr
   const spent = await ready({ decide: () => DEEP, quota: { level: 'spent', resetAt: Date.now() + 86_400_000 } });
   const s = await spent.ask('Think harder: why is the sky blue?');
   assert.equal(s.cloudRuns.length, 0, 'the shortcut is not run when the quota is spent'); assert.match(s.shown, /^Apple's private cloud is used up until tomorrow, so here's my answer from this Mac\./);
+  // v6.8.7.4 D1.1: right after Qwen answered, a question is LocAI's follow-up rule (Qwen keeps the thread, no decision).
   const s2 = await spent.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
-  assert.equal(s2.cloudRuns.length, 0); assert.match(s2.receipt.cloudHeld!, /used up/);
+  assert.equal(s2.cloudRuns.length, 0); assert.equal(s2.receipt.answeredBy, 'qwen'); assert.equal(s2.receipt.tier, 'rules'); assert.equal(s2.receipt.preScreen, 'follow-up');
+  assert.equal(s2.decided.length, s.decided.length, 'no typed decision for the follow-up');
   await spent.close();
+  const spentFresh = await ready({ decide: () => DEEP, quota: { level: 'spent', resetAt: Date.now() + 86_400_000 } });
+  const s3 = await spentFresh.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
+  assert.equal(s3.cloudRuns.length, 0); assert.match(s3.receipt.cloudHeld!, /used up/);
+  await spentFresh.close();
   // Private sources never go: earlier turns made from Mail are withheld from the request, as the containment rules say.
   const mail = await ready({ decide: () => MUSIC, qwen: () => 'Could you clarify what you mean?' });
   const at = Date.now();

@@ -374,7 +374,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           const simple = decision.tier === 'rules' && !!decision.intent && SIMPLE_INTENTS.has(decision.intent);
           // v6.8.7.3 D1: an ordinary Apple turn may hand the question up (the exact sentinel), and a non-answer is caught
           // before it is shown or spoken; either way Qwen answers. Simple turns LocAI recognized are answered as before.
-          const r = adopt && spec ? await spec.adopt() : simple ? { out: await apple.respond(text, { ...context, cloudAuto: undefined, toolScope: 'none' as const }) } : await appleAnswer(text, context);
+          const r = adopt && spec ? await spec.adopt() : simple ? { out: await apple.respond(text, { ...context, cloudAuto: undefined, toolScope: 'none' as const, light: true }) } : await appleAnswer(text, path === 'light' ? { ...context, light: true } : context);
           if ('out' in r) {
             if (apple.model) context.onRoute?.({ answeredBy: 'apple', answeredModel: apple.model });   // the label names who answered
             brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'apple' });

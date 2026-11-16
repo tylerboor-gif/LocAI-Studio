@@ -40,6 +40,9 @@ export interface TaiResponderContext {
    *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
    *  head start is aborted). */
   hold?: Promise<void>;
+  /** v6.8.7.4 D1: LocAI's own rule calls this a light turn (a short answer, no tools). Apple's brain answers it on its
+   *  tool-less session with the shorter prompt (brains/appleBrain.ts). */
+  light?: boolean;
   /** v6.8.7.3 D1: Apple may hand this turn up with the exact exit sentinel (Qwen + Apple only; router/conversation.ts). */
   appleExit?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route
