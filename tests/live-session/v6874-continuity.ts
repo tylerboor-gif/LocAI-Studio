@@ -234,7 +234,13 @@ await provesAsync({ ...C, id: 'v6874.d3.recall_uses_topic_pointing_without_topic
   assert.deepEqual(continuityFacts('q2')?.recallQuery, { topic: true, skippedPointing: false });
   // A carried earlier conversation gives the first turn its topic.
   const carried = carryThread({ sessionId: 'x', mode: 'qwen-apple', endedAt: ENDED, turns: priorTurns, restrictionsKnown: true }, 'Planned the projector mount and the cable run.', ENDED + 60_000)!;
+  // Checkpoint A (C4): a pointing sentence skips recall even in a continued thread (only a topic named in this
+  // conversation counts for it; Ty's desk look waited 7.6 s on a recall by the carried topic)…
   await mem.respond('and that one?', turnCtx('s2', 'q3', [...carried.turns, uturn('q3', 'and that one?')]));
+  assert.equal(queries.length, 1, 'a pointing sentence in a continued thread recalls nothing');
+  assert.deepEqual(continuityFacts('q3')?.recallQuery, { topic: true, skippedPointing: true });
+  // …while any other sentence in the continued thread is still searched with the carried topic.
+  await mem.respond('how heavy is the mount?', turnCtx('s2', 'q4', [...carried.turns, uturn('q4', 'how heavy is the mount?')]));
   assert.match(queries[1]!, /projector/, 'the carried thread’s topic is used');
 });
 

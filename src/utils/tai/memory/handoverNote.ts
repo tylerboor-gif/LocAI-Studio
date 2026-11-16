@@ -17,6 +17,8 @@
 //   · Bounded: about 350 tokens for Qwen and 120 for Apple (4 characters a token), cut at whole lines.
 //   · On this Mac only: it reaches the local brains as `context.handoverNote` (withHandoverNote.ts); the cloud lanes pack
 //     persona, recalled memory and history, never this field.
+import { taiJobs } from '../jobs/client';
+import type { JobQueue } from '../jobs/queue';
 import { explicitOnly, EXPLICIT_ONLY_CATEGORIES } from '../../../../scripts/tai-store/explicit-screen.mjs';
 import type { TaiMemory } from '../contracts';
 import { handoverGet, handoverPut, memoryList, memoryNoticeStatus } from './client';
@@ -225,22 +227,34 @@ export const handoverStats = { scheduled: 0, written: 0, failed: 0, lastBy: null
  * on the background lane. One at a time; a call while one runs asks for one more pass. One function, so a later gate can
  * run it as a job. Resolves the note written, or null (nothing written: an error, or cancelled).
  */
-export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: AbortSignal) => Promise<boolean | void> } = {}): Promise<HandoverNote | null> {
+export function scheduleHandoverNote(deps: HandoverDeps & { idle?: (signal?: AbortSignal) => Promise<boolean | void>;
+  /** v6.8.7.4 D4: the queue this runs on as a job (default: TAI's own; null: run directly, no job). */
+  jobs?: Pick<JobQueue, 'submit'> | null } = {}): Promise<HandoverNote | null> {
   handoverStats.scheduled++;
   if (inFlight) { again = true; return inFlight; }
-  inFlight = (async () => {
+  const pass = async (signal: AbortSignal | undefined, say?: (line: string) => void): Promise<HandoverNote | null> => {
     let note: HandoverNote | null = null;
     do {
       again = false;
       try {
-        const idle = await (deps.idle ?? noticerIdle)(deps.signal);
-        if (deps.signal?.aborted || idle === false) return note;   // not idle (or not known to be): nothing is written now
-        note = await writeHandoverNote(deps); handoverStats.written++; handoverStats.lastBy = note.by;
+        say?.('Waiting until the Mac is idle.');
+        const idle = await (deps.idle ?? noticerIdle)(signal);
+        if (signal?.aborted || idle === false) return note;   // not idle (or not known to be): nothing is written now
+        say?.('Writing the note.');
+        note = await writeHandoverNote({ ...deps, signal }); handoverStats.written++; handoverStats.lastBy = note.by;
       }
       catch { handoverStats.failed++; note = null; }
-    } while (again && !deps.signal?.aborted);
+    } while (again && !signal?.aborted);
     return note;
-  })().finally(() => { inFlight = null; });
+  };
+  // v6.8.7.4 D4: the first thing wrapped as a job. Heavy (Apple's on-device model writes it) and TAI's own idle work, so
+  // it never starts while a conversation turn is in progress and is put back if one begins; its insides are unchanged.
+  const queue = deps.jobs === undefined ? taiJobs : deps.jobs;
+  const running = queue
+    ? queue.submit<HandoverNote | null>({ kind: 'handover-note', title: 'Writing my note for next time', origin: 'heartbeat', heavy: true, signal: deps.signal },
+        ctl => pass(ctl.signal, ctl.progress), { result: n => (n ? `Note written (${n.by === 'apple-model' ? "Apple's on-device model" : 'template'}).` : 'Nothing to write yet.') }).done.catch(() => null)
+    : pass(deps.signal);
+  inFlight = running.finally(() => { inFlight = null; });
   return inFlight;
 }
 

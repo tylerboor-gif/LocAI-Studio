@@ -101,11 +101,11 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1.waits_in_flight', e
 proves({ claim: undefined as never, id: 'v6874.d1_9.conversation_start_record', evidence: 'production-behavior', sourceRef: 'floor/conversationStart.conversationStartRecord' }, () => {
   const s = { ...newTaiSession({ sessionId: 'tai-1', mode: 'qwen-apple', at: 1000 }), microphoneStartedAt: 1200, error: { reason: 'Speech helper: the recognizer said "my secret words"', retryable: true, at: 3000 } };
   const r = conversationStartRecord(s, { firstSoundAt: null, endedAt: 4000, endedBy: 'Adapter connection ended' })!;
-  assert.deepEqual(r, { kind: 'conversation-start', at: 1000, sessionId: 'tai-1', mode: 'qwen-apple', outcome: 'ended-before-reply', endedBy: 'adapter-connection-ended', msToEnd: 3000, turns: 0, micStarted: true, errorCode: 'helper-error' });
+  assert.deepEqual(r, { id: 'start-tai-1-ended', kind: 'conversation-start', at: 1000, sessionId: 'tai-1', mode: 'qwen-apple', outcome: 'ended-before-reply', endedBy: 'adapter-connection-ended', msToEnd: 3000, turns: 0, micStarted: true, errorCode: 'helper-error' });
   assert.doesNotMatch(JSON.stringify(r), /secret/, 'an error code, never its message');
   assert.equal(conversationStartRecord(s, { firstSoundAt: null, endedAt: 1000 + 25_000, endedBy: 'x' }), null, 'after 20 s it is not an early drop');
   assert.equal(conversationStartRecord(s, { firstSoundAt: 2000, endedAt: 4000, endedBy: 'x' }), null, 'it made a sound: not a drop');
-  assert.deepEqual(conversationStartRecord(s, { firstSoundAt: 2500 }), { kind: 'conversation-start', at: 1000, sessionId: 'tai-1', mode: 'qwen-apple', outcome: 'answered', firstSoundMs: 1500 });
+  assert.deepEqual(conversationStartRecord(s, { firstSoundAt: 2500 }), { id: 'start-tai-1-answered', kind: 'conversation-start', at: 1000, sessionId: 'tai-1', mode: 'qwen-apple', outcome: 'answered', firstSoundMs: 1500 });
 });
 
 // ── the scripted LocAI Voice helper ──
@@ -184,7 +184,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.ack_plays_before_
   assert.doesNotMatch(r.generatedText + r.heardText, /Thinking about that/, 'the line is not reply text or history');
   await until(() => records.length === 1, 'turn record');
   const rec = records[0];
-  assert.deepEqual(rec.ack, { doing: 'thinking', line: 0 });
+  assert.deepEqual(rec.ack, { doing: 'thinking', line: 0, heard: true });
   assert.ok(rec.stages.ackOut! < rec.stages.firstAudioOut!, 'firstAudioOut stays the answer\'s first sound');
   assert.doesNotMatch(rec.text.response, /Thinking/);
   // The next slow turn says a different line, and what the turn is doing picks the row.
@@ -340,7 +340,7 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.pocket_ack_kept_a
   assert.equal(ackCmds.length, 1); assert.ok(ACK_LINES.thinking.includes(ackCmds[0].text!)); assert.equal(ackCmds[0].replyId, replies(c)[1].responseId);
   assert.equal(synthesised.length, before, 'no synthesis on the turn');
   assert.ok(!cmds.some(x => (x.cmd === 'speakGenerated' || x.cmd === 'ttsPrefetch' || x.cmd === 'speak') && ACK_LINES.thinking.includes(x.text ?? '')), 'the line is never sent for synthesis');
-  await until(() => records.length === 2, 'records'); assert.deepEqual(records[1].ack, { doing: 'thinking', line: ACK_LINES.thinking.indexOf(ackCmds[0].text!) }); assert.equal(records[0].ack, undefined);
+  await until(() => records.length === 2, 'records'); assert.deepEqual(records[1].ack, { doing: 'thinking', line: ACK_LINES.thinking.indexOf(ackCmds[0].text!), heard: true }); assert.equal(records[0].ack, undefined);
   // Stop while the line plays: it stops, and the answer never speaks.
   ackMs = 1500; replyDelay = 1300;
   await c.submitTyped('One more question for you'); await until(() => events.some(e => e.type === 'ttsStarted' && e.utteranceId === `${replies(c)[2]?.responseId}-ack`), 'line playing', 4000);
