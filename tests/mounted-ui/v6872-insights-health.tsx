@@ -11,7 +11,7 @@ import type { HardwareSample, InsightsSummary, SpeedPoint } from '../../src/util
 import { takeRequestedTestLabView } from '../../src/utils/tai/hostBridge';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 import type { FeelsFast } from '../../src/utils/tai/telemetry/client';
-import { soundLine, unheardLine } from '../../src/components/insights/FeelsFast';
+import { soundLine, unheardLine, silentlyReplacedLine, targetViews } from '../../src/components/insights/FeelsFast';
 import { registerSpeedScriptHost, runSpeedScript, SPEED_SCRIPT, type SpeedScriptProgress } from '../../src/utils/tai/telemetry/speedScript';
 import { skillRows } from '../../src/utils/tai/insights/skillsView';
 const domWindow = document.defaultView!;
@@ -215,20 +215,31 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
   const stat = (n: number, medianMs: number | null, worstTenthMs: number | null) => ({ n, medianMs, worstTenthMs });
   feelsReply = { generatedAt: NOW, days: 7, since: NOW - 7 * DAY, turns: 154,
     toSound: { all: stat(112, 10_400, 31_000), apple: stat(70, 3200, 9000), qwen: stat(42, 14_800, 55_000) },
-    unheard: { n: 42, share: 42 / 154, interrupted: 27, cancelled: 15, reasons: { replaced: 20, 'desk-event': 12, 'talked-over': 2, 'not-recorded': 8 } },
+    unheard: { n: 42, share: 42 / 150, of: 150, replacedBeforeSound: 4, interrupted: 27, cancelled: 15, reasons: { replaced: 20, 'desk-event': 12, 'talked-over': 2, 'not-recorded': 8 } },
     waits: { 'memory-recall': stat(90, 180, 900), 'desk-look': stat(6, 34_000, 55_000) }, beforeRouting: stat(90, 200, 8000), splits: {},
-    qwen: { turns: 42, promptRead: stat(40, 5900, 9000), medianCachedTokens: 0, turnsReported: 40, turnsWithCache: 0 } };
+    qwen: { turns: 42, promptRead: stat(40, 5900, 9000), medianCachedTokens: 0, turnsReported: 40, turnsWithCache: 0 },
+    targets: { measures: { lightFirstSound: stat(30, 2600, 4000), thinkingAck: stat(20, 1800, 2400), thinkingAnswer: stat(20, 7200, 12_000), followUpFirstSound: stat(0, null, null),
+      lightRoutingWaits: { n: 30, waited: 2 }, qwenPromptRead: stat(40, 5900, 9000), finishComplete: { ...stat(12, 700, 900), completeRequest: 12, byDefault: 40 },
+      deskAck: stat(0, null, null), deskAnswer: stat(0, null, null) } } };
+  const fullReply = feelsReply;
   const m = await mount(props(summary()));
   try {
     const card = q(m.host, '[data-ins-feels-fast]')!;
     assert.equal(count('/tai/telemetry/feels-fast?days=7') >= 1, true, 'read from the turn records when Health opens');
     assert.match(q(card, '[data-ins-feels-who="all"]')!.textContent!, /Every reply10s.*Worst tenth 31 s · 112 replies/);
-    assert.ok(q(card, '[data-ins-feels-who="all"]')!.className.includes('is-bad'), '10 s against a 2.5 s target reads as bad');
     assert.match(q(card, '[data-ins-feels-who="apple"]')!.textContent!, /Apple answered3\.2s/); assert.match(q(card, '[data-ins-feels-who="qwen"]')!.textContent!, /Qwen answered15s.*Worst tenth 55 s/);
     assert.equal(q(card, '[data-ins-feels-who="cloud"]'), null, 'a model that answered nothing has no row');
-    assert.match(q(card, '[data-ins-feels-unheard]')!.textContent!, /Replies never heard27%.*42 of 154 · target under 10% \(provisional\)/);
-    assert.match(q(card, '[data-ins-feels-target]')!.textContent!, /first sound within 2\.5 s on a typical turn \(provisional\)/);
-    assert.match(q(card, '[data-ins-feels-unheard-why]')!.textContent!, /42 of 154 replies were never heard: 20 a newer turn replaced it, 12 the Desk Lab handed him something, 8 recorded before reasons were kept, 2 you talked over him\./);
+    // v6.8.7.4 D1: each target, measured against it in plain words; met and missed read differently; nothing provisional.
+    const met = (k: string) => q(card, `[data-ins-feels-measure="${k}"]`)!.dataset.insFeelsMet;
+    assert.deepEqual(['lightFirstSound', 'thinkingAck', 'thinkingAnswer', 'followUpFirstSound', 'lightRoutingWaits', 'qwenPromptRead', 'finishComplete', 'deskAck', 'deskAnswer', 'unheard'].map(met),
+      ['met', 'met', 'missed', 'not-measured', 'missed', 'missed', 'met', 'not-measured', 'not-measured', 'missed']);
+    assert.ok(q(card, '[data-ins-feels-measure="thinkingAnswer"]')!.className.includes('is-bad') && q(card, '[data-ins-feels-measure="lightFirstSound"]')!.className.includes('is-ok'));
+    assert.match(q(card, '[data-ins-feels-measure="lightFirstSound"]')!.textContent!, /2\.6s.*Target within 3 s · met · 30 turns/);
+    assert.match(q(card, '[data-ins-feels-measure="deskAnswer"]')!.textContent!, /Not measured yet · target within 10 s/);
+    assert.match(q(card, '[data-ins-feels-unheard]')!.textContent!, /28%.*Target under 10% · missed · 150 replies/);
+    assert.doesNotMatch(card.textContent!, /provisional/i);
+    assert.match(q(card, '[data-ins-feels-unheard-why]')!.textContent!, /42 of 150 replies were never heard: 20 a newer turn replaced it, 12 the Desk Lab handed him something, 8 recorded before reasons were kept, 2 you talked over him\./);
+    assert.match(q(card, '[data-ins-feels-replaced-silently]')!.textContent!, /4 more were replaced by a newer question before TAI said anything/);
     await click(q(card, '[data-ins-feels-waits] .ui-disclosure-button'));
     assert.deepEqual(qa(card, '[data-ins-feels-wait]').map(li => li.dataset.insFeelsWait), ['desk-look', 'memory-recall'], 'the slowest wait first');
     assert.match(q(card, '[data-ins-feels-wait="desk-look"]')!.textContent!, /Looking at the desk \(whole look\): 34 s typical, 55 s worst tenth \(6 turns\)/);
@@ -236,26 +247,30 @@ await provesAsync({ ...C, id: 'v6874.d0.health_feels_fast_card_and_speed_check',
     // The speed check button: with TAI not open here it says so, and nothing is typed.
     registerSpeedScriptHost(null);
     await click(q(card, '[data-ins-speed-check-start]'));
-    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, /Stopped after 0 of 13: TAI is not open in this window\./);
+    assert.match(q(card, '[data-ins-speed-check="failed"]')!.textContent!, new RegExp(`Stopped after 0 of ${SPEED_SCRIPT.length}: TAI is not open in this window\\.`));
   } finally { await m.unmount(); }
   feelsReply = null;
   const down = await mount(props(summary()));
   try { assert.match(q(down.host, '[data-ins-feels-fast]')!.textContent!, /Couldn’t read the turn records: no store/); } finally { await down.unmount(); }
   assert.match(soundLine('Every reply', { n: 0, medianMs: null, worstTenthMs: null }), /no replies with a sound yet/);
   assert.equal(unheardLine({ turns: 0 } as FeelsFast), 'No replies in this period.');
+  // A launcher from before Gate 1 sends no target measures: every target reads "not measured", never met.
+  const old = { ...fullReply, unheard: { ...fullReply.unheard, replacedBeforeSound: undefined }, targets: undefined } as FeelsFast;
+  assert.ok(targetViews(old).filter(v => v.key !== 'unheard').every(v => v.met === null));
+  assert.equal(silentlyReplacedLine(old), null);
 
   // The script itself: one question at a time, the next only when the reply before it has finished; Stop ends it.
   const typed: string[] = []; let active = false;
   registerSpeedScriptHost({ say: async text => { assert.equal(active, false, 'never typed over a reply still under way'); typed.push(text); active = true; return { accepted: true, done: new Promise<void>(r => setTimeout(() => { active = false; r(); }, 5)) }; }, replyActive: () => active });
   const seen: SpeedScriptProgress[] = [];
   const end = await runSpeedScript({ settleMs: 0, onProgress: p => seen.push(p) });
-  assert.deepEqual([end.state, end.done, end.total], ['finished', 13, 13]); assert.deepEqual(typed, SPEED_SCRIPT.map(t => t.text));
-  assert.deepEqual([SPEED_SCRIPT.filter(t => t.kind === 'light').length, SPEED_SCRIPT.filter(t => t.kind === 'thinking').length, SPEED_SCRIPT.filter(t => t.kind === 'follow-up').length], [5, 5, 3]);
+  assert.deepEqual([end.state, end.done, end.total], ['finished', SPEED_SCRIPT.length, SPEED_SCRIPT.length]); assert.deepEqual(typed, SPEED_SCRIPT.map(t => t.text));
+  assert.deepEqual(['light', 'thinking', 'follow-up', 'apple-may-refuse'].map(k => SPEED_SCRIPT.filter(t => t.kind === k).length), [5, 5, 3, 2]);
   const ac = new AbortController(); typed.length = 0;
   const stopped = await runSpeedScript({ settleMs: 0, signal: ac.signal, onProgress: p => { if (p.done === 2) ac.abort(); } });
   assert.equal(stopped.state, 'stopped'); assert.ok(typed.length <= 3, 'Stop ends the script: no further question is typed');
   registerSpeedScriptHost({ say: async () => ({ accepted: false, reason: 'TAI is still starting.' }), replyActive: () => false });
-  assert.deepEqual(await runSpeedScript({ settleMs: 0 }), { done: 0, total: 13, state: 'failed', reason: 'TAI is still starting.' });
+  assert.deepEqual(await runSpeedScript({ settleMs: 0 }), { done: 0, total: SPEED_SCRIPT.length, state: 'failed', reason: 'TAI is still starting.' });
   registerSpeedScriptHost(null);
 });
 

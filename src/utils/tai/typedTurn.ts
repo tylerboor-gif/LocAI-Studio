@@ -37,7 +37,10 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
     if (ENDED.includes(s.state) || s.mode !== mode) return { accepted: false, reason: s.error?.reason ?? 'TAI could not start.' };
   }
   const origin = o.origin ?? { kind: 'local' as const }, from = originPhrase(origin);
-  if (controller.getSnapshot().activeResponseId) noteUnheardCause('replaced');   // v6.8.7.4 D0: a newer typed turn, not Ty's Stop
+  // v6.8.7.4 D0: a newer typed turn, not Ty's Stop. D1.7: a reply already speaking is not stopped by it (the turn waits for
+  // the reply to finish), so nothing is noted for it.
+  const now = controller.getSnapshot(), active = now.activeResponseId ? now.turns.find(t => t.role === 'assistant' && t.responseId === now.activeResponseId) : null;
+  if (now.activeResponseId && !(active?.role === 'assistant' && (active.delivery === 'playing' || active.playbackStartedAt != null))) noteUnheardCause('replaced');
   const out = await controller.submitTyped(text, { ...(from ? { from } : {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
   return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason };
 }

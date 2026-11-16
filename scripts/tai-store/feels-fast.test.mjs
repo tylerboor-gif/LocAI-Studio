@@ -110,3 +110,38 @@ test('a Desk Lab health reading keeps its analysis rate and processor use; each 
   assert.equal('ownerText' in s[0], false);
   assert.throws(() => tel.putSample({ id: 'x', source: 'somewhere-else' }), /source/);
 });
+
+// v6.8.7.4 D1: each measure Ty and the planner set a target for, read defensively from Gate 1's new fields.
+test('the targets\' measures: light by route.path, thinking acknowledgment and answer, follow-ups, looks, finish, routing waits', () => {
+  const tel = store();
+  const at = (i) => T - 1000 * (i + 1);
+  const withRoute = (t, route, extra = {}) => ({ ...t, route, ...extra });
+  tel.putTurns([
+    withRoute(turn('l1', at(0), 'apple', { sound: 2000 }), { path: 'light' }),
+    withRoute(turn('l2', at(1), 'apple', { sound: 4000, waits: [{ name: 'routing-decision', ms: 900, phase: 'before-routing' }] }), { path: 'light', headStart: 'dropped' }),
+    withRoute(turn('t1', at(2), 'qwen', { sound: 6000, ack: 1400, qwen: { promptReadMs: 1200 } }), { path: 'slow', headStart: 'adopted', escalationReason: 'apple-refused' }),
+    withRoute(turn('f1', at(3), 'qwen', { sound: 3500, qwen: { promptReadMs: 1800 } }), { path: 'slow', preScreen: 'follow-up' }),
+    withRoute(turn('k1', at(4), 'qwen', { sound: 9000, ack: 2000, stages: { pictureCaptured: at(4) + 500 } }), { path: 'slow', intent: 'look' }, { finish: { rule: 'complete-request', silenceMs: 350 } }),
+    withRoute(turn('o1', at(5), 'apple', { sound: 1000 }), null, { finish: { rule: 'default', silenceMs: 1600 } }),   // before Gate 1: no path, not counted as light
+  ]);
+  const f = tel.feelsFast({});
+  const m = f.targets.measures;
+  assert.deepEqual([m.lightFirstSound.n, m.lightFirstSound.medianMs], [2, 3000]);
+  assert.deepEqual(m.lightRoutingWaits, { n: 2, waited: 1 });
+  assert.deepEqual([m.thinkingAck.medianMs, m.thinkingAnswer.medianMs], [1400, 6000], 'the acknowledgment is a thinking turn\'s first sound; the answer is its own');
+  assert.equal(m.followUpFirstSound.medianMs, 3500);
+  assert.deepEqual([m.deskAck.medianMs, m.deskAnswer.medianMs, m.deskAck.n], [2000, 9000, 1]);
+  assert.deepEqual([m.qwenPromptRead.n, m.finishComplete.completeRequest, m.finishComplete.byDefault, m.finishComplete.medianMs], [2, 1, 1, 1600], 'a complete request closed 1.6 s after the end of speech; the default rule is counted, not timed');
+  assert.equal(f.targets.values.lightFirstSoundMs, 3000);
+  assert.deepEqual([f.floor.acknowledged, f.floor.headStartAdopted, f.floor.headStartDropped, f.floor.escalated], [2, 1, 1, 1]);
+});
+
+test('never heard leaves out replies replaced before any sound, in the count and the total; Gate 1\'s reasons are kept', () => {
+  const tel = store();
+  tel.putTurns([turn('h', T - 1000, 'apple', { sound: 2000 }), turn('h2', T - 1100, 'apple', { sound: 2000 }),
+    turn('s1', T - 2000, 'qwen', { delivery: 'cancelled', why: 'replaced-before-sound' }), turn('s2', T - 2100, 'qwen', { delivery: 'cancelled', why: 'replaced-before-sound' }),
+    turn('r1', T - 3000, 'qwen', { delivery: 'interrupted', why: 'late-revision' }), turn('c1', T - 3000, 'apple', { sound: 500, ack: 100, stages: {} })]);
+  const u = tel.feelsFast({}).unheard;
+  assert.deepEqual([u.n, u.of, u.replacedBeforeSound, u.reasons], [1, 4, 2, { 'late-revision': 1 }]);
+  assert.equal(u.share, 0.25);
+});

@@ -6,7 +6,8 @@
 // Notes-only turns (no model) are recorded too, answered by "none".
 import type { TaiAssistantTurnV1, TaiSessionEvent, TaiSessionV1, TaiUserTurnV1, TaiSessionMode } from '../sessionProtocol';
 import type { TaiTurnRecord } from './types';
-import { queueTurnRecord } from './client';
+import { queueDecisionRecord, queueTurnRecord } from './client';
+import { conversationStartRecord } from '../floor/conversationStart';
 import { appleActivity } from './appleActivity';
 import { recentUnheardCause, takeTurnTimings, turnClose } from './turnTimings';
 import type { TurnWait, UnheardReason } from './types';
@@ -49,6 +50,8 @@ export function unheardReasonFor(t: Pick<TaiAssistantTurnV1, 'delivery' | 'ended
 export interface TurnRecorderOptions {
   fingerprintId?: () => string | null;
   queue?: (r: TaiTurnRecord) => void;
+  /** v6.8.7.4 D1.9: where the conversation-start records go (default: the decision records). */
+  queueDecision?: (d: Record<string, unknown>) => void;
   /** Resource sample for local modes (app footprint, memory pressure, thermal). Optional; absent → null. */
   sampleResources?: (mode: TaiSessionMode) => Promise<TaiTurnRecord['resources']>;
   now?: () => number;
@@ -61,6 +64,9 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
   let lastUser: { id: string; finalAt?: number; lastPartialAt?: number } | null = null;
   let last: TaiTurnRecord | null = null;
   const ratings = new Map<string, number>();
+  // v6.8.7.4 D1.9 (measurement only): this conversation's first sound, once; and whether its start was already recorded.
+  let firstSound: { sessionId: string; at: number } | null = null, startRecorded: string | null = null;
+  const recordStart = (d: Record<string, unknown> | null) => { if (d) { try { (opts.queueDecision ?? queueDecisionRecord)(d); } catch { /* measuring never breaks a turn */ } } };
 
   function finalize(s: TaiSessionV1, t: TaiAssistantTurnV1, at: number): void {
     if (done.has(t.responseId)) return;
@@ -130,7 +136,11 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     const at = e.at ?? now();
     switch (e.type) {
       case 'session.requested': appleActivity.mode(s.mode, true); break;
-      case 'session.stopped': appleActivity.mode(s.mode, false); break;
+      case 'session.stopped':
+        appleActivity.mode(s.mode, false);
+        // v6.8.7.4 D1.9: a conversation that ended within 20 s of starting without any sound from TAI.
+        if (startRecorded !== s.sessionId) { startRecorded = s.sessionId; recordStart(conversationStartRecord(s, { endedAt: at, endedBy: e.reason, firstSoundAt: firstSound?.sessionId === s.sessionId ? firstSound.at : null })); }
+        break;
       case 'user.partial': lastUser = { id: e.turnId, lastPartialAt: at, finalAt: lastUser?.id === e.turnId ? lastUser.finalAt : undefined }; break;
       case 'user.final': case 'user.typed': {
         const text = e.text;
@@ -144,7 +154,11 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
         if (e.route.answeredBy === 'apple' && !e.route.refusal) appleActivity.answering(); else if (e.route.tier) appleActivity.routing();
         break;
       case 'response.generated': if (!firstGen.has(e.responseId)) firstGen.set(e.responseId, at); break;
-      case 'playback.started': if (!firstAudio.has(e.responseId)) firstAudio.set(e.responseId, at); break;
+      case 'playback.started':
+        if (!firstAudio.has(e.responseId)) firstAudio.set(e.responseId, at);
+        // v6.8.7.4 D1.9: the conversation's first sound (any of TAI's): one `answered` record, the early-drop rate's denominator.
+        if (firstSound?.sessionId !== s.sessionId) { firstSound = { sessionId: s.sessionId, at }; recordStart(conversationStartRecord(s, { firstSoundAt: at })); }
+        break;
       default: break;
     }
     for (const t of s.turns) if (t.role === 'assistant' && TERMINAL.has(t.delivery) && !done.has(t.responseId)) { finalize(s, t, at); appleActivity.settle(); }

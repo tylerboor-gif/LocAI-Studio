@@ -229,7 +229,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           if (want === 'object' && !deskFact.indicated) want = 'desk';   // nothing is indicated: the whole desk, numbers drawn on
         }
         if (want !== 'none') noteTurnDoing(id, 'looking');
-        if (want !== 'none' && !(await timedWait(id, 'desk-look', desk.look(want, text, by)))) {
+        if (want !== 'none' && !(await timedWait(id, 'desk-look', desk.look(want, text, by, undefined, context.signal)))) {   // v6.8.7.4 D1.1: Pause and Stop reach the look
           // Ty's desk-2 run: a refused look left Apple's model to answer "what is this?" with nothing to see (a minute of
           // silence and a reminders read). LocAI says why he couldn't look instead; no model answers blind.
           const why = desk.refusal();
@@ -317,7 +317,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       if (spec && !adopt) spec.drop();
       // v6.8.7.4 D1.1: Qwen's head start is kept only when the decision is plainly Qwen's; otherwise it ends unheard, unshown.
       let headStart = head as SpeculativeQwen | null;
-      const dropHead = () => { if (headStart) { headStart.drop(); headStart = null; context.onRoute?.({ answeredBy: decision.answer, headStart: 'dropped' }); } };
+      // After the web or the private cloud answered, the fact carries no `answeredBy` (the reducer keeps the one already
+      // reported), so the drop never relabels who answered.
+      const dropHead = (answered = false) => { if (headStart) { headStart.drop(); headStart = null; context.onRoute?.((answered ? { headStart: 'dropped' } : { answeredBy: decision.answer, headStart: 'dropped' }) as import('../sessionProtocol').TaiTurnRoute); } };
       if (headStart && !(decision.answer === 'qwen' && decision.intent !== 'calendar')) dropHead();
       // The floor's reading of the turn: light is LocAI's own rule sending it straight to Apple for a short answer.
       const path = decision.answer === 'apple' && decision.tier === 'rules' && appleReady && decision.intent !== 'calendar' && decision.intent !== 'file-search' ? 'light' as const : 'slow' as const;
@@ -333,11 +335,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       // web pages on (browser/webLookup.ts). Null: web pages are off or the turn is not fresh; answer as before.
       if (context.freshLookup && decision.needsFreshInformation === true && !context.hostRead) {
         const web = await timedWait(id, 'web-lookup', context.freshLookup(decision));
-        if (web != null) { dropHead(); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
+        if (web != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: decision.answer }); return settle(decision.answer, web); }
       }
       if (context.cloudAuto && !adopt && decision.intent !== 'look') {   // a turn with a picture never goes up
         const cloud = await timedWait(id, 'private-cloud', context.cloudAuto(decision, 'route'));
-        if (cloud != null) { dropHead(); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
+        if (cloud != null) { dropHead(true); brain.onEvent?.({ type: 'answered', decisionId: decision.decisionId, by: 'cloud' }); return settle('cloud', cloud); }
       }
       let escalationReason: string | undefined, overWindow: AppleOverWindow | null = null;
       if (decision.answer === 'apple' && appleReady && decision.intent === 'calendar' && appleTools.includes('calendar_read')) {
@@ -440,7 +442,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const ctx: TaiResponderContext = { ...context, signal: ac.signal, cloudAuto: undefined, hold,
       ...(context.onText ? { onText: (d: string) => { if (live) sink?.(d); else kept.push(() => sink?.(d)); } } : {}),
       onRoute: later(context.onRoute), onReceipt: later(context.onReceipt), onEvidence: later(context.onEvidence), onDelivery: later(context.onDelivery) };
-    const run = (async () => qwen.respond(text, withSenses(await assisted(ctx), await timedWait(context.currentTurnId, 'senses', senseTurn(undefined, ctx, text)))))();
+    const run = (async () => {
+      const prepared = withSenses(await assisted(ctx), await timedWait(context.currentTurnId, 'senses', senseTurn(undefined, ctx, text)));
+      if (ac.signal.aborted) throw new DOMException('Cancelled', 'AbortError');   // dropped before Qwen was asked: no request
+      return qwen.respond(text, prepared);
+    })();
     run.catch(() => undefined);
     const unlink = () => context.signal?.removeEventListener('abort', onAbort);
     return {

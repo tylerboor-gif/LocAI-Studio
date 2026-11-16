@@ -122,7 +122,7 @@ test('the thinking turns, the follow-ups and the week\'s waits read the same rec
   const { run: followUp } = await import('./probes/onit-turns-follow-up.mjs');
   const { run: weekWaits } = await import('./probes/onit-week-waits.mjs');
   setScriptSince(T);
-  const recs = SCRIPT.filter((t) => t.kind !== 'light').map((t, i) => rec(t.text, T + 1000 * (i + 1), { by: 'qwen', sound: 9000, qwen: { promptTokens: 1400, promptReadMs: t.kind === 'follow-up' ? 900 : 6000, cachedPromptTokens: t.kind === 'follow-up' ? 1100 : 0, ttftMs: 6500 },
+  const recs = SCRIPT.filter((t) => t.kind === 'thinking' || t.kind === 'follow-up').map((t, i) => rec(t.text, T + 1000 * (i + 1), { by: 'qwen', sound: 9000, qwen: { promptTokens: 1400, promptReadMs: t.kind === 'follow-up' ? 900 : 6000, cachedPromptTokens: t.kind === 'follow-up' ? 1100 : 0, ttftMs: 6500 },
     waits: [{ name: 'memory-recall', ms: 150, phase: 'before-routing' }] }));
   const ctx = (turns) => ({ root: ROOT, now: () => T + 600_000, fetchImpl: launcherWith(turns) });
   const th = await thinking(ctx(recs)), fu = await followUp(ctx(recs));

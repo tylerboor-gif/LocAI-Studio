@@ -136,23 +136,55 @@ export function markAppleSupplied(seen: AppleSeen, c: Pick<AppleCatchUp, 'suppli
   if (currentTurnId) { seen.ids.add(currentTurnId); seen.ownReplyAfter = currentTurnId; }
 }
 
+/** v6.8.7.4 Gate 1: LocAI's own rule calls this a light turn (a short answer, no tools). Set by the caller on the responder
+ *  context as `light: true`; a calendar-scoped turn is never light. */
+export function isLightTurn(context: TaiResponderContext): boolean {
+  return (context as { light?: boolean }).light === true && (context.toolScope ?? context.toolFocus) !== 'calendar';
+}
+const TIME_WORDS = /\b(?:today|tonight|tomorrow|yesterday|date|dates|day|days|week|weekend|month|year|years|time|clock|o'?clock|now|morning|afternoon|evening|ago|age|old|birthday|until|since|monday|tuesday|wednesday|thursday|friday|saturday|sunday|january|february|march|april|may|june|july|august|september|october|november|december)\b|\b(?:19|20)\d\d\b/i;
+/** v6.8.7.4 Gate 1: a light turn's clock line. Only when the owner's words touch a date or time (round 2 R.2: a date line on
+ *  every simple turn made Apple open "12 plus 30" with date commentary), and then short: the date, the time, whose clock. */
+export function lightDateLine(userText: string, d: Date = new Date()): string {
+  if (!TIME_WORDS.test(userText)) return '';
+  const date = d.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+  return `It is ${date}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, by the owner's Mac clock.`;
+}
+
+/** One native session of this brain. `tools` declares the read tools the snapshot offers; `light` declares none (Apple's
+ *  tool-less working profile), for light turns. Each keeps its own record of the shared turns it has seen. */
+interface AppleSlot { kind: 'tools' | 'light'; id: string | null; hash: string; personaHash: string; instructions: string; tools: AppleToolSet; seen: AppleSeen; lock: Promise<unknown> }
+
 export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManifest; sessionPrefix?: string; refusalAsReply?: boolean; config?: () => TaiConfigValues['apple']; tools?: boolean; toolDeadlineMs?: number;
   /** v6.8.7: refuse (AppleOverWindow) instead of sending a packed request over Apple's window, so the caller's fallback answers. */
   refuseOverWindow?: () => boolean } = {}): AppleBrain {
   const refusalAsReply = opts.refusalAsReply ?? true;
   const invoke = opts.invoke ?? defaultInvoke;
   const manifest = opts.manifest ?? BRAIN_MANIFESTS['apple-intelligence'];
-  /* v6.8.6.4 Gate 4 (TAI09): which shared-conversation turns this native session has already seen. */
-  const seen: AppleSeen = { ids: new Set<string>(), ownReplyAfter: null };
+  const NO_TOOLS: AppleToolSet = { decls: [], byName: new Map(), hash: 'none' };
+  /* v6.8.6.4 Gate 4 (TAI09): which shared-conversation turns each native session has already seen (per session: a turn
+     the light session answered is caught up in the tool session, and the other way round). */
+  const slot = (kind: AppleSlot['kind']): AppleSlot => ({ kind, id: null, hash: '', personaHash: '', instructions: '', tools: NO_TOOLS, seen: { ids: new Set<string>(), ownReplyAfter: null }, lock: Promise.resolve() });
+  const main = slot('tools'), light = slot('light');
   /** v6.8.6.5 Gate 4: what the last Apple turn's catch-up actually supplied (for the "what the model saw" record). */
   let lastCatchUp: { supplied: number; partial: number; omitted: number; omittedIds: string[] } | null = null;
-  let sessionId: string | null = null, openedHash = '', openedPersonaHash = '', readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
+  let readiness: AppleReadiness | null = null, osBuild = 'Unknown', lastMetrics: AppleReplyMetrics | null = null;
   const sessionGuardrails = opts.config?.().guardrails ?? 'default';
   let openedGuardrails: string | null = null;
-  const NO_TOOLS: AppleToolSet = { decls: [], byName: new Map(), hash: 'none' };
-  let toolSet: AppleToolSet = NO_TOOLS;
-  let openedInstructions = '';
+  /* v6.8.7.4 Gate 1: replies in flight (sessions are only reopened or prewarmed in the background when none is), the
+     behaviour text the sessions were last opened with, and a count of closes (a background open that a close overtook
+     does not leave a session behind). */
+  let active = 0, lastBehavior: string | null = null, closes = 0;
   const currentTools = (): AppleToolSet => opts.tools ? appleToolList(currentCapabilitySnapshot()) : NO_TOOLS;
+  /** A separate light session only pays when the tool session declares tools; otherwise that session is already tool-less. */
+  const separateLight = () => currentTools().decls.length > 0;
+  const prewarmSlot = async (s: AppleSlot) => {
+    if (!s.id) return;
+    try { await invoke('senses', 'appleModel', 'prewarm', { sessionId: s.id }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
+  };
+  const closeSlot = async (s: AppleSlot) => {
+    const id = s.id; s.id = null; s.hash = ''; s.personaHash = ''; s.instructions = ''; s.tools = NO_TOOLS;
+    if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
+  };
   const brain: AppleBrain = {
     manifest, source: 'apple-intelligence', label: "Apple Intelligence · Apple's on-device model", streaming: true,
     get model() { return { requested: 'apple-on-device', resolved: osBuild === 'Unknown' ? null : `apple-on-device · macOS ${osBuild}` }; },
@@ -175,15 +207,16 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       const a = await brain.availability!();
       if (!a.available) throw new AppleUnavailable(readiness ?? 'unknown', a.reason ?? 'Apple Intelligence is unavailable.');
       if (opts.tools) await refreshCapabilityInputs();   // before the session opens: never on a reply's critical path
-      await open(loadTaiBehavior().text, signal);
+      const behaviorText = loadTaiBehavior().text;
+      await open(main, behaviorText, signal, false);
+      // v6.8.7.4 Gate 1: the light session is opened now too, so a light turn finds it open and warm. If it cannot open,
+      // light turns use the tool session, as before.
+      if (separateLight()) await open(light, behaviorText, signal, false).catch(() => undefined);
       await brain.prewarm();
     },
-    toolNames: () => toolSet.decls.map(d => d.name),
+    toolNames: () => main.tools.decls.map(d => d.name),
     offeredToolNames: () => currentTools().decls.map(d => d.name),
-    async prewarm() {
-      if (!sessionId) return;
-      try { await invoke('senses', 'appleModel', 'prewarm', { sessionId }, { deadlineMs: 5000, trace: false }); } catch { /* prewarm is an optimisation; never fatal */ }
-    },
+    async prewarm() { await Promise.all([prewarmSlot(main), prewarmSlot(light)]); },
     async summarize(text: string, signal?: AbortSignal) {
       // v6.8.6.5 Gate 5: a summary is background work: it waits while an owner-facing Apple reply runs (bounded by fairness).
       // v6.8.6.6 Gate 1e: the signal it is given carries a preemption when the owner speaks or types; aborting the call
@@ -195,8 +228,8 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       return { summary: String(result.values.summary ?? ''), ms: result.ms };
     },
     async close() {
-      const id = sessionId; sessionId = null; openedHash = ''; openedPersonaHash = ''; openedInstructions = ''; toolSet = NO_TOOLS;
-      if (id) await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
+      closes++;
+      await Promise.all([closeSlot(main), closeSlot(light)]);
     },
     async respond(userText: string, context: TaiResponderContext) {
       context = await timedWait(context.currentTurnId, 'hands-context', withHandsTaskContext(userText, context));   // v6.8.7.4 D0
@@ -208,99 +241,141 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
         context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'This Apple conversation route has no image attachment. Native window inspection is a separate approved surface; nothing captured here.' });
         context.onText?.(reply); return reply;
       }
-      await timedWait(context.currentTurnId, 'apple-session-open', open(context.behaviorText ?? loadTaiBehavior().text, signal));
-      const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
-      const tools = toolSet, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
-      // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
-      // dispatch). Round 2's adversarial turn read the calendar four times and overflowed the model's context.
-      const sameCall = new Map<string, Promise<{ result?: string; error?: string; receipt: AppleToolReceipt }>>();
-      // v6.8.6.3 Gate S round 3 (TOOLS-01): which offered tools this turn's words make eligible (least privilege). A call to
-      // an ineligible one is refused before the dispatcher, like an out-of-scope call; reasons are rule names only.
-      const offered = [...new Set(tools.byName.values())];
-      const eligibility = new Map(offered.map(cap => [cap, toolEligibility(cap, userText, context.toolScope ?? context.toolFocus)]));
-      const anyEligible = [...eligibility.values()].some(e => e.eligible);
-      // v6.8.6.2 Gate D: the model asks (a toolCall chunk); the dispatcher answers; LocAI Senses resumes the model.
-      const onTool = (c: { callId?: unknown; name?: unknown; arguments?: unknown }) => {
-        const callId = String(c.callId ?? ''), name = String(c.name ?? '');
-        answering.push((async () => {
-          const over = toolReceipts.length >= APPLE_TOOL_LIMITS.maxCallsPerTurn;
-          const key = `${name}|${JSON.stringify(c.arguments ?? null)}`, earlier = sameCall.get(key);
-          const a = earlier ? await earlier.then(x => ({ ...x, receipt: { ...x.receipt, ms: 0, outcome: x.receipt.outcome === 'ok' ? 'repeat' : x.receipt.outcome } }))
-            // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn uses no tools. The call is answered with a refusal and never
-            // reaches the dispatcher (round 1: a math question read Projects and the calendar).
-            : context.toolScope === 'none' ? { error: 'No tools are needed for this turn; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'out-of-scope', resultChars: 0 } }
-            : eligibility.get(tools.byName.get(name) ?? '')?.eligible === false ? { error: 'That tool is not needed for this question; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'not-relevant', resultChars: 0 } }
-            : over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
-            : await (() => { const p = answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal }); sameCall.set(key, p); return p; })();
-          toolReceipts.push(a.receipt);
-          await invoke('senses', 'appleModel', 'toolResult', { sessionId, callId, ...(a.result != null ? { result: a.result } : { error: a.error }) }, { deadlineMs: 5000, trace: false }).catch(() => undefined);   // late or ended: LocAI Senses already answered the model
-        })());
-      };
-      try {
-        const gen = opts.config?.();
-        const workingMode = workingProfileFor(userText);
-        // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
-        const prompt = `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${workingGuidance(workingMode)}${context.appleExit ? `\n\n${APPLE_EXIT_LINE}` : ''}\n\nThe owner says: ${userText}`;
-        const requestBudget = estimateAppleRequest({ prompt, instructions: openedInstructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
-        if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
-        // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
-        markTurn(context.currentTurnId, 'appleRequestStart');
-        const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
-          'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,
-            ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
-          { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
-        await Promise.allSettled(answering);
-        markAppleSupplied(seen, catchUpDetail, context.currentTurnId);
-        /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
-        void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
-          supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
-            ...(context.memory?.compact.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
-            ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
-            ...(context.hostData ? context.hostData.items : []),
-            { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: userText.length, extent: 'full' as const }],
-          summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: `catch-up bound (newest 8 turns, ${APPLE_CATCH_UP.maxChars} characters: the history slice)` })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
-          budget: { basis: requestBudget.basis, inputTokens: requestBudget.inputTokens, chars: requestBudget.chars },
-          destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
-        lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
-        lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: openedPersonaHash };
-        brain.onMetrics?.(lastMetrics);
-        const contextManifest: import('../sessionProtocol').ContextManifest = (await packContextExact({ route: 'apple', instructions: `${openedInstructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
-          ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
-          ...(context.memory?.compact.text ? { memory: [{ id: 'tai-memory', text: context.memory.compact.text }] } : {}),
-          ...(catchUp ? { history: catchUpDetail.lines.map(l => ({ id: l.id, kind: 'turn', text: l.line })) } : {}) }, invoke, { deadlineMs: 'per-text' })).manifest;   // after the reply: never delays speech
-        // v6.8.7.3 D1: the earlier turns this reply had: those supplied above, plus the ones Apple's own session retains.
-        const acct = result.contextAccounting;
-        contextManifest.retained = { turns: acct?.retainedTurns ?? null, tokens: acct?.retainedTranscriptTokens ?? null, basis: acct?.retainedBasis ?? 'not-reported' };
-        context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
-          ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
-        if (opts.tools) void refreshCapabilityInputs().catch(() => undefined);   // after the reply: fresh facts for the next turn
-        return result.text;
-      } catch (e) {
-        if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
-          lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: openedPersonaHash };
-          brain.onMetrics?.(lastMetrics);
-          // A real guardrail refusal from Apple's filter (resultClass guardrail-refusal), not a model's own decline and not LocAI.
-          context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics), ...appleConfig(opts.config?.()) });
-          if (refusalAsReply) { context.onText?.(APPLE_REFUSAL_REPLY); return APPLE_REFUSAL_REPLY; }
-          throw new AppleGuardrailRefusal();
-        }
-        if (e instanceof NativeCallError && e.code === 'unavailable') throw new AppleUnavailable('unknown', e.message);
-        throw e;
-      }
+      active++;
+      try { return await reply(userText, context, signal); } finally { active--; }
     },
   };
+  async function reply(userText: string, context: TaiResponderContext, signal: AbortSignal): Promise<string> {
+    const behaviorText = context.behaviorText ?? loadTaiBehavior().text;
+    // v6.8.7.4 Gate 1: a light turn runs on the session that declares no tools (Apple's tool-less working profile, and no
+    // tool schemas in its context). With no room for a second native session, the tool session answers it as before.
+    let isLight = isLightTurn(context), s = main;
+    if (isLight && separateLight()) {
+      try { await timedWait(context.currentTurnId, 'apple-session-open', open(light, behaviorText, signal)); s = light; }
+      catch (e) { if (!(e instanceof NativeCallError && e.code === 'busy')) throw e; isLight = false; }
+    }
+    if (s === main) await timedWait(context.currentTurnId, 'apple-session-open', open(main, behaviorText, signal));
+    const sessionId = s.id, seen = s.seen, instructions = s.instructions;
+    const catchUpDetail = appleCatchUpDetail(context.history ?? [], seen, context.currentTurnId), catchUp = catchUpDetail.text;
+    const tools = s.tools, toolReceipts: AppleToolReceipt[] = [], answering: Promise<void>[] = [];
+    // Gate S R2: the same tool with the same arguments in one turn is answered from the first result (no second
+    // dispatch). Round 2's adversarial turn read the calendar four times and overflowed the model's context.
+    const sameCall = new Map<string, Promise<{ result?: string; error?: string; receipt: AppleToolReceipt }>>();
+    // v6.8.6.3 Gate S round 3 (TOOLS-01): which offered tools this turn's words make eligible (least privilege). A call to
+    // an ineligible one is refused before the dispatcher, like an out-of-scope call; reasons are rule names only.
+    const offered = [...new Set(tools.byName.values())];
+    const eligibility = new Map(offered.map(cap => [cap, toolEligibility(cap, userText, context.toolScope ?? context.toolFocus)]));
+    const anyEligible = [...eligibility.values()].some(e => e.eligible);
+    // v6.8.6.2 Gate D: the model asks (a toolCall chunk); the dispatcher answers; LocAI Senses resumes the model.
+    const onTool = (c: { callId?: unknown; name?: unknown; arguments?: unknown }) => {
+      const callId = String(c.callId ?? ''), name = String(c.name ?? '');
+      answering.push((async () => {
+        const over = toolReceipts.length >= APPLE_TOOL_LIMITS.maxCallsPerTurn;
+        const key = `${name}|${JSON.stringify(c.arguments ?? null)}`, earlier = sameCall.get(key);
+        const a = earlier ? await earlier.then(x => ({ ...x, receipt: { ...x.receipt, ms: 0, outcome: x.receipt.outcome === 'ok' ? 'repeat' : x.receipt.outcome } }))
+          // v6.8.6.3 Gate S round 2 (CORR-04): a simple turn uses no tools. The call is answered with a refusal and never
+          // reaches the dispatcher (round 1: a math question read Projects and the calendar).
+          : context.toolScope === 'none' ? { error: 'No tools are needed for this turn; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'out-of-scope', resultChars: 0 } }
+          : eligibility.get(tools.byName.get(name) ?? '')?.eligible === false ? { error: 'That tool is not needed for this question; answer directly.', receipt: { name, capability: tools.byName.get(name) ?? 'none', ms: 0, outcome: 'not-relevant', resultChars: 0 } }
+          : over ? { error: 'This turn already used its tool calls.', receipt: { name, capability: 'none', ms: 0, outcome: 'limit', resultChars: 0 } }
+          : await (() => { const p = answerAppleToolCall(tools, { callId, name, arguments: c.arguments }, { turnId: context.currentTurnId, sessionId: context.sessionId, signal }); sameCall.set(key, p); return p; })();
+        toolReceipts.push(a.receipt);
+        await invoke('senses', 'appleModel', 'toolResult', { sessionId, callId, ...(a.result != null ? { result: a.result } : { error: a.error }) }, { deadlineMs: 5000, trace: false }).catch(() => undefined);   // late or ended: LocAI Senses already answered the model
+      })());
+    };
+    try {
+      const gen = opts.config?.();
+      const workingMode = workingProfileFor(userText);
+      // Working-state guidance sits next to the owner's words so the turn still opens with its date or scope line.
+      // v6.8.7.4 Gate 1: a light turn carries no full date line, scope line or conversation guidance (its session has no
+      // tools to scope; the hand-up line and the owner's words say what to answer); a short date line only when the
+      // owner's words are about a date or time; another working state's guidance stays.
+      const prompt = isLight
+        ? `${[catchUp, lightDateLine(userText), context.hostRead, context.memory?.compact.text, context.hostData?.text, workingMode === 'conversation' ? '' : workingGuidance(workingMode), context.appleExit ? APPLE_EXIT_LINE : ''].filter(Boolean).map(p => `${p}\n\n`).join('')}The owner says: ${userText}`
+        : `${catchUp ? `${catchUp}\n\n` : ''}${context.toolScope === 'none' ? '' : `${nowLine()}\n\n`}${context.hostRead ? `${context.hostRead}\n\n` : ''}${scopeLine(context.toolScope ?? context.toolFocus, tools.decls.length > 0, anyEligible)}${context.memory?.compact.text ? `${context.memory.compact.text}\n\n` : ''}${context.hostData ? `${context.hostData.text}\n\n` : ''}${workingGuidance(workingMode)}${context.appleExit ? `\n\n${APPLE_EXIT_LINE}` : ''}\n\nThe owner says: ${userText}`;
+      const requestBudget = estimateAppleRequest({ prompt, instructions, tools: tools.decls, outputTokens: gen?.maxTokens ?? undefined });
+      if (requestBudget.currentRequestOverBudget && opts.refuseOverWindow?.()) throw new AppleOverWindow(requestBudget.inputTokens + requestBudget.reservedOutputTokens, requestBudget.contextTokens);
+      // v6.8.6.5 Gate 5: an owner-facing Apple reply goes ahead of background summaries on Apple's model.
+      markTurn(context.currentTurnId, 'appleRequestStart');
+      const { result, receipt } = await withPriority(RESOURCES.appleModel, 'interactive', () => invoke<{ contextAccounting?: AppleReplyMetrics['contextAccounting']; text: string; ttftMs: number | null; totalMs: number; chars: number; estTokens: number; prewarmed: boolean; turn: number; compacted: boolean; overflowEvents: number }>(
+        'senses', 'appleModel', 'respond', { sessionId, prompt, workingMode, stream: !!context.onText,
+          ...(gen?.temperature != null ? { temperature: gen.temperature } : {}), ...(gen?.maxTokens != null ? { maxTokens: gen.maxTokens } : {}) },
+        { signal, deadlineMs: 60000, onChunk: (c) => { const k = c as { type?: string; delta?: string }; if (k.type === 'toolCall') { onTool(k as never); return; } if (k.delta) context.onText?.(k.delta); } }), { signal });
+      await Promise.allSettled(answering);
+      markAppleSupplied(seen, catchUpDetail, context.currentTurnId);
+      /* v6.8.6.5 Gate 4b: "what the model saw" for this Apple call (metadata only). */
+      void recordModelSaw({ surface: 'tai', label: 'TAI · Apple Intelligence (on-device)', provider: 'apple-intelligence', model: `apple-on-device · macOS ${osBuild}`, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}),
+        supplied: [...catchUpDetail.supplied.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'full' as const })), ...catchUpDetail.partial.map(id => ({ id, kind: 'conversation-turn', revision: 'unknown', chars: null, extent: 'partial' as const })),
+          ...(context.memory?.compact.ids ?? []).map(id => ({ id, kind: 'tai-memory', revision: 'unknown', chars: null, extent: 'full' as const })),
+          ...(context.hostRead ? [{ id: 'host-read', kind: 'host-read', revision: 'unknown', chars: context.hostRead.length, extent: 'full' as const }] : []),
+          ...(context.hostData ? context.hostData.items : []),
+          { id: context.currentTurnId ?? 'current-turn', kind: 'current-turn', revision: 'unknown', chars: userText.length, extent: 'full' as const }],
+        summaries: [], omitted: [...catchUpDetail.omitted.map(id => ({ id, kind: 'conversation-turn', reason: `catch-up bound (newest 8 turns, ${APPLE_CATCH_UP.maxChars} characters: the history slice)` })), { id: 'native-session', kind: 'session', reason: 'turns already in Apple\'s own session transcript are not re-sent; their extent after native compaction is unknown' }],
+        budget: { basis: requestBudget.basis, inputTokens: requestBudget.inputTokens, chars: requestBudget.chars },
+        destination: { offDevice: false, decision: 'local-only', reason: 'Apple Intelligence on this Mac.' }, requestDigest: '', coverage: 'itemized' }).catch(() => undefined);
+      lastCatchUp = { supplied: catchUpDetail.supplied.length, partial: catchUpDetail.partial.length, omitted: catchUpDetail.omitted.length, omittedIds: catchUpDetail.omitted.slice(-16) };
+      lastMetrics = { contextAccounting: result.contextAccounting, ttftMs: result.ttftMs, totalMs: result.totalMs, chars: result.chars, estTokens: result.estTokens, prewarmed: result.prewarmed, turn: result.turn, compacted: result.compacted, overflowEvents: result.overflowEvents, resultClass: receipt.resultClass, osBuild: receipt.osBuild, personaHash: s.personaHash };
+      brain.onMetrics?.(lastMetrics);
+      const contextManifest: import('../sessionProtocol').ContextManifest = (await packContextExact({ route: 'apple', instructions: `${instructions}\n${context.hostRead ?? ''}`, tools: tools.decls, message: userText,
+        ...(context.hostData ? { passages: [{ id: 'host-data', kind: 'host-data', text: context.hostData.text }] } : {}),
+        ...(context.memory?.compact.text ? { memory: [{ id: 'tai-memory', text: context.memory.compact.text }] } : {}),
+        ...(catchUp ? { history: catchUpDetail.lines.map(l => ({ id: l.id, kind: 'turn', text: l.line })) } : {}) }, invoke, { deadlineMs: 'per-text' })).manifest;   // after the reply: never delays speech
+      // v6.8.7.3 D1: the earlier turns this reply had: those supplied above, plus the ones Apple's own session retains.
+      const acct = result.contextAccounting;
+      contextManifest.retained = { turns: acct?.retainedTurns ?? null, tokens: acct?.retainedTranscriptTokens ?? null, basis: acct?.retainedBasis ?? 'not-reported' };
+      context.onRoute?.({ answeredBy: 'apple', apple: routeApple(lastMetrics), ...appleConfig(gen), contextManifest, ...(toolReceipts.length ? { tools: toolReceipts } : {}), ...(context.toolScope ? { toolScope: context.toolScope } : {}), ...(context.toolFocus ? { toolFocus: context.toolFocus } : {}),
+        ...(offered.some(c => PERSONAL_DATA_TOOLS.includes(c)) ? { toolEligibility: [...eligibility.values()].filter(e => PERSONAL_DATA_TOOLS.includes(e.capability)) } : {}) });
+      // After the reply: fresh facts for the next turn, then (when no reply is running) any reopen they need and a prewarm,
+      // so the next turn finds its session open and warm.
+      void (opts.tools ? refreshCapabilityInputs() : Promise.resolve()).catch(() => undefined).then(settle);
+      return result.text;
+    } catch (e) {
+      if (e instanceof NativeCallError && e.code === 'guardrail-refusal') {
+        lastMetrics = { ttftMs: null, totalMs: e.receipt?.ms ?? 0, chars: 0, estTokens: 0, prewarmed: false, turn: 0, compacted: false, overflowEvents: 0, resultClass: 'guardrail-refusal', osBuild: e.receipt?.osBuild ?? osBuild, personaHash: s.personaHash };
+        brain.onMetrics?.(lastMetrics);
+        // A real guardrail refusal from Apple's filter (resultClass guardrail-refusal), not a model's own decline and not LocAI.
+        context.onRoute?.({ answeredBy: refusalAsReply ? 'apple' : 'none', refusal: true, apple: routeApple(lastMetrics), ...appleConfig(opts.config?.()) });
+        if (refusalAsReply) { context.onText?.(APPLE_REFUSAL_REPLY); return APPLE_REFUSAL_REPLY; }
+        throw new AppleGuardrailRefusal();
+      }
+      if (e instanceof NativeCallError && e.code === 'unavailable') throw new AppleUnavailable('unknown', e.message);
+      throw e;
+    }
+  }
   const routeApple = (m: AppleReplyMetrics) => ({ ttftMs: m.ttftMs, totalMs: m.totalMs, chars: m.chars, estTokens: m.estTokens, prewarmed: m.prewarmed, compacted: m.compacted, overflowEvents: m.overflowEvents, resultClass: m.resultClass, osBuild: m.osBuild });
   const appleConfig = (gen?: TaiConfigValues['apple']) => gen ? { appleConfig: { ...configReceipt('apple', gen), ...(openedGuardrails ? { effectiveGuardrails: openedGuardrails } : {}) } } : {};
-  async function open(behaviorText: string, signal: AbortSignal) {
+  /** v6.8.7.4 Gate 1: after a reply, while no reply runs: reopen a session whose instructions or tools changed (off the next
+   *  turn's path), close a light session no longer needed, and prewarm what stays open. Never fatal. */
+  async function settle() {
+    const c = closes;
+    for (const s of [main, light]) {
+      if (active > 0 || c !== closes || !s.id || lastBehavior == null) return;
+      if (s === light && !separateLight()) { await (light.lock = light.lock.then(() => closeSlot(light)).catch(() => undefined)); continue; }
+      const reopened = await open(s, lastBehavior, new AbortController().signal).catch(() => true);
+      if (!reopened && active === 0 && c === closes) await prewarmSlot(s);
+    }
+  }
+  /** Open (or keep) one native session. Opens of one session run one at a time. Resolves true when it (re)opened one. */
+  function open(s: AppleSlot, behaviorText: string, signal: AbortSignal, warm = true): Promise<boolean> {
+    const run = s.lock.then(() => openNow(s, behaviorText, signal, warm));
+    s.lock = run.catch(() => undefined);
+    return run;
+  }
+  async function openNow(s: AppleSlot, behaviorText: string, signal: AbortSignal, warm: boolean): Promise<boolean> {
     // v6.8.6.2 Gate G: with tools on (the production Apple brains), the compact persona names what LocAI can do from the
     // capability snapshot (≤ 6 short lines); switched-off or unready capabilities are absent.
-    const persona = personaFor(manifest, behaviorText, opts.tools ? compactCapabilityFacts(currentCapabilitySnapshot()) : undefined);
-    const tools = currentTools(), wanted = `${persona.hash}|${tools.hash}`;
-    if (sessionId && openedHash === wanted) return;
-    if (sessionId) await brain.close!();
-    const id = `${opts.sessionPrefix ?? 'tai'}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    // v6.8.7.4 Gate 1: the light session declares no tools, so it is not told it may ask LocAI to look things up; every
+    // other fact is the same. The hash is of the instruction text and the tool names, so a snapshot change that alters
+    // neither reopens nothing.
+    const facts = opts.tools ? compactCapabilityFacts(currentCapabilitySnapshot()) : undefined;
+    const persona = personaFor(manifest, behaviorText, s.kind === 'light' ? facts?.filter(f => f.id !== 'lc.tools') : facts);
+    const tools = s.kind === 'light' ? NO_TOOLS : currentTools(), wanted = `${persona.hash}|${tools.hash}`;
+    lastBehavior = behaviorText;
+    if (s.id && s.hash === wanted) return false;
+    if (s.id) await closeSlot(s);
+    const c = closes;
+    const id = `${opts.sessionPrefix ?? 'tai'}-${s.kind === 'light' ? 'light-' : ''}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const permissive = sessionGuardrails !== 'default';
-    openedInstructions = persona.text;
     const { result } = await invoke<{ guardrails?: string }>('senses', 'appleModel', 'open', { sessionId: id, instructions: persona.text, ...(permissive ? { guardrails: sessionGuardrails } : {}),
       ...(tools.decls.length ? { tools: tools.decls, ...(opts.toolDeadlineMs ? { toolDeadlineMs: opts.toolDeadlineMs } : {}) } : {}) }, { signal, deadlineMs: 15000, trace: false });
     // The mode is what LocAI Senses says it opened, never what was asked. Asking for Permissive from a build that cannot
@@ -309,8 +384,15 @@ export function createAppleBrain(opts: { invoke?: Invoke; manifest?: BrainManife
       await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
       throw new AppleUnavailable('unknown', 'Your Apple setting asks for Permissive content transformations, but this LocAI Senses build did not open with them. Choose Default in the Apple card, or rebuild LocAI Senses on this Mac. Nothing else changed.');
     }
-    seen.ids.clear(); seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
-    sessionId = id; openedHash = wanted; openedPersonaHash = persona.hash; toolSet = tools; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    if (c !== closes) {   // the brain was closed while this opened: leave nothing behind
+      await invoke('senses', 'appleModel', 'close', { sessionId: id }, { deadlineMs: 5000, trace: false }).catch(() => undefined);
+      throw new AppleUnavailable('unknown', 'The Apple session was closed while it opened.');
+    }
+    s.seen.ids.clear(); s.seen.ownReplyAfter = null;   // a new native session has no transcript: the next turn catches it up
+    s.id = id; s.hash = wanted; s.personaHash = persona.hash; s.instructions = persona.text; s.tools = tools; openedGuardrails = result?.guardrails ?? (permissive ? null : 'default');
+    // v6.8.7.4 Gate 1: every (re)open is prewarmed at once, never awaited by the turn that opened it.
+    if (warm) void prewarmSlot(s);
+    return true;
   }
   return brain;
 }

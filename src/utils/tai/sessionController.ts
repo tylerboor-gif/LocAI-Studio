@@ -17,9 +17,6 @@ import {
   type TaiSessionEvent, type TaiSessionMode, type TaiSessionV1, type TaiSpendBasisV1,
 } from './sessionProtocol';
 import type { TaiAdapterEvent, TaiVoiceAdapter } from './voiceAdapter';
-import { withdrawUnheardCause } from './telemetry/turnTimings';
-import { queueDecisionRecord } from './telemetry/client';
-import { conversationStartRecord } from './floor/conversationStart';
 
 export interface TaiPaidConsent {
   /** The exact published base rate the owner saw and accepted. Must match the adapter disclosure. */
@@ -63,8 +60,6 @@ export interface TaiSessionControllerOptions {
   /** v6.8.6.3 Gate A (A04): the host's Zero-egress check. A sentence means a session that would leave this Mac (any
    *  adapter whose egress is not 'none') must not connect; null means it may. The controller itself reads no settings. */
   egressBlocked?: () => string | null;
-  /** v6.8.7.4 D1.9: where the conversation-start record goes (default: the decision records, telemetry/client.ts). */
-  recordDecision?: (record: Record<string, unknown>) => void;
 }
 
 const defaultTimers: TaiTimers = {
@@ -92,8 +87,6 @@ export class TaiSessionController {
   private queue: Promise<unknown> = Promise.resolve();
   /** v6.8.7.4 D1.7: a newer typed turn or Desk Lab event waiting for the reply that is speaking to finish (at most one). */
   private waiting: { epoch: number; run: () => void; drop: () => void } | null = null;
-  /** v6.8.7.4 D1.9: when this conversation's first sound played (any of TAI's sounds), once per conversation. */
-  private firstSound: { epoch: number; at: number } | null = null;
 
   constructor(private readonly opts: TaiSessionControllerOptions) {
     this.now = opts.now ?? (() => Date.now());
@@ -144,7 +137,6 @@ export class TaiSessionController {
         const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
-          if (this.firstSound?.epoch !== epoch) this.noteFirstSound(epoch, event.at);
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); void this.stop('Audio ownership failed'); return; }
         }
@@ -314,9 +306,8 @@ export class TaiSessionController {
     return !!a && a.role === 'assistant' && (a.delivery === 'playing' || a.playbackStartedAt != null);
   }
   /** Keep one turn waiting for the speaking reply to finish; a later one replaces it (the earlier is dropped, said by `drop`).
-   *  The stop cause a newer turn or Desk Lab event noted is withdrawn: nothing was stopped. */
+   *  (A stop cause noted for it by the caller lapses on its own: telemetry/turnTimings.ts keeps one for two seconds.) */
   private wait(epoch: number, run: () => void, drop: () => void) {
-    withdrawUnheardCause('replaced', 'desk-event');
     const before = this.waiting;
     this.waiting = { epoch, run, drop };
     try { before?.drop(); } catch { /* a dropped turn never breaks the conversation */ }
@@ -374,22 +365,10 @@ export class TaiSessionController {
     this.audio.releaseOwner(this.session.mode, epoch);
     this.mic = null; this.playback = null;
     this.dispatch({ type: 'session.stopped', epoch, at: this.now(), reason });
-    // v6.8.7.4 D1.9 (measurement only): a conversation that ended within 20 s without any sound from TAI.
-    if (adapter) this.recordStart(conversationStartRecord(this.session, { endedAt: this.now(), endedBy: reason, firstSoundAt: this.firstSound?.epoch === epoch ? this.firstSound.at : null }));
     if (this.connectedAt != null) {
       try { await this.opts.onClosed?.(this.session, this.connectedAt, this.consent); } catch { /* accounting cannot prevent cleanup */ }
     }
     this.connectedAt = null; this.consent = null;
-  }
-
-  /** v6.8.7.4 D1.9: the conversation's first sound: one 'answered' record, so the early-drop rate has its denominator. */
-  private noteFirstSound(epoch: number, at: number) {
-    this.firstSound = { epoch, at };
-    this.recordStart(conversationStartRecord(this.session, { firstSoundAt: at }));
-  }
-  private recordStart(record: Record<string, unknown> | null) {
-    if (!record) return;
-    try { (this.opts.recordDecision ?? queueDecisionRecord)(record); } catch { /* measuring never breaks the conversation */ }
   }
 
   /* ── spend meter: a DERIVED elapsed-time estimate for metered adapters; never a settled invoice ── */

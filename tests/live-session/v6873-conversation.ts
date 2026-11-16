@@ -39,7 +39,7 @@ const DEEP = { intent: 'technical', fast_lane_ok: false, needs_fresh_information
 
 function rig(o: RigOpts = {}) {
   resetCloudLaneReadinessForTests(); resetPccQuotaForTests();
-  const applePrompts: string[] = [], appleAborted: boolean[] = [], decided: string[] = [], qwenSaw: Array<{ text: string; history: readonly TaiTurnV1[] }> = [], cloudRuns: string[] = [];
+  const applePrompts: string[] = [], appleAborted: boolean[] = [], decided: string[] = [], qwenSaw: Array<{ text: string; history: readonly TaiTurnV1[]; signal?: AbortSignal }> = [], cloudRuns: string[] = [];
   const appleBrain = createAppleBrain({ sessionPrefix: 'v6873', refusalAsReply: false, refuseOverWindow: () => false,
     invoke: (async (_app: string, _module: string, op: string, args: any, io: any) => {
       let result: any = {};
@@ -62,7 +62,7 @@ function rig(o: RigOpts = {}) {
       return { result, receipt: { resultClass: 'ok', osBuild: '27A1', ms: 2 } };
     }) as never });
   const qwen: TaiResponder = { source: 'qwen-local', label: 'Qwen', streaming: true, model: { requested: 'qwen3.5-4b', resolved: 'qwen3.5-4b-mlx' },
-    async respond(text, c) { qwenSaw.push({ text, history: c.history ?? [] }); const a = o.qwen ? o.qwen(text, c) : `Qwen explains: ${text}`; c.onText?.(a); return a; } };
+    async respond(text, c) { qwenSaw.push({ text, history: c.history ?? [], signal: c.signal }); const a = o.qwen ? o.qwen(text, c) : `Qwen explains: ${text}`; c.onText?.(a); return a; } };
   const route = createTypedRouter({ record: () => undefined, rules: async () => ({ rules: [], thresholds: {}, changes: [] }) as never,
     decide: async (text) => { decided.push(text); if (o.decideMs) await sleep(o.decideMs); return { values: o.decide ? o.decide(text) : LIGHT, ms: o.decideMs ?? 1 }; } });
   const hybrid = createHybridBrain({ qwen, apple: appleBrain, route, assists: false, ...(o.policy === null ? {} : { localBrain: () => o.policy ?? AUTO27 }),
@@ -139,7 +139,10 @@ await provesAsync({ ...C, id: 'v6873.d1.qwen_non_answer_escalates_once_with_perm
 await provesAsync({ ...C, id: 'v6873.d1.deep_question_skips_qwen_and_quota_or_private_sources_hold_it', sourceRef: 'cloudLane.withCloudLanes cloudAuto: autoEscalates, cloudSafeHistory, pccQuota.autoEscalationAllowed' }, async () => {
   const deep = await ready({ decide: () => DEEP });
   const d = await deep.ask('Explain how a transformer attention head could be reverse engineered from weights alone');
-  assert.equal(d.receipt.answeredBy, 'cloud', 'deep: Qwen is skipped'); assert.equal(deep.qwenSaw.length, 0); assert.equal(d.cloudRuns.length, 1);
+  assert.equal(d.receipt.answeredBy, 'cloud', 'deep: Qwen is skipped'); assert.equal(d.cloudRuns.length, 1);
+  // v6.8.7.4 D1.1: a flagged turn starts Qwen alongside the decision; the cloud answered, so that head start ended unheard.
+  assert.equal(d.receipt.headStart, 'dropped'); assert.doesNotMatch(d.shown, /Qwen explains/);
+  assert.ok(deep.qwenSaw.every(q => q.signal?.aborted), 'any Qwen request begun was cancelled');
   await deep.close();
   // Little left: TAI keeps the rest for "think harder" and says so on the receipt.
   const low = await ready({ decide: () => DEEP, quota: { level: 'low', resetAt: Date.now() + 3 * 86_400_000 } });
