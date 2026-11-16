@@ -205,12 +205,7 @@ def physical_memory_gb():
         return None
 
 
-def validate_request(body):
-    request_id = body.get("requestId")
-    messages = body.get("messages")
-    n = body.get("maxTokens", 512)
-    if not isinstance(request_id, str) or not (1 <= len(request_id) <= 100) or not all(x.isalnum() or x in "-_:" for x in request_id):
-        raise WorkerError("request-id", "A bounded request identity is required.")
+def check_messages(messages):
     if not isinstance(messages, list) or not (1 <= len(messages) <= 64):
         raise WorkerError("messages", "Supply 1–64 text messages.")
     for i, m in enumerate(messages):
@@ -220,6 +215,50 @@ def validate_request(body):
             raise WorkerError("messages", "Only one leading system instruction is allowed.")
         if not isinstance(m["content"], str) or not (1 <= len(m["content"]) <= 64000):
             raise WorkerError("messages", "Each text message must be nonempty and bounded.")
+
+
+def cache_settings(env=None):
+    """v6.8.7.4 Gate 2: the prefix cache's settings this worker runs with. A missing or invalid value falls back to the
+    v6.8.6.3 default and says so (`…Source`: default, config or invalid), so the owner's receipt names what ran."""
+    env = os.environ if env is None else env
+    def integer(name, default, bounds):
+        raw = env.get(name)
+        if raw is None or str(raw).strip() == "":
+            return default, "default"
+        try:
+            v = int(str(raw).strip())
+        except ValueError:
+            return default, "invalid"
+        return (v, "config") if bounds[0] <= v <= bounds[1] else (default, "invalid")
+    interval, interval_source = integer("LOCAI_QWEN_APC_CHECKPOINT_INTERVAL", APC_CHECKPOINT_INTERVAL_DEFAULT, APC_CHECKPOINT_INTERVAL_RANGE)
+    entries, entries_source = integer("LOCAI_QWEN_APC_CHECKPOINT_ENTRIES", APC_CHECKPOINT_ENTRIES_DEFAULT, APC_CHECKPOINT_ENTRIES_RANGE)
+    history = str(env.get("LOCAI_QWEN_PRIME_HISTORY", "1")).strip().lower() not in ("0", "false", "off", "no")
+    return {"checkpointIntervalTokens": interval, "checkpointEntries": entries, "memoryMaxGb": PREFIX_CACHE_MAX_GB, "primeHistory": history,
+            "intervalSource": interval_source, "entriesSource": entries_source}
+
+
+def validate_prime(body, allow_history):
+    """A prime is the system message alone, or (when `primeHistory` is on) the system message plus the conversation so far
+    ending with TAI's reply: exactly what the next turn will send before its new message."""
+    messages = body.get("messages")
+    check_messages(messages)
+    if messages[0]["role"] != "system":
+        raise WorkerError("prime-messages", "A prime starts with the system message.")
+    if len(messages) > 1:
+        if not allow_history:
+            raise WorkerError("prime-history-off", "Priming the conversation so far is turned off on this worker.", 409)
+        if len(messages) > 63 or messages[-1]["role"] != "assistant":
+            raise WorkerError("prime-messages", "A primed conversation ends with TAI's reply.")
+    return messages
+
+
+def validate_request(body):
+    request_id = body.get("requestId")
+    messages = body.get("messages")
+    n = body.get("maxTokens", 512)
+    if not isinstance(request_id, str) or not (1 <= len(request_id) <= 100) or not all(x.isalnum() or x in "-_:" for x in request_id):
+        raise WorkerError("request-id", "A bounded request identity is required.")
+    check_messages(messages)
     if messages[-1]["role"] != "user":
         raise WorkerError("messages", "A conversation request must end with the current user turn.")
     if not isinstance(n, int) or isinstance(n, bool) or not (1 <= n <= MAX_OUTPUT_TOKENS):
