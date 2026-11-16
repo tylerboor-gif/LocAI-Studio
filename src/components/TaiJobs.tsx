@@ -3,9 +3,9 @@
 // progress line while it runs, its result when it is done. Ty can cancel one that is queued or running, run an offered
 // one again (LocAI restarted before it finished; nothing re-runs by itself) or dismiss it. Reads the page's one queue;
 // starts nothing by itself. Built from the shared blocks.
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Button, ButtonRow, Disclosure, Surface, SurfaceHead } from './ui';
-import { canRerun, dismissJob, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
+import { canRerun, dismissJob, loadOpenJobs, rerunJob, taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import type { Job, JobQueue, JobState } from '../utils/tai/jobs/queue';
 
 export const JOB_STATE_WORD: Readonly<Record<JobState, string>> = { queued: 'Waiting', running: 'Working', 'waiting-on-you': 'Waiting on you', done: 'Done', failed: 'Didn’t finish', cancelled: 'Cancelled' };
@@ -22,6 +22,7 @@ const useJobs = (q: JobQueue) => { useSyncExternalStore(q.subscribe, () => q.ver
 
 export function TaiJobs({ queue = taiJobs }: { queue?: JobQueue }) {
   const jobs = boardOrder(useJobs(queue));
+  useEffect(() => { if (queue === taiJobs) void loadOpenJobs(); }, [queue]);   // the jobs a restart interrupted, read when the board is shown
   return <Surface className="tai-jobs" aria-labelledby="tai-jobs-h" data-tai-jobs>
     <SurfaceHead id="tai-jobs-h" title="What TAI is working on" help="Anything that takes longer than a moment is a job. One heavy job runs at a time, and a conversation always comes first." />
     {!jobs.length ? <p className="ui-list-meta" data-tai-jobs-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>

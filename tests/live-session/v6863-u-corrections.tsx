@@ -99,7 +99,7 @@ provesStatic({ ...C, id: 'v6863.u.one_adaptive_control_in_the_composer', sourceR
   const c = readFileSync('src/components/LabComposer.tsx', 'utf8'), h = readFileSync('src/components/TaiAppHost.tsx', 'utf8');
   assert.match(c, /sessionAction\.live && \(replyActive && onStopReply\s*\?[\s\S]{0,200}data-composer-session="stop-reply"[\s\S]{0,400}:\s*<button[^>]*data-composer-session="stop"[\s\S]{0,300}End session/, 'one control: Stop reply while replying, End session otherwise');
   assert.match(h, /replyActive=\{replyInProgress\(session\)\} onStopReply=\{stopReply\}/);
-  assert.match(h, /const stopReply = useCallback\(\(\) => \{ void controller\.interrupt\('stop-control'\); \}/, 'Stop reply interrupts the reply; the session stays');
+  assert.match(h, /const stopReply = useCallback\(\(\) => \{ (?:taiJobs\.stopAll\('owner-stop'\); )?void controller\.interrupt\('stop-control'\); \}/, 'Stop reply interrupts the reply (v6.8.7.4 D4: and TAI\'s jobs, house rule 3); the session stays');
 });
 
 await provesAsync({ ...C, id: 'v6863.u.remote_presence_from_real_remote_events', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'remoteRelay handle / approverFor → remotePresence (drives TaiRemoteGlyph)' }, async () => {

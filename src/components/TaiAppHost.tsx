@@ -1,7 +1,8 @@
 import { taiPrefGet, taiPrefSet } from '../utils/tai/prefsStore';
 import { registerSpeedScriptHost } from '../utils/tai/telemetry/speedScript';
-import { taiJobs, loadOpenJobs, registerJobRerun } from '../utils/tai/jobs/client';
+import { taiJobs, registerJobRerun } from '../utils/tai/jobs/client';
 import { startJobDelivery } from '../utils/tai/jobs/conversation';
+import { TaiJobsBadge } from './TaiJobs';
 import { noteUnheardCause } from '../utils/tai/telemetry/turnTimings';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../utils/tai/floor/replySpeaking';
 import { stopTripPreparationReads } from '../utils/tai/hands/tripPreparation';
@@ -357,8 +358,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // silently); a finished job that outlived its turn is said in the conversation when it is on and neither is speaking,
   // otherwise it stays a card; "Run it again" types Ty's own words back in.
   useEffect(() => {
-    if (!taiMounted) return;
-    void loadOpenJobs();
+    if (!taiMounted) return;   // TAI appearing reads nothing from the launcher: the offered jobs are read when the board is shown or a turn begins
     const offs = ['web-lookup', 'desk-look', 'private-cloud'].map(kind => registerJobRerun(kind, job => (job.input ? submitTyped(job.input) : undefined)));
     const stop = startJobDelivery({ say: sayHostLine, conversation: () => {
       const s = controller.getSnapshot(), last = s.turns.at(-1);
@@ -632,6 +632,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
       <TaiCompanion
+        dockBadge={<TaiJobsBadge />}
         {...companion}
         active
         routeKey={`${space ?? ''}:${route ?? ''}`}

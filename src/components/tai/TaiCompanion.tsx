@@ -1,4 +1,3 @@
-import { TaiJobsBadge } from '../TaiJobs';
 import type { HandsPresence } from './taiModel';
 import { replyInProgress } from './sessionPresentation';
 import { CapabilitySwitch } from '../CapabilitySwitch';
@@ -162,6 +161,8 @@ function StaticNet({ size = 260 }: { size?: number }) {
 }
 
 export interface TaiCompanionProps {
+  /** v6.8.7.4 D4: a small badge shown with Mini TAI's controls (the host passes the count of finished jobs to look at). */
+  dockBadge?: ReactNode;
   /** TAI is present (the app-shell host is mounted and TAI is not archived). When false the companion renders nothing
    *  and its loop is paused. */
   active: boolean;
@@ -211,7 +212,7 @@ export interface TaiCompanionProps {
   routeKey?: string;
 }
 
-export function TaiCompanion({ hands, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
+export function TaiCompanion({ dockBadge, hands, liveView, active, stageVisible = true, stageHost, selected, createRenderer, webgl, lifecycle, conversation, context, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   const [mode, setModeState] = useState<TaiMode>(session.mode);
   const look = useSyncExternalStore(subscribeLook, getLook, getLook);
@@ -828,7 +829,7 @@ export function TaiCompanion({ hands, liveView, active, stageVisible = true, sta
           {handsStop}
           {liveView}
           <div className="tai-dock-actions" role="group" aria-label="Mini-TAI controls">
-            <TaiJobsBadge />
+            {dockBadge}
             {!whisperOpen && conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && (replyInProgress(conversation.session)
               ? <button type="button" className="btn btn-ghost" data-tai-action="stop-reply" onClick={conversation.onInterrupt} aria-label="Stop reply" title="Stop reply; keep the session"><span aria-hidden="true">■</span></button>
               : <button type="button" className="btn btn-ghost" data-tai-action="end-session" onClick={conversation.onStop} aria-label="End session" title="End session"><span aria-hidden="true">⏻</span></button>)}

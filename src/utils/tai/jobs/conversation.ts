@@ -15,7 +15,7 @@
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { actionStatesFor } from '../capabilities/actionState';
 import { earlyKey } from '../floor/earlyStart';
-import { taiJobs } from './client';
+import { loadOpenJobs, taiJobs } from './client';
 import type { Job, JobQueue } from './queue';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 
@@ -60,6 +60,7 @@ export function withJobs<T extends TaiResponder>(responder: T, deps: JobsDeps = 
     const token = `turn-${context.currentTurnId ?? 'x'}-${++n}`, sid = context.sessionId ?? null, t0 = now();
     const say = (line: string, reason: string) => { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'job', reason }); context.onText?.(line); return line; };
     queue.turnBegan(token);
+    if (queue === taiJobs) void loadOpenJobs();   // once: the jobs a restart interrupted come back to the board
     try {
       if (NEVER_MIND.test(text)) {
         const j = queue.cancelCurrent(sid);
