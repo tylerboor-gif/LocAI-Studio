@@ -19,6 +19,8 @@ import { newTaiSession, type TaiAssistantTurnV1, type TaiUserTurnV1 } from '../.
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { shortPointingQuestion } from '../../src/utils/tai/floor/finishRule';
+import { REPLY_RELEASE_MS } from '../../src/utils/tai/appleSpeechAdapter';
 import { noteReplacingCause, replySpeaking, setReplySpeakingProbe } from '../../src/utils/tai/floor/replySpeaking';
 import { ttsLauncher } from '../support/v6861-tts-launcher';
 
@@ -145,13 +147,14 @@ const bridge: SpeechBridge = {
   },
   events: async (onEvent, signal) => { push = onEvent; await new Promise<void>(r => signal.addEventListener('abort', () => r(), { once: true })); },
 };
-let replyDelay = 0, replyText = 'Paris.', onAsk: (turnId: string) => void = () => {};
+let replyDelay = 0, replyText = 'Paris.', onAsk: (turnId: string) => void = () => {}, stubborn = 0;
 const asked: string[] = [];
 const responder: TaiResponder = {
   source: 'qwen-local', label: 'scripted',
   async respond(text, ctx) {
     asked.push(text); onAsk(ctx.currentTurnId ?? '');
-    await new Promise<void>((resolve, reject) => { const t = setTimeout(resolve, replyDelay); ctx.signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('aborted', 'AbortError')); }, { once: true }); });
+    const deaf = stubborn > 0 && stubborn-- > 0;   // a reply that does not notice it was cancelled (stuck in a call that ignores the signal)
+    await new Promise<void>((resolve, reject) => { const t = setTimeout(resolve, deaf ? 3000 : replyDelay); ctx.signal?.addEventListener('abort', () => { if (deaf) return; clearTimeout(t); reject(new DOMException('aborted', 'AbortError')); }, { once: true }); });
     return text.startsWith('again') ? `Again: ${text}` : `${replyText} (${text})`;
   },
 };
@@ -159,7 +162,7 @@ const records: TaiTurnRecord[] = [], decisions: Array<Record<string, unknown>> =
 const recorder = createTurnRecorder({ queue: r => { const i = records.findIndex(x => x.turnId === r.turnId); if (i >= 0) records[i] = r; else records.push(r); }, queueDecision: d => decisions.push(d) });
 async function session(voiceId: string | null = null) {
   resetTurnTimingsForTests(); setTurnTimingClockForTests(null); resetTurnFloorForTests(); resetAcknowledgmentForTests(); resetEarlyStartForTests();
-  cmds.length = 0; events.length = 0; asked.length = 0; records.length = 0; decisions.length = 0; replyDelay = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
+  cmds.length = 0; events.length = 0; asked.length = 0; records.length = 0; decisions.length = 0; replyDelay = 0; stubborn = 0; startDelay = 20; speakMs = 120; ackMs = 120; onAsk = () => {};
   const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, responder, speechTimeoutMs: 5000 }) }, observe: (e, s) => recorder.observe(e, s) });
   await c.start('qwen-local', { voiceId }); await sleep(10);
   return c;
@@ -409,6 +412,74 @@ await provesAsync({ claim: undefined as never, id: 'v6874.d1_2.launcher_keeps_po
     await post({ cmd: 'ackPrepare', voiceId: 'pocket:anna', lines: ['Let me think.'] });
     assert.equal((await post({ cmd: 'ackSpeak', utteranceId: 'r3-ack', replyId: 'r3', voiceId: 'pocket:jane', text: 'Let me think.' })).status, 409);
   } finally { await L.close(); }
+});
+
+// ── Owner Checkpoint A correctives (C2, C7): Ty's desk session, where "What's this?" arrived as "What", "Whats", "What's this?" ──
+await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c2.short_pointing_question_closes_early', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'floor/finishRule.shortPointingQuestion → appleSpeechAdapter.onPartial → closeOnCompleteRequest' }, async () => {
+  for (const t of ["What's this?", 'whats this', 'what is that', 'Who is that?', 'what are these', 'where does this go']) assert.ok(shortPointingQuestion(t), t);
+  for (const t of ['What', 'Whats', 'this', 'what time', 'remind me about this', 'what is the weather like in this town today then']) assert.ok(!shortPointingQuestion(t), t);
+  assert.equal(finishSilenceMs("What's this"), COMPLETE_REQUEST_SILENCE_MS, 'two words that lack nothing: the short silence, not Ty’s 2.2 s');
+  const c = await session();
+  const t0 = Date.now();
+  push({ type: 'partial', turnId: 'apple-u1', text: "What's this", cumulative: true });
+  await until(() => asked.length === 1, 'closed on the short question', 1500);
+  assert.ok(Date.now() - t0 < 900, 'well inside a second');
+  await until(() => records.length === 1, 'record');
+  assert.equal(records[0].finish?.rule, 'complete-request');
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c2.revised_sentence_starts_one_reply_not_a_chain', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.onFinal → restartAfterRevision (REVISION_SETTLE_MS) → speakReply once; one acknowledgment per owner turn' }, async () => {
+  const c = await session();
+  replyDelay = 1700;
+  const final = (text: string) => push({ type: 'final', turnId: 'apple-u1', text, provisional: false, timing: { closedOn: 'final', partialTurnDelayMs: 2200, finalTurnDelayMs: 2200 } });
+  final('What');
+  await until(() => asked.length === 1, 'the first close is answered');
+  await sleep(60); final('Whats');
+  await sleep(60); final("What's this?");
+  await until(() => asked.length === 2, 'one restart, with the settled words', 3000);
+  assert.equal(asked[1], "What's this?");
+  await until(() => records.length === 2 && records.every(r => r.outcome.delivery !== 'playing') && !c.getSnapshot().activeResponseId, 'both replies recorded', 8000);
+  assert.deepEqual(asked, ['What', "What's this?"], 'three closes, two replies: the middle revision started nothing');
+  assert.equal(records[0].outcome.unheardReason, 'late-revision');
+  const acks = cmds.filter(x => x.utteranceId?.endsWith('-ack'));
+  assert.equal(acks.length, 1, 'one acknowledgment for the owner turn, however many replies it took');
+  assert.ok(records.some(r => r.waits?.some(w => w.name === 'revision-settle')), 'the wait for the words to settle is named in the record');
+  assert.ok(!records[1].waits?.some(w => w.name === 'previous-reply-settle' && w.ms > REPLY_RELEASE_MS + 150), 'the restarted reply did not wait on the cancelled one');
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c2.cancelled_reply_releases_the_next_at_once', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.speakReply: previous-reply-interrupt, then at most REPLY_RELEASE_MS for the old reply to settle' }, async () => {
+  const c = await session();
+  stubborn = 1;                                            // the first reply ignores its cancellation for 3 s (Ty's 12.8 s settle)
+  void c.submitTyped('a question that gets stuck');
+  await until(() => asked.length === 1, 'first asked');
+  const t0 = Date.now();
+  void c.submitTyped('the next question');
+  await until(() => asked.length === 2, 'the next reply starts', 2000);
+  assert.ok(Date.now() - t0 < REPLY_RELEASE_MS + 400, `released at once (${Date.now() - t0} ms), not when the stuck reply finally ends`);
+  await until(() => records.some(r => r.text.prompt === 'the next question' && r.outcome.delivery !== 'playing' && r.stages.firstAudioOut != null), 'the next reply is spoken', 6000);
+  const next = records.find(r => r.text.prompt === 'the next question')!;
+  assert.ok((next.waits ?? []).filter(w => w.name === 'previous-reply-settle').every(w => w.ms <= REPLY_RELEASE_MS + 150));
+  await sleep(3100);                                       // the stuck reply ends at last: nothing of it is shown or spoken
+  assert.ok(!speaks().some(x => /gets stuck/.test(x.text ?? '')), 'the cancelled reply never spoke');
+  await c.stop();
+});
+
+await provesAsync({ claim: undefined as never, id: 'v6874.cpa.c7.ack_record_matches_what_was_asked_for', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'appleSpeechAdapter.playAck → noteTurnAck(heard:false) → ttsStarted heard:true; reply end → noteTurnAckState' }, async () => {
+  const c = await session();
+  // A quick answer: no line, and the record says why.
+  void c.submitTyped('quick one');
+  await until(() => records.length === 1 && records[0].outcome.delivery !== 'playing' && !c.getSnapshot().activeResponseId, 'quick record');
+  assert.equal(records[0].ack, undefined); assert.equal(records[0].ackState, 'answered');
+  // A line that was asked for and whose sound LocAI Voice never reports stays on the record, marked not heard.
+  replyDelay = 1500; startDelay = 100_000;                 // the voice never reports a start
+  void c.submitTyped('slow one');
+  await until(() => cmds.some(x => x.utteranceId?.endsWith('-ack')), 'the line was asked for', 3000);
+  await c.interrupt('stop-control');
+  await until(() => records.length === 2, 'second record', 3000);
+  assert.deepEqual([records[1].ack?.doing, records[1].ack?.heard], ['thinking', false], 'asked for, never reported as sounding: recorded as such');
+  await c.stop();
 });
 
 finishEvidenceSuite('v6.8.7.4 Gate 1 — the floor: acknowledgment, finishing, early start, unheard replies, start drops');
