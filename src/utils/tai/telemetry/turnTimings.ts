@@ -110,7 +110,10 @@ export function noteVoiceStart(turnId: string | null | undefined, facts: Record<
 
 // ── v6.8.7.4 D1.3: how the owner's turn was closed, and whether a late revision reopened it ──
 // Kept apart from the reply's timings: a restarted reply starts its timings again, but the turn was closed once.
-export interface TurnClose { finish?: { rule: 'complete-request' | 'default'; silenceMs: number }; cutOff?: true }
+/** `early` (corrective round 2, R7): when LocAI Voice closed the turn itself, what the short-silence close saw: how many
+ *  partial transcripts reached the page (and how many were held back as spoken over TAI), whether the last one already
+ *  made a complete request, whether the final words did, and how long before the close the words last changed. */
+export interface TurnClose { finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } }; cutOff?: true }
 const closes = new Map<string, TurnClose>();
 const close = (turnId: string): TurnClose => {
   let c = closes.get(turnId);

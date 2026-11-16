@@ -14,6 +14,8 @@ import type { CapabilityFact } from './contracts';
 import type { WorkingProfile } from './workingMode';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
+import { holdOpen, whileOpen } from '../launcherPool';
+import { takeLookOrder } from './senses/look';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource, type LookSubject } from './senses/look';
 import { directLook, resolveLookChoice, lookChoiceClarification, lookChoiceLapsedText, LOOK_CHOICE_MAX_UNCLEAR, type DirectLookDeps, type LookTargetOption } from './senses/lookDirect';
 import { packContext, sliceChars } from './context/budget';
@@ -147,7 +149,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     // a refused or failed read looked the same as one that ran).
     const w: NonNullable<typeof lastWarm> = lastWarm = { state: 'pending', history: messages.length > 1, at: Date.now() };
     try {
-      const r = await call('prime', { messages }, ac.signal), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
+      const r = await whileOpen('warm', () => call('prime', { messages }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string } | null;
       w.at = Date.now();
       if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; }
       else { w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null; }   // not read: the same text may be asked for again
@@ -251,6 +253,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         if (answer === 'cancel') return hostReply("Okay, I won't look. Nothing was captured.", 'Owner declined the look; nothing selected or captured.');
         if (answer) { const said = await runLook(answer, lookQuestionFor(userText, answer)); if (said !== null) return said; }
       }
+      // Corrective round 2 (R2): a look ordered for this sentence (Ty's answer to "What are you asking about?") runs for
+      // the question he first asked, on the camera his answer was about.
+      const ordered = !look && !lookFor(userText) ? takeLookOrder(userText) : null;
+      if (ordered) { const said = await runLook(ordered.source, ordered.question, undefined, ordered.subject); if (said !== null) return said; }
       const requested = !look && !lookFor(userText) && lookRequest(userText);
       if (requested === 'ask') { askLookSource(); return hostReply('Screen or camera?', 'Look requested without a source: asked which one. Nothing selected or captured.'); }
       if (requested) { const said = await runLook(requested, lookQuestionFor(userText, requested)); if (said !== null) return said; }
@@ -323,6 +329,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const withImage = () => { if (image) receipt = { ...receipt, image: { ...image } }; };
       const cancel = () => { void call('cancel', { requestId, cause: 'browser' }).catch(() => undefined); };
       const supersedes = inFlight; inFlight = requestId;
+      const releaseOpen = holdOpen('reply');   // R4: the reply's stream holds one of the page's connections until it ends
       signal.addEventListener('abort', cancel, { once: true });
       let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       const earlier = previousRequest; let ended: () => void = () => {};
@@ -493,6 +500,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         signal.removeEventListener('abort', cancel);
         await reader?.cancel().catch(() => undefined);
         if (!finished) cancel();
+        releaseOpen();
         if (inFlight === requestId) inFlight = null;
         // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
         // the reply is primed now that no reply runs.

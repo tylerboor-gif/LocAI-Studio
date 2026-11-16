@@ -9,17 +9,22 @@
 //   · `continuity`: one sentence, then the check ends the conversation, types a second sentence (a typed turn with no
 //     conversation open starts one, within four hours, so it should carry the first: memory/thread.ts) and ends that one
 //     too, so TAI's handover note is written in idle time.
-// The check moves on from a sentence once its answer's first sound has played and its text is complete (it used to wait
-// for every answer to be spoken to the end). It then ends that reply itself; the host marks it `script-ended`, which is
-// not counted as a reply that was never heard.
+// Pacing (corrective round 2, Q1; the Checkpoint A pacing typed the next sentence while Qwen's warm read of the last
+// one was still running, so every turn of the check was measured back to back): once an answer's first sound has played
+// and its text is complete, the check ends that reply (the host marks it `script-ended`, which is not counted as a reply
+// that was never heard), waits until the voice has stopped and Qwen's warm read has finished, and then two more seconds.
+// The text must be complete first: the warm read is of the finished reply, so a reply ended earlier leaves none to wait
+// for. The receipt reports the check's turns (after the pause) beside the week's real back-to-back turns.
 import script from '../../../../scripts/probe/onit-script.json';
+import { openNow } from '../../launcherPool';
+import { loadHandoverNote } from '../memory/handoverNote';
 
 export type SpeedScriptPart = 'speed' | 'continuity';
 export interface SpeedScriptTurn { id: string; kind: 'light' | 'thinking' | 'follow-up' | 'apple-may-refuse' | 'continuity-lead' | 'second-conversation'; part: SpeedScriptPart; text: string }
 export const SPEED_SCRIPT: readonly SpeedScriptTurn[] = script.turns as SpeedScriptTurn[];
 export const speedScriptPart = (part: SpeedScriptPart): readonly SpeedScriptTurn[] => SPEED_SCRIPT.filter(t => t.part === part);
 /** What Ty is told before he presses the button. Not timed on a Mac yet: the first receipt's `durationMs` replaces these. */
-export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about four minutes', continuity: 'about one minute' };
+export const PART_ESTIMATE: Readonly<Record<SpeedScriptPart, string>> = { speed: 'about five minutes', continuity: 'two to seven minutes: it waits for TAI to write his note between the two conversations' };
 
 /** What the TAI host offers: the composer's own typed turn, and what the reply under way has done so far. */
 export interface SpeedScriptHost {
@@ -41,8 +46,11 @@ const pause = (ms: number, signal?: AbortSignal) => new Promise<void>(res => { c
 
 /** Type one part of the script, one sentence at a time. */
 export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (p: SpeedScriptProgress) => void; signal?: AbortSignal; turnTimeoutMs?: number; settleMs?: number; restartSettleMs?: number;
-  /** how long an answer keeps speaking after its first sound and complete text before the check ends it */ afterSoundMs?: number; turns?: readonly SpeedScriptTurn[]; now?: () => number } = {}): Promise<SpeedScriptProgress> {
-  const part = o.part ?? 'speed', turns = o.turns ?? speedScriptPart(part), total = turns.length, timeout = o.turnTimeoutMs ?? 90_000, settle = o.settleMs ?? 1200, afterSound = o.afterSoundMs ?? 1500;
+  /** Q1: the pause after the voice has stopped and the warm read has finished; the longest that wait may take; and whether a warm read is running */ quietMs?: number; quietTimeoutMs?: number; warmReading?: () => boolean;
+  /** Q2: when TAI's handover note was last written (ms), how long the continuity check waits for a new one, and how often it looks */ noteWrittenAt?: () => Promise<number | null>; noteWaitMs?: number; notePollMs?: number;
+  turns?: readonly SpeedScriptTurn[]; now?: () => number } = {}): Promise<SpeedScriptProgress> {
+  const part = o.part ?? 'speed', turns = o.turns ?? speedScriptPart(part), total = turns.length, timeout = o.turnTimeoutMs ?? 90_000, settle = o.settleMs ?? 1200, quiet = o.quietMs ?? 2000, quietTimeout = o.quietTimeoutMs ?? 30_000;
+  const warmReading = o.warmReading ?? (() => (openNow().kinds.warm ?? 0) > 0);
   const now = o.now ?? (() => Date.now()), began = now();
   // After ending a conversation: its transcript is saved and the Mac-side noticer told before the next one starts.
   const restartSettle = o.restartSettleMs ?? 4000;
@@ -56,8 +64,20 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
     report({ done, total, state: 'running' });
     // v6.8.7.4 Gate 3: a second conversation within four hours of the first.
     if (turn.kind === 'second-conversation' && h.endConversation) {
+      const endedAt = now();
       await h.endConversation().catch(() => undefined);
       await pause(restartSettle, o.signal);
+      // Q2: the second conversation starts only once TAI's note about the first has been written (in idle time after it
+      // ended), so the thread and the note it should load both exist. Without a note after `noteWaitMs` it starts anyway.
+      const noteAt = o.noteWrittenAt ?? (async () => (await loadHandoverNote().catch(() => null))?.writtenAt ?? null);
+      const w0 = now(); let noted = false;
+      while (!o.signal?.aborted && now() - w0 < (o.noteWaitMs ?? 300_000)) {
+        report({ done, total, state: 'running', reason: 'Waiting for TAI to write his note about the first conversation (up to five minutes).' });
+        const at = await noteAt().catch(() => null);
+        if (at != null && at >= endedAt) { noted = true; break; }
+        await pause(o.notePollMs ?? 2000, o.signal);
+      }
+      if (noted) await pause(Math.min(1000, restartSettle), o.signal);
       if (o.signal?.aborted) return report({ done, total, state: 'stopped' });
       secondStarted = true;
     }
@@ -67,9 +87,14 @@ export async function runSpeedScript(o: { part?: SpeedScriptPart; onProgress?: (
     let finished = false; void (out.done?.catch(() => undefined) ?? Promise.resolve()).then(() => { finished = true; });
     await pause(50, o.signal);
     if (h.answerState) {
-      // P2: on to the next sentence once this answer's first sound is recorded and its text is complete.
+      // Q1: first sound recorded and text complete: end the reply, then wait for the voice to stop and the warm read to finish.
       while (!o.signal?.aborted && now() - t0 < timeout && h.replyActive()) { const s = h.answerState(); if (s.firstSound && s.textDone) break; await pause(100, o.signal); }
-      if (!o.signal?.aborted && h.replyActive()) { await pause(afterSound, o.signal); if (h.replyActive()) await h.endReply?.().catch(() => undefined); }
+      if (!o.signal?.aborted && h.replyActive()) await h.endReply?.().catch(() => undefined);
+      await pause(Math.min(200, quiet), o.signal);   // the warm read begins as the reply ends
+      const q0 = now();
+      while (!o.signal?.aborted && now() - q0 < quietTimeout && (h.replyActive() || warmReading())) await pause(100, o.signal);
+      await pause(quiet, o.signal);
+      done++; continue;
     } else {
       while (!finished && now() - t0 < timeout && !o.signal?.aborted) await pause(100, o.signal);
       while (h.replyActive() && now() - t0 < timeout && !o.signal?.aborted) await pause(250, o.signal);   // spoken to the end

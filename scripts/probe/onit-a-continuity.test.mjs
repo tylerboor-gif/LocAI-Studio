@@ -137,12 +137,12 @@ test('the check-up receipts name "Picks up where you left off" for both models, 
   const neu = steps.filter((s) => s.subject === 'qwen' && PERSONA_SKILLS.includes(s.skillId)).map((s) => row(s, 'production-new'));
   const cmp = compareLayouts(old, neu, old);
   assert.equal(cmp.code, 'CHECKUP_NEW_AT_LEAST_OLD');
-  assert.deepEqual([cmp.metrics.picksUpWhereLeftOffOldPassed, cmp.metrics.picksUpWhereLeftOffNewPassed, cmp.metrics.picksUpWhereLeftOffSamples, cmp.metrics.picksUpWhereLeftOffApplePassed], [9, 9, 10, 9]);
+  assert.deepEqual([cmp.metrics.picksUpWhereLeftOffOldPassed, cmp.metrics.picksUpWhereLeftOffNewPassed, cmp.metrics.picksUpWhereLeftOffSamples, cmp.metrics.picksUpWhereLeftOffApplePassed], [10, 10, 11, 10]);
   assert.ok(Object.keys(cmp.metrics).length + 3 <= 64, `${Object.keys(cmp.metrics).length} metrics plus duration and sizes fit the receipt`);
   // insights-checkup-quick (the insights stages): <skill><Model>Passed / Samples for every row.
   const r = await checkupQuick({ platform: 'darwin', pollMs: 1, fetchImpl: fetchWith({ '/tai/evals/status': { engine: 'swift' }, '/tai/evals/run': { runId: 'r1' }, '/tai/evals/progress': { state: 'done', total: 1, done: 1 }, '/tai/evals/result': { results: old.map((x) => ({ ...x, engine: x.skillId === 'remembers-correctly' || x.skillId === 'no-invented-memories' ? 'locai-memory-check' : x.engine })) } }) });
   assert.deepEqual([r.status, r.code], ['pass', 'CHECKUP_DONE']);
   assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics`);
   const kept = sanitizeResult('insights-checkup-quick', r).metrics;
-  assert.deepEqual([kept.picksUpWhereLeftOffApplePassed, kept.picksUpWhereLeftOffAppleSamples, kept.picksUpWhereLeftOffQwenPassed, kept.picksUpWhereLeftOffQwenSamples], [9, 10, 9, 10]);
+  assert.deepEqual([kept.picksUpWhereLeftOffApplePassed, kept.picksUpWhereLeftOffAppleSamples, kept.picksUpWhereLeftOffQwenPassed, kept.picksUpWhereLeftOffQwenSamples], [10, 11, 10, 11]);
 });

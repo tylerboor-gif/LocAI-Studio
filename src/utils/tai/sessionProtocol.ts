@@ -281,6 +281,8 @@ export interface TaiTurnRoute {
   reasoningDepth?: 'light' | 'moderate' | 'deep';
   needsFrontier?: boolean;
   routeMs?: number;
+  /** v6.8.7.4 corrective round 2: the routing model's own time inside `routeMs`. */
+  decideMs?: number;
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the pre-screen's flag, the routing arrangement in force, a decision that arrived after Apple's words

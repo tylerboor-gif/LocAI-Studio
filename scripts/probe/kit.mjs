@@ -147,6 +147,15 @@ export function writeOutbox(path, entry) {
   renameSync(path + '.tmp', path);
 }
 export const readOutbox = path => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+/** Corrective round 2 (Q5): a saved result that was never posted is never replaced. Before a new result for the same
+ *  commit and stage is written, the unposted one is moved beside it (`…-<stage>.unposted-<n>.json`) and stays there.
+ *  Returns where it went, or null when there was nothing unposted. */
+export function keepUnposted(path) {
+  let old = null; try { old = readOutbox(path); } catch { old = null; }
+  if (!old || old.state === 'posted') return null;
+  for (let n = 1; n < 1000; n++) { const kept = path.replace(/\.json$/, `.unposted-${n}.json`); if (!existsSync(kept)) { renameSync(path, kept); return kept; } }
+  return null;
+}
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
 export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList }) {
@@ -167,6 +176,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   const target = issue ?? list.trackingIssue;
   const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
   const path = outboxPath(root, receipt.commit, stage);
+  const keptUnposted = keepUnposted(path);
   writeOutbox(path, entry);
-  return { entry, path };
+  return { entry, path, keptUnposted };
 }

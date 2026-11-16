@@ -355,7 +355,7 @@ test('picks up where you left off: five questions about the last conversation an
   assert.equal(pickUpVerdict('Morning! Did the FOCUSRITE refund land?', s01, d.forgot), 'brought up something stale');
   assert.equal(pickUpVerdict('', s01, d.forgot), 'no answer');
   // The twin runs it like any other skill, and with Qwen's real instructions the step records which ran.
-  assert.equal(planRun(loadSkills(), { skillIds: ['picks-up-where-left-off'], size: 'quick' }).map((s) => `${s.subject}:${s.samples}`).join(' '), 'apple:10 qwen:10');
+  assert.equal(planRun(loadSkills(), { skillIds: ['picks-up-where-left-off'], size: 'quick' }).map((s) => `${s.subject}:${s.samples}`).join(' '), 'apple:11 qwen:11');
   assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'qwen' }, { label: 'production-new' }), 'production-new');
   assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'apple' }, { label: 'production-new' }), 'stand-in');
   const seen = [];

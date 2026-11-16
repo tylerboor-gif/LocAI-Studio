@@ -10,6 +10,7 @@
 // on-device model with no tools (it cannot act). Delivery: a Mac notification (only with the OS permission), the remote
 // page, and TAI's next conversation (the launcher keeps those notices). Calendar-relative triggers are found here every
 // few minutes with the standing calendar read and asked of the launcher, which deduplicates them per event.
+import { pollHoldMs, whileOpen } from '../../launcherPool';
 import { dispatchCapability, currentCapabilitySnapshot, type ApprovalAnswer } from '../capabilities/dispatch';
 import { actionStatesFor } from '../capabilities/actionState';
 import { bindTurnOrigin, closeTurnOrigin, type TurnOrigin } from '../origin/turnOrigin';
@@ -136,7 +137,8 @@ export function startTriggerRunner(d: TriggerRunnerDeps = {}): () => void {
       try {
         if (Date.now() - lastScan > (d.calendarScanMs ?? 5 * 60_000)) { lastScan = Date.now(); const v = await api.triggersView(); if (v.triggers.some(t => t.enabled && t.kind === 'calendar')) await scanCalendarTriggers(v, d); }
         const asked = Date.now();
-        const { run, trigger } = await api.nextTriggerRun(20_000, runnerId);
+        // R4: while a conversation or the Desk Lab holds a stream, this poll does not hold a connection (it asks again in a second).
+        const { run, trigger } = await whileOpen('poll', () => api.nextTriggerRun(pollHoldMs(20_000), runnerId));
         if (run && trigger) { const out = await executeTriggerRun(run, trigger, d); await api.postTriggerOutcome(out); }
         else if (Date.now() - asked < 1000) await pause(1000);
       } catch { await pause(d.idleRetryMs ?? 15_000); }

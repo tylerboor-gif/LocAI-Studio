@@ -106,6 +106,8 @@ export function ackCounts(found) {
     if (a != null && a <= RULES.ackAfterMs) continue;
     const k = turnKind(r, t.kind) === 'follow-up' ? 'followUpSlow' : 'thinkingSlow';
     m[k]++; if (ack) m[`${k}WithAck`]++;
+    // Corrective round 2 (R6): why a line that was due was not said (the record's own word for how its plan ended).
+    else { const st = String(r.ackState ?? 'not-recorded'), base = st.split('/')[0]; const key = `noAck${base.replace(/(^|-)(.)/g, (_, _d, c) => c.toUpperCase())}`; m[key] = (m[key] ?? 0) + 1; if (base === 'not-ready' && st.includes('/')) m.noAckLinesHeldWorst = Math.min(m.noAckLinesHeldWorst ?? 99, Number(st.split('/')[1]) || 0); }
   }
   m.ackAfterMs = RULES.ackAfterMs; m.lightInTimeMs = RULES.lightInTimeMs;
   m.missing = m.thinkingSlow - m.thinkingSlowWithAck + m.followUpSlow - m.followUpSlowWithAck; m.extra = m.lightInTimeWithAck;

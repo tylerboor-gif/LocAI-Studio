@@ -1,6 +1,6 @@
 # v6.8.7.4 — On It
 
-**CHECKPOINT A CORRECTIVES AND GATE 4 BUILT · STOPPED, WAITING FOR TY'S PROBE PARTS · NOT RELEASED · NOT QUALIFIED.**
+**CORRECTIVE ROUND 2 (AFTER CHECKPOINT A2) BUILT · STOPPED, WAITING FOR TY'S PROBE PARTS · NOT RELEASED · NOT QUALIFIED.**
 Base: `main` at `2cb96156` (the v6.8.7.3 merge, PR #110). Branch `claude/locai-v6-8-7-4-gate-0-546rz2`. **The candidate
 is the tip of this branch.** Linux-verified only; nothing here is proven on Ty's Mac.
 
@@ -8,63 +8,73 @@ Reports: [build plan](docs/build-contract/v6.8.7.4/LocAI_v6_8_7_4_ON_IT_BUILD_PL
 [GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md) · [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md) ·
 [GATE_2](docs/build-contract/v6.8.7.4/GATE_2.md) · [GATE_3](docs/build-contract/v6.8.7.4/GATE_3.md) ·
 [Checkpoint A correctives](docs/build-contract/v6.8.7.4/CHECKPOINT_A_CORRECTIVES.md) ·
-[GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md).
+[GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md) ·
+[Checkpoint A2 correctives](docs/build-contract/v6.8.7.4/CHECKPOINT_A2_CORRECTIVES.md).
 
-## Targets and where Checkpoint A left them
+## Targets and where Checkpoint A2 left them
 
-Receipt: the last `onit-a` comment on issue #101 (`0333ebb6`: 18 pass, 3 fail, 4 not run).
+Receipts: the six `onit-a-*` comments for `0f664d19` on issue #101.
 
-| Measure | onit-0 | onit-a | Target |
-|---|---|---|---|
-| Light turn, first sound | 6.1 s | 1.4 s | 3.0 s |
-| Thinking turn, answer | 9.9 s | 9.6 s | acknowledgment by 2 s, answer by 5 s |
-| Follow-up, first sound | 7.3 s | 1.9 s scripted (3 turns); 2.9 s over 14 real ones | 4 s |
-| Qwen reading its prompt | 3.3 s | 1.0 s on plain follow-ups, 1.7 s later turns | 1.5 s |
-| Finish-detection | 1.5–2.3 s | not measured (the script types) | under 1 s |
-| Desk look | 55–85 s | about 38 s to a refusal, no picture | acknowledgment by 2.5 s, answer by 10 s |
-| Replies never heard, a week | 28% | 23.5% | under 10% |
+| Measure | onit-0 | A (`0333ebb6`) | A2 (`0f664d19`) | Target |
+|---|---|---|---|---|
+| Light turn, first sound | 6.1 s | 1.4 s | 4.5 s (3 turns) | 3.0 s |
+| Thinking turn, answer | 9.9 s | 9.6 s | 8.8 s, no acknowledgment on two | acknowledgment by 2 s, answer by 5 s |
+| Follow-up, first sound | 7.3 s | 1.9 s | misread as 0.1 s (repaired) | 4 s |
+| Qwen reading its prompt | 3.3 s | 1.0–1.7 s | 3.1 s (every turn back to back) | 1.5 s |
+| Finish-detection | 1.5–2.3 s | not measured | 350 ms on 2 of 5 spoken; "What is that?" 1.4 s | under 1 s |
+| Desk look | 55–85 s | 38 s to a refusal | 18 s to a refusal, no picture | acknowledgment by 2.5 s, answer by 10 s |
+| Replies never heard, a week | 28% | 23.5% | 23.2% (22 of 26 not recorded by this build) | under 10% |
+| Browser holding launcher requests | — | — | 4.9–5.7 s typical, 10.8 s worst | none |
 
-Do not rediscover: the findings and their causes are in the correctives report. Short form: the desk look sat behind
-every step that gathers words; a revised sentence started a reply per revision; "What's this?" could not close early
-(a five-word rule); Apple's session was reopened on the first turn that carried the note; three waits had no limit;
-the warm-read counters were reset with the worker (the reads ran); conversation starts were refused by the store.
+Do not rediscover (round 2; the earlier list is in the first correctives report): the page itself held five to eight
+long-lived connections to the launcher against the browser's six, so every short call of a turn queued (R4); a look
+rule fired on a verb anywhere plus "desk" anywhere (R1); a pointing question first in a conversation was answered from
+the carried thread, and the stale check never asked one (R3); the speed check typed over Qwen's warm read (Q1); the
+second conversation started before the first was saved or noted (Q2); a new probe run replaced an unposted result (Q5).
 
 ## Decisions (Ty and the planner, 2026-11-16)
 
-- **B.** Follow-ups go straight to Qwen; the shadow run is removed. **D.** Looks stay on Qwen; Ty decides after the
-  side-by-side on a real desk picture (Workbench › "Try Apple on a picture" › "The last desk look's picture").
-- **G.** Cache checkpoints stay 512 / 8 until C5 is explained; then, only if reading still misses 1.5 s, try 256 in the
-  probe and report memory. **H.** Picture turns keep no cache reuse.
-- **I.** Audit contradictions C4 and C8 fixed now; the rest at Gate 7. **J.** The rolling summary is saved when a
-  conversation ends. **K.** Carried turns may reach Apple's private cloud after the explicit-only screen.
-- Earlier question 1 ("Stays fast" from real turns): accepted. 3 (reading and writing speed per model): Gate 7.
-  4 (desk probes waiting about 11 s): fine.
-- Qwen stays out of Apple's Dynamic Profiles; the Auto working mode is not this build's work. Qwen's 512-token reply cap
-  stays. Routing to Apple's private cloud does not change in this build.
+- **B.** Follow-ups go straight to Qwen. **D.** Looks stay on Qwen until Ty has seen the side-by-side. **G.** Cache
+  checkpoints stay 512 / 8. **H.** Picture turns keep no cache reuse. **I.** Audit C4 and C8 fixed; the rest at Gate 7.
+  **J.** The rolling summary is saved when a conversation ends. **K.** Carried turns may reach Apple's private cloud
+  after the explicit-only screen.
+- Qwen stays out of Apple's Dynamic Profiles; Qwen's 512-token reply cap stays; routing to Apple's private cloud does
+  not change in this build.
+- **Round 2.** Ty accepts the six recommendations of the last RESUME as written (web lookup as its own job stays off
+  until `onit-b`; the 350 ms close for a short pointing question; memory's half-second limit; a late reminder leads the
+  next turn; unwrapped jobs wait for Gate 6; the `fm` picture flag is settled by the probe).
+- **A sense never turns on because a sentence mentions its subject.** With the Desk Lab off, an unclear pointing
+  question gets one short clarifying question and nothing turns on. Ty's reply is read by a model with the pending
+  question and the senses available, not by a phrase list; it may resolve to what he is holding, his screen, what he is
+  pointing at, TAI's last reply, or nothing. Existing permissions apply. No new trigger phrases; rules stay for obvious
+  cases and as the guard. A look never falls back to a different camera than the one the turn was about.
+- Holding: one reply per spoken sentence; warm reads; Qwen's head start (kept); threads in real use.
 
 ## State
 
 | Gate | State |
 |---|---|
-| 0–3 | Built; `onit-0` passed; `onit-a` read (above). |
-| Checkpoint A correctives C1–C9, probe repairs P1–P6 | Built, Linux only. C1's picture time, C6 and one part of C7 ship a measurement, not a fix (no cause named yet). |
-| 4 (D4, jobs) | Built, Linux only. A slow answer as a job of its own is built and switched off; five things are not wrapped yet (GATE_4). |
-| — | **STOPPED. Ty runs the probe parts below. Gates 5–7 not started (a fresh Opus session after the checkpoint).** |
+| 0–3 | Built; `onit-0` passed. |
+| Checkpoint A correctives, probe repairs P1–P6 | Built; read on `0f664d19` (above). |
+| 4 (D4, jobs) | Built, Linux only. A slow answer as a job of its own is built and off; five things are not wrapped yet (GATE_4). |
+| Round 2: R1–R7, Q1–Q6 | Built, Linux only. R1–R4 fix a named cause. R5 rests on R4 with one part open. R6 (the acknowledgment) and R7 ship a measurement, not a fix. |
+| — | **STOPPED. Ty runs the probe parts below. Gates 5–7 not started.** |
 
 ## Ty: what to run
 
-GitHub Desktop: this branch, **Pull origin**. Restart LocAI, start Qwen, open a conversation with TAI in the Pocket
-voice. Each part is one command and posts its own receipt; a part that fails can be run again by itself. When a part
-waits for you it rings and says so; answer `r` to read the last run again without doing it.
+**Shut the sandbox VM down first.** GitHub Desktop: this branch, **Pull origin**. Restart LocAI, start Qwen, open a
+conversation with TAI in the Pocket voice. Each part is one command and posts its own receipt; a part that fails can be
+run again by itself. When a part waits for you it rings and says so; answer `r` to read the last run again without
+doing it. If a part says an earlier result was never posted, answer `p` to post that one.
 
 | Part | You do | Honest time |
 |---|---|---|
-| `onit-a-speed` | Health › "Feels fast" › **Run the speed check** | about 5 minutes (the check itself about 4; not yet timed on your Mac) |
-| `onit-a-spoken` | Start a new voice conversation and read five sentences aloud | about 4 minutes |
-| `onit-a-continuity` | Health › **Run the continuity check**, then wait for the note | 2 to 7 minutes (it waits up to 5 for TAI's note) |
-| `onit-a-desk` | **Shut the sandbox VM down first.** Desk Lab on, point, say "What's this?" once | about 3 minutes |
-| `onit-a-checkup` | Nothing | about 11 minutes (it runs because the prompt text changed) |
-| `onit-a-week` | Nothing | about 2 minutes |
+| `onit-a-speed` | Health › "Feels fast" › **Run the speed check** | about 6 minutes (the check about 5: it now waits after every answer; not yet timed on your Mac) |
+| `onit-a-spoken` | Start a new voice conversation; read five sentences aloud; after the first, TAI asks what you mean and you answer in your own words. No camera should come on at sentence 4 | about 5 minutes |
+| `onit-a-continuity` | Health › **Run the continuity check** and wait for "Done" | 3 to 8 minutes (it waits up to 5 for TAI's note between the two conversations) |
+| `onit-a-desk` | Desk Lab on, point, say "What's this?" once | about 3 minutes |
+| `onit-a-checkup` | Nothing | about 12 minutes (it runs once more so its scores are on the receipt) |
+| `onit-a-week` | Nothing | about 3 minutes (`fm` is given up to 90 seconds a call, two calls) |
 
 ```bash
 npm run probe -- --stage onit-a-speed --sha $(git rev-parse HEAD)
@@ -90,38 +100,36 @@ npm run probe -- --stage onit-a-checkup --sha $(git rev-parse HEAD)
 npm run probe -- --stage onit-a-week --sha $(git rev-parse HEAD)
 ```
 
-By hand, after the desk part: Decision Lab › TAI's models › Workbench › "Try Apple on a picture" › choose "The last
-desk look's picture" › Ask. Qwen's time and answer from your look are beside Apple's.
-
 ## Continue here (for a fresh session)
 
-1. Read this file, `docs/HOUSE_RULES.md`, the plan and the reports above. Read the six receipts on issue #101 yourself.
-2. Read first in the receipts: `onit-a-load` (where slow launcher calls go: it decides C1's picture and C3's 14 s),
-   `onit-a-voice-start` (C6), `onit-a-warm-read` (C5, then decision G), `onit-a-spoken` (finish-detection and
-   cut-offs on real speech), `onit-a-head-start` (C9), the desk look's waits.
-3. House rule 15: fix only what a receipt names. Then Gate 5 (D5), 6, 7 (Opus).
+1. Read this file, `docs/HOUSE_RULES.md`, the plan and the reports above. Read the new receipts on issue #101 yourself.
+2. Read first: `onit-a-load` (`openWorst`, `turnsAtSixOrMore`, the `open…Worst` kinds, `stalled…` against `0f664d19`'s
+   5.7 s: did R4 work, and was Remote access part of it); the desk part's two picture waits and `slowOp` (R5);
+   `onit-a-spoken` (`pointingAsked`, `sentence4Looked`, the `pointing…` and `defaultCloses…` figures for R7);
+   `onit-a-ack` (`noAck…` for R6); `routeModelMedianMs` beside `routeWaitMedianMs`; `onit-a-warm-read` after-pause
+   against back-to-back; `onit-a-pcc`'s error line.
+3. House rule 15: fix only what a receipt names. Then Gate 5 (D5), 6, 7.
 4. Never merge, dispatch the milestone grid, rebase or force-push. Leave the test grid alone.
 5. Swift on Linux and replaying a desk clip: [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#continue-here-for-a-fresh-session).
-6. `npm ci` fails in the cloud container on one package's download; `npm ci --ignore-scripts` works.
+6. `npm ci` fails in the cloud container on one package's download; `npm ci --ignore-scripts` works. Chromium and
+   Playwright are in the container: the six-connection stall was reproduced there.
 7. Ty is not a coder: plain English, verdict first; he pulls in GitHub Desktop and pastes commands.
 
 ## Questions for Ty
 
-1. **Should a web lookup you ask for become a job of its own, so you can keep talking?** It is built and off. On your
-   Mac it would wait whenever you talk (one heavy thing at a time), and its spoken answer has no source pills (they are
-   on the board card). *Recommended: leave it off until `onit-b`, then try it by hand once.*
-2. **A short pointing question now closes after 350 ms** ("what's this", "who is that"). If you often go on after
-   those words ("what's this … thing on the left called"), TAI will start early and restart once. *Recommended: keep it;
-   `onit-a-spoken` counts the cut-offs.*
-3. **Memory waits at most half a second.** Under heavy load a turn is now answered without memory instead of late.
-   *Recommended: keep it; the record counts every time it happens.*
-4. **A prepared reminder that arrives late leads your next turn, not the one in progress.** *Recommended: keep it.*
-5. **Jobs not wrapped yet** (camera and screen looks, browser tasks, minutes, memory noticing, the morning brief):
-   *recommended: Gate 6 wraps them with the heartbeat, which needs them anyway.*
-6. **`fm respond` with a picture:** the probe guesses the flag is `--image`. If the receipt shows a picture exit code,
-   tell the planner the right flag.
-7. Carried from v6.8.7.3, still open: "what is it" left to Apple's routing decision; "Ty" as TAI's name while talking
-   over him; a full shelf refuses a lift; an unnamed object kept as "Object kept ⟨date⟩".
+1. **"What are you asking about?" is asked only for this/that/these/those, not for "it".** "What is it?" refers back to
+   what was said, so it stays an ordinary turn. *Recommended: keep it.*
+2. **After TAI has said something in the conversation, "What is that?" costs one short model read first** (is it about
+   what he just said?). If yes he answers as before; if no he asks. The read is by Apple's on-device model and adds
+   its time to that turn. *Recommended: keep it and look at `answerReadMs` on the receipt.*
+3. **While you are talking to TAI, an automation that comes due starts up to a second later, and a Stop from your phone
+   up to 0.4 s later,** because their polls no longer hold a connection during a conversation. *Recommended: keep it.*
+4. **Is Remote access on?** If it is, the page held two more connections than otherwise. The new receipt shows the
+   count either way; this only saves a guess.
+5. **The clarifying question's wording** is "What are you asking about?". *Recommended: keep it short; change the words
+   if you would rather hear something else.*
+6. Carried from v6.8.7.3, still open: "Ty" as TAI's name while talking over him; a full shelf refuses a lift; an
+   unnamed object kept as "Object kept ⟨date⟩".
 
 ## Carried from v6.8.7.3
 
@@ -166,15 +174,40 @@ Full text: [v6.8.7.1 RESUME at close](docs/build-contract/v6.8.7.1/RESUME_AT_CLO
 
 ## Escalations for the one milestone run
 
-- **Checkpoint A correctives and Gate 4 (final run on Linux):** typecheck, production build, preflight, repository
-  hygiene, design lint: pass. Probe kit tests 117 of 117. Script tests 477 of 486; the 9 failures are in the five
-  inherited Linux-only files. Each of the six probe parts dry-runs to a valid receipt (nothing posted).
-- **The quick lane ends ESCALATED, not a pass:** E1 (`src/utils/bench/suites.ts` registers this build's tests), E4
-  (about 908 s selected against 240 s; the 103 protected tests ran and pass, 124 deferred), E2/E3, and 29 probe module
-  files UNCOVERED by a bundled test (they have script tests). The deferred tests were then run by hand: 118 files; the
-  only failures are the inherited ones below and the files that need Swift. Two host changes made after that hand run
-  (TAI appearing reads nothing from the launcher; the badge passed into Mini TAI) were re-run on the 12 files they touch:
-  all pass.
+- **Corrective round 2 (Linux, 2026-11-16). The builder stopped at its budget before the hand run; what was and was
+  not run:**
+  - Run and passing: typecheck, production build (with design lint), repository hygiene; probe kit tests 284 of 284;
+    the new round-2 test file; the look, desk-look, floor, Checkpoint A, jobs and continuity files.
+  - Script tests: 594 of 604 on the first run. Nine failures are the five inherited Linux-only files. The tenth was
+    this round's (the check-up's quick sample count, 10 → 11) and is fixed; `evals.test.mjs` passes 18 of 18. The whole
+    script run was not repeated after that fix.
+  - **Quick lane: run once, ended FAIL on one file, `tests/live-session/tai-senses.ts`**: the camera-policy case saw a
+    camera request named in the new `pointingAsk.ts`. Fixed by keeping that inside `look.ts` (the test is unchanged and
+    passes); the file's two remaining failures need Swift. **The quick lane was not run again after the fix.**
+  - **Not run: the deferred tests by hand.** 136 test files import a module this round changed.
+- **For the next session (Opus), before anything else, on Linux:**
+  1. `npm ci --ignore-scripts`, then `git fetch --depth=50 origin main`.
+  2. `npm run test:quick`. Expect ESCALATED (E1, E4), not FAIL. A FAIL on a file other than the inherited ones below is
+     this round's: fix the code, never the test.
+  3. Run by hand every test file that imports a changed module:
+
+     ```bash
+     node scripts/run-suites.mjs $(grep -rlE "galleryLock|launcherPool|triggers/runner|remoteRelay|nativeClient|turnRecorder|speedScript|senses/look'|lookDirect|pointingAsk|qwenResponder|appleSpeechAdapter|router/router|pageLoad|turnTimings|hybridBrain|sessionProtocol|host'" tests --include=*.ts --include=*.tsx | sort | tr '\n' ' ')
+     ```
+
+     Then the script tests: `node --test $(git ls-files 'scripts/**/*.test.mjs' 'scripts/*.test.mjs' 'server/**/*.test.mjs')`.
+     Expected failures are only the inherited ones and the files that need Swift.
+  4. If anything of this round fails, fix it, push, and name the new tip as the candidate **before** Ty runs his parts
+     (house rule 14). If Ty has already run them on this tip, his receipts stand for this tip only.
+- **Tests whose expectations followed this round's changes (none weakened or removed):** `onit-a-parts.test.mjs` (the
+  warm-read classes, the spoken part's new figures, the check-up's kept scores, the times in the instructions),
+  `onit-a-continuity.test.mjs` and `evals.test.mjs` (eleven quick samples), `v6874-checkpoint-a.ts` (the load record's
+  new fields), `v6874-speed-check-second-conversation.ts` (no note wait in the test).
+- **E3 in this round:** `scripts/tai-native/capture-shield.mjs`, `scripts/tai-native/services.mjs`,
+  `scripts/tai-native/health.mjs`, `scripts/tai-store/telemetry.mjs`, `scripts/probe/kit.mjs`, `scripts/probe/probe.mjs`.
+  **E2:** `src/utils/launcherPool.ts`, `senses/pointingAsk.ts`.
+- **Earlier in this build (Checkpoint A correctives and Gate 4):** the quick lane ended ESCALATED (E1, E4; 103 protected
+  tests passed, 124 deferred), and the deferred tests were run by hand then: only inherited and Swift failures.
 - **Inherited, failing the same way on untouched `main`:** `tai-persona-registry.tsx`, `v686-macos27-readiness.ts`,
   `v6873-desk-routing.ts` (two cases), `tai-vision-evidence.tsx`, `tai-native-rail.tsx` (does not build), and the files
   that need Swift.

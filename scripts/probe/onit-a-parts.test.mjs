@@ -1,7 +1,7 @@
 // v6.8.7.4 Owner Checkpoint A — the split probe parts and the correctives' measurements, on fixtures. node --test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, mkdirSync, copyFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,11 +18,12 @@ const q = (at, o = {}) => ({ at, sessionId: o.session ?? 's', answeredBy: 'qwen'
   qwen: { promptTokens: 2000, cachedPromptTokens: o.cached ?? 1400, promptReadMs: o.read ?? 1200, ...(o.warm ? { warmRead: o.warm } : {}) }, text: { prompt: 'x', response: 'y' } });
 
 test('C5 warm read: outcomes counted, and the cached share back to back against after a pause', () => {
-  const recs = [q(T, { cached: 700, warm: { state: 'read', history: false, ms: 900 } }), q(T + 9000, { cached: 1000, read: 1700, warm: { state: 'yielded', history: true } }),
-    q(T + 20_000, { cached: 1100, warm: { state: 'pending', history: true } }), q(T + 200_000, { cached: 1800, read: 500, warm: { state: 'read', history: true, ms: 1500 } })];
+  const recs = [q(T, { cached: 700, warm: { state: 'read', history: false, ms: 900, agoMs: 300 } }), q(T + 9000, { cached: 1000, read: 1700, warm: { state: 'yielded', history: true } }),
+    q(T + 20_000, { cached: 1100, warm: { state: 'pending', history: true } }), q(T + 200_000, { cached: 1800, read: 500, warm: { state: 'read', history: true, ms: 1500, agoMs: 2400 } })];
   const m = warmReadMetrics(recs);
   assert.deepEqual([m.qwenTurns, m.withWarmRecord, m.warmRead, m.warmYielded, m.warmPending, m.warmWithHistory], [4, 4, 2, 1, 1, 1]);
-  assert.deepEqual([m.backToBackTurns, m.afterPauseTurns, m.backToBackCachedSharePct, m.afterPauseCachedSharePct, m.afterPauseReadMedianMs], [2, 1, 53, 90, 500], 'a turn right after another finds less cached than one after a pause (the read had time to finish)');
+  // Round 2 (Q1): "after a pause" = the warm read had finished at least 1.5 s before the turn (the speed check now waits for it).
+  assert.deepEqual([m.backToBackTurns, m.afterPauseTurns, m.afterPauseCachedSharePct, m.afterPauseReadMedianMs], [3, 1, 90, 500], 'a turn that began while the warm read ran, gave way, or had just ended is back to back');
   assert.equal(warmReadMetrics([q(T)]).withWarmRecord, 0, 'records from before this build simply have no warm-read record');
 });
 
@@ -73,6 +74,15 @@ test('P4 spoken part: five sentences found by their words; how each was closed, 
   assert.deepEqual([m.sentencesHeard, m.replies, m.finishCompleteRequest, m.finishDefault, m.finishCompleteMedianMs, m.cutOffs, m.restarts, m.revisionSettleMedianMs, m.pointingClosedEarly, m.starts, m.startsAnswered, m.ackHeard],
     [5, 5, 3, 2, 350, 1, 0, 380, true, 1, 1, 1], '"Tell me" alone matched no sentence; the full sentence carries the cut-off');
   assert.doesNotMatch(JSON.stringify(m), /sky|France|desk|never read/);
+  // Round 2 (Q6, R1–R3, R7): sentence 1 is asked about and starts no look; Ty's own answer follows it; sentence 4 starts nothing.
+  const ask = { ...s('What is that?', T, { finish: { rule: 'default', silenceMs: 1400, early: { partials: 2, held: 0, qualified: false, finalQualified: true, sinceChangeMs: 1400 } } }), sessionId: 'c', answeredBy: 'none', route: { intent: 'clarify' } };
+  const own = { ...s('the mug in my hand', T + 6000, { finish: slow, waits: [{ name: 'pointing-read', ms: 900 }, { name: 'look-capture', ms: 700 }] }), sessionId: 'c', route: { intent: 'look' } };
+  const m2 = spokenMetrics([ask, own, ...recs.slice(1).map((r) => ({ ...r, sessionId: 'c' }))], []);
+  assert.deepEqual([m2.pointingAsked, m2.pointingLooked, m2.answerFound, m2.answerReadByModel, m2.answerReadMs, m2.answerLooked, m2.sentence4Found, m2.sentence4Looked], [true, false, true, true, 900, true, true, false]);
+  assert.deepEqual([m2.pointingPartials, m2.pointingLastPartialComplete, m2.pointingFinalComplete, m2.defaultClosesCompleteOnlyAtFinal], [2, false, true, 1], 'why the short silence did not close sentence 1 is on the receipt');
+  const looked = spokenMetrics([ask, { ...recs[4], sessionId: 'c', route: { intent: 'look' } }], []);
+  assert.equal(looked.sentence4Looked, true, 'a look on the desk sentence is seen');
+  assert.ok(Object.keys(m2).length <= 64, `${Object.keys(m2).length} metrics fit a receipt`);
 });
 
 test('P3: a step that waits says so with a sound, sets its marker, and "r" reads the last run again without resetting it', async () => {
@@ -89,7 +99,7 @@ test('P3: a step that waits says so with a sound, sets its marker, and "r" reads
     assert.match(asked[1], /r to read the last run again/);
     assert.equal((await ownerPart(ctx('s', T + 700_000), 'speed', ASK_SPEED)).out.code, 'OWNER_SKIPPED');
     assert.equal(readMarkers({ root }).speed, T);
-    for (const a of [ASK_SPEED, ASK_SPOKEN, ASK_DESK]) assert.match(a, /about (four|three) minutes|sandbox VM/);
+    for (const a of [ASK_SPEED, ASK_SPOKEN, ASK_DESK]) assert.match(a, /about (five|four) minutes|sandbox VM/);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -122,6 +132,15 @@ test('P5: the check-up runs only when the prompt text changed since the last pas
     assert.equal((await checkupGatedStep(ctx())).code, 'CHECKUP_NEW_AT_LEAST_OLD');
     const second = await checkupGatedStep(ctx());
     assert.deepEqual([second.status, second.code, runs], ['not-run', 'PROMPT_UNCHANGED_SINCE_PASS', 1], 'same text: not run, and never called a pass');
+    // Round 2 (Q5): the passing run's scores come back with it; a marker from before this build (no scores) runs once more.
+    writeFileSync(join(root, '.locai', 'probe', 'onit-checkup-pass.json'), JSON.stringify({ ...JSON.parse(readFileSync(join(root, '.locai', 'probe', 'onit-checkup-pass.json'), 'utf8')), metrics: { contextQwenOldPassed: 4, contextQwenNewPassed: 5 } }));
+    const withScores = await checkupGatedStep(ctx());
+    assert.deepEqual([withScores.status, withScores.metrics.contextQwenNewPassed, withScores.metrics.scoresFromEarlierRun, runs], ['not-run', 5, true, 1]);
+    const marker = JSON.parse(readFileSync(join(root, '.locai', 'probe', 'onit-checkup-pass.json'), 'utf8')); delete marker.metrics;
+    writeFileSync(join(root, '.locai', 'probe', 'onit-checkup-pass.json'), JSON.stringify(marker));
+    const old = await checkupGatedStep(ctx());
+    assert.deepEqual([old.code, old.metrics.ranAgainForItsScores, runs], ['CHECKUP_NEW_AT_LEAST_OLD', true, 2], 'no scores kept: it runs once more so the receipt has them');
+    runs = 1;
     text = { old: 'old layout', new: 'new layout, one line changed' };
     const third = await checkupGatedStep(ctx());
     assert.deepEqual([third.code, third.metrics.promptChangedSincePass, runs], ['CHECKUP_NEW_AT_LEAST_OLD', true, 2]);

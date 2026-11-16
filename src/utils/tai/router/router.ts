@@ -116,7 +116,7 @@ export function createTypedRouter(deps: { decide?: Decide; rules?: () => Promise
   return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
-      const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d };
+      const out: RouteDecision = { decisionId, routeMs: now() - t0, ...d, ...(Number.isFinite(extra.decideMs) ? { decideMs: Math.round(Number(extra.decideMs)) } : {}) };
       record({ id: decisionId, kind: 'route', at: t0, turnId: context.currentTurnId ?? null, routerVersion: ROUTER_VERSION,
         inputs: { text, chars: text.length, appleReady: state.appleReady }, choice: out.answer, alternatives: ['apple', 'qwen'], tier: out.tier, reason: out.reason,
         typed: { intent: out.intent ?? null, fastLaneOk: out.fastLaneOk ?? null, needsFreshInformation: out.needsFreshInformation ?? null, reasoningDepth: out.reasoningDepth ?? null, needsFrontier: out.needsFrontier ?? null },

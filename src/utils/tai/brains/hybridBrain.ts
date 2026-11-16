@@ -35,6 +35,8 @@ export interface RouteDecision {
   reason: string;
   intent?: string;
   routeMs?: number;
+  /** Corrective round 2 (R6): the model's own time inside the typed decision (the rest of `routeMs` is the call reaching it). */
+  decideMs?: number;
   fastLaneOk?: boolean;
   needsFreshInformation?: boolean;
   reasoningDepth?: 'light' | 'moderate' | 'deep';

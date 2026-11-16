@@ -63,6 +63,10 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
   const queue = opts.queue ?? queueTurnRecord, now = opts.now ?? (() => Date.now());
   const firstGen = new Map<string, number>(), firstAudio = new Map<string, number>(), routeStart = new Map<string, number>();
   const done = new Map<string, TaiTurnRecord>();
+  /* Corrective round 2 (Q1): when each owner turn ended (its final words, or a typed turn's send), kept as first seen.
+     The record used the turn's `updatedAt`, which later events move: on Ty's speed check a follow-up's start was read
+     as a moment after Qwen's first words, so its first sound read 0.1 s. A turn never ends after its reply began. */
+  const endedAtOf = new Map<string, number>();
   let lastUser: { id: string; finalAt?: number; lastPartialAt?: number } | null = null;
   let last: TaiTurnRecord | null = null;
   const ratings = new Map<string, number>();
@@ -93,7 +97,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       schema: 'locai-tai-turn/1', turnId: t.responseId, sessionId: s.sessionId, mode: s.mode, at: t.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
       stages: {
         ...(lastUser?.lastPartialAt ? { speechEnd: lastUser.lastPartialAt } : {}),
-        ...(user ? { transcriptFinal: user.transcriptionReceipt?.finalAt ?? user.updatedAt } : {}),
+        ...(user ? { transcriptFinal: Math.min(user.transcriptionReceipt?.finalAt ?? endedAtOf.get(user.id) ?? user.updatedAt, t.startedAt) } : {}),
         turnStart: t.startedAt,
         ...(rs ? { routeStart: rs, ...(r?.routeMs != null ? { routeEnd: rs + r.routeMs } : {}) } : {}),
         ...(firstGen.has(t.responseId) ? { brainFirstToken: firstGen.get(t.responseId) } : {}),
@@ -153,6 +157,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       case 'user.final': case 'user.typed': {
         const text = e.text;
         lastUser = { id: e.turnId, lastPartialAt: lastUser?.id === e.turnId ? lastUser.lastPartialAt : undefined, finalAt: at };
+        if (!endedAtOf.has(e.turnId) || e.type === 'user.final') { endedAtOf.set(e.turnId, at); if (endedAtOf.size > 100) endedAtOf.delete(endedAtOf.keys().next().value!); }
         onUserFinal(text, at);
         if (s.mode === 'text') { const u = s.turns.find((x): x is TaiUserTurnV1 => x.role === 'user' && x.id === e.turnId); if (u) notesTurn(s, u); }
         break;

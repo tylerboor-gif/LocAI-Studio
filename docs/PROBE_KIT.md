@@ -69,6 +69,13 @@ part again: the time he was asked is kept in `.locai/probe/onit-markers.json` an
 part runs only when TAI's prompt text changed since the last passing run on that Mac
 (`.locai/probe/onit-checkup-pass.json`); otherwise it reports NOT RUN `PROMPT_UNCHANGED_SINCE_PASS`.
 
+Corrective round 2 (after Checkpoint A2): a saved result that was never posted is never replaced (it is kept beside the
+new one as `…unposted-<n>.json`, and the next run offers to post it first); a passing check-up's scores are kept with its
+marker and come back with `PROMPT_UNCHANGED_SINCE_PASS`; the speed check waits after every answer for the voice and
+Qwen's warm read, then two seconds; the continuity check waits for TAI's note between its two conversations;
+`onit-a-load` reports how many connections the page held open to the launcher and of what kind; `onit-a-spoken` covers
+the clarifying question and fails if the desk sentence starts a look; `onit-a-pcc` posts `fm`'s first error line.
+
 ## What it posts, and what it never posts
 
 It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).

@@ -13,8 +13,9 @@ import { startLagMeter, widenResourceTimings } from './telemetry/pageLoad';
 import { taiJobs } from './jobs/client';
 import type { UnheardReason } from './telemetry/types';
 import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
-import { ACK_DEADLINE_MS, noteAckSpoken, scheduleAcknowledgment, type AckChoice, type AckHandle } from './floor/acknowledgment';
+import { ACK_DEADLINE_MS, ALL_ACK_LINES, noteAckSpoken, scheduleAcknowledgment, type AckChoice, type AckHandle } from './floor/acknowledgment';
 import { createAckVoiceBank } from './floor/ackVoice';
+import { holdOpen } from '../launcherPool';
 import { COMPLETE_REQUEST_SILENCE_MS, DEFAULT_CLOSE_DELAYS, closesEarly, finishSilenceMs, type CloseDelays } from './floor/finishRule';
 import { beginEarly, discardEarly, earlyKey } from './floor/earlyStart';
 import { noteOwnerActivity } from '../knowing/workPriority';
@@ -96,13 +97,16 @@ export function launcherSpeechBridge(fetchImpl: typeof fetch = (...a) => fetch(.
       if (!r.ok || !r.body) throw new Error(`Speech event stream unavailable (HTTP ${r.status})`);
       const reader = r.body.getReader(), dec = new TextDecoder();
       let buf = '';
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) return;
-        buf += dec.decode(value, { stream: true });
-        let i;
-        while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { try { onEvent(JSON.parse(line)); } catch { /* malformed line ignored */ } } }
-      }
+      const release = holdOpen('events');   // R4: this stream holds one of the page's connections for the whole conversation
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) return;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); if (line.trim()) { try { onEvent(JSON.parse(line)); } catch { /* malformed line ignored */ } } }
+        }
+      } finally { release(); }
     },
   };
 }
@@ -451,7 +455,8 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       if (reply === j && (j.terminal || j.abort.signal.aborted)) reply = null;
       // Checkpoint A (C7): how the acknowledgment plan ended, on the record of the reply that is still this turn's.
       const mine = !reply || reply === j || reply.turnId !== turnId;
-      if (mine) noteTurnAckState(turnId, j.ack ? j.ack.state : 'said-already');
+      // R6: a line that was due and not said records how many of the lines were held in this voice at that moment's end.
+      if (mine) noteTurnAckState(turnId, j.ack ? (j.ack.state === 'not-ready' ? `not-ready/${ALL_ACK_LINES.filter(l => ackBank.ready(l)).length}` : j.ack.state) : 'said-already');
       j.ack?.cancel();
       if (mine) endTurnFloor(turnId);   // v6.8.7.4 D1.2: the reply ended; a restarted reply to the same turn keeps its own floor
       done();
@@ -562,7 +567,9 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     if (!turn) {
       // v6.8.7.4 D1.3: LocAI Voice's own close (Ty's delay), recorded as the rule that closed the turn.
       const closeMs = timing ? (timing.closedOn === 'final' ? timing.finalTurnDelayMs : timing.partialTurnDelayMs) : undefined;
-      if (closeMs != null) noteTurnFinish(id, { rule: 'default', silenceMs: closeMs });
+      const seen = partialFacts.get(id);
+      if (closeMs != null) noteTurnFinish(id, { rule: 'default', silenceMs: closeMs, early: { partials: seen?.partials ?? 0, held: seen?.held ?? 0, qualified: !!seen?.text && closesEarly(seen.text), finalQualified: closesEarly(text),
+        sinceChangeMs: seen?.changedAt != null ? Math.max(0, at - seen.changedAt) : null, ...(captureAmbient ? { ambient: true as const } : {}) } });
       // v6.8.5.3 Gate B: the transport sets the origin — a turn heard while ambient listening was armed is ambient.
       turn = { text, responded: false, origin: captureAmbient ? (e.engagedFollowUp === true ? 'ambient-follow-up' : 'ambient-wake') : 'active-speech', closedAt: at, cap: null, revisions: 0 };
       finals.set(id, turn); if (finals.size > 200) { const first = finals.keys().next().value!; const old = finals.get(first); if (old?.cap) clearTimeout(old.cap); finals.delete(first); }
@@ -618,7 +625,16 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
   /** v6.8.7.4 D1.3/D1.4: Ty's words so far, as LocAI Voice reports them. Unchanged for 300 ms: the turn's read-only work
    *  starts early (nothing is spoken or done on a partial). A complete request: LocAI closes the turn after a short
    *  silence (never longer than Ty's own delays). Anything else waits for LocAI Voice's own close, as before. */
+  /** R7: what the short-silence close saw of each turn (counts and times only), for the record of a turn it did not close. */
+  const partialFacts = new Map<string, { partials: number; held: number; text: string; changedAt: number | null }>();
+  function notePartialSeen(id: string, text: string | null, at: number) {
+    let f = partialFacts.get(id);
+    if (!f) { f = { partials: 0, held: 0, text: '', changedAt: null }; partialFacts.set(id, f); if (partialFacts.size > 50) partialFacts.delete(partialFacts.keys().next().value!); }
+    if (text == null) { f.held++; return; }
+    f.partials++; if (text !== f.text) { f.text = text; f.changedAt = at; }
+  }
   function onPartial(id: string, text: string, at: number) {
+    notePartialSeen(id, text, at);
     lastPartialAt.set(id, at); if (lastPartialAt.size > 50) lastPartialAt.delete(lastPartialAt.keys().next().value!);
     if (finals.get(id)?.responded) { clearOpen(); return; }   // words of a turn already answered: LocAI Voice's final decides
     if (open?.id === id && open.text === text) return;        // unchanged: the timers keep running
@@ -699,7 +715,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
       // v6.8.5 voice closure: words heard while TAI talks that are not (yet) an authorized interruption are `held` by
       // LocAI Voice. They are not shown as something the owner said; if the interruption is confirmed, LocAI Voice sends
       // them again unheld, and if it never is, the turn is dropped there and nothing of it reached the conversation.
-      case 'partial': if (e.held === true) break; noteOwnerActivity(); emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); onPartial(String(e.turnId), String(e.text), at); break;
+      case 'partial': if (e.held === true) { notePartialSeen(String(e.turnId), null, at); break; } noteOwnerActivity(); emit({ type: 'user.partial', at, turnId: String(e.turnId), text: String(e.text), source: 'apple-transcribed', cumulative: true }); onPartial(String(e.turnId), String(e.text), at); break;
       // v6.8.7.4 D1.4: LocAI Voice dropped a turn heard over TAI that was never an interruption: nothing begun on it is kept.
       case 'echoSuppressed': if (e.reason === 'playback-turn-without-confirmed-interruption') { if (open?.id === e.turnId) clearOpen(); discardEarly(); } break;
       // Checkpoint A (C6): the launcher's own numbers for a generated sentence (how long it queued for the voice worker, how
@@ -866,7 +882,7 @@ export function createAppleSpeechAdapter(opts: { interruptionPolicy?: () => Loca
     },
     async connect(c) {
       ctx = c; voiceId = usableVoiceId(c.voiceId); sessionTag = Math.random().toString(36).slice(2, 8); for (const f of finals.values()) if (f.cap) clearTimeout(f.cap); finals.clear();
-      clearOpen(); clearRevising(); ackSaid.clear(); startLagMeter(); widenResourceTimings(); lastPartialAt.clear(); ackBank.drop();   // v6.8.7.4 D1.2: the lines are prepared afresh for this voice below
+      clearOpen(); clearRevising(); ackSaid.clear(); startLagMeter(); widenResourceTimings(); lastPartialAt.clear(); partialFacts.clear(); ackBank.drop();   // v6.8.7.4 D1.2: the lines are prepared afresh for this voice below
       if (isGeneratedVoice(voiceId)) void ensureVoiceWarm(voiceId);   // v6.8.6.3 Gate A: load TAI's voice before his first reply
       await responder.prepare?.(c.signal);
       if (c.signal.aborted) throw new DOMException('Local session setup cancelled', 'AbortError');

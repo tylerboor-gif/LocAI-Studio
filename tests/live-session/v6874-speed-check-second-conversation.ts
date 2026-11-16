@@ -22,7 +22,7 @@ await provesAsync({ ...C, id: 'v6874.d3.speed_check_starts_a_second_conversation
     endConversation: async () => { log.push('end'); },
   });
   try {
-    const end = await runSpeedScript({ part: 'continuity', settleMs: 0, restartSettleMs: 0 });
+    const end = await runSpeedScript({ part: 'continuity', settleMs: 0, restartSettleMs: 0, noteWaitMs: 0 });
     assert.deepEqual([end.state, end.done, end.total], ['finished', SPEED_SCRIPT.length, SPEED_SCRIPT.length]);
     assert.deepEqual(log.slice(-3), ['end', 'say:second', 'end'], 'ends the first conversation, types the sentence (a new conversation starts), then ends that one so the note is written');
     assert.equal(log.filter(x => x === 'end').length, 2, 'nothing else is ended');
@@ -30,7 +30,7 @@ await provesAsync({ ...C, id: 'v6874.d3.speed_check_starts_a_second_conversation
     log.length = 0;
     const ac = new AbortController();
     registerSpeedScriptHost({ say: async () => { log.push('say'); return { accepted: true }; }, replyActive: () => false, endConversation: async () => { log.push('end'); ac.abort(); } });
-    const stopped = await runSpeedScript({ part: 'continuity', settleMs: 0, restartSettleMs: 50, signal: ac.signal });
+    const stopped = await runSpeedScript({ part: 'continuity', settleMs: 0, restartSettleMs: 50, noteWaitMs: 0, signal: ac.signal });
     assert.equal(stopped.state, 'stopped'); assert.equal(log.at(-1), 'end'); assert.equal(log.filter(x => x === 'end').length, 1);
     // A host that cannot end a conversation: the sentence is still typed (in the same conversation); the probe then says so.
     log.length = 0;

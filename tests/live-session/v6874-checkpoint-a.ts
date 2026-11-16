@@ -12,6 +12,7 @@ import { chooseAckLine, resetAcknowledgmentForTests, GENERIC_ACK_LINE, ACK_LINES
 import { beginTurnFloor, turnFloor, resetTurnFloorForTests } from '../../src/utils/tai/floor/turnFloor';
 import { beginTurnTimings, peekTurnTimings, resetTurnTimingsForTests } from '../../src/utils/tai/telemetry/turnTimings';
 import { noteNativeHop, turnLoad, resetPageLoadForTests } from '../../src/utils/tai/telemetry/pageLoad';
+import { resetLauncherPoolForTests } from '../../src/utils/launcherPool';
 import { createAppleBrain } from '../../src/utils/tai/brains/appleBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { DeskFact } from '../../src/utils/tai/senses/deskSense';
@@ -159,7 +160,9 @@ proves({ ...C, id: 'v6874.cpa.load.where_a_slow_call_spent_its_time', sourceRef:
     { name: 'http://localhost/launcher/tai/native/invoke', startTime: 900, fetchStart: 900, requestStart: 4800, responseStart: 4850 },
     { name: 'http://localhost/launcher/tai/memory/search', startTime: 1200, fetchStart: 1200, requestStart: 1205, responseStart: 1300 },
     { name: 'http://localhost/assets/app.js', startTime: 1000, fetchStart: 1000, requestStart: 1001, responseStart: 1002 }] };
-  assert.deepEqual(turnLoad(1500, 3000, perf), { calls: 2, pageWorstMs: 4100, launcherWorstMs: 40, nativeWorstMs: 12, fetches: 2, stalledWorstMs: 3900, firstByteWorstMs: 95 },
+  // Round 2 adds the browser's hold by what was asked for (R5/R6): 3.9 s on the native call, 5 ms on the memory store.
+  resetLauncherPoolForTests();
+  assert.deepEqual(turnLoad(1500, 3000, perf), { calls: 2, pageWorstMs: 4100, launcherWorstMs: 40, nativeWorstMs: 12, fetches: 2, stalledWorstMs: 3900, firstByteWorstMs: 95, stalledNativeMs: 3900, stalledStoreMs: 5 },
     'the slowest call took 4.1 s on the page, 40 ms at the launcher and 12 ms in the native app, and the browser held a request 3.9 s before sending it');
   assert.equal(turnLoad(50_000, 60_000, perf), null, 'nothing measured: nothing recorded');
 });

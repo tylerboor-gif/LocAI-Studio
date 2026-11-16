@@ -45,14 +45,14 @@ export interface TaiTurnRecord {
    *  its line), `cancelled`, `waiting`/`postponed` (the reply ended before the deadline). */
   ackState?: string;
   /** Checkpoint A (C1/C3/C4): where launcher calls spent their time during this turn (telemetry/pageLoad.ts). Numbers only. */
-  load?: { calls: number; pageWorstMs?: number; launcherWorstMs?: number; nativeWorstMs?: number; lagWorstMs?: number; fetches?: number; stalledWorstMs?: number; firstByteWorstMs?: number };
+  load?: { calls: number; pageWorstMs?: number; launcherWorstMs?: number; nativeWorstMs?: number; lagWorstMs?: number; fetches?: number; stalledWorstMs?: number; firstByteWorstMs?: number; openWorst?: number; openKinds?: Record<string, number>; slowOp?: string; stalledNativeMs?: number; stalledStoreMs?: number; stalledModelMs?: number };
   /** Checkpoint A (C6): the voice's start for this reply, in parts (ms). `wordsToRequest`: Qwen's or Apple's first words
    *  to the first request to the voice (the first sentence being written); `behindAck`: of that, spent waiting for the
    *  acknowledgment line to finish; `requestToSound`: the voice's own start; `firstSentenceChars`: the first sentence's
    *  length; `brainStillWriting`: the model was still writing when the voice was asked; `engine`: who synthesised. */
   voiceStart?: { wordsToRequestMs?: number; behindAckMs?: number; requestToSoundMs?: number; firstSentenceChars?: number; brainStillWriting?: boolean; engine?: string; queueWaitMs?: number; synthFirstAudioMs?: number; qwenWritingAtSynth?: boolean; prefetched?: boolean };
   /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
-  finish?: { rule: 'complete-request' | 'default'; silenceMs: number };
+  finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;
   answeredBy: TaiTurnRoute['answeredBy'];
   assists: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;

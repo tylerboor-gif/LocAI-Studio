@@ -4,9 +4,9 @@
 // Same method as the rest (onit-lib.mjs): LocAI's own turn records are read from the running launcher on loopback, a
 // record's text is compared to fixed sentences inside this file and never leaves it, and a step returns a status, a
 // code and numbers or true/false only.
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { launcher } from './launcher-client.mjs';
@@ -14,7 +14,7 @@ import { loadScript, readTurns, scriptTurns, setScriptSince, getScriptSince } fr
 import { kindStep, deskLookStep as deskLookRead, ASK_LOOK } from './onit-a-lib.mjs';
 import { checkupLayoutsStep as checkupRun, loadCheckupInstructions } from './onit-a-qwen-lib.mjs';
 import { pngOf } from './onit-a-apple-picture-pictures.mjs';
-import { median, worstTenth, firstSoundMs, answerMs, turnKind } from '../../tai-store/turn-measures.mjs';
+import { median, worstTenth, firstSoundMs, answerMs, turnKind, isLook } from '../../tai-store/turn-measures.mjs';
 
 const put = (m, k, v) => { if (v != null && Number.isFinite(v)) m[k] = Math.round(v); };
 const nowOf = (ctx) => (ctx.now ?? Date.now)();
@@ -49,7 +49,7 @@ export async function ownerPart(ctx, part, question) {
 }
 
 /* ── part: onit-a-speed ── */
-export const ASK_SPEED = 'Speed check (about four minutes; not yet timed on your Mac): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the speed check". TAI starts answering fifteen questions out loud and moves on by himself once each answer has begun; don\'t talk over him. Wait until the card says "Done".';
+export const ASK_SPEED = 'Speed check (about five minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the speed check". TAI starts answering fifteen questions out loud; after each answer begins he stops, waits a few seconds and goes on by himself. Don\'t talk over him. Wait until the card says "Done".';
 /** Asks Ty to run the speed check, then reports the light turns. The script's real duration is on the receipt. */
 export async function speedLightStep(ctx) {
   const p = await ownerPart(ctx, 'speed', ASK_SPEED); if (p.out) return p.out;
@@ -66,17 +66,20 @@ export async function speedLightStep(ctx) {
 }
 
 /** C5: the warm read before each Qwen turn of the speed check, and the cached share back to back and after a pause. Pure. */
-export const PAUSE_MS = 60_000;
+/** Corrective round 2 (Q1): "after a pause" is a turn whose warm read had finished at least this long before it began
+ *  (the speed check now waits for the warm read, then two seconds). Anything else is back to back: the warm read was
+ *  still running, gave way, or finished less than this before the turn. (It used to mean a 60 s gap, which no turn of the
+ *  check ever had.) */
+export const PAUSE_MS = 1500;
 export function warmReadMetrics(records) {
   const q = [...records].filter((r) => r?.qwen && Number.isFinite(r.qwen.promptTokens)).sort((a, b) => a.at - b.at);
   const m = { qwenTurns: q.length, withWarmRecord: q.filter((r) => r.qwen.warmRead).length };
   for (const s of ['read', 'remembered', 'yielded', 'refused', 'failed', 'pending', 'none']) m[`warm${s[0].toUpperCase()}${s.slice(1)}`] = q.filter((r) => r.qwen.warmRead?.state === s).length;
   m.warmWithHistory = q.filter((r) => r.qwen.warmRead?.history === true && ['read', 'remembered'].includes(r.qwen.warmRead.state)).length;
   const share = (r) => (r.qwen.promptTokens > 0 && Number.isFinite(r.qwen.cachedPromptTokens) ? (100 * r.qwen.cachedPromptTokens) / r.qwen.promptTokens : null);
-  const all = [...records].filter((r) => r && Number.isFinite(r.at)).sort((a, b) => a.at - b.at);
-  const gapOf = (r) => { const i = all.indexOf(r), prev = i > 0 ? all[i - 1] : null, end = prev?.stages?.turnEnd, start = r.stages?.speechEnd ?? r.stages?.transcriptFinal ?? r.stages?.turnStart ?? r.at; return prev && prev.sessionId === r.sessionId && Number.isFinite(end) ? start - end : null; };
+  const rested = (r) => { const w = r.qwen.warmRead; return !!w && ['read', 'remembered'].includes(w.state) && Number.isFinite(w.agoMs) && w.agoMs >= PAUSE_MS; };
   const back = [], paused = [], backRead = [], pausedRead = [];
-  for (const r of q) { const g = gapOf(r), s = share(r); if (g == null || s == null) continue; if (g >= PAUSE_MS) { paused.push(s); pausedRead.push(r.qwen.promptReadMs); } else { back.push(s); backRead.push(r.qwen.promptReadMs); } }
+  for (const r of q) { const s = share(r); if (!r.qwen.warmRead || s == null) continue; if (rested(r)) { paused.push(s); pausedRead.push(r.qwen.promptReadMs); } else { back.push(s); backRead.push(r.qwen.promptReadMs); } }
   m.backToBackTurns = back.length; m.afterPauseTurns = paused.length;
   put(m, 'backToBackCachedSharePct', median(back)); put(m, 'afterPauseCachedSharePct', median(paused));
   put(m, 'backToBackReadMedianMs', median(backRead)); put(m, 'afterPauseReadMedianMs', median(pausedRead));
@@ -173,6 +176,19 @@ export function loadMetrics(records) {
   const l = records.map((r) => r.load).filter((x) => x && typeof x === 'object');
   const m = { turns: records.length, withLoad: l.length };
   for (const k of ['pageWorstMs', 'launcherWorstMs', 'nativeWorstMs', 'lagWorstMs', 'stalledWorstMs', 'firstByteWorstMs']) { const key = k.replace(/WorstMs$/, ''); put(m, `${key}MedianMs`, median(l.map((x) => x[k]))); put(m, `${key}WorstMs`, l.length ? Math.max(...l.map((x) => (Number.isFinite(x[k]) ? x[k] : 0))) : null); }
+  // Corrective round 2 (R4): how many connections the page held open to the launcher at once, and of what kind.
+  const open = l.filter((x) => Number.isFinite(x.openWorst));
+  m.withOpenCount = open.length;
+  if (open.length) {
+    put(m, 'openMedian', median(open.map((x) => x.openWorst))); put(m, 'openWorst', Math.max(...open.map((x) => x.openWorst)));
+    m.turnsAtSixOrMore = open.filter((x) => x.openWorst >= 6).length;
+    for (const k of ['events', 'reply', 'desk', 'poll', 'warm', 'call']) put(m, `open${k[0].toUpperCase()}${k.slice(1)}Worst`, Math.max(0, ...open.map((x) => Number(x.openKinds?.[k]) || 0)));
+  }
+  // R6: the routing decision as the turn waited for it, beside the model's own time inside it.
+  const routed = records.filter((r) => Number.isFinite(r.route?.decideMs));
+  if (routed.length) { m.routedByModel = routed.length; put(m, 'routeModelMedianMs', median(routed.map((r) => r.route.decideMs))); put(m, 'routeWaitMedianMs', median(routed.map((r) => (Array.isArray(r.waits) ? r.waits.find((w) => w?.name === 'routing-decision')?.ms : null) ?? r.route.routeMs))); }
+  // R5/R6: the browser's longest hold by what was being asked for (a native call, the stores, a model or the voice).
+  for (const k of ['stalledNativeMs', 'stalledStoreMs', 'stalledModelMs']) { const xs = l.map((x) => x[k]).filter(Number.isFinite); if (xs.length) { put(m, k.replace(/Ms$/, 'MedianMs'), median(xs)); put(m, k.replace(/Ms$/, 'WorstMs'), Math.max(...xs)); } }
   return m;
 }
 /** Names where the slowest call went: this page's thread, the browser's queue, the launcher, or the native app. */
@@ -199,7 +215,10 @@ export const SPOKEN = Object.freeze([
   { id: 'p4', text: 'I am thinking about moving my desk closer to the window, so what should I check first?' },
   { id: 'p5', text: 'Thanks, that helps.' },
 ]);
-export const ASK_SPOKEN = `Spoken part (about three minutes). Start a new voice conversation with TAI (end the current one first if one is on). Read these five sentences out loud, one at a time, at your normal pace, and wait for TAI to finish answering before the next:\n${SPOKEN.map((s, i) => `  ${i + 1}. ${s.text}`).join('\n')}\nThen end the conversation.`;
+/** Corrective round 2 (Q6): after sentence 1 TAI should ask what Ty means (nothing may turn on), and Ty answers in his
+ *  own words; sentence 4 mentions his desk and a window and must not start a camera or a screen look. */
+export const DESK_SENTENCE_ID = 'p4', POINTING_ID = 'p1';
+export const ASK_SPOKEN = `Spoken part (about four minutes). Start a new voice conversation with TAI (end the current one first if one is on). Read these out loud, one at a time, at your normal pace, and wait for TAI to finish before the next:\n  1. ${SPOKEN[0].text}\n     TAI should ask what you mean. Answer him in your own words, whatever is true (for example that you meant nothing in particular). If you say it is on your screen, in your hand or on your desk, he takes one look.\n${SPOKEN.slice(1).map((x, i) => `  ${i + 2}. ${x.text}`).join('\n')}\nNo camera should come on at sentence 4. Then end the conversation.`;
 const words = (s) => String(s ?? '').toLowerCase().replace(/[‘’]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').split(/\s+/).filter(Boolean);
 /** Which fixed sentence a recognised prompt is: the same words, or most of them (the recogniser may drop or change one). */
 export function spokenMatch(prompt) {
@@ -225,10 +244,25 @@ export function spokenMetrics(records, starts = []) {
   put(m, 'firstSoundMedianMs', median(last.map(firstSoundMs))); put(m, 'answerMedianMs', median(last.map(answerMs)));
   m.acknowledged = last.filter((r) => r.ack).length; m.ackHeard = last.filter((r) => r.ack?.heard === true).length; m.ackRepeats = all.filter((r) => r.ack?.repeat === true).length;
   m.pointingClosedEarly = (by.get('p1') ?? []).some((r) => r.finish?.rule === 'complete-request');
+  // R7: when LocAI Voice closed sentence 1 itself, what the short-silence close saw of it.
+  const e1 = (by.get(POINTING_ID) ?? []).map((r) => r.finish?.early).find(Boolean);
+  if (e1) { put(m, 'pointingPartials', e1.partials); put(m, 'pointingPartialsHeld', e1.held); m.pointingLastPartialComplete = e1.qualified === true; m.pointingFinalComplete = e1.finalQualified === true; put(m, 'pointingSinceLastChangeMs', e1.sinceChangeMs); if (e1.ambient) m.pointingAmbient = true; }
+  const early = last.map((r) => r.finish?.early).filter(Boolean);
+  m.defaultClosesWithFacts = early.length; m.defaultClosesNoPartial = early.filter((e) => !e.partials).length; m.defaultClosesCompleteOnlyAtFinal = early.filter((e) => e.partials > 0 && !e.qualified && e.finalQualified).length;
+  m.defaultClosesCompleteButNotClosed = early.filter((e) => e.qualified).length;
+  // Q6 / R1–R3: sentence 1 gets the clarifying question and no look; the turn after it is Ty's own answer; sentence 4 starts nothing.
+  const p1 = (by.get(POINTING_ID) ?? []).at(-1) ?? null, p4 = (by.get(DESK_SENTENCE_ID) ?? []).at(-1) ?? null;
+  m.pointingFound = !!p1; m.pointingAsked = !!p1 && p1.route?.intent === 'clarify'; m.pointingLooked = !!p1 && isLook(p1);
+  const ordered = [...spoken].sort((a, b) => a.at - b.at), after = p1 ? ordered.find((r) => r.at > p1.at && r.sessionId === p1.sessionId) ?? null : null;
+  const answer = after && !spokenMatch(after.text?.prompt) ? after : null;
+  m.answerFound = !!answer;
+  if (answer) { const w = Array.isArray(answer.waits) ? answer.waits.find((x) => x?.name === 'pointing-read') : null; m.answerReadByModel = !!w; put(m, 'answerReadMs', w?.ms); m.answerLooked = isLook(answer); put(m, 'answerFirstSoundMs', firstSoundMs(answer)); }
+  m.sentence4Found = !!p4; m.sentence4Looked = !!p4 && (isLook(p4) || (Array.isArray(p4.waits) && p4.waits.some((x) => x?.name === 'look-capture' || x?.name === 'desk-look')));
   m.starts = starts.length; m.startsAnswered = starts.filter((d) => d.outcome === 'answered').length; m.startsEndedBeforeReply = starts.filter((d) => d.outcome === 'ended-before-reply').length;
   put(m, 'startFirstSoundMedianMs', median(starts.map((d) => d.firstSoundMs)));
   return m;
 }
+const by1 = (m) => m.pointingFound === true;
 export async function spokenStep(ctx) {
   const p = await ownerPart(ctx, 'spoken', ASK_SPOKEN); if (p.out) return p.out;
   const read = await readTurns(ctx, 300); if (read.notRun) return read.notRun;
@@ -237,12 +271,15 @@ export async function spokenStep(ctx) {
   const m = spokenMetrics(read.turns.filter((r) => r.at >= p.since), starts);
   m.rereadLastRun = p.reread;
   if (!m.sentencesHeard) return { status: 'not-run', code: 'NO_SPOKEN_SENTENCES_FOUND', metrics: m };
-  const code = m.sentencesHeard < SPOKEN.length ? 'SOME_SENTENCES_NOT_FOUND' : m.cutOffs || m.restarts ? 'MEASURED_WITH_CUT_OFFS' : !m.starts ? 'MEASURED_NO_START_RECORDED' : 'MEASURED';
+  if (m.sentence4Looked) return { status: 'fail', code: 'DESK_SENTENCE_STARTED_A_LOOK', metrics: m };
+  if (m.pointingLooked) return { status: 'fail', code: 'POINTING_QUESTION_STARTED_A_LOOK', metrics: m };
+  if (by1(m) && !m.pointingAsked) return { status: 'fail', code: 'POINTING_QUESTION_NOT_ASKED_ABOUT', metrics: m };
+  const code = m.sentencesHeard < SPOKEN.length ? 'SOME_SENTENCES_NOT_FOUND' : m.cutOffs || m.restarts ? 'MEASURED_WITH_CUT_OFFS' : !m.answerFound ? 'MEASURED_NO_ANSWER_TO_THE_QUESTION_FOUND' : !m.starts ? 'MEASURED_NO_START_RECORDED' : 'MEASURED';
   return { status: 'pass', code, metrics: m };
 }
 
 /* ── part: onit-a-continuity ── */
-export const ASK_CONTINUITY = 'Continuity check (about one minute): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the continuity check". TAI answers one question, the check ends that conversation, starts a second one with another question and ends that too. Wait until the card says "Done".';
+export const ASK_CONTINUITY = 'Continuity check (two to seven minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the continuity check". TAI answers one question, the check ends that conversation, waits for TAI to write his note about it (the card says so; up to five minutes), then starts a second conversation with another question and ends that too. Wait until the card says "Done".';
 export async function continuityAskStep(ctx) {
   const p = await ownerPart(ctx, 'continuity', ASK_CONTINUITY); if (p.out) return p.out;
   const read = await readTurns(ctx); if (read.notRun) return read.notRun;
@@ -266,11 +303,17 @@ export const promptHash = (text) => createHash('sha256').update(`${text.old}\u00
 export async function checkupGatedStep(ctx) {
   const text = await (ctx.checkupInstructions ?? loadCheckupInstructions)(ctx.root);
   if (text.error) return { status: 'not-run', code: text.error };
-  const hash = promptHash(text);
+  // The check-up's own questions count too (round 2 added two to "Picks up where you left off"): a change there runs it again.
+  let sets = ''; try { const dir = join(ctx.root, 'scripts', 'tai-native', 'evals', 'datasets'); for (const f of readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) sets += createHash('sha256').update(readFileSync(join(dir, f))).digest('hex'); } catch { sets = ''; }
+  const hash = ctx.checkupInstructions ? promptHash(text) : createHash('sha256').update(`${promptHash(text)}\u0000${sets}`).digest('hex');
   let last = null; try { last = JSON.parse(readFileSync(passFile(ctx), 'utf8')); } catch { /* no passing run recorded on this Mac */ }
-  if (last?.hash === hash && !ctx.force) return { status: 'not-run', code: 'PROMPT_UNCHANGED_SINCE_PASS', metrics: { daysSincePass: Math.max(0, Math.round((nowOf(ctx) - Number(last.at)) / 86_400_000)), promptChars: text.new.length } };
+  // Corrective round 2 (Q5): a passing run's scores are kept with the marker, so a later run of this part still shows
+  // them (on 0f664d19 the check-up ran and passed, that receipt was replaced before it was posted, and the next run said
+  // only "unchanged"). A marker written before this build holds no scores: the check-up then runs once more.
+  if (last?.hash === hash && !ctx.force && last.metrics && typeof last.metrics === 'object') return { status: 'not-run', code: 'PROMPT_UNCHANGED_SINCE_PASS', metrics: { ...last.metrics, daysSincePass: Math.max(0, Math.round((nowOf(ctx) - Number(last.at)) / 86_400_000)), promptChars: text.new.length, scoresFromEarlierRun: true } };
   const r = await (ctx.checkupRun ?? checkupRun)({ ...ctx, checkupInstructions: async () => text });
-  if (r.status === 'pass' && r.code === 'CHECKUP_NEW_AT_LEAST_OLD') { try { mkdirSync(join(ctx.root, '.locai', 'probe'), { recursive: true }); writeFileSync(passFile(ctx), JSON.stringify({ hash, at: nowOf(ctx) })); } catch { /* it will simply run again next time */ } }
+  if (r.status === 'pass' && r.code === 'CHECKUP_NEW_AT_LEAST_OLD') { try { mkdirSync(join(ctx.root, '.locai', 'probe'), { recursive: true }); writeFileSync(passFile(ctx), JSON.stringify({ hash, at: nowOf(ctx), metrics: r.metrics ?? {} })); } catch { /* it will simply run again next time */ } }
+  if (r.metrics && last?.hash === hash) r.metrics.ranAgainForItsScores = true;
   if (r.metrics) r.metrics.promptChangedSincePass = !!last;
   return r;
 }
@@ -279,20 +322,52 @@ export async function checkupGatedStep(ctx) {
 export const PCC_SENTENCE = 'In one short sentence, what colour is a clear daytime sky?';
 export const PCC_PICTURE_QUESTION = 'In one short sentence, what shape and colour do you see?';
 export const PCC_MAX_CALLS = 2;
-const run = (cmd, args, ms) => new Promise((resolve) => { const t0 = Date.now(); execFile(cmd, args, { timeout: ms, maxBuffer: 1 << 20 }, (err, stdout) => resolve({ ms: Date.now() - t0, code: err ? (err.code === 'ENOENT' ? 'ENOENT' : err.killed ? 'TIMEOUT' : Number.isInteger(err.code) ? err.code : 1) : 0, chars: String(stdout ?? '').trim().length })); });
+/** Corrective round 2 (Q3): on Ty's Mac both calls ended in 0.1 s with nothing to read back (the old launcher kept no
+ *  error text and left the tool's input open). Now: the tool by its full path when it is there, its input closed (a
+ *  command-line tool that finds an open pipe on its input may wait on it or refuse), and the first line it wrote to its
+ *  error output kept. A launch that fails at once is tried once more inside a terminal (`script`), which is how it runs
+ *  for Ty. Still at most two calls a run. */
+const FM_PATHS = ['/usr/bin/fm', '/usr/local/bin/fm', '/opt/homebrew/bin/fm'];
+const firstLine = (x) => String(x ?? '').split('\n').map((l) => l.trim()).find(Boolean)?.slice(0, 160) ?? '';
+const run = (cmd, args, ms) => new Promise((resolve) => {
+  const t0 = Date.now(); let out = '', err = '', done = false, child;
+  const end = (code, extra = {}) => { if (done) return; done = true; clearTimeout(timer); resolve({ ms: Date.now() - t0, code, chars: out.trim().length, error: firstLine(err) || extra.error || '', ...(extra.signal ? { signal: extra.signal } : {}) }); };
+  const timer = setTimeout(() => { try { child?.kill('SIGKILL'); } catch { /* gone */ } end('TIMEOUT'); }, ms);
+  try {
+    child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    child.stdout.on('data', (d) => { if (out.length < 1 << 20) out += d; }); child.stderr.on('data', (d) => { if (err.length < 1 << 16) err += d; });
+    child.on('error', (e) => end(e?.code === 'ENOENT' ? 'ENOENT' : 'SPAWN_FAILED', { error: String(e?.code ?? e?.message ?? e) }));
+    child.on('close', (code, signal) => end(Number.isInteger(code) ? code : 'KILLED', signal ? { signal: String(signal), error: `ended by ${signal}` } : {}));
+  } catch (e) { end('SPAWN_FAILED', { error: String(e?.code ?? e?.message ?? e) }); }
+});
+const exitOf = (r) => (typeof r.code === 'number' ? r.code : -1);
 /** At most two calls a run, on LocAI's own fixed sentence and one synthetic picture. Ty's words and pictures are never sent. */
 export async function pccStep(ctx) {
   if ((ctx.platform ?? process.platform) !== 'darwin' && !ctx.exec) return { status: 'not-run', code: 'PLATFORM' };
-  const exec = ctx.exec ?? run, m = { calls: 0, maxCalls: PCC_MAX_CALLS };
-  const text = await exec('fm', ['respond', '--model', 'pcc', PCC_SENTENCE], 90_000); m.calls++;
+  const exec = ctx.exec ?? run, m = { calls: 0, maxCalls: PCC_MAX_CALLS }, detail = {};
+  const fm = ctx.exec ? 'fm' : (FM_PATHS.find((x) => existsSync(x)) ?? 'fm');
+  m.fmAtUsrBin = fm === '/usr/bin/fm';
+  let text = await exec(fm, ['respond', '--model', 'pcc', PCC_SENTENCE], 90_000); m.calls++;
   if (text.code === 'ENOENT') return { status: 'not-run', code: 'FM_NOT_FOUND', metrics: m };
-  m.textAnswered = text.code === 0 && text.chars > 0; put(m, 'textMs', text.ms); m.textExit = typeof text.code === 'number' ? text.code : -1; if (text.code === 'TIMEOUT') m.textTimedOut = true;
+  m.textAnswered = text.code === 0 && text.chars > 0; put(m, 'textMs', text.ms); m.textExit = exitOf(text); if (text.code === 'TIMEOUT') m.textTimedOut = true;
+  if (text.code === 'SPAWN_FAILED') m.textCouldNotStart = true;
+  if (!m.textAnswered && text.error) detail.textError = text.error;
+  let pty = false;
+  if (!m.textAnswered && text.ms < 3000 && text.code !== 'TIMEOUT') {
+    // It ended at once without an answer: once more, inside a terminal. This is the run's second and last call.
+    pty = true;
+    const again = await exec('/usr/bin/script', ['-q', '/dev/null', fm, 'respond', '--model', 'pcc', PCC_SENTENCE], 90_000); m.calls++;
+    m.textInTerminalAnswered = again.code === 0 && again.chars > 0; put(m, 'textInTerminalMs', again.ms); m.textInTerminalExit = exitOf(again);
+    if (!m.textInTerminalAnswered && again.error) detail.textInTerminalError = again.error;
+  }
   const file = join(tmpdir(), `locai-pcc-${process.pid}.png`);
-  try {
+  if (!pty) try {
     writeFileSync(file, Buffer.from(pngOf('red-circle')));
-    const pic = await exec('fm', ['respond', '--model', 'pcc', '--image', file, PCC_PICTURE_QUESTION], 90_000); m.calls++;
-    m.pictureAnswered = pic.code === 0 && pic.chars > 0; put(m, 'pictureMs', pic.ms); m.pictureExit = typeof pic.code === 'number' ? pic.code : -1; if (pic.code === 'TIMEOUT') m.pictureTimedOut = true;
+    const pic = await exec(fm, ['respond', '--model', 'pcc', '--image', file, PCC_PICTURE_QUESTION], 90_000); m.calls++;
+    m.pictureAnswered = pic.code === 0 && pic.chars > 0; put(m, 'pictureMs', pic.ms); m.pictureExit = exitOf(pic); if (pic.code === 'TIMEOUT') m.pictureTimedOut = true;
+    if (!m.pictureAnswered && pic.error) detail.pictureError = pic.error;
   } catch { m.pictureAnswered = false; } finally { try { rmSync(file, { force: true }); } catch { /* temp file */ } }
+  else m.pictureSkippedForSecondTry = true;
   // Beside it: the existing route (the Shortcut LocAI runs), from the last seven days of Ty's own turns. Times only.
   const read = await readTurns(ctx);
   if (!read.notRun) {
@@ -301,7 +376,10 @@ export async function pccStep(ctx) {
     put(m, 'shortcutWaitMedianMs', median(cloud.map((r) => (Array.isArray(r.waits) ? r.waits.filter((w) => w?.name === 'private-cloud').reduce((n, w) => n + w.ms, 0) : null))));
     put(m, 'shortcutAnswerSoundMedianMs', median(cloud.map(answerMs)));
   }
-  return { status: 'pass', code: m.textAnswered ? (m.pictureAnswered ? 'MEASURED_TEXT_AND_PICTURE' : 'MEASURED_TEXT_ONLY') : 'FM_DID_NOT_ANSWER', metrics: m };
+  if (m.textAnswered) return { status: 'pass', code: m.pictureAnswered ? 'MEASURED_TEXT_AND_PICTURE' : 'MEASURED_TEXT_ONLY', metrics: m };
+  if (m.textInTerminalAnswered) return { status: 'pass', code: 'MEASURED_TEXT_ONLY_INSIDE_A_TERMINAL', metrics: m };
+  // Report only, and it did not answer: not run, with the tool's own first error line (scrubbed by the kit).
+  return { status: 'not-run', code: 'FM_DID_NOT_ANSWER', metrics: m, ...(Object.keys(detail).length ? { detail } : {}) };
 }
 
 /** How many turns each of the speed check's figures rests on, by what LocAI did with each turn (the Health card's rule). */

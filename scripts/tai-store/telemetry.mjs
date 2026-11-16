@@ -282,7 +282,7 @@ export function createTelemetryStore({ dir, selfRoot = process.cwd(), now = () =
     if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[\w:.-]{1,120}$/.test(x.id) || !SAMPLE_SOURCES.has(x.source)) throw Object.assign(new Error('sample needs id and source (turn, evaluation, probe, desk-lab)'), { code: 'invalid' });
     const num = (v) => (Number.isFinite(v) && v >= 0 ? Number(v) : null);
     const processes = {};
-    for (const [k, v] of Object.entries(x.processes ?? {})) if (PROCESS_KEYS.has(k)) processes[k] = { running: v?.running === true, residentBytes: num(v?.residentBytes),
+    for (const [k, v] of Object.entries(x.processes ?? {})) if (PROCESS_KEYS.has(k)) processes[k] = { running: v?.running === true, residentBytes: num(v?.residentBytes), ...(v?.busy === true ? { busy: true } : {}),
       ...(MEMORY_BASES.has(v?.memoryBasis) ? { memoryBasis: v.memoryBasis, footprintBytes: num(v?.footprintBytes), rssBytes: num(v?.rssBytes) } : {}) };
     const clean = { id: x.id, at: Number(x.at) || now(), source: x.source, ...(typeof x.refId === 'string' ? { refId: x.refId.slice(0, 120) } : {}),
       memoryPressure: PRESSURES.has(x.memoryPressure) ? x.memoryPressure : 'unknown', thermalState: THERMALS.has(x.thermalState) ? x.thermalState : 'unknown',

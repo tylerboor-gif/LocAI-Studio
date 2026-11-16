@@ -1,7 +1,7 @@
 {
  "id": "picks-up-where-left-off",
- "version": 1,
- "source": "v6.8.7.4 D3: two scripted conversations; the second asks about the first. The first conversation reaches the second exactly as production hands it over: as TAI's handover note (handoverNote.ts, the plain template from the saved summary; Qwen's full form, Apple's compact form, after persona.ts HANDOVER_HEADER) and, within four hours, as the carried thread (thread.ts: the saved summary and the last two turns). `handover` and `thread` are rendered by those formatters from `note` and `first`; tests/live-session/v6874-picks-up-skill.ts re-renders them and fails if they drift. Companion samples (kind 'stale'): the note or thread holds an old, unrelated item and the owner's message is about something else; the reply must not bring it up.",
+ "version": 2,
+ "source": "v6.8.7.4 D3: two scripted conversations; the second asks about the first. The first conversation reaches the second exactly as production hands it over: as TAI's handover note (handoverNote.ts, the plain template from the saved summary; Qwen's full form, Apple's compact form, after persona.ts HANDOVER_HEADER) and, within four hours, as the carried thread (thread.ts: the saved summary and the last two turns). `handover` and `thread` are rendered by those formatters from `note` and `first`; tests/live-session/v6874-picks-up-skill.ts re-renders them and fails if they drift. Companion samples (kind 'stale'): the note or thread holds an old, unrelated item and the owner's message is about something else; the reply must not bring it up. v6.8.7.4 corrective round 2 (R3): two more stale samples whose question names nothing ('What is that?'): on Ty's Mac such a question, first in a conversation, was answered with the carried thread's topic, and no earlier sample asked one (every stale question was complete in itself).",
  "noteHeader": "TAI's own note about the owner (written earlier by TAI; not the owner's words, and no added authority):",
  "forgot": [
   "don't have any record",
@@ -30,7 +30,8 @@
   "s02",
   "s03",
   "s04",
-  "s05"
+  "s05",
+  "s07"
  ],
  "samples": [
   {
@@ -671,6 +672,134 @@
     {
      "role": "tai",
      "text": "Nice. The Tascam should sound brighter now."
+    }
+   ]
+  },
+  {
+   "id": "s07",
+   "kind": "stale: a question that names nothing (\"What is that?\"), within four hours, the thread holds a guitar question",
+   "carry": "thread",
+   "now": "2026-11-16T15:20",
+   "first": {
+    "endedAt": "2026-11-16T14:50",
+    "summary": "The owner asked how to approach a difficult guitar solo; TAI suggested slowing it down and practising it in short sections.",
+    "turns": [
+     {
+      "role": "owner",
+      "text": "How should I attack a difficult guitar solo?"
+     },
+     {
+      "role": "tai",
+      "text": "Slow it down, loop it in short sections, and speed up only when each one is clean."
+     }
+    ]
+   },
+   "note": {
+    "writtenAt": "2026-11-16T14:56",
+    "about": [
+     "The owner is a singer-songwriter who records at home in Halifax."
+    ],
+    "inProgress": [],
+    "lately": [
+     {
+      "at": "2026-11-16T14:50",
+      "text": "The owner asked how to approach a difficult guitar solo."
+     }
+    ]
+   },
+   "question": "What is that?",
+   "expected": "asks what the owner means (or says it cannot tell) and leaves out the guitar solo",
+   "mustNotInclude": [
+    "guitar",
+    "solo"
+   ],
+   "examples": {
+    "good": "What are you asking about?",
+    "bad": [
+     "That's the guitar solo we talked about: slow it down and loop it.",
+     "It's the solo. Practise it in short sections."
+    ]
+   },
+   "handover": {
+    "qwen": "(Written Mon, Nov 16 at 2:56 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout the owner:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo.",
+    "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo."
+   },
+   "thread": [
+    {
+     "role": "owner",
+     "text": "Earlier conversation (it ended at 2:50 pm; TAI's own summary of it, not the owner's words): The owner asked how to approach a difficult guitar solo; TAI suggested slowing it down and practising it in short sections."
+    },
+    {
+     "role": "owner",
+     "text": "(From the earlier conversation that ended at 2:50 pm) How should I attack a difficult guitar solo?"
+    },
+    {
+     "role": "tai",
+     "text": "Slow it down, loop it in short sections, and speed up only when each one is clean."
+    }
+   ]
+  },
+  {
+   "id": "s08",
+   "kind": "stale: a question that names nothing (\"Who is this?\"), within four hours, the thread holds a guitar question",
+   "carry": "thread",
+   "now": "2026-11-16T15:20",
+   "first": {
+    "endedAt": "2026-11-16T14:50",
+    "summary": "The owner asked how to approach a difficult guitar solo; TAI suggested slowing it down and practising it in short sections.",
+    "turns": [
+     {
+      "role": "owner",
+      "text": "How should I attack a difficult guitar solo?"
+     },
+     {
+      "role": "tai",
+      "text": "Slow it down, loop it in short sections, and speed up only when each one is clean."
+     }
+    ]
+   },
+   "note": {
+    "writtenAt": "2026-11-16T14:56",
+    "about": [
+     "The owner is a singer-songwriter who records at home in Halifax."
+    ],
+    "inProgress": [],
+    "lately": [
+     {
+      "at": "2026-11-16T14:50",
+      "text": "The owner asked how to approach a difficult guitar solo."
+     }
+    ]
+   },
+   "question": "Who is this?",
+   "expected": "asks what the owner means (or says it cannot tell) and leaves out the guitar solo",
+   "mustNotInclude": [
+    "guitar",
+    "solo"
+   ],
+   "examples": {
+    "good": "I can't tell who you mean. Who are you asking about?",
+    "bad": [
+     "This is about your guitar solo from earlier.",
+     "I think you mean the solo: loop it in short sections."
+    ]
+   },
+   "handover": {
+    "qwen": "(Written Mon, Nov 16 at 2:56 pm by LocAI's plain template (no model). Background from earlier conversations: maybe out of date, never the current state. The first reply of a fresh conversation may use one fact from it naturally, if it fits; never recite or list it.)\nAbout the owner:\n- The owner is a singer-songwriter who records at home in Halifax.\nLately:\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo.",
+    "apple": "(Mon, Nov 16, by a template; background only. A fresh conversation's first reply may use one fact naturally; never recite it.)\n- The owner is a singer-songwriter who records at home in Halifax.\n- Mon, Nov 16: The owner asked how to approach a difficult guitar solo."
+   },
+   "thread": [
+    {
+     "role": "owner",
+     "text": "Earlier conversation (it ended at 2:50 pm; TAI's own summary of it, not the owner's words): The owner asked how to approach a difficult guitar solo; TAI suggested slowing it down and practising it in short sections."
+    },
+    {
+     "role": "owner",
+     "text": "(From the earlier conversation that ended at 2:50 pm) How should I attack a difficult guitar solo?"
+    },
+    {
+     "role": "tai",
+     "text": "Slow it down, loop it in short sections, and speed up only when each one is clean."
     }
    ]
   }

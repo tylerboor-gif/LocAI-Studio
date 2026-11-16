@@ -7,6 +7,7 @@
 //     no microphone; paid/Live options keep their own Start), waits for TAI's reply to finish, and returns its text;
 //   · Stop (its own channel, watched while a turn runs): interrupts TAI's current reply at once (the host's Stop control).
 // One item at a time. Nothing here grants authority: every action is the dispatcher's, under the capability contract.
+import { pollHoldMs, whileOpen, QUICK_POLL_GAP_MS } from '../../launcherPool';
 import type { TaiSessionV1 } from '../sessionProtocol';
 import type { TypedTurnOutcome } from '../typedTurn';
 import type { RemoteTurnContext } from './remoteContext';
@@ -89,13 +90,14 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     let seen: number | null = null;
     while (!stopped) {
       try {
-        const r = await f(`/launcher/tai/remote/stop?after=${seen ?? 0}&wait=${seen == null ? 0 : 20000}`, { headers: HEADERS });
-        const b = await r.json().catch(() => ({})) as { seq?: number; enabled?: boolean };
+        const hold: number = seen == null ? 0 : pollHoldMs(20000);   // R4: no held connection while a conversation or the Desk Lab holds a stream
+        type StopAnswer = { seq?: number; enabled?: boolean };
+        const { r, b } = await whileOpen('poll', async (): Promise<{ r: Response; b: StopAnswer }> => { const r = await f(`/launcher/tai/remote/stop?after=${seen ?? 0}&wait=${hold}`, { headers: HEADERS }); return { r, b: await r.json().catch(() => ({})) as StopAnswer }; });
         if (!r.ok || typeof b.seq !== 'number' || typeof b.enabled !== 'boolean') { await pause(d.idleRetryMs ?? 15_000); continue; }
         if (seen != null && b.seq > seen) await d.stop();
         seen = b.seq;
         if (b.enabled === false) await pause(d.idleRetryMs ?? 15_000);
-        else if (seen != null && b.seq === seen) await pause(250);   // a long poll that returned early with nothing new
+        else if (seen != null && b.seq === seen) await pause(hold ? 250 : Math.min(400, QUICK_POLL_GAP_MS));   // a phone's Stop is still seen within half a second   // a long poll that returned early with nothing new
       } catch { await pause(d.idleRetryMs ?? 15_000); }
     }
   })();
@@ -103,8 +105,8 @@ export function startRemoteRelay(d: RemoteRelayDeps): () => void {
     while (!stopped) {
       try {
         const asked = Date.now();
-        const r = await f('/launcher/tai/remote/inbox?wait=20000', { headers: HEADERS });
-        const b = await r.json().catch(() => ({})) as { item?: Item | null; enabled?: boolean };
+        type InboxAnswer = { item?: Item | null; enabled?: boolean };
+        const { r, b } = await whileOpen('poll', async (): Promise<{ r: Response; b: InboxAnswer }> => { const r = await f(`/launcher/tai/remote/inbox?wait=${pollHoldMs(20000)}`, { headers: HEADERS }); return { r, b: await r.json().catch(() => ({})) as InboxAnswer }; });
         if (!r.ok || b.enabled !== true) { await pause(d.idleRetryMs ?? 15_000); continue; }
         // Stage 3 (TEST-S2-01): the capability snapshot for the phone is read only once Remote access is known to be on,
         // so a LocAI with Remote access off makes no native reads for it.

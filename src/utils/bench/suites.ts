@@ -279,6 +279,7 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6874-jobs.ts',                  // D4: the job queue, never mind, no empty promises, delivery
   'tests/mounted-ui/v6874-jobs-board.tsx',             // D4: the jobs board and the Mini TAI badge
   'tests/live-session/v6874-checkpoint-a.ts',          // Checkpoint A correctives C1-C7
+  'tests/live-session/v6874-round2.ts',                // corrective round 2 (after Checkpoint A2): R1-R4, Q1, Q2
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

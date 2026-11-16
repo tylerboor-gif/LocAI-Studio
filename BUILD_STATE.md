@@ -1,4 +1,4 @@
-# v6.8.7.4 — On It (Gates 0–4 built; Checkpoint A correctives built; stopped for Ty's probe parts)
+# v6.8.7.4 — On It (Gates 0–4 built; corrective round 2 after Checkpoint A2 built; stopped for Ty's probe parts)
 
 **IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
 (the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. The candidate is the branch tip.
@@ -16,6 +16,19 @@
 - **Gate 4 (jobs):** built, **Linux-verified only**. Report: [GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md). A slow
   answer as a job of its own is built and switched off; camera and screen looks, browser tasks, minutes, memory noticing
   and the morning brief are not wrapped as jobs yet.
+- **Checkpoint A2:** Ty ran the six `onit-a-*` parts on `0f664d19` (issue #101). Holding: one reply per spoken
+  sentence, no restarts or repeats; warm reads ran; voice synthesis 75 ms; Qwen's head start is a gain (9.2 s against
+  17.5 s). Not good: the browser held launcher requests 4.9–5.7 s typically (10.8 s worst); the desk look still got no
+  picture; a sentence that mentioned the desk started a camera; "What is that?" was answered from the earlier
+  conversation; light first sound 4.5 s; no acknowledgment on slow thinking turns; the continuity part failed (the
+  second conversation started too soon); the check-up's scores and `fm`'s error were lost.
+- **Corrective round 2 (R1–R7) and probe repairs (Q1–Q6):** built, **Linux-verified only**. Report:
+  [CHECKPOINT_A2_CORRECTIVES](docs/build-contract/v6.8.7.4/CHECKPOINT_A2_CORRECTIVES.md). Fixed with a named cause: the
+  look rule (R1), the clarifying question and its model-read reply (R2), the carried thread answering a contextless
+  question (R3), the page's own held connections (R4: the always-on polls give way during a conversation; the
+  six-connection stall was reproduced in Chromium on Linux). The desk picture (R5) and the memory limit rest on R4.
+  **Measurement only, no fix:** why no acknowledgment played (R6), why "What is that?" did not close early (R7), a
+  4.4 s call inside the native app, and how much of the routing wait is the model.
 - **No time in this build is proven on Ty's Mac.** No Swift file changed after `0333ebb6`.
 - **Stopped. Ty runs six probe parts** (commands in [RESUME](RESUME.md)). Gates 5–7 are not started. The test grid is
   not touched by this build and was not dispatched.
