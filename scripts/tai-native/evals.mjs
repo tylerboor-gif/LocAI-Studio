@@ -35,7 +35,9 @@ const PROGRESS = /^LOCAI-EVAL (\{.*\})$/;
 const BUILD_DONE = /Build complete!|Build of product .* complete/;
 /** v6.8.7.4 Gate 2: the conversation skills that send TAI's instructions (Skills.swift `conversationInstructions`). The
  *  others send their own fixed text (the router's, the web instruction, the thread format) and record no `instructions`. */
-export const PERSONA_SKILLS = Object.freeze(['fast-lane-quality', 'latency', 'context', 'guardrail-false-refusals', 'resource-cost']);
+export const PERSONA_SKILLS = Object.freeze(['fast-lane-quality', 'latency', 'context', 'guardrail-false-refusals', 'resource-cost',
+  // v6.8.7.4 D3: TAI's instructions with his handover note after them (Skills.swift `pickUpInstructions`).
+  'picks-up-where-left-off']);
 /** v6.8.7.4 Gate 2: Qwen's real instructions handed in with the run (the app or the onit-a probe sends them); without
  *  them the check-up uses the short stand-in (`TAI_INSTRUCTIONS`, Skills.swift). Apple keeps the stand-in. */
 export const INSTRUCTION_LABELS = Object.freeze(['production-old', 'production-new']);

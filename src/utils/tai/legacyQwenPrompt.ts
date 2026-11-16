@@ -8,7 +8,7 @@
 // capability sentences, style overlay, boundaries), then the date line. A fixed neutral date line keeps it deterministic.
 import type { TaiCapability } from './contracts';
 import type { CapabilitySnapshot } from './capabilities/resolve';
-import { unavailable } from './capabilities/personaFacts';
+import { unavailable } from './capabilities/capabilityList';
 import { TAI_PERSONA } from './persona';
 
 const L = {

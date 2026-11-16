@@ -107,7 +107,7 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
       assists: r?.assists ?? [],
       apple: r?.apple ? { ...r.apple, estimateBasis: 'Apple reports no token count on Tahoe: estTokens = characters ÷ 4.' } : null,
       qwen: rec ? { ttftMs: rec.firstVisibleTextMs ?? rec.firstGeneratedTokenMs ?? null, tokensPerSecond: rec.outputTokensPerSecond ?? null, promptTokens: rec.promptTokens ?? null, outputTokens: rec.outputTokens ?? null, contextTokens: rec.contextTokens ?? null,
-        promptReadMs: rec.promptProcessingMs != null ? Math.round(rec.promptProcessingMs) : null, cachedPromptTokens: rec.cachedPromptTokens ?? null } : null,
+        promptReadMs: rec.promptProcessingMs != null ? Math.round(rec.promptProcessingMs) : null, cachedPromptTokens: rec.cachedPromptTokens ?? null, ...(rec.promptLayers ? { promptLayers: { ...rec.promptLayers } } : {}) } : null,   // v6.8.7.4 D2: layer sizes
       outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: ratings.get(t.responseId) ?? null, cancelledByBargeIn: t.endedBy === 'barge-in', delivery: t.delivery, endedBy: t.endedBy ?? null, ...(unheardReason ? { unheardReason } : {}), ...(closed?.cutOff ? { cutOff: true as const } : {}) },
       resources: null,
       ...(cont?.continuity ? { continuity: { ...cont.continuity } } : {}), ...(cont?.recallQuery ? { recallQuery: { ...cont.recallQuery } } : {}),

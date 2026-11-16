@@ -273,6 +273,8 @@ const V6874_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v6874-continuity-ui.tsx',
   'tests/live-session/v6874-qwen-prime.ts',
   'tests/mounted-ui/v6874-apple-picture-trial.tsx',   // D1.10 trial: Try Apple on a picture (Workbench)
+  'tests/live-session/v6874-picks-up-skill.ts',        // D3 check-up skill: picks up where you left off
+  'tests/live-session/v6874-speed-check-second-conversation.ts',   // D3: the speed check starts a second conversation
 ];
 
 const V6863_REGRESSIONS: readonly string[] = [

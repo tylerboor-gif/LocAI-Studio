@@ -3,18 +3,15 @@ import { markTurn, timedWait } from './telemetry/turnTimings';
 import { workingProfileFor, workingGuidance } from './workingMode';
 import { recordModelSaw, requestDigest } from '../knowing/modelSaw';
 import type { TaiResponder, TaiResponderContext } from './responder';
-import { personaFor, splitCapabilityFacts, PERSONA_PART_LIMIT, PERSONA_PARTS, QWEN_TURN_NOTE_HEADER } from './persona';
+import { splitCapabilityFacts, QWEN_TURN_NOTE_HEADER } from './persona';
+export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
-import { loadTaiBehavior, subscribeTaiBehavior, loadTaiProfile, loadTaiCustomStyle, DEFAULT_TAI_BEHAVIOR } from './behaviorPrefs';
-import { currentCapabilitySnapshot } from './capabilities/dispatch';
-import { fullCapabilityFacts } from './capabilities/personaFacts';
-import type { CapabilitySnapshot } from './capabilities/resolve';
-import { legacyQwenSystem, LEGACY_STYLE, LEGACY_DEFAULT_STYLE, LEGACY_PERSONALITY } from './legacyQwenPrompt';
-import { getOverride } from '../instructions/store';
+import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
+import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
+export { qwenSystemLayers, qwenSystemPrefix, type QwenPromptInputs } from './qwenPrompt';
 import { subscribeInstructionOverrides } from '../instructions/store';
 import type { CapabilityFact } from './contracts';
 import type { WorkingProfile } from './workingMode';
-import { BRAIN_MANIFESTS } from './brains/manifests';
 import type { BrainManifest } from './contracts';
 import type { TaiImageReceipt, TaiLocalGenerationReceipt, TaiTurnV1 } from './sessionProtocol';
 import { finishLook, lookInstruction, lookProgress, lookRefusalText, takeLook, lookFor, lookRequest, lookOperationSignal, askLookSource, lookClarifying, lookClarificationAnswer, endLookClarification, lookQuestionFor, type ArmedLook, type LookSource, type LookSubject } from './senses/look';
@@ -61,6 +58,27 @@ function historyMessages(turns: readonly TaiTurnV1[], currentTurnId?: string): {
   return { messages, ids };
 }
 
+/** v6.8.7.4 D2: earlier turns as Qwen reads them: rendered by historyMessages, then trimmed. Trimming drops whole turns,
+ *  oldest first, keeping Apple's summary (`assist-summary`) first until it is all that is left (v6.8.6.4 TAI07). It starts
+ *  where the last trim left them (`floor`, when that turn is still here) and, when over budget, goes down to 70% of it, so
+ *  the kept history is the same prefix for the next several turns. Pure: the turn and the idle-time prime both use it. */
+export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string | undefined, floor: string | null): { messages: Message[]; ids: string[]; allIds: string[]; dropped: number; floor: string | null } {
+  const { messages, ids } = historyMessages(turns, currentTurnId), allIds = [...ids];
+  const chars = () => messages.reduce((n, m) => n + m.content.length, 0);
+  const keepFirst = () => ids[0] === 'assist-summary' && ids.length > 1 ? 1 : 0;
+  let dropped = 0;
+  const dropOldest = () => {
+    const at = keepFirst(); messages.splice(at, 1); ids.splice(at, 1); dropped++;
+    while (ids.length > keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); ids.splice(at, 1); dropped++; }
+  };
+  if (floor && ids.includes(floor)) while (ids.length > keepFirst() && ids[keepFirst()] !== floor) dropOldest();
+  if (chars() > QWEN_HISTORY_BUDGET_CHARS) {
+    while (ids.length > 0 && chars() > QWEN_HISTORY_BUDGET_CHARS * QWEN_HISTORY_TRIM_TO) dropOldest();
+    floor = ids[keepFirst()] ?? null;
+  }
+  return { messages, ids, allIds, dropped, floor };
+}
+
 /* ── v6.8.7.4 D2 — one prompt layout, three layers ─────────────────────────────────────────────────────────────────
    Qwen's prefix cache reuses a request only up to the first token that changed (in 512-token checkpoints). So the system
    message holds only the two stable layers: FIXED (identity, rules, where it runs, what LocAI can do for these settings,
@@ -73,30 +91,6 @@ export { QWEN_TURN_NOTE_HEADER };
  *  and the cut point is kept on later turns: dropping one turn per turn would shift the whole history every turn and
  *  lose the prefix cache each time. */
 export const QWEN_HISTORY_TRIM_TO = 0.7;
-
-export interface QwenPromptInputs { brain?: BrainManifest; behaviorText?: string; capabilityFacts?: readonly CapabilityFact[]; handoverNote?: string; systemPrompt?: string }
-/** The system message's two stable layers exactly as a turn sends them (a fixed `systemPrompt`, e.g. the Governor
- *  contract, is sent as it is: no persona, no note). */
-export function qwenSystemLayers(i: QwenPromptInputs): { fixed: string; slow: string; text: string } {
-  if (i.systemPrompt !== undefined) return { fixed: i.systemPrompt, slow: '', text: i.systemPrompt };
-  const p = personaFor(i.brain ?? BRAIN_MANIFESTS.qwen, i.behaviorText, splitCapabilityFacts(i.capabilityFacts ?? []).fixed, i.handoverNote);
-  return { fixed: p.fixed, slow: p.slow, text: p.text };
-}
-/** v6.8.7.4 D2: the exact fixed + slow system prefix a TAI turn sends (what the warm-up primes). */
-export const qwenSystemPrefix = (i: QwenPromptInputs): string => qwenSystemLayers(i).text;
-/** v6.8.7.4 D2 — the check-up comparison (owner's probe): Qwen's real system text for the owner's current settings, in the
- *  layout before Gate 2 ('old': frozen in legacyQwenPrompt.ts; working line first, untrimmed rules, live capability
- *  sentences, a fixed neutral date line) or after it ('new': the fixed + slow prefix, exactly what the warm-up primes).
- *  Never used by a turn. Same inputs for both: the capability snapshot (default: LocAI's current one) and the mode. */
-export function qwenCheckupInstructions(layout: 'old' | 'new', i: { snapshot?: CapabilitySnapshot | null; brain?: BrainManifest } = {}): string {
-  const snapshot = i.snapshot !== undefined ? i.snapshot : (() => { try { return currentCapabilitySnapshot(); } catch { return null; } })();
-  const brain = i.brain ?? BRAIN_MANIFESTS.qwen;
-  if (layout === 'new') return qwenSystemPrefix({ brain, behaviorText: loadTaiBehavior().text, capabilityFacts: snapshot ? fullCapabilityFacts(snapshot) : [] });
-  const profile = loadTaiProfile(), custom = profile === 'custom' ? loadTaiCustomStyle() : '';
-  const overlay = profile === 'custom' ? (custom === DEFAULT_TAI_BEHAVIOR ? LEGACY_DEFAULT_STYLE : custom) : LEGACY_STYLE[profile];
-  const o = getOverride(PERSONA_PARTS.personality);
-  return legacyQwenSystem({ snapshot, overlay, personality: o?.text.trim() ? o.text.slice(0, PERSONA_PART_LIMIT) : LEGACY_PERSONALITY, typed: brain.speech === 'none' });
-}
 
 /** v6.8.7.4 D2: the label before the owner's words in Qwen's final user message (after the note, memory and host data). */
 export const QWEN_OWNER_LABEL = 'The owner asks: ';
@@ -134,15 +128,23 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   let primed: string | null = null, priming = false, primeAgain = false, primeAbort: AbortController | null = null, unsubscribe: Array<() => void> = [];
   const currentPrefix = () => qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
     capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: lastHandover });
-  const prime = async (): Promise<void> => {
+  /** After a reply: the next turn's system message and earlier turns, exactly as that turn will send them (qwenHistory). */
+  let nextPrefix: Message[] | null = null;
+  const prime = async (slowChanged = false): Promise<void> => {
     if (opts.systemPrompt !== undefined || !identity) return;
+    if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
     if (inFlight || priming) { primeAgain = true; return; }
-    let prefix: string; try { prefix = currentPrefix(); } catch { return; }
-    if (prefix === primed) return;
-    priming = true; primed = prefix; primeAbort = new AbortController();
-    try { const r = await call('prime', { messages: [{ role: 'system', content: prefix }] }, primeAbort.signal); await r.json().catch(() => null); }
+    let messages: Message[];
+    if (nextPrefix) { messages = nextPrefix; nextPrefix = null; }
+    else {
+      let prefix: string; try { prefix = currentPrefix(); } catch { return; }
+      if (prefix === primed) return;
+      messages = [{ role: 'system', content: prefix }];
+    }
+    priming = true; primed = messages[0].content; const ac = primeAbort = new AbortController();
+    try { const r = await call('prime', { messages }, ac.signal); await r.json().catch(() => null); }
     catch { /* an optimisation; never fatal */ }
-    finally { priming = false; primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
+    finally { priming = false; if (primeAbort === ac) primeAbort = null; if (primeAgain && !inFlight && identity) { primeAgain = false; void prime(); } }
   };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
@@ -183,7 +185,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           if (!verifiedIdentity(i))
             throw new Error('The local runtime identity is incompatible or a fixture. It cannot be presented as Qwen inference.');
           identity = i;
-          if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(); }), subscribeInstructionOverrides(() => { void prime(); })];
+          if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); })];
           void prime();   // never awaited: readiness does not wait for the warm-up
           return;
         }
@@ -203,6 +205,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     },
     async respond(userText: string, context: TaiResponderContext) {
       const turnId = context.currentTurnId;   // v6.8.7.4 D0: waits and moments named in the turn record
+      // v6.8.7.4 D2: a new turn cancels any warm-up in flight (the launcher also yields a prime to a reply).
+      primeAbort?.abort(); nextPrefix = null; primeAgain = false;
       context = await timedWait(turnId, 'hands-context', withHandsTaskContext(userText, context, 'qwen'));
       if (!identity) throw new Error('The local model has not passed readiness. Explicitly start Qwen first.');
       let signal = context.signal ?? new AbortController().signal;
@@ -259,10 +263,13 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       const said = look ? lookText : userText;
       const blocks = [note, context.memory?.full.text ?? '', !look && context.hostData ? context.hostData.text : ''].filter(Boolean);
       const finalText = blocks.length ? `${blocks.join('\n\n')}\n\n${QWEN_OWNER_LABEL}${said}` : said;
-      const prior = historyMessages(context.history ?? [], context.currentTurnId), historyIds = prior.ids;
+      // v6.8.7.4 D2: the same pure function renders and trims earlier turns for this request and for the idle-time prime.
+      const prior = qwenHistory(context.history ?? [], context.currentTurnId, historyFloor), historyIds = prior.ids;
+      historyFloor = prior.floor;
       const messages: Message[] = [...(system ? [{ role: 'system' as const, content: system }] : []), ...prior.messages, { role: 'user', content: finalText }];
       const head = system ? 1 : 0;
-      let clientDroppedMessages = 0, historyBudgetDropped = 0;
+      let clientDroppedMessages = 0;
+      const historyBudgetDropped = prior.dropped;
       const historyChars = () => messages.slice(head, -1).reduce((n, m) => n + m.content.length, 0);
       /* v6.8.6.4 Gate 4 (TAI07): trimming drops the oldest *conversation* turns first. Apple's summary of older turns
        * (id `assist-summary`, always first) is the most compact context there is and stays until it is the only thing
@@ -273,15 +280,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         let n = 1; while (messages.length > head + 1 + keepFirst() && messages[at]?.role === 'assistant') { messages.splice(at, 1); historyIds.splice(at - head, 1); n++; }
         return n;
       };
-      const allHistoryIds = [...historyIds];
-      // v6.8.7.4 D2: earlier turns start where the last trim left them (when that turn is still here), and a trim goes down
-      // to 70% of the budget, so the kept history is the same prefix on the next several turns.
-      const firstTurn = () => historyIds[keepFirst()];
-      if (historyFloor && historyIds.includes(historyFloor)) while (messages.length > head + 1 && firstTurn() !== historyFloor && historyIds.length > keepFirst()) historyBudgetDropped += dropOldest();
-      if (historyChars() > QWEN_HISTORY_BUDGET_CHARS) {
-        while (messages.length > head + 1 && historyChars() > QWEN_HISTORY_BUDGET_CHARS * QWEN_HISTORY_TRIM_TO) historyBudgetDropped += dropOldest();
-        historyFloor = firstTurn() ?? null;
-      }
+      const allHistoryIds = [...prior.allIds];
       clientDroppedMessages += historyBudgetDropped;
       while (messages.length > 64 || new TextEncoder().encode(JSON.stringify(messages)).length > 230 * 1024) {
         if (messages.length <= head + 1) throw new Error('The current turn and mandatory instructions exceed the local request bound. Shorten the request.');
@@ -486,8 +485,22 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         if (inFlight === requestId) inFlight = null;
         // v6.8.7.4 D2: this request read its own system prefix, so that is warm now; a slow-layer change that came during
         // the reply is primed now that no reply runs.
-        if (requestSent && opts.systemPrompt === undefined) primed = system;
-        if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
+        if (requestSent && opts.systemPrompt === undefined) {
+          primed = system;
+          // v6.8.7.4 D2: the worker never caches reply tokens, so after a finished reply LocAI primes, in idle time, the
+          // next turn's prefix: this system message and the earlier turns including this one, rendered by the same
+          // qwenHistory the next turn uses (this turn's note is not part of it: it belongs only to a current message).
+          if (finished && !signal.aborted && text.trim()) try {
+            const turns = (context.history ?? []).filter(t => !String(t.id ?? '').startsWith('sense-'));
+            const mine = turns.some(t => t.id === context.currentTurnId) ? [] : [{ id: context.currentTurnId ?? 'current', role: 'user', source: 'typed', recognizedOn: 'none', text: userText, status: 'final', startedAt: 0, updatedAt: 0, revisions: 0 } as TaiTurnV1];
+            const reply = { id: `${requestId}-reply`, role: 'assistant', generatedText: text, delivery: 'completed' } as unknown as TaiTurnV1;
+            const h = qwenHistory([...turns, ...mine, reply], undefined, historyFloor);
+            nextPrefix = [{ role: 'system', content: system }, ...h.messages];
+            if (!inFlight) void prime();
+          } catch { nextPrefix = null; /* the warm-up is an optimisation: never fails a turn */ }
+          else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
+        }
+        else if (primeAgain && !inFlight) { primeAgain = false; void prime(); }
         ended();
       }
     },

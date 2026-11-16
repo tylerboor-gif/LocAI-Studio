@@ -21,9 +21,9 @@ async function call(svc, method, path, body) {
   return out;
 }
 
-test('every skill (nine, and the three v6.8.7.3 adds) has a dataset with a quick subset drawn from it', () => {
+test('every skill (nine, the three v6.8.7.3 adds and v6.8.7.4\'s "Picks up where you left off") has a dataset with a quick subset drawn from it', () => {
   const skills = loadSkills();
-  assert.equal(skills.length, 12);
+  assert.equal(skills.length, 13);
   for (const s of skills) {
     const d = loadDataset(s.id);
     assert.equal(d.id, s.id);
@@ -58,7 +58,7 @@ test('a quick check-up runs on the twin, reports progress, and stores each skill
   const sampled = [];
   const svc = createEvalsService({ engine: 'fixture', telemetry: tel, sampleNow: async (x) => { sampled.push(x); } });
   const list = await call(svc, 'GET', '/tai/evals/list');
-  assert.equal(list.body.skills.length, 12); assert.ok(list.body.estimates.quick > 0);
+  assert.equal(list.body.skills.length, 13); assert.ok(list.body.estimates.quick > 0);
   const r = await call(svc, 'POST', '/tai/evals/run', { size: 'quick', skills: ['routing-accuracy', 'context'], subjects: ['apple'] });
   assert.equal(r.code, 202); assert.equal(r.body.engine, 'fixture');
   assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).code, 409, 'one run at a time');
@@ -326,4 +326,49 @@ test('the check-up runs Qwen with the instructions it is handed (old or new layo
   assert.deepEqual(p.body.results.map((x) => [x.skillId, x.subject, x.instructions ?? null]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', 'stand-in'], ['latency', 'qwen', 'production-new']]);
   assert.equal(JSON.stringify(p.body).includes('You are TAI'), false);
   assert.ok(PERSONA_SKILLS.every((id) => loadSkills().some((s) => s.id === id)));
+});
+
+// v6.8.7.4 D3 "Picks up where you left off": two scripted conversations, the second asking about the first, and the
+// companion "doesn't bring up stale things". The rule (the twin of Skills.swift pickUp*) against each sample's good and
+// bad replies; the instructions carry the note in the form each model gets; Qwen's real instructions reach it too.
+import { pickUpInstructions, pickUpPrompt, pickUpVerdict } from './fixture-evals.mjs';
+test('picks up where you left off: five questions about the last conversation and five stale checks in the quick set, scored by the rule', async () => {
+  const d = loadDataset('picks-up-where-left-off');
+  const quick = samplesFor(d, 'quick');
+  const recall = quick.filter((s) => s.mustInclude?.length), stale = quick.filter((s) => s.mustNotInclude?.length);
+  assert.ok(recall.length >= 5 && stale.length >= 5, `${recall.length} recall, ${stale.length} stale`);
+  assert.ok(recall.some((s) => s.carry === 'thread') && recall.some((s) => s.carry === 'note'), 'both ways the first conversation reaches the second');
+  assert.ok(stale.some((s) => s.carry === 'thread') && stale.some((s) => s.carry === 'note'));
+  for (const s of d.samples) {
+    assert.equal(pickUpVerdict(s.examples.good, s, d.forgot), null, `${s.id}: the good reply passes`);
+    for (const b of s.examples.bad) assert.ok(pickUpVerdict(b, s, d.forgot), `${s.id}: "${b}" fails`);
+    const q = pickUpInstructions('BASE', s, d.noteHeader, 'qwen'), a = pickUpInstructions('BASE', s, d.noteHeader, 'apple');
+    assert.equal(q, `BASE\n\n${d.noteHeader}\n${s.handover.qwen}`); assert.equal(a, `BASE\n\n${d.noteHeader}\n${s.handover.apple}`, 'Apple gets the compact form');
+    const p = pickUpPrompt(s);
+    if (s.carry === 'thread') { assert.ok(p.startsWith('Conversation so far:\nOwner: Earlier conversation (it ended at ')); assert.ok(p.endsWith(`The owner's latest message: ${s.question}`)); }
+    else assert.equal(p, s.question, 'after four hours nothing is carried but the note');
+  }
+  const p01 = d.samples.find((s) => s.id === 'p01'), s01 = d.samples.find((s) => s.id === 's01');
+  assert.equal(pickUpVerdict('I don’t remember what we chose.', p01, d.forgot), 'said it did not remember', 'a curly apostrophe reads as straight');
+  assert.equal(pickUpVerdict('Which snare do you mean?', p01, d.forgot), 'asked a question back');
+  assert.equal(pickUpVerdict('Morning! Did the FOCUSRITE refund land?', s01, d.forgot), 'brought up something stale');
+  assert.equal(pickUpVerdict('', s01, d.forgot), 'no answer');
+  // The twin runs it like any other skill, and with Qwen's real instructions the step records which ran.
+  assert.equal(planRun(loadSkills(), { skillIds: ['picks-up-where-left-off'], size: 'quick' }).map((s) => `${s.subject}:${s.samples}`).join(' '), 'apple:10 qwen:10');
+  assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'qwen' }, { label: 'production-new' }), 'production-new');
+  assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'apple' }, { label: 'production-new' }), 'stand-in');
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => {
+    const file = opts.env.LOCAI_EVALS_INSTRUCTIONS_FILE;
+    seen.push([args.at(-1), opts.env.LOCAI_EVALS_SUBJECT, file ? readFileSync(file, 'utf8') : null]);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => { writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'locai-checker', summary: { skillId: opts.env.LOCAI_EVALS_SKILL, subject: opts.env.LOCAI_EVALS_SUBJECT, samples: 10, passed: 9, graded: { good: 9, wrong: 1 } }, samples: [] })); child.emit('exit', 0); }, 2);
+    return child;
+  };
+  const svc = createEvalsService({ engine: 'swift', spawnImpl });
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['picks-up-where-left-off'], subjects: ['apple', 'qwen'], qwenInstructions: { label: 'production-old', text: 'You are TAI (production, old layout).' } });
+  assert.equal(r.code, 202); await svc.wait();
+  assert.deepEqual(seen, [['LocAIEvalsTests.picksUpWhereLeftOff', 'apple', null], ['LocAIEvalsTests.picksUpWhereLeftOff', 'qwen', 'You are TAI (production, old layout).']]);
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.deepEqual(p.body.results.map((x) => [x.subject, x.instructions, x.passed, x.samples]), [['apple', 'stand-in', 9, 10], ['qwen', 'production-old', 9, 10]]);
 });

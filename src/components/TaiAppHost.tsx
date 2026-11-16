@@ -299,7 +299,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // v6.8.7.4 D0: Health's speed check types its fixed questions through this same typed turn (telemetry/speedScript.ts).
   useEffect(() => {
     if (!taiMounted) return;
-    registerSpeedScriptHost({ say: text => submitTyped(text), replyActive: () => replyInProgress(controller.getSnapshot()) });
+    // v6.8.7.4 Gate 3: the speed check's last sentence starts a second conversation (it ends this one first, as Stop does).
+    registerSpeedScriptHost({ say: text => submitTyped(text), replyActive: () => replyInProgress(controller.getSnapshot()), endConversation: () => controller.stop('speed check: a second conversation') });
     return () => registerSpeedScriptHost(null);
   }, [taiMounted, submitTyped, controller]);
   /* v6.8.6.3 Stage 2 Gate D — Remote TAI: a paired phone's messages run here, as typed turns through the same controller

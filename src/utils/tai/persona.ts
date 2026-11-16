@@ -134,3 +134,11 @@ export function personaRepeats(text: string): string[] {
   for (const line of text.split(/(?<=[.!?])\s+|\n+/).map(x => x.trim().toLowerCase()).filter(x => x.length > 30)) seen.set(line, (seen.get(line) ?? 0) + 1);
   return [...seen].filter(([, n]) => n > 1).map(([line]) => line.slice(0, 120));
 }
+
+/** v6.8.7.4 D2 — the check-up comparison (the owner's probe step onit-a-checkup-layouts loads this through esbuild in
+ *  node): Qwen's real system text for the owner's current settings in the layout before Gate 2 ('old', frozen in
+ *  legacyQwenPrompt.ts) or after it ('new', the fixed + slow prefix the warm-up primes). Never used by a turn. Loaded
+ *  lazily so the persona module stays light; qwenPrompt.ts has the synchronous form. */
+export async function qwenCheckupInstructions(layout: 'old' | 'new', i: Parameters<typeof import('./qwenPrompt').qwenCheckupInstructions>[1] = {}): Promise<string> {
+  return (await import('./qwenPrompt')).qwenCheckupInstructions(layout, i);
+}

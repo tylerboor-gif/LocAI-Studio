@@ -153,13 +153,20 @@ await provesAsync({ ...C, id: 'v6874.d2.prime_once_after_readiness_never_awaited
   // the prime is still hanging: a turn does not wait for it
   const reply = await Promise.race([q.respond('Hello?', { turnIndex: 1, currentTurnId: 'u1', behaviorText: behaviorText() }), new Promise<string>(r => setTimeout(() => r('timed out'), 2000))]);
   assert.equal(reply, 'Sure.', 'the turn answered while the prime was in flight'); assert.equal(L.generates[0].messages[0].content, L.primes[0].messages[0].content);
-  assert.equal(L.primes.length, 1, 'a turn makes no prime call');
-  release(); L.hold(null); await tick();
+  assert.equal(L.primes.length, 1, 'no prime while a reply runs');
+  release(); L.hold(null); await tick(); await tick();
+  // after the reply, in idle time: the next turn's prefix (system + earlier turns including this one, without its note)
+  assert.equal(L.primes.length, 2, 'one history prime after the reply');
+  assert.deepEqual(L.primes[1].messages, [L.generates[0].messages[0], { role: 'user', content: 'Hello?' }, { role: 'assistant', content: 'Sure.' }]);
+  await q.respond('And then?', { turnIndex: 2, currentTurnId: 'u2', behaviorText: behaviorText(), history: [turn('u1', 'user', 'Hello?'), turn('a1', 'assistant', 'Sure.')] });
+  assert.deepEqual(L.generates[1].messages.slice(0, -1), L.primes[1].messages, 'the prime is a byte prefix of the next turn up to its final message');
+  await tick(); await tick();
+  assert.equal(L.primes.length, 3, 'and again after the second reply');
   saveTaiProfile(before === 'professional' ? 'family' : 'professional'); await tick(); await tick();
-  assert.equal(L.primes.length, 2, 'a preference edit re-primes in idle time');
-  assert.equal(L.primes[1].messages[0].content, qwenSystemPrefix({ behaviorText: behaviorText(), capabilityFacts: facts() }));
+  assert.equal(L.primes.length, 4, 'a preference edit re-primes in idle time');
+  assert.deepEqual(L.primes[3].messages, [{ role: 'system', content: qwenSystemPrefix({ behaviorText: behaviorText(), capabilityFacts: facts() }) }]);
   await q.close!(); saveTaiProfile(before);
-  assert.equal(L.primes.length, 2, 'closed: no more primes');
+  assert.equal(L.primes.length, 4, 'closed: no more primes');
 });
 
 await provesAsync({ ...C, id: 'v6874.d2.history_trim_keeps_a_stable_prefix', sourceRef: `qwenResponder.respond: over ${QWEN_HISTORY_BUDGET_CHARS} characters, trim to ${QWEN_HISTORY_TRIM_TO * 100}% and keep the cut point` }, async () => {

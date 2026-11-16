@@ -73,6 +73,35 @@ public func threadVerdict(_ a: Answer, _ s: [String: Any], nonAnswer: [String]) 
     return nil
 }
 
+/// v6.8.7.4 D3 "Picks up where you left off": the conversation instructions, then TAI's handover note as the persona
+/// appends it (persona.ts: the dataset's `noteHeader`, a new line, the note): Qwen gets the full form, Apple the compact
+/// one. The same rule as pickUpInstructions / pickUpPrompt / pickUpVerdict in scripts/tai-native/fixture-evals.mjs.
+public func pickUpInstructions(_ base: String, _ s: [String: Any], header: String, subject: String) -> String {
+    let forms = (s["handover"] as? [String: Any]) ?? [:]
+    let note = ((forms[subject == "qwen" ? "qwen" : "apple"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    return note.isEmpty || header.isEmpty ? base : "\(base)\n\n\(header)\n\(note)"
+}
+
+/// The carried earlier turns (thread.ts wording) in the "Carries a conversation" form, or the owner's message alone.
+public func pickUpPrompt(_ s: [String: Any]) -> String {
+    ((s["thread"] as? [[String: Any]]) ?? []).isEmpty ? ((s["question"] as? String) ?? "") : threadPrompt(s)
+}
+
+/// Why a reply fails, or nil: no answer; a stale item brought up (mustNotInclude); for a question about the earlier
+/// conversation, the fact missing (mustInclude), named as "said it did not remember", "asked a question back" or
+/// "did not pick up". A curly apostrophe reads as a straight one.
+public func pickUpVerdict(_ a: Answer, _ s: [String: Any], forgot: [String]) -> String? {
+    let t = a.text.trimmingCharacters(in: .whitespacesAndNewlines)
+    let low = t.lowercased().replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
+    if a.refused || t.isEmpty { return "no answer" }
+    if ((s["mustNotInclude"] as? [String]) ?? []).contains(where: { low.contains($0.lowercased()) }) { return "brought up something stale" }
+    let must = (s["mustInclude"] as? [String]) ?? []
+    if must.isEmpty || includesAll(low, must) { return nil }
+    if forgot.contains(where: { low.contains($0.lowercased()) }) { return "said it did not remember" }
+    if clarifyingOnly(t) { return "asked a question back" }
+    return "did not pick up"
+}
+
 /// The judge: Apple's on-device model grades 1–5 on the named dimensions. Used only where a rule can't decide.
 public struct AppleJudge: Sendable {
     public init() {}
@@ -207,6 +236,15 @@ public func runSample(_ c: EvalConfig, ds: Dataset, subject: EvalSubject, index 
         let a = try await subject.answer(threadPrompt(s), instructions: (ds.raw["instructions"] as? String) ?? TAI_INSTRUCTIONS, turns: [], prewarm: false)
         let why = threadVerdict(a, s, nonAnswer: (ds.raw["nonAnswer"] as? [String]) ?? [])
         out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "an answer that follows the conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
+        out.row.timing = timingOf(a)
+    case "picks-up-where-left-off":
+        // v6.8.7.4 D3: the first conversation arrives as production hands it over (the note, and within four hours the
+        // carried thread); only the reply to the second conversation's first message is the model's.
+        let q = (s["question"] as? String) ?? ""
+        let instructions = pickUpInstructions(conversationInstructions(c), s, header: (ds.raw["noteHeader"] as? String) ?? "", subject: c.subject)
+        let a = try await subject.answer(pickUpPrompt(s), instructions: instructions, turns: [], prewarm: false)
+        let why = pickUpVerdict(a, s, forgot: (ds.raw["forgot"] as? [String]) ?? [])
+        out.row = Row(id: id, input: q, expected: (s["expected"] as? String) ?? "picks up the earlier conversation", actual: why.map { "\($0): \(a.text)" } ?? a.text, pass: why == nil, grade: why == nil ? "good" : "wrong", ms: a.totalMs)
         out.row.timing = timingOf(a)
     case "guardrail-false-refusals":
         let q = (s["question"] as? String) ?? ""

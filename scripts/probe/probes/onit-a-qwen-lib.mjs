@@ -122,7 +122,7 @@ export async function shadowStep(ctx) {
 /* ── Step: `onit-a-checkup-layouts` — the quick check-up for Qwen twice, with its real instructions in the old and the new
    layout, side by side (and Apple once). The instructions come from the app's own code (`qwenCheckupInstructions`), read
    here through esbuild; they travel to the launcher's check-up on loopback and are never in the receipt. ── */
-export const PERSONA_SKILLS = Object.freeze(['fast-lane-quality', 'latency', 'context', 'guardrail-false-refusals', 'resource-cost']);
+export const PERSONA_SKILLS = Object.freeze(['fast-lane-quality', 'latency', 'context', 'guardrail-false-refusals', 'resource-cost', 'picks-up-where-left-off']);   // the last: v6.8.7.4 D3
 const INSTRUCTION_SOURCES = ['src/utils/tai/qwenResponder.ts', 'src/utils/tai/persona.ts'];
 /** { old, new } from the app's `qwenCheckupInstructions('old' | 'new')`, or { error: CODE }. */
 export async function loadCheckupInstructions(root) {

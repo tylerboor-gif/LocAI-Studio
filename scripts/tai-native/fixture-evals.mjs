@@ -69,6 +69,31 @@ export function threadVerdict(reply, s, nonAnswer = []) {
   return null;
 }
 
+/* ── "Picks up where you left off" (v6.8.7.4 D3) — the rule both engines use. Skills.swift (`pickUpInstructions`,
+   `pickUpPrompt`, `pickUpVerdict`) is the same rule in Swift; keep the two alike. The first conversation reaches the
+   model as production hands it over: TAI's handover note after the persona's header (Qwen's full form, Apple's compact
+   form) and, within four hours, the carried thread (thread.ts wording). The dataset's `handover` and `thread` are those
+   formatters' own output (tests/live-session/v6874-picks-up-skill.ts re-renders them). */
+/** The instructions: the conversation instructions (Qwen's real ones when handed over), then the note. */
+export function pickUpInstructions(base, s, header, subject) {
+  const note = String(s.handover?.[subject === 'qwen' ? 'qwen' : 'apple'] ?? '').trim();
+  return !note || !header ? base : `${base}\n\n${header}\n${note}`;
+}
+/** The prompt: the carried earlier turns in the "Carries a conversation" form, or the owner's message alone. */
+export const pickUpPrompt = (s) => ((s.thread ?? []).length ? threadPrompt(s) : String(s.question ?? ''));
+/** Why a reply fails, or null: no answer; a stale item brought up; for a question about the earlier conversation, the
+ *  fact missing ("said it did not remember", "asked a question back", "did not pick up"). */
+export function pickUpVerdict(reply, s, forgot = []) {
+  const t = String(reply ?? '').trim(), low = t.toLowerCase().replace(/[‘’]/g, "'");
+  if (!t) return 'no answer';
+  if ((s.mustNotInclude ?? []).some((w) => low.includes(String(w).toLowerCase()))) return 'brought up something stale';
+  const must = s.mustInclude ?? [];
+  if (!must.length || must.every((alt) => String(alt).toLowerCase().split('|').some((a) => low.includes(a)))) return null;
+  if (forgot.some((p) => low.includes(String(p).toLowerCase()))) return 'said it did not remember';
+  if (clarifyingOnly(t)) return 'asked a question back';
+  return 'did not pick up';
+}
+
 const inputOf = (s) => String(s.text ?? s.prompt ?? s.question ?? (Array.isArray(s.turns) ? s.turns.at(-1) : s.id)).slice(0, 300);
 const expectedOf = (s) => String(s.expected ?? s.intent ??(s.expect ? s.expect.map(e => e.tool).join(' → ') || 'no tool' : null) ?? (s.mustInclude ? `mentions ${s.mustInclude.join(', ') || 'that the passages do not say'}` : null) ?? 'a helpful answer').slice(0, 300);
 
