@@ -46,6 +46,8 @@ export function finishMs(r) {
 
 /** Why a reply was not heard (telemetry/types.ts UnheardReason, plus Gate 1's two). */
 export const UNHEARD_REASONS = Object.freeze(['owner-stop', 'talked-over', 'replaced', 'replaced-before-sound', 'late-revision', 'new-look', 'desk-event', 'error', 'conversation-ended', 'unknown']);
+/** The speed check moved on and ended the reply itself, after its answer's first sound: not a reply Ty never heard. */
+export const SCRIPT_ENDED = 'script-ended';
 /** Replaced before it made any sound: nothing had been said, so it is counted on its own, never as "never heard". */
 export const SILENT_REPLACEMENT = 'replaced-before-sound';
 /** null when heard; else the recorded reason, or 'not-recorded' (a record made before reasons were kept, or an unknown word). */
@@ -53,6 +55,7 @@ export function unheardReason(r) {
   const d = r?.outcome?.delivery;
   if (d !== 'interrupted' && d !== 'cancelled') return null;
   const why = r.outcome?.unheardReason;
+  if (why === SCRIPT_ENDED) return null;   // Checkpoint A (P2): the speed check ended it after its first sound; it was heard
   return typeof why === 'string' && UNHEARD_REASONS.includes(why) ? why : 'not-recorded';
 }
 /** Replies never heard: the headline leaves out replies replaced before any sound, in the count and in the total. */
@@ -107,8 +110,12 @@ export function replacedBeforeSoundOf(records) {
 export function turnKind(r, scriptKind = null) {
   if (isLook(r)) return 'look';
   if (isLight(r, scriptKind)) return 'light';
-  if (scriptKind === 'follow-up' || (scriptKind == null && r?.route?.preScreen === 'follow-up')) return 'follow-up';
-  if (scriptKind === 'thinking' || (scriptKind == null && r?.route?.path === 'slow')) return 'thinking';
+  // Checkpoint A: Health and the probe disagreed (the probe went by the script's label, Health by what LocAI did). One
+  // rule now: a follow-up is a turn LocAI kept with whoever answered the turn before (`route.preScreen`), a harder
+  // question is any other turn that was not light. The script's label decides only when the record carries neither.
+  if (r?.route?.preScreen === 'follow-up') return 'follow-up';
+  if (r?.route?.path === 'slow') return 'thinking';
+  if (scriptKind === 'follow-up' || scriptKind === 'thinking') return scriptKind;
   return null;
 }
 

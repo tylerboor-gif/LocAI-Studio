@@ -4,7 +4,7 @@
 // Health is opened; numbers only, from the turn records on this Mac. Built from the shared blocks.
 import { useEffect, useRef, useState } from 'react';
 import { Button, ButtonRow, Disclosure, Readout, ReadoutGrid, Surface, SurfaceHead } from '../ui';
-import { runSpeedScript, SPEED_SCRIPT, type SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
+import { runSpeedScript, speedScriptPart, PART_ESTIMATE, type SpeedScriptPart, type SpeedScriptProgress } from '../../utils/tai/telemetry/speedScript';
 import { feelsFast, type FeelsFast, type FeelsFastStat } from '../../utils/tai/telemetry/client';
 import { SPEED_TARGETS, TARGET_ROWS, UNHEARD_WORDS, WAIT_WORDS, type TargetRow } from '../../utils/tai/insights/targets';
 import { Gap } from './parts';
@@ -67,20 +67,22 @@ export function FeelsFastCard({ visible = true, days = 7 }: { visible?: boolean;
   const [run, setRun] = useState<SpeedScriptProgress | null>(null);
   const stop = useRef<AbortController | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
-  const start = () => {
+  const start = (part: SpeedScriptPart = 'speed') => {
     const ac = new AbortController(); stop.current = ac;
-    void runSpeedScript({ signal: ac.signal, onProgress: setRun }).then(() => setReads(n => n + 1));
+    void runSpeedScript({ part, signal: ac.signal, onProgress: setRun }).then(() => setReads(n => n + 1));
   };
+  const took = (ms?: number) => (ms == null ? '' : ` It took ${ms < 90_000 ? `${Math.round(ms / 1000)} seconds` : `${(ms / 60_000).toFixed(1)} minutes`}.`);
   const running = run?.state === 'running';
   const check = (
     <div className="ins-feels-check" data-ins-speed-check={run?.state ?? 'idle'}>
       <ButtonRow>
         {running ? <Button variant="secondary" onClick={() => stop.current?.abort()} data-ins-speed-check-stop>Stop the speed check</Button>
-          : <Button variant="secondary" onClick={start} data-ins-speed-check-start>Run the speed check</Button>}
+          : <><Button variant="secondary" onClick={() => start('speed')} data-ins-speed-check-start>Run the speed check</Button>
+            <Button variant="quiet" onClick={() => start('continuity')} data-ins-continuity-check-start>Run the continuity check</Button></>}
       </ButtonRow>
-      <p className="ins-fine" role="status">{!run ? `TAI answers ${SPEED_SCRIPT.length} short fixed questions out loud, one after another (about six minutes). The times land here.`
+      <p className="ins-fine" role="status">{!run ? `Speed check: TAI starts answering ${speedScriptPart('speed').length} short fixed questions out loud and moves on once each answer has begun (${PART_ESTIMATE.speed}). Continuity check: two questions in two conversations (${PART_ESTIMATE.continuity}). The times land here.`
         : running ? `Question ${Math.min(run.done + 1, run.total)} of ${run.total}…`
-        : run.state === 'finished' ? `Done: ${run.done} of ${run.total} questions answered.`
+        : run.state === 'finished' ? `Done: ${run.done} of ${run.total} questions answered.${took(run.elapsedMs)}`
         : run.state === 'stopped' ? `Stopped after ${run.done} of ${run.total} questions.` : `Stopped after ${run.done} of ${run.total}: ${run.reason ?? 'TAI could not answer.'}`}</p>
     </div>
   );

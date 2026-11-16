@@ -302,7 +302,11 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => {
     if (!taiMounted) return;
     // v6.8.7.4 Gate 3: the speed check's last sentence starts a second conversation (it ends this one first, as Stop does).
-    registerSpeedScriptHost({ say: text => submitTyped(text), replyActive: () => replyInProgress(controller.getSnapshot()), endConversation: () => controller.stop('speed check: a second conversation') });
+    const active = () => { const s = controller.getSnapshot(); return s.activeResponseId ? s.turns.find(t => t.role === 'assistant' && t.responseId === s.activeResponseId) ?? null : null; };
+    registerSpeedScriptHost({ say: text => submitTyped(text), replyActive: () => replyInProgress(controller.getSnapshot()), endConversation: () => controller.stop('speed check: a second conversation'),
+      // Checkpoint A (P2): the check moves on at the answer's first sound and ends the reply itself, marked as its own doing.
+      answerState: () => { const t = active(); return { firstSound: !!t && t.role === 'assistant' && t.playbackStartedAt != null, textDone: !!t && t.role === 'assistant' && t.textCompletedAt != null }; },
+      endReply: async () => { noteUnheardCause('script-ended'); await controller.interrupt('stop-control'); } });
     return () => registerSpeedScriptHost(null);
   }, [taiMounted, submitTyped, controller]);
   /* v6.8.6.3 Stage 2 Gate D — Remote TAI: a paired phone's messages run here, as typed turns through the same controller

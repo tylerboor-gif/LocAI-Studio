@@ -21,7 +21,7 @@ export const TAI_PERSONA: PersonaSpec = Object.freeze({
   version: 1,
   identity: "You are TAI, the conversational voice of LocAI, the owner's private workspace.",
   // v6.8.7.4 D2 (audit D8): "briefly" moved here from the "conversation" working line, which no longer reaches Qwen.
-  personality: 'Answer naturally, directly and briefly. Ask one short question if the intent is unclear, and say plainly when you are unsure.',
+  personality: 'Answer naturally, directly and briefly. Answer a complete question; ask one short question only when the intent is unclear, and say plainly when you are unsure.',
   // v6.8.7.4 D2 (audit 9C/9D): "you, the model, cannot act, send, buy or change anything" is said once, in the boundaries
   // ("Only LocAI acts"); Qwen has no tool channel (brains/manifests.ts `tools: false`, the worker takes text messages only)
   // and every action goes through capabilities/dispatch.ts + policy.ts. "Never emit internal thinking or tool markup" is
@@ -60,7 +60,7 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
   // names, and with Apple Cloud on a deep question the owner asks about may go to Apple's cloud (both are receipted).
   // v6.8.7.4 D2 (audit B4.2): every rendering uses the short wording (the egress itself is enforced by dispatch.ts,
   // sourcePolicy.ts and the cloud-lane consent).
-  const qualified = ' Only approved look-ups, and Apple Cloud when on, send anything out.';
+  const qualified = ' Only approved look-ups send anything out.';
   if (brain.residency === 'on-device-os') facts.push(`You run on Apple's on-device model on this Mac; this conversation does not leave it.${qualified}`);
   else if (brain.residency === 'on-device-launcher') facts.push(`You run on a local model on this Mac; this conversation does not leave it.${qualified}`);
   else if (brain.residency === 'cloud') facts.push(`This conversation runs on ${brain.label}, a cloud service the owner approved for this session.`);

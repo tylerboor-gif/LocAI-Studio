@@ -13,6 +13,7 @@ import { takeRecall, usedMemories, correctionOf } from './usage';
 import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
+import { summaryToSave, takeRollingSummary } from './rollingSummary';
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
@@ -41,7 +42,9 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         pending = null;
         if (sent.has(s.sessionId)) return;
         sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
-        const session = endedSession(s);
+        // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
+        const closed = endedSession(s), rolling = summaryToSave(takeRollingSummary(), closed.turns);
+        const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
         later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); void handover().catch(() => undefined); } });
         return;
       }

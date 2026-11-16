@@ -17,7 +17,7 @@ export interface EnvironmentFingerprint {
  *  spoken), counted apart from `replaced` (a reply cut off mid-speech). `late-revision`: Ty's transcript was revised after
  *  the turn closed and the reply was restarted with the full words. `new-look`: a newer look (requestLook) stopped a reply that was
  *  still working on the previous look. */
-export type UnheardReason = 'owner-stop' | 'talked-over' | 'replaced' | 'replaced-before-sound' | 'late-revision' | 'new-look' | 'desk-event' | 'error' | 'conversation-ended' | 'unknown';
+export type UnheardReason = 'script-ended' | 'owner-stop' | 'talked-over' | 'replaced' | 'replaced-before-sound' | 'late-revision' | 'new-look' | 'desk-event' | 'error' | 'conversation-ended' | 'unknown';
 /** v6.8.7.4 D0: one named wait in a turn. `before-reply`: after the transcript, before the reply began; `before-routing`:
  *  before LocAI decided who answers (or, with no routing, before the model was asked); `after-routing`: after that. */
 export interface TurnWait { name: string; ms: number; phase: 'before-reply' | 'before-routing' | 'after-routing' }

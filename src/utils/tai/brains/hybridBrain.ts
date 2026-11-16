@@ -7,6 +7,7 @@ import { noteTurnPath, noteTurnDoing, whileTurnDoing } from '../floor/turnFloor'
 import { registerEarlyWork, takeEarly } from '../floor/earlyStart';
 import { loadQwenHeadStart } from '../localBrain';
 import { deskTurnIsMine } from '../senses/withDesk';
+import { noteRollingSummary } from '../memory/rollingSummary';
 import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { deskSense, deskPreScreen, deskFactLine, type DeskSense } from '../senses/deskSense';
 import type { Brain } from '../contracts';
@@ -594,7 +595,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const coveredIds = [...(prior ? prior.ids : []), ...ids];
     const gen = generation;
     summarizing = apple.summarize(transcript, summaryAbort.signal)
-      .then(({ summary, ms }) => { if (summary.trim() && gen === generation && appleReady) summaryCache = { ids: coveredIds, summary, ms }; }, () => undefined)   // an assist is an optimisation
+      .then(({ summary, ms }) => { if (summary.trim() && gen === generation && appleReady) { summaryCache = { ids: coveredIds, summary, ms }; noteRollingSummary({ ids: coveredIds, summary }); } }, () => undefined)   // an assist is an optimisation
       .finally(() => { summarizing = null; });
   }
   return brain;
