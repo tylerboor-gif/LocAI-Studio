@@ -1,43 +1,65 @@
 # v6.8.7.4 — On It
 
-**GATE 0 BUILT · STOPPED AT CHECKPOINT 0 · NOT RELEASED · NOT QUALIFIED.** Base: `main` at
+**GATE 0 BUILT · CHECKPOINT 0 PASSED (2026-11-16) · BUILDING GATES 1–3 · NOT RELEASED · NOT QUALIFIED.** Base: `main` at
 `2cb96156888588eb819277d4ad2be8da2eb226b0` (the v6.8.7.3 merge, PR #110). Branch `claude/locai-v6-8-7-4-gate-0-546rz2`.
 Plan: [build plan](docs/build-contract/v6.8.7.4/LocAI_v6_8_7_4_ON_IT_BUILD_PLAN_2026-11-15.md).
 Gate 0 report: [GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md).
 Previous build's status at close: [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md).
 
+## Targets (set by Ty and the planner, 2026-11-16, from `onit-0` on `55821685`)
+
+These replace the plan's provisional table. The receipt is the last `onit-0` comment on issue #101 (13 pass, 0 fail).
+
+| Measure | onit-0 | Target |
+|---|---|---|
+| Light turn, first sound | 6.1 s | 3.0 s |
+| Thinking turn | 9.9 s | acknowledgment by 2 s, answer by 5 s |
+| Follow-up, first sound | 7.3 s | 4 s |
+| Routing decision wait on a light turn | 1.5 s | not waited on |
+| Qwen reading its prompt | 3.3 s | 1.5 s |
+| Finish-detection, complete sentence | 1.5–2.3 s | under 1 s |
+| Desk look | 55–85 s | acknowledgment by 2.5 s, answer by 10 s |
+| Replies never heard, a week of real use | 28% | under 10% |
+
+**What `onit-0` showed (do not rediscover):**
+
+- The routing decision (about 1.46 s, every turn) is the largest named wait. Light turns must not wait on it.
+- Apple's own first token is 1.9 s and the voice 0.8 s, so a light turn's floor is about 2.7 s. Look at Apple's prompt
+  size and session reuse.
+- 2 of 5 light turns were handed from Apple to Qwen (worst case 10 s).
+- Qwen's prefix cache does hit: about 1,024 of 2,000 tokens, read still 3.3 s (1.9 s on follow-ups). It shows 0 on
+  picture turns. D2's job is to shrink the uncached part and cover first turns and picture turns, not to switch the
+  cache on.
+- The wait before routing was 0.06 s here. The 5–55 s stalls belong to Desk Lab looks; measure them there.
+- No reply was lost in the script; 22 of 78 were over the last week. Use the "why" field on real turns to find the cause.
+- Memory pressure was normal on 11 of 13 turns with Chrome and iMovie open.
+- `onit-typed-output`: `HARNESS_OLD_WORDING_WAS_THE_CAUSE` (old question 2 is settled: the check-up, not Qwen).
+- Check-up on `55821685` (the "must not get worse" baseline for D2): every skill full marks except Apple tools 4/5,
+  guardrail false refusals Qwen 7/8 and Apple 6/8, routing 11/12.
+
 ## State
 
-Version still 6.8.7.3 in `package.json` (it becomes 6.8.7.4 at Gate 7). Gate 0 (D0, "measure first") is built and
-checked on Linux only. **Nothing of Gate 1 is built. Do not start it until Ty brings targets from the planner.**
+Version still 6.8.7.3 in `package.json` (it becomes 6.8.7.4 at Gate 7). Gate 0 is built and Ty's `onit-0` passed.
+**Ty's instruction (2026-11-16): build Gates 1, 2 and 3 (D1, D2, D3), push at each gate, then stop at Owner
+Checkpoint A and give him the `onit-a` command.**
 
-| Part | State |
+| Gate | State |
 |---|---|
-| Turn record: named waits, picture captured, each brain's request, the voice's request, Qwen's reading time and cached tokens, why a reply wasn't heard | Built. The acknowledgment time has a field and no writer (the acknowledgment is Gate 1). |
-| Check-up: "Answers from the web", Qwen's "Follows instructions", "Stays fast", five questions per skill, export with scores and times | Built. The Swift side compiles only on a Mac: unproven until `onit-0`. |
-| Desk Lab: per-second rows batched; a health reading every five seconds, marked in Health's "Over time" | Built. |
-| Health: "Feels fast" card, with "Run the speed check" | Built. Targets are the plan's provisional ones. |
-| Probe stage `onit-0` | Built. **Waiting for Ty to run it.** |
+| 0 (D0, measure first) | Built; `onit-0` passed on Ty's Mac. |
+| 1 (D1, the floor) | **In progress.** |
+| 2 (D2, Qwen stops re-reading) | Not started. |
+| 3 (D3, continuity) | Not started. |
 
 ## Continue here (for a fresh session)
 
-1. **Checkpoint 0 is a full stop.** Ty runs `onit-0` (command below), takes the receipt to the planner, and comes back
-   with targets. Read the receipt from issue #101 yourself: `npm run probe:verify -- --sha <tip> --stage onit-0`.
-2. Then set the targets in `src/utils/tai/insights/targets.ts` (drop `provisional`) and start Gate 1 (D1, the floor).
-3. Never merge, never dispatch the milestone grid, never claim owner-Mac acceptance from Linux. **Leave the test grid
-   alone** (`milestone-full-grid.yml`, the quick lane's selection logic, `docs/TEST_DISPOSITION.md`): Ty and the planner
-   are analysing it separately.
+1. Read this file, `docs/HOUSE_RULES.md`, the build plan, and the gate reports in `docs/build-contract/v6.8.7.4/`.
+2. Finish the gate marked in progress above, push, then the next. Stop at Owner Checkpoint A with the `onit-a` command.
+3. Never merge, never dispatch the milestone grid, never claim owner-Mac acceptance from Linux. Never rebase or
+   force-push. **Leave the test grid alone** (`milestone-full-grid.yml`, the quick lane's selection logic,
+   `docs/TEST_DISPOSITION.md`): Ty and the planner are analysing it separately.
 4. Gates 1–4 suit Fable; 5–7 suit Opus. Delegate inventories, conversions, test runs and reports to subagents.
 5. Swift on Linux and replaying a desk clip: see the [v6.8.7.3 RESUME](docs/build-contract/v6.8.7.3/RESUME_AT_CLOSE.md#continue-here-for-a-fresh-session).
-
-**Ty's command for Checkpoint 0** (GitHub Desktop: this branch, Pull origin; restart LocAI; start Qwen):
-
-```bash
-npm run probe -- --stage onit-0 --sha $(git rev-parse HEAD)
-```
-
-It asks him once to press **Run the speed check** on Health's "Feels fast" card (thirteen questions, spoken aloud,
-about five minutes), then runs a quick check-up (longer than before: five questions per skill).
+6. Ty is not a coder: plain English, he only pulls in GitHub Desktop and runs commands given to him.
 
 ## Where Gate 0 lives
 
@@ -60,8 +82,7 @@ about five minutes), then runs a quick check-up (longer than before: five questi
    the launcher and cannot speak a turn, so the skill's verdict now comes from your **real turns** (the same first-words
    time Health shows, in seconds, same speed bands), and the speed check on Health is what runs real turns on demand.
    Is that the reading you and the planner want, or should a check-up itself speak a few test turns aloud?
-2. **Qwen's "Follows instructions".** From the code it looks like the check-up's fault (Qwen was never told the
-   allowed values). `onit-typed-output` settles it on your Mac. If it says the model, the planner decides what follows.
+2. *(Settled by `onit-0`: the check-up's wording was the cause, not Qwen.)*
 3. **Reading and writing speed per model in the check-up** (the plan's "model watch" line under D7): not in Gate 0.
    Which gate should carry it?
 4. **Desk probes** (`desk-1`, `desk-2`, `pickup-b`) now wait about 11 seconds before reading, because the Desk Lab stores
