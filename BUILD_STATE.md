@@ -1,29 +1,27 @@
-# v6.8.7.4 — On It (Gates 0–6 built; final corrections and the last corrective built; candidate for the close, stopped for Ty's one `onit-close-jobs` re-run)
+# v6.8.7.4 — On It (CLOSED WITH OWNER-ACCEPTED EXCEPTIONS; ready for Ty to merge)
 
-**IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
-(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **The candidate is the branch tip** (named in
-the session report; nothing is pushed after it).
+**CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version **6.8.7.4** (`package.json`,
+`package-lock.json`, `APP_VERSION`). Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156` (the v6.8.7.3 merge,
+PR #110). **The candidate is the branch tip** (named in the session report; nothing is pushed after it). The last product code is
+`a59f943d` (the last corrective, J1); the close adds documents and the version number only.
 
-- **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685`.
-- **Gates 1–3 (the floor, Qwen stops re-reading, continuity):** built; `onit-a` on `0333ebb6`, `0f664d19` and `c4e3f88d`.
-- **Checkpoint A correctives, Gate 4 (jobs), corrective rounds 2 and 3, Gate 5 (TAI knows his Mac), Gate 6 (the standing
-  layer):** built; reports in the build folder. `onit-b` on `940bfeea` settled spoken, continuity, check-up, desk, the Mac
-  sense, the governor, light and follow-up.
-- **Final corrections (C1–C6, probe runner R1–R5):** built. Ty's `onit-close` on `f435c808` (issue #101): thinking answer
-  **3.95 s** (target 5 s, met), acknowledgment 1.2 s, Qwen read 1.8 s (accepted as is), heartbeat start-up, wake and speak
-  pass, `fm` on-device 1.0 s. **Only jobs failed:** "Rewrite now" stuck on "Waiting" over five minutes; the probe saw no job.
-- **The last corrective (J1; grid items G10, G9, G8, G5):** built, **Linux-verified only**.
-  [Report](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md#the-last-corrective-2026-11-17-after-tys-onit-close-receipts-on-f435c808).
-  Cause named from the code: TAI's own note pass held the one heavy slot while it waited up to five minutes for the Mac to
-  be idle, and nothing put it back for a job Ty asked for. Fixed (queue rule 6); a waiting job's card says why, and the
-  probe reads it. `onit-close-jobs` rewritten (one y, a line every 15 s, three minutes at most). `node scripts/preflight.mjs`
-  passes (G10); the macOS 27 readiness check counts three flagged blocks (G9); the persona registry passes (G8); the
-  barge-in energy-gate scenarios say ordinary words and report the command path as handled (G5: needs Swift, **not run
-  here**). Grid question 4 is carried to the post-Hub Desk build.
-- **Stopped. Ty runs one part, `onit-close-jobs`** (command in [RESUME](RESUME.md)). Gate 7 is not started. The milestone
-  grid was not dispatched; the grid-modernization branch is untouched.
+- **Built:** Gates 0–6 and every corrective round, in the build folder ([CLOSEOUT](docs/build-contract/v6.8.7.4/CLOSEOUT.md) has
+  them gate by gate). Linux-verified; Ty's probe receipts on issue #101 are the Mac evidence. No owner-Mac acceptance is claimed.
+- **Targets met** (latest receipts): thinking turn acknowledgment 1.2 s and answer 3.95 s; follow-up 1.2 s / 3.2 s; desk look
+  1.7 s / 8.8 s; the jobs part written in 6.7 s and said aloud. **Missed:** Qwen reading 1.8 s against 1.5 s; replies never heard
+  14.4% for the week (about 4% since reasons were recorded); knowing Ty has finished under 1 s (the early close stays off):
+  all three **owner-accepted**. **Missed and not on Ty's accepted list:** the light turn's first sound 3.02 s against 3.0 s;
+  the week's worst-tenth wait before routing 1.15 s against 0.5 s (0.07–0.36 s on the scripted turns).
+- **Owner-accepted exceptions:** the above three; the heartbeat's notification check and Mail step not run; the Mac's mute
+  setting not read.
+- **Carried:** to the Hub build, the build after it, and after the Hub build; Apple's model on pictures is still Ty's decision
+  ([CLOSEOUT](docs/build-contract/v6.8.7.4/CLOSEOUT.md#carried)). The instruction audit is settled ([INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md#gate-7-resolution-2026-11-17-the-close)).
+- **Verified at the close (Linux):** typecheck, production build (with the version check and design lint), and `check:design`: pass.
+  No other test was run (no file changed in the close is code).
+- **Grid: modernization on its own branch; Ty merges v6.8.7.4 first, then that branch, then starts the grid on main.** This build
+  did not touch or dispatch the grid. Ty's hands-on list: [GATE_7](docs/build-contract/v6.8.7.4/GATE_7.md). Status: [RESUME](RESUME.md).
 
-# v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
+# v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; merged into main at 2cb96156, PR #110)
 
 **CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from
 `main` at `25e25e69`. The candidate is the branch tip of the push that records this (its SHA is in the session report).
@@ -34,7 +32,7 @@ INCOMPLETE evidence, never a pass or a fail.** The preflight now reports the com
 not yet classified (the Swift is identical to `main` and passes on Linux; a sandbox diagnostic is waiting for the sandbox Mac).
 Ty accepted both failures ("we'll fix it next time"); the testing apparatus / grid modernization effort from this build **remains OPEN**, carried to v6.8.7.4. No product code, test or grading rule changed. Separately, the sandbox CI on `609c6f4e` (run 43731794850, not the grid) passed
 except `evals-package-build` (no full Xcode on the VM; environment; Ty accepted it). Pull request #110 (updated to the final tip)
-is open for Ty to review and merge.
+was open for Ty to review and merge; it is merged (`main` at `2cb96156`, the base of v6.8.7.4).
 
 **What is built:** every gate of the plan (routing, memory and its screen, Mac-side store, Say and late delivery, source
 pills, talking over TAI, check-up skills, cleanup) and the reworked Desk Lab (corners, desk memory, numbered objects,

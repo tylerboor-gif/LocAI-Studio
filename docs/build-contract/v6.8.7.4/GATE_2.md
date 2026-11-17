@@ -41,8 +41,10 @@ was cold. Nothing cached the reply itself, so each turn re-read from the last 51
 Fixed: the authority and truthfulness lines said four to six times (D1–D8, D21); the Governor "JSON only" contract
 wrapped in "directly and briefly" and a date line (C1); the macOS 27 Swift conversation wording that duplicated and
 contradicted the TypeScript line (C3, D19: one Swift string changed, not compiled here); C2, C5, C6, C11.
-**Still open** (listed in the audit, not changed in this gate): C4, C7, C8, C9, C10 and the remaining duplicates
-D9–D18, D20. None sits in Qwen's fixed text.
+**Still open at this gate** (listed in the audit, not changed in this gate): C4, C7, C8, C9, C10 and the remaining duplicates
+D9–D18, D20. None sits in Qwen's fixed text. *Settled at the close:* C4 and C8 were fixed at Checkpoint A (see
+[CHECKPOINT_A_CORRECTIVES](CHECKPOINT_A_CORRECTIVES.md), decision I); the rest are carried, each with where it goes, in
+[INSTRUCTION_AUDIT](INSTRUCTION_AUDIT.md#gate-7-resolution-2026-11-17-the-close) and [CLOSEOUT](CLOSEOUT.md#carried).
 
 ## Not delivered, and why
 

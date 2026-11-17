@@ -8,6 +8,52 @@
 
 ---
 
+## Gate 7 resolution (2026-11-17, the close)
+
+Everything below this section is the audit as written at Gate 1 and is kept as it was; its "Status" line (read-only,
+nothing changed) and its numbers describe that day. **This section is the audit's final state.** Gate 7 settles the
+documentation only: every item is either **Fixed** (the gate that did it) or **Carried** (it needs a code change, and Gate 7
+does not change code). Checked against the reports, not re-measured on a Mac.
+
+**Headline findings 1–7**
+
+| # | Finding | Final state |
+|---|---|---|
+| 1 | The working-mode line sat first in Qwen's prompt | **Fixed** (Gate 2): it opens the per-turn note at the end of the last message. |
+| 2 | Live capability readiness sat inside the "fixed" persona | **Fixed** (Gate 2): one capability list in the fixed layer; "not available right now" moved to the per-turn note. Apple's session no longer reopens when a capability flips. |
+| 3 | 4,929 characters is persona plus live capability sentences | **Explained**, nothing to fix. |
+| 4 | 21 duplicates, 11 contradictions | Settled item by item below. |
+| 5 | A trim to about 3,000 characters | **Fixed** (Gate 2): fixed text 4,889 → 2,955 characters on an everything-on fixture (3,375 with the slow layer); the median on Ty's Mac is 2,796 fixed plus 1,374 slow. Each rule that left is named with the code that enforces it in [GATE_2](GATE_2.md). |
+| 6 | The check-up did not test the production prompt | **Fixed** (Gate 2): the check-up can be handed Qwen's real prompt, and `onit-a-checkup-layouts` runs the old and new layouts in one receipt. Ty's check-up parts passed: no skill dropped. |
+| 7 | Senders missing from the registry | **Fixed** (Gate 2, and G8 on the last corrective for `senses/pointingAsk.ts`). `tai-persona-registry` passes. |
+
+**Duplicates**
+
+| Items | Final state |
+|---|---|
+| D1–D8, D21 | **Fixed** (Gate 2). |
+| D19 (working guidance twice on macOS 27) | **Fixed** (Gate 2; one Swift string changed, not compiled on Linux; the Mac's native build is the check). |
+| D9, D10, D11, D12, D13, D14, D15, D16, D17, D18, D20 | **Carried** (wording inside code; none sits in Qwen's fixed text). Where they go is in [CLOSEOUT](CLOSEOUT.md#carried): to the Hub build's first pass over every sender, with the unread senders below. |
+
+**Contradictions**
+
+| Items | Final state |
+|---|---|
+| C1, C2, C3, C5, C6, C11 | **Fixed** (Gate 2). |
+| C4, C8 | **Fixed** at Checkpoint A (the style line now says "answer a complete question; ask one short question only when the intent is unclear"; the line that always named Apple Cloud is gone). [GATE_2](GATE_2.md) still listed them as open; it now says they were closed there. |
+| C7 (the cloud lanes told Ty is speaking while he types), C9 (web turns told to say how many sites against "do not narrate your routing"), C10 (object look against camera-still wording) | **Carried** (wording in code; C9 and C10 are soft). |
+
+**Other items in the audit**
+
+| Item | Final state |
+|---|---|
+| "Cross-brain gap": Qwen's full persona has no spoken-style sentence | **Carried** (a decision and a code change: whether the sentence belongs in Qwen's fixed layer). It is the first line of the Hub build's pass, because the working line that gave Qwen its only brevity rule left the prompt in Gate 2. |
+| Section 11, "The Governor's Qwen path and the Workbench and Desk Lab one-shots send the full persona for a one-line job" | **Carried** (code). |
+| Section 5H, the Chat, Projects, Hub, Compare, Roundtable and artifact senders were not read line by line | **Carried** (an audit, not a fix): the Hub build reads them first. |
+| Section 12, "No code, test or registry entry was changed" | True of this audit on the day it was written; Gate 2 then changed code. |
+
+---
+
 ## 1. Headline findings
 
 1. **The first block of Qwen's system message is the one that can change from turn to turn.** `qwenResponder.ts:171` puts `workingGuidance(workingProfileFor(userText))` (150 to 236 characters) at position 0, before "You are TAI". In Auto mode the guidance is picked from keywords in what Ty just said ("plan", "trip", "parking", "verify", "this window"…), so one such word changes the very first characters of the prompt and a prefix cache can reuse nothing after it. (In plain conversation it is the same text every turn, so the cache hits; the exposure is every turn that mentions a trigger word.)
