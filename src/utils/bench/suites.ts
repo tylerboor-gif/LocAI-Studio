@@ -264,6 +264,31 @@ const V6873_REGRESSIONS: readonly string[] = [
   'tests/live-session/v6873-desk-look-senses.ts',
   'tests/mounted-ui/v6873-desk-tai.tsx',
 ];
+/** v6.8.7.4 (On It): new regression files, carried by the development manifest. */
+const V6874_REGRESSIONS: readonly string[] = [
+  'tests/live-session/v6874-desk-look-floor.ts',
+  'tests/live-session/v6874-floor.ts',                 // D1.2/D1.3/D1.4/D1.7/D1.9: acknowledgment, end of turn, early start, unheard replies
+  'tests/live-session/v6874-floor-routing.ts',
+  'tests/live-session/v6874-prompt-layers.ts',
+  'tests/live-session/v6874-continuity.ts',
+  'tests/mounted-ui/v6874-continuity-ui.tsx',
+  'tests/live-session/v6874-qwen-prime.ts',
+  'tests/mounted-ui/v6874-apple-picture-trial.tsx',   // D1.10 trial: Try Apple on a picture (Workbench)
+  'tests/live-session/v6874-picks-up-skill.ts',        // D3 check-up skill: picks up where you left off
+  'tests/live-session/v6874-speed-check-second-conversation.ts',   // D3: the speed check starts a second conversation
+  'tests/live-session/v6874-jobs.ts',                  // D4: the job queue, never mind, no empty promises, delivery
+  'tests/mounted-ui/v6874-jobs-board.tsx',             // D4: the jobs board and the Mini TAI badge
+  'tests/live-session/v6874-checkpoint-a.ts',          // Checkpoint A correctives C1-C7
+  'tests/live-session/v6874-round2.ts',                // corrective round 2 (after Checkpoint A2): R1-R4, Q1, Q2
+  'tests/live-session/v6874-round3.ts',                // corrective round 3 (after the c4e3f88 receipts): K1-K4
+  'tests/mounted-ui/v6874-transcript-sheet.tsx',      // corrective round 3 K5: the TAI transcript sheet and its export menu
+  'tests/live-session/v6874-gate5.ts',                 // Gate 5 (D5): the Mac sense, quitting with a yes, the memory governor
+  'tests/live-session/v6874-gate6.ts',                 // Gate 6 (D6): heartbeat, beat, loops, suggestions, speaking up
+  'tests/mounted-ui/v6874-whats-running.tsx',
+  'tests/mounted-ui/v6874-today.tsx',                 // Gate 6 (D6): Today, mounted on the real beat, board and jobs
+  'tests/mounted-ui/v6874-allowed.tsx',               // Gate 6 (D6): What TAI may do without asking, each row on its own existing setting
+  'tests/live-session/v6874-close.ts',                 // the close: C1 jobs, C2 voice start, C3/C4 heartbeat, answers 2 and 5, R3
+];
 
 const V6863_REGRESSIONS: readonly string[] = [
       // v6.8.6.3 Stage 1
@@ -448,7 +473,7 @@ export const RELEASE_MANIFESTS: ReleaseManifest[] = [
     releaseBlocking: PERMANENT_SUITES.map(s => s.id),
     newRegressions: [
       ...V6861_REGRESSIONS, ...V6862_REGRESSIONS, ...V6863_REGRESSIONS,
-      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS,
+      ...V6864_REGRESSIONS, ...V6865_REGRESSIONS, ...V6866_REGRESSIONS, ...V6871_REGRESSIONS, ...V6873_REGRESSIONS, ...V6874_REGRESSIONS,
       'tests/mounted-ui/v687-desk-gestures.tsx',
       'tests/live-session/v687-hands-pilot.ts',
       'tests/live-session/v687-window-observation.ts',

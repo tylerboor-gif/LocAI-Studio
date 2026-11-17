@@ -8,7 +8,8 @@
 // Edits are written to the store that actually feeds the model: persona parts → instructions/store, owner style →
 // TAI behavior prefs, Governor questions → Decision Lab preferences (with a question-revision bump). A locked entry
 // refuses every edit, and its readers ignore stored values anyway.
-import { TAI_PERSONA, PERSONA_PARTS, PERSONA_EDITABLE, PERSONA_PART_LIMIT, renderPersona } from '../tai/persona';
+import { TAI_PERSONA, PERSONA_PARTS, PERSONA_EDITABLE, PERSONA_PART_LIMIT, renderPersona, NO_MARKUP_LINE, INTERRUPT_LINE, HANDOVER_HEADER, QWEN_TURN_NOTE_HEADER } from '../tai/persona';
+import { TAI_PROFILE_STYLE } from '../tai/communicationProfile';
 import { DEFAULT_TAI_BEHAVIOR, TAI_BEHAVIOR_LIMIT } from '../tai/behaviorContract';
 import { loadTaiBehavior, saveTaiBehavior } from '../tai/behaviorPrefs';
 import { BRAIN_MANIFESTS, APPLE_COMPACTION_INSTRUCTIONS } from '../tai/brains/manifests';
@@ -18,6 +19,9 @@ import { getLabState, setGovernorQuestionInstruction } from '../governor/store';
 import { getOverride, writeOverride } from './store';
 
 export type InstructionArea = 'tai' | 'governor' | 'router' | 'inventory';
+/** v6.8.7.4 D2: where the text sits in a local brain's prompt. fixed: identical every turn for a build and settings;
+ *  slow: changes when the owner edits a preference (or TAI rewrites his handover note); per-turn: changes on its own. */
+export type InstructionLayer = 'fixed' | 'slow' | 'per-turn';
 export interface InstructionEntry {
   id: string;
   title: string;
@@ -36,13 +40,17 @@ export interface InstructionEntry {
   source: string;
   /** Who receives it. */
   consumers: string;
+  /** v6.8.7.4 D2: its layer in the local brains' prompt, where that is known. */
+  layer?: InstructionLayer;
 }
 
 const LOCK = {
   identity: 'Load-bearing: defines who TAI is for every brain. Changing it would make brains disagree about who is speaking.',
   truthfulness: 'Load-bearing: stops TAI claiming tools, actions or current facts he does not have.',
   conversation: 'Load-bearing: interruption and the "no narrating internal decisions" rule (owner decision D19).',
-  boundaries: 'Mandatory LocAI permission, privacy and spending boundaries. Repeated after the owner style so style can never override them.',
+  boundaries: 'Mandatory LocAI permission, privacy and spending boundaries. They close the fixed layer, before the owner style, and say they win over it, so style can never override them.',
+  guard: 'Load-bearing: said only where code does not already hold the rule; which brains receive it is decided in persona.ts renderPersona.',
+  profile: 'A fixed communication style. Choose Casual, Professional, Family or Custom in Test Lab → Voice & Behavior; your own text is Custom (below).',
   geminiTail: 'Appended by the launcher to whatever persona text arrives, so a Gemini Live session can never start without it.',
   governorContract: 'Load-bearing: the Governor must return this exact JSON shape; LocAI validates it and refuses anything else.',
 };
@@ -50,11 +58,11 @@ const LOCK = {
 const personaEntry = (key: keyof typeof PERSONA_PARTS, title: string, lockedReason?: string): InstructionEntry => {
   const id = PERSONA_PARTS[key], editable = PERSONA_EDITABLE.has(id), o = editable ? getOverride(id) : null;
   return { id, title, area: 'tai', template: TAI_PERSONA[key], effective: o?.text.trim() ? o.text : TAI_PERSONA[key], editable, ...(editable ? { maxChars: PERSONA_PART_LIMIT } : { lockedReason }),
-    version: o?.version ?? 0, lastEdit: o?.editedAt ?? null, source: 'src/utils/tai/persona.ts', consumers: 'Every TAI brain (Qwen, Apple Intelligence, Grok, Gemini, Rehearsal)' };
+    version: o?.version ?? 0, lastEdit: o?.editedAt ?? null, source: 'src/utils/tai/persona.ts', consumers: 'Every TAI brain (Qwen, Apple Intelligence, Grok, Gemini, Rehearsal)', layer: editable ? 'slow' : 'fixed' };
 };
 
 /** Every other site that sends or carries model-facing text. Read-only: listed so nothing reaches a model unseen. */
-export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string }> = Object.freeze([
+export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string; layer?: InstructionLayer }> = Object.freeze([
   { source: 'src/App.tsx', what: 'Chat surface: passes the Chat & Code system prompt (editable above, under Core system prompts) to each provider.' },
   { source: 'src/components/ProjectWorkspace.tsx', what: 'Projects: composes the project instruction plus attached-file context per turn (edited in the project).' },
   { source: 'src/components/QuickAsk.tsx', what: 'Quick Ask: "Answer briefly and directly. If you searched, cite. If you did not, do not pretend to."' },
@@ -90,7 +98,27 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'src/utils/tai/capabilities/appleTools.ts', what: 'v6.8.6.2 Apple-model tools: the tool list (names, descriptions and argument descriptions from capabilities/declared.ts and the owner\'s shortcut tool cards) and the compact result text the model reads (≤ 1,500 characters). Typed refusals come from LocAI\'s dispatcher.' },
   { source: 'src/utils/tai/scribe/minutesBrains.ts', what: 'Scribe minutes delivery: registered, read-only Apple rolling-note instruction and local Qwen system role; optional Apple Cloud receives owner-enabled polish text.' },
   { source: 'src/utils/tai/scribe/minutesPipeline.ts', what: 'Scribe minutes: source-grounded rolling notes, final Qwen minutes and optional owner-enabled Cloud polish instructions; no invented owners or dates.' },
-  { source: 'src/utils/tai/qwenResponder.ts', what: 'Qwen transport: sends the rendered TAI persona as the system message (persona entries above).' },
+  { source: 'src/utils/tai/qwenResponder.ts', what: 'Qwen transport (v6.8.7.4 D2): the system message is the persona\'s fixed and slow layers only (entries above; the warm-up primes exactly that). Each turn\'s final user message opens with "LocAI note for this turn (from LocAI, not the owner\'s words):": the working-state line (not in plain conversation), the date and time, what is not available right now, sense facts, a look instruction, the host read; then recalled memory and host data as labelled data, then "The owner asks:". A fixed system prompt (the Governor contract, the workbench) is sent as it is, with no note.', layer: 'per-turn' },
+  { source: 'src/utils/tai/legacyQwenPrompt.ts', what: 'Check-up comparison only (owner probe): Qwen\'s pre-v6.8.7.4 system message, frozen, for the owner\'s current settings with a neutral date line. Never sent on a turn.' },
+  { source: 'src/utils/tai/now.ts', what: 'The date and time line ("Right now it is …, by the owner\'s Mac clock. Use this for today, tomorrow and every date and year you say."), and its short form for Apple\'s light turns. Qwen: in the turn note; Apple: in the turn prompt.', layer: 'per-turn' },
+  { source: 'src/utils/tai/capabilities/personaFacts.ts', what: 'Capability facts from the capability snapshot: what LocAI can do for your settings (Qwen: one list in the fixed layer; Apple: up to 6 short lines in its session instructions), and "Not available right now, so do not offer them…" (per turn: Qwen\'s turn note, Apple\'s turn prompt).', layer: 'fixed' },
+  { source: 'src/utils/tai/browser/webLookup.ts', what: 'Web lookups: the answer instruction (answer only from the quoted pages, say how many sites), the data header that marks page text as data, and the part-notes and combine instructions for long pages. Qwen and Apple.', layer: 'per-turn' },
+  { source: 'src/utils/tai/senses/readers.ts', what: 'Mail summaries: the summary instruction and the data header for the quoted mail. Qwen and Apple.', layer: 'per-turn' },
+  { source: 'src/utils/tai/senses/shelfReader.ts', what: 'Shelf questions: the answer instruction and the data header for Shelf passages. Qwen and Apple.', layer: 'per-turn' },
+  { source: 'src/utils/tai/senses/hostFirst.ts', what: 'Calendar reads LocAI made before the model ran: "Answer only from this read…", and the line used when the read failed. Qwen and Apple.', layer: 'per-turn' },
+  { source: 'src/utils/tai/senses/look.ts', what: 'Look instruction for a screen, camera or desk picture ("LOOK (this reply only)…"). Qwen only (the brain that sees pictures), in the turn note.', layer: 'per-turn' },
+  { source: 'src/utils/tai/senses/deskLook.ts', what: 'Desk Lab look notes (object and desk looks). Qwen.', layer: 'per-turn' },
+  { source: 'src/utils/tai/senses/deskSense.ts', what: 'The desk fact in words, added to the router instructions while the Desk Lab is on. Apple (router).', layer: 'per-turn' },
+  { source: 'src/utils/tai/router/conversation.ts', what: 'Apple\'s hand-up line in Qwen + Apple (answer a complete question, or reply exactly PASS_TO_QWEN). Apple, on eligible turns.', layer: 'per-turn' },
+  { source: 'src/utils/tai/brains/cloudPrompt.ts', what: 'Apple Cloud and MacGPT: the lane prompt frame (memory heading, "The conversation so far:", "The owner says now:", the closing line).', layer: 'per-turn' },
+  { source: 'src/utils/tai/brains/hybridBrain.ts', what: 'Qwen + Apple: the header of Apple\'s summary of older turns ("Earlier in this conversation (a summary prepared by Apple Intelligence…)"), the first history message Qwen reads in long conversations.', layer: 'per-turn' },
+  { source: 'src/utils/tai/memory/handoverNote.ts', what: 'v6.8.7.4 D3: the instruction Apple\'s model reads to write TAI\'s short private handover note about the owner from given facts only. The note itself reaches every brain last in the persona\'s slow layer, under its own header.', layer: 'slow' },
+  { source: 'scripts/locai-qwen-service.mjs', what: 'Qwen launcher: forwards the browser\'s messages to the local worker and, for the warm-up (POST /launcher/tai/local/prime), the fixed + slow system prefix only. Adds no instruction text of its own.', layer: 'fixed' },
+  { source: 'scripts/tai-store/noticer.mjs', what: 'Memory noticer (idle, after a conversation): the instructions Apple\'s model reads to suggest memories and to summarize an episode. Apple.', layer: 'fixed' },
+  { source: 'scripts/probe/probes/pickup-routing-cost.mjs', what: 'Owner-Mac probe: prices a light turn on Apple\'s model with TAI\'s own light persona (taken from persona.ts, the compact rendering; no copy of its own). Local only.' },
+  { source: 'src/utils/tai/senses/pointingAsk.ts', what: 'v6.8.7.4: "What is that?" with nothing to point at: the two instructions Apple\'s model reads to decide whether an unclear question is about TAI\'s last reply, and what Ty\'s reply to the clarifying question was about. Classification only; Apple.', layer: 'per-turn' },
+  { source: 'scripts/tai-native/Senses/AppleModelModule.swift', what: 'LocAI Senses: the native compaction instruction Apple\'s model reads when its own window overflows.', layer: 'fixed' },
+  { source: 'scripts/tai-native/evals/Sources/LocAIEvalsCore/Skills.swift', what: 'The check-up: its conversation instruction, the grader instruction and the dataset instructions (Apple and Qwen, owner Mac only).' },
   { source: 'src/utils/governor/protocol.ts', what: 'Governor question set: sends each question\'s instruction (defaults and edits: Governor entries above) to every candidate.' },
   { source: 'src/utils/governor/qwen.ts', what: 'Qwen Governor adapter: sends the locked decision contract (Governor entry above) as Qwen\'s system message.' },
   { source: 'src/utils/governor/luna.ts', what: 'Luna (OpenAI Decisions): sends the Governor question instructions (Governor entries above).' },
@@ -109,6 +137,7 @@ export const INSTRUCTION_INVENTORY: ReadonlyArray<{ source: string; what: string
   { source: 'scripts/probe/probes/afm-working-profiles.mjs', what: 'Two fixed local profile-transition turns in one native session. Scores actual working-state answers separately from metadata; no tools, speech, capture or private history.' },
   { source: 'scripts/probe/probes/hands-local-model-eval.mjs', what: 'Owner-run local AFM/Qwen evaluation: identical fixed synthetic task/fee/control/uncertainty cases, no tools, speech, capture, personal data or external route. Counts and timings only.' },
   { source: 'scripts/probe/probes/afm-native-context.mjs', what: 'Owner-run local AFM context probe: fixed arithmetic prompt, no speech or personal content; model reply scored separately from native component accounting. No tools, capture, or external route.' },
+  { source: 'scripts/probe/probes/onit-typed-output.mjs', what: 'Owner-Mac onit-0 probe (v6.8.7.4 D0): the check-up\'s own router instruction and five fixed dataset messages, sent to an already-running local Qwen in the old wording and the new, to tell whether one identical answer came from the check-up or the model. Answers are counted and compared in the probe and dropped. Local only.' },
   { source: 'scripts/probe/probes/ready-voice-overlap.mjs', what: 'Owner-Mac ready-a probe (v6.8.6.6 Gate 1a step 3): one fixed neutral instruction and one fixed harmless prompt to an already-running local Qwen, only to keep it generating while Pocket speaks; the reply is read and dropped. Local only.' },
   { source: 'scripts/probe/probes/knowing-responsiveness.mjs', what: 'Owner-Mac responsiveness probe: fixed synthetic Qwen system instruction and neutral benchmark prompts, sent only to the already-running local model while measuring background contention. Replies are discarded; no personal content or provider route.' },
   { source: 'scripts/tai-native/guardrail-diff.mjs', what: 'Owner-Mac guardrail differential (v6.8.5.2): one fixed neutral instruction and fixed harmless prompts sent to Apple (Default and Permissive) and an already-running Qwen; local only.' },
@@ -125,12 +154,22 @@ export function instructionEntries(): InstructionEntry[] {
     personaEntry('spokenStyle', 'TAI · spoken style (voice brains)'),
     personaEntry('boundaries', 'TAI · mandatory boundaries', LOCK.boundaries),
     personaEntry('compactBoundaries', 'TAI · mandatory boundaries, compact (Apple Intelligence)', LOCK.boundaries),
-    { id: 'tai.owner-style', title: 'TAI · your style overlay', area: 'tai', template: DEFAULT_TAI_BEHAVIOR, effective: behavior.text, editable: true, maxChars: TAI_BEHAVIOR_LIMIT,
+    { id: 'tai.persona.no-markup', title: 'TAI · no thinking or tool markup (Grok, Gemini, cloud lanes)', area: 'tai', template: NO_MARKUP_LINE, effective: NO_MARKUP_LINE, editable: false, lockedReason: `${LOCK.guard} Qwen does not receive it: its worker and qwenResponder.ts filter that markup.`,
+      version: 0, lastEdit: null, source: 'src/utils/tai/persona.ts', consumers: 'Grok, Gemini, Apple Cloud, MacGPT, Rehearsal (not Qwen; not Apple compact)', layer: 'fixed' },
+    { id: 'tai.persona.interrupt', title: 'TAI · interruptions (realtime voice)', area: 'tai', template: INTERRUPT_LINE, effective: INTERRUPT_LINE, editable: false, lockedReason: `${LOCK.guard} For Qwen and Apple, LocAI itself stops and replaces the request.`,
+      version: 0, lastEdit: null, source: 'src/utils/tai/persona.ts', consumers: 'Grok Realtime, Gemini Live', layer: 'fixed' },
+    { id: 'tai.persona.handover-header', title: 'TAI · handover note header (empty until TAI writes a note)', area: 'tai', template: HANDOVER_HEADER, effective: HANDOVER_HEADER, editable: false, lockedReason: 'Labels TAI\'s own note about the owner as his, never the owner\'s words, and with no added authority. Last in the slow layer.',
+      version: 0, lastEdit: null, source: 'src/utils/tai/persona.ts', consumers: 'Every TAI brain that renders the persona, when a note exists', layer: 'slow' },
+    { id: 'tai.qwen.turn-note', title: 'TAI · Qwen turn note header', area: 'tai', template: QWEN_TURN_NOTE_HEADER, effective: QWEN_TURN_NOTE_HEADER, editable: false, lockedReason: 'Marks LocAI\'s per-turn instructions in the final user message as LocAI\'s, not the owner\'s words, so the system message and earlier turns stay identical from turn to turn.',
+      version: 0, lastEdit: null, source: 'src/utils/tai/qwenResponder.ts', consumers: 'Qwen (TAI conversation)', layer: 'per-turn' },
+    ...(['casual', 'professional', 'family'] as const).map((id): InstructionEntry => ({ id: `tai.style.${id}`, title: `TAI · ${id[0].toUpperCase()}${id.slice(1)} style${id === 'casual' ? ' (the default)' : ''}`, area: 'tai', template: TAI_PROFILE_STYLE[id], effective: TAI_PROFILE_STYLE[id], editable: false, lockedReason: LOCK.profile,
+      version: 0, lastEdit: null, source: 'src/utils/tai/communicationProfile.ts', consumers: 'Every TAI brain, as the owner style overlay, while this style is selected', layer: 'slow' })),
+    { id: 'tai.owner-style', title: 'TAI · your own style (Custom)', area: 'tai', layer: 'slow', template: DEFAULT_TAI_BEHAVIOR, effective: behavior.text, editable: true, maxChars: TAI_BEHAVIOR_LIMIT,
       version: behavior.text === DEFAULT_TAI_BEHAVIOR ? 0 : 1, lastEdit: null, source: 'src/utils/tai/behaviorPrefs.ts', consumers: 'Every TAI brain, from its next session (also editable in Test Lab → Voice & Behavior)' },
     { id: 'tai.gemini.launcher-tail', title: 'TAI · Gemini Live launcher line', area: 'tai', template: 'Tools and unauthorized actions remain disabled.', effective: 'Tools and unauthorized actions remain disabled.', editable: false, lockedReason: LOCK.geminiTail,
       version: 0, lastEdit: null, source: 'scripts/gemini-live-wire.mjs', consumers: 'Gemini Live sessions' },
     { id: 'governor.qwen.contract', title: 'Governor · Qwen decision contract', area: 'governor', template: QWEN_GOVERNOR_INSTRUCTIONS, effective: QWEN_GOVERNOR_INSTRUCTIONS, editable: false, lockedReason: LOCK.governorContract,
-      version: 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: 'Qwen as Governor candidate (Decision Lab)' },
+      version: 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: 'Qwen as Governor candidate (Decision Lab), sent exactly as shown: no working line, no date line', layer: 'fixed' },
     { id: 'governor.apple.contract', title: 'Governor · Apple on-device decision contract', area: 'governor', template: APPLE_GOVERNOR_INSTRUCTIONS, effective: APPLE_GOVERNOR_INSTRUCTIONS, editable: false, lockedReason: LOCK.governorContract,
       version: 0, lastEdit: null, source: 'src/utils/governor/instructions.ts', consumers: "Apple's on-device model as Governor candidate (Decision Lab; shadow and first pass after promotion)" },
     ...Object.entries(GOVERNOR_QUESTION_INSTRUCTIONS).map(([qid, text]): InstructionEntry => {
@@ -145,7 +184,7 @@ export function instructionEntries(): InstructionEntry[] {
     { id: 'apple.compaction', title: 'Apple Intelligence · conversation compaction', area: 'router', template: APPLE_COMPACTION_INSTRUCTIONS, effective: APPLE_COMPACTION_INSTRUCTIONS, editable: false,
       lockedReason: 'An assist, not a persona: it only shortens older turns for Qwen. Fixed so the compaction benchmark stays comparable.', version: 1, lastEdit: null, source: 'src/utils/tai/brains/manifests.ts', consumers: 'Qwen + Apple Intelligence (long conversations), via appleBrain.ts' },
     ...INSTRUCTION_INVENTORY.map((x): InstructionEntry => ({ id: `inventory.${x.source}`, title: x.source, area: 'inventory', template: x.what, effective: x.what, editable: false,
-      lockedReason: 'Listed for visibility. Editable prompts for these surfaces are the Core system prompts above, the project instruction, or the stance picker.', version: 0, lastEdit: null, source: x.source, consumers: 'See source' })),
+      lockedReason: 'Listed for visibility. Editable prompts for these surfaces are the Core system prompts above, the project instruction, or the stance picker.', version: 0, lastEdit: null, source: x.source, consumers: 'See source', ...(x.layer ? { layer: x.layer } : {}) })),
   ];
   return entries;
 }
@@ -165,5 +204,6 @@ export async function setInstruction(id: string, text: string): Promise<Instruct
 }
 export const resetInstruction = (id: string) => setInstruction(id, id === 'tai.owner-style' ? DEFAULT_TAI_BEHAVIOR : '');
 
-/** The full rendered persona per brain, for the settings preview. */
-export const personaPreviews = () => Object.values(BRAIN_MANIFESTS).map(b => renderPersona(b.persona, { brain: b }));
+/** The full rendered persona per brain, for the settings preview. v6.8.7.4 D2 (audit section 10): with the style the owner
+ *  actually selected (Casual by default), not the Custom default text; capability facts are added per brain at run time. */
+export const personaPreviews = () => { const behaviorText = loadTaiBehavior().text; return Object.values(BRAIN_MANIFESTS).map(b => renderPersona(b.persona, { brain: b, behaviorText })); };

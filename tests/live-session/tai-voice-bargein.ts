@@ -155,7 +155,11 @@ else {
     // Behaviour that was already right stays right.
     for (const id of ['S5-genuine-repeat', 'S5-genuine-repeat-after-provisional-close', 'S6-reply-after-tai-finishes', 'S7-speakers-owner-interrupts'])
       assert.equal(get(id, 'legacy-v6.8.3-listener').correct && get(id, 'voice-turn-engine').correct, true, id);
+    // v6.8.7.4 (grid question 5): the energy gate's limit is measured with ordinary words, which only it can carry; a
+    // recognised command ("wait, hold on") stops TAI whatever the energy gate says (v6.8.7.3), so that path is handled.
     assert.equal(get('S8-music-in-room-60s', 'voice-turn-engine').correct, false, 'known limit stays reported, not hidden');
+    assert.equal(get('S8-music-in-room-60s-says-wait', 'voice-turn-engine').knownLimit, false);
+    assert.equal(get('S8-music-in-room-60s-says-wait', 'voice-turn-engine').correct, true, 'music in the room: the command-word path is handled');
     // Gate D (owner: 0 of 70 decisions energy-qualified, headphones): a quiet interface level and syllable dips.
     // The pre-correction engine failed Q1 and Q2 too (recorded in HANDOFF); the v6.8.3 Listener still does.
     for (const id of ['Q1-quiet-interface-syllabic', 'Q1-quiet-interface-steady', 'Q2-normal-level-syllabic']) {
@@ -184,6 +188,19 @@ else {
     assert.deepEqual(get('S9-final-closed-then-same-audio-revised').turnTexts, ['show me the three biggest files in downloads'], 'a final-closed turn re-reported with more words stays one turn');
   });
 
+  // v6.8.7.4 corrective round 3 (K1, Ty's session tai-mwjxxavm-p1504q): after TAI's reply to a turn began, more words
+  // reported as an extension of that turn were absorbed into it (and LocAI dropped them). Now they are the next turn.
+  proves({ claim: undefined as never, id: 'v6874.k1.words_after_answered_turn_are_next_turn', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): VoiceTurnEngine absorbLateResult (responseStarted) + withoutCarried; scenarios K1`, detail: 'scripted recognizer results; not the owner Mac' }, () => {
+    const rows = sim.rows as Array<{ scenario: string; listener: string; correct: boolean; turnTexts: string[]; responseTexts: string[] }>;
+    const get = (id: string) => { const r = rows.find(x => x.scenario === id && x.listener === 'voice-turn-engine'); assert.ok(r, id); return r!; };
+    for (const id of ['K1-words-after-answered-turn-with-audio-ranges', 'K1-words-after-answered-turn']) {
+      const r = get(id);
+      assert.deepEqual(r.turnTexts, ['what is that', 'the thing on my screen'], `${id}: two turns; the second without the answered words`);
+      assert.deepEqual(r.responseTexts, ['what is that', 'the thing on my screen'], `${id}: each gets its own reply`);
+      assert.equal(r.correct, true, id);
+    }
+  });
+
   // v6.8.5 voice closure (owner loop C round 3: Blue Yeti Pro over USB, headphones, 87/87 refusals well under the
   // threshold, no owner level ever measured). Scenarios model device channels → converter → recognizer.
   proves({ claim: ['v685.voice_closure_aligned_gate'], id: 'v685.closure.aligned_gate_capture_paths', evidence: 'artifact', sourceRef: `bargein-sim (${sim.compiler}): SignalMeter levels of the recognizer's buffer → VoiceTurnEngine.energy; Y1–Y11 capture-path scenarios`, detail: 'scripted capture paths; which one the owner\'s Mac has is measured only there' }, () => {
@@ -195,6 +212,10 @@ else {
       assert.equal(engine(id).correct, true, `aligned gate: ${id}`);
     // Measuring device channel 0 (DC included) — what f9167c6 did — fails when the voice is not on channel 0 or a DC offset dominates.
     for (const id of ['Y3-stereo-voice-on-channel-1', 'Y4-dc-offset-quiet-speech']) assert.equal(channel0(id).correct, false, `channel-0 gate reproduces: ${id}`);
+    // v6.8.7.4 (grid question 5): Y3 measures the gate with ordinary words; saying "wait, hold on" is the command-word
+    // path, which carries the interruption even on the channel-0 measurement, and on the aligned gate.
+    assert.equal(channel0('Y3-stereo-voice-on-channel-1-says-wait').correct, true, 'voice on channel 1: the command-word path is handled');
+    assert.equal(engine('Y3-stereo-voice-on-channel-1-says-wait').correct, true);
     // Safeguards hold with no words, loud room noise, and TAI's own voice on speakers, also under a calibrated low threshold.
     for (const id of ['Y6-loud-room-noise-no-words', 'Y7-stereo-speakers-echo-calibrated', 'Y8-calibrated-cough-no-words']) assert.equal(engine(id).correct, true, `safeguard: ${id}`);
     // v6.8.7.3 Checkpoint A: a very quiet microphone no longer needs calibrating to stop TAI. The energy gate still refuses

@@ -100,24 +100,71 @@ export function runNpmProbe(def, { root, logFile, spawnImpl = spawn }) {
 /**
  * A module probe gets `ctx.event(text)` (what it is doing now) and `ctx.note(key, value)` (a fact so far). When it
  * times out or throws, the result still says where it was: the last event, how long ago, and every note.
+ *
+ * v6.8.7.4 (the close) — R1 and R2, from Ty's onit-b-heartbeat run, where a step timed out while it waited for him and its
+ * orphaned question later blocked "Post it?":
+ *   · R1: waiting for Ty never counts toward a step's time limit. While a question is on the screen the clock is stopped.
+ *     A step that times out cancels its own question (the terminal is free for the next one) and its own waits
+ *     (`ctx.signal` aborts, and `ctx.sleep` rejects at once), so nothing of it runs after its row is written.
+ *   · R2: a step that is silent for `quietSayMs` (30 s) prints what it is doing and for how long, again every 30 s, except
+ *     while Ty's question is on the screen.
  */
-export async function runModuleProbe(def, ctx, { load = m => import(pathToFileURL(join(KIT_ROOT, m)).href) } = {}) {
+export const STEP_QUIET_SAY_MS = 30_000;
+export class StepStopped extends Error { constructor() { super('This step timed out and was stopped.'); this.name = 'AbortError'; } }
+export async function runModuleProbe(def, ctx, { load = m => import(pathToFileURL(join(KIT_ROOT, m)).href), clock = () => Date.now(), quietSayMs = STEP_QUIET_SAY_MS } = {}) {
   const mod = await load(def.module);
   const trail = { last: null, at: 0, notes: {} };
-  const probeCtx = { ...ctx, event: text => { trail.last = String(text); trail.at = Date.now(); }, note: (k, v) => { trail.notes[k] = v; } };
-  const where = () => ({ ...trail.notes, ...(trail.last ? { lastEvent: trail.last, lastEventAgoMs: Date.now() - trail.at } : { lastEvent: '(none recorded)' }) });
-  let timer;
-  const timeout = new Promise(r => { timer = setTimeout(() => r({ status: 'fail', code: 'TIMEOUT', detail: { ...where(), timeoutSec: def.timeoutSec } }), def.timeoutSec * 1000); timer.unref?.(); });
-  try { return await Promise.race([mod.run(probeCtx), timeout]); }
+  const out = ctx.out ?? process.stdout;
+  const stop = new AbortController();
+  const limitMs = def.timeoutSec * 1000, started = clock();
+  let asking = 0, askStart = 0, waitedForTy = 0, lastSaid = started, timer = null, watch = null;
+  const say = (t) => { lastSaid = clock(); try { out.write(`${t}\n`); } catch { /* no terminal */ } };
+  const workedMs = () => clock() - started - waitedForTy - (asking ? clock() - askStart : 0);
+  const ask = ctx.ask ? async (q, o = {}) => {
+    if (stop.signal.aborted) throw new StepStopped();
+    if (!asking++) askStart = clock();
+    try { return await ctx.ask(q, { ...o, signal: stop.signal }); }
+    finally { if (!--asking) { waitedForTy += clock() - askStart; lastSaid = clock(); } }
+  } : ctx.ask;
+  const sleep = ctx.sleep ?? ((ms) => new Promise((res, rej) => {
+    if (stop.signal.aborted) { rej(new StepStopped()); return; }
+    const t = setTimeout(() => { stop.signal.removeEventListener('abort', onAbort); res(); }, ms);
+    const onAbort = () => { clearTimeout(t); rej(new StepStopped()); };
+    stop.signal.addEventListener('abort', onAbort, { once: true });
+  }));
+  const write = { write: (t) => { lastSaid = clock(); return out.write(t); } };
+  const probeCtx = { ...ctx, out: write, ask, sleep, signal: stop.signal, waitedForTyMs: () => waitedForTy + (asking ? clock() - askStart : 0),
+    event: text => { trail.last = String(text); trail.at = Date.now(); }, note: (k, v) => { trail.notes[k] = v; } };
+  const where = () => ({ ...trail.notes, ...(trail.last ? { lastEvent: trail.last, lastEventAgoMs: Date.now() - trail.at } : { lastEvent: '(none recorded)' }), waitedForTyMs: Math.round(probeCtx.waitedForTyMs()) });
+  const timeout = new Promise(r => {
+    const check = () => {
+      const left = limitMs - workedMs();
+      if (asking || left > 0) { timer = setTimeout(check, Math.max(250, Math.min(asking ? 1000 : left, 60_000))); timer.unref?.(); return; }
+      stop.abort(new StepStopped());   // R1: its own question and its own waits end with it
+      r({ status: 'fail', code: 'TIMEOUT', detail: { ...where(), timeoutSec: def.timeoutSec } });
+    };
+    timer = setTimeout(check, Math.max(250, Math.min(limitMs, 60_000))); timer.unref?.();
+  });
+  // R2: never silent for more than quietSayMs (Ty's question on the screen is not silence).
+  const what = () => trail.last ?? def.title?.split(/[:(]/)[0]?.trim() ?? def.module;
+  watch = setInterval(() => {
+    if (asking || clock() - lastSaid < quietSayMs) return;
+    const s = Math.round((clock() - started - probeCtx.waitedForTyMs()) / 1000);
+    say(`  … still working (${s} s of this step so far, limit ${def.timeoutSec} s): ${what()}`);
+  }, Math.min(quietSayMs, 5000));
+  watch.unref?.();
+  const run = (async () => mod.run(probeCtx))();
+  run.catch(() => undefined);   // a step stopped by its time limit may still reject; its row is already written
+  try { return await Promise.race([run, timeout]); }
   catch (e) { return { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.stack ?? e?.message ?? e).split('\n').slice(0, 2).join(' · '), ...where() } }; }
-  finally { clearTimeout(timer); }
+  finally { clearTimeout(timer); clearInterval(watch); if (!stop.signal.aborted) stop.abort(new StepStopped()); }
 }
 
 /**
  * Run every probe in a stage, in order. Never throws for a probe: a crash is a FAIL with a code.
  * `overrides` lets tests replace a probe's run function by id.
  */
-export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {} }) {
+export async function runStage({ root, stage, list, identity, platform = process.platform, exec = defaultExec, spawnImpl, ask = null, fetchImpl, logDir, overrides = {}, now = () => performance.now(), onResult = () => {}, out }) {
   const ids = list.stages[stage];
   if (!ids) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
@@ -130,7 +177,7 @@ export async function runStage({ root, stage, list, identity, platform = process
     else if ((def.requires ?? []).some(tool => !hasTool(tool, exec))) r = { status: 'not-run', code: 'TOOLCHAIN_MISSING' };
     else if (overrides[id]) { try { r = await overrides[id]({ root, identity, platform, exec, ask, fetchImpl, event: () => {}, note: () => {} }); } catch (e) { r = { status: 'fail', code: 'PROBE_THREW', detail: { error: String(e?.message ?? e) } }; } }
     else if (def.kind === 'npm') r = await runNpmProbe(def, { root, logFile: join(logDir, `${id}.log`), spawnImpl });
-    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })) });   // `results`: the rows so far (os-diff compares them)
+    else r = await runModuleProbe(def, { root, identity, platform, exec, ask, fetchImpl, results: results.map(x => ({ ...x })), ...(out ? { out } : {}) });   // `results`: the rows so far (os-diff compares them)
     const result = { ...r, id, durationMs: now() - t };
     results.push(result);
     onResult(result, def);
@@ -147,16 +194,25 @@ export function writeOutbox(path, entry) {
   renameSync(path + '.tmp', path);
 }
 export const readOutbox = path => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : null;
+/** Corrective round 2 (Q5): a saved result that was never posted is never replaced. Before a new result for the same
+ *  commit and stage is written, the unposted one is moved beside it (`…-<stage>.unposted-<n>.json`) and stays there.
+ *  Returns where it went, or null when there was nothing unposted. */
+export function keepUnposted(path) {
+  let old = null; try { old = readOutbox(path); } catch { old = null; }
+  if (!old || old.state === 'posted') return null;
+  for (let n = 1; n < 1000; n++) { const kept = path.replace(/\.json$/, `.unposted-${n}.json`); if (!existsSync(kept)) { renameSync(path, kept); return kept; } }
+  return null;
+}
 
 /** Everything up to (not including) posting: identity, probes, receipt, comment, privacy check, outbox. */
-export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList }) {
+export async function produceReceipt({ root, stage, expectedCommit = null, issue = null, platform = process.platform, exec = defaultExec, spawnImpl, ask, fetchImpl, overrides, clock = () => new Date(), onResult, readList, out }) {
   const { list, sha256: probeListSha256 } = loadProbeList(root, readList ? { read: readList } : undefined);
   if (!list.stages[stage]) throw new Error(`Unknown stage "${stage}". Stages: ${Object.keys(list.stages).join(', ')}`);
   const id = gitIdentity(root, { exec });
   const identity = { ...id, expectedCommit: expectedCommit ?? id.commit };
   const startedAt = clock().toISOString();
   const logDir = join(root, '.locai', 'probe', 'logs', `${startedAt.replace(/[:.]/g, '-')}-${stage}`);
-  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult });
+  const results = await runStage({ root, stage, list, identity, platform, exec, spawnImpl, ask, fetchImpl, logDir, overrides, onResult, ...(out ? { out } : {}) });
   // Re-read git after the probes: a probe that changed the tree must not produce a VALID receipt.
   const after = gitIdentity(root, { exec });
   if (after.commit !== id.commit || after.dirty) identity.dirty = true;
@@ -167,6 +223,7 @@ export async function produceReceipt({ root, stage, expectedCommit = null, issue
   const target = issue ?? list.trackingIssue;
   const entry = { receipt, comment, issue: target, key: receiptKey(receipt.commit, stage), state: findings.length ? 'blocked-privacy' : 'pending', privacyFindings: findings, logDir };
   const path = outboxPath(root, receipt.commit, stage);
+  const keptUnposted = keepUnposted(path);
   writeOutbox(path, entry);
-  return { entry, path };
+  return { entry, path, keptUnposted };
 }

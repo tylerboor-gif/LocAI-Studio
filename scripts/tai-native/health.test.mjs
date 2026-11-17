@@ -104,3 +104,15 @@ test('a macOS sample: available from vm_stat, Qwen by footprint, everything else
   const ours = Object.values(s.processes).reduce((n, p) => n + (p.residentBytes ?? 0), 0);
   assert.equal(s.otherBytes, Math.max(0, 16 * 2 ** 30 - s.availableMemBytes - ours));
 });
+
+// v6.8.7.4 D0: a running Desk Lab's five-second readings are all kept (one id each) and carry its analysis rate.
+test('a Desk Lab reading is stored with its run, its own id and the Desk Lab numbers', async () => {
+  const stored = []; let t = 1_800_000_000_000;
+  const h = createHealthSampler({ supervisor: { invoke: async () => { throw new Error('down'); } }, telemetry: { putSample: (x) => stored.push(x) }, platform: 'linux', now: () => (t += 5000) });
+  const a = await h.record({ source: 'desk-lab', refId: 'run-1', each: true, extra: { analysisPerSecond: 14.6, cpuPercent: 61 } });
+  const b = await h.record({ source: 'desk-lab', refId: 'run-1', each: true, extra: { analysisPerSecond: 5 } });
+  assert.notEqual(a.id, b.id, 'each reading of a run is its own row');
+  assert.deepEqual(stored.map((x) => [x.source, x.refId, x.analysisPerSecond, x.cpuPercent]), [['desk-lab', 'run-1', 14.6, 61], ['desk-lab', 'run-1', 5, undefined]]);
+  const c = await h.record({ source: 'evaluation', refId: 'r9' });
+  assert.equal(c.id, 'evaluation:r9', 'a check-up run still has one reading under its own id');
+});

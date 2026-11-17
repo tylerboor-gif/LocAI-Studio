@@ -127,17 +127,17 @@ test('pickup-routing-flagged: the whole harness runs the production brains again
   assert.ok(['ROUTED', 'RETAINED_NOT_REPORTED'].includes(r.code), JSON.stringify(r));
   assert.equal(r.metrics.nonAnswerScripted, true);
   assert.deepEqual([r.metrics.flaggedReachedQwen, r.metrics.flaggedPreScreened, r.metrics.followUpToQwen, r.metrics.lightToApple], [true, true, true, true], JSON.stringify(r));
-  assert.ok(W.requests.some(q => q.messages.at(-1).content === QUESTION));
+  assert.ok(W.requests.some(q => String(q.messages.at(-1).content).includes(QUESTION)));   // v6.8.7.4 Gate 2: per-turn text now travels in the final user message with the question
   // Checkpoint B (FOLLOW_UP_WITHOUT_HISTORY): the real Qwen responder sent the first question with the follow-up, and
   // the probe reads that from Qwen's generation receipt.
-  const followUp = W.requests.find(q => q.messages.at(-1).content === FOLLOW_UP);
+  const followUp = W.requests.find(q => String(q.messages.at(-1).content).includes(FOLLOW_UP));
   assert.ok(followUp.messages.some(m => m.role === 'user' && m.content === QUESTION), 'the follow-up request carries the question');
   assert.deepEqual([r.metrics.followUpHistoryReported, r.metrics.followUpCarriesQuestion, r.metrics.followUpHistoryTurns, r.metrics.followUpSentMessages, r.metrics.followUpWorkerKeptTurns], [true, true, 2, 2, 2], JSON.stringify(r));
   assert.ok(r.metrics.followUpHistoryTokens > 0);
   // Checkpoint B (nonAnswerCaughtBeforeSpeech false): Apple's scripted non-answer is caught before a word is shown and
   // Qwen answers; that turn is routed 'apple-then-qwen', and Qwen was sent the question, never the non-answer.
   assert.deepEqual([r.metrics.appleAnsweredNonAnswerTurn, r.metrics.nonAnswerMarkedApple, r.metrics.nonAnswerShown, r.metrics.nonAnswerQwenAnswered, r.metrics.nonAnswerCaughtBeforeSpeech], [true, true, false, true, true], JSON.stringify(r));
-  const handedUp = W.requests.find(q => q.messages.at(-1).content === NON_ANSWER_QUESTION);
+  const handedUp = W.requests.find(q => String(q.messages.at(-1).content).includes(NON_ANSWER_QUESTION));
   assert.ok(handedUp, 'Qwen was asked the question Apple did not answer');
   assert.ok(!JSON.stringify(handedUp.messages).includes(SCRIPTED_NON_ANSWER), "Apple's non-answer is not in Qwen's request");
 });

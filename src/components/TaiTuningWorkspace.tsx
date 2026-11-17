@@ -31,24 +31,27 @@ const MODE_LABEL: Record<string, string> = { 'qwen-apple': 'Qwen + Apple Intelli
  *  "Intelligence" placeholder pills, which led nowhere, are gone. */
 export type TuningArea = TaiSettingsArea;
 const AREAS: Array<{ id: TuningArea; title: string; lede: string }> = [
+  // v6.8.7.4 Gate 6: Today is the first thing shown when TAI's area opens.
+  { id: 'today', title: 'Today', lede: 'Today’s brief, what is still open, suggestions, what TAI is working on, and what happened since last time.' },
   { id: 'voice', title: 'TAI Voice', lede: '' },
   // v6.8.6.2 — the capability switches and TAI's Activity Ledger.
   { id: 'capabilities', title: 'What TAI can do', lede: 'Everything TAI can do for you, how each one runs, what leaves this Mac and how it is approved. Switch any of them off, or let TAI decide when to look things up himself.' },
   { id: 'activity', title: 'TAI Activity', lede: 'Your conversations, actions and their receipts. Practice a parking booking from the Actions panel; simulated activity is clearly marked. Model costs stay in the Global Ledger.' },
+  { id: 'allowed', title: 'What TAI may do without asking', lede: 'Everything TAI may do on his own, each with its own switch. He asks before doing anything else.' },
   { id: 'native', title: 'Native capabilities', lede: "What TAI can sense on this Mac, what macOS allows, and what you've switched on. Remote access to TAI from your phone is here too." },
   { id: 'desk-lab', title: 'Desk Lab', lede: 'Your workbench for hand tracking on the desk. Pick a camera, press Start, and watch exactly the frames Apple Vision analyzes with the joints it finds. Nothing is saved, nothing leaves this Mac, and TAI has no access.' },
 ];
 
 /** The settings area the Test Lab header pill selected. The host renders it into Test Lab's settings slot. */
-export function TaiTuningWorkspace({ session, tuningSession, capabilities, activity, native, deskLab, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
-  session: TaiSessionV1; tuningSession: TuningSession; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; deskLab?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
+export function TaiTuningWorkspace({ session, tuningSession, today, allowed, capabilities, activity, native, deskLab, voiceStudio, voiceEngines, voiceDelivery, area: requested, onInterruptionPolicy }: {
+  session: TaiSessionV1; tuningSession: TuningSession; today?: ReactNode; allowed?: ReactNode; capabilities?: ReactNode; activity?: ReactNode; native?: ReactNode; deskLab?: ReactNode; voiceStudio?: ReactNode; voiceEngines?: ReactNode;
   /** v6.8.6.4 Gate 5: "How TAI speaks", its own block in the side column (no longer inside Voice Studio). */
   voiceDelivery?: ReactNode; area?: TuningArea;
   /** v6.8.5.2 Gate D — the host re-sends the owner's interruption policy to a live local session. */
   onInterruptionPolicy?: () => void;
 }) {
-  const content: Partial<Record<TuningArea, ReactNode>> = { capabilities, activity, native, 'desk-lab': deskLab };
-  const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : 'voice';
+  const content: Partial<Record<TuningArea, ReactNode>> = { today, allowed, capabilities, activity, native, 'desk-lab': deskLab };
+  const area: TuningArea = requested && (requested === 'voice' || content[requested]) ? requested : content.today ? 'today' : 'voice';
   if (area === 'voice') return <TaiWorkspaceFrame key={area} area={area}><VoiceCalibration session={session} tuningSession={tuningSession} nav={null} voiceStudio={voiceStudio} voiceEngines={voiceEngines} voiceDelivery={voiceDelivery} onInterruptionPolicy={onInterruptionPolicy} /></TaiWorkspaceFrame>;
   const meta = AREAS.find(a => a.id === area)!;
   return (

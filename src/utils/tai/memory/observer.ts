@@ -12,6 +12,8 @@ import { memoryUsed, memoryCorrect, memorySessionEnded, memorySessionActive, typ
 import { takeRecall, usedMemories, correctionOf } from './usage';
 import { effectiveRestrictions } from '../sourcePolicy';
 import { deliveredText } from '../brains/appleBrain';
+import { scheduleHandoverNote } from './handoverNote';
+import { summaryToSave, takeRollingSummary } from './rollingSummary';
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
@@ -22,10 +24,12 @@ export function endedSession(s: TaiSessionV1): EndedSession {
     turns: s.turns.map(t => ({ id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length ? { restricted: true } : {}) })).filter(t => t.text) };
 }
 
-export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive }
+export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive;
+  /** v6.8.7.4 D3: rewrite TAI's handover note in idle time once the conversation's summary is saved. */
+  handover?: () => Promise<unknown> }
 export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryObserverDeps = learnFromTurn) {
   const d: MemoryObserverDeps = typeof learnOrDeps === 'function' ? { learn: learnOrDeps } : learnOrDeps;
-  const learn = d.learn ?? learnFromTurn, used = d.used ?? memoryUsed, correct = d.correct ?? memoryCorrect, ended = d.ended ?? memorySessionEnded, active = d.active ?? memorySessionActive;
+  const learn = d.learn ?? learnFromTurn, used = d.used ?? memoryUsed, correct = d.correct ?? memoryCorrect, ended = d.ended ?? memorySessionEnded, active = d.active ?? memorySessionActive, handover = d.handover ?? (() => scheduleHandoverNote());
   const seen = new Set<string>(), sent = new Set<string>();
   /** Memories the last reply used, waiting for the owner's next turn. */
   let pending: { ids: string[]; target: string | null } | null = null;
@@ -38,8 +42,10 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         pending = null;
         if (sent.has(s.sessionId)) return;
         sent.add(s.sessionId); if (sent.size > 50) sent.delete(sent.values().next().value!);
-        const session = endedSession(s);
-        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) await ended(session); });
+        // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
+        const closed = endedSession(s), rolling = summaryToSave(takeRollingSummary(), closed.turns);
+        const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
+        later(async () => { await active(false); if (session.turns.some(t => t.role === 'user')) { await ended(session); void handover().catch(() => undefined); } });
         return;
       }
       if (e.type === 'response.completed') {

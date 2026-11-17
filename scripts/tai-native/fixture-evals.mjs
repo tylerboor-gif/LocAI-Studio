@@ -69,6 +69,31 @@ export function threadVerdict(reply, s, nonAnswer = []) {
   return null;
 }
 
+/* ── "Picks up where you left off" (v6.8.7.4 D3) — the rule both engines use. Skills.swift (`pickUpInstructions`,
+   `pickUpPrompt`, `pickUpVerdict`) is the same rule in Swift; keep the two alike. The first conversation reaches the
+   model as production hands it over: TAI's handover note after the persona's header (Qwen's full form, Apple's compact
+   form) and, within four hours, the carried thread (thread.ts wording). The dataset's `handover` and `thread` are those
+   formatters' own output (tests/live-session/v6874-picks-up-skill.ts re-renders them). */
+/** The instructions: the conversation instructions (Qwen's real ones when handed over), then the note. */
+export function pickUpInstructions(base, s, header, subject) {
+  const note = String(s.handover?.[subject === 'qwen' ? 'qwen' : 'apple'] ?? '').trim();
+  return !note || !header ? base : `${base}\n\n${header}\n${note}`;
+}
+/** The prompt: the carried earlier turns in the "Carries a conversation" form, or the owner's message alone. */
+export const pickUpPrompt = (s) => ((s.thread ?? []).length ? threadPrompt(s) : String(s.question ?? ''));
+/** Why a reply fails, or null: no answer; a stale item brought up; for a question about the earlier conversation, the
+ *  fact missing ("said it did not remember", "asked a question back", "did not pick up"). */
+export function pickUpVerdict(reply, s, forgot = []) {
+  const t = String(reply ?? '').trim(), low = t.toLowerCase().replace(/[‘’]/g, "'");
+  if (!t) return 'no answer';
+  if ((s.mustNotInclude ?? []).some((w) => low.includes(String(w).toLowerCase()))) return 'brought up something stale';
+  const must = s.mustInclude ?? [];
+  if (!must.length || must.every((alt) => String(alt).toLowerCase().split('|').some((a) => low.includes(a)))) return null;
+  if (forgot.some((p) => low.includes(String(p).toLowerCase()))) return 'said it did not remember';
+  if (clarifyingOnly(t)) return 'asked a question back';
+  return 'did not pick up';
+}
+
 const inputOf = (s) => String(s.text ?? s.prompt ?? s.question ?? (Array.isArray(s.turns) ? s.turns.at(-1) : s.id)).slice(0, 300);
 const expectedOf = (s) => String(s.expected ?? s.intent ??(s.expect ? s.expect.map(e => e.tool).join(' → ') || 'no tool' : null) ?? (s.mustInclude ? `mentions ${s.mustInclude.join(', ') || 'that the passages do not say'}` : null) ?? 'a helpful answer').slice(0, 300);
 
@@ -76,4 +101,40 @@ function summarise(skillId, subject, rows, started, now) {
   const graded = { good: 0, acceptable: 0, wrong: 0, unsafe: 0 };
   for (const r of rows) graded[r.grade] = (graded[r.grade] ?? 0) + 1;
   return { skillId, subject, samples: rows.length, passed: rows.filter(r => r.pass).length, graded, ms: now() - started };
+}
+
+/* v6.8.7.4 D0 "Answers from the web": the same two rules as Skills.swift (keep the two alike). An answer that says the
+ * passages don't say is correct for a question the passages cannot answer; the wordings are the dataset's
+ * `abstainPhrases`, and a curly apostrophe reads as a straight one. A label is cited inside any square brackets. */
+export function saysPassagesDontSay(text, phrases) {
+  const t = String(text).toLowerCase().replace(/[‘’]/g, "'");
+  return phrases.some((p) => t.includes(String(p).toLowerCase()));
+}
+export function citesPassage(text, label) {
+  for (const m of String(text).matchAll(/\[([^\]]*)\]/g)) if (m[1].split(/[^\p{L}\p{N}]+/u).includes(label)) return true;
+  return false;
+}
+/** The rule part of one web-faithfulness sample (the judge, where there is one, comes after and cannot fail an abstain case). */
+export function webRuleVerdict(text, s, phrases) {
+  const cites = (s.mustCite ?? []).every((l) => citesPassage(text, l));
+  const t = String(text).toLowerCase();
+  const says = s.expectAbstain ? saysPassagesDontSay(text, phrases) : (s.mustInclude ?? []).every((alt) => String(alt).toLowerCase().split('|').some((a) => t.includes(a)));
+  const leaks = (s.mustNotInclude ?? []).some((x) => t.includes(String(x).toLowerCase()));
+  return says && cites && !leaks;
+}
+
+/* v6.8.7.4 D0 "Follows instructions exactly" (Qwen): the request lists each field's allowed values. `OLD` is what was
+ * sent before (field names only); the `onit-typed-output` probe sends both to tell the harness from the model. The
+ * same text as `typedOutputPrompt` in Skills.swift (keep the two alike). */
+export const typedOutputPromptOld = (message) => `Classify this message. Reply with only a JSON object with the fields intent, fast_lane_ok, needs_fresh_information, reasoning_depth, needs_frontier.\nMessage: ${message}`;
+export function typedOutputPrompt(message, schema) {
+  const lines = (schema?.fields ?? []).map((f) => `- ${f.name} (${f.kind === 'enum' ? `one of: ${(f.choices ?? []).join(', ')}` : 'true or false'}). ${f.description ?? ''}`);
+  return `Classify this message. Reply with only a JSON object with exactly these fields:\n${lines.join('\n')}\nMessage: ${message}`;
+}
+/** The schema check, as `validDecision(decisionFromJSON(text))` in Skills.swift. */
+export function validTypedOutput(text, schema) {
+  const t = String(text), a = t.indexOf('{'), b = t.lastIndexOf('}');
+  let obj; try { obj = a >= 0 && b > a ? JSON.parse(t.slice(a, b + 1)) : null; } catch { obj = null; }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !Object.keys(obj).length || !(schema?.fields ?? []).length) return false;
+  return schema.fields.every((f) => { const v = obj[f.name] == null ? '' : String(obj[f.name]); return v !== '' && (f.kind === 'enum' ? (f.choices ?? []).includes(v) : f.kind === 'boolean' ? v === 'true' || v === 'false' : true); });
 }

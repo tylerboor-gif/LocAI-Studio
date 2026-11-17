@@ -54,4 +54,6 @@ func check(_ id: String) async throws {
     @Test func resourceCost() async throws { try await check("resource-cost") }
     // v6.8.7.3 D1. (The two memory skills run in the launcher, through the production noticer: memory-evals.mjs.)
     @Test func carriesConversation() async throws { try await check("carries-conversation") }
+    // v6.8.7.4 D3.
+    @Test func picksUpWhereLeftOff() async throws { try await check("picks-up-where-left-off") }
 }

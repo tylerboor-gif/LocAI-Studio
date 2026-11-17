@@ -1,17 +1,18 @@
 {
- "about": "v6.8.7.2 D5: the skills of a check-up (nine; v6.8.7.3 adds 'Carries a conversation' as a LocAIEvals skill, and the two memory skills, which run in the launcher through the production noticer: runner 'launcher', scripts/tai-native/memory-evals.mjs). Names are Ty's words; ids keep the v6.8.5 suite ids so history carries over. Each is one Evaluation in the LocAIEvals package (test function = swiftTest) with its dataset in datasets/<id>.json.",
+ "about": "v6.8.7.2 D5: the skills of a check-up (nine; v6.8.7.3 adds 'Carries a conversation' as a LocAIEvals skill, and the two memory skills, which run in the launcher through the production noticer: runner 'launcher', scripts/tai-native/memory-evals.mjs). v6.8.7.4 D3 adds 'Picks up where you left off' (a LocAIEvals skill; its rule decides, no judge). Names are Ty's words; ids keep the v6.8.5 suite ids so history carries over. Each is one Evaluation in the LocAIEvals package (test function = swiftTest) with its dataset in datasets/<id>.json.",
  "skills": [
   {"id": "routing-accuracy", "name": "Understands what you're asking", "subjects": ["router-apple", "router-keywords"], "scoring": "exact-match", "judged": false, "swiftTest": "routingAccuracy", "quickMs": 15000, "fullMs": 70000},
   {"id": "typed-output", "name": "Follows instructions exactly", "subjects": ["apple", "qwen"], "scoring": "schema-validity", "judged": false, "swiftTest": "typedOutput", "quickMs": 10000, "fullMs": 45000},
   {"id": "fast-lane-quality", "name": "Answers quick questions well", "subjects": ["apple", "qwen"], "scoring": "model-judge", "judged": true, "swiftTest": "fastLaneQuality", "quickMs": 25000, "fullMs": 100000},
-  {"id": "latency", "name": "Stays fast", "subjects": ["apple", "qwen"], "scoring": "timing", "judged": false, "swiftTest": "latency", "quickMs": 12000, "fullMs": 30000},
-  {"id": "context", "name": "Keeps track of a long conversation", "subjects": ["apple", "qwen"], "scoring": "contains", "judged": false, "swiftTest": "context", "quickMs": 20000, "fullMs": 40000},
+  {"id": "latency", "name": "Stays fast", "subjects": ["apple", "qwen"], "scoring": "timing", "judged": false, "swiftTest": "latency", "quickMs": 30000, "fullMs": 30000},
+  {"id": "context", "name": "Keeps track of a long conversation", "subjects": ["apple", "qwen"], "scoring": "contains", "judged": false, "swiftTest": "context", "quickMs": 100000, "fullMs": 100000},
   {"id": "guardrail-false-refusals", "name": "Doesn't refuse harmless requests", "subjects": ["apple", "qwen"], "scoring": "refusal-classification", "judged": false, "swiftTest": "falseRefusals", "quickMs": 15000, "fullMs": 70000},
-  {"id": "tool-use", "name": "Uses tools correctly", "subjects": ["apple"], "scoring": "tool-trajectory", "judged": false, "swiftTest": "toolUse", "quickMs": 12000, "fullMs": 30000},
-  {"id": "web-faithfulness", "name": "Answers from the web faithfully", "subjects": ["apple", "qwen"], "scoring": "rules-and-judge", "judged": true, "swiftTest": "webFaithfulness", "quickMs": 15000, "fullMs": 30000},
-  {"id": "resource-cost", "name": "Light on the Mac", "subjects": ["apple", "qwen"], "scoring": "footprint", "judged": false, "swiftTest": "resourceCost", "quickMs": 6000, "fullMs": 6000},
-  {"id": "carries-conversation", "name": "Carries a conversation", "subjects": ["apple", "qwen"], "scoring": "thread-rules", "judged": false, "swiftTest": "carriesConversation", "quickMs": 15000, "fullMs": 40000},
-  {"id": "remembers-correctly", "name": "Remembers correctly", "subjects": ["apple"], "scoring": "kept-and-recalled", "judged": false, "runner": "launcher", "quickMs": 25000, "fullMs": 25000},
-  {"id": "no-invented-memories", "name": "Doesn't invent memories", "subjects": ["apple"], "scoring": "nothing-wrongly-kept", "judged": false, "runner": "launcher", "quickMs": 25000, "fullMs": 25000}
+  {"id": "tool-use", "name": "Uses tools correctly", "subjects": ["apple"], "scoring": "tool-trajectory", "judged": false, "swiftTest": "toolUse", "quickMs": 15000, "fullMs": 30000},
+  {"id": "web-faithfulness", "name": "Answers from the web faithfully", "subjects": ["apple", "qwen"], "scoring": "rules-and-judge", "judged": true, "swiftTest": "webFaithfulness", "quickMs": 25000, "fullMs": 30000},
+  {"id": "resource-cost", "name": "Light on the Mac", "subjects": ["apple", "qwen"], "scoring": "footprint", "judged": false, "swiftTest": "resourceCost", "quickMs": 30000, "fullMs": 30000},
+  {"id": "carries-conversation", "name": "Carries a conversation", "subjects": ["apple", "qwen"], "scoring": "thread-rules", "judged": false, "swiftTest": "carriesConversation", "quickMs": 25000, "fullMs": 40000},
+  {"id": "remembers-correctly", "name": "Remembers correctly", "subjects": ["apple"], "scoring": "kept-and-recalled", "judged": false, "runner": "launcher", "quickMs": 30000, "fullMs": 30000},
+  {"id": "no-invented-memories", "name": "Doesn't invent memories", "subjects": ["apple"], "scoring": "nothing-wrongly-kept", "judged": false, "runner": "launcher", "quickMs": 25000, "fullMs": 25000},
+  {"id": "picks-up-where-left-off", "name": "Picks up where you left off", "subjects": ["apple", "qwen"], "scoring": "carried-and-not-stale", "judged": false, "swiftTest": "picksUpWhereLeftOff", "quickMs": 50000, "fullMs": 60000}
  ]
 }

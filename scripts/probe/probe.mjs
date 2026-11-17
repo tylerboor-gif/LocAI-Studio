@@ -22,7 +22,9 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
   if (!isStage(stage) || (sha !== undefined && !isSha(sha)) || (issueArg !== undefined && !/^\d+$/.test(issueArg))) { log(USAGE); return 2; }
   const interactive = !!prompt || (process.stdin.isTTY && process.stdout.isTTY);
   let rl = null;
-  const ask = prompt ?? (interactive ? async q => { rl ??= createInterface({ input: process.stdin, output: process.stdout }); return rl.question(`${q} `); } : null);
+  // v6.8.7.4 (R1, the close): a step's question can be cancelled (its `signal`): a step that times out takes its question
+  // with it, so the terminal is free for the next step and for "Post it?".
+  const ask = prompt ?? (interactive ? async (q, o = {}) => { rl ??= createInterface({ input: process.stdin, output: process.stdout }); return rl.question(`${q} `, o.signal ? { signal: o.signal } : {}); } : null);
   try {
     let entry, path;
     if (has('resend')) {
@@ -32,15 +34,27 @@ export async function main(argv = process.argv.slice(2), { root = process.cwd(),
       if (!entry) { log(`Nothing in the outbox for ${id.commit?.slice(0, 12) ?? 'this checkout'} / ${stage}. Run the stage first.`); return 1; }
     } else {
       const id = gitIdentity(root);
+      // Corrective round 2 (Q5): a result of this part that was saved and never posted is offered first, never replaced.
+      const savedPath = id.commit && outboxPath(root, id.commit, stage);
+      let saved = null; try { saved = savedPath ? readOutbox(savedPath) : null; } catch { saved = null; }
+      if (saved && saved.state === 'pending' && ask && !has('no-post')) {
+        log(`An earlier result of ${stage} on this commit was saved and never posted (${saved.receipt?.counts?.pass ?? '?'} pass · ${saved.receipt?.counts?.fail ?? '?'} fail · ${saved.receipt?.counts?.notRun ?? '?'} not run, finished ${saved.receipt?.finishedAt ?? 'earlier'}).`);
+        const a = String(await ask('Post that one now (p), or run the part again and keep the earlier one beside the new one (r)? [p/r]')).trim().toLowerCase();
+        if (a === 'p' || a === 'post') { entry = saved; path = savedPath; }
+      }
+      if (!entry) {
       log(`Checked-out commit: ${id.commit ?? 'NOT A GIT CHECKOUT'}`);
       log(`Tree: ${id.tree ?? '-'} · ${id.dirty ? 'UNCOMMITTED CHANGES (receipt will be INVALID)' : 'clean'}`);
       if (sha && sha !== id.commit) log(`Expected commit: ${sha} — HEAD does not match (receipt will be INVALID).`);
       log(`Running stage ${stage}…`);
-      ({ entry, path } = await produceReceipt({
+      let kept = null;
+      ({ entry, path, keptUnposted: kept } = await produceReceipt({
         root, stage, expectedCommit: sha ?? null, issue: issueArg ? Number(issueArg) : null,
-        ask: has('no-ask') ? null : ask,
+        ask: has('no-ask') ? null : ask, out: { write: (t) => log(String(t).replace(/\n$/, '')) },
         onResult: (r, def) => { log(`  ${r.status === 'pass' ? 'PASS   ' : r.status === 'fail' ? 'FAIL   ' : 'NOT RUN'} ${def.title ?? r.id} · ${r.code} · ${Math.round(r.durationMs)} ms`); if (r.status !== 'pass') for (const [k, v] of Object.entries(r.detail ?? {})) log(`          ${k}: ${v}`); },
       }));
+      if (kept) log(`The earlier unposted result was kept: ${kept.slice(root.length + 1)}`);
+      }
     }
     const { receipt } = entry;
     log(`\nReceipt: ${receipt.validity}${receipt.invalidReasons.length ? ` (${receipt.invalidReasons.join(', ')})` : ''} · ${receipt.counts.pass} pass · ${receipt.counts.fail} fail · ${receipt.counts.notRun} not run`);

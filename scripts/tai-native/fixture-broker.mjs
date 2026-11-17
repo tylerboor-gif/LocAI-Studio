@@ -205,11 +205,11 @@ function scribeSpeech(text) {
   scribeTail('');
 }
 const voice = {
-  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
+  manifest: () => ({ id: 'voice', version: '1', protocol: 'locai-tai-speech/1', operations: ['hello', 'voices', 'inputs', 'start', 'stop', 'speak', 'replyEnd', 'turnBoundary', 'interrupt', 'bargeIn', 'bargeInStats', 'ambientStats', 'interruptionDiagnostics', 'tuning', 'levels', 'interruptionPolicy', 'scribeStart', 'scribeStop', 'scribeCancel', 'scribeStatus', 'playAudio', 'simulate'], readiness: 'ready', readinessReason: '', permission: { microphone: 'granted' }, osGating: { minimum: '26.0' }, fixture: true }),
   invoke(call) {
     const c = call.args;
     switch (call.op) {
-      case 'hello': voiceEvent('ready', { protocol: 'locai-tai-speech/1', transcriberAvailable: true, installedLocales: ['en-US'], os: 'fixture', microphone: 'granted', identity: 'local.locai.voice' }); break;
+      case 'hello': voiceEvent('ready', { protocol: 'locai-tai-speech/1', transcriberAvailable: true, installedLocales: ['en-US'], os: 'fixture', microphone: 'granted', identity: 'local.locai.voice', turnBoundary: 1 }); break;
       case 'voices': { const voices = [{ id: 'fixture.voice.ava', label: 'Ava (fixture)', locale: 'en-US', quality: 'enhanced' }]; voiceEvent('voices', { voices }); return call.finish({ voices }); }
       case 'inputs': return call.finish({ inputs: fixtureInputs(), systemDefault: fixtureInputs().find(i => i.isDefault)?.uid ?? null, chosen: chosenInput, voiceProcessing: voiceProcessingOn, fixture: true });
       case 'start': {
@@ -293,6 +293,7 @@ const voice = {
         speaking.timer = setTimeout(step, wordMs); break;
       }
       case 'replyEnd': break;
+      case 'turnBoundary': bump(`turnBoundary.${c.why === 'closed' ? 'closed' : 'answered'}`); break;   // K1: the twin of VoiceTurnEngine.turnBoundary (no recognizer here)
       case 'bargeInStats': { const stats = { counters: { ...bargeCounters }, noiseFloorMilli: 5, lastThresholdMilli: 20, peakPlaybackRmsMilli: 0, tuningRevision: voiceTuning.appliedRevision, basis: 'scalar counts from LocAI Voice; no words or audio', fixture: true }; voiceEvent('bargeInStats', stats); return call.finish(stats); }
       case 'interruptionDiagnostics': voiceEvent('interruptionDiagnostics', { enabled: c.enabled === true, maxEvents: 128 }); break;
       case 'tuning': {
@@ -454,10 +455,20 @@ function fixtureToolRequests(prompt, s) {
   return out;
 }
 const appleModel = {
-  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
+  manifest: () => { const r = appleState(); return { id: 'appleModel', version: '1', operations: ['availability', 'open', 'prewarm', 'respond', 'decide', 'close', 'toolResult', 'countTokens', 'respondImage'], tools: { supported: true, ...TOOL_LIMITS }, readiness: r.state === 'available' ? 'ready' : r.state, readinessReason: r.detail, permission: 'not-required', osGating: { minimum: '26.0' }, guardrailModes: APPLE_GUARDRAIL_MODES, model: { identity: 'apple-on-device', version: `macos-${OS.build}`, contextTokens: null, contextBasis: 'verify-on-mac', tokenCount: 'estimate-chars-div-4' }, fixture: true }; },
   async invoke(call) {
     const a = call.args, r = appleState();
     if (call.op === 'availability') return call.finish({ state: r.state, detail: r.detail, osBuild: OS.build, ...(behave.has('apple-no-guardrail-modes') ? {} : { guardrailModes: APPLE_GUARDRAIL_MODES }), fixture: true });
+    // v6.8.7.4 D1.10 trial (fixture-apple-picture.mjs): the probe's and the Workbench's picture question; no turn calls it.
+    // Behave `apple-no-picture` answers as an SDK without image input does.
+    // Loaded on first use: it reads the probe's pictures (scripts/probe), which a broker started from a bare
+    // scripts/tai-native copy (runNativeCheck's selfRoot) does not have; a static import stopped that broker starting.
+    if (call.op === 'respondImage') {
+      const { fixtureRespondImage } = await import('./fixture-apple-picture.mjs');
+      const o = fixtureRespondImage(a, { sdkHasImages: !behave.has('apple-no-picture'), modelState: r.state });
+      if (o.result) { const t = setTimeout(() => call.finish(o.result), behave.has('apple-slow') ? 120 : 4); call.onCancel = () => clearTimeout(t); return; }
+      return call.fail(o.code, o.message, o.cls);
+    }
     if (call.op !== 'close' && r.state !== 'available') return call.fail('unavailable', `${r.state}: ${r.detail}`, 'unavailable');
     if (call.op === 'open') {
       if (typeof a.sessionId !== 'string' || typeof a.instructions !== 'string' || a.instructions.length > 8000) return call.fail('invalid', 'open needs sessionId and instructions (≤ 8,000 characters).', 'invalid');

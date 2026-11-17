@@ -20,8 +20,10 @@
 //             it to add sides · N of 5" and, after a try that found nothing, why (`sideMissed`, one plain line). A copy
 //             lifted with the button or by pointing says "Pick the object up to add more sides." until it is (`openSides`).
 // Seam for keeping objects: `expandedReplica()` (front and back PNG bytes, name, notes) and `addReplica()`.
-import { confirmLook, discardCapture, discardLook, ensureVisionReady, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
+import { noteReplacingCause } from '../floor/replySpeaking';
+import { confirmLook, discardCapture, discardLook, lookState, requestLook, showCapture, subscribeLook, type LookState } from './look';
 import { liftLook, liftKnownObject, liftRelease, liftStandby, pngDataUri, type LiftBox, type LiftResult } from './objectLift';
+import { deskVisionReady } from './deskLook';
 import { ReplicaGestureTracker, type HandsFrame, type ReplicaEvent, type ReplicaMode, type ReplicaReading } from './replicaGestures';
 import type { DeskRecords, DeskSideReason } from './deskProtocol';
 import { SHELF, SHELF_ROWS } from './replicaShelf';
@@ -400,7 +402,9 @@ export class ReplicaStage {
     this.patchReplica(rep.id, { look: { phase: 'looking' } });
     try {
       this.record('replica-look', { sent: true, unavailable: false, expanded: this.st.expanded, first, asked: true });
-      if (!this.deps.look) await ensureVisionReady();   // the local model's vision check, run the first time (Ty's desk-2 receipt: looks were refused without it)
+      // The local model's vision check (Ty's desk-2 receipt: looks were refused without it). v6.8.7.4 D1.1: the answer the
+      // Desk Lab checked at warm-up and keeps; checked here (bounded) only when there is none that says ready.
+      if (!this.deps.look) await deskVisionReady();
       const capture = await (this.deps.look ?? liftLook)({ sha256: side.sha256, dataUri: side.dataUri, width: side.width, height: side.height, bytes: side.png.length });
       if (this.st.stage?.id !== rep.id || !this.st.expanded) { void discardCapture(capture.imageRef).catch(() => undefined); return; }
       // One look operation, run by the host for the owner (no "Show TAI this image" card): the same path a spoken look takes.
@@ -410,6 +414,7 @@ export class ReplicaStage {
       await (this.deps.confirm ?? confirmLook)({ question: text });
       try { this.deps.onLook?.(rep); } catch { /* a record never breaks the look */ }
       if (first && this.deps.readText) void this.deps.readText(side.dataUri).then(lines => this.addCallouts(rep.id, lines, 'text')).catch(() => undefined);
+      noteReplacingCause('desk-event');   // v6.8.7.4 D0 (D1.7: nothing while a reply is speaking; the ask waits for it)
       await this.tai!.ask(text);
     } catch (e) {
       fail('failed', `TAI couldn’t look: ${String((e as Error)?.message ?? e).slice(0, 160)}`);

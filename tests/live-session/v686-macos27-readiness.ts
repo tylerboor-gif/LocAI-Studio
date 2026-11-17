@@ -87,7 +87,9 @@ proves({ claim: ['v686.macos27_readiness'], id: 'v686.g.flagged_swift_is_minimal
   // context size is checked inside that branch rather than as its first line.
   const inert = src.slice(src.indexOf('#else', src.indexOf('#if LOCAI_SDK_27')), src.indexOf('#endif', src.indexOf('#if LOCAI_SDK_27')));
   assert.match(inert, /^#else\n/); assert.match(inert, /\nfunc appleRuntimeContextSize\(\) -> Int\? \{ nil \}\n/, 'inert without the flag');
-  assert.doesNotMatch(src, /PrivateCloudCompute/, 'no native PCC code'); assert.equal((src.match(/#if LOCAI_SDK_27/g) ?? []).length, 1, 'one flagged block');
+  // v6.8.7.4 (grid question 9): three flagged blocks: the context size and token counts (v6.8.6 Gate G), and the D1.10
+  // picture trial's two (whether it is available, and the call itself). Each is inert without the flag.
+  assert.doesNotMatch(src, /PrivateCloudCompute/, 'no native PCC code'); assert.equal((src.match(/^#if LOCAI_SDK_27$/gm) ?? []).length, 3, 'three flagged blocks (directives, not the comment that names one)');
 });
 
 await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v686.g.context_fallback', evidence: ['production-behavior', 'production-callsite'], sourceRef: 'governor/apple.ts appleContextTokens ← appleBrain.availability(contextTokens)' }, async () => {

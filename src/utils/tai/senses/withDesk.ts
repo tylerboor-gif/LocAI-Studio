@@ -6,6 +6,7 @@ import type { TaiResponder, TaiResponderContext } from '../responder';
 import { nonLocalInFlight, resolveOrigin } from '../origin/turnOrigin';
 import { lookClarifying, lookFor, lookRequest } from './look';
 import { deskPreScreen, deskSense, type DeskSense } from './deskSense';
+import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 
 /** Is this a turn Ty made here (typed, or spoken in the conversation)? Never a remote device's turn, a trigger's, or one
  *  the wake word started; and when it can't be told which turn this is while one of those is running, no. */
@@ -25,7 +26,12 @@ export function withDesk<T extends TaiResponder>(responder: T, desk: Pick<DeskSe
         context.onText?.(named);
         return named;
       }
-      if (deskPreScreen(text, fact) === 'object' && !(await desk.look('object', text, 'demonstrative'))) {
+      // v6.8.7.4 D4: the look is the turn's job; its insides are unchanged.
+      let busy: JobBusy | null = null;
+      const looked = deskPreScreen(text, fact) !== 'object' ? true : await asTurnJob(context, { kind: 'desk-look', title: 'Looking at what you’re showing me', input: text, turnOnly: true },
+        signal => desk.look('object', text, 'demonstrative', undefined, signal), { result: ok => (ok ? 'Looked.' : 'Could not look.') }).catch(e => { if (e instanceof JobBusy) { busy = e; return false; } throw e; });
+      if (busy) { const line = busyLine(busy); context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'job', reason: 'A look while a job you asked for is running: LocAI said so; one heavy job at a time.' }); context.onText?.(line); return line; }
+      if (!looked) {
         const why = desk.refusal();   // he was asked about what Ty is showing him and couldn't look: say so, don't answer blind
         if (why) { context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'look', reason: 'A question about what you are indicating on the desk, and the look could not be taken: LocAI said why; no model.' }); context.onText?.(why); return why; }
       }

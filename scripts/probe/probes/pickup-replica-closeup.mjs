@@ -5,6 +5,7 @@
 // webcam or costs too much, the code says so and "Keep the iPhone ready" should be turned off (it then starts on
 // demand and shows "Getting the close-up…"). Numbers, flags and codes only.
 import { launcher, sleep } from './launcher-client.mjs';
+import { SAMPLE_SETTLE_MS } from './hands-workspace-evidence.mjs';
 import { replicaRows, classifyCloseUp } from './pickup-replica-lib.mjs';
 
 export const ASK_CLOSEUP = 'The iPhone as close-up camera (skip if no iPhone is connected as a camera). In the Desk Lab: 1) set Close-ups to "Desk webcam", press Start, keep a hand in view for 10 seconds, lift an object once, press Stop. 2) Set Close-ups to "iPhone" (leave "Keep the iPhone ready" on), press Start, keep a hand in view for 10 seconds, lift an object twice, press Stop. Answer y when both runs are done, or s to skip. (y/s)';
@@ -16,7 +17,7 @@ export async function run(ctx) {
   const since = (ctx.now ?? Date.now)();
   const a = String(await ctx.ask(ASK_CLOSEUP) ?? '').trim().toLowerCase();
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
-  await sleep(ctx.settleMs ?? 1500);
+  await sleep(ctx.settleMs ?? SAMPLE_SETTLE_MS);
   const { rows, notRunning } = await replicaRows(ctx, since);
   if (notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   // The Mac's own thermal state right after the standby run (nominal or not); unknown when the launcher can't say.

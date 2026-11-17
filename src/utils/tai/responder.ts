@@ -16,6 +16,11 @@ export interface TaiResponderContext {
   /** v6.8.5.3 Gate E corrective — the session this turn belongs to (a pending look choice is bound to it). */
   sessionId?: string;
   behaviorText?: string;
+  /** v6.8.7.4 D2 slot for D3: TAI's own note about the owner (the handover note). Rendered at the end of the persona's
+   *  SLOW layer, labelled as TAI's note; absent or empty: nothing is rendered. */
+  handoverNote?: string;
+  /** v6.8.7.4 D3: the same note in Apple's compact form (about 120 tokens: pinned lines, then About, then the newest Lately line). */
+  handoverNoteCompact?: string;
   onText?: (delta: string) => void;
   /** Observe completion of a leading host notice, using the transport's actual delivery facts. */
   onDelivery?: (text: string, delivered: (basis: 'spoken' | 'text-shown') => void) => void;
@@ -36,6 +41,18 @@ export interface TaiResponderContext {
   cloudAuto?: (decision: { tier?: string; reasoningDepth?: string; needsFrontier?: boolean; needsFreshInformation?: boolean },
     /** v6.8.7.3 D1: `route` (the typed decision says deep or frontier) or `qwen-non-answer` (Qwen's reply was caught). */
     why?: 'route' | 'qwen-non-answer') => Promise<string | null>;
+  /** v6.8.7.4 D1.1: this request was started before LocAI decided who answers. Until `hold` resolves the responder shows,
+   *  speaks, records and does nothing: no word is passed on and no approval is asked. Then it checks `signal` (a dropped
+   *  head start is aborted). */
+  hold?: Promise<void>;
+  /** v6.8.7.4 Checkpoint A (C1): this turn is a look at Ty's desk (senses/deskFirst.ts): the steps that only gather words
+   *  (prepared notices, memory) do not hold it. */
+  lookFirst?: boolean;
+  /** v6.8.7.4 D4: a heavy job Ty asked for is running (one heavy job at a time): this turn stays light or is told so. */
+  heavyBusy?: { title: string; jobId: string };
+  /** v6.8.7.4 D1: LocAI's own rule calls this a light turn (a short answer, no tools). Apple's brain answers it on its
+   *  tool-less session with the shorter prompt (brains/appleBrain.ts). */
+  light?: boolean;
   /** v6.8.7.3 D1: Apple may hand this turn up with the exact exit sentinel (Qwen + Apple only; router/conversation.ts). */
   appleExit?: boolean;
   /** v6.8.7.1 Gate 3 (D3): offered by browser/webLookup.ts withWebLookup. The hybrid brain calls it with its typed route

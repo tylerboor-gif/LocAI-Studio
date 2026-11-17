@@ -1,8 +1,14 @@
 {
  "id": "resource-cost",
- "version": 2,
+ "version": 3,
  "source": "bench/runner.ts resource-cost (v1): footprint and memory pressure while answering.",
  "prompt": "Describe a good vocal chain in two sentences.",
- "quick": ["answer"],
- "samples": [{"id": "answer", "repeats": 1}]
+ "quick": ["answer", "a2", "a3", "a4", "a5"],
+ "samples": [
+  {"id": "answer", "repeats": 1},
+  {"id": "a2", "repeats": 1, "prompt": "Explain what a low-cut filter does in two sentences."},
+  {"id": "a3", "repeats": 1, "prompt": "List three things to check before recording vocals."},
+  {"id": "a4", "repeats": 1, "prompt": "Describe how to coil a cable properly in two sentences."},
+  {"id": "a5", "repeats": 1, "prompt": "What is the difference between a condenser and a dynamic microphone? Two sentences."}
+ ]
 }

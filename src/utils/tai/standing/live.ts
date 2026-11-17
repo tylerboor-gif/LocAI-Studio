@@ -1,0 +1,180 @@
+// ── standing/live.ts (v6.8.7.4 Gate 6, D6) — the standing layer while LocAI is open ──
+//
+// TaiAppHost starts this once. It runs the heartbeat (heartbeat.ts → beat.ts) with the real reads, and it is the one
+// way TAI speaks up (speakUp.ts decides; this module waits, speaks, notes and notifies):
+//   · the same turn rules as a reply: never over Ty or over TAI's own reply (it waits, as a finished job's delivery does,
+//     and goes to the board if the moment never comes); never while taking minutes; Stop stops it (it is spoken through
+//     the Say path, which Stop ends, and a line queued before a Stop is dropped);
+//   · in a live conversation the line is said in it; otherwise through the Say path;
+//   · everything not spoken goes to the board and a notification that opens Today (never Mail text).
+// It runs only while LocAI is open and says so on Today.
+import { dispatchCapability } from '../capabilities/dispatch';
+import type { CalendarEvent } from '../senses/calendar';
+import type { MailList, RemindersRead } from '../senses/readers';
+import { taiJobs } from '../jobs/client';
+import { memoryList } from '../memory/client';
+import { scribing } from '../scribe/scribeSession';
+import { createHeartbeat, type BeatReason } from './heartbeat';
+import { runBeat, type BeatSummary } from './beat';
+import { decideSpeakUp, notificationText, speaksFor, type SpeakUpKind } from './speakUp';
+import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
+
+export interface StandingHost {
+  /** Say one line through the Say path (sayAloud). Resolves to how it ended. */
+  say(text: string, o: { id: string; name: string }): Promise<string>;
+  /** Say one line in the live conversation (sayHostLine). */
+  sayInConversation(text: string): Promise<boolean>;
+  conversation(): { live: boolean; replyActive: boolean; ownerSpeaking: boolean };
+  /** the time of Ty's last Stop (sayAloud's lastSayStopAt), so a line queued before it is never spoken */
+  lastStopAt(): number | null;
+  openToday(): void;
+}
+export const SPEAK_WAIT_MS = 1500, SPEAK_TRIES = 40;
+/** The start-up beat comes this long after LocAI opens (TAI appearing reads nothing from the launcher). */
+export const STANDING_START_DELAY_MS = 30_000;
+
+let lastSummary: BeatSummary | null = null;
+const listeners = new Set<() => void>();
+export const lastBeat = () => lastSummary;
+export const subscribeBeat = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+const announce = () => { for (const f of listeners) { try { f(); } catch { /* a reader never breaks the beat */ } } };
+
+let prefsCache: { p: StandingPrefs; at: number } | null = null;
+const prefs = async () => { if (prefsCache && Date.now() - prefsCache.at < 30_000) return prefsCache.p; const p = await standingPrefsGet().catch(() => ({ seeApps: true, speakUp: 'important' as const, quietHours: null })); prefsCache = { p: p as StandingPrefs, at: Date.now() }; return prefsCache.p; };
+export function forgetStandingPrefs() { prefsCache = null; }
+
+function notify(text: string, host: StandingHost): void {
+  try {
+    const N = (globalThis as { Notification?: typeof Notification }).Notification;
+    if (!N || N.permission !== 'granted') return;
+    const n = new N('TAI', { body: text }); standingCount('notificationsShown');
+    n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } host.openToday(); n.close(); };
+  } catch { /* notifications are best effort */ }
+}
+
+/** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */
+export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKind, o: { dueInMin?: number; key: string; fromMail?: boolean; mailCount?: number } , wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<'spoken' | 'board' | 'dropped'> {
+  const asked = Date.now();
+  const p = await prefs();
+  let atMac = true;
+  if (kind === 'job-finished') { const i = await idleCheck().catch(() => null); atMac = i?.macIdleMs != null ? i.macIdleMs < 120_000 : false; }
+  for (let tries = 0; ; tries++) {
+    const stop = host.lastStopAt();
+    if (stop != null && stop >= asked) { standingCount('droppedByStop'); return 'dropped'; }   // Stop after it was asked: never spoken (house rule 3)
+    const c = host.conversation();
+    const d = decideSpeakUp({ setting: p.speakUp, kind, quiet: p.quietHours ?? null, at: new Date(), scribing: scribing(), replyActive: c.live && c.replyActive, ownerSpeaking: c.live && c.ownerSpeaking, atMac, dueInMin: o.dueInMin, fromMail: o.fromMail });
+    if (d.act === 'wait' && tries < SPEAK_TRIES) { await wait(SPEAK_WAIT_MS); continue; }
+    if (d.act === 'speak') {
+      const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
+      if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TAI said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
+    }
+    // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
+    if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
+    standingCount('boarded'); notify(notificationText(text, !!o.fromMail, o.mailCount), host);
+    return 'board';
+  }
+}
+
+/** The real reads, through the ordinary capability path (switches and consents decide). */
+const isoDay = (t: number, add = 0) => { const d = new Date(t); d.setDate(d.getDate() + add); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): Promise<T | null> => {
+  const r = await dispatchCapability<T>({ id, requestedBy: 'system', args, why });
+  return r.status === 'ran' ? (r.result!.value as T) : null;
+};
+
+export function startStanding(host: StandingHost, o: { startDelayMs?: number } = {}): () => void {
+  const announced = new Set<string>();
+  let idleSince: number | null = null;
+  const beat = async (reason: BeatReason, since: number | null) => {
+    const now = Date.now();
+    standingCount(reason === 'start-up' ? 'beatsStartUp' : reason === 'wake' ? 'beatsWake' : 'beatsTimer');
+    const comingBack = reason === 'wake' || reason === 'start-up';
+    lastSummary = await runBeat(reason, since, now, {
+      state: () => standingStateGet(),
+      mac: () => macReading().catch(() => null),
+      calendar: async () => (await ran<{ events: CalendarEvent[] }>('sense.calendar.read', { start: isoDay(now), end: isoDay(now) }, 'The heartbeat: what is next today'))?.events ?? null,
+      remindersDueToday: async () => (await ran<RemindersRead>('sense.reminders.read', { scope: 'today' }, 'The heartbeat: reminders due today'))?.counts.today ?? null,
+      mailSince: async (sinceIso) => {
+        const m = await ran<MailList>('sense.mail.read', { mode: 'recent', since: sinceIso }, 'The heartbeat: how many new emails (a count only)');
+        if (!m) return null;
+        const after = m.messages.filter(x => x.date && Date.parse(x.date) > Date.parse(sinceIso));
+        const newest = after.map(x => x.date!).sort().at(-1) ?? null;
+        return { count: after.length, newest };   // headers are dropped here: only the count and a date leave this function
+      },
+      jobs: () => taiJobs.jobs(),
+      noticed: async () => (await memoryList({ limit: 200 })).filter(m => m.category === 'commitment' && !m.deletedAt).map(m => ({ id: m.id, text: m.text, createdAt: Date.parse(String(m.createdAt)) || now })),
+    }, {
+      patch: p => standingStatePatch(p),
+      note: n => boardNote(n),
+      speakUp: (text, kind, o) => speakUp(host, text, kind, o ?? { key: String(now) }),
+    }, { announced, comingBack });
+    announce();
+  };
+  const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
+  // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes
+  // STANDING_START_DELAY_MS after LocAI opens, once the page has settled. The idle-work switch is read then too.
+  const startTimer = setTimeout(() => {
+    void standingPrefsGet().then(p => setIdleWorkAllowed(p.idleWork !== false), () => undefined);
+    void hb.start();
+  }, o.startDelayMs ?? STANDING_START_DELAY_MS);
+  (startTimer as { unref?: () => void }).unref?.();
+  // C3 (the close): a page coming back into view or getting focus (after the Mac wakes) looks at the clock at once.
+  const nudge = () => { try { if (typeof document === 'undefined' || document.visibilityState !== 'hidden') hb.nudge(); } catch { /* best effort */ } };
+  const doc = typeof document !== 'undefined' ? document : null, win = typeof window !== 'undefined' ? window : null;
+  doc?.addEventListener('visibilitychange', nudge); win?.addEventListener('focus', nudge); win?.addEventListener('pageshow', nudge);
+  // A job Ty asked for that finishes outside a conversation is offered to speak up (Important: only when he is at the Mac).
+  const said = new Set<string>();
+  const offJobs = taiJobs.subscribe(() => {
+    const c = host.conversation();
+    setConversationLive(c.live);
+    for (const j of taiJobs.jobs()) if (j.origin === 'conversation' && j.state === 'done' && !j.inTurn && !j.turnOnly && !said.has(j.id) && !c.live && j.result) {
+      said.add(j.id);
+      void speakUp(host, `About ${j.title.slice(0, 60)}: ${j.result.slice(0, 200)}`, 'job-finished', { key: `job:${j.id}` });
+    }
+  });
+  const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
+  (live as { unref?: () => void }).unref?.();
+  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); };
+}
+
+/** v6.8.7.4 (R3, the close): Ty's own Say automation is one of the speaking-up cases ("a reminder or Say that Ty set"),
+ *  so it is counted like every other line TAI speaks up with: `spoke` and a board note "TAI said this: you set it" when it
+ *  was spoken, `droppedByStop` when a Stop dropped it. Before, it went straight to the voice and the heartbeat's counters
+ *  never saw it (Ty's onit-b-heartbeat run: spoken, never counted). `outcome` is how the say ended. */
+export async function countSaid(text: string, outcome: string, deps: { count?: (name: string) => unknown; note?: (n: { kind: 'notice'; text: string; why: string }) => Promise<unknown> } = {}): Promise<void> {
+  const count = deps.count ?? standingCount, note = deps.note ?? boardNote;
+  if (outcome === 'spoken') { count('spoke'); await Promise.resolve(note({ kind: 'notice', text: text.slice(0, 240), why: `TAI said this: ${speaksFor({ setting: 'important', kind: 'set-by-ty', atMac: true })}` })).catch(() => undefined); }
+  else if (outcome === 'stopped') count('droppedByStop');
+}
+/** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it
+ *  was due drops it; never while taking minutes). The speak-up setting does not silence Ty's own Say (his instruction). */
+export async function sayWhenQuiet<R>(host: Pick<StandingHost, 'conversation' | 'lastStopAt'>, say: () => Promise<R>, stopped: () => R, held: () => R, wait = (ms: number) => new Promise(r => setTimeout(r, ms))): Promise<R> {
+  const asked = Date.now();
+  for (let tries = 0; tries < SPEAK_TRIES; tries++) {
+    const c = host.conversation();
+    if (!(c.live && (c.replyActive || c.ownerSpeaking))) break;
+    await wait(SPEAK_WAIT_MS);
+  }
+  const stop = host.lastStopAt();
+  if (stop != null && stop >= asked) return stopped();
+  if (scribing()) return held();
+  return say();
+}
+
+/* Suggestions: one tap. Each uses a capability that already exists. */
+export interface SuggestionHost { submitTyped(text: string): unknown }
+let suggestionHost: SuggestionHost | null = null;
+export function registerSuggestionHost(h: SuggestionHost | null) { suggestionHost = h; }
+export async function acceptSuggestion(s: import('./board').Suggestion): Promise<boolean> {
+  const { rerunJob } = await import('../jobs/client');
+  const { closeLoop } = await import('./board');
+  standingCount('suggestionsAccepted');
+  if (s.action.kind === 'quit-app') { suggestionHost?.submitTyped(`Quit ${s.action.app}`); return !!suggestionHost; }   // TAI still asks for a yes
+  if (s.action.kind === 'rerun-job') return rerunJob(s.action.jobId);
+  const st = await standingStateGet(); await standingStatePatch({ loops: closeLoop(st.loops, s.action.loopId, Date.now()) }); return true;
+}
+export async function dismissSuggestionKind(kind: string): Promise<void> {
+  const { dismissSuggestion } = await import('./board');
+  standingCount('suggestionsDismissed');
+  const st = await standingStateGet(); await standingStatePatch({ dismissals: dismissSuggestion(st.dismissals, kind, Date.now()) });
+}

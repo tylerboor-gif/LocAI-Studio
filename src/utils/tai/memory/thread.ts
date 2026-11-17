@@ -1,0 +1,92 @@
+// ── memory/thread.ts (v6.8.7.4 D3) — a conversation that starts soon after the last one carries on from it ──
+// When Ty starts talking within four hours of the END of his last conversation, the new one continues it: the saved
+// summary of the last conversation (its episode, when the Mac-side noticer has written one) and its last two turns
+// come along as the starting history, marked as earlier context. Every carried turn keeps its source restrictions
+// (sourcePolicy.ts, lineage included), and the summary carries the restrictions of the whole conversation it stands
+// for, so a restricted earlier turn stays restricted. After four hours it starts fresh.
+//
+// Only Ty's own local conversations continue: the earlier one must have been a model-backed conversation on this Mac
+// with no turn from a paired device or a trigger, and the new turn must be his own (withHandoverNote checks its origin).
+// Reuses what exists: the Mac-side transcript store and the saved summaries. Nothing new is stored.
+import type { TaiRestrictedSource, TaiTurnV1 } from '../sessionProtocol';
+import { effectiveRestrictions } from '../sourcePolicy';
+import { taiHistoryIndex, loadTaiTranscript, type TaiHistoryIndex, type TaiTranscriptRecord } from '../transcriptStore';
+import { memorySearch } from './client';
+import { clockTime } from './handoverNote';
+
+export const THREAD_WINDOW_MS = 4 * 3_600_000;
+export const CARRIED_TURNS = 2;
+/** Modes whose earlier conversation may be carried on (TAI's own learning modes, matching memory/observer.ts). */
+export const THREAD_FROM_MODES: ReadonlySet<string> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
+/** Modes that carry a thread in. MacGPT is left out: its answers are made off this Mac, and an earlier conversation is
+ *  not sent anywhere it was not already going. */
+export const THREAD_INTO_MODES: ReadonlySet<string> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text']);
+
+export interface PriorConversation { sessionId: string; mode: string; endedAt: number; turns: TaiTurnV1[];
+  /** The record kept each turn's restrictions (saved by this build or later). Unknown restrictions are never carried. */
+  restrictionsKnown: boolean }
+export interface CarriedThread { fromSessionId: string; endedAt: number; gapMinutes: number; turns: TaiTurnV1[]; carriedTurns: number; summarized: boolean }
+
+export interface ThreadDeps {
+  index?: () => Promise<TaiHistoryIndex>;
+  load?: (id: string) => Promise<TaiTranscriptRecord | null>;
+  /** The saved summary (episode) of a conversation, or null. */
+  summary?: (sessionId: string) => Promise<string | null>;
+  now?: () => number;
+}
+
+/** Ty's last own local conversation other than `excluding` (the one starting now), or null. */
+export async function lastOwnConversation(excluding: string | undefined, deps: ThreadDeps = {}): Promise<PriorConversation | null> {
+  const index = await (deps.index ?? taiHistoryIndex)();
+  const entries = [...index.entries].filter(e => e.id !== excluding).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+  for (const e of entries) {
+    const r = await (deps.load ?? loadTaiTranscript)(e.id).catch(() => null);
+    const s = r?.session;
+    if (!s || !THREAD_FROM_MODES.has(s.mode)) continue;
+    if (s.turns.some(t => t.role === 'user' && !!t.from)) continue;   // a paired device or a trigger took part: not his own local conversation
+    if (!s.turns.some(t => t.role === 'user')) continue;
+    return { sessionId: s.sessionId, mode: s.mode, endedAt: s.endedAt ?? e.updatedAt, turns: s.turns, restrictionsKnown: r!.restrictionsKept === true };
+  }
+  return null;
+}
+
+/** The saved summary of one conversation: its episode in the memory store (the noticer links it by `transcript:`). */
+export async function savedSummary(sessionId: string): Promise<string | null> {
+  const r = await memorySearch({ text: '', limit: 5, kinds: ['episode'], recent: true } as Parameters<typeof memorySearch>[0]);
+  return r.hits.find(h => h.memory.kind === 'episode' && (h.memory.sourceRefs ?? []).includes(`transcript:${sessionId}`))?.memory.text ?? null;
+}
+
+const delivered = (t: TaiTurnV1) => t.role === 'user' ? (t.status === 'final' ? t.text.trim() : '') : (t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ?? '').trim() : t.generatedText.trim());
+const marks = (sources: readonly TaiRestrictedSource[]) => (sources.length ? { restrictedSources: [...sources] } : {});
+
+/** The earlier conversation as starting history, or null when it ended more than four hours ago (or cannot be carried). */
+export function carryThread(prior: PriorConversation | null, summary: string | null, now: number): CarriedThread | null {
+  if (!prior || !prior.restrictionsKnown) return null;
+  const gap = now - prior.endedAt;
+  if (gap < 0 || gap > THREAD_WINDOW_MS) return null;
+  const eff = effectiveRestrictions(prior.turns);
+  const all = [...new Set([...eff.values()].flat())];
+  const at = clockTime(prior.endedAt);
+  const last = prior.turns.filter(t => !!delivered(t)).slice(-CARRIED_TURNS);
+  const turns: TaiTurnV1[] = [];
+  const s = summary?.replace(/\s+/g, ' ').trim();
+  if (s) turns.push({ id: `carried-summary:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
+    text: `Earlier conversation (it ended at ${at}; TAI's own summary of it, not the owner's words): ${s}`, ...marks(all) });
+  for (const t of last) {
+    const own = eff.get(t.id) ?? [];
+    turns.push(t.role === 'user'
+      ? { id: `carried:${t.id}`, role: 'user', source: t.source, recognizedOn: t.recognizedOn, status: 'final', revisions: 0, startedAt: t.startedAt, updatedAt: t.updatedAt, text: `(From the earlier conversation that ended at ${at}) ${delivered(t)}`, ...marks(own) }
+      : { id: `carried:${t.id}`, role: 'assistant', responseId: `carried:${t.responseId}`, source: t.source, generatedText: delivered(t), heardText: delivered(t), heardMs: 0, delivery: 'heard', startedAt: t.startedAt, updatedAt: t.updatedAt, ...marks(own) } as TaiTurnV1);
+  }
+  if (!turns.length) return null;
+  return { fromSessionId: prior.sessionId, endedAt: prior.endedAt, gapMinutes: Math.round(gap / 60_000), turns, carriedTurns: last.length, summarized: !!s };
+}
+
+/** Resolve the thread for a conversation starting now. Any failure is a fresh start. */
+export async function resolveThread(sessionId: string | undefined, deps: ThreadDeps = {}): Promise<{ thread: CarriedThread | null; prior: PriorConversation | null }> {
+  const now = (deps.now ?? Date.now)();
+  const prior = await lastOwnConversation(sessionId, deps).catch(() => null);
+  if (!prior || now - prior.endedAt > THREAD_WINDOW_MS || now < prior.endedAt) return { thread: null, prior };
+  const summary = await (deps.summary ?? savedSummary)(prior.sessionId).catch(() => null);
+  return { thread: carryThread(prior, summary, now), prior };
+}

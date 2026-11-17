@@ -173,7 +173,7 @@ await provesAsync({ ...C, id: 'v6873.d2.episodes_and_the_idle_queue', sourceRef:
   assert.equal(queue.status().queued, 0); assert.equal((queue.status().last as any).episode.saved, true);
   assert.ok(!prompts.some(p => /secret invoice/.test(p)), 'turns made from a private source never reach the summary');
   const ep = (await s.search({ text: 'what did we decide about the projector', kinds: ['episode'] })).hits[0].memory;
-  assert.equal(ep.kind, 'episode'); assert.equal(ep.createdAt, started, 'dated by the conversation'); assert.deepEqual(ep.sourceRefs, ['transcript:tai-projector'], 'linked to its transcript');
+  assert.equal(ep.kind, 'episode'); assert.equal(ep.createdAt, started, 'dated by the conversation'); assert.deepEqual(ep.sourceRefs, ['transcript:tai-projector', 'restricted:session'], 'linked to its transcript, marked as touched by a private source (v6.8.7.4 D3)');
   assert.equal((await s.search({ text: 'projector short-throw' })).hits.length, 0, 'ordinary recall never mixes past conversations in');
   assert.equal((await saveEpisode(session, { decide, store: s })).saved, false, 'one episode per session');
   assert.equal((await saveEpisode({ ...session, sessionId: 'short', turns: [turn('u1', 'Voice test')] }, { decide, store: s })).reason, 'too-short');

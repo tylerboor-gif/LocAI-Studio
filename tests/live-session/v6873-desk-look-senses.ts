@@ -86,6 +86,7 @@ await provesAsync({ ...C, id: 'v6873.desk_look_senses.numbered_desk_picture_is_h
     assert.equal(await D.L.take('desk', 'Where do I start?', 'router'), true);
     assert.equal(L.held.length, 2); assert.equal(lookState().phase, 'armed'); assert.equal(lookState().armed!.subject, 'desk'); assert.equal(lookState().armed!.question, 'Where do I start?');
     assert.equal(lookState().armed!.capture.sha256, createHash('sha256').update(L.held[1]!.bytes).digest('hex'), 'the armed look is the held picture');
+    await D.L.settled();   // v6.8.7.4 D1.1: the row is written once the Activity write (behind the look) has answered
     assert.deepEqual([D.records[0]!.attached, D.records[0]!.objects], [true, 2]);
     // Stop: the pictures go with the run.
     desk.stop(); await desk.done;

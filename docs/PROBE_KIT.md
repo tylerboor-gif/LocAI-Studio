@@ -59,6 +59,42 @@ capture shield: nothing that needs Apple's model, audio, a running LocAI or you)
 `locai-sandbox`, on every push to `claude/**` and by hand. It never posts; the receipt is printed in the log and on the
 run page and kept as an artifact. It stays queued until that runner exists.
 
+## v6.8.7.4: `onit-a` in parts
+
+`onit-a` ran 45 minutes and lost three steps, so it is six stages Ty runs alone, each with its own receipt:
+`onit-a-speed`, `onit-a-spoken`, `onit-a-continuity`, `onit-a-desk`, `onit-a-checkup`, `onit-a-week`
+(steps in `scripts/probe/probes/onit-a-parts-lib.mjs`). A step that waits for Ty rings the terminal bell, plays a system
+sound and prints "THIS STEP IS WAITING FOR YOU". Answer `y` when done, `s` to skip, or `r` to read the last run of that
+part again: the time he was asked is kept in `.locai/probe/onit-markers.json` and `r` does not reset it. The check-up
+part runs only when TAI's prompt text changed since the last passing run on that Mac
+(`.locai/probe/onit-checkup-pass.json`); otherwise it reports NOT RUN `PROMPT_UNCHANGED_SINCE_PASS`.
+
+Corrective round 2 (after Checkpoint A2): a saved result that was never posted is never replaced (it is kept beside the
+new one as `…unposted-<n>.json`, and the next run offers to post it first); a passing check-up's scores are kept with its
+marker and come back with `PROMPT_UNCHANGED_SINCE_PASS`; the speed check waits after every answer for the voice and
+Qwen's warm read, then two seconds; the continuity check waits for TAI's note between its two conversations;
+`onit-a-load` reports how many connections the page held open to the launcher and of what kind, and the five most common native calls by name (`op<Name>Count`, `op<Name>NativeMedianMs`, `op<Name>NativeWorstMs`, `op<Name>QueuedMedianMs` = wait for the app's main thread, `op<Name>PageMedianMs`); `onit-a-spoken` covers
+the clarifying question and fails if the desk sentence starts a look; `onit-a-pcc` posts `fm`'s first error line.
+
+Corrective round 3: the check-up step waits for a running check-up (`/tai/evals/status`, a line every ~30 s, NOT RUN `…CHECKUP_WAIT_TIMED_OUT` after 20 minutes; `waitedMs`, `waitLimitMs`). `onit-a-pcc` runs `fm` itself and posts `fmExists`, `fmIsSymlink`, `fmIsFile`, `fmExecutable`, `usrBinOnPath`, `whichFound`, `whichExit`, `fmAtUsrBin` and, for each call, how it ended (errno, signal, first error line, scrubbed), even when not run. `onit-a-spoken` now fails with `SOME_SENTENCES_NOT_FOUND` or `SOME_SENTENCES_NO_REPLY` when any sentence is missing or unanswered.
+
+## v6.8.7.4: `onit-b` in parts
+
+`onit-b` is `onit-a` plus the standing layer, in nine stages Ty runs alone, each with its own receipt (steps in `scripts/probe/probes/onit-b-lib.mjs`; tests in `scripts/probe/onit-b.test.mjs`). Every part has the `onit-a` habits: a step that waits for Ty rings the bell and prints "THIS STEP IS WAITING FOR YOU"; **r** reads the last run of that part again (its own marker, `b-speed`, `b-spoken`, `b-jobs`, `b-continuity`, so it never touches `onit-a`'s; the heartbeat keeps the counts from before each step); **s** skips; a saved result never posted is offered first (**p**). A part that drives turns never types over a reply or a warm read: before each sentence it waits for the previous reply to end and Qwen's warm read to finish, then two seconds (`quietWait`, the speed check's pattern), up to 30 s, counted as `quietWaits`, `quietWaitedMs`, `quietTimedOut`. The only sentence said without waiting is "never mind" after a lookup, on purpose. A step reports PASS only for what it saw happen: a case it did not reach is NOT RUN with its own code. Results hold counts, booleans and codes only, never conversation text, app names, e-mail senders or subjects, calendar titles or note text (a note's text is read only to test its form); a result carries at most 64 metrics, verdict metrics first.
+
+| Stage | Ty does | Honest time |
+|---|---|---|
+| `onit-b-speed` | Health › **Run the speed check** (the `onit-a-speed` steps and figures, plus `onit-a-cut-offs`: late-revision outcomes; the warm read's `differs*` and the native calls by name `op*` come from the existing warm-read and load steps) | about 6 minutes |
+| `onit-b-spoken` | Voice conversation, Desk Lab off; reads four sentences one at a time; answers "What is that?"'s question with a two-second pause in the middle; opens Apple Notes, says "Quit Notes", then "no" | about 6 minutes |
+| `onit-b-jobs` | Asks for a weather lookup, asks the time while it runs, asks for train times and says "never mind" | about 5 minutes |
+| `onit-b-mac` | Nothing but keeping LocAI open | about 2 minutes |
+| `onit-b-heartbeat` | Quits and restarts LocAI; sleeps the Mac about three minutes (a wake is seen only when the clock jumps more than two minutes); sets a Say automation two minutes ahead; clicks a notification if one was shown | about 10 to 12 minutes |
+| `onit-b-continuity`, `onit-b-desk`, `onit-b-checkup`, `onit-b-week` | The `onit-a` parts again, same steps | 3 to 8, about 3, about 12 (waits for a running check-up; the one over ten minutes), about 3 |
+
+Results: `onit-b-spoken` FAILS when any sentence of Ty's (including his answer) got no reply (`SOME_SENTENCES_NO_REPLY`, `SOME_SENTENCES_NOT_FOUND`), when a look started (`LOOK_STARTED`) or when Notes was quit (`APP_WAS_QUIT`: gone from the process list, or a confirmed quit on a record); `CLARIFYING_QUESTION_NOT_ASKED`, `QUIT_NOT_ASKED_FIRST`, `QUIT_DECLINE_NOT_SEEN` fail too; `APP_WAS_NOT_OPEN` and `APP_STATE_NOT_READ` are NOT RUN. It reports `sentencesHeard`, `sentencesReplied`, `replies`, `spokenLateRevision<Outcome>` counts, `finishCompleteRequest`/`finishDefault`, `quitAsked` (a turn whose route intent is `commit` and whose reason says TAI asked before), `quitDeclined`, `appStillRunning` (a boolean from `ps`; no list is kept). `answerSplit` says whether the words after the pause became a second turn. `onit-b-jobs` reads the jobs table (`/tai/activity/jobs`) and the turn records: `jobsCreated`, `jobsDone`, `jobsCancelled`, `jobsDelivered`, `turnsDuringJob`, `turnsDuringJobAnswered`, `emptyPromisesReplaced` (turns whose route says the promise was replaced); codes `NO_JOB_CREATED`, `JOB_FAILED`, `JOB_NEVER_FINISHED`, `RESULT_NOT_DELIVERED`, `TURN_DURING_JOB_UNANSWERED`, `NEVER_MIND_DID_NOT_CANCEL` (fail), `NO_TURN_DURING_JOB`, `NEVER_MIND_NOT_FOUND`, `JOB_ENDED_BEFORE_NEVER_MIND` (not run). `onit-b-mac` is four steps: `onit-b-mac-sense` (pressure, power and heat as booleans, `swapUsedMb`, `freeDiskGb`, `appsCounted`, `topByMemoryCount`, `topByCpuCount`, `locaiInTopMemory`, `seeApps`, `readMs`; no app is named), `onit-b-mac-governor` (level and `acts…`; `actsTurnsHeld` and `actsWarmReadsHeld` must be 0), `onit-b-mac-pause` ("governor paused idle work under pressure": PASS `IDLE_WORK_PAUSED_UNDER_PRESSURE` only when idle work was held or pressure and the idle answer was "not ok"; calm is NOT RUN `NO_PRESSURE_SEEN`, never a pass) and `onit-b-mac-idle`. `onit-b-heartbeat` reads `/tai/standing/state`: `-state` (counters, board notes by kind and by why TAI spoke, counts only), `-start` (`beatsStartUp` rises, last reason start-up), `-wake` (`beatsWake` rises within two minutes), `-timer` (a timer beat after the wake if one is due within two minutes, else the timer beats counted so far as evidence; NOT RUN `TIMER_NOT_REACHED` when there are none), `-mail` (marker set and every Mail note a count: `/^\d{1,4} new emails? since /`), `-speak` (a Say automation Ty set is spoken and the board says why), `-silence` (boarded notes saying "Not one of the cases" or "Speaking up is off"; NOT RUN `NO_SILENT_CASE_SEEN` if none), `-notification` (`notificationsOpened` rises after Ty's click; NOT RUN `NO_NOTIFICATION_SHOWN`).
+
+Run any part with `npm run probe -- --stage <name> --sha $(git rev-parse HEAD)`.
+
 ## What it posts, and what it never posts
 
 It posts counts, timings, pass/fail, error codes, the commit and tree hashes, and the Mac facts (macOS version and build, chip, LocAI version).
@@ -157,6 +193,9 @@ Current stages:
 - `pickup-b` (v6.8.7.3 Owner Checkpoint B): everything in `pickup-a`, then the Desk Lab and the replicator: `pickup-desk-camera-share` (whether the page and LocAI Senses share the desk webcam; Ty starts the Desk Lab), `pickup-desk-performance` (frame rates, joints delay and processor use over a 20-second run; Ty says whether it looked smooth), `pickup-replica-closeup` (what holding the iPhone ready costs; Ty makes two short Desk Lab runs, one per close-up camera), `desk-pickup` and `desk-handling` (the Desk Lab's pick-up copy and its six ways of handling, replacing the old raise-and-frame steps `pickup-replica-lift` and `pickup-replica-gestures`, which were deleted; see Stage `desk-1`), `pickup-replica-look` (TAI is shown the object only when it is enlarged; Ty lifts, handles, then enlarges with a Qwen conversation on) and `pickup-objects` (the kept-objects store through the running launcher with a probe-marked picture; nothing for Ty to do, his own kept objects are only counted). Start LocAI and Qwen, shut the sandbox Mac down, and have an object to hold; the iPhone is optional. After Checkpoint B: `pickup-bargein` failures carry a reason (`…_NOT_STOPPED_YIELDED`, `_ECHO`, `_TOO_FEW_WORDS`, …); `pickup-routing-flagged` adds `FOLLOW_UP_HISTORY_NOT_REPORTED`; `pickup-memory` reports NOT RUN `AGING_ROUTE_OFF` when the aging switch is off; `pickup-replica-lift` fails `CUTOUT_IS_THE_WHOLE_PICTURE` when the cut-out is as large as the still.
 - `desk-1` (v6.8.7.3 Desk Lab rework): kit, launcher, native builds, then nine Desk Lab probes that read the page's own numbers-and-flags rows for this exact commit: `desk-calibration`, `desk-reference-noise`, `desk-objects`, `desk-select`, `desk-pickup`, `desk-handling`, `desk-hold-rates`, `desk-speed`, `desk-replay`. See "Stage `desk-1`" below.
 - `desk-2` (v6.8.7.3 Desk Checkpoint 2, TAI on the Desk Lab): kit, launcher, native builds, then seven probes reading the Checkpoint 2 rows: `desk2-tai-preview`, `desk2-what-is-this`, `desk2-hand-to-tai`, `desk2-where-to-start`, `desk2-sides`, `desk2-names`, `desk2-look-switch`. See "Stage `desk-2`" below.
+- `onit-0` (v6.8.7.4 Checkpoint 0, measure first): kit, launcher, native builds, the check-up package, then `onit-turns` (asks Ty to press **Run the speed check** on Health's "Feels fast" card: thirteen fixed questions typed through the real conversation and spoken aloud; reports the five light turns), `onit-turns-thinking`, `onit-turns-follow-up`, `onit-turns-waits`, `onit-week` and `onit-week-waits` (the last seven days of turn records), `onit-typed-output` (Qwen's "Follows instructions": the old wording against the new on the same five messages), `insights-hardware-sample` and `insights-checkup-quick`. See "Stage `onit-0`" below. Start LocAI and Qwen first.
+- `onit-a` (v6.8.7.4 Owner Checkpoint A): see "Stage `onit-a`" below.
+- `onit-b-speed`, `onit-b-spoken`, `onit-b-jobs`, `onit-b-mac`, `onit-b-heartbeat`, `onit-b-continuity`, `onit-b-desk`, `onit-b-checkup`, `onit-b-week` (v6.8.7.4 Owner Checkpoint B): see "v6.8.7.4: `onit-b` in parts" above.
 - `fixture`: used by the Linux tests.
 
 ## Stage `desk-1`
@@ -190,6 +229,71 @@ Same method as `desk-1` (Desk Lab open, Ty does each step, the probe reads the r
 | `desk2-look-switch` (setting off, point and ask) | `NO_LOOK_WITH_SWITCH_OFF` (a refused look) | `LOOKED_WITH_SWITCH_OFF` | `NO_LOOK_ATTEMPTED` |
 
 Metrics: `desk2-tai-preview` arrived, movedAside, turned, underHandRows, overControlRows, left, ownerSaw; `desk2-what-is-this` looks, attached, number, flashed, activity, refused, medianMs; `desk2-hand-to-tai` withConversation, withoutConversation, attached, flashed, activity; `desk2-where-to-start` deskLooks, objectsOnPicture, highlights, highlightsKnown, highlightsUnknown, labelled, ownerSawOutline; `desk2-sides` tried, added, maxSides, then why the tries found nothing: noForeground (nothing reached into the hand), onlyHand (mostly the hand), tooSmall (too small, or the part of the picture around the hand was), tooBig, sliver, noMask (Vision returned no mask), noCopy (a view was found but nothing had been lifted to add it to), and medianRatio (the median, over failed tries that measured one, of the area kept against the object's area at rest; -1 when none did); `desk2-names` suggested, accepted, byOwner; `desk2-look-switch` looks, attached, refused.
+
+## Stage `onit-0`
+
+The turn probes read LocAI's own turn records from the launcher. A record's text is compared to the script's fixed sentences (`scripts/probe/onit-script.json`) inside the probe and never leaves it; receipts carry counts, milliseconds and token counts.
+
+| Probe | Pass | Fail | Not run |
+|---|---|---|---|
+| `onit-turns`, `onit-turns-thinking`, `onit-turns-follow-up` | `MEASURED` (every scripted turn of that kind has a record, and at least one had a sound) | `SPEED_CHECK_INCOMPLETE`, `NO_REPLY_HAD_A_SOUND` | `NO_SPEED_CHECK_TURNS`, `OWNER_CHECK_NEEDED`, `OWNER_SKIPPED`, `LOCAI_NOT_RUNNING` |
+| `onit-turns-waits` | `MEASURED` | `NO_WAITS_RECORDED` | `NO_SPEED_CHECK_TURNS` |
+| `onit-week` | `MEASURED` | none | `NO_TURNS_IN_SEVEN_DAYS` |
+| `onit-week-waits` | `MEASURED` | none | `NO_WAITS_RECORDED_YET` |
+| `onit-typed-output` (report only) | `HARNESS_OLD_WORDING_WAS_THE_CAUSE`, `MODEL_ONE_FORM_EVEN_WITH_VALUES_LISTED`, `MODEL_INVALID_WITH_VALUES_LISTED`, `BOTH_WORDINGS_FINE` | none | `QWEN_NOT_READY`, `LOCAI_NOT_RUNNING` |
+
+Turn metrics (per kind, and for the week): `turns`, `scripted`, `withSound`, `soundMedianMs`, `soundWorstTenthMs` (end of speech, or the typed send, to the first sound: the acknowledgment if one played first), medians of each stretch (`toRouteStart`, `routing`, `toBrainRequest`, `brainToFirstWords`, `toFirstWords`, `wordsToVoiceRequest`, `voiceToSound`, `toAnswerSound`, `toAck`, `wholeTurn`, each `…MedianMs`), `beforeRoutingMedianMs` and `beforeRoutingWorstTenthMs` (the named waits before routing, without the routing decision and the end-of-speech delay), `withWaits`, who answered (`byApple`, `byQwen`, `byAppleThenQwen`, `byCloud`, `byNone`), `neverHeard`, `textOnly`, `unheard<Reason>` counts, Qwen (`qwenTurns`, `qwenPromptTokensMedian`, `qwenPromptReadMedianMs`, `qwenCachedTokensMedian`, `qwenTurnsWithCache`, `qwenFirstWordsMedianMs`), `appleFirstTokenMedianMs`, `pressureWarning`, `pressureCritical`. Wait metrics: `<waitName>MedianMs` and `<waitName>WorstMs` for the thirty slowest names. `onit-typed-output`: `messages`, `oldValid`, `oldDistinct`, `oldEmpty`, `newValid`, `newDistinct`, `newEmpty`, `newMedianMs`.
+
+## Stage `onit-a`
+
+v6.8.7.4 Owner Checkpoint A. Same method as `onit-0`: the probes read LocAI's own turn records and the launcher's status on loopback, compare a record's text to the speed check's fixed sentences inside the probe, and post numbers and codes only. Run order: kit, launcher, native builds, then the steps below. Targets come from `scripts/probe/onit-targets.json`.
+
+**Gate 1 (the floor):**
+
+- `onit-a-light`: asks Ty to press **Run the speed check** on Health's "Feels fast" card, then reports the light turns: first sound against 3 s, whether any light turn waited on the routing decision, acknowledgments and head starts.
+- `onit-a-thinking`: the thinking turns: acknowledgment by 2 s, answer by 5 s.
+- `onit-a-follow-up`: the follow-ups: first sound by 4 s, and Qwen reading its prompt within 1.5 s.
+- `onit-turns-waits`: every named wait in those turns (median and worst tenth per name).
+- `onit-a-ack`: the acknowledgment played on slow answers and not on quick ones (counts).
+- `onit-a-cut-offs`: turns reopened by a late transcript revision, and which rule closed each turn (speed check and seven days; a complete sentence under 1 s); late-revision outcomes by kind (`script…`/`week…LateRevisionRecorded`, `…NewTurn`, `…KeptReplyAudible`, `…Restarted`, `…KeptLookInProgress`).
+- `onit-a-apple-refuses`: the two questions Apple's model is known to refuse: who answered each and whether each got an answer sound (no dead end).
+- `onit-a-unheard`: replies never heard, by reason (under 10%; replies replaced before any sound counted apart); replies the speed check ended on purpose counted apart as `scriptEnded` (also in `onit-week`, one shared rule).
+- `onit-a-starts`: conversation starts over seven days: answered, or ended before a reply and by what.
+- `onit-week`, `onit-week-waits`: the seven-day figures, as in `onit-0`.
+- `onit-a-desk-look`: asks Ty for one desk look ("what is this?") and reports acknowledgment by 2.5 s, answer by 10 s and each named wait.
+- `onit-a-apple-picture` (report only): whether Apple's model can take a picture through the bridge.
+
+**Gate 2 (Qwen stops re-reading):**
+
+- `onit-a-qwen-cache`: over the speed check's Qwen turns. The conversation's first Qwen turn: did it start from the prefix cache (`firstTurnWarm`, `firstTurnCachedTokens`; the warm-up "prime" read the instructions ahead). Every later Qwen turn: median cached and prompt tokens, the cached share, and the median prompt reading time against 1.5 s. Plus the settings that ran (`checkpointIntervalTokens`, `checkpointEntries`, whether either was configured, `primeHistoryOn`), whether the prefix cache and its warm cancellation passed their probes at load (`prefixCacheEnabled`, `warmAbort`), and what priming did (`primeRuns`, `primeRemembered`, `primeYielded`, `primeSystemOnly`, `primeWithHistory`, `lastPrimeTokens`, `lastPrimeBoundaryTokens`, `lastPrimeExact`). Where each Qwen turn's prompt first differs from the warm read before it: `differsRecorded` and, per kind (`none`, `system-fixed`, `system-slow`, `earlier-owner`, `earlier-reply`, `this-turn`), `differs<Kind>` and `differs<Kind>OffsetMedian`. When the turn record carries the prompt's layer sizes, `fixedCharsMedian`, `slowCharsMedian`, `turnCharsMedian` (`promptLayersOnRecord` says whether it did).
+- `onit-a-follow-up-shadow` (report only): the speed check's second block (three thinking questions, each followed by a "shadowed" follow-up: the routing decision runs alongside, unused). Qwen's first-words median on plain follow-ups against shadowed ones (`shadowCostMs`), the decision's median time, how many decisions arrived before Qwen's first words, and how many would have said Apple.
+- `onit-a-qwen-picture-cache` (report only): picture turns cannot reuse the text prefix in mlx-vlm 0.7.8 (its cache key includes the picture, and a reused start must contain the picture), so this reports that, with the week's look turns' reading time and token counts for comparison.
+- `insights-hardware-sample`, `evals-package-build`: as in `onit-0`.
+- `onit-a-checkup-layouts`: the quick check-up twice for Qwen, with its real instructions: once in the old layout (Apple runs once alongside, as today) and once in the new layout (only the six skills that send TAI's instructions; v6.8.7.4 Gate 3 added "Picks up where you left off"). The instructions come from the app's own `qwenCheckupInstructions('old' | 'new')` and travel to the check-up on loopback; they are never in the receipt. Per skill: `<skill>OldPassed`, `<skill>NewPassed`, `<skill>Samples`, `<skill>Dropped`; Apple's and Qwen's other skills' pass counts; `oldLabelled`/`newLabelled` (results that say which instructions ran).
+
+| Probe | Pass | Fail | Not run |
+|---|---|---|---|
+| `onit-a-qwen-cache` | `CACHE_WARM_FROM_FIRST_TURN`, `READ_TARGET_MISSED` (measured; reading over 1.5 s) | `FIRST_TURN_COLD`, `LATER_TURNS_UNCACHED` | `NO_QWEN_TURNS`, `LOCAI_NOT_RUNNING` |
+| `onit-a-follow-up-shadow` | `MEASURED` | none | `NO_SHADOWED_TURN` |
+| `onit-a-qwen-picture-cache` | none | none | `PICTURE_CACHE_NOT_SUPPORTED` |
+| `onit-a-checkup-layouts` | `CHECKUP_NEW_AT_LEAST_OLD` | `CHECKUP_NEW_WORSE` (the dropped skills are `…Dropped: true`), `INSTRUCTIONS_NOT_APPLIED`, `CHECKUP_INCOMPLETE`, `OLD_…`/`NEW_…` + a check-up code, `ENGINE_NOT_SWIFT` | `CHECKUP_INSTRUCTIONS_NOT_EXPORTED`, `CHECKUP_INSTRUCTIONS_UNREADABLE`, `PLATFORM`, `LOCAI_NOT_RUNNING` |
+
+**Worker settings for Gate 2** (in `.env` or the environment; the launcher passes them to the Qwen worker, which falls back to its default when a value is missing or out of range and reports which ran): `LOCAI_QWEN_APC_CHECKPOINT_INTERVAL` (default 512, 16–4096), `LOCAI_QWEN_APC_CHECKPOINT_ENTRIES` (default 8, 2–64), `LOCAI_QWEN_PRIME_HISTORY` (default on; `0` stops priming the conversation so far).
+
+**Gate 3 (continuity):** before the check-up steps. The speed check now starts a second conversation by itself: its last sentence ("What were we just talking about?", kind `second-conversation` in `scripts/probe/onit-script.json`) is typed after the speed check ends its conversation (as Stop does), so it opens a new one within four hours; when it has been answered the speed check ends that one too, so TAI's handover note is written in idle time. Ty does nothing extra.
+
+- `onit-a-handover-note`: reads the note through the launcher (`GET /tai/memory/handover`), waiting up to five minutes for one written since the speed check began. Who wrote it (`byAppleModel`, `byTemplate`, `byOwnerEdit`), `noteAgeMinutes`, `totalChars` (every line), the app's own Qwen and Apple forms (`renderNote`, `renderCompactNote`, read through esbuild) as `qwenChars`/`appleChars` against `qwenBound` 1,400 and `appleBound` 480 (`qwenWithinBound`, `appleWithinBound`), `aboutLines`, `inProgressLines`, `latelyLines`, `pinnedLines`, `editedLines`; from the first turn records of the speed check's conversations: `firstTurns`, `firstTurnsWithNote` (`continuity.noteChars` above 0), `loadedNoteCharsMedian`, `firstTurnsAfterNoteWritten`, `writtenSinceSpeedCheck`.
+- `onit-a-thread`: the second conversation's first turn record (the speed check's sentence; else any other conversation started since the speed check began). `continued`, `gapMinutes`, `carriedTurns`, `noteChars`, `priorFound` (an earlier conversation was found), `firstSoundMs`, `answerSoundMs`, `secondConversations`, `scriptedStartedNew`. Whether the screen showed "Continuing from …" is not recorded (`screenLineRecorded: false`). Only when no second conversation is on record does it ask Ty to press Stop and type the sentence into a new conversation (`byHand`).
+- `onit-a-recall-topic` (report only): over the speed check (`script…`) and the last seven days (`week…`): `…Turns`, `…WithRecallQuery`, `…Topic` (searched with the conversation's topic line), `…SkippedPointing` (a pointing sentence with no topic recalled nothing), `…RecallWaits` and `…MemoryRecallMedianMs` (the `memory-recall` wait).
+- The new check-up skill **"Picks up where you left off"** (`picks-up-where-left-off`) runs in `onit-a-checkup-layouts` for both models (Apple once, Qwen in both layouts): `picksUpWhereLeftOffApplePassed`, `picksUpWhereLeftOffOldPassed`, `…NewPassed`, `…Samples`. In the insights stages, `insights-checkup-quick` reports it as `picksUpWhereLeftOff<Model>Passed`/`Samples`.
+
+| Probe | Pass | Fail | Not run |
+|---|---|---|---|
+| `onit-a-handover-note` | `NOTE_WRITTEN_AND_LOADED` | `NOTE_WRITTEN_NOT_LOADED` (it existed when a conversation started, and no first turn loaded it), `NOTE_OVER_BOUND`, `NOTE_FORMS_UNREADABLE` | `NO_NOTE_YET` (with the hint: the note is written in idle time after a conversation ends), `NOTE_WRITTEN_AFTER_CONVERSATIONS` (run the stage again), `NO_SPEED_CHECK_TURNS`, `LOCAI_NOT_RUNNING` |
+| `onit-a-thread` | `THREAD_CONTINUED` | `THREAD_STARTED_FRESH_WITHIN_FOUR_HOURS` | `NO_SECOND_CONVERSATION`, `LOCAI_NOT_RUNNING` |
+| `onit-a-recall-topic` | `MEASURED` | none | `NO_TURNS_IN_SEVEN_DAYS`, `NO_RECALL_QUERY_RECORDED` |
+
+**Desk probes after v6.8.7.4:** the Desk Lab stores its once-a-second readings ten seconds at a time (one `sample-batch` row). `sourceRows` unpacks a batch into the per-second rows the desk probes read, and those probes wait 11.5 s before reading.
 
 Stage `pickup-b` no longer holds `pickup-replica-lift` and `pickup-replica-gestures` (raise and frame no longer exist); `desk-pickup` and `desk-handling` take their place.
 

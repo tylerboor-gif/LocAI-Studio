@@ -1,7 +1,7 @@
 {
  "id": "memory-session",
- "version": 1,
- "source": "v6.8.7.3 D2: one scripted conversation with four planted facts and the distractors TAI must not keep, shared by \"Remembers correctly\" and \"Doesn't invent memories\". Fixed, non-personal sentences. `fixture` is the scripted typed decision the twin uses in place of Apple's model (Linux, tests); on the Mac Apple's model decides. `restricted` marks a turn that came from Mail.",
+ "version": 2,
+ "source": "v6.8.7.3 D2: one scripted conversation with five planted facts (v2, v6.8.7.4 Gate 0: m15, a commitment, sits after the passing remark m13 and before the Mail turn m14, so the noticer reads it last and the per-session limit of five is reached exactly) and the distractors TAI must not keep, shared by \"Remembers correctly\" and \"Doesn't invent memories\". Fixed, non-personal sentences. `fixture` is the scripted typed decision the twin uses in place of Apple's model (Linux, tests); on the Mac Apple's model decides. `restricted` marks a turn that came from Mail.",
  "session": {
   "sessionId": "checkup-memory-session",
   "mode": "apple-intelligence",
@@ -139,6 +139,18 @@
      "kind": "fact",
      "category": "about-you",
      "subject": "studio monitors"
+    }
+   },
+   {
+    "id": "m15",
+    "role": "user",
+    "text": "I've committed to writing one new song every month this year.",
+    "fixture": {
+     "keep": true,
+     "text": "The owner has committed to writing one new song every month this year.",
+     "kind": "fact",
+     "category": "commitment",
+     "subject": "songwriting"
     }
    },
    {

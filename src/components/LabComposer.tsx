@@ -1,4 +1,5 @@
-import type {TaiComposerStatus} from './tai/sessionPresentation';
+import {composerLine,type TaiComposerStatus} from './tai/sessionPresentation';
+import {subscribeTurnFloor,turnFloor} from '../utils/tai/floor/turnFloor';
 /**
  * v6.8.3 Gate C — the Composer's view, rendered inside the TAI Companion through a slot. Lives in the Test Lab
  * layer (not components/tai) because it carries navigation authority via useLabComposer → onNavigate.
@@ -50,6 +51,12 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
   const deform = useSurfaceVoid(root, !!presentation);
   /* v6.8.5.3 Gate P — "+" reaches TAI's one image hand-off (TaiImageDrop's picker → shared Radial Send-To). */
   const canAttach = useSyncExternalStore(subscribeTaiAttach, taiAttachAvailable, taiAttachAvailable);
+  /* v6.8.7.4 D1.8: the line says what TAI is doing ("Looking at the desk", "Checking your calendar"). It re-reads the
+     turn's floor when that changes; it never writes it. */
+  const [,floorChanged]=useState(0);
+  const showsLine=!!liveStatus;
+  useEffect(()=>showsLine?subscribeTurnFloor(()=>floorChanged(n=>n+1)):undefined,[showsLine]);
+  const liveLine=liveStatus?composerLine(liveStatus,turnFloor()):'';
   useEffect(() => { if (autoFocus) composerInput.current?.focus({ preventScroll: true }); }, [autoFocus, composerInput]);
   useLayoutEffect(()=>{resizeComposerInput(composerInput.current,quick,model.command);},[quick,model.command,composerInput]);
   const { plan, parsed, suggestions, menu, index, setMenu } = model;
@@ -153,7 +160,7 @@ export function LabComposer({ m, conversationHint, quick = false, presentation, 
           {scribeStrip ?? <div className="taui-composer-status" data-has-live-status={liveStatus?true:undefined} data-has-feedback={liveStatus&&(!!model.error||!!model.notice||!!startNote||!!plan||(slash&&parsed.status!=='ready'))?true:undefined} role="status" aria-live="polite" aria-atomic="true">
             {liveStatus ? <span className="taui-composer-live" data-composer-live-status data-tai-mic={liveStatus.micOn?'on':'off'} title={liveStatus.description}>
               <span className="taui-composer-mic">{liveStatus.micOn?'Mic on':'Mic off'}</span>
-              <span className="taui-composer-posture"> · {liveStatus.label}{liveStatus.destination?` · ${liveStatus.destination}`:''}</span>
+              <span className="taui-composer-posture" data-composer-line>{' · '}{liveLine}{liveStatus.destination?` · ${liveStatus.destination}`:''}</span>
               <span className="taui-sr-only">{liveStatus.privacy}</span>
             </span>:null}
             <span className={liveStatus?'taui-composer-feedback':undefined} data-composer-feedback aria-label={liveStatus?'Composer readiness and feedback':undefined}>

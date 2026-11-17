@@ -13,6 +13,7 @@
 // call: TAI is exactly who he was.
 // Desk pictures go only to the on-device model that sees (the existing look path); never to a cloud model.
 import { taiPrefGet, taiPrefSet, subscribeTaiPrefs } from '../prefsStore';
+import { noteTurnDoing } from '../floor/turnFloor';
 
 export type DeskLookKind = 'none' | 'object' | 'desk';
 export type DeskLookBy = 'demonstrative' | 'router' | 'hand-over' | 'button';
@@ -33,8 +34,12 @@ export function deskSeeAllowed(): boolean { try { return taiPrefGet(SEE_KEY) !==
 export function setDeskSeeAllowed(on: boolean): void { taiPrefSet(SEE_KEY, on ? 'on' : 'off'); }
 export const subscribeDeskSee = (fn: () => void) => subscribeTaiPrefs(key => { if (key === SEE_KEY) fn(); });
 
-/** Takes one look for the turn `text` and arms it for that turn. True when a picture is armed. */
-export type DeskLooker = (kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number) => Promise<boolean>;
+/** Takes one look for the turn `text` and arms it for that turn. True when a picture is armed. `signal`: the turn's own
+ *  (Pause and Stop end the look; v6.8.7.4 D1.1). The looker may also say how to get ready ahead of a look (D1.1):
+ *  `warm` when the Desk Lab starts (vision readiness is checked then, not at look time), `cool` when it ends, and
+ *  `prepare` to take the picture now, when Ty asks, and hold it briefly for the look. */
+export type DeskLooker = ((kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number, signal?: AbortSignal) => Promise<boolean>)
+  & { warm?: () => void; cool?: () => void; prepare?: (kind: 'object' | 'desk', number?: number) => void };
 
 export class DeskSense {
   private objects: Array<{ number: number; name: string | null }> = [];
@@ -50,7 +55,13 @@ export class DeskSense {
   decided(kind: DeskLookKind, failed: boolean, ms: number) { try { if (this.live) this.onDecided?.(kind, failed, ms); } catch { /* a record never breaks a turn */ } }
   constructor(private now: () => number = () => Date.now(), private allowed: () => boolean = deskSeeAllowed) {}
   /** The Desk Lab run started (with a marked work area) or ended. Ending forgets everything (house rule 3). */
-  setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null, whyNot: (() => string | null) | null = null) { this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; } }
+  setLive(live: boolean, looker: DeskLooker | null = null, namer: ((number: number, name: string) => void) | null = null, whyNot: (() => string | null) | null = null) {
+    const was = this.looker;
+    this.live = live; this.looker = live ? looker : null; this.namer = live ? namer : null; this.whyNot = live ? whyNot : null; if (!live) { this.objects = []; this.ind = null; }
+    // v6.8.7.4 D1.1: the looker gets ready when the run starts (vision readiness, once, kept) and lets go when it ends.
+    if (was && was !== this.looker) { try { was.cool?.(); } catch { /* best effort */ } }
+    if (this.looker && this.looker !== was) { try { this.looker.warm?.(); } catch { /* a look will still check */ } }
+  }
   /** D12: "call this the capo" while something is indicated names that object. Returns TAI's sentence, or null when the
    *  message is not that (LocAI's rule, no model; the name is the owner's own words). */
   nameRequest(text: string): string | null {
@@ -73,12 +84,27 @@ export class DeskSense {
   refusal(): string | null { try { return this.whyNot?.() ?? null; } catch { return null; } }
   /** Is the Desk Lab running at all (whatever the switch says)? For the refusal sentence when it is off. */
   get running(): boolean { return this.live; }
-  /** Take the look. False when nothing was armed (no looker, no picture, no model that sees, or the switch is off). */
-  async look(kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number): Promise<boolean> {
+  /** v6.8.7.4 D1.1: Ty is asking (the turn code calls this as the turn starts, before any routing decision): take the
+   *  look's picture NOW and hold it briefly, so a look this turn needs does not wait for one. `want`: what the turn is
+   *  known to want; without it, the object Ty is indicating, else the whole desk. Nothing happens with the Desk Lab off
+   *  or Ty's switch off. The picture is read-only and stays on the Mac; one at most is held, for a few seconds, and an
+   *  unused one is dropped without a trace (it is not a look: no flash, no Activity, no record). Never throws. */
+  prepare(want?: 'object' | 'desk'): void {
+    try {
+      const f = this.fact();
+      if (!f || !this.looker?.prepare) return;
+      const n = f.indicated?.number, kind = want === 'desk' || n == null ? 'desk' : 'object';   // the turn code makes an object look with nothing indicated a desk look
+      this.looker.prepare(kind, kind === 'object' ? n : undefined);
+    } catch { /* getting ready never breaks a turn */ }
+  }
+  /** Take the look. False when nothing was armed (no looker, no picture, no model that sees, or the switch is off).
+   *  `signal`: the turn's own; Pause and Stop end the look (v6.8.7.4 D1.1). */
+  async look(kind: 'object' | 'desk', text: string, by: DeskLookBy, number?: number, signal?: AbortSignal): Promise<boolean> {
     if (!this.live || !this.looker) return false;
+    noteTurnDoing(undefined, 'looking');   // v6.8.7.4 D1.1: the acknowledgment says "Looking at it."
     // An object look without a number is about what Ty is indicating now (the turn code passes none).
     const n = number ?? (kind === 'object' ? this.fact()?.indicated?.number : undefined);
-    try { return await this.looker(kind, text, by, n); } catch { return false; }
+    try { return await (signal ? this.looker(kind, text, by, n, signal) : this.looker(kind, text, by, n)); } catch { return false; }
   }
 }
 export const deskSense = new DeskSense();

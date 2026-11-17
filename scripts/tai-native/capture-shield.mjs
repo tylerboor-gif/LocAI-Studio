@@ -38,12 +38,14 @@ export function createCaptureShield({ waitMs = SHIELD_WAIT_MS, pollMs = SHIELD_P
     return { ok: true };
   }
 
-  function poll(signal) {
+  /** `holdMs` (R4): how long this poll may be held; 0 answers at once (the page asks again shortly). */
+  function poll(signal, holdMs = pollMs) {
     if (pendingLock !== null) { const id = pendingLock; pendingLock = null; return Promise.resolve({ lock: id }); }
     if (pendingRelease !== null) { const id = pendingRelease; pendingRelease = null; return Promise.resolve({ lock: null, release: id }); }
+    if (!(holdMs > 0)) return Promise.resolve({ lock: null });
     return new Promise((resolve) => {
       const entry = { resolve: (v) => { clearTimeout(timer); pollers.delete(entry); resolve(v); } };
-      const timer = setTimeout(() => entry.resolve({ lock: null }), pollMs);
+      const timer = setTimeout(() => entry.resolve({ lock: null }), Math.min(pollMs, holdMs));
       pollers.add(entry);
       signal?.addEventListener?.('abort', () => entry.resolve({ lock: null }), { once: true });
     });

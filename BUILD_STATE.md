@@ -1,4 +1,27 @@
-# v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
+# v6.8.7.4 — On It (CLOSED WITH OWNER-ACCEPTED EXCEPTIONS; ready for Ty to merge)
+
+**CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version **6.8.7.4** (`package.json`,
+`package-lock.json`, `APP_VERSION`). Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156` (the v6.8.7.3 merge,
+PR #110). **The candidate is the branch tip** (named in the session report; nothing is pushed after it). The last product code is
+`a59f943d` (the last corrective, J1); the close adds documents and the version number only.
+
+- **Built:** Gates 0–6 and every corrective round, in the build folder ([CLOSEOUT](docs/build-contract/v6.8.7.4/CLOSEOUT.md) has
+  them gate by gate). Linux-verified; Ty's probe receipts on issue #101 are the Mac evidence. No owner-Mac acceptance is claimed.
+- **Targets met** (latest receipts): thinking turn acknowledgment 1.2 s and answer 3.95 s; follow-up 1.2 s / 3.2 s; desk look
+  1.7 s / 8.8 s; the jobs part written in 6.7 s and said aloud. **Missed:** Qwen reading 1.8 s against 1.5 s; replies never heard
+  14.4% for the week (about 4% since reasons were recorded); knowing Ty has finished under 1 s (the early close stays off):
+  all three **owner-accepted**. **Missed and not on Ty's accepted list:** the light turn's first sound 3.02 s against 3.0 s;
+  the week's worst-tenth wait before routing 1.15 s against 0.5 s (0.07–0.36 s on the scripted turns).
+- **Owner-accepted exceptions:** the above three; the heartbeat's notification check and Mail step not run; the Mac's mute
+  setting not read.
+- **Carried:** to the Hub build, the build after it, and after the Hub build; Apple's model on pictures is still Ty's decision
+  ([CLOSEOUT](docs/build-contract/v6.8.7.4/CLOSEOUT.md#carried)). The instruction audit is settled ([INSTRUCTION_AUDIT](docs/build-contract/v6.8.7.4/INSTRUCTION_AUDIT.md#gate-7-resolution-2026-11-17-the-close)).
+- **Verified at the close (Linux):** typecheck, production build (with the version check and design lint), and `check:design`: pass.
+  No other test was run (no file changed in the close is code).
+- **Grid: modernization on its own branch; Ty merges v6.8.7.4 first, then that branch, then starts the grid on main.** This build
+  did not touch or dispatch the grid. Ty's hands-on list: [GATE_7](docs/build-contract/v6.8.7.4/GATE_7.md). Status: [RESUME](RESUME.md).
+
+# v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; merged into main at 2cb96156, PR #110)
 
 **CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version 6.8.7.3. Branch `claude/brave-fermat-w9igus` from
 `main` at `25e25e69`. The candidate is the branch tip of the push that records this (its SHA is in the session report).
@@ -9,7 +32,7 @@ INCOMPLETE evidence, never a pass or a fail.** The preflight now reports the com
 not yet classified (the Swift is identical to `main` and passes on Linux; a sandbox diagnostic is waiting for the sandbox Mac).
 Ty accepted both failures ("we'll fix it next time"); the testing apparatus / grid modernization effort from this build **remains OPEN**, carried to v6.8.7.4. No product code, test or grading rule changed. Separately, the sandbox CI on `609c6f4e` (run 43731794850, not the grid) passed
 except `evals-package-build` (no full Xcode on the VM; environment; Ty accepted it). Pull request #110 (updated to the final tip)
-is open for Ty to review and merge.
+was open for Ty to review and merge; it is merged (`main` at `2cb96156`, the base of v6.8.7.4).
 
 **What is built:** every gate of the plan (routing, memory and its screen, Mac-side store, Say and late delivery, source
 pills, talking over TAI, check-up skills, cleanup) and the reworked Desk Lab (corners, desk memory, numbered objects,

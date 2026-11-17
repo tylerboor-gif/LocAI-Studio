@@ -33,7 +33,43 @@ const MIGRATIONS = [
     CREATE INDEX entries_time ON entries(created_at);
     CREATE INDEX entries_dup ON entries(capability_id, duplicate_key, created_at);
     CREATE INDEX events_entry ON events(entry_id, seq);`),
+  // v6.8.7.4 D4: jobs live beside the entries they produce. One row per job; the row is its current state.
+  (db) => db.exec(`
+    CREATE TABLE jobs (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, kind TEXT NOT NULL, state TEXT NOT NULL, origin TEXT NOT NULL, heavy INTEGER NOT NULL, record TEXT NOT NULL);
+    CREATE INDEX jobs_time ON jobs(created_at);
+    CREATE INDEX jobs_state ON jobs(state);`),
 ];
+
+/* ── v6.8.7.4 D4 — jobs ──
+   Anything slower than TAI's first sound is a named job: a kind, a plain title, a state, a progress line, a result, where
+   it came from, times, and whether it is heavy. The page's queue (src/utils/tai/jobs/queue.ts) runs them; this table is
+   where they are kept so the board can show them and a restart can offer an unfinished one again. Nothing here runs
+   anything. */
+export const JOB_STATES = Object.freeze(['queued', 'running', 'waiting-on-you', 'done', 'failed', 'cancelled']);
+export const JOB_ORIGINS = Object.freeze(['conversation', 'heartbeat', 'automation']);
+/** v6.8.7.4 (J1): why a queued job waits, as the page's queue says it (jobs/queue.ts JOB_WAIT_REASONS). */
+export const JOB_WAIT_REASONS = Object.freeze(['turn', 'heavy-job', 'quiet', 'idle']);
+const MAX_JOBS = 2000, JOB_KEEP_DAYS = 30;
+function validateJob(j) {
+  if (!j || typeof j !== 'object') throw invalid('A job is an object.');
+  if (typeof j.id !== 'string' || !/^job-[a-z0-9-]{4,80}$/.test(j.id)) throw invalid('A job needs a job-… id.');
+  if (typeof j.kind !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(j.kind)) throw invalid('A job needs a kind.');
+  if (!JOB_STATES.includes(j.state)) throw invalid(`state must be one of ${JOB_STATES.join(', ')}.`);
+  if (!JOB_ORIGINS.includes(j.origin)) throw invalid(`origin must be one of ${JOB_ORIGINS.join(', ')}.`);
+  const t = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+  return { id: j.id, kind: j.kind, title: str(j.title, 200), state: j.state, progress: str(j.progress, 200), result: j.result == null ? null : str(j.result, 4000), origin: j.origin, heavy: j.heavy === true,
+    createdAt: t(j.createdAt), startedAt: t(j.startedAt), endedAt: t(j.endedAt), sessionId: j.sessionId ? str(j.sessionId, 120) : null, turnId: j.turnId ? str(j.turnId, 120) : null,
+    activityIds: Array.isArray(j.activityIds) ? j.activityIds.filter(x => typeof x === 'string' && /^act-[a-z0-9-]{4,80}$/.test(x)).slice(0, 20) : [],
+    error: j.error ? str(j.error, 300) : null, delivered: ['spoken', 'board'].includes(j.delivered) ? j.delivered : null, seen: j.seen === true, offeredAgain: j.offeredAgain === true,
+    restricted: j.restricted === true,
+    // v6.8.7.4 (C1, the close): kept so the board and the probe can tell how a job ended and whether a turn held it.
+    // Before, `why` was dropped here, so a "never mind" cancel read the same as any other (onit-b-jobs: 0 never-mind).
+    ...(typeof j.why === 'string' && /^[a-z][a-z-]{1,39}$/.test(j.why) ? { why: j.why } : {}),
+    ...(Number.isFinite(j.held) && j.held > 0 ? { held: Math.min(1000, Math.round(j.held)) } : {}),
+    ...(j.released === true ? { released: true } : {}), ...(j.inTurn === true ? { inTurn: true } : {}), ...(j.turnOnly === true ? { turnOnly: true } : {}),
+    // v6.8.7.4 (J1): why a queued job waits, so the probe reads what the card says (the line itself is `progress`).
+    ...(JOB_WAIT_REASONS.includes(j.waitReason) ? { waitReason: j.waitReason } : {}) };
+}
 
 const invalid = (m) => Object.assign(new Error(m), { code: 'invalid' });
 const str = (v, n = MAX_TEXT) => (typeof v === 'string' ? v : v == null ? '' : String(v)).slice(0, n);
@@ -58,6 +94,7 @@ function validateEntry(e) {
     inputs: str(e.inputs, 400),
     verification: { spec: e.verification?.spec ? str(e.verification.spec, 200) : null, channel: e.verification?.channel ? str(e.verification.channel, 20) : null },
     duplicateKey: e.duplicateKey ? str(e.duplicateKey, 80) : null,
+    ...(typeof e.jobId === 'string' && /^job-[a-z0-9-]{4,80}$/.test(e.jobId) ? { jobId: e.jobId } : {}),   // v6.8.7.4 D4: the job this entry belongs to
     undo: e.undo ? { kind: str(e.undo.kind, 20), capabilityId: e.undo.capabilityId ? str(e.undo.capabilityId, 200) : null, instructions: e.undo.instructions ? str(e.undo.instructions, 300) : null, args: e.undo.args && typeof e.undo.args === 'object' ? JSON.parse(JSON.stringify(e.undo.args).slice(0, 600)) : null } : null,
     evidence: e.evidence && typeof e.evidence === 'object' ? JSON.parse(JSON.stringify(e.evidence).slice(0, 2000)) : null,
     money: null, globalLedgerRefs: refs,
@@ -163,6 +200,38 @@ export function createActivityStore({ dir, now = () => Date.now() }) {
     return { entries: n, byEffect, retention: retention(), path: store.path, journal: store.jsonlPath };
   }
 
+  // ── v6.8.7.4 D4: jobs ──
+  const jobRow = (r) => (r ? { ...JSON.parse(r.record), createdAt: r.created_at, updatedAt: r.updated_at } : null);
+  /** Create or update a job (the row is the job's current state; its history is the journal). */
+  function jobPut(raw) {
+    const j = validateJob(raw), at = now();
+    const had = db.prepare('SELECT created_at FROM jobs WHERE id = ?').get(j.id);
+    const created = had?.created_at ?? j.createdAt ?? at;
+    db.prepare('INSERT INTO jobs (id, created_at, updated_at, kind, state, origin, heavy, record) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at, state = excluded.state, record = excluded.record')
+      .run(j.id, created, at, j.kind, j.state, j.origin, j.heavy ? 1 : 0, JSON.stringify({ ...j, createdAt: created }));
+    journal('job', { id: j.id, kind: j.kind, state: j.state, origin: j.origin, heavy: j.heavy });   // no title, progress or result in the journal
+    if (!had) { const n = db.prepare('SELECT COUNT(*) AS n FROM jobs').get().n; if (n > MAX_JOBS) db.prepare('DELETE FROM jobs WHERE id IN (SELECT id FROM jobs ORDER BY created_at DESC LIMIT -1 OFFSET ?)').run(MAX_JOBS); }
+    return jobRow(db.prepare('SELECT * FROM jobs WHERE id = ?').get(j.id));
+  }
+  const jobGet = (id) => jobRow(db.prepare('SELECT * FROM jobs WHERE id = ?').get(String(id)));
+  function jobList({ limit = 100, open = false } = {}) {
+    db.prepare("DELETE FROM jobs WHERE created_at < ? AND state IN ('done', 'failed', 'cancelled')").run(now() - JOB_KEEP_DAYS * 86400000);
+    const rows = open ? db.prepare("SELECT * FROM jobs WHERE state IN ('queued', 'running', 'waiting-on-you') ORDER BY created_at DESC LIMIT ?").all(Math.max(1, Math.min(Number(limit) || 100, 500)))
+      : db.prepare('SELECT * FROM jobs ORDER BY created_at DESC LIMIT ?').all(Math.max(1, Math.min(Number(limit) || 100, 500)));
+    return rows.map(jobRow);
+  }
+  /** After a launcher restart nothing that was queued or running is still running. A job Ty asked for is offered again on
+   *  the board (waiting on him, never re-run silently); the heartbeat's and automations' simply end as cancelled. */
+  function jobRecover() {
+    const stale = db.prepare("SELECT * FROM jobs WHERE state IN ('queued', 'running')").all().map(jobRow);
+    for (const j of stale) {
+      const mine = j.origin === 'conversation';
+      jobPut({ ...j, state: mine ? 'waiting-on-you' : 'cancelled', progress: mine ? 'LocAI restarted before this finished. Run it again?' : 'LocAI restarted before this finished.', offeredAgain: mine, endedAt: mine ? null : now(), seen: false });
+    }
+    return stale.length;
+  }
+  const recoveredJobs = jobRecover();
+
   async function handle(url, req, json) {
     const isGet = req.method === 'GET';
     const g = guardRequest(req, { mutating: !isGet });
@@ -173,11 +242,14 @@ export function createActivityStore({ dir, now = () => Date.now() }) {
         if (p === 'status') { json(200, status()); return true; }
         if (p === 'list') { json(200, { entries: list({ limit: url.searchParams.get('limit'), effect: url.searchParams.get('effect'), outcome: url.searchParams.get('outcome') }) }); return true; }
         if (p === 'entry') { const e = get(url.searchParams.get('id') ?? ''); json(e ? 200 : 404, e ? { entry: e } : { error: 'No such activity entry.' }); return true; }
+        if (p === 'jobs') { json(200, { jobs: jobList({ limit: url.searchParams.get('limit'), open: url.searchParams.get('open') === '1' }), recoveredAtStart: recoveredJobs }); return true; }
+        if (p === 'job') { const j = jobGet(url.searchParams.get('id') ?? ''); json(j ? 200 : 404, j ? { job: j } : { error: 'No such job.' }); return true; }
         if (p === 'export') { const f = url.searchParams.get('format') === 'csv' ? 'csv' : 'json'; json(200, f === 'csv' ? { csv: exportAll('csv') } : exportAll('json')); return true; }
         json(404, { error: 'unknown activity route' }); return true;
       }
       const { body, error } = await readBoundedJson(req, 256 * 1024);
       if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+      if (p === 'job') { json(200, { job: jobPut(body?.job) }); return true; }
       if (p === 'append') { json(200, { entry: append(body?.entry) }); return true; }
       if (p === 'event') { json(200, { entry: event(String(body?.entryId ?? ''), String(body?.kind ?? ''), body?.data ?? {}) }); return true; }
       if (p === 'duplicate') { json(200, { match: duplicate(body?.capabilityId, body?.key, body?.windowMs) }); return true; }
@@ -187,7 +259,7 @@ export function createActivityStore({ dir, now = () => Date.now() }) {
     } catch (e) { json(e.code === 'invalid' ? 422 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, append, event, get, list, duplicate, isVerified, retention, setRetention, remove, exportAll, status, close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, jobPut, jobGet, jobList, jobRecover, append, event, get, list, duplicate, isVerified, retention, setRetention, remove, exportAll, status, close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 export const activityDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'activity');

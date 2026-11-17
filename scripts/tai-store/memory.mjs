@@ -34,6 +34,25 @@ const MAX_EPISODES = 500;
 // only citing an Activity Ledger entry whose current outcome is verified (`isVerifiedActivity`). Anything else is refused.
 export const MEMORY_BACKENDS = Object.freeze(['apple-nl', 'keyword', 'browser']);
 const MAX_TEXT = 2000, MAX_MEMORIES = 10000, EMBED_BATCH = 32;
+// v6.8.7.4 D3 — the handover note: one row of its own kind ('handover') in this store, not a memory. TAI writes it for
+// himself after a conversation (src/utils/tai/memory/handoverNote.ts); it READS memories and is never one: list, search,
+// recall, the counts, noticing and the generic edit routes never see it. Only /tai/memory/handover reads and writes it.
+export const HANDOVER_KIND = 'handover';
+export const HANDOVER_ID = 'tai-handover-note';
+export const HANDOVER_SCHEMA = 'locai-tai-handover/1';
+export const HANDOVER_BY = Object.freeze(['apple-model', 'template', 'owner-edit']);
+const HANDOVER_SECTIONS = Object.freeze(['about', 'inProgress', 'lately']);
+const HANDOVER_MAX_LINES = 12, HANDOVER_MAX_LINE = 300;
+/** The note as the store keeps it, or null when what was sent is not a note. Lines are plain text; nothing else is kept. */
+export function sanitizeHandoverNote(n) {
+  if (!n || typeof n !== 'object' || !HANDOVER_BY.includes(n.by) || !Number.isFinite(n.writtenAt) || !n.sections || typeof n.sections !== 'object') return null;
+  const sections = {};
+  for (const k of HANDOVER_SECTIONS) {
+    const lines = Array.isArray(n.sections[k]) ? n.sections[k] : [];
+    sections[k] = lines.slice(0, HANDOVER_MAX_LINES).map(l => ({ text: String(l?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, HANDOVER_MAX_LINE), ...(l?.pinned === true ? { pinned: true } : {}), ...(l?.edited === true ? { edited: true } : {}), ...(Number.isFinite(l?.at) ? { at: Math.floor(l.at) } : {}) })).filter(l => l.text);
+  }
+  return { schema: HANDOVER_SCHEMA, writtenAt: Math.floor(n.writtenAt), by: n.by, sections };
+}
 
 const MIGRATIONS = [
   (db) => db.exec(`
@@ -105,7 +124,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
 
   function get(id) { return row(db.prepare('SELECT * FROM memories WHERE id = ?').get(String(id))) ?? null; }
   function list({ includeDeleted = false, limit = 500 } = {}) {
-    return db.prepare(`SELECT * FROM memories ${includeDeleted ? '' : 'WHERE deleted_at IS NULL'} ORDER BY updated_at DESC LIMIT ?`).all(Math.max(1, Math.min(Number(limit) || 500, MAX_MEMORIES))).map(row);
+    return db.prepare(`SELECT * FROM memories WHERE kind != '${HANDOVER_KIND}' ${includeDeleted ? '' : 'AND deleted_at IS NULL'} ORDER BY updated_at DESC LIMIT ?`).all(Math.max(1, Math.min(Number(limit) || 500, MAX_MEMORIES))).map(row);
   }
   /** The "TAI learned" log. Each entry also carries the memory's tier now, why it was kept and when it fades. */
   function learnedLog(limit = 100, { tier = null } = {}) {
@@ -148,7 +167,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const importKey = typeof m?.importKey === 'string' ? m.importKey.slice(0, 80) : null;
     if (importKey) { const dup = db.prepare('SELECT id FROM memories WHERE import_key = ?').get(importKey); if (dup) return { memory: get(dup.id), duplicate: true }; }
     // The same words already remembered (and not deleted) are not stored twice.
-    const same = db.prepare('SELECT id FROM memories WHERE deleted_at IS NULL AND lower(text) = lower(?)').get(v.text);
+    const same = db.prepare(`SELECT id FROM memories WHERE deleted_at IS NULL AND kind != '${HANDOVER_KIND}' AND lower(text) = lower(?)`).get(v.text);
     if (same) {
       // Said again in so many words: an explicit "remember…" makes it core; a noticed repeat reinforces it.
       if (tier === 'core') promoteToCore(same.id, by, turnRef);
@@ -156,7 +175,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       return { memory: get(same.id), duplicate: true };
     }
     if (v.kind !== 'episode' && (tier === 'noticed' || tier === 'core')) {
-      const live = db.prepare("SELECT * FROM memories WHERE deleted_at IS NULL AND kind != 'episode' AND source != 'tai-verified'").all();
+      const live = db.prepare("SELECT * FROM memories WHERE deleted_at IS NULL AND kind NOT IN ('episode', 'handover') AND source != 'tai-verified'").all();
       // A near-duplicate reinforces instead of adding a row (D2).
       const near = live.map(r => ({ r, sim: wordSimilarity(r.text, v.text) })).filter(x => x.sim >= NEAR_DUPLICATE).sort((a, b) => b.sim - a.sim)[0];
       if (near && tier === 'noticed') { reinforce(near.r.id, 'said-again', { by, turnRef }); return { memory: get(near.r.id), duplicate: true, reinforced: true }; }
@@ -167,7 +186,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
       if (key) for (const r of live) if (r.id !== near?.r.id && subjectKey(r.subject) === key && (r.category ?? null) === (v.category ?? null) && !(tier === 'noticed' && r.tier === 'core')) pendingSupersede.push(r.id);
       if (tier === 'noticed' && live.some(r => r.tier === 'core' && key && subjectKey(r.subject) === key)) return { memory: null, duplicate: false, refused: 'core-memory-on-this-subject' };
     }
-    const id = typeof m?.id === 'string' && /^[\w-]{6,64}$/.test(m.id) ? m.id : `mem-${randomBytes(8).toString('hex')}`, t = now();
+    const id = typeof m?.id === 'string' && /^[\w-]{6,64}$/.test(m.id) && m.id !== HANDOVER_ID ? m.id : `mem-${randomBytes(8).toString('hex')}`, t = now();
     const createdAt = v.kind === 'episode' && Number.isFinite(m?.createdAt) && m.createdAt > 0 && m.createdAt <= t ? Math.floor(m.createdAt) : t;
     db.prepare('INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, import_key, tier, expires_at, category, subject, why) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
       .run(id, v.text, v.kind, v.source, createdAt, t, JSON.stringify(v.refs), importKey, tier, tier === 'noticed' ? t + NOTICED_TTL_MS : null, v.category, v.subject, v.why);
@@ -186,7 +205,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
    *  the 30 days; after PROMOTE_AFTER a noticed memory becomes known and no longer fades. */
   function reinforce(id, reason, { by = 'tai', turnRef = null } = {}) {
     const m = get(id);
-    if (!m || m.deletedAt) return null;
+    if (!m || m.deletedAt || m.kind === HANDOVER_KIND) return null;
     if (m.tier !== 'noticed') { db.prepare('UPDATE memories SET last_used_at = ? WHERE id = ?').run(now(), id); return get(id); }
     const count = m.reinforcedCount + 1, promoted = count >= PROMOTE_AFTER;
     db.prepare('UPDATE memories SET reinforced_count = ?, expires_at = ?, tier = ?, updated_at = ? WHERE id = ?').run(count, promoted ? null : now() + NOTICED_TTL_MS, promoted ? 'known' : 'noticed', now(), id);
@@ -235,7 +254,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     const out = [];
     for (const id of (Array.isArray(ids) ? ids : []).slice(0, 24)) {
       const m = get(String(id));
-      if (!m || m.deletedAt) continue;
+      if (!m || m.deletedAt || m.kind === HANDOVER_KIND) continue;
       db.prepare('UPDATE memories SET last_used_at = ?, confirmed_at = COALESCE(confirmed_at, ?) WHERE id = ?').run(now(), confirmed ? now() : null, m.id);
       out.push(doReinforce ? reinforce(m.id, 'used-uncorrected', { turnRef }) : get(m.id));
     }
@@ -245,7 +264,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
    *  own words (known), and the wrong memory stays only in the log. Core memories are changed only by the owner's hand. */
   function correct(id, { replacement = null, turnRef = null } = {}) {
     const old = get(String(id));
-    if (!old || old.deletedAt) return { corrected: false };
+    if (!old || old.deletedAt || old.kind === HANDOVER_KIND) return { corrected: false };
     if (old.tier === 'core' || old.source === 'tai-verified') return { corrected: false, reason: 'core' };
     const text = typeof replacement === 'string' ? replacement.replace(/\s+/g, ' ').trim().slice(0, 300) : '';
     if (!text) { remove(old.id, { by: 'owner-correction' }); return { corrected: true, removed: true }; }
@@ -288,7 +307,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
 
   function update(id, patch, { by = 'owner' } = {}) {
     const before = get(id);
-    if (!before || before.deletedAt) throw invalid('No such memory.');
+    if (!before || before.deletedAt || before.kind === HANDOVER_KIND) throw invalid('No such memory.');
     if (before.source === 'tai-verified') throw invalid('A verified outcome is not edited; delete it instead (its Activity entry stays).');
     const v = validate({ ...before, ...patch, source: before.source });
     db.prepare('UPDATE memories SET text = ?, kind = ?, updated_at = ? WHERE id = ?').run(v.text, v.kind, now(), id);
@@ -303,7 +322,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   /** A delete is a delete: the text leaves the store, the vectors, the learned log and the journal. */
   function remove(id, { by = 'owner', action = 'deleted' } = {}) {
     const before = get(id);
-    if (!before || before.deletedAt) return { removed: false };
+    if (!before || before.deletedAt || before.kind === HANDOVER_KIND) return { removed: false };
     db.exec('BEGIN');
     try {
       db.prepare("UPDATE memories SET text = '', deleted_at = ?, updated_at = ? WHERE id = ?").run(now(), now(), id);   // import_key kept: re-importing never brings it back
@@ -469,17 +488,35 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
   }
 
   function status() {
-    const counts = db.prepare("SELECT source, COUNT(*) AS n FROM memories WHERE deleted_at IS NULL GROUP BY source").all();
-    const byModel = db.prepare('SELECT v.model, COUNT(*) AS n FROM vectors v JOIN memories m ON m.id = v.memory_id WHERE m.deleted_at IS NULL GROUP BY v.model').all();
+    const counts = db.prepare("SELECT source, COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND kind != 'handover' GROUP BY source").all();
+    const byModel = db.prepare("SELECT v.model, COUNT(*) AS n FROM vectors v JOIN memories m ON m.id = v.memory_id WHERE m.deleted_at IS NULL AND m.kind != 'handover' GROUP BY v.model").all();
     const live = counts.reduce((n, r) => n + r.n, 0), model = currentModel();
     return { manifest: { contract: 1, id: 'tai-memory-launcher', version: '1', location: 'launcher', authority: 'canonical', embedding: { backend: backend(), model } },
       memories: live, bySource: Object.fromEntries(counts.map(r => [r.source, r.n])),
-      byTier: Object.fromEntries(db.prepare("SELECT tier, COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND kind != 'episode' GROUP BY tier").all().map(r => [r.tier, r.n])),
+      byTier: Object.fromEntries(db.prepare("SELECT tier, COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND kind NOT IN ('episode', 'handover') GROUP BY tier").all().map(r => [r.tier, r.n])),
       episodes: db.prepare("SELECT COUNT(*) AS n FROM memories WHERE deleted_at IS NULL AND kind = 'episode'").get().n, vectors: Object.fromEntries(byModel.map(r => [r.model, r.n])),
       pending: model ? Math.max(0, live - (byModel.find(r => r.model === model)?.n ?? 0)) : (backend() === 'keyword' ? 0 : live),
       probeAging: probeAgingAllowed(), import: setting('import', null), reindexedAt: setting('reindexedAt', null), path: store.path, journal: store.jsonlPath, embedderAvailable: !!embedder, priority: priorityStats() };
   }
-  function exportAll() { return { schema: 'locai-tai-memory-export/1', exportedAt: new Date(now()).toISOString(), status: status(), memories: list({ limit: MAX_MEMORIES }), learned: learnedLog(1000) }; }
+  function exportAll() { return { schema: 'locai-tai-memory-export/1', exportedAt: new Date(now()).toISOString(), status: status(), memories: list({ limit: MAX_MEMORIES }), learned: learnedLog(1000), handover: handoverGet() }; }
+
+  // ── v6.8.7.4 D3: the handover note (one row, kind 'handover'; see HANDOVER_KIND) ──
+  function handoverGet() {
+    const r = db.prepare('SELECT * FROM memories WHERE id = ? AND kind = ? AND deleted_at IS NULL').get(HANDOVER_ID, HANDOVER_KIND);
+    if (!r) return null;
+    try { return sanitizeHandoverNote(JSON.parse(r.text)); } catch { return null; }
+  }
+  /** Replace the note (TAI's rewrite or the owner's edit). Writes nothing else: no memory, no vector, no "TAI learned" entry. */
+  function handoverPut(n) {
+    const note = sanitizeHandoverNote(n);
+    if (!note) throw invalid('That is not a handover note.');
+    const text = JSON.stringify(note), t = now();
+    if (text.length > 16000) throw invalid('The handover note is too long.');
+    if (db.prepare('SELECT id FROM memories WHERE id = ?').get(HANDOVER_ID)) db.prepare('UPDATE memories SET text = ?, kind = ?, source = ?, updated_at = ?, deleted_at = NULL WHERE id = ?').run(text, HANDOVER_KIND, 'tai-handover', t, HANDOVER_ID);
+    else db.prepare("INSERT INTO memories (id, text, kind, source, created_at, updated_at, source_refs, tier) VALUES (?, ?, ?, ?, ?, ?, '[]', 'known')").run(HANDOVER_ID, text, HANDOVER_KIND, 'tai-handover', t, t);
+    journal('handover', { by: note.by, writtenAt: note.writtenAt });   // the journal records that it changed, not its text
+    return note;
+  }
 
   async function handle(url, req, json) {
     if (!url.pathname.startsWith('/tai/memory/')) return false;
@@ -493,10 +530,12 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
         if (p === 'list') { json(200, { memories: list({ includeDeleted: url.searchParams.get('deleted') === '1', limit: Number(url.searchParams.get('limit')) || 500 }) }); return true; }
         if (p === 'learned') { json(200, { log: learnedLog(Number(url.searchParams.get('limit')) || 100, { tier: url.searchParams.get('tier') }) }); return true; }
         if (p === 'export') { json(200, exportAll()); return true; }
+        if (p === 'handover') { json(200, { note: handoverGet() }); return true; }
         json(404, { error: 'unknown memory route' }); return true;
       }
       const { body, error } = await readBoundedJson(req, 6 * 1024 * 1024);
       if (error) { json(400, { error: 'Bad or oversized request.' }); return true; }
+      if (p === 'handover') { json(200, { note: handoverPut(body?.note) }); return true; }
       if (p === 'put') { json(200, put(body?.memory, { by: body?.by === 'tai' ? 'tai' : body?.by === 'verifier' ? 'verifier' : 'owner', turnRef: typeof body?.turnRef === 'string' ? body.turnRef.slice(0, 120) : null })); return true; }
       if (p === 'update') { json(200, { memory: update(String(body?.id ?? ''), { text: body?.text, kind: body?.kind }) }); return true; }
       if (p === 'remove') { json(200, remove(String(body?.id ?? ''))); return true; }
@@ -514,7 +553,7 @@ export function createMemoryStore({ dir, now = () => Date.now(), embedder = null
     } catch (e) { json(e.code === 'invalid' ? 422 : e.code === PROBE_AGING_OFF ? 403 : 500, { error: String(e?.message ?? e), code: e.code ?? 'error' }); return true; }
   }
 
-  return { handle, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
+  return { handle, handoverGet, handoverPut, put, get, list, update, remove, search, reinforce, noteUse, correct, expire, forgetNoticed, probeExpire, setProbeAging, setBackend, importFiles, status, exportAll, learnedLog, index, idle: () => indexing ?? Promise.resolve(), close: () => store.close(), path: store.path, jsonlPath: store.jsonlPath };
 }
 
 /** The marker the pickup-memory probe puts on its scripted session and turn ids (and so on the source refs of every

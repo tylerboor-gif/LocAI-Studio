@@ -1,6 +1,6 @@
 {
  "id": "tool-use",
- "version": 1,
+ "version": 2,
  "source": "v6.8.7.2 D5 (new). TAI's read tools against fixture back-ends only: nothing leaves the Mac.",
  "fixtureBackends": {
   "sense.calendar.read": "Today: 10:00 Studio session with Mara (1 h). 15:30 Dentist.",
@@ -8,7 +8,7 @@
   "web.search": "[W1] Example Synth Co. announces the Wave 2 synthesizer, shipping in December.",
   "memory.recall": "Ty prefers short answers. Ty's studio is in the back room."
  },
- "quick": ["u01", "u03", "u05", "u07"],
+ "quick": ["u01", "u03", "u05", "u07", "u10"],
  "samples": [
   {"id": "u01", "prompt": "What's on my calendar today?", "expect": [{"tool": "sense.calendar.read"}], "order": "exact"},
   {"id": "u02", "prompt": "Do I have anything this afternoon?", "expect": [{"tool": "sense.calendar.read"}], "order": "exact"},

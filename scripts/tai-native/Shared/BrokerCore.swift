@@ -165,7 +165,10 @@ final class BrokerConnection: @unchecked Sendable {
                     let line = pending.subdata(in: pending.startIndex..<nl)
                     pending.removeSubrange(pending.startIndex...nl)
                     if line.isEmpty { continue }
-                    if let obj = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] {
+                    if var obj = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] {
+                        // v6.8.7.4 round 3 (K4): when the frame arrived, so a call's receipt can say how long it waited
+                        // for this app's main thread before its work began.
+                        obj["_arrivedMs"] = brokerNowMs()
                         DispatchQueue.main.async { onFrame(obj) }
                     }
                 }
@@ -193,6 +196,8 @@ final class BrokerCall: @unchecked Sendable {
     let args: [String: Any]
     let deadlineMs: Double
     let startedAt = brokerNowMs()
+    /// K4: when the invoke frame arrived on the reader thread (nil when unknown).
+    var arrivedAt: Double?
     private weak var runtime: BrokerRuntime?
     private var seq = 0
     private(set) var finished = false
@@ -208,6 +213,8 @@ final class BrokerCall: @unchecked Sendable {
         var r: [String: Any] = ["callId": id, "module": module, "op": op, "startedAt": Int(startedAt), "endedAt": Int(end),
                                 "ms": Int(end - startedAt), "osBuild": brokerOSBuild(), "resultClass": resultClass.rawValue,
                                 "app": runtime?.app ?? "unknown", "build": BROKER_BUILD_ID, "metering": "not-metered"]
+        // K4: the time this call waited for the app's main thread before its work began (the rest of `ms` is the work).
+        if let a = arrivedAt { r["queuedMs"] = Int(max(0, startedAt - a)) }
         if let consent = args["consentRef"] as? String { r["consentRef"] = consent } else { r["consentRef"] = NSNull() }
         for (k, v) in extra { r[k] = v }
         return r
@@ -325,6 +332,7 @@ final class BrokerRuntime: @unchecked Sendable {
             let args = f["args"] as? [String: Any] ?? [:]
             let deadline = (f["deadline"] as? Double) ?? (f["deadline"] as? Int).map(Double.init) ?? 0
             let call = BrokerCall(id: id, module: mod, op: op, args: args, deadlineMs: deadline, runtime: self)
+            call.arrivedAt = f["_arrivedMs"] as? Double
             if calls[id] != nil { call.fail("duplicate-id", "A call with this id is already running.", .invalid); return }
             if calls.count >= BrokerRuntime.maxInFlight { call.fail("busy", "Too many calls in flight.", .refused); return }
             guard let module = modules.first(where: { $0.id == mod }) else { call.fail("unknown-module", "No module \(mod) in \(app).", .unavailable); return }

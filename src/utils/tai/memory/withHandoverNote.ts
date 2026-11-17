@@ -1,0 +1,115 @@
+// ── memory/withHandoverNote.ts (v6.8.7.4 D3) — every local conversation starts with TAI's note, and carries on a recent one ──
+// Sits next to withMemory (host.ts wraps every local mode: withHandoverNote(withMemory(…))). At the start of a
+// conversation it loads, once:
+//   · the handover note (handoverNote.ts): passed on every turn of the conversation as `context.handoverNote` (Qwen's
+//     form) and `context.handoverNoteCompact` (Apple's), the same text all conversation long, so the slow layer stays
+//     put (D2). It never goes into memory, and recall never returns it.
+//   · the thread (thread.ts): within four hours of the end of Ty's last own local conversation, its saved summary and
+//     its last two turns come first in `context.history`, marked as earlier context, with their restrictions. Ty can
+//     drop them for this conversation ("Start fresh"). Remote-device and trigger turns never carry a thread.
+// The conversation's first turn record says which it was (telemetry/continuity.ts). Stop and ending are unchanged.
+import type { TaiResponder, TaiResponderContext } from '../responder';
+import type { TaiSessionMode } from '../sessionProtocol';
+import { timedWait } from '../telemetry/turnTimings';
+import { noteTurnContinuity } from '../telemetry/continuity';
+import { resolveOrigin } from '../origin/turnOrigin';
+import { loadHandoverNote, type LoadedNote } from './handoverNote';
+import { resolveThread, THREAD_INTO_MODES, type CarriedThread, type ThreadDeps } from './thread';
+import { noteNextTopic, topicLine } from './recallTopic';
+import { announceConversationNote } from './conversationNote';
+
+export interface ContinuityDeps extends ThreadDeps {
+  loadNote?: () => Promise<LoadedNote | null>;
+  /** Where a turn came from (default: the turn's bound origin, origin/turnOrigin.ts). */
+  originOf?: (turnId: string | undefined) => 'local' | 'remote' | 'trigger';
+}
+/** What the screen shows: "Continuing from 2:14 pm" with "Start fresh", or nothing. */
+export interface ContinuityView { sessionId: string; status: 'resolving' | 'continued' | 'fresh'; continuingFrom?: number; carriedTurns?: number; dropped: boolean }
+
+interface Conversation {
+  sessionId: string; mode: string; ready: Promise<void>; frozen: boolean;
+  note: LoadedNote | null; thread: CarriedThread | null; gapMinutes?: number;
+  dropped: boolean; notLocal: boolean; recorded: boolean; status: ContinuityView['status'];
+}
+const MAX = 20;
+const conversations = new Map<string, Conversation>();
+const listeners = new Set<() => void>();
+let version = 0;
+/** Changes whenever a conversation's continuity changes (a stable snapshot for useSyncExternalStore). */
+export const continuityVersion = () => version;
+const changed = () => { version++; for (const f of listeners) { try { f(); } catch { /* a listener never breaks a turn */ } } };
+export const subscribeContinuity = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+
+/** Start loading the note and the thread for a conversation (idempotent). The screen calls it when a conversation starts,
+ *  so both are usually ready before the first turn; the first turn calls it too. */
+export function prepareConversation(sessionId: string, mode: TaiSessionMode | string, deps: ContinuityDeps = {}): Conversation {
+  let c = conversations.get(sessionId);
+  if (c) return c;
+  c = { sessionId, mode, ready: Promise.resolve(), frozen: false, note: null, thread: null, dropped: false, notLocal: false, recorded: false, status: 'resolving' };
+  conversations.set(sessionId, c);
+  if (conversations.size > MAX) conversations.delete(conversations.keys().next().value!);
+  const conv = c;
+  const note = (deps.loadNote ?? (() => loadHandoverNote()))().catch(() => null).then(n => { if (!conv.frozen) { conv.note = n; if (THREAD_INTO_MODES.has(mode)) announceConversationNote(n?.qwen); } });   // K3: Qwen re-warms with this note
+  const thread = (THREAD_INTO_MODES.has(mode) ? resolveThread(sessionId, deps) : Promise.resolve({ thread: null, prior: null }))
+    .catch(() => ({ thread: null, prior: null }))
+    .then(({ thread: t, prior }) => {
+      if (conv.frozen) return;
+      conv.thread = t; conv.gapMinutes = prior ? Math.max(0, Math.round(((deps.now ?? Date.now)() - prior.endedAt) / 60_000)) : undefined;
+      conv.status = t && !conv.notLocal ? 'continued' : 'fresh';
+      if (t) noteNextTopic(topicLine(t.turns));   // the first turn's early memory search starts from the carried topic
+      changed();
+    });
+  c.ready = Promise.all([note, thread]).then(() => undefined);
+  return c;
+}
+export function continuityView(sessionId: string | undefined): ContinuityView | null {
+  const c = sessionId ? conversations.get(sessionId) : undefined;
+  if (!c) return null;
+  const continued = c.status === 'continued' && !!c.thread && !c.notLocal;
+  return { sessionId: c.sessionId, status: continued ? 'continued' : c.status === 'resolving' ? 'resolving' : 'fresh', dropped: c.dropped,
+    ...(continued ? { continuingFrom: c.thread!.endedAt, carriedTurns: c.thread!.carriedTurns } : {}) };
+}
+/** "Start fresh": this conversation drops the carried context from its next turn. The note stays. */
+export function startFresh(sessionId: string): boolean {
+  const c = conversations.get(sessionId);
+  if (!c || c.dropped) return false;
+  c.dropped = true; noteNextTopic('');
+  changed();
+  return true;
+}
+export function resetContinuityForTests(): void { conversations.clear(); listeners.clear(); }
+
+const defaultOrigin = (turnId: string | undefined) => (turnId ? resolveOrigin({ turnId }).origin.kind : 'local');
+/** How long the first turn waits for the note and thread before going on without what is not ready (both normally local reads). */
+export const CONTINUITY_WAIT_MS = 800;
+
+export function withHandoverNote<T extends TaiResponder>(responder: T, opts: { mode: TaiSessionMode; deps?: ContinuityDeps; waitMs?: number }): T {
+  const wrapped = Object.create(responder) as T;
+  const deps = opts.deps ?? {};
+  wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    const sid = context.sessionId;
+    if (!sid) return responder.respond(text, context);
+    const c = prepareConversation(sid, opts.mode, deps);
+    const first = !c.frozen;
+    if (first) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await timedWait(context.currentTurnId, 'handover-note', Promise.race([c.ready, new Promise<void>(r => { timer = setTimeout(r, opts.waitMs ?? CONTINUITY_WAIT_MS); })]).finally(() => clearTimeout(timer)));
+      c.frozen = true;   // what the conversation starts with stays the same all conversation (late results are not used)
+      if (c.status === 'resolving') c.status = c.thread ? 'continued' : 'fresh';
+    }
+    const local = (deps.originOf ?? defaultOrigin)(context.currentTurnId) === 'local';
+    if (first && !local) { c.notLocal = true; c.status = 'fresh'; changed(); }
+    const carry = !!c.thread && !c.dropped && !c.notLocal && local;
+    if (!c.recorded) {
+      c.recorded = true;
+      const n = c.note, now = (deps.now ?? Date.now)();
+      noteTurnContinuity(context.currentTurnId, { thread: carry ? 'continued' : 'fresh', ...(c.gapMinutes != null ? { gapMinutes: c.gapMinutes } : {}),
+        ...(carry ? { carriedTurns: c.thread!.carriedTurns } : {}), ...(n ? { noteChars: n.chars, noteBy: n.by, noteAgeMinutes: Math.max(0, Math.round((now - n.writtenAt) / 60_000)) } : { noteChars: 0 }) });
+    }
+    const next: TaiResponderContext = { ...context,
+      ...(c.note ? { handoverNote: c.note.qwen, handoverNoteCompact: c.note.apple } : {}),
+      ...(carry ? { history: [...c.thread!.turns, ...(context.history ?? [])] } : {}) };
+    return responder.respond(text, next);
+  };
+  return wrapped;
+}

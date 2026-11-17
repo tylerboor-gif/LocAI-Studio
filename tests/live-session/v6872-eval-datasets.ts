@@ -23,7 +23,7 @@ proves({ ...C, id: 'v6872.d5.datasets_match_the_suites' }, () => {
 proves({ ...C, id: 'v6872.d5.keyword_rules_scored_by_locai' }, () => {
   const q = checkKeywordRouting('quick'), f = checkKeywordRouting('full');
   assert.equal(q.engine, 'locai-checker'); assert.equal(q.summary.samples, ds('routing-accuracy').quick.length); assert.equal(f.summary.samples, ROUTING_CASES.length);
-  assert.equal(keywordRoute('what is the weather like'), 'weather'); assert.equal(keywordRoute('good morning'), 'small-talk'); assert.equal(keywordRoute('divide 1000 by 8'), 'unknown');
+  assert.equal(keywordRoute('what is the weather like'), 'weather'); assert.equal(keywordRoute('good morning'), 'small-talk'); assert.equal(keywordRoute('divide 1000 by 8'), 'math');   // v6.8.7.4 D1.6: the rewritten keyword fallback knows arithmetic
   for (const row of f.samples) assert.equal(row.pass, row.actual === row.expected);
   assert.equal(f.summary.passed + f.summary.graded.wrong, f.summary.samples);
 });

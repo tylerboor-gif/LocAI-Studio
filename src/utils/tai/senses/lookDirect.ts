@@ -254,7 +254,9 @@ export async function directLook(o: { source: LookSource; question: string | nul
   // from that question carries its own source ("screen:" ids).
   if (o.target?.id.startsWith('screen:')) return directLook({ ...o, source: 'screen', target: { id: o.target.id.slice(7), label: o.target.label } });
   if (o.target?.id.startsWith('camera:')) return directLook({ ...o, source: 'camera', target: { id: o.target.id.slice(7), label: o.target.label } });   // (each once: the ids lose their prefix)
-  const hint = o.target ? null : iphoneLookHint(o.heard);
+  // Corrective round 2: a look ordered for the desk (subject) is a desk look whatever the words were: Desk View or Ty's
+  // chosen desk camera, never another camera.
+  const hint = o.target ? null : (iphoneLookHint(o.heard) ?? (o.source === 'camera' && o.subject === 'desk' ? 'desk' : null));
   // v6.8.6.6 — a desk look ("TAI, look at my desk", "what's on my desk?") is a camera look with its own visual state.
   const subject: LookSubject = o.source === 'camera' && (hint === 'desk' || o.subject === 'desk') ? 'desk' : null;
   const what = hint === 'phone' ? 'phone' : subject === 'desk' ? 'desk' : o.source === 'camera' ? 'camera' : 'screen';

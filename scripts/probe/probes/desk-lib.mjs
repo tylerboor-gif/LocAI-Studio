@@ -4,7 +4,7 @@
 // desk-lift, replica-gesture, desk-hold, desk-debug, desk-replay, plus the per-second `gesture-sample` summaries. A probe
 // can't use a desk, so it asks Ty to, then reads the rows back for this exact commit. Numbers, flags and codes only.
 import { launcher, sleep } from './launcher-client.mjs';
-import { sourceRows } from './hands-workspace-evidence.mjs';
+import { sourceRows, SAMPLE_SETTLE_MS } from './hands-workspace-evidence.mjs';
 import { median, p95 } from './pickup-desk-lib.mjs';
 
 const r1 = x => x == null ? -1 : Math.round(x * 10) / 10;
@@ -40,7 +40,7 @@ export async function askThenRead(ctx, ask, { since: from, own = false } = {}) {
   if (!stageBegan.has(key)) stageBegan.set(key, asked);
   const since = from ?? (own ? asked : stageBegan.get(key));
   if (!yes(await ctx.ask(ask))) return { result: { status: 'not-run', code: 'OWNER_SKIPPED' } };
-  await sleep(ctx.settleMs ?? 1500);
+  await sleep(ctx.settleMs ?? SAMPLE_SETTLE_MS);
   const { rows, notRunning } = await deskRows(ctx, since);
   if (notRunning) return { result: { status: 'not-run', code: 'LOCAI_NOT_RUNNING' } };
   return { rows };

@@ -280,7 +280,8 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     }
     if (url.pathname === '/tai/native/gallery-shield/poll') {
       const ac = new AbortController(); res?.on?.('close', () => ac.abort());
-      json(200, await shield.poll(ac.signal)); return true;
+      const w = url.searchParams.get('wait');   // R4: `wait=0` asks without holding the connection
+      json(200, await shield.poll(ac.signal, w === null ? undefined : Math.max(0, Number(w) || 0))); return true;
     }
     if (url.pathname === '/tai/native/consent' && req.method === 'GET') { json(200, { capabilities: consent.state(), log: consent.log(), ...(consent.standingError() ? { standingError: consent.standingError() } : {}) }); return true; }
     if (url.pathname === '/tai/native/exchange') {

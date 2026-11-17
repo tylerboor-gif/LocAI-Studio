@@ -331,7 +331,8 @@ await provesAsync({ claim: ['v6851.look_provenance', 'v6851.qwen_image_input', '
   const answer = await qwen.respond('TAI, look at me — what am I holding?', { turnIndex: 1, onReceipt: r => receipts.push(r) });
   assert.equal(answer, 'You appear to be holding a red mug.');
   assert.deepEqual(sent[0].image, { ref: 'img-0123456789abcdef01', sha256: fakeCapture().sha256 }, 'only the reference and the confirmed hash');
-  assert.match(sent[0].messages[0].content, /LOOK \(this reply only\)/); assert.match(sent[0].messages[0].content, /Do not identify people/);
+  // v6.8.7.4 D2: the look instruction is per-turn text: it opens the final user message (LocAI's turn note), next to the image.
+  assert.match(sent[0].messages.at(-1).content, /LOOK \(this reply only\)/); assert.match(sent[0].messages.at(-1).content, /Do not identify people/);
   assert.equal(sent[0].messages.filter((m: { role: string }) => m.role === 'system').length, 1, 'still exactly one system message');
   const img = receipts.at(-1)!.image!;
   assert.deepEqual({ source: img.source, consent: img.consent, outcome: img.outcome, discarded: img.discarded, tokens: img.tokens, sourceWidth: img.sourceWidth }, { source: 'camera', consent: 'camera-look', outcome: 'answered', discarded: true, tokens: 80, sourceWidth: 320 });
@@ -345,7 +346,7 @@ await provesAsync({ claim: ['v6851.look_provenance', 'v6851.qwen_image_input', '
   discardLook('owner');
   assert.equal(lookState().evidence, null); assert.equal(lookState().phase, 'discarded');
   await qwen.respond('And now?', { turnIndex: 2, onReceipt: r => receipts.push(r) });
-  assert.equal(sent[1].image, undefined, 'the next turn has no image'); assert.doesNotMatch(sent[1].messages[0].content, /LOOK/);
+  assert.equal(sent[1].image, undefined, 'the next turn has no image'); assert.doesNotMatch(sent[1].messages.at(-1).content, /LOOK/); assert.equal(sent[1].messages[0].content, sent[0].messages[0].content, 'the system message is the same with and without a look');
   assert.equal(receipts.at(-1)!.image, undefined, 'a text receipt has no image field');
 });
 

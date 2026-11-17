@@ -936,7 +936,7 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
 
     func manifest() -> [String: Any] {
         ["id": id, "version": version, "protocol": PROTOCOL,
-         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
+         "operations": ["hello", "voices", "inputs", "start", "stop", "speak", "playAudio", "replyEnd", "turnBoundary", "interrupt", "bargeIn", "bargeInStats", "ambientStats", "interruptionDiagnostics", "tuning", "levels", "interruptionPolicy", "scribeStart", "scribeStop", "scribeCancel", "scribeStatus"],
          "readiness": SpeechTranscriber.isAvailable ? "ready" : "unavailable",
          "readinessReason": SpeechTranscriber.isAvailable ? "" : "SpeechTranscriber is not available on this Mac",
          "permission": ["microphone": microphoneState()], "osGating": ["minimum": "26.0"]]
@@ -950,7 +950,8 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
                 let installed = await SpeechTranscriber.installedLocales.map { $0.identifier(.bcp47) }
                 emit("ready", ["protocol": PROTOCOL, "transcriberAvailable": SpeechTranscriber.isAvailable,
                                "installedLocales": installed, "os": ProcessInfo.processInfo.operatingSystemVersionString,
-                               "microphone": microphoneState(), "identity": Bundle.main.bundleIdentifier ?? "unbundled"])
+                               "microphone": microphoneState(), "identity": Bundle.main.bundleIdentifier ?? "unbundled",
+                               "turnBoundary": 1])   // K1: this build takes LocAI's turn boundaries
             }
         case "voices":
             let roster = speaker.voices(); emit("voices", ["voices": roster]); call.finish(["voices": roster]); return
@@ -1021,6 +1022,10 @@ final class VoiceModule: BrokerModule, @unchecked Sendable {
             speaker.playGenerated(id: uid, text: text, replyId: (cmd["replyId"] as? String).flatMap { $0.count <= 80 ? $0 : nil }, final: (cmd["final"] as? Bool) == true,
                                   sampleRate: rate, pcm: pcm, seq: seq, last: (cmd["last"] as? Bool) == true, failed: (cmd["failed"] as? Bool) == true,
                                   speed: Float((cmd["speed"] as? Double) ?? 1))
+        // v6.8.7.4 round 3 (K1): LocAI names a turn's end (its reply began, or LocAI closed it); see VoiceTurnEngine.turnBoundary.
+        case "turnBoundary":
+            guard let id = cmd["turnId"] as? String, id.count <= 80 else { call.fail("bad-turn", "turnBoundary needs a short turnId", .invalid); return }
+            listener.turns.turnBoundary(turnId: id, why: (cmd["why"] as? String) == "closed" ? "closed" : "answered")
         case "replyEnd":
             if let reply = cmd["replyId"] as? String, reply.count <= 80 { listener.turns.replyEnded(replyId: reply) }
             if let turn = cmd["ambientTurnId"] as? String, turn.count <= 80 { listener.ambient?.replyEnded(turnId: turn) }

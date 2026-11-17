@@ -4,10 +4,9 @@
 // opens its own Apple session (as a fresh conversation does), so no turn carries another's history. First words are the
 // first streamed chunk as the launcher delivers it. The plan's rule: if the parallel decision costs a light turn more
 // than 150 ms, the build switches to the pre-screen arrangement. Fixed prompt; numbers only.
-import { senses, appleReady, median, routerSpec, codeOf } from './pickup-lib.mjs';
+import { senses, appleReady, median, routerSpec, lightInstructions, codeOf } from './pickup-lib.mjs';
 
 export const LIGHT_PROMPT = 'Good morning. Say hello back in one short sentence.';
-export const LIGHT_INSTRUCTIONS = 'You are TAI, a friendly assistant. Answer in one short sentence.';
 export const SAMPLES = 5;
 export const LIMIT_MS = 150;
 
@@ -20,7 +19,7 @@ export function summarize({ alone, parallel, decide }, limitMs = LIMIT_MS) {
 
 async function lightTurn(ctx, i, withDecision, spec) {
   const sessionId = `probe-pickup-cost-${Date.now()}-${i}-${withDecision ? 'p' : 'a'}`;
-  const opened = await senses(ctx, 'appleModel', 'open', { sessionId, instructions: LIGHT_INSTRUCTIONS }, { deadlineMs: 20000 });
+  const opened = await senses(ctx, 'appleModel', 'open', { sessionId, instructions: spec.light }, { deadlineMs: 20000 });
   if (!opened.ok) return { error: codeOf('OPEN', opened.code), message: opened.message };
   try {
     const answer = senses(ctx, 'appleModel', 'respond', { sessionId, prompt: LIGHT_PROMPT, stream: true, maxTokens: 40, temperature: 0 }, { deadlineMs: 30000 });
@@ -38,7 +37,8 @@ export async function run(ctx) {
   if (ctx.platform !== 'darwin' && !ctx.twin) return { status: 'not-run', code: 'PLATFORM' };
   const notReady = await appleReady(ctx);
   if (notReady) return notReady;
-  const spec = ctx.routerSpec ?? await routerSpec(ctx.root);
+  // v6.8.7.4 (grid question 8): the light instructions are TAI's own, from persona.ts (Apple's compact rendering).
+  const spec = { ...(ctx.routerSpec ?? await routerSpec(ctx.root)), light: ctx.lightInstructions ?? await lightInstructions(ctx.root) };
   const n = ctx.samples ?? SAMPLES;
   const alone = [], parallel = [], decide = [], native = { alone: [], parallel: [] };
   ctx.event?.('warm-up turn');

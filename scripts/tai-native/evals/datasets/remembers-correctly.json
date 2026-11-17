@@ -1,13 +1,14 @@
 {
  "id": "remembers-correctly",
- "version": 1,
+ "version": 2,
  "session": "memory-session",
  "source": "v6.8.7.3 D2: the shared scripted conversation (memory-session.json) is read by the production noticer into an empty memory store; each planted fact must be kept and then found again by a later question through the store's own search.",
  "quick": [
   "r1",
   "r2",
   "r3",
-  "r4"
+  "r4",
+  "r5"
  ],
  "samples": [
   {
@@ -33,6 +34,12 @@
    "turnId": "m12",
    "kind": "a decision",
    "recall": "Where am I recording the vocals?"
+  },
+  {
+   "id": "r5",
+   "turnId": "m15",
+   "kind": "a commitment",
+   "recall": "How often have I committed to writing a new song?"
   }
  ]
 }

@@ -18,6 +18,8 @@ export async function run(ctx) {
     lowPowerKnown: typeof s.lowPowerMode === 'boolean', totalMb: MB(s.totalMemBytes), freeMb: MB(s.freeMemBytes), otherMb: MB(s.otherBytes),
     availableMb: MB(s.availableMemBytes), availableFromVmStat: s.availableBasis === 'vm_stat',
     ...Object.fromEntries(['voice', 'senses', 'browser', 'qwen', 'launcher'].flatMap(k => [[`${k}Running`, p[k]?.running === true], [`${k}Mb`, MB(p[k]?.residentBytes)]])),
+    // Corrective round 2 (Q4): running but too busy to answer the sampler's question in 1.5 s (it used to read as off).
+    voiceBusy: p.voice?.busy === true, sensesBusy: p.senses?.busy === true,
     qwenFootprintMb: MB(q.footprintBytes), qwenRssMb: MB(q.rssBytes), qwenProcesses: Number.isInteger(q.processCount) ? q.processCount : -1,
     qwenFootprintFromTop: q.memoryBasis === 'footprint-top', qwenFootprintFromVmmap: q.memoryBasis === 'footprint-vmmap',
   };

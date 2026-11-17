@@ -17,6 +17,7 @@
 // what actually happened: selecting → capturing → confirming (owner inspects) → armed → sending → examining (Qwen has
 // the pixels) → responding → answered / refused / failed / cancelled, or discarded. Apple Intelligence cannot see
 // pixels; looks are offered only with a Qwen option.
+import { noteUnheardCause } from '../telemetry/turnTimings';
 import { nativeConsentGrant, nativeLook, launcherGet, launcherPost, nativeInvoke, type NativeReceipt } from '../nativeClient';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { CAMERA_LOOK_PURPOSE } from '../cameraPolicy';
@@ -80,13 +81,33 @@ export async function ensureVisionReady(): Promise<VisionCheck> {
  * "Screen or camera?" and nothing is captured. "Screen analysis" / "camera analysis" and the natural forms below name
  * one and go straight to that source's selection. A leading "TAI," or "hey TAI" is optional; nothing here is a wake word.
  */
+/** Corrective round 2 (R2): one look ordered for one exact sentence of Ty's, after he answered "What are you asking
+ *  about?" (senses/pointingAsk.ts). For that sentence `lookRequest` reads as the ordered source, so every routing rule
+ *  treats the turn as the look it is; the responder that runs the look takes the order (once) and asks the model the
+ *  ORIGINAL question. It expires unused after 15 s and is replaced by a newer one. It grants nothing: the look runs
+ *  through directLook with the turn's own origin, permissions and camera rules. */
+export interface LookOrder { forText: string; source: LookSource; subject: LookSubject; question: string }
+const LOOK_ORDER_TTL_MS = 15_000;
+let order: (LookOrder & { until: number }) | null = null;
+export function orderLook(o: LookOrder): void { order = { ...o, until: now() + LOOK_ORDER_TTL_MS }; }
+/** What an answer to "What are you asking about?" may order: what he is holding (the camera), his screen, or what he is
+ *  pointing at (the desk camera: Desk View or his chosen desk camera, never another). Kept here so the only files that
+ *  name a camera capture stay look.ts, lookDirect.ts and the Acceptance smoke. */
+export type OrderedLookKind = 'holding' | 'screen' | 'pointing';
+export function orderLookFor(kind: OrderedLookKind, forText: string, question: string): LookOrder {
+  const o: LookOrder = kind === 'screen' ? { forText, source: 'screen', subject: null, question } : { forText, source: 'camera' as LookSource, subject: kind === 'pointing' ? 'desk' : null, question };
+  orderLook(o); return o;
+}
+const orderFor = (text: string) => (order && order.forText === text && now() < order.until ? order : null);
+export function takeLookOrder(text: string): LookOrder | null { const o = orderFor(text); if (o) order = null; return o; }
 export function lookRequest(text: string): LookSource | 'ask' | null {
+  const ordered = orderFor(text); if (ordered) return ordered.source;
   // v6.8.5.3 Gate B: words the owner QUOTES ("my friend wrote 'look at my screen'") are content, never an instruction.
   const t = unquoted(text).replace(/^\s*(?:hey\s+|ok(?:ay)?\s+)?tai\b[\s,.:!-]*/i, '');
   if (/\b(?:screen|screenshot|display|window)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:my |the |this )?(?:screen|display|window)\b/i.test(t)) return 'screen';
   if (/\b(?:camera|webcam)\s+(?:analysis|check|inspection)\b|\banaly[sz]e (?:what'?s on )?(?:my |the )?(?:camera|webcam)\b/i.test(t)) return 'camera';
-  if (/\b(?:look at|inspect|see|show|capture)\b.*\b(?:screen|window|display)\b|\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?(?:screen|desktop)\b/i.test(t)) return 'screen';
-  if (/\bwhat am i holding\b|\bwhat(?:'s| is) in my hands?\b|\blook at (?:me|this)\b|\b(?:look|see|show)\b.*\b(?:camera|webcam)\b/i.test(t)) return 'camera';
+  if (asksToLook(t, 'look at|inspect|see|show|capture', '(?:screen|window|display)') || /\bwhat(?:'s| is) (?:on|wrong with) (?:this |my |the )?(?:screen|desktop)\b/i.test(t)) return 'screen';
+  if (/\bwhat am i holding\b|\bwhat(?:'s| is) in my hands?\b|\blook at (?:me|this)\b/i.test(t) || asksToLook(t, 'look|see|show', '(?:camera|webcam)')) return 'camera';
   if (/^\W*(?:a\s+)?(?:visual|vision|image|sight)\s+(?:analysis|check|inspection)\W*$|\b(?:do|run|start) (?:a |an )?(?:visual|vision) (?:analysis|check)\b/i.test(t)) return 'ask';
   // v6.8.6 Gate F: the iPhone. Its screen (iPhone Mirroring) is a screen look; Desk View and "my phone" start as camera
   // looks, and directLook resolves "my phone" between the iPhone camera and iPhone Mirroring (asking when both exist).
@@ -98,11 +119,23 @@ export function lookRequest(text: string): LookSource | 'ask' | null {
 /** v6.8.6 Gate F — which iPhone-assisted source a look request names, if any. Look-only: no clicks or typing on the phone. */
 export function iphoneLookHint(text: string): 'mirroring' | 'desk' | 'phone' | null {
   const t = unquoted(text);
-  if (!/\b(?:look(?:ing)? at|look on|see|check|inspect|show me|what(?:'s| is) on|read)\b/i.test(t)) return null;
-  if (/\biphone mirroring\b|\b(?:my |the )?(?:i)?phone(?:'s|s)? screen\b|\bmirrored (?:i)?phone\b/i.test(t)) return 'mirroring';
-  if (/\bdesk(?:\s*view)?\b/i.test(t)) return 'desk';
-  if (/\b(?:my |the )?(?:i)?phone\b/i.test(t)) return 'phone';
+  const verbs = "look(?:ing)? at|look on|see|check|inspect|show me|what(?:'s| is) on|read";
+  if (asksToLook(t, verbs, "iphone mirroring|(?:(?:my|the)\\s+)?i?phone(?:'s|s)? screen|mirrored i?phone")) return 'mirroring';
+  if (asksToLook(t, verbs, '(?:my|the|this|that|our)\\s+desk(?:\\s*view)?\\b(?!\\s+(?:lamp|chair|drawer|job|mat|pad|fan|clerk)\\b)|desk\\s*view')) return 'desk';
+  if (asksToLook(t, verbs, '(?:my|the|this)\\s+i?phone')) return 'phone';
   return null;
+}
+/** Corrective round 2 (R1): a look verb asks for a look only when it governs the thing looked at. Before, any look verb
+ *  anywhere in the sentence plus the subject's word anywhere ("moving my desk closer to the window, so what should I
+ *  check first?": "check" … "desk") started a camera. Now the subject must follow the verb within four words of the same
+ *  clause (no comma, no "so/and/but/because…" between), and the verb must not be the owner talking about himself
+ *  ("I need to check my phone", "I can't see my desk"). Anything this leaves out goes to the model as an ordinary turn. */
+const LOOK_GAP = "(?:\\s+(?!(?:so|and|but|because|then|when|if|while|whether|how)\\b)[\\w'-]+){0,4}?\\s+";
+const ABOUT_HIMSELF = /\b(?:i|we|i'm|im|i'll|i'd|i've)\s+(?:[\w'-]+\s+){0,2}$/i;
+export function asksToLook(text: string, verbs: string, object: string): boolean {
+  const t = text.replace(/[‘’]/g, "'"), re = new RegExp(`\\b(?:${verbs})\\b${LOOK_GAP}(?:${object})\\b`, 'gi');
+  for (const m of t.matchAll(re)) if (!ABOUT_HIMSELF.test(t.slice(0, m.index))) return true;
+  return false;
 }
 /** v6.8.6.6 — the owner asked TAI to look at their desk ("TAI, look at my desk", "what's on my desk?"). Not "desktop",
  *  which is a screen. Pure. */
@@ -205,6 +238,8 @@ function replaceOperation() {
   return state.operationId + 1;
 }
 export function requestLook(source: LookSource, question: string | null = null, opts: { direct?: boolean; subject?: LookSubject } = {}): number {
+  // v6.8.7.4 D1.7: a reply still working on the previous look is stopped by this one (its signal follows the operation).
+  if (['sending', 'examining', 'responding'].includes(state.phase)) noteUnheardCause('new-look');
   const operationId = replaceOperation();
   set({ ...idle(), operationId, source, question, phase: 'requested', direct: opts.direct === true, surface, subject: source === 'camera' ? opts.subject ?? null : null });
   return operationId;
@@ -375,7 +410,7 @@ export function lookVision(s: Pick<LookState, 'source' | 'phase'> & { subject?: 
 /** Tests only. */
 export function resetLookForTests(clock?: () => number) {
   if (expiry) clearTimeout(expiry);
-  expiry = null; now = clock ?? (() => Date.now()); listeners.clear();
+  expiry = null; now = clock ?? (() => Date.now()); listeners.clear(); order = null;
   operation.abort(); operation = new AbortController(); confirming = null; readiness = null; surface = null;
   delete lastLooks.camera; delete lastLooks.screen;
   state = idle();

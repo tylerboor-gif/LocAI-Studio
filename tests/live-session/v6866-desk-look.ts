@@ -21,7 +21,7 @@ const scripted = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input), body = init?.body ? JSON.parse(String(init.body)) : undefined;
   if (url.endsWith('/status')) return Response.json({ state: 'ready', configured: { pythonExists: true, modelExists: true }, health: { identity } });
   if (url.endsWith('/generate')) {
-    systems.push(String(body.messages?.[0]?.content ?? ''));
+    systems.push(String(body.messages?.at(-1)?.content ?? ''));   // v6.8.7.4 D2: the look instruction is in the turn note (final user message)
     return new Response([{ type: 'started', identity }, { type: 'text', text: body.image ? 'A notebook and a mug.' : 'Hi.' }, { type: 'metrics', outputTokens: 2, ...(body.image ? { imageDiscarded: true } : {}) }, { type: 'completed', metrics: {} }].map(p => JSON.stringify({ ...p, requestId: body.requestId })).join('\n'), { headers: { 'Content-Type': 'application/x-ndjson' } });
   }
   return Response.json({ ok: true });

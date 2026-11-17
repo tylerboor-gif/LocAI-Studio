@@ -14,6 +14,7 @@
 //     its own off-device permission, OFF by default (`cloudPrefs.sourceCloud`); nothing in this build turns one on.
 //   · TAI memory is learned only from the owner's own explicit statements (memory/learner.ts), never from a source read,
 //     so no recalled memory carries a private source's content.
+import { explicitOnly } from '../../../scripts/tai-store/explicit-screen.mjs';
 import type { TaiRestrictedSource, TaiTurnV1 } from './sessionProtocol';
 
 export const RESTRICTED_SOURCES: readonly TaiRestrictedSource[] = Object.freeze(['mail', 'reminders', 'contacts', 'shelf', 'hands']);
@@ -52,6 +53,10 @@ export function cloudSafeHistory(history: readonly TaiTurnV1[] | undefined, perm
     const blocked = (eff.get(t.id) ?? []).filter(r => !permitted[r]);
     // A summary of earlier turns inherits theirs; it is not sent off the Mac at all while any turn is restricted.
     const summaryBlocked = t.id === 'assist-summary' && [...eff.values()].some(v => v.some(r => !permitted[r]));
+    // v6.8.7.4 Checkpoint A, decision K: a turn carried from an earlier conversation may go off the Mac only after the
+    // explicit-only screen (health, money, another person, mail: the same screen memory noticing and the handover note use).
+    const carriedExplicit = t.id.startsWith('carried') && !!explicitOnly(t.role === 'user' ? t.text : t.generatedText);
+    if (carriedExplicit && !blocked.length) { withheld.push({ id: t.id, sources: [] }); continue; }
     if (blocked.length || summaryBlocked) withheld.push({ id: t.id, sources: blocked.length ? blocked : [...new Set([...eff.values()].flat())] });
     else kept.push(t);
   }

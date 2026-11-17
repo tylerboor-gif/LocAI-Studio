@@ -38,6 +38,21 @@ CONTEXT_TOKENS = 16384
 MAX_BODY = 256 * 1024
 MAX_OUTPUT_TOKENS = 768
 PREFIX_CACHE_MAX_GB = 1.0   # v6.8.6.3: the memory-only prefix cache's ceiling (16 GB Mac; the model stays resident)
+# v6.8.7.4 Gate 2 — the prefix cache's checkpoint settings, from the environment the launcher passes (cache_settings()).
+# Qwen3.5 mixes recurrent (linear-attention) layers with full attention, so mlx-vlm 0.7.8 reuses a prefix only from a
+# whole prompt-cache snapshot ("checkpoint") taken during prefill: at every `interval` tokens (the last `entries - 1` of
+# them) and one token before the prompt's end. A snapshot is reusable only when its every token is a prefix of the new
+# prompt. `entries` is also the total number of snapshots kept (oldest dropped first), and all snapshots share the
+# 1 GB ceiling. Defaults are the v6.8.6.3 values: what each snapshot costs depends on the model's cache sizes, which
+# could not be read off the Mac, so lowering the interval is left to a measured owner-Mac run.
+APC_CHECKPOINT_INTERVAL_DEFAULT, APC_CHECKPOINT_ENTRIES_DEFAULT = 512, 8
+APC_CHECKPOINT_INTERVAL_RANGE, APC_CHECKPOINT_ENTRIES_RANGE = (16, 4096), (2, 64)
+# v6.8.7.4 Gate 2 — priming: read a prompt's start into the prefix cache while TAI is idle (see MlxRuntime.prime).
+PRIME_TAILS = ("A", "B")      # two one-letter user turns; their renders differ only in that letter
+PRIME_GUARD = "A"             # one token after the shared start, so mlx-vlm's final checkpoint lands exactly on it
+PRIME_PREFILL_STEP = 128      # smaller prefill chunks than a turn's 512, so a real turn waits at most one short chunk
+PRIME_YIELD_WAIT_S = 5.0      # a turn that arrives during a prime waits this long (bounded) for it to stop
+PRIME_REMEMBER = 8            # primes remembered (by content hash) so the same content is not read twice
 # v6.8.5.2 — owner-adjustable sampling (TAI model card), validated here whatever the caller sends. Defaults unchanged.
 DEFAULT_TEMPERATURE, DEFAULT_TOP_P = 0.6, 0.95
 TEMPERATURE_RANGE, TOP_P_RANGE = (0.0, 1.2), (0.5, 1.0)
@@ -190,12 +205,7 @@ def physical_memory_gb():
         return None
 
 
-def validate_request(body):
-    request_id = body.get("requestId")
-    messages = body.get("messages")
-    n = body.get("maxTokens", 512)
-    if not isinstance(request_id, str) or not (1 <= len(request_id) <= 100) or not all(x.isalnum() or x in "-_:" for x in request_id):
-        raise WorkerError("request-id", "A bounded request identity is required.")
+def check_messages(messages):
     if not isinstance(messages, list) or not (1 <= len(messages) <= 64):
         raise WorkerError("messages", "Supply 1–64 text messages.")
     for i, m in enumerate(messages):
@@ -205,6 +215,50 @@ def validate_request(body):
             raise WorkerError("messages", "Only one leading system instruction is allowed.")
         if not isinstance(m["content"], str) or not (1 <= len(m["content"]) <= 64000):
             raise WorkerError("messages", "Each text message must be nonempty and bounded.")
+
+
+def cache_settings(env=None):
+    """v6.8.7.4 Gate 2: the prefix cache's settings this worker runs with. A missing or invalid value falls back to the
+    v6.8.6.3 default and says so (`…Source`: default, config or invalid), so the owner's receipt names what ran."""
+    env = os.environ if env is None else env
+    def integer(name, default, bounds):
+        raw = env.get(name)
+        if raw is None or str(raw).strip() == "":
+            return default, "default"
+        try:
+            v = int(str(raw).strip())
+        except ValueError:
+            return default, "invalid"
+        return (v, "config") if bounds[0] <= v <= bounds[1] else (default, "invalid")
+    interval, interval_source = integer("LOCAI_QWEN_APC_CHECKPOINT_INTERVAL", APC_CHECKPOINT_INTERVAL_DEFAULT, APC_CHECKPOINT_INTERVAL_RANGE)
+    entries, entries_source = integer("LOCAI_QWEN_APC_CHECKPOINT_ENTRIES", APC_CHECKPOINT_ENTRIES_DEFAULT, APC_CHECKPOINT_ENTRIES_RANGE)
+    history = str(env.get("LOCAI_QWEN_PRIME_HISTORY", "1")).strip().lower() not in ("0", "false", "off", "no")
+    return {"checkpointIntervalTokens": interval, "checkpointEntries": entries, "memoryMaxGb": PREFIX_CACHE_MAX_GB, "primeHistory": history,
+            "intervalSource": interval_source, "entriesSource": entries_source}
+
+
+def validate_prime(body, allow_history):
+    """A prime is the system message alone, or (when `primeHistory` is on) the system message plus the conversation so far
+    ending with TAI's reply: exactly what the next turn will send before its new message."""
+    messages = body.get("messages")
+    check_messages(messages)
+    if messages[0]["role"] != "system":
+        raise WorkerError("prime-messages", "A prime starts with the system message.")
+    if len(messages) > 1:
+        if not allow_history:
+            raise WorkerError("prime-history-off", "Priming the conversation so far is turned off on this worker.", 409)
+        if len(messages) > 63 or messages[-1]["role"] != "assistant":
+            raise WorkerError("prime-messages", "A primed conversation ends with TAI's reply.")
+    return messages
+
+
+def validate_request(body):
+    request_id = body.get("requestId")
+    messages = body.get("messages")
+    n = body.get("maxTokens", 512)
+    if not isinstance(request_id, str) or not (1 <= len(request_id) <= 100) or not all(x.isalnum() or x in "-_:" for x in request_id):
+        raise WorkerError("request-id", "A bounded request identity is required.")
+    check_messages(messages)
     if messages[-1]["role"] != "user":
         raise WorkerError("messages", "A conversation request must end with the current user turn.")
     if not isinstance(n, int) or isinstance(n, bool) or not (1 <= n <= MAX_OUTPUT_TOKENS):
@@ -325,6 +379,35 @@ def score_vision_probe(case, answer):
     return got == case["expect"]
 
 
+def shared_prefix(a, b):
+    """Length of the common prefix of two sequences (strings or token lists)."""
+    n = min(len(a), len(b))
+    i = 0
+    while i < n and a[i] == b[i]:
+        i += 1
+    return i
+
+
+def cancel_aware_manager(base):
+    """v6.8.7.4 Gate 2: mlx-vlm 0.7.8 replaces the prompt cache a caller passes with the snapshot it restores on a prefix-
+    cache hit (stream_generate: `kwargs["prompt_cache"] = apc_coordinator.materialize_single(...)`, whose snapshot comes
+    from `APCManager.lookup_exact_cache`). So on a hit the CancelAwareCache wrapper was gone and the rest of the prefill
+    could not be interrupted. This subclass wraps the restored snapshot the same way while `cancel_event` is set; it is
+    used only after probe_features showed a pre-set cancellation stops a warm request (features.prefixCache.warmAbort)."""
+    class CancelAwareAPCManager(base):
+        cancel_event = None
+        wrapped = 0
+
+        def lookup_exact_cache(self, *args, **kwargs):
+            cache, n = super().lookup_exact_cache(*args, **kwargs)
+            event = self.cancel_event
+            if cache is not None and event is not None and isinstance(cache, list):
+                self.wrapped += 1
+                cache = CancelAwareCache(cache, event)
+            return cache, n
+    return CancelAwareAPCManager
+
+
 class MlxRuntime:
     def __init__(self, model_path):
         if sys.platform != "darwin":
@@ -346,6 +429,8 @@ class MlxRuntime:
         # v6.8.6.3 Gate A: each feature runs only after its own probe passed on this Mac (probe_features, at load).
         self.prefill_abort = False
         self.apc = None
+        self.warm_abort = False
+        self.settings = cache_settings()
         self.features = {"prefillAbort": {"enabled": False, "reason": "not probed"}, "prefixCache": {"enabled": False, "reason": "not probed"}}
 
     def prompt(self, messages, max_tokens, image_tokens=0, keep=()):
@@ -390,6 +475,7 @@ class MlxRuntime:
             extra["prompt_cache"] = CancelAwareCache(self.mlx_cache.make_prompt_cache(self.model.language_model, max_kv_size=CONTEXT_TOKENS), cancelled)
         if apc is not None and apc is not False:
             extra["apc_manager"] = apc
+        self._arm_warm_abort(apc, cancelled if use_abort else None)
         try:
             for packet in self.stream(self.model, self.processor, prompt=prompt, max_tokens=max_tokens,
                                       temperature=sampling["temperature"], top_p=sampling["topP"], max_kv_size=CONTEXT_TOKENS,
@@ -408,6 +494,7 @@ class MlxRuntime:
         except PrefillCancelled:
             last = None   # cancelled at a prefill chunk boundary: nothing was generated
         finally:
+            self._arm_warm_abort(apc, None)
             media.clear(); pil = image = None
             if facts: gc.collect()
         if last is not None:
@@ -452,8 +539,10 @@ class MlxRuntime:
             check = mlx_apc.self_check_model_apc(self.model, log=False)
             if not check.ok:
                 raise RuntimeError("layout self-check failed: " + "; ".join(str(u) for u in check.unsupported)[:160])
-            manager = mlx_apc.APCManager(num_blocks=2048, block_size=16, disk=None,
-                                         overrides={"memory_max_gb": PREFIX_CACHE_MAX_GB, "checkpoint_entries": 8, "checkpoint_interval_tokens": 512})
+            s = getattr(self, "settings", None) or cache_settings()
+            # v6.8.7.4 Gate 2: checkpoint spacing and count come from the launcher's configuration (defaults unchanged).
+            manager = cancel_aware_manager(mlx_apc.APCManager)(num_blocks=2048, block_size=16, disk=None,
+                                         overrides={"memory_max_gb": PREFIX_CACHE_MAX_GB, "checkpoint_entries": s["checkpointEntries"], "checkpoint_interval_tokens": s["checkpointIntervalTokens"]})
             t0 = time.perf_counter()
             base = [{"role": "system", "content": long_text}]
             list(self.generate(base + [{"role": "user", "content": "First question?"}], 2, threading.Event(), _abort=False, _apc=manager))
@@ -463,10 +552,101 @@ class MlxRuntime:
                 raise RuntimeError(f"no warm reuse on the probe ({cached} cached tokens)")
             self.apc = manager
             self.features["prefixCache"] = {"enabled": True, "probeMs": round((time.perf_counter() - t0) * 1000), "probeCachedTokens": cached,
-                                            "mode": getattr(check, "apc_mode", None), "memoryMaxGb": PREFIX_CACHE_MAX_GB, "reason": "probe passed (memory only)"}
+                                            "mode": getattr(check, "apc_mode", None), "memoryMaxGb": PREFIX_CACHE_MAX_GB, "reason": "probe passed (memory only)",
+                                            "checkpointIntervalTokens": s["checkpointIntervalTokens"], "checkpointEntries": s["checkpointEntries"], "warmAbort": False}
         except Exception as e:
             self.apc = None
             self.features["prefixCache"] = {"enabled": False, "reason": f"{str(e)[:200]}"}
+        # 3. (v6.8.7.4 Gate 2) A cancellation must also stop a request whose start came from the prefix cache: a pre-set
+        #    cancellation on a warm request produces nothing, and the restored snapshot was the one wrapped.
+        if self.apc is not None and self.prefill_abort:
+            try:
+                before, self.warm_abort = self.apc.wrapped, True
+                stop = threading.Event(); stop.set()
+                out = list(self.generate(base + [{"role": "user", "content": "A third question?"}], 2, stop, _abort=True, _apc=self.apc))
+                self.warm_abort = not any(x["type"] in ("text", "metrics") for x in out) and self.apc.wrapped > before
+                self.features["prefixCache"]["warmAbort"] = self.warm_abort
+                if not self.warm_abort:
+                    self.features["prefixCache"]["warmAbortReason"] = "a cancelled warm request still produced output" if self.apc.wrapped > before else "no warm hit to wrap"
+            except Exception as e:
+                self.warm_abort = False
+                self.features["prefixCache"]["warmAbortReason"] = f"probe error: {str(e)[:120]}"
+
+    def _arm_warm_abort(self, apc, event):
+        if apc is not None and apc is not False and hasattr(apc, "cancel_event"):
+            apc.cancel_event = event if getattr(self, "warm_abort", False) else None
+
+    # ── v6.8.7.4 Gate 2: priming ──────────────────────────────────────────────────────────────────────────────────────
+    def prime_supported(self):
+        if self.apc is None:
+            return False, "The prefix cache did not pass its probe on this Mac, so there is nothing to prime."
+        if not self.prefill_abort:
+            return False, "Prefill cancellation did not pass its probe, so a prime could hold up a real turn."
+        return True, "prefix cache and prefill cancellation passed their probes"
+
+    def prime_plan(self, messages):
+        """The exact start every real request with these messages begins with, and the prompt that reads it.
+
+        A real request is `self.template(processor, config, messages + [the new user turn], num_images=0, num_audios=0,
+        enable_thinking=False)`, tokenized. The prime renders the same call twice with two different one-letter user
+        turns; the renders differ only in that letter, so their common start is, by construction, what any real request
+        with these messages begins with (whatever the template writes around a system message or a past reply). Its
+        tokens are checked to be a prefix of a full render's tokens, then one guard letter is appended so mlx-vlm's last
+        checkpoint (one token before the prompt's end) lands exactly on that start. If either check fails, the full
+        render is read instead (`exact: false`): only the interval checkpoints inside the shared start can be reused."""
+        render = lambda tail: self.template(self.processor, self.config, list(messages) + [{"role": "user", "content": tail}], num_images=0, num_audios=0, enable_thinking=False)
+        enc = lambda s: list(self.tokenizer.encode(s))
+        a, b = render(PRIME_TAILS[0]), render(PRIME_TAILS[1])
+        shared = a[:shared_prefix(a, b)]
+        ids_shared, ids_a = enc(shared), enc(a)
+        prompt = shared + PRIME_GUARD
+        ids_prompt = enc(prompt)
+        exact = (len(ids_shared) > 0 and ids_a[:len(ids_shared)] == ids_shared
+                 and ids_prompt[:len(ids_shared)] == ids_shared and len(ids_prompt) == len(ids_shared) + 1)
+        if not exact:
+            prompt, ids_prompt = a, ids_a
+        boundary = len(ids_shared) if exact else shared_prefix(ids_a, enc(b))
+        return {"prompt": prompt, "ids": ids_prompt, "boundaryTokens": boundary, "exact": exact, "promptTokens": len(ids_prompt)}
+
+    def prime_resident(self, messages):
+        """True when the prime's exact checkpoint is still held, False when it is not, None when that cannot be told."""
+        try:
+            plan = self.prime_plan(messages)
+            if not plan["exact"]:
+                return False
+            want = tuple(plan["ids"][:plan["boundaryTokens"]])
+            entries = getattr(self.apc, "_exact_cache", None)
+            if entries is None:
+                return None
+            with self.apc.lock:
+                return any(tuple(e.token_ids) == want for e in list(entries.values()))
+        except Exception:
+            return None
+
+    def prime(self, messages, cancelled):
+        """Read the start of the next real request into the prefix cache; generate one token and discard it (no text is
+        ever produced or sent). Cancelled at the next (short) prefill chunk the moment a real turn arrives."""
+        ok, why = self.prime_supported()
+        if not ok:
+            raise WorkerError("prime-unsupported", why, 409)
+        plan = self.prime_plan(messages)
+        if plan["promptTokens"] + MAX_OUTPUT_TOKENS > CONTEXT_TOKENS:
+            raise WorkerError("context-limit", "The text to prime exceeds the context budget.")
+        began, last = time.perf_counter(), None
+        extra = {"apc_manager": self.apc, "prompt_cache": CancelAwareCache(self.mlx_cache.make_prompt_cache(self.model.language_model, max_kv_size=CONTEXT_TOKENS), cancelled)}
+        self._arm_warm_abort(self.apc, cancelled)
+        try:
+            for packet in self.stream(self.model, self.processor, prompt=plan["prompt"], max_tokens=1, temperature=0.0, max_kv_size=CONTEXT_TOKENS,
+                                      prefill_step_size=PRIME_PREFILL_STEP, enable_thinking=False, skip_special_tokens=True, **extra):
+                last = packet   # the one generated token is discarded here
+        except PrefillCancelled:
+            last = None
+        finally:
+            self._arm_warm_abort(self.apc, None)
+            self.mx.clear_cache()
+        return {"cancelled": last is None, "promptTokens": int(last.prompt_tokens) if last is not None else plan["promptTokens"],
+                "cachedPromptTokens": int(getattr(last, "cached_tokens", 0) or 0) if last is not None else 0,
+                "boundaryTokens": plan["boundaryTokens"], "exactBoundary": plan["exact"], "ms": round((time.perf_counter() - began) * 1000)}
 
     def vision_check(self, cancelled):
         """The real loaded model on two synthetic images: a known answer and a blank-image hallucination control."""
@@ -499,11 +679,23 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
              "visionCheck": None,
              # v6.8.6.3 Gate A (§3.1): what the active request is doing, so the launcher can tell a prefill that will stop
              # at its next chunk from a worker that is stuck; and which features passed their probes.
-             "phase": None, "phaseStartedAt": None, "features": {}}
+             "phase": None, "phaseStartedAt": None, "features": {},
+             # v6.8.7.4 Gate 2: the prefix cache's settings this worker runs with, and what priming did (counts only).
+             "cacheSettings": cache_settings(),
+             "prime": {"supported": None, "reason": None, "inFlight": False, "runs": 0, "remembered": 0, "yielded": 0, "systemOnly": 0, "withHistory": 0, "last": None}}
     runtime = None
     inference_lock = threading.Lock()
     cancel = threading.Event()
     cancel_at = None
+    prime_cancel = threading.Event()
+    primed = {}   # content hash -> what that prime read (numbers only; never the text)
+
+    def yield_prime():
+        """A real turn always wins: stop a running prime at its next chunk and take the lock (bounded wait)."""
+        if not state["prime"]["inFlight"]:
+            return False
+        prime_cancel.set()
+        return inference_lock.acquire(timeout=PRIME_YIELD_WAIT_S)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args):
@@ -543,7 +735,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                 if size > MAX_BODY and not (self.path == "/generate" and body.get("image") is not None):
                     raise WorkerError("body-limit", "A bounded Content-Length is required.", 413)
                 if self.path == "/shutdown":
-                    cancel.set(); self.send_json(200, {"ok": True})
+                    cancel.set(); prime_cancel.set(); self.send_json(200, {"ok": True})
                     threading.Thread(target=server.shutdown, daemon=True).start(); return
                 if self.path == "/cancel":
                     matching = state["activeRequestId"] is not None and body.get("requestId") == state["activeRequestId"]
@@ -552,6 +744,8 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     self.send_json(200, {"ok": True, "matched": matching}); return
                 if self.path == "/vision-check":
                     self.vision_check(); return
+                if self.path == "/prime":
+                    self.prime(body); return
                 if self.path != "/generate":
                     self.send_json(404, {"error": "unknown route"}); return
                 request_id, messages, maximum, image_spec, sampling, keep = validate_request(body)
@@ -563,7 +757,8 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                         raise WorkerError("vision-not-ready", "Images are refused until this model passes its vision readiness check.", 409)
                     prepared = decode_image(image_spec)
                     image_spec = None
-                if not inference_lock.acquire(blocking=False): raise WorkerError("busy", "One generation at a time; no unbounded queue.", 409)
+                if not inference_lock.acquire(blocking=False) and not yield_prime():
+                    raise WorkerError("busy", "One generation at a time; no unbounded queue.", 409)
             except WorkerError as e:
                 self.send_json(e.status, {"error": {"code": e.code, "message": str(e)}}); return
             except (ValueError, TypeError):
@@ -632,6 +827,59 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             state["visionCheck"] = {**result, "at": time.time() * 1000, "ms": round((time.perf_counter() - began) * 1000)}
             self.send_json(200, state["visionCheck"])
 
+        def prime(self, body):
+            """v6.8.7.4 Gate 2: read the start of the next turn into the prefix cache while idle. Never while a turn is
+            answered; a turn that arrives meanwhile stops it (yield_prime). Answers numbers only, never text."""
+            p = state["prime"]
+            refuse = lambda status, code, message: self.send_json(status, {"ok": False, "error": {"code": code, "message": message}})
+            if state["state"] != "ready":
+                return refuse(503, "not-ready", "Model readiness has not been established.")
+            if not hasattr(runtime, "prime"):
+                return refuse(501, "prime-unsupported", "This runtime cannot prime.")
+            supported, why = runtime.prime_supported() if hasattr(runtime, "prime_supported") else (True, "")
+            if not supported:
+                return refuse(409, "prime-unsupported", why)
+            try:
+                messages = validate_prime(body, state["cacheSettings"]["primeHistory"])
+            except WorkerError as e:
+                return refuse(e.status, e.code, str(e))
+            if state["activeRequestId"] is not None:
+                return refuse(409, "busy-generating", "A reply is being written; nothing was primed.")
+            key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
+            seen = primed.get(key)
+            if seen is not None:
+                resident = runtime.prime_resident(messages) if hasattr(runtime, "prime_resident") else None
+                if resident is True or (resident is None and seen["requests"] == state["requests"]):
+                    p["remembered"] += 1
+                    return self.send_json(200, {"ok": True, "remembered": True, "promptTokens": seen["promptTokens"], "cachedPromptTokens": seen["cachedPromptTokens"],
+                                                "boundaryTokens": seen["boundaryTokens"], "exactBoundary": seen["exactBoundary"], "ms": 0})
+            if not inference_lock.acquire(blocking=False):
+                return refuse(409, "busy", "Qwen is busy; nothing was primed.")
+            prime_cancel.clear()
+            p["inFlight"] = True
+            state["phase"], state["phaseStartedAt"] = "prime", time.time() * 1000
+            try:
+                result = runtime.prime(messages, prime_cancel)
+            except WorkerError as e:
+                return refuse(e.status, e.code, str(e))
+            except Exception as e:
+                return refuse(500, "prime-failed", str(e)[:300])
+            finally:
+                p["inFlight"] = False
+                state["phase"] = state["phaseStartedAt"] = None
+                inference_lock.release()
+            if result.get("cancelled"):
+                p["yielded"] += 1
+                return refuse(409, "prime-yielded", "A real turn arrived; the prime stopped and nothing was kept.")
+            numbers = {k: result[k] for k in ("promptTokens", "cachedPromptTokens", "boundaryTokens", "exactBoundary", "ms")}
+            primed[key] = {**numbers, "requests": state["requests"]}
+            while len(primed) > PRIME_REMEMBER:
+                primed.pop(next(iter(primed)))
+            p["runs"] += 1
+            p["withHistory" if len(messages) > 1 else "systemOnly"] += 1
+            p["last"] = {**numbers, "at": time.time() * 1000, "messages": len(messages)}
+            self.send_json(200, {"ok": True, "remembered": False, **numbers})
+
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
     print(json.dumps({"protocol": PROTOCOL, "port": server.server_address[1]}), flush=True)
@@ -643,6 +891,8 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
             check = time.perf_counter(); runtime.self_check()
             probe = getattr(runtime, "probe_features", None)
             if probe: probe()
+            supported = runtime.prime_supported() if hasattr(runtime, "prime_supported") else (hasattr(runtime, "prime"), "")
+            state["prime"].update(supported=bool(supported[0]), reason=str(supported[1])[:200])
             state.update(state="ready", identity=runtime.identity, selfCheckMs=(time.perf_counter() - check) * 1000,
                          features=dict(getattr(runtime, "features", {}) or {}))
         except Exception as e:

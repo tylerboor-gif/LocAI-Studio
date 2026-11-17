@@ -40,7 +40,7 @@ const qwenFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const path = String(input), body = init?.body ? JSON.parse(String(init.body)) : {};
   const json = (x: unknown) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } });
   if (path.endsWith('/status')) return json({ state: 'ready', configured: { pythonExists: true, modelExists: true }, health: { identity } });
-  if (path.endsWith('/launch') || path.endsWith('/stop') || path.endsWith('/cancel')) return json({ ok: true });
+  if (path.endsWith('/launch') || path.endsWith('/stop') || path.endsWith('/cancel') || path.endsWith('/prime')) return json({ ok: true });   // v6.8.7.4 D2: the warm-up prime is not a turn
   qwenRequests.push(body);
   // The real worker's message rule (scripts/locai-qwen-worker.py), applied here so a request it would refuse fails here too.
   const bad = (body.messages ?? []).findIndex((m: { role: string }, i: number) => m.role === 'system' && i !== 0);
@@ -50,7 +50,9 @@ const qwenFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 // The mock's rule is the worker's rule: if the worker changes it, this fails.
 assert.match(readFileSync(join(process.cwd(), 'scripts/locai-qwen-worker.py'), 'utf8'), /m\["role"\] == "system" and i != 0\):\s*\n\s*raise WorkerError\("messages", "Only one leading system instruction is allowed\."\)/);
-const memoryIn = (msgs: Array<{ role: string; content: string }>) => msgs.find(m => m.role === 'system' && /What you remember about the owner/.test(m.content))?.content ?? '';
+// v6.8.7.4 D2: recalled memory is per-turn DATA: Qwen reads it in the final user message, after LocAI's turn note (the system
+// message holds only the fixed and slow layers).
+const memoryIn = (msgs: Array<{ role: string; content: string }>) => { const m = msgs.at(-1); return m?.role === 'user' && /What you remember about the owner/.test(m.content) ? m.content : ''; };
 
 try {
   await provesAsync({ claim: ['v685.memory_store', 'v685.memory_embeddings'], id: 'v685.m7.launcher_memory_with_apple_nl_embeddings', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'memory/client → /tai/memory/* → createMemoryStore → embedder → consent(language) → supervisor → fixture language.embed' }, async () => {
@@ -154,10 +156,13 @@ try {
     await control.respond('zzzz qqqq', { turnIndex: 2 });
     assert.equal(memoryIn(qwenRequests.at(-1)!.messages), '', 'nothing recalled: the control request is exactly as before M7');
     assert.equal(qwenRequests.at(-1)!.messages.filter(m => m.role === 'system').length, 1);
-    // Gate C: every request the worker would see has one system message, first; memory is inside it, after the persona.
+    // Gate C: every request the worker would see has one system message, first. v6.8.7.4 D2: memory is per-turn data in the
+    // final user message, after LocAI's turn note and before the owner's words; the system message is the same either way.
     for (const r of qwenRequests) { assert.equal(r.messages[0].role, 'system'); assert.equal(r.messages.filter(m => m.role === 'system').length, 1); }
-    const recalled = qwenRequests.find(r => /What you remember about the owner/.test(r.messages[0].content))!;
-    assert.ok(recalled.messages[0].content.indexOf('What you remember about the owner') > 0, 'the persona comes first, memory after it');
+    const recalled = qwenRequests.find(r => /What you remember about the owner/.test(r.messages.at(-1)!.content))!;
+    const last = recalled.messages.at(-1)!.content;
+    assert.ok(last.indexOf('What you remember about the owner') > 0 && last.indexOf('What you remember about the owner') < last.indexOf('The owner asks:'), 'the note comes first, memory after it, then the owner\'s words');
+    assert.ok(qwenRequests.every(r => r.messages[0].content === qwenRequests[0].messages[0].content), 'memory never changes the system message');
   });
 
   await provesAsync({ claim: ['v685.memory_store', 'v685.acceptance_report'], id: 'v685.m7.loop_c_memory_check', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'acceptance memory-store → memoryPut → recallFor → fixture appleModel → (Qwen not running) → memoryRemove' }, async () => {

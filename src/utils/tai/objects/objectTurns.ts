@@ -3,6 +3,7 @@
 // responder chain (host.ts), like `withNavigation`. With no handler, or when the handler passes (null), the turn goes on
 // to the responder unchanged: "show me my calendar" stays with Show Me, "remember…" stays with memory.
 // The handler answers only after the store answered, so "Kept" is said only when it was kept (house rule 4).
+import { timedWait } from '../telemetry/turnTimings';
 import type { TaiResponder, TaiResponderContext } from '../responder';
 
 export type ObjectTurnHandler = (text: string) => Promise<{ text: string; reason: string } | null>;
@@ -16,7 +17,7 @@ export function withObjects<T extends TaiResponder>(responder: T): T {
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const h = handler;
     let out: Awaited<ReturnType<ObjectTurnHandler>> = null;
-    if (h) { try { out = await h(text); } catch { out = null; } }
+    if (h) { try { out = await timedWait(context.currentTurnId, 'kept-objects', h(text)); } catch { out = null; } }
     if (!out) return responder.respond(text, context);
     context.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: out.reason });
     context.onText?.(out.text);
