@@ -83,7 +83,10 @@ await provesAsync({ claim: ['v686.macos27_readiness'], id: 'v687.g.sdk_feature_t
 proves({ claim: ['v686.macos27_readiness'], id: 'v686.g.flagged_swift_is_minimal', evidence: 'source-static', sourceRef: 'Senses/AppleModelModule.swift #if LOCAI_SDK_27' }, () => {
   const src = readFileSync('scripts/tai-native/Senses/AppleModelModule.swift', 'utf8');
   const block = src.slice(src.indexOf('#if LOCAI_SDK_27'), src.indexOf('#endif', src.indexOf('#if LOCAI_SDK_27')));
-  assert.match(block, /SystemLanguageModel\.default\.contextSize/); assert.match(src, /#else\nfunc appleRuntimeContextSize\(\) -> Int\? \{ nil \}/, 'inert without the flag');
+  assert.match(block, /SystemLanguageModel\.default\.contextSize/); // Grid modernization (2026-11-17): the #else branch now holds several inert stubs (4d5c6690, 77d17301), so the
+  // context size is checked inside that branch rather than as its first line.
+  const inert = src.slice(src.indexOf('#else', src.indexOf('#if LOCAI_SDK_27')), src.indexOf('#endif', src.indexOf('#if LOCAI_SDK_27')));
+  assert.match(inert, /^#else\n/); assert.match(inert, /\nfunc appleRuntimeContextSize\(\) -> Int\? \{ nil \}\n/, 'inert without the flag');
   assert.doesNotMatch(src, /PrivateCloudCompute/, 'no native PCC code'); assert.equal((src.match(/#if LOCAI_SDK_27/g) ?? []).length, 1, 'one flagged block');
 });
 
