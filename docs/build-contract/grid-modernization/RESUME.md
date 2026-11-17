@@ -47,7 +47,14 @@ Earlier grid for comparison: run 43072103525 (2026-11-11, `d6603f98`, GitHub Lin
 - `grid-diagnose` on the five real logs names each cause as above; 7 of 7 tests pass. `modernization-preflight.test.mjs` 13 of 13.
 - Swift 6.4.2 on the sandbox: **not yet seen.** The diagnostic workflow fires on this branch's Swift change when the
   sandbox VM is on; its run is the receipt.
-- Full local grid: running.
+- **Full grid, this branch** (at `0ee13f18`, Linux, Node 24.22.3, Swift 6.0.3, Pillow 11.3.0, the grid's own command):
+  ran to the end in 19 min 39 s. Native preflight PASS (8 of 8). 473 executed, 466 passed, 7 failed. Since then
+  `about-locai` and `v686-macos27-readiness` are fixed, and `gallery-radial-preview` needed only full history (the grid
+  has it); all three pass. Left: `tai-vision-evidence` (question 3), `v6873-desk-routing` (4), `tai-voice-bargein` (5),
+  `tai-persona-registry` (8).
+- Quick lane on this branch: ESCALATED (E1, `run-suites.mjs` changed, as expected), FAIL only on `tai-persona-registry` and
+  `tai-vision-evidence` (questions 8, 3). `npm run typecheck` and the design rules pass.
+- Merging v6.8.7.4 and then this branch onto `main`: no conflicts (simulated).
 
 ## What cannot run on the sandbox Mac
 
@@ -104,10 +111,25 @@ Measured on the v6.8.7.4 tip `940bfeea`:
    "before"), keeping `origin/main` for the pull request; (b) treat a `suites.ts` change that only adds entries to a
    regression list as "a test was registered", not E1; (c) count `scripts/probe/probes/*.mjs` as covered by the probe kit,
    not UNCOVERED. Each changes the selection, so each needs your yes.
-7. **The first sandbox grid will not be green** (questions 3–5 and any rows below). Do you want those named in
+7. **The first sandbox grid will not be green** (questions 3, 4, 5 and 8). Do you want those named in
    `KNOWN_FAILING` (executed, reported, not blocking) for that run, or fixed first? **Recommendation:** fix 4 and 5 on the
    v6.8.7.4 branch if it is still open; otherwise list them as known failures with the question number, so one grid run
    gives the whole picture.
+8. **`tai-persona-registry`: two instruction senders have no registry entry.** `scripts/probe/probes/pickup-routing-cost.mjs`
+   (v6.8.7.3 `ef4e8c12`) carries its own "You are TAI, …" instruction, and it and `scripts/tai-store/noticer.mjs`
+   (`d0fa583e`) send model-facing text with no registry entry. **Recommendation:** register both in
+   `src/utils/instructions/registry.ts`, and have the probe take its light instruction from `persona.ts` rather than its own
+   copy. Those files are the v6.8.7.4 branch's, and it fails the same way on that tip.
+9. **`v686-macos27-readiness` after the merge.** Fixed on `main`, but v6.8.7.4 adds a second `#if LOCAI_SDK_27` block to
+   `AppleModelModule.swift`, so "one flagged block" will then fail. **Recommendation:** v6.8.7.4 updates that check
+   to the blocks it now has.
+10. **Must fix before the grid on `main`: v6.8.7.4's own metadata preflight fails.** On its tip `940bfeea`,
+    `node scripts/preflight.mjs` stops: `tests/mounted-ui/v6874-allowed.tsx`, `v6874-today.tsx` and
+    `v6874-whats-running.tsx` declare claims (`v6874.g6_allowed`, `v6874.g6_today`, `v6874.g5_whats_running`) that are
+    not in `SUITE_INTENT["mounted-ui"]` in `src/utils/bench/planIntent.ts`. The grid's readiness step runs that check, so
+    the grid would stop before any test. **Recommendation:** the v6.8.7.4 branch adds those three claims to that line
+    before its merge (one-line change; checked in a scratch merge, where the preflight then passes). Not done here: that
+    line is a single long array, and if both branches edit it, Ty gets a merge conflict.
 
 ## When the grid is ready
 
