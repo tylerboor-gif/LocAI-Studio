@@ -452,6 +452,13 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6873-object-cutout.ts',
   'tests/live-session/v6873-desk-rate-swift.ts',
   'tests/live-session/v6873-desk-memory.ts',
+  // Grid modernization (2026-11-17, Ty's answer 1): these compile a Swift simulation too. Without Swift they now report
+  // NOT RUN (needs macOS) instead of failing, and the sandbox's Swift-only step runs them (screen-geometry reached the grid
+  // unseen because v686-iphone-senses was not listed).
+  'tests/live-session/v686-iphone-senses.ts',
+  'tests/live-session/tai-voice-yield.ts',
+  'tests/live-session/v687-hands-rules.ts',
+  'tests/live-session/tai-voice-bargein.ts',
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
@@ -463,7 +470,9 @@ export const isHeldTest = (path: string) => HELD_TESTS.some(h => h.file === path
 
 /** Kept and expected to fail until a named fix lands. Reported as FAIL, never skipped or counted as a pass. */
 export const KNOWN_FAILING: readonly { file: string; until: string; reason: string }[] = [
-  /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in); none listed now. */
+  /* v6.8.6.4 Gate 4 fixed v6834-behavior-runtime (speaking held through a detected barge-in). */
+  { file: 'tests/live-session/v6873-desk-routing.ts', until: 'the post-Hub Desk build (grid modernization question 4)',
+    reason: 'question 4: since c058a6f1 the desk decision is asked only for turns the conversation pre-screen flags, and "What is this?" / "Where do I start?" are not flagged, so no desk look is taken. Product, not the test; carried by Ty to the post-Hub Desk build.' },
 ];
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
