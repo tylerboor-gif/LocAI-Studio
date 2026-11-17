@@ -2,10 +2,10 @@
 
 > v6.8.7 recovery: both #102 vision tests return to blocking status. Their launcher fixtures omitted `/tai/triggers/notices` and returned `{ok:true}`; the trigger wrapper failed before any look. Supplying the real empty `{notices:[]}` response restores all existing capture, hash-binding, Stop and retention assertions. Focused production-mounted checks pass; historical 404/411 evidence stays unchanged. The original disposition below is historical where it calls these tests held.
 
-> Grid modernization (2026-11-17, branch `claude/grid-modernization`): where each test can run and the known failures,
-> one cause each, are in [Where tests run, and the known failures](#where-tests-run-and-the-known-failures-grid-modernization-2026-11-17)
-> at the end of this page. No test was removed, held or weakened; the questions for Ty are in
-> `docs/build-contract/grid-modernization/RESUME.md`.
+> Grid modernization (2026-11-17, branch `claude/grid-modernization`): where each test can run, and how each known
+> failure was settled, one cause each, are in [Where tests run, and the known failures](#where-tests-run-and-the-known-failures-grid-modernization-2026-11-17)
+> at the end of this page. Five checks of Grok-template documents were removed with Ty's yes; nothing else was removed,
+> held or weakened. One file is `KNOWN_FAILING` (`v6873-desk-routing`, question 4).
 
 # Test disposition and execution tiers (v6.8.6.4 Gate 2, reissue 1)
 
@@ -635,65 +635,57 @@ Each section heading counts the test files in the tree at v6.8.7.3 (457 in all),
 
 | Place | Swift | Apple Intelligence | Camera | Full Xcode | What runs there |
 |---|---|---|---|---|---|
-| Claude's Linux container | not installed (a builder can add Linux Swift) | no | no | no | The quick lane. Swift files report NOT RUN. |
+| Claude's Linux container | not installed (a builder can add Linux Swift) | no | no | no | The quick lane. Swift files report NOT RUN (needs macOS). |
 | GitHub's hosted Linux runner | yes | no | no | no | Nothing now: the hosted Actions budget is used up. |
-| **Sandbox Mac** (`locai-sandbox`, a Tart VM, 8 GB) | Apple Swift 6.4.2, Command Line Tools | no | no | no | `sandbox-ci` on every `claude/**` push; the screen-geometry diagnostic (all eight native simulations) when Swift changes; **the milestone grid**, started by Ty with runner `locai-sandbox`. |
+| **Sandbox Mac** (`locai-sandbox`, a Tart VM, 8 GB, macOS 27.2) | Apple Swift 6.4.2, Command Line Tools | no | no | no | `sandbox-ci` on every `claude/**` push; the screen-geometry diagnostic (all eight native simulations) when Swift changes; **the milestone grid**, started by Ty with runner `locai-sandbox`. |
 | Ty's Mac | yes | yes | yes | yes | The probe stages (`docs/PROBE_KIT.md`). |
 
 **Everything in the milestone grid can run on the sandbox Mac.** The grid runs `tests/` only. It needs Node 24, a Python
 with a ready-made Pillow 11.3.0 (the Qwen-fixture tests) and `swiftc` (the native preflight and the Swift-compiling
-tests). No grid test uses Apple Intelligence, a camera or full Xcode: those are scripted there.
+tests). No grid test uses Apple Intelligence, a camera or full Xcode: those are scripted there. All eight native
+simulations compile and pass on the sandbox's Swift 6.4.2 (diagnostic run 44171677565).
 
-**What cannot run on the sandbox Mac, and where it runs instead (Ty's Mac, probe stages):**
-- **Full Xcode:** `evals-package-build` (in both `ci` and `sandbox-ci`). The LocAIEvals package's tests need the
-  `TestingMacros` compiler plugin, which only full Xcode has. On the sandbox it fails with `plugin for module 'TestingMacros'
-  not found` and `xcodeUsed: false` (owner-accepted, v6.8.7.3 exception 11). It counts on Ty's Mac `ci` stage.
+**What cannot run on the sandbox Mac, and where it runs instead (Ty's Mac):**
+- **Full Xcode:** `evals-package-build` (in `ci` and `sandbox-ci`). The LocAIEvals package's tests need Swift Testing's
+  macros and Apple's Evaluations framework, which only full Xcode has. With only the Command Line Tools it now reports
+  **NOT RUN `NEEDS_FULL_XCODE`** before building (it used to FAIL every sandbox run). It counts on Ty's Mac: the `ci`
+  stage and the check-up probe (`onit-b-checkup`).
 - **Apple Intelligence** (Apple's on-device model, its private cloud, Evaluations): the `knowing`, `ready`, `hands`,
   `afm-native-context`, `insights`, `pickup` and `onit` stages.
 - **Camera and the real desk:** the `desk-*`, `pickup-*` and `hands-*` stages.
 - **Ty at the keyboard, the running app, notifications:** `locai-launcher` and `capture-shield-gallery` in `ci`, and every stage
   that asks him a question.
 
-### Script tests that fail in every fresh checkout (not Linux-specific)
+### Swift-compiling tests
 
-The five "Linux-only" script tests are not about Linux. Each reads a file from the Grok app template this project started
-from, and that file is not in this repository. So they fail in any fresh clone: the Linux container, GitHub's runner and the
-sandbox Mac alike. None is in the milestone grid (it runs `tests/` only); they run in the quick lane when a change selects
-them. Measured on `main` `2cb96156`.
+Since Ty's answer 1, all fourteen are in `REQUIRES_SWIFT_TESTS`: without Swift they report NOT RUN (needs macOS), and
+the sandbox's "Swift-only test files" step runs them. The four added are `v686-iphone-senses` (screen-geometry; it reached
+the grid unseen because it was not listed), `tai-voice-yield`, `v687-hands-rules` and `tai-voice-bargein` (its one
+"BLOCKED: Swift toolchain missing" message now uses the standard "NOT RUN: Swift toolchain missing" wording; any other
+reason still fails).
 
-| File | Failing | Cause | Whose fault | Needs |
-|---|---|---|---|---|
-| `scripts/brand-check.test.mjs` | 3 of 29 | They read `.grok/skills/og/SKILL.md` and `docs/archive/retired-in-v6.8.1/AGENTS_root_legacy.md` and pin their wording. Neither file has ever been in this repository's history. | The test's (paperwork, house rule 13) | Ty's yes to remove the three wording checks (question 2) |
-| `scripts/write-atomic.test.mjs` | 1 of 11 | Reads `.grok/skills/og/` (`SKILL.md` and `references/`), never in this repository. | The test's (paperwork) | Same |
-| `scripts/grok-pwa-plugin.test.mjs` | 1 of 47 | Asserts `vite.config.ts` has `serverDir: "./server"` (the template's Nitro wiring). This repository's `vite.config.ts` has never had it. | The test's (template drift) | Ty's yes to drop that one assertion |
-| `scripts/with-app-env.test.mjs` | 3 of 12 | Read the developer's own `.grok/app-env.json`, which is git-ignored because it may hold provider keys. A fresh checkout has none. | The environment's | A set-up workspace (Ty's Mac). Note: one of them expects the file to be exactly `{"VITE_AUTH_ENABLED":"false"}`, so it would also fail on a Mac whose file holds keys |
-| `scripts/check-auth-invariant.test.mjs` | 1 of 11 | Same file: "the build side resolves the template's shipped app-env" | The environment's | Same |
+### The five "Linux-only" script tests (settled)
 
-### Swift-compiling tests the Linux skip does not cover yet
+They were never about Linux: each read a file from the Grok app template this project started from, which is not in this
+repository, so they failed in every fresh checkout. None is in the milestone grid.
 
-Four tests compile a Swift simulation but are not in `REQUIRES_SWIFT_TESTS`, so without `swiftc` they FAIL instead of
-reporting NOT RUN (needs macOS), and the sandbox's "Swift-only test files" step never runs them. That is how the
-screen-geometry compile error reached the grid unseen: `v686-iphone-senses.ts` is its only test.
-
-| File | Simulation | Linux Swift 6.0.3 on `main` |
-|---|---|---|
-| `tests/live-session/v686-iphone-senses.ts` | screen-geometry | PASS |
-| `tests/live-session/tai-voice-yield.ts` | bargein | PASS |
-| `tests/live-session/v687-hands-rules.ts` | hands rules | PASS |
-| `tests/live-session/tai-voice-bargein.ts` | bargein | FAIL, see below |
-
-Adding them is a change to `src/utils/bench/suites.ts`, which the v6.8.7.4 branch also changes, so it waits for Ty (question 1).
-
-### Inherited failures
-
-| File | Case | Cause | State |
+| File | Was failing | Cause | Now |
 |---|---|---|---|
-| `tests/mounted-ui/tai-native-rail.tsx` | did not build | v6.8.7.2 (`bdd881f8`, D9) retired the `TaiNativeRail` wrapper; its panels moved to Insights › Health. | **Fixed:** mounts the same production panels directly; every behaviour assertion kept. The wrapper's lazy-read check is tested in `v6872-insights-health.tsx`. Passes on `main` and on the v6.8.7.4 tip. |
-| `tests/mounted-ui/about-locai.tsx` | `v680.about.local_preferences_hard_enforcement` | v6.8.7.2 (`178de9ce`) moved the Governor preference switches from checkboxes to the shared `Toggle` (a `role="switch"` button); the test still called a checkbox's `onChange`. | **Fixed:** a switch is clicked when it is not already in the wanted state; every policy and eligibility assertion kept. |
-| `tests/live-session/v686-macos27-readiness.ts` | `v686.g.flagged_swift_is_minimal` | The test pinned `appleRuntimeContextSize` as the first line after `#else`; since `4d5c6690`/`77d17301` other inert stubs come first. It still returns `nil` without the flag. | **Fixed** on `main` (checked inside the `#else` branch). On the v6.8.7.4 tip it then stops at "one flagged block": that branch adds a second `#if LOCAI_SDK_27` block (question 9). |
-| `tests/live-session/tai-persona-registry.tsx` | `identity_only_in_persona`, `every_instruction_site_registered` | `scripts/probe/probes/pickup-routing-cost.mjs` (v6.8.7.3 `ef4e8c12`) has its own "You are TAI, …" instruction, and it and `scripts/tai-store/noticer.mjs` (`d0fa583e`) send model-facing text with no registry entry. | Open, question 8. The registry, the noticer and the test are the v6.8.7.4 branch's; it fails the same way on that tip. |
-| `tests/mounted-ui/gallery-radial-preview.tsx` | `v6833.f.production_gallery_untouched` | Reads commit `94815e99` with `git show`; a shallow clone does not have it. | Environment only. The grid checks out full history (`fetch-depth: 0`), and it passes with full history. |
-| `tests/mounted-ui/tai-vision-evidence.tsx` | `v6851.c.one_camera_look_inspected_confirmed_answered_and_graded` | (1) Since v6.8.7.3 D1 the conversation shows the private-cloud quota line, which reads `privateCloud.quota` through the native bridge; "the clarification captures nothing" counted every native call. (2) Then: the manual Look diagnostics moved (v6.8.7.2 D9 retired TAI Diagnostics; it now sits under TAI Tuning › What TAI can do › Vision). | (1) **Fixed** (that one read is not counted; looks, consents and every other call still are). (2) Open, question 3. On the v6.8.7.4 tip it stops earlier, on the new prompt layout (`LOOK (this reply only)`). |
-| `tests/live-session/v6873-desk-routing.ts` | `nothing_indicated_no_look_and_one_decision`, `decision_desk_takes_a_desk_look_and_answer_by_number_highlights` | **Product, not the test.** Since `c058a6f1` (after Ty's desk-2 run) the desk decision is asked only for turns the conversation pre-screen flags, and its question words have no plain "what is" or "where". So "What is this?" and "Where do I start?" never reach the desk decision and no desk look is taken. This is likely why "Where do I start?" was never seen working on Ty's Mac. | Open, question 4. The code is in `hybridBrain.ts` and `router/conversation.ts`, both changed on the v6.8.7.4 branch; it fails the same way on that tip. |
-| `tests/live-session/tai-voice-bargein.ts` | `v685.gate_b.scripted_reproduction`, `v685.closure.aligned_gate_capture_paths` | Since `5e8f6cd7` (v6.8.7.3 Checkpoint A, recognition-led interruption) a recognised "wait …" stops TAI even when the energy gate refuses. So the music-in-the-room scenario and the channel-0 measurement now interrupt correctly, and the test's "this known limit still reproduces" checks fail. Passed in the last full grid (run 43072103525, `d6603f98`, before that commit). | Open, question 5. The file is changed on the v6.8.7.4 branch, and it fails the same way on that tip. |
+| `scripts/brand-check.test.mjs` | 3 of 29 | Pinned the wording of `.grok/skills/og/SKILL.md` and an archived AGENTS file, never in this repository. | Those 3 checks **removed** (Ty's yes, house rule 13); 26 of 26 pass. |
+| `scripts/write-atomic.test.mjs` | 1 of 11 | Read `.grok/skills/og/` documents, never in this repository. | That check **removed** (Ty's yes); 10 of 10. |
+| `scripts/grok-pwa-plugin.test.mjs` | 1 of 47 | Asserted the template's Nitro `serverDir: "./server"`, which `vite.config.ts` never had. | That assertion **removed**, the plugin-wiring check kept (Ty's yes); 47 of 47. |
+| `scripts/with-app-env.test.mjs` | 3 of 12 | Read the developer's own git-ignored `.grok/app-env.json`. | **Rewritten:** each CLI test runs an exact copy of the wrapper in a temporary workspace with its own app env (and one with none); 12 of 12. |
+| `scripts/check-auth-invariant.test.mjs` | 1 of 11 | The same file. | **Rewritten** to resolve temporary workspaces; 11 of 11. |
 
+### Inherited failures (settled)
+
+| File | Cause | Now |
+|---|---|---|
+| `tests/mounted-ui/tai-native-rail.tsx` | v6.8.7.2 (`bdd881f8`, D9) retired the `TaiNativeRail` wrapper; its panels moved to Insights › Health. | **Fixed:** mounts the same production panels directly; every behaviour assertion kept. |
+| `tests/mounted-ui/about-locai.tsx` | v6.8.7.2 (`178de9ce`) moved the Governor switches from checkboxes to the shared `Toggle` (a `role="switch"` button). | **Fixed:** a switch is clicked when not already in the wanted state; every policy assertion kept. |
+| `tests/live-session/v686-macos27-readiness.ts` | The inert-stub check pinned a first line; v6.8.7.4 then added flagged blocks. | **Fixed** here and on v6.8.7.4 (G9): the merged file passes. |
+| `tests/mounted-ui/tai-vision-evidence.tsx` | (1) the private-cloud quota read counted as a capture; (2) the look instruction moved to the turn's own message (v6.8.7.4 D2); (3) the manual Look diagnostics moved to TAI Tuning › What TAI can do › Vision (v6.8.7.2 D9). | **Fixed** (Ty's answer 3): the whole file passes, every later assertion unchanged. |
+| `tests/live-session/tai-persona-registry.tsx` | Two instruction senders had no registry entry. | **Fixed on v6.8.7.4** (G8); passes on the merged tree. |
+| `tests/live-session/tai-voice-bargein.ts` | Since `5e8f6cd7` a recognised "wait" carries an interruption, so "known limit still reproduces" checks failed. | v6.8.7.4 G5 gave Y3 ordinary words; **this branch gives Y4 the same**, which was still failing on the merged tree. Passes. |
+| `tests/mounted-ui/gallery-radial-preview.tsx` | Reads commit `94815e99`; a shallow clone lacks it. | Environment only; the grid checks out full history. |
+| `tests/live-session/v6873-desk-routing.ts` | **Product:** since `c058a6f1` the desk decision is asked only for turns the pre-screen flags; "What is this?" and "Where do I start?" are not flagged, so no desk look is taken. | **`KNOWN_FAILING`, "question 4"**: carried by Ty to the post-Hub Desk build. Executed and reported, not blocking. |
