@@ -1,4 +1,15 @@
-# v6.8.7.4 — On It (CLOSED WITH OWNER-ACCEPTED EXCEPTIONS; ready for Ty to merge)
+# v6.8.7.5 — Bring It Home (IN PROGRESS · Gate 0 done, awaiting Checkpoint 0 · NOT RELEASED · NOT QUALIFIED)
+
+Base `main` at `073dae0b`; branch `claude/ecstatic-hopper-n3rktv`. Linux-verified only; nothing is owner-Mac accepted. Details: `docs/build-contract/v6.8.7.5/GATE_0.md`.
+
+- F1: Hub bottom edge fixed (12 px padding removed for Hub and Hub queue; Compare Projects keeps it). Measured 1080/900/720 of the same in headless Chromium.
+- F2: `verifierVerdict`: a real failed check beside an inconclusive one now reads failed.
+- F3: `fetchWithGatewayRetry` sends at most twice.
+- F11 (half): `CURRENT_BENCH_RELEASE` is the newest manifest by version (6.8.7).
+- New `hub-0` probe stage (`src/utils/hubEdge.ts`, `scripts/probe/probes/hub-edge.mjs`) for the Mac check.
+- Tests: quick lane ESCALATED (E1 suites.ts, E3/E4 hub.ts, over budget); everything that ran passed; probe script tests 124/124; not run (macOS): tai-senses, v686-mic.
+
+# Previous build — v6.8.7.4 — On It (closed; merged into main before 073dae0b)
 
 **CLOSED WITH OWNER-ACCEPTED EXCEPTIONS · NOT RELEASED · NOT QUALIFIED.** Version **6.8.7.4** (`package.json`,
 `package-lock.json`, `APP_VERSION`). Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156` (the v6.8.7.3 merge,
