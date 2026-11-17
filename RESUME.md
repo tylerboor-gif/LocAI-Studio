@@ -113,7 +113,10 @@ owner-accepted exceptions 1–12. **Grid modernization stays OPEN and is not thi
     `j1_rewrite_now_is_never_held_by_tais_own_note_pass` (fails on `f435c808`'s queue, naming the cause) and
     `j1_a_waiting_job_says_why_it_waits_and_the_store_keeps_it`; the store's case in `scripts/tai-store/jobs.test.mjs`.
   - `tai-voice-bargein.ts` (G5): **NOT RUN here (needs Swift; the install was refused in this session).**
-  - QUICK_LANE_RESULT
+  - **Quick lane (against `main`): ESCALATED, not FAIL.** Every test it ran passed; 4 files report "needs macOS" (Swift).
+    Escalations: E1 (`suites.ts`, changed on this branch against `main`), E2 and E3 (modules this branch changed, their
+    protected tests run), E4 (selection 1,096 s against the 240 s budget: 132 protected tests ran, 162 deferred), UNCOVERED
+    (51 probe step files the probe kit's own tests cover).
 - **Earlier rounds' escalations** (E3/E2 modules, protected promises kept by changing code, Swift simulations): unchanged;
   see [CORRECTIONS_FINAL](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md), the
   [round 3 report](docs/build-contract/v6.8.7.4/CORRECTIVES_ROUND_3.md) and the git history of this file.
