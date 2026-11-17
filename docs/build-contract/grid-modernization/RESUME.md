@@ -3,7 +3,7 @@
 Branch `claude/grid-modernization`. Started from `main` `2cb96156` (v6.8.7.3); `main` with v6.8.7.4 (PR #111, `499cbd89`)
 merged in. Ty merges this branch, then starts the milestone grid on `main`.
 
-**Status:** in progress: the final local grid and the sandbox CI on this tip are running; their results and the run steps follow.
+**Status: READY TO RUN.** The grid completes on the sandbox Mac. Expected verdict: **PASS** with one known failure listed (`v6873-desk-routing`, question 4); every other test green. Evidence: Linux and the sandbox Mac, never owner-Mac acceptance.
 
 ## The runs, one cause each
 
@@ -43,8 +43,17 @@ the real file); the sandbox's answer named the cause, the first change was undon
 
 ## Verified
 
-- Sandbox, Swift 6.4.2: all eight native simulations pass (diagnostic runs 44171677565 and 44172254804, the second with the Y4 change).
-- The rest: being checked (final local grid; sandbox CI).
+- **Sandbox Mac, Apple Swift 6.4.2, macOS 27.2:** all eight native simulations pass (diagnostic runs 44171677565 and
+  44172254804, the second with the Y4 change). **Sandbox CI run 44174589154: 8 pass, 0 fail, 1 NOT RUN**
+  (`evals-package-build`, needs full Xcode). That is the first green sandbox CI; the 14 Swift-only test files and the
+  quick lane (planned per push) pass there.
+- **Full grid on Linux** (Node 24.22.3, Swift 6.0.3, Pillow 11.3.0, the grid's own command) at `cee12938` (merged `main` +
+  this branch): ran to the end in 21 min 44 s, native preflight PASS, 495 executed, 493 passed. Failed: `app-root` (the
+  v6.8.7.4 close label dropped "Owner smoke: …"; fixed in `8780da2d`, passes) and `v6873-desk-routing` (`KNOWN_FAILING`).
+  The workflow's verify step, run on that report: known failure listed as known, native preflight PASS.
+- On the merged tree: question 5 (`tai-voice-bargein`) passes after this branch's Y4 change; 8 (`tai-persona-registry`), 9
+  (`v686-macos27-readiness`) and 10 (`node scripts/preflight.mjs`) pass as v6.8.7.4 left them.
+- Script tests touched here all pass, including the five former "Linux-only" ones; `npm run typecheck` passes.
 
 ## What cannot run on the sandbox Mac
 
@@ -63,4 +72,12 @@ build and listed in `KNOWN_FAILING`.
 
 ## When the grid is ready
 
-Written when the checks above finish.
+1. **Ty merges this branch into `main`** (its pull request).
+2. **Sandbox VM on.**
+3. **Start the grid:** Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow: use workflow from
+   **`main`**; sha **`main`'s 40-character tip** after the merge; authorization `AUTHORIZE_FULL_GRID`; runner
+   **`locai-sandbox`**.
+4. **About 25–35 minutes** (the tests take about 21 minutes on Linux; the sandbox runs them at about the same pace; add
+   install, typecheck and build). The workflow's limit is 120 minutes.
+5. **Expected:** "ALL BLOCKING CHECKS PASS", with one known failure listed: `tests/live-session/v6873-desk-routing.ts`
+   (question 4). Anything else is new: `node scripts/grid-diagnose.mjs --run <id>` names its cause.
