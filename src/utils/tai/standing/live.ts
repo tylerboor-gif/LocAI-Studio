@@ -68,7 +68,8 @@ export async function speakUp(host: StandingHost, text: string, kind: SpeakUpKin
       const ok = c.live ? await host.sayInConversation(text).catch(() => false) : (await host.say(text, { id: `speakup-${o.key}`.slice(0, 80), name: 'TAI' }).catch(() => 'unavailable')) === 'spoken';
       if (ok) { standingCount('spoke'); await boardNote({ kind: 'notice', text, why: `TAI said this: ${d.why}` }).catch(() => undefined); return 'spoken'; }
     }
-    await boardNote({ kind: o.fromMail ? 'mail' : 'notice', text: o.fromMail ? notificationText(text, true, o.mailCount).replace(' Open Today in LocAI to see more.', '') : text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
+    // A Mail line is boarded by the beat itself as a count ("3 new emails since 2:14 pm"); here only the notification, count-only.
+    if (!o.fromMail) await boardNote({ kind: 'notice', text, why: d.act === 'speak' ? 'could not be spoken' : d.why }).catch(() => undefined);
     standingCount('boarded'); notify(notificationText(text, !!o.fromMail, o.mailCount), host);
     return 'board';
   }
