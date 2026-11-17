@@ -59,7 +59,9 @@ await provesAsync({ ...C, id: 'v6874.close.c1_a_turn_ending_releases_the_job_it_
   const turn2 = new AbortController(), look = work(true);
   const w2 = asTurnJob({ currentTurnId: 'u3', sessionId: 's1', signal: turn2.signal }, { kind: 'desk-look', title: 'Looking at your desk', turnOnly: true }, signal => look.run({ signal }), { queue: q, result: () => 'Looked.' }); w2.catch(() => undefined);
   const lid = q.jobs().find(x => x.kind === 'desk-look')!.id;
-  turn2.abort(); advance(IDLE_AFTER_TURN_MS); look.release(); await tick();
+  q.turnBegan('u4'); turn2.abort(); await tick();
+  assert.deepEqual([q.get(lid)!.state, look.seen.starts], ['running', 1], 'a released look finishes where it is: never a second picture for a replaced question');
+  q.turnEnded('u4'); advance(IDLE_AFTER_TURN_MS); look.release(); await tick();
   const lj = q.get(lid)!; assert.equal(lj.state, 'done');
   assert.equal(await deliverJob(lj, { queue: q, conversation: () => ({ live: true, sessionId: 's1', replyActive: false, ownerSpeaking: false }), say: async () => { throw new Error('a look is never said later'); } }), 'board');
 });

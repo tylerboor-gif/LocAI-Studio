@@ -1,8 +1,9 @@
 # v6.8.7.4 — On It
 
-**CORRECTIVE ROUND 3, GATE 5 AND GATE 6 BUILT · STOPPED, WAITING FOR TY'S `onit-b` PARTS · NOT RELEASED · NOT QUALIFIED.**
+**FINAL CORRECTIONS BUILT · CANDIDATE FOR THE CLOSE · STOPPED, WAITING FOR TY'S `onit-close` PARTS · NOT RELEASED · NOT QUALIFIED.**
 Base: `main` at `2cb96156` (the v6.8.7.3 merge, PR #110). Branch `claude/locai-v6-8-7-4-gate-0-546rz2`. **The candidate
-is the tip of this branch** (named in the session report; nothing is pushed after it). Linux-verified only; nothing here is proven on Ty's Mac. Gate 7 is not started.
+is the tip of this branch** (named in the session report; nothing is pushed after it). Linux-verified only; nothing here is
+proven on Ty's Mac. **Gate 7 (the close's documentation) is not started:** a separate session does it after Ty's probes.
 
 Reports: [build plan](docs/build-contract/v6.8.7.4/LocAI_v6_8_7_4_ON_IT_BUILD_PLAN_2026-11-15.md) ·
 [GATE_0](docs/build-contract/v6.8.7.4/GATE_0.md) · [GATE_1](docs/build-contract/v6.8.7.4/GATE_1.md) ·
@@ -11,138 +12,98 @@ Reports: [build plan](docs/build-contract/v6.8.7.4/LocAI_v6_8_7_4_ON_IT_BUILD_PL
 [GATE_4](docs/build-contract/v6.8.7.4/GATE_4.md) ·
 [Checkpoint A2 correctives](docs/build-contract/v6.8.7.4/CHECKPOINT_A2_CORRECTIVES.md) ·
 [Correctives round 3](docs/build-contract/v6.8.7.4/CORRECTIVES_ROUND_3.md) ·
-[GATE_5](docs/build-contract/v6.8.7.4/GATE_5.md) · [GATE_6](docs/build-contract/v6.8.7.4/GATE_6.md).
+[GATE_5](docs/build-contract/v6.8.7.4/GATE_5.md) · [GATE_6](docs/build-contract/v6.8.7.4/GATE_6.md) ·
+**[Final corrections](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md)**.
 
-## Targets and where the `c4e3f88` receipts left them
+## Where `940bfeea` left the targets (Ty's `onit-b` receipts, issue #101)
 
-| Measure | A2 (`0f664d19`) | `c4e3f88` | Target |
-|---|---|---|---|
-| Light turn, first sound | 4.5 s | 2.5 s | 3.0 s |
-| Thinking turn | 8.8 s, no acknowledgment on two | acknowledgment 1.2 s, answer 6.0 s | acknowledgment by 2 s, answer by 5 s |
-| Follow-up, first sound | misread | 1.2 s | 4 s |
-| Qwen reading its prompt | 3.1 s | 3.5 s, 512 of ~1,800 tokens reused (K3) | 1.5 s |
-| Desk look | 18 s to a refusal | acknowledgment 1.7 s, picture 1.5 s, answer 8.5 s | 2.5 s / 10 s |
-| Replies never heard, a week | 23.2% | 17.7% (26 of 147) | under 10% |
-| Browser holding launcher requests | 5.7 s | about 0 | none |
-| Native app calls | — | 1.8 s typical, 4.5 s worst (K4: measured, not fixed) | — |
+| Measure | `940bfee` | Target |
+|---|---|---|
+| Light turn, first sound | 3.0 s (3 turns, memory warning) | 3.0 s |
+| Thinking turn | acknowledgment 1.2 s, **answer 6.1 s** | by 2 s / by 5 s |
+| Follow-up | answer 3.2 s, first sound 1.2 s | 4 s |
+| Qwen reading its prompt | 1.8 s, 82% reused | 1.5 s |
+| Desk look | acknowledgment 1.7 s, answer 8.8 s | 2.5 s / 10 s |
+| Replies never heard, a week | **15.3%** (21 of 27 from before reasons were kept) | under 10% |
+
+Passed and settled: spoken, continuity, check-up, desk, the Mac sense, the governor. The heartbeat's receipt never posted
+(its results came through the planner).
+
+## This round (final corrections): see [CORRECTIONS_FINAL](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md)
+
+C1 a turn never ends a job (only "never mind" or Stop); a quick web lookup is never a job. C2 the voice starts at the
+first natural break. C3 the wake after a sleep is seen (the old 60 s tick test missed a three-minute sleep). C4 the beat's
+state is saved before its reads. C5 Ty's answers 5, 2 and 4. C6 `fm` and the private cloud recorded; one on-device call.
+R1–R5 the probe runner (Ty's waiting never counts toward a limit; a timed-out step takes its question with it; never silent
+for 30 s; the Say counted; a look on Ty's answer; Mail left out).
 
 ## Decisions (Ty and the planner)
 
-- **B, D, G, H, I, J, K** as recorded in the earlier rounds (follow-ups straight to Qwen; looks stay on Qwen until the
-  side-by-side; cache checkpoints 512 / 8; picture turns keep no cache reuse; audit C4 and C8 fixed, the rest at Gate 7;
-  the rolling summary saved when a conversation ends; carried turns may reach Apple's private cloud after the
-  explicit-only screen).
-- Ty's six recommendations from round 2 are accepted, **except the 350 ms early close for a pointing question: now OFF
-  (K1). Turns close on Ty's tuned delays.**
-- A sense never turns on because a sentence mentions its subject.
-- Desk Lab off and an unclear pointing question: one clarifying question; nothing turns on.
-- A look never falls back to a different camera than the one the turn was about.
-- Qwen stays out of Apple's Dynamic Profiles. Routing to Apple's private cloud is unchanged.
+- **B, D, G, H, I, J, K** as recorded in the earlier rounds. The 350 ms early close stays **off** (answer 1).
+- A spoken yes quits an app only within about 15 s of the question naming it (answer 2). A check-up Ty starts runs under
+  pressure (3). "Off (your own Say automations still speak)" (4). The note and noticing run under "warning" and wait only
+  under "critical"; Qwen's work and check-ups nobody asked for wait under "warning" (5). The mute read is carried (6).
+  Speaking up keeps its own quiet hours (7). Round-2 items agreed; Remote access was on during the runs, unused (8).
+- A quick web lookup is never a job; lookup-as-a-job stays off; no job types are added.
+- **For the Hub build, not this one:** which requests become jobs ("size decides") is the Hub build's design.
+- A sense never turns on because a sentence mentions its subject. A look never falls back to a different camera.
+  Qwen stays out of Apple's Dynamic Profiles. Routing to Apple's private cloud is unchanged; the shortcut stays its route.
 
-## State
+## Ty: what to run (about 14 minutes of your time)
 
-| Gate | State |
-|---|---|
-| 0–4, Checkpoint A, round 2 | Built; read on `c4e3f88` (above). |
-| Round 3: K1–K5, Q1–Q4 | Built, Linux only. K1 (swallowed speech), K2 (camera on a question), K3 (Qwen's reuse) fix a named cause; K4 ships a measurement; K5 the transcript sheet. |
-| 5 (D5) | Built, Linux only: the Mac sense, "why is my Mac slow?", quitting an app with a yes, the memory governor. |
-| 6 (D6) | Built, Linux only: the heartbeat, Mail counts, idle work, open loops, suggestions, Today, speaking up, "What TAI may do without asking". |
-| — | **STOPPED. Ty runs the `onit-b` parts below. Gate 7 not started.** |
-
-## Ty: what to run
-
-**Shut the sandbox VM down first.** Then GitHub Desktop: this branch, **Pull origin**. Restart LocAI, start Qwen, and
-wait about a minute after LocAI opens (TAI's first check of the day comes 30 seconds after it opens). Each part is one
-command and posts its own receipt; a part that fails can be run again by itself. When a part waits for you it rings and
-says so; answer `r` to read the last run again without doing it. If a part says an earlier result was never posted,
-answer `p` to post that one.
+**Shut the sandbox VM down first.** Then GitHub Desktop: this branch, **Pull origin**. Restart LocAI, start Qwen, and wait
+about a minute after LocAI opens. Each part is one command and posts its own receipt; a part that fails can be run again by
+itself. When a part waits for you it rings and says so; your waiting time never counts against it now.
 
 | Part | You do | Honest time |
 |---|---|---|
-| `onit-b-speed` | Health › "Feels fast" › **Run the speed check** | about 6 minutes |
-| `onit-b-spoken` | Start a voice conversation (Desk Lab off). Say "What is that?"; when TAI asks what you mean, answer in your own words **with a two-second pause in the middle**. Then "What is the capital of France?", then the desk sentence the part shows you. Open Apple Notes, say "Quit Notes", and answer **no**. No camera should come on and Notes must stay open. | about 6 minutes |
-| `onit-b-jobs` | Ask "Look up the weather in Paris tomorrow"; while it runs ask "What time is it?"; then ask for train times from Paris to Lyon and say "never mind" straight after | about 5 minutes |
-| `onit-b-mac` | Nothing (keep LocAI open) | about 2 minutes |
-| `onit-b-heartbeat` | Quit LocAI and start it again; put the Mac to sleep for about **three** minutes and wake it; set a Say automation two minutes ahead; click a TAI notification if one appears | 10 to 12 minutes (the sleep and the restart are in it) |
-| `onit-b-continuity` | Health › **Run the continuity check** and wait for "Done" | 3 to 8 minutes |
-| `onit-b-desk` | Desk Lab on, point, say "What's this?" once | about 3 minutes |
-| `onit-b-checkup` | Nothing (it waits for a check-up already running, and says so) | about 12 minutes |
-| `onit-b-week` | Nothing | about 3 minutes |
+| `onit-close-speed` | Decision Lab › TAI's models › Health › Feels fast › **Thinking turns only**; wait for "Done" | about 2½ minutes |
+| `onit-close-jobs` | Desk Lab off, start a voice conversation. TAI › Memory › "TAI's note for next time" › **Rewrite now**, then straight away say "What time is it?". Wait, without talking, until TAI says the note is written | about 2½ minutes |
+| `onit-close-heartbeat` | Make a Say automation for **three** minutes ahead, then quit and restart LocAI; later put the Mac to sleep for about **two and a half** minutes and wake it; click a TAI notification if one appears | about 8 minutes |
+| `onit-close-week` | Nothing | about 1 minute |
 
 ```bash
-npm run probe -- --stage onit-b-speed --sha $(git rev-parse HEAD)
+npm run probe -- --stage onit-close-speed --sha $(git rev-parse HEAD)
 ```
 
 ```bash
-npm run probe -- --stage onit-b-spoken --sha $(git rev-parse HEAD)
+npm run probe -- --stage onit-close-jobs --sha $(git rev-parse HEAD)
 ```
 
 ```bash
-npm run probe -- --stage onit-b-jobs --sha $(git rev-parse HEAD)
+npm run probe -- --stage onit-close-heartbeat --sha $(git rev-parse HEAD)
 ```
 
 ```bash
-npm run probe -- --stage onit-b-mac --sha $(git rev-parse HEAD)
+npm run probe -- --stage onit-close-week --sha $(git rev-parse HEAD)
 ```
 
-```bash
-npm run probe -- --stage onit-b-heartbeat --sha $(git rev-parse HEAD)
-```
-
-```bash
-npm run probe -- --stage onit-b-continuity --sha $(git rev-parse HEAD)
-```
-
-```bash
-npm run probe -- --stage onit-b-desk --sha $(git rev-parse HEAD)
-```
-
-```bash
-npm run probe -- --stage onit-b-checkup --sha $(git rev-parse HEAD)
-```
-
-```bash
-npm run probe -- --stage onit-b-week --sha $(git rev-parse HEAD)
-```
+Not run again (passed on `940bfee`, and this round cannot make them worse): spoken, continuity, check-up, desk, the Mac
+sense. Why, part by part: [CORRECTIONS_FINAL](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md#the-close-probe-onit-close).
 
 ## Continue here (for a fresh session)
 
-1. Read this file, `docs/HOUSE_RULES.md`, the plan and the reports above. Read the `onit-b-*` receipts on issue #101.
-2. Read first: `onit-b-spoken` (every sentence answered; `lateRevision` new-turn count; no look; Notes still running);
-   `onit-b-speed`'s warm-read difference (`differs*`: `none` means the warm read was reused whole; anything else names
-   where it broke) and cached tokens; `onit-b-load`'s native calls by name (`op*`, the main-thread wait) for K4;
-   `onit-b-mac` and `onit-b-heartbeat`.
-3. House rule 15: fix only what a receipt names. Then Gate 7 (close).
+1. Read this file, `docs/HOUSE_RULES.md`, the plan, [CORRECTIONS_FINAL](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md)
+   and the `onit-close-*` receipts on issue #101 (`npm run probe:verify -- --sha <sha> --stage <stage>`).
+2. Read first: `onit-close-thinking` (thinking answer against 5 s; `qwenFirstCutBreak`), `onit-close-jobs` (`jobHeld`,
+   resumed, delivered), `onit-close-hb-start` (`lastReasonStartUp`), `onit-close-hb-wake` (`wakeGapMs`), `onit-close-hb-speak`.
+3. If the probes are clean or every failure is sorted with Ty: Gate 7 (version 6.8.7.4, release notes, a 10-step hands-on
+   list, `RESUME` and `BUILD_STATE` true). House rule 15 for anything else.
 4. Never merge, dispatch the milestone grid, rebase or force-push. Leave the test grid alone.
-5. Swift on Linux: Apple's open-source Swift 6.0.3 (allowed by Ty) compiles LocAI Voice's turn engine in the existing
-   simulation: `mkdir -p /opt/swift && curl -sS https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz | tar xz --strip-components=1 -C /opt/swift`, then `/opt/swift/usr/bin` on `PATH`.
+5. Swift on Linux: Apple's open-source Swift 6.0.3 (allowed by Ty): `mkdir -p /opt/swift && curl -sS https://download.swift.org/swift-6.0.3-release/ubuntu2404/swift-6.0.3-RELEASE/swift-6.0.3-RELEASE-ubuntu24.04.tar.gz | tar xz --strip-components=1 -C /opt/swift`, then `/opt/swift/usr/bin` on `PATH`. No Swift changed this round.
 6. `npm ci` fails in the cloud container on one package's download; `npm ci --ignore-scripts` works. The quick lane needs
    `git fetch --depth=50 origin main` first.
 7. Ty is not a coder: plain English, verdict first; he pulls in GitHub Desktop and pastes commands.
 
 ## Questions for Ty
 
-1. **LocAI's own early close is off for every sentence, not only the pointing question.** Turns close on your tuned
-   delays. The swallowed-speech cause (K1) came from LocAI closing a turn LocAI Voice kept open, whichever rule closed it.
-   *Recommended: keep it off until `onit-b-spoken` shows no swallowed words; then decide whether to bring back the close
-   for long complete questions (never the short pointing one).*
-2. **Quitting an app takes your spoken "yes" as the approval** (bound to that one app for a minute; anything else
-   cancels). There is no extra card. *Recommended: keep it.*
-3. **A check-up you start yourself runs even when memory is under pressure;** only a check-up nobody asked for waits.
-   *Recommended: keep it, so your probes are never stalled.*
-4. **Your own Say automations still speak when Speaking up is Off** (they now wait for you and for TAI, and Stop drops
-   them). The plan lists them under "Important"; your own instruction seemed to outrank the general switch.
-   *Recommended: keep it.*
-5. **TAI's own background work (his note about you, noticing, the brief) waits while memory pressure is "warning",**
-   which your receipts show on about half of all turns, so his note may often come later. *Recommended: keep it and look
-   at `onit-b-mac`'s held count.*
-6. **The Mac's mute is not read in this build,** so a spoken line on a muted Mac is still also on the board and in a
-   notification. *Recommended: accept for now; a later build can add a mute read.*
-7. **Quiet hours** existed only per automation; Speaking up now has its own (off until you set them). *Recommended: keep.*
-8. Still open from round 2: "What are you asking about?" is asked only for this/that/these/those (not "it"); after TAI
-   has said something, "What is that?" costs one short on-device read first; is Remote access on? *Recommended: keep
-   the first two as they are.* Carried from v6.8.7.3: "Ty" as TAI's name while talking over him; a full shelf refuses a
-   lift; an unnamed object kept as "Object kept ⟨date⟩".
+1. **"Rewrite now" on TAI's note is now a job you asked for** (it starts at once, a conversation turn holds it, and TAI
+   tells you when it is written). Before, it waited for two idle minutes like TAI's own background work, despite its name.
+   It is the close's jobs part. *Recommended: keep.*
+2. **The voice now starts at the first natural break** (a comma, a colon, a dash) once about 24 characters are written,
+   on every streamed reply, not only Qwen's. Later pieces are whole sentences. If the first pause sounds odd, say so.
+3. **A job whose turn you talk over is now finished and delivered** (for example Apple's private cloud answering after
+   you asked something else). A look whose question you replaced goes to Today as a card, never said. *Recommended: keep.*
 
 ## Carried from v6.8.7.3, owner-accepted exceptions, inherited failures
 
@@ -151,33 +112,27 @@ owner-accepted exceptions 1–12. **Grid modernization stays OPEN and is not thi
 
 ## Escalations for the one milestone run
 
-- **This round, on Linux (2026-11-17), last run on the code of the tip (`ad13d093`; the commits after it change only
-  `BUILD_STATE.md` and this file):**
+- **The final corrections, on Linux (2026-11-17), on the candidate's code:**
   - Typecheck and the production build (with the design lint): pass.
-  - Probe kit tests: 312 of 312. Launcher tests for Gates 5–6 (`scripts/tai-standing/standing.test.mjs`): 7 of 7.
-  - Script tests: 630 pass, 9 fail; the 9 are the five inherited Linux-only files (`brand-check`, `check-auth-invariant`,
+  - Probe kit tests: 320 of 320 (new `onit-close.test.mjs`: R1, R2, the close's verdicts, C6). Launcher tests
+    (`scripts/tai-standing/standing.test.mjs`): 10 of 10 (answer 5, noticing held, answer 2).
+  - Script tests: 641 pass, 9 fail; the 9 are the five inherited Linux-only files (`brand-check`, `check-auth-invariant`,
     `grok-pwa-plugin`, `with-app-env`, `write-atomic`).
-  - **Quick lane: ESCALATED (E1, E4, and UNCOVERED: probe step files and the new standing modules, which the probe tests
-    and the new Gate 6 tests cover), not FAIL.** Two cases failed once inside a quick-lane run under load and pass alone
-    twice each on the same commit: `v6873-replicator` ("a copy on the stage", Gate 5 run) and `v6862-gate-s-r1`
-    ("LocAI senses stopped before answering", Gate 6 run). Timing, not this build's code; worth watching.
-  - **Hand run of the deferred files this work touches:** round 3, 161 files: only the inherited ones fail
-    (`tai-native-rail.tsx` does not build, `v6873-desk-routing.ts` two cases) and `tai-voice-bargein.ts`'s two Linux
-    Swift-simulation cases (`v685.gate_b.scripted_reproduction` "known limit", `v685.closure.aligned_gate_capture_paths`),
-    which fail identically on the untouched Swift; Gates 5–6, 38 files: all pass. Files that only report "needs Swift" were
-    skipped: Ty's `native-apps-build` and `evals-package-build` cover them.
-  - Swift: Apple's open-source Swift 6.0.3 compiled LocAI Voice's turn engine in the simulation (round 3's K1 scenario
-    fails on the old engine and passes on the new). `BrokerCore.swift` (K4) and `VoiceModule.swift` use macOS-only APIs and
-    were not compiled here.
-- **Tests whose expectations followed this build's changes (none weakened or removed):** `v6874-floor.ts` (the
-  early-close tests switch the rule on explicitly, since Ty turned it off), `v6874-checkpoint-a.ts` (the load record's new
-  `ops`), `tai-tuning-workspace.tsx`, `v6863-test-lab-nav.tsx`, `tai-companion.tsx` (TAI's views now include Today and
-  What TAI may do without asking), `onit-a-parts.test.mjs` (an injection key renamed for the `fm` step).
-- **Protected promises kept by changing the code, not the test:** a late revision during a look stays one request, and a
-  revision of the same audio never authorizes a second answer (`v6853-speech-turn-integrity.ts`); TAI appearing reads
-  nothing from the launcher (`v6853-tai-host-lifecycle.tsx`: the standing layer starts 30 s after LocAI opens).
-- **E3/E2 in this build (new or changed modules the lane cannot place):** `scripts/tai-standing/*`,
-  `src/utils/tai/standing/*`, `memory/conversationNote.ts`, `floor/finishRule.ts`, `senses/pointingAsk.ts`.
+  - **Quick lane (against `main`): ESCALATED, not FAIL.** Every test it ran passed. Escalations: E1 (`suites.ts`, the new
+    test registered), E4 (over the time budget), UNCOVERED (thin probe step files, including the seven new `onit-close-*`
+    ones; `onit-close.test.mjs` covers their library and reads each file).
+  - **Hand run of this round's selection and deferred files (planned against `940bfeea`, 148 files):** 121 pass;
+    10 only report "needs Swift" (skipped: no Swift changed this round); 3 are the inherited failures below
+    (`tai-native-rail.tsx` does not build, `tai-persona-registry.tsx`, `v6873-desk-routing.ts` two cases); the 14 probe
+    script tests in the plan run under `node --test` (above).
+  - New test file: `tests/live-session/v6874-close.ts` (C1 release/hold/resume/deliver, only "never mind" or Stop end a
+    job, "Rewrite now"; C2 the first natural break; C3 a three-minute sleep is a wake, a once-a-minute page is not; C4 the
+    save order; answer 2; answer 5; R3).
+- **Tests whose expectations followed Ty's decisions this round (none weakened or removed):** `v6874-jobs.ts` (a turn
+  ending now releases the look instead of cancelling it; "never mind" still cancels it), `v6874-allowed.tsx` (the "Off"
+  label), `onit-b.test.mjs` (R4: a look on Ty's answer passes; a look on his "no" still fails).
+- **Earlier rounds' escalations** (E3/E2 modules, protected promises kept by changing code, Swift simulations): unchanged;
+  see the [round 3 report](docs/build-contract/v6.8.7.4/CORRECTIVES_ROUND_3.md) and git history of this file.
 - **Inherited, failing the same way on untouched `main`:** `tai-persona-registry.tsx`, `v686-macos27-readiness.ts`,
   `v6873-desk-routing.ts` (two cases), `tai-vision-evidence.tsx`, `tai-native-rail.tsx` (does not build), and the files
   that need Swift.

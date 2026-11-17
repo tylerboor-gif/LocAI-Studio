@@ -180,7 +180,9 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     e.spec = { ...e.spec, inTurn: false, signal: undefined };
     delete e.job.inTurn; e.job.released = true; e.job.delivered = null; e.job.seen = false;
     try { e.reject(new JobReleased(e.job.id)); } catch { /* the waiter is gone */ }
-    if (e.job.state === 'running' && e.job.heavy && turns.size) pause(e);   // rule 2: a turn is in progress
+    // Rule 2: a turn is in progress. A turn-only job (a look) is not started again for a question Ty has replaced: it
+    // finishes where it is (a picture takes about a second and a half) and goes to the board.
+    if (e.job.state === 'running' && e.job.heavy && turns.size && !e.job.turnOnly) pause(e);
     else changed(e.job);
     pump();
   }
@@ -246,7 +248,7 @@ export function createJobQueue(deps: JobQueueDeps = {}): JobQueue {
     turnBegan(token) {
       if (!turns.size) turnSeq++;                                     // a new spell of talking (overlapping turns are one)
       turns.add(token);
-      for (const r of heavyRunning()) if (!r.spec.inTurn) pause(r);   // rule 2
+      for (const r of heavyRunning()) if (!r.spec.inTurn && !r.job.turnOnly) pause(r);   // rule 2 (a released look finishes)
       for (const q of entries.values()) if (q.job.state === 'queued' && q.job.heavy && !q.spec.inTurn && holdMark(q)) { q.job.progress = 'Waiting while you talk.'; changed(q.job); }
     },
     turnEnded(token) { if (turns.delete(token)) { lastTurnEnd = now(); if (!turns.size) pump(); } },

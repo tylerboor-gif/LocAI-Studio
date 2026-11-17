@@ -1,26 +1,27 @@
-# v6.8.7.4 — On It (Gates 0–6 built; correctives through round 3; stopped for Ty's `onit-b` parts)
+# v6.8.7.4 — On It (Gates 0–6 built; final corrections built; candidate for the close, stopped for Ty's `onit-close` parts)
 
 **IN PROGRESS · NOT RELEASED · NOT QUALIFIED.** Branch `claude/locai-v6-8-7-4-gate-0-546rz2` from `main` at `2cb96156`
-(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **The candidate is the branch tip.**
+(the v6.8.7.3 merge). Version still 6.8.7.3 in `package.json` until Gate 7. **The candidate is the branch tip** (named in
+the session report; nothing is pushed after it).
 
 - **Gate 0 (measure first):** built; Ty's `onit-0` passed on `55821685`.
 - **Gates 1–3 (the floor, Qwen stops re-reading, continuity):** built; `onit-a` on `0333ebb6`, `0f664d19` and `c4e3f88d`.
-- **Checkpoint A correctives, Gate 4 (jobs), corrective round 2:** built; reports in the build folder.
-- **What `c4e3f88d` showed (six parts, issue #101):** met: desk look (acknowledgment 1.7 s, picture 1.5 s, answer 8.5 s),
-  light turn 2.5 s, thinking acknowledgment 1.2 s, follow-up first sound 1.2 s, acknowledgments, the thread and the note,
-  no held browser requests. Missed: thinking answer 6.0 s (target 5), Qwen reading 3.5 s with 512 tokens reused (36%),
-  the spoken part found 1 of 5 sentences. Native app calls 1.8 s typical.
-- **Corrective round 3 (K1–K5, probe repairs Q1–Q4):** built, **Linux-verified only**.
-  [Report](docs/build-contract/v6.8.7.4/CORRECTIVES_ROUND_3.md). Named and fixed: swallowed speech (K1: LocAI's early close
-  off; words after a reply began are a new turn; LocAI and LocAI Voice agree on the turn boundary; proven in Apple's
-  open-source Swift on Linux in the turn-engine simulation), the camera on a question (K2), Qwen's prompt reuse (K3: a
-  cut-short reply was written differently from the warm read). Measured only: native call time (K4). The transcript sheet (K5).
-- **Gate 5 (TAI knows his Mac):** built, **Linux-verified only**. [Report](docs/build-contract/v6.8.7.4/GATE_5.md).
-- **Gate 6 (the standing layer):** built, **Linux-verified only**. [Report](docs/build-contract/v6.8.7.4/GATE_6.md).
-- **No time in this build is proven on Ty's Mac.** Swift changed in this round (LocAI Voice's turn engine and the shared
-  broker's receipts); Ty's `native-apps-build` and `evals-package-build` cover the build.
-- **Stopped. Ty runs nine `onit-b` parts** (commands in [RESUME](RESUME.md)). Gate 7 is not started. The test grid is
-  not touched by this build and was not dispatched.
+- **Checkpoint A correctives, Gate 4 (jobs), corrective rounds 2 and 3, Gate 5 (TAI knows his Mac), Gate 6 (the standing
+  layer):** built; reports in the build folder.
+- **What `940bfeea` showed (eight `onit-b` receipts on issue #101, the heartbeat's results relayed):** settled: spoken
+  (6 of 6), continuity, check-up, desk (1.7 s / 8.8 s), the Mac sense, the governor; Qwen reuses 82% (read 1.8 s);
+  follow-up 3.2 s; light 3.0 s. Missed: thinking answer 6.1 s (target 5); replies never heard 15.3% for the week. The
+  jobs part: a turn ended a job. The heartbeat: no wake beat after a three-minute sleep; the start-up beat counted
+  beside the previous beat's reason; the probe runner's limits counted Ty's waiting and an orphaned question blocked the
+  post.
+- **Final corrections (C1–C6, probe runner R1–R5):** built, **Linux-verified only**.
+  [Report](docs/build-contract/v6.8.7.4/CORRECTIONS_FINAL.md). Named and fixed: a turn ending a job (C1: the machinery now
+  releases, holds and resumes it; only "never mind" or Stop end one; a quick lookup is never a job), the voice waiting for a
+  whole first sentence (C2), the missed wake (C3), the beat's state order (C4), Ty's answers 2, 4 and 5 (C5), `fm` and the
+  private cloud recorded (C6), the probe runner (R1–R5). The close probe `onit-close` has four parts.
+- **No time in this build is proven on Ty's Mac.** No Swift changed in this round.
+- **Stopped. Ty runs four `onit-close` parts** (commands in [RESUME](RESUME.md)). Gate 7 is not started (a separate
+  session does it after Ty's probes). The test grid is not touched by this build and was not dispatched.
 
 # v6.8.7.3 — Pick It Up (CLOSED with owner-accepted exceptions; PR #110 open for review)
 
