@@ -1,4 +1,4 @@
-# v6.8.7.5 — Bring It Home (IN PROGRESS · Gate 0 done, awaiting Checkpoint 0 · NOT RELEASED · NOT QUALIFIED)
+# v6.8.7.5 — Bring It Home (IN PROGRESS · Gate 1 done, Gate 0 awaiting Checkpoint 0 · NOT RELEASED · NOT QUALIFIED)
 
 Base `main` at `073dae0b`; branch `claude/ecstatic-hopper-n3rktv`. Linux-verified only; nothing is owner-Mac accepted. Details: `docs/build-contract/v6.8.7.5/GATE_0.md`.
 
@@ -7,7 +7,8 @@ Base `main` at `073dae0b`; branch `claude/ecstatic-hopper-n3rktv`. Linux-verifie
 - F3: `fetchWithGatewayRetry` sends at most twice.
 - F11 (half): `CURRENT_BENCH_RELEASE` is the newest manifest by version (6.8.7).
 - New `hub-0` probe stage (`src/utils/hubEdge.ts`, `scripts/probe/probes/hub-edge.mjs`) for the Mac check.
-- Tests: quick lane ESCALATED (E1 suites.ts, E3/E4 hub.ts, over budget); everything that ran passed; probe script tests 124/124; not run (macOS): tai-senses, v686-mic.
+- Gate 1 (conversation engine, Linux-verified only, not released, not qualified): `hubCommands`, `hubThread` (steer, queued note, `ask_owner`, derived thread), explicit `maxToolRounds`, attention reason `question`; hooks in `hub.ts`. New test `tests/hub-execution/v6875-conversation-engine.ts` passes; quick lane ESCALATED (E1, E3/E4, 68 deferred); tsc passes. No live provider turn. Details: `docs/build-contract/v6.8.7.5/GATE_1.md`.
+- Gate 0 tests: quick lane ESCALATED (E1 suites.ts, E3/E4 hub.ts, over budget); everything that ran passed; probe script tests 124/124; not run (macOS): tai-senses, v686-mic.
 
 # Previous build — v6.8.7.4 — On It (closed; merged into main before 073dae0b)
 
