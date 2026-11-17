@@ -69,7 +69,7 @@ await provesAsync({ claim: ['v685.tai_tuning_workspace'], id: 'v685.tuning.one_t
     assert.ok(host.querySelector('.studio-banner [data-page-header-nav="test-lab"] [data-tl-experiment="tai-voice"]'), 'in the page header nav');
     const tabs = [...host.querySelectorAll('[data-tl-experiment]')].map(b => b.textContent);
     // v6.8.7.2 D9: TAI Diagnostics is retired; model health is in the Decision Lab.
-    assert.deepEqual(tabs, ['TAI Companion', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'Native capabilities', 'Desk Lab']);
+    assert.deepEqual(tabs, ['TAI Companion', 'Today', 'TAI Voice', 'What TAI can do', 'TAI Activity', 'What TAI may do without asking', 'Native capabilities', 'Desk Lab'] /* v6.8.7.4 Gate 6: Today first, and the one page of what TAI may do without asking */);
     assert.equal(host.querySelectorAll('[data-page-header-nav="test-lab"] [aria-selected="true"]').length, 1, 'one selected pill');
     assert.equal(host.querySelector('.is-planned'), null, 'no placeholder pills');
     assert.equal(companionHosts(), 1, 'one companion');

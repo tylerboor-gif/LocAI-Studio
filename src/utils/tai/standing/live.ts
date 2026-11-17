@@ -17,7 +17,7 @@ import { scribing } from '../scribe/scribeSession';
 import { createHeartbeat, type BeatReason } from './heartbeat';
 import { runBeat, type BeatSummary } from './beat';
 import { decideSpeakUp, notificationText, type SpeakUpKind } from './speakUp';
-import { standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
+import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 
 export interface StandingHost {
   /** Say one line through the Say path (sayAloud). Resolves to how it ended. */
@@ -30,6 +30,8 @@ export interface StandingHost {
   openToday(): void;
 }
 export const SPEAK_WAIT_MS = 1500, SPEAK_TRIES = 40;
+/** The start-up beat comes this long after LocAI opens (TAI appearing reads nothing from the launcher). */
+export const STANDING_START_DELAY_MS = 30_000;
 
 let lastSummary: BeatSummary | null = null;
 const listeners = new Set<() => void>();
@@ -79,7 +81,7 @@ const ran = async <T,>(id: string, args: Record<string, unknown>, why: string): 
   return r.status === 'ran' ? (r.result!.value as T) : null;
 };
 
-export function startStanding(host: StandingHost): () => void {
+export function startStanding(host: StandingHost, o: { startDelayMs?: number } = {}): () => void {
   const announced = new Set<string>();
   let idleSince: number | null = null;
   const beat = async (reason: BeatReason, since: number | null) => {
@@ -108,7 +110,13 @@ export function startStanding(host: StandingHost): () => void {
     announce();
   };
   const hb = createHeartbeat({ load: async () => (await standingStateGet()).heartbeat, save: s => standingStatePatch({ heartbeat: s }), beat });
-  void hb.start();
+  // TAI appearing reads nothing from the launcher (round 2): the standing layer's first read, the start-up beat, comes
+  // STANDING_START_DELAY_MS after LocAI opens, once the page has settled. The idle-work switch is read then too.
+  const startTimer = setTimeout(() => {
+    void standingPrefsGet().then(p => setIdleWorkAllowed(p.idleWork !== false), () => undefined);
+    void hb.start();
+  }, o.startDelayMs ?? STANDING_START_DELAY_MS);
+  (startTimer as { unref?: () => void }).unref?.();
   // A job Ty asked for that finishes outside a conversation is offered to speak up (Important: only when he is at the Mac).
   const said = new Set<string>();
   const offJobs = taiJobs.subscribe(() => {
@@ -121,7 +129,7 @@ export function startStanding(host: StandingHost): () => void {
   });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { hb.stop(); offJobs(); clearInterval(live); };
+  return () => { clearTimeout(startTimer); hb.stop(); offJobs(); clearInterval(live); };
 }
 
 /** A Say automation Ty set: spoken through the same turn rules (never over Ty or TAI's reply: it waits; a Stop after it

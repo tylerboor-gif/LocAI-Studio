@@ -52,7 +52,7 @@ export async function ownerPart(ctx, part, question) {
 export const ASK_SPEED = 'Speed check (about five minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the speed check". TAI starts answering fifteen questions out loud; after each answer begins he stops, waits a few seconds and goes on by himself. Don\'t talk over him. Wait until the card says "Done".';
 /** Asks Ty to run the speed check, then reports the light turns. The script's real duration is on the receipt. */
 export async function speedLightStep(ctx) {
-  const p = await ownerPart(ctx, 'speed', ASK_SPEED); if (p.out) return p.out;
+  const p = await ownerPart(ctx, ctx.part ?? 'speed', ctx.askText ?? ASK_SPEED); if (p.out) return p.out;   // onit-b reuses this step with its own marker and its own words
   const r = await kindStep(ctx, 'light');
   const read = await readTurns(ctx);
   if (!read.notRun && r.metrics) {
@@ -310,7 +310,7 @@ export async function spokenStep(ctx) {
 /* ── part: onit-a-continuity ── */
 export const ASK_CONTINUITY = 'Continuity check (two to seven minutes): in LocAI open Decision Lab → TAI\'s models → Health. On the "Feels fast" card press "Run the continuity check". TAI answers one question, the check ends that conversation, waits for TAI to write his note about it (the card says so; up to five minutes), then starts a second conversation with another question and ends that too. Wait until the card says "Done".';
 export async function continuityAskStep(ctx) {
-  const p = await ownerPart(ctx, 'continuity', ASK_CONTINUITY); if (p.out) return p.out;
+  const p = await ownerPart(ctx, ctx.part ?? 'continuity', ctx.askText ?? ASK_CONTINUITY); if (p.out) return p.out;
   const read = await readTurns(ctx); if (read.notRun) return read.notRun;
   const found = scriptTurns(read.turns, ctx.script ?? loadScript(ctx.root), p.since);
   const lead = found.find((t) => t.kind === 'continuity-lead'), second = found.find((t) => t.kind === 'second-conversation');

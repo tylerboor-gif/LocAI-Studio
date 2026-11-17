@@ -43,7 +43,7 @@ globalThis.fetch = (async () => ({ ok: false, status: 404, json: async () => ({}
 
 const waiting: Job = { id: 'job-old-1234', kind: 'no-such-kind', title: 'Looking up tides', state: 'waiting-on-you', progress: 'LocAI restarted before this finished. Run it again?', result: null, origin: 'conversation', heavy: true, createdAt: now - 1000, startedAt: null, endedAt: null, sessionId: null, turnId: null, activityIds: [], error: null, delivered: null, seen: false, offeredAgain: true, restricted: false };
 taiJobs.adopt([waiting]);
-const stop = startStanding({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => undefined });
+const stop = startStanding({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => null, openToday: () => undefined }, { startDelayMs: 0 });
 await settle(150);   // the start-up beat
 
 const mount = async (props: Parameters<typeof TaiToday>[0] = {}) => {

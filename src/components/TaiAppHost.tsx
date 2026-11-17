@@ -98,7 +98,7 @@ import { TaiPocketVoices } from './TaiPocketVoices';
 import { TaiReliabilityCard } from './TaiReliabilityCard';
 import { TaiTuningWorkspace, type TuningArea } from './TaiTuningWorkspace';
 import { TaiToday } from './TaiToday';
-import { TaiAllowed, applyIdleWorkPref } from './TaiAllowed';
+import { TaiAllowed } from './TaiAllowed';
 import { buildMorningBrief, type MorningBrief } from '../utils/tai/triggers/brief';
 import { dispatchCapability } from '../utils/tai/capabilities/dispatch';
 import { createTuningSession } from '../utils/tai/tuning/tuningSession';
@@ -336,7 +336,6 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     activity: () => activityList({ limit: 200 }),
     compose: async (prompt, signal) => { briefBrain.current ??= createAppleBrain({ sessionPrefix: 'trigger', tools: false, refusalAsReply: false }); return briefBrain.current.respond(prompt, { turnIndex: 0, history: [], signal } as never); } }), []);
   /* The saved "Idle work" choice reaches the jobs queue as soon as TAI's host mounts. */
-  useEffect(() => { void applyIdleWorkPref(); }, []);
   /* v6.8.7.4 Gate 6: the standing layer while LocAI is open (the heartbeat, speaking up, the board, suggestions). */
   const standingHostRef = useRef<StandingHost>({ say: async () => 'unavailable', sayInConversation: async () => false, conversation: () => ({ live: false, replyActive: false, ownerSpeaking: false }), lastStopAt: () => lastSayStopAt(), openToday: () => {} });
   standingHostRef.current = {

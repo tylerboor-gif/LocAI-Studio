@@ -22,6 +22,8 @@ It runs only while LocAI is open, and Today says so.
 - **The beat runs in LocAI's page, not in the launcher.** The governed reads (switches, consents, the capability path) live
   in the page, and "only while LocAI is open" is then literally true. The launcher keeps its state on disk and the idle
   check (Mac idle time, power, the governor).
+- **The start-up beat comes 30 seconds after LocAI opens.** Round 2's promise stands: TAI appearing reads nothing from the
+  launcher (the browser's few connections are kept for the conversation). The idle-work switch is read then too.
 - **The Mac's mute cannot be read in this build** (no audio-output read exists in LocAI's native apps). So "if the Mac is
   muted, notify instead" is not built: every line that is not spoken goes to the board and a notification, and every
   spoken line is also noted on the board.
@@ -35,7 +37,8 @@ It runs only while LocAI is open, and Today says so.
 
 New tests: `tests/live-session/v6874-gate6.ts` (heartbeat with a fake clock: start-up, timer, sleep, restart; speaking up;
 open loops and suggestions; one beat's Mail and due-soon), `scripts/tai-standing/standing.test.mjs` (the state file),
-`tests/mounted-ui/v6874-today.tsx`, `tests/mounted-ui/v6874-allowed.tsx`. Runs: [RESUME](../../../RESUME.md) › Escalations.
+`tests/mounted-ui/v6874-today.tsx` (5), `tests/mounted-ui/v6874-allowed.tsx` (5). Three tests' expected list of TAI's views gained
+Today and the permissions page (`tai-tuning-workspace`, `v6863-test-lab-nav`, `tai-companion`); no assertion was loosened. Runs: [RESUME](../../../RESUME.md) › Escalations.
 
 **Only a Mac can prove:** a real wake from sleep seen as a clock jump; the real reads under Ty's consents; that a spoken
 line never lands over him; that a notification opens Today.
