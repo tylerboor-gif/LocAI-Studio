@@ -16,7 +16,8 @@
 // Pure. No store access, no side effects, no React.
 
 import type { HubJob, HubTask } from './hub';
-import { draftClearBlockers } from './hub';
+import { draftClearBlockers, planApprovalBlockers } from './hub';
+import type { SayMode } from './hubThread';
 
 // ── §4.5 — typed blockers ──────────────────────────────────────────────────
 
@@ -155,7 +156,21 @@ export interface JobActions {
   returnToPlan: JobActionState;
   /** v6.6.6.4 Gate C — only for never-run drafts. */
   clearDraft: JobActionState;
+  /** v6.8.7.5 Gate 1 — the conversation commands (hubCommands.ts) read their availability here too. */
+  go: JobActionState;
+  revise: JobActionState;
+  accept: JobActionState;
+  sendBack: JobActionState;
   blockers: BlockerInfo[];
+}
+
+/** What is live right now. The screen and TAI pass the same facts; neither decides availability. */
+export interface JobRuntime {
+  running?: boolean; planning?: boolean; liveRequests?: number;
+  /** Members inside a turn right now (hubThread.midTurnRoleIds). */
+  midTurnRoleIds?: string[];
+  /** Members answering an "Ask now" side turn right now. */
+  sideAskRoleIds?: string[];
 }
 
 /**
@@ -177,9 +192,9 @@ export function openExecution(job: Pick<HubJob, 'tasks' | 'finalReview' | 'statu
   return job.tasks.some(t => t.status === 'todo' || t.status === 'doing' || t.status === 'review' || t.status === 'blocked');
 }
 
-export function jobActions(job: HubJob | null, runtime: { running?: boolean; planning?: boolean; liveRequests?: number } = {}): JobActions {
+export function jobActions(job: HubJob | null, runtime: JobRuntime = {}): JobActions {
   const none: JobActionState = { available: false, enabled: false };
-  if (!job) return { run: { ...none, runnableCount: 0 }, stop: none, reopen: none, returnToPlan: none, clearDraft: none, blockers: [] };
+  if (!job) return { run: { ...none, runnableCount: 0 }, stop: none, reopen: none, returnToPlan: none, clearDraft: none, go: none, revise: none, accept: none, sendBack: none, blockers: [] };
 
   const busy = !!runtime.running || !!runtime.planning || job.status === 'running' || job.status === 'planning';
   const blockers = jobBlockers(job);
@@ -251,7 +266,59 @@ export function jobActions(job: HubJob | null, runtime: { running?: boolean; pla
   const clearDraft: JobActionState = clearReasons.length
     ? { available: false, enabled: false, reason: `Not a never-run draft: ${clearReasons.join('; ')}.` }
     : { available: true, enabled: !busy };
-  return { run, stop, reopen, returnToPlan, clearDraft, blockers };
+
+  /* ── Go ─────────────────────────────────────────────────────────────────
+     Approve the plan shown and start it, or continue approved work. A stale
+     plan is never approved from here: the approval would not be bound to what
+     the owner saw (house rule 2). */
+  const approved = !!job.consentAt && !job.planStale;
+  const reviewOwed = hasPlan && job.tasks.every(t => t.status === 'done') && !job.finalReview;
+  const approvalBlock = !approved && hasPlan && !job.planStale ? planApprovalBlockers(job)[0]?.message : undefined;
+  const goBlocked = busy ? 'The job is already working.'
+    : job.status === 'done' ? 'This job is complete.'
+    : ownerStopped ? 'This job was stopped by you. Reopen it first.'
+    : !hasPlan ? 'There is no plan to approve yet.'
+    : job.planStale ? 'The plan changed. Save it or plan again before you approve.'
+    : approvalBlock ? approvalBlock
+    : approved && !runnable.length && !reviewOwed ? (run.reason ?? 'There is no task left to run.')
+    : undefined;
+  const go: JobActionState = { available: hasPlan && job.status !== 'done', enabled: !goBlocked, reason: goBlocked };
+
+  const reviseBlocked = busy ? 'Stop the job before revising its plan.'
+    : job.status === 'done' ? 'This job is complete; chain a new job instead.'
+    : job.ownerStoppedAt ? 'Reopen the owner-stopped job before revising its plan.'
+    : undefined;
+  const revise: JobActionState = { available: job.status !== 'done', enabled: !reviseBlocked, reason: reviseBlocked };
+
+  const awaiting = (job.finalReview?.artifactIds.length ?? 0) > 0;
+  const decideBlocked = !awaiting ? 'Nothing is waiting for your decision.' : busy ? 'The job is still working.' : undefined;
+  const accept: JobActionState = { available: awaiting, enabled: !decideBlocked, reason: decideBlocked };
+  const sendBack: JobActionState = { available: awaiting, enabled: !decideBlocked, reason: decideBlocked };
+  return { run, stop, reopen, returnToPlan, clearDraft, go, revise, accept, sendBack, blockers };
+}
+
+/**
+ * v6.8.7.5 Gate 1 — may the owner say this to this member, this way, right now?
+ *
+ * Steer needs a turn to ride. Ask needs the member NOT to be in one (a side turn
+ * beside a live turn would be a second voice from the same seat). Send after
+ * turn is always legal on a job that can still have a next turn.
+ */
+export function sayAction(job: HubJob | null, roleId: string, mode: SayMode, runtime: JobRuntime = {}): JobActionState {
+  if (!job) return { available: false, enabled: false, reason: 'That job no longer exists.' };
+  const role = job.roles.find(r => r.id === roleId);
+  if (!role) return { available: false, enabled: false, reason: 'That member is not on this crew.' };
+  const midTurn = !!runtime.midTurnRoleIds?.includes(roleId);
+  const off = (reason: string): JobActionState => ({ available: true, enabled: false, reason });
+  if (mode === 'steer') return midTurn ? { available: true, enabled: true } : off(`${role.name} is not working right now. Use Send after turn, or Ask now.`);
+  if (mode === 'ask') {
+    if (midTurn) return off(`${role.name} is mid-turn. Steer now, or send after the turn.`);
+    if (runtime.sideAskRoleIds?.includes(roleId)) return off(`${role.name} is already answering a question.`);
+    if (role.ceilingUsd > 0 && (job.spendByRole[roleId] ?? 0) >= role.ceilingUsd) return off(`${role.name} is at its spending limit.`);
+    return { available: true, enabled: true };
+  }
+  if (job.status === 'done') return off('This job is complete: there is no next turn. Use Ask now.');
+  return { available: true, enabled: true };
 }
 
 /** §4.4 — the honest label for the primary continuation control. */

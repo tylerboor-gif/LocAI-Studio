@@ -1,0 +1,193 @@
+// ── hubCommands.ts (v6.8.7.5 Gate 1) — THE ONE WAY TO ACT ON A JOB ───────────
+//
+// start · go · revise · say · answer · stop · reopen · accept · sendBack.
+//
+// Every command returns `{ ok, reason }` and wraps a function that already
+// exists in hub.ts. The screen (Gates 2–3) and TAI (Gate 8) call nothing else,
+// so a button and a spoken request can never disagree about what is allowed.
+//
+// Availability and "why not" come from `jobActions` / `sayAction`
+// (hubJobActions.ts), never from the caller. A command that starts work says
+// "started", not "done" (house rule 4): `go` and `start` return as soon as the
+// work is under way.
+
+import {
+  getJobs, setJobs, newJob, planJob, runJob, approvePlanRevision, planApprovalBlockers, revisePlanWithIntent,
+  stopJob, stopJobByOwner, reopenStoppedJob, acceptArtifact, requestArtifactRevision, canContinueJob,
+  isJobRunning, isJobPlanning, isJobBusy, isHistoricalJob, runHubWorkerTurn, hubThreadStore,
+  type HubEngineDeps, type HubJob, type HubRole, type JobSettings,
+} from './hub';
+import { jobActions, sayAction, type JobActions, type JobActionState, type JobRuntime } from './hubJobActions';
+import { addThreadMessage, answerQuestion, midTurnRoleIds, waitingOnOwner, type SayMode } from './hubThread';
+import { estimateTurn, formatUsd } from './hubCost';
+
+export interface CommandResult { ok: boolean; reason?: string }
+export interface StartBrief { goal: string; name?: string; projectId?: string; settings?: Partial<JobSettings>; roles?: HubRole[] }
+
+const refuse = (reason: string): CommandResult => ({ ok: false, reason });
+const jobOf = (jobId: string): HubJob | undefined => getJobs().find(j => j.id === jobId);
+const GONE = 'That job no longer exists.';
+
+// ── Side turns ("Ask now") in flight, so Stop can end them ─────────────────
+const sideAsks = new Map<string, AbortController>();
+const sideKey = (jobId: string, roleId: string) => `${jobId}\u0000${roleId}`;
+const sideAskRoleIds = (jobId: string) => [...sideAsks.keys()].filter(k => k.startsWith(`${jobId}\u0000`)).map(k => k.slice(jobId.length + 1));
+
+/** The live facts every availability answer is derived from. */
+export function jobRuntime(jobId: string): JobRuntime {
+  return { running: isJobRunning(jobId), planning: isJobPlanning(jobId), midTurnRoleIds: midTurnRoleIds(jobId), sideAskRoleIds: sideAskRoleIds(jobId) };
+}
+
+/** A member by id, or the Lead by the word "lead". */
+export function memberOf(job: HubJob, member: string): HubRole | undefined {
+  return job.roles.find(r => r.id === member)
+    ?? (member === 'lead' ? job.roles.find(r => r.kind === 'lead') ?? (job.roles.length === 1 ? job.roles[0] : undefined) : undefined);
+}
+
+const SIDE_REPLY_TOKENS = 700;
+function sideTurnText(job: HubJob, role: HubRole, question: string): { system: string; user: string } {
+  const last = [...job.tasks].filter(t => (t.workerOverride?.executionRoleId ?? t.roleId) === role.id && (t.prompt || t.result || t.live))
+    .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0))[0];
+  const reply = last?.result ?? last?.live ?? (role.kind === 'lead' ? job.summary ?? job.planText : undefined);
+  const system = `You are the ${role.name} in a small crew. ${role.brief}\n\nThe owner is asking you a side question about your work on this job. Answer briefly and plainly. You have no tools on this turn and you cannot change any file; do not claim that you did.`;
+  const user = `Goal of the job: ${job.goal}`
+    + (last?.prompt ? `\n\nThe end of your last task prompt (“${last.title}”):\n${last.prompt.slice(-2000)}` : '')
+    + (reply ? `\n\nThe end of your last reply:\n${reply.slice(-3000)}` : '')
+    + `\n\nThe owner asks: ${question}`;
+  return { system, user };
+}
+
+export function hubCommands(deps: HubEngineDeps) {
+  /** Every command's availability for this job, and who is waiting on the owner. */
+  function state(jobId: string): { actions: JobActions; say: (member: string, mode: SayMode) => JobActionState; waiting: ReturnType<typeof waitingOnOwner> } {
+    const job = jobOf(jobId) ?? null;
+    const runtime = jobRuntime(jobId);
+    return {
+      actions: jobActions(job, runtime),
+      say: (member, mode) => sayAction(job, job ? memberOf(job, member)?.id ?? member : member, mode, runtime),
+      waiting: waitingOnOwner(job),
+    };
+  }
+
+  /** A new job from a brief. With a Lead on the crew, planning starts; nothing runs until `go`. */
+  function start(brief: StartBrief): CommandResult & { jobId?: string; planning?: boolean } {
+    const goal = brief.goal.trim();
+    if (!goal) return refuse('Say what you want made first.');
+    const job = newJob(brief.name?.trim() || goal.split('\n')[0].slice(0, 60), brief.projectId ?? '', goal, brief.settings);
+    job.roles = brief.roles ?? [];
+    setJobs(prev => [...prev, job]);
+    const canPlan = job.roles.some(r => r.kind === 'lead') || job.roles.length === 1;
+    if (canPlan) void planJob(deps, job.id);
+    return { ok: true, jobId: job.id, planning: canPlan, ...(canPlan ? {} : { reason: 'The job is saved as a draft. It needs a crew with a Lead before it can be planned.' }) };
+  }
+
+  /** Approve the plan shown and start it, or continue approved work. */
+  function go(jobId: string): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const action = state(jobId).actions.go;
+    if (!action.enabled) return refuse(action.reason ?? 'This job cannot start right now.');
+    if (!job.consentAt && !approvePlanRevision(jobId)) return refuse(planApprovalBlockers(jobOf(jobId) ?? job)[0]?.message ?? 'The plan could not be approved.');
+    void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  async function revise(jobId: string, text: string): Promise<CommandResult> {
+    if (!jobOf(jobId)) return refuse(GONE);
+    const action = state(jobId).actions.revise;
+    if (!action.enabled) return refuse(action.reason ?? 'This plan cannot be revised right now.');
+    if (!text.trim()) return refuse('Describe what should change.');
+    return revisePlanWithIntent(deps, jobId, text);
+  }
+
+  /** What an "Ask now" would cost, shown before it is sent. */
+  function askEstimate(jobId: string, member: string, text: string): CommandResult & { usd?: number; label?: string } {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const role = memberOf(job, member); if (!role) return refuse('That member is not on this crew.');
+    const { system, user } = sideTurnText(job, role, text.trim());
+    const usd = estimateTurn(role.provider, role.model, system.length + user.length, SIDE_REPLY_TOKENS);
+    return { ok: true, usd, label: `est ${formatUsd(usd)}` };
+  }
+
+  async function askNow(job: HubJob, role: HubRole, text: string, taskId?: string): Promise<CommandResult> {
+    const key = sideKey(job.id, role.id);
+    const ctrl = new AbortController();
+    sideAsks.set(key, ctrl);
+    const asked = addThreadMessage(hubThreadStore, job.id, { kind: 'side-question', roleId: role.id, taskId, text });
+    try {
+      const { system, user } = sideTurnText(job, role, text);
+      /* No tools, no writes, source-blind: a side turn cannot touch the job's files and takes no queued notes. */
+      const r = await runHubWorkerTurn(deps, jobOf(job.id) ?? job, { ...role, tools: {}, canWrite: false }, null, system, user, ctrl.signal, 'review',
+        { sourceBlind: true, maxOutputTokens: SIDE_REPLY_TOKENS, maxToolRounds: 1, operation: { stage: 'owner-ask', reason: 'owner side question' } });
+      if (!r.text.trim()) throw new Error('The member returned no reply.');
+      addThreadMessage(hubThreadStore, job.id, { kind: 'side-reply', roleId: role.id, taskId, text: r.text.trim().slice(0, 8000), replyTo: asked.id, usd: r.usd });
+      return { ok: true };
+    } catch (error) {
+      const reason = ctrl.signal.aborted ? 'Stopped before a reply.' : `No reply: ${error instanceof Error ? error.message : String(error)}`.slice(0, 300);
+      addThreadMessage(hubThreadStore, job.id, { kind: 'side-reply', roleId: role.id, taskId, text: '', replyTo: asked.id, failed: reason });
+      return refuse(reason);
+    } finally {
+      if (sideAsks.get(key) === ctrl) sideAsks.delete(key);
+    }
+  }
+
+  /**
+   * Talk to a member.
+   *  steer — rides the member's next tool result inside the running turn.
+   *  queue — opens the member's next turn.
+   *  ask   — a short side turn now; resolves when the reply is in the thread.
+   */
+  async function say(jobId: string, member: string, text: string, mode: SayMode, opts: { taskId?: string } = {}): Promise<CommandResult> {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const role = memberOf(job, member); if (!role) return refuse('That member is not on this crew.');
+    const body = text.trim(); if (!body) return refuse('Type a message first.');
+    const action = sayAction(job, role.id, mode, jobRuntime(jobId));
+    if (!action.enabled) return refuse(action.reason ?? 'That cannot be sent right now.');
+    if (mode === 'ask') return askNow(job, role, body.slice(0, 4000), opts.taskId);
+    addThreadMessage(hubThreadStore, jobId, { kind: 'note', roleId: role.id, taskId: opts.taskId, text: body.slice(0, 4000), mode, state: mode === 'steer' ? 'steering' : 'queued' });
+    return { ok: true };
+  }
+
+  function answer(jobId: string, questionId: string, text: string): CommandResult {
+    const r = answerQuestion(hubThreadStore, jobId, questionId, text);
+    return r.ok ? { ok: true } : refuse(r.reason ?? 'That answer could not be sent.');
+  }
+
+  /** Stop: planning, running work, a worker waiting on an answer, and any side turn. */
+  function stop(jobId: string): CommandResult {
+    if (!jobOf(jobId)) return refuse(GONE);
+    const asking = sideAskRoleIds(jobId);
+    for (const roleId of asking) sideAsks.get(sideKey(jobId, roleId))?.abort();
+    if (isJobPlanning(jobId)) { stopJob(jobId); return { ok: true }; }
+    const r = stopJobByOwner(jobId);
+    return r.ok || asking.length ? { ok: true } : r;
+  }
+
+  function reopen(jobId: string): CommandResult {
+    return reopenStoppedJob(jobId);
+  }
+
+  function accept(jobId: string, opts: { artifactId?: string; despiteWarning?: boolean } = {}): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    const artifactId = opts.artifactId ?? job.finalReview?.artifactIds[0];
+    if (!artifactId) return refuse('Nothing is waiting for your decision.');
+    const r = acceptArtifact(jobId, artifactId, { despiteWarning: opts.despiteWarning });
+    return r.ok ? { ok: true } : refuse(r.reasons.join(' ') || 'That result cannot be accepted yet.');
+  }
+
+  /** Send the result back with what should change. Consent stands, so approved work continues at once. */
+  function sendBack(jobId: string, reason: string, opts: { artifactId?: string } = {}): CommandResult {
+    const job = jobOf(jobId); if (!job) return refuse(GONE);
+    if (!reason.trim()) return refuse('Say what should change.');
+    const artifactId = opts.artifactId ?? job.finalReview?.artifactIds[0];
+    if (!artifactId) return refuse('Nothing is waiting for your decision.');
+    if (isJobBusy(jobId)) return refuse('The job is still working.');
+    if (isHistoricalJob(job)) return refuse('This job is settled. Create a revision instead.');
+    if (!requestArtifactRevision(jobId, artifactId, reason)) return refuse('That result cannot be sent back right now.');
+    if (canContinueJob(jobId)) void runJob(deps, jobId);
+    return { ok: true };
+  }
+
+  return { state, start, go, revise, say, askEstimate, answer, stop, reopen, accept, sendBack };
+}
+
+export type HubCommands = ReturnType<typeof hubCommands>;

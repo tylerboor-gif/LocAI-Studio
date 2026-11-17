@@ -19,7 +19,7 @@
 
 import { logWork } from './workLog';
 
-export type AttentionReason = 'plan-approval' | 'task-review' | 'blocked' | 'repo-approval' | 'memory-approval' | 'verifier' | 'complete' | 'ceiling' | 'error' | 'approval';
+export type AttentionReason = 'plan-approval' | 'task-review' | 'blocked' | 'repo-approval' | 'memory-approval' | 'verifier' | 'complete' | 'ceiling' | 'error' | 'approval' | 'question';
 
 export interface AttentionItem {
   space: string;

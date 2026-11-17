@@ -1,3 +1,4 @@
+import { openHubTurn, askOwnerOffer, DEFAULT_MAX_TOOL_ROUNDS } from './hubThread';
 import {beginHubStartupMetrics,hubStartupSample,finishHubStartupMetrics} from './hubStartupMetrics';
 import { spendingAuthority, fullSendState, type FullSendAuthorization } from './fullSendAuthority';
 import {taskOutputRequirement,OutputAllowanceError,type OutputRequirement} from './hubOutputRequirement';
@@ -432,6 +433,11 @@ export function effectiveFailover(settings: Pick<JobSettings, 'buildCrew' | 'fai
 }
 
 export interface JobSettings {
+  /** v6.8.7.5 Gate 1 — tool rounds per worker turn (default 12). Set explicitly so no transport's own default decides; not an owner-facing limit. */
+  maxToolRounds?: number;
+  /** v6.8.7.5 Gate 1 — nobody is watching this job (TAI started it, or the owner chose "don't wait for me"): ask_owner gives up after `askOwnerWaitMinutes` (default 10). */
+  ownerAway?: boolean;
+  askOwnerWaitMinutes?: number;
   /** v6.8.2.2 Lane A3 — explicit spend posture for the job TOTAL. Absent = pre-6.8.2.2 / approved job: hard, unchanged. */
   spendPosture?: import('./spendPosture').SpendPosture;
   execution?: import('./providerExecution').ExecutionConfig;
@@ -546,6 +552,8 @@ export interface PlanRepair {
 }
 
 export interface HubJob {
+  /** v6.8.7.5 Gate 1 — only what exists nowhere else: owner notes, member questions, answers, side replies (hubThread.ts). */
+  thread?: import('./hubThread').HubThreadMessage[];
   acceptanceContract?:AcceptanceContract;
   acceptanceEvidence?:AcceptanceResult[];
   ownerVerificationExceptions?:Array<{at:number;artifactId:string;revision:number;contentHash?:string;manualBehaviors:string;rationale:string;nativeChecks:CheckResult[];retiredTaskIds?:string[]}>;
@@ -1591,7 +1599,8 @@ export function isHistoricalJob(job: HubJob): boolean {
   if (job.archivedAt) return true;
   return job.status === 'done' && !job.finalReview?.artifactIds.length;
 }
-const HISTORY_WRITABLE = new Set<keyof HubJob>(['archivedAt', 'events', 'log', 'recoveryLog', 'totalUsd', 'spendByRole', 'spendEvidence', 'updatedAt']);
+/* v6.8.7.5 Gate 1 — `thread` is additive like `log`: the owner may still ask a member "why did you do it that way?" after the job settles. */
+const HISTORY_WRITABLE = new Set<keyof HubJob>(['archivedAt', 'events', 'log', 'recoveryLog', 'totalUsd', 'spendByRole', 'spendEvidence', 'updatedAt', 'thread']);
 let historyRefusals = 0;
 /** How many history mutations were refused this session (diagnostics/tests). */
 export function historyRefusalCount(): number { return historyRefusals; }
@@ -3150,12 +3159,29 @@ const HUB_OPERATION_NOTE: Record<string, string> = {
 const PROMPT_KEEP = 24_000;   // enough to read; not enough to bloat the job store
 const LIVE_KEEP = 12_000;
 
+/** v6.8.7.5 Gate 1 — the store hubThread.ts and hubCommands.ts act through. */
+export const hubThreadStore: import('./hubThread').ThreadStore = { get: id => jobs.find(j => j.id === id), all: () => jobs, patch: (id, fn) => patchJob(id, fn) };
+type HubTurnOptions = {sourceBlind?:boolean;maxOutputTokens?:number;extraBudget?:import('./inferenceBroker').BudgetRef;economicTask?:HubTask;protocolJson?:boolean;
+    /** v6.8.7.5 Gate 1 — explicit tool-round bound for this turn; absent = the job's setting, else 12. */
+    maxToolRounds?:number;
+    /** v6.8 — the concrete paid operation (`planning`, `planning-repair`, `verifier`, `verifier-repair`): becomes the canonical EconomicRequest stage and ledger provenance. */
+    operation?:{stage:string;parent?:string;reason?:string}};
+/** v6.8.7.5 Gate 1 — every Hub turn opens a conversation turn (hubThread.openHubTurn): queued owner notes open it,
+ *  steer notes ride its tool results, ask_owner waits inside it. A failed turn hands its queued notes back. */
 export async function runHubWorkerTurn(
   deps: HubEngineDeps, job: HubJob, role: HubRole, task: HubTask | null, system: string, user: string, signal: AbortSignal,
   traceKind: 'planning' | 'worker' | 'review' = 'worker',
-  options:{sourceBlind?:boolean;maxOutputTokens?:number;extraBudget?:import('./inferenceBroker').BudgetRef;economicTask?:HubTask;protocolJson?:boolean;
-    /** v6.8 — the concrete paid operation (`planning`, `planning-repair`, `verifier`, `verifier-repair`): becomes the canonical EconomicRequest stage and ledger provenance. */
-    operation?:{stage:string;parent?:string;reason?:string}}={},
+  options:HubTurnOptions={},
+): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
+  const worker = !!task && traceKind === 'worker';
+  const leadTalking = !task && (role.kind === 'lead' || job.roles.length === 1) && !options.operation?.stage.startsWith('verifier');
+  const turn = openHubTurn(hubThreadStore, { jobId: job.id, role, task, conversational: !options.sourceBlind && (worker || leadTalking), offerAskOwner: askOwnerOffer({ worker, hostedShell: worker && taskNeedsExecution(job, task) }).offered });
+  try { const r = await runHubWorkerTurnInner(deps, job, role, task, system, user + turn.prefix, signal, traceKind, options, turn); turn.close(true); return r; }
+  catch (error) { turn.close(false); throw error; }
+}
+async function runHubWorkerTurnInner(
+  deps: HubEngineDeps, job: HubJob, role: HubRole, task: HubTask | null, system: string, user: string, signal: AbortSignal,
+  traceKind: 'planning' | 'worker' | 'review', options:HubTurnOptions, turn: import('./hubThread').HubTurnHandle,
 ): Promise<{ text: string; usd: number; requests?: Array<{ id: string; providerRequestId?: string }> }> {
   if (role.resource === 'ollama') {
     throw new Error('Local Scribe is retired; LocAI no longer runs local models. Reassign this seat to a cloud worker.');
@@ -3223,7 +3249,7 @@ export async function runHubWorkerTurn(
   const requestMessages=role.provider==='gemini'&&geminiHistory.length
     ? [...geminiHistory.flatMap(t=>[{role:'user' as const,content:t.user},{role:'assistant' as const,content:t.assistant}]),{role:'user' as const,content:continueText}]
     : [{role:'user' as const,content:firstContent},...(prior?[{role:'assistant' as const,content:prior},{role:'user' as const,content:continueText}]:[])];
-  const requestFileTools=options.sourceBlind||consumesAudio&&role.provider==='gpt'?undefined:toolsForRole(job,role);
+  const requestFileTools=options.sourceBlind||consumesAudio&&role.provider==='gpt'?undefined:turn.tools(toolsForRole(job,role));
   // Reserve all assembled text and schema bytes, uncached, before allocating output.
   // Serialized keys/punctuation are included conservatively even where not billed.
   const inputTokenUpperBound=4*JSON.stringify({system,messages:requestMessages,tools:requestFileTools,hostedTools:role.tools,model:role.model}).length+256;
@@ -3318,7 +3344,7 @@ export async function runHubWorkerTurn(
       const unknownDelta = !receipt || !['actual', 'derived', 'local-zero'].includes(receipt.billing?.pricingConfidence ?? receipt.confidence);
       patchJob(job.id, j => {
         const byRole = { ...j.spendByRole, [role.id]:receipt?.economicRequestId||aggregateNative.length?scopedEconomicKnown({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd},{executionRoleId:role.id}):(j.spendByRole[role.id] ?? 0) + delta };
-        return { spendEvidence:alreadyDelivered?previousSpendEvidence:addSpendEvidence(previousSpendEvidence,receipt,role.id,economicTask?.id), spendByRole: byRole, totalUsd: budgetSnapshot({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd,committedUsd:j.totalUsd}).requests.length ? budgetSnapshot({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd}).settledKnownUsd : j.totalUsd+c, tasks: economicTask ? j.tasks.map(t => t.id === economicTask.id ? { ...t, spendUsd:receipt?.economicRequestId||aggregateNative.length?scopedEconomicKnown({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd},{taskId:t.id}):t.spendUsd+delta, failoverEvidence:t.failoverEvidence ? {...t.failoverEvidence,settledDeltaUsd:unknownDelta || t.failoverEvidence.settledDeltaUnknown ? undefined : (t.failoverEvidence.settledDeltaUsd??0)+c,settledDeltaUnknown:unknownDelta || t.failoverEvidence.settledDeltaUnknown} : undefined } : t) : j.tasks };
+        return { spendEvidence:alreadyDelivered?previousSpendEvidence:addSpendEvidence(previousSpendEvidence,receipt,role.id,economicTask?.id), spendByRole: byRole, totalUsd: budgetSnapshot({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd,committedUsd:j.totalUsd}).requests.length ? budgetSnapshot({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd}).settledKnownUsd : j.totalUsd+c, ...(!economicTask ? {} : { tasks: j.tasks.map(t => t.id === economicTask.id ? { ...t, spendUsd:receipt?.economicRequestId||aggregateNative.length?scopedEconomicKnown({id:`hub:${j.id}:job`,ceilingUsd:j.settings.jobCeilingUsd},{taskId:t.id}):t.spendUsd+delta, failoverEvidence:t.failoverEvidence ? {...t.failoverEvidence,settledDeltaUsd:unknownDelta || t.failoverEvidence.settledDeltaUnknown ? undefined : (t.failoverEvidence.settledDeltaUsd??0)+c,settledDeltaUnknown:unknownDelta || t.failoverEvidence.settledDeltaUnknown} : undefined } : t) }) };
       });
     },
     signal,
@@ -3326,19 +3352,23 @@ export async function runHubWorkerTurn(
        tools can select Responses, so an audio turn is deliberately tool-free. */
     tools: options.sourceBlind||consumesAudio && role.provider === 'gpt' ? {} : role.tools,
     fileTools: requestFileTools,
+    /* v6.8.7.5 Gate 1 (C5) — explicit, so the transports' own 4 and 6 stop deciding. */
+    maxToolRounds: Math.max(1, options.maxToolRounds ?? job.settings.maxToolRounds ?? DEFAULT_MAX_TOOL_ROUNDS),
     onFileTool: async (name, args) => {
       signal.throwIfAborted();
       if(owner)await assertJobLease(owner.lease);
       signal.throwIfAborted();
       patchTask({ activity: name });
-      const out = await fileToolFor(job, role, task ?? { id: 'plan', title: 'planning', detail: '', roleId: role.id, status: 'doing', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0 })(name, args);
+      const out = turn.isAskOwner(name) ? await turn.askOwner(String(args.question ?? ''), signal)
+        : await fileToolFor(job, role, task ?? { id: 'plan', title: 'planning', detail: '', roleId: role.id, status: 'doing', dependsOn: [], createdBy: 'lead', order: 0, spendUsd: 0 })(name, args);
       const detail = Object.entries(args).map(([k, v]) => `${k}: ${String(v).slice(0, 60)}`).join(' · ');
       patchTask({
         activity: 'thinking',
         toolLog: [...((jobs.find(j => j.id === job.id)?.tasks.find(t => t.id === task?.id)?.toolLog) ?? []),
           { at: Date.now(), name, detail: detail.slice(0, 200), ok: !/^(Refused|No file|Could not|repo_\w+ failed)/.test(out) }].slice(-30),
       });
-      return out;
+      /* Steer now — the owner's note rides this tool result, once. */
+      return turn.withSteer(out);
     },
   });
   signal.throwIfAborted();
