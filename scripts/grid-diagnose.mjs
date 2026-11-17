@@ -122,10 +122,10 @@ const RULES = [
     id: 'GRID_BLOCKING_FAILURES', kind: 'GRID-RESULT',
     test: L => first(L, /UNQUALIFIED: missing, failed/),
     cause: L => {
-      const files = all(L, /"blockingFailures"|tests\/[\w-]+\/[\w.-]+\.tsx?/, 40).join(' ').match(/tests\/[\w-]+\/[\w.-]+\.tsx?/g) ?? [];
+      const files = all(L, /"blockingFailures"|^Bench suites: (FAILED|UNKNOWN|NATIVE PREFLIGHT FAILED)/, 40).join(' ').match(/tests\/[\w-]+\/[\w.-]+\.tsx?|native preflight FAILED [\w, -]+/gi) ?? [];
       return `The grid ran to the end and reported blocking results${files.length ? `: ${[...new Set(files)].slice(0, 12).join(', ')}` : ' (see verification.json in the run\'s artifact)'}`;
     },
-    evidence: L => all(L, /UNQUALIFIED|Milestone full grid|FAIL /, 6),
+    evidence: L => all(L, /^EXECUTED \d+|^Bench suites: |UNQUALIFIED: /, 6),
   },
   {
     id: 'GRID_RESULTS_ABSENT', kind: 'UNKNOWN',
@@ -150,6 +150,8 @@ export function diagnoseLog(text) {
     const earlier = RULES.find(r => !['GRID_BLOCKING_FAILURES', 'GRID_RESULTS_ABSENT'].includes(r.id) && r.test(whole));
     if (earlier) return { status: 'FAIL', id: earlier.id, kind: kindOf(earlier, whole), cause: earlier.cause(whole), evidence: earlier.evidence(whole) };
   }
+  // A grid that ran to the end prints its failing files in the grid step, before the verify step's error: read them there.
+  if (hit?.id === 'GRID_BLOCKING_FAILURES') return { status: 'FAIL', id: hit.id, kind: kindOf(hit, whole), cause: hit.cause(whole), evidence: hit.evidence(whole) };
   if (hit) return { status: 'FAIL', id: hit.id, kind: kindOf(hit, step.lines), cause: hit.cause(step.lines), evidence: hit.evidence(step.lines) };
   return { status: 'FAIL', id: 'UNRECOGNISED', kind: 'UNKNOWN', cause: `Unrecognised failure; the failing step ends: ${step.lines.filter(l => l.trim() && !/##\[error\]/.test(l)).slice(-1)[0] ?? step.errorLine}`, evidence: step.lines.filter(l => l.trim()).slice(-5) };
 }

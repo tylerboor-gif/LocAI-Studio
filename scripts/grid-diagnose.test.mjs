@@ -66,8 +66,12 @@ test('a sandbox probe stage names each failing step', () => {
 
 test('a grid that ran to the end reports its result; an unrecognised stop is UNKNOWN, never guessed', () => {
   assert.equal(diagnoseLog(log(line('Exact-source automated full grid verified (NOT RELEASE)'))).status, 'PASS');
-  assert.equal(diagnoseLog(log(line('##[group]Run x'), line('UNQUALIFIED: missing, failed, reused, skipped, partial or mismatched source evidence'),
-    line('"blockingFailures": ["tests/live-session/v6851-pickup.ts"]'), line('##[error]Process completed with exit code 1.'))).id, 'GRID_BLOCKING_FAILURES');
+  const done = diagnoseLog(log(line('##[group]Run set -uo pipefail'), line('EXECUTED 421 (PASS 419) · FAILED 2 · wall 1070 s'),
+    line('Bench suites: FAILED tests/mounted-ui/tai-model-cards.tsx, tests/live-session/v684-local-text.ts'),
+    line('##[group]Run set -euo pipefail'), line('UNQUALIFIED: missing, failed, reused, skipped, partial or mismatched source evidence'),
+    line('##[error]Process completed with exit code 1.')));
+  assert.equal(done.id, 'GRID_BLOCKING_FAILURES');
+  assert.match(done.cause, /tests\/mounted-ui\/tai-model-cards\.tsx, tests\/live-session\/v684-local-text\.ts$/);
   const u = diagnoseLog(log(line('##[group]Run x'), line('something new happened'), line('##[error]Process completed with exit code 9.')));
   assert.equal(u.id, 'UNRECOGNISED');
   assert.equal(u.kind, 'UNKNOWN');
