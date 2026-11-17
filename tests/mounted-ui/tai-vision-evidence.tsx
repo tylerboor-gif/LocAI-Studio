@@ -136,7 +136,10 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     const gen = calls.filter(c => c.path === '/tai/local/generate').at(-1)!.body!;
     assert.deepEqual(gen.image, { ref: gen.image.ref, sha256 });
     assert.match(gen.messages.at(-1).content, /Describe what you can see in this camera still/, 'a source-only alias carries a neutral question');
-    assert.match(gen.messages[0].content, /LOOK \(this reply only\)/);
+    // Grid modernization (2026-11-17, Ty's answer 3): since v6.8.7.4 D2 the fixed system text comes first and never changes;
+    // the look instruction is per-turn text, so it travels in this turn's own (final) message.
+    assert.match(gen.messages.at(-1).content, /LOOK \(this reply only\)/, 'the look instruction is in this turn\'s message');
+    assert.doesNotMatch(gen.messages[0].content, /LOOK \(this reply only\)/, 'the fixed system text carries no per-turn look');
     assert.equal(stages.length, 1); assert.match(stages[0], /^generate:(armed|sending|holding)$/, 'no examining before the model had the frame');
     assert.equal(horizon.state.visionStage, 'done');
     await until(() => /red mug/.test(host.textContent ?? ''), 'the answer is on the conversation');
@@ -152,9 +155,12 @@ await provesAsync({ claim: ['v6851.vision_evidence', 'v6851.owner_preview', 'v68
     assert.ok(Number.isFinite(img.capturedAt) && Number.isFinite(img.confirmedAt) && img.confirmedAt! >= img.capturedAt!, 'v6.8.5.2: capture and confirmation times');
     assert.deepEqual({ ...img, memoryBudget: undefined, capturedAt: undefined, confirmedAt: undefined }, { source: 'camera', consent: 'camera-look', target: 'Studio Display Camera', captureMs: 41, outcome: 'answered', discarded: true, format: 'jpeg', bytes: jpeg.length, sourceWidth: 320, sourceHeight: 240, width: 320, height: 240, tokens: 80, meanLuminance: 120, luminanceSpread: 40, prepMs: 4, memoryBudget: undefined, sha256, retainRequested: false, origin: 'typed', capturedAt: undefined, confirmedAt: undefined });
 
-    // The manual pane survives as diagnostics (TAI Tuning › Diagnostics), never on the mainstage.
-    await click(usage.querySelector('[data-open-diagnostics]'));
-    await until(() => !!document.querySelector('[data-tai-vision-diagnostics] button'), 'diagnostics entry');
+    // The manual pane survives as diagnostics, never on the mainstage. Grid modernization (2026-11-17, Ty's answer 3):
+    // v6.8.7.2 D9 retired TAI Diagnostics; the pane is under TAI Tuning › What TAI can do › Vision (a lazy fold).
+    await click(document.querySelector('[data-page-header-nav="test-lab"] [data-tl-experiment="tai-capabilities"]'), 'What TAI can do');
+    await until(() => !!document.querySelector('[data-tai-vision-preferences] .ui-disclosure-button'), 'the Vision fold');
+    await click(document.querySelector('[data-tai-vision-preferences] .ui-disclosure-button'), 'open Vision');
+    await until(() => !!document.querySelector('[data-tai-vision-preferences] [data-tai-vision-diagnostics] button'), 'diagnostics entry');
     // v6.8.6.6 — the look sources moved to Native capabilities › Where TAI looks (tests/mounted-ui/v6866-look-sources.tsx);
     // Diagnostics keeps a read-only line pointing there.
     const prefs = document.querySelector('[data-tai-look-preferred-sources]')!;
