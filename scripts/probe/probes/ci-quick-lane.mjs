@@ -4,7 +4,20 @@
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { commandDetail, runCommand } from './ci-lib.mjs';
+
+/**
+ * Grid modernization (2026-11-17, Ty's answer 6a): what the lane plans against. A push run (sandbox-ci.yml) passes the
+ * push's "before" commit in LOCAI_QUICK_BASE, so the lane covers what this push changed, not everything the branch has
+ * changed since main (which escalated every large build). A first push (all zeros), a commit this checkout does not have
+ * (a force push), or no variable (Ty's Mac, a pull request) keeps origin/main. The milestone grid still covers the whole.
+ */
+export function quickLaneBase(env = process.env, root = process.cwd()) {
+  const before = String(env.LOCAI_QUICK_BASE ?? '').trim();
+  if (!/^[0-9a-f]{40}$/.test(before) || /^0+$/.test(before)) return null;
+  return spawnSync('git', ['cat-file', '-e', `${before}^{commit}`], { cwd: root }).status === 0 ? before : null;
+}
 
 export function summarize(report) {
   const rows = report?.rows ?? [];
@@ -33,10 +46,11 @@ export async function run(ctx) {
   const out = join(dir, 'report.json');
   try {
     ctx.event?.('quick lane started');
-    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
+    const base = quickLaneBase(process.env, ctx.root);
+    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base] : []), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
-    const { metrics, detail } = summarize(report); metrics.ms = r.ms;
+    const { metrics, detail } = summarize(report); metrics.ms = r.ms; detail.base = base ? `push before ${base.slice(0, 8)}` : 'origin/main';
     if (r.code === 0) return { status: 'pass', code: 'OK', metrics };
     if (r.code === 3 && metrics.failed === 0) return { status: 'not-run', code: 'ESCALATED', metrics, detail };
     return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : metrics.failed ? 'TESTS_FAILED' : `EXIT_${r.code}`, metrics, detail: { ...detail, ...commandDetail(r) } };
