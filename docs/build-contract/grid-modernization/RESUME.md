@@ -4,7 +4,10 @@ Branch `claude/grid-modernization`, from `main` `2cb96156` (v6.8.7.3). It runs a
 file that branch changed (`git diff --name-only main...origin/claude/locai-v6-8-7-4-gate-0-546rz2`). Ty merges v6.8.7.4
 first, then this branch, then starts the grid on `main`.
 
-**Status:** in progress. A full local grid (Linux, Node 24, Swift 6.0.3) is running; its results and the run instructions follow when it ends.
+**Status: READY TO RUN, after one fix on the v6.8.7.4 branch (question 10).** The grid can now complete on the sandbox
+Mac. It will run to the end and report **FAIL with five named tests** (questions 3, 4, 5, 8, 9), not because it stopped.
+Linux evidence only; the sandbox has not yet compiled this branch's Swift change (diagnostic run 44138977832 is queued
+for the VM).
 
 ## The runs, one cause each
 
@@ -55,6 +58,13 @@ Earlier grid for comparison: run 43072103525 (2026-11-11, `d6603f98`, GitHub Lin
 - Quick lane on this branch: ESCALATED (E1, `run-suites.mjs` changed, as expected), FAIL only on `tai-persona-registry` and
   `tai-vision-evidence` (questions 8, 3). `npm run typecheck` and the design rules pass.
 - Merging v6.8.7.4 and then this branch onto `main`: no conflicts (simulated).
+- **Full grid on that merged tree** (v6.8.7.4 tip `940bfeea` + this branch, with question 10's three claims registered in
+  the scratch copy only): ran to the end in 20 min 50 s. Native preflight PASS. 494 executed, 489 passed, 5 failed:
+  `tai-vision-evidence` (3), `v6873-desk-routing` (4), `tai-voice-bargein` (5), `tai-persona-registry` (8),
+  `v686-macos27-readiness` (9). Without the three claims it stops in the metadata preflight before any test.
+- Sandbox Mac, this branch's first push (sandbox CI run 44137806867, macOS 27.2, Apple Swift 6.4.2): the quick lane fails
+  only `tai-persona-registry` (question 8), and `evals-package-build` reports `FRAMEWORK_NOT_USED` (no full Xcode; the
+  same environmental cause as before, under the new code).
 
 ## What cannot run on the sandbox Mac
 
@@ -133,4 +143,20 @@ Measured on the v6.8.7.4 tip `940bfeea`:
 
 ## When the grid is ready
 
-Not yet: written when the local grid ends.
+In order:
+
+1. **v6.8.7.4 registers its three claims** (question 10), so `node scripts/preflight.mjs` passes on its tip. Without it the
+   grid stops in its readiness step.
+2. **Ty merges v6.8.7.4 into `main`, then this branch.** No conflicts in a simulated merge.
+3. **Turn the sandbox VM on.** The queued screen-geometry diagnostic (run 44138977832) then compiles all eight native
+   simulations with the sandbox's Swift 6.4.2. If it is green, the Swift fix is proven where it failed. If it is red,
+   `node scripts/grid-diagnose.mjs --run 44138977832` names the cause; the grid would still run every test and report it.
+4. **Start the grid:** Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow:
+   - Use workflow from: **`main`**
+   - sha: **`main`'s 40-character tip SHA** after both merges
+   - authorization: `AUTHORIZE_FULL_GRID`
+   - runner: **`locai-sandbox`**
+5. **Expect about 25–35 minutes** (the tests take about 20 minutes on Linux, and the sandbox ran the quick lane's files at the
+   same pace; add a few minutes for install, typecheck and build). The workflow's limit is 120 minutes.
+6. **Expected verdict: FAIL, complete, with five named tests** (questions 3, 4, 5, 8, 9) unless they are fixed first.
+   Anything else is new and is named by `node scripts/grid-diagnose.mjs --run <id>`.
