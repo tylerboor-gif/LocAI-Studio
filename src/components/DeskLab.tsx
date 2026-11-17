@@ -22,7 +22,7 @@ import { composeSnapshot, snapshotNumbers } from '../utils/tai/senses/deskDebug'
 import type { DeskCorners } from '../utils/tai/senses/deskProtocol';
 import { listPageCameras, pageCameraChoice, setPageCameraChoice, PICTURE_WORDS, type PageCamera } from '../utils/tai/senses/deskPicture';
 import { emitHandsEvent } from '../utils/tai/hands/events';
-import { liveHealth } from '../utils/tai/insights/client';
+import { liveHealth, recordDeskLabHealth } from '../utils/tai/insights/client';
 import { contextFlags } from '../utils/tai/insights/view';
 import { DeskStage } from './desklab/DeskStage';
 import { DeskReadouts, DeskGestureCards, ACTIONS } from './desklab/DeskReadouts';
@@ -59,13 +59,14 @@ const MEMORY_POLL_MS = 5000;
 const REPLAY_CAMERA = { id: 'desk-lab-saved-clip', label: 'a saved clip' };
 
 /** Is macOS's memory pressure above normal? Read from the launcher's live health sample while this page is open. */
-function useMemoryTight(): boolean {
+function useMemoryTight(running?: () => { runId: string; analysisPerSecond?: number; cpuPercent?: number } | null): boolean {
   const [tight, setTight] = useState(false);
   useEffect(() => {
     let alive = true, timer: ReturnType<typeof setTimeout> | null = null;
     const read = async () => {
       if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-        try { const live = await liveHealth(); if (alive) setTight(contextFlags(live).memoryTight === true); } catch { /* not measured: say nothing */ }
+        // v6.8.7.4 D0: while the Desk Lab runs, the same five-second reading is stored (Health, "Over time").
+        try { const run = running?.() ?? null; const live = run ? await recordDeskLabHealth(run) : await liveHealth(); if (alive) setTight(contextFlags(live).memoryTight === true); } catch { /* not measured: say nothing */ }
       }
       if (alive) timer = setTimeout(() => void read(), MEMORY_POLL_MS);
     };
@@ -144,7 +145,11 @@ export function DeskLab({ tai = null, keepSlot, drawerSlot }: { tai?: DeskTai | 
   const [marking, setMarking] = useState<Array<[number, number]> | null>(null), [areaNote, setAreaNote] = useState<string | null>(null);
   const [debug, setDebug] = useState<DeskDebugState | null>(null), [debugNote, setDebugNote] = useState<string | null>(null), [debugBusy, setDebugBusy] = useState<string | null>(null);
   const compareAc = useRef<AbortController | null>(null);
-  const memoryTight = useMemoryTight();
+  const memoryTight = useMemoryTight(() => {
+    if (!session.state().running || !session.currentRunId()) return null;
+    const stats = session.readings().stats;
+    return { runId: session.currentRunId(), ...(stats ? { analysisPerSecond: Math.round(stats.fps * 10) / 10, ...(stats.cpuPercent != null ? { cpuPercent: Math.round(stats.cpuPercent) } : {}) } : {}) };
+  });
 
   useEffect(() => { void refreshCameraList(); }, []);   // listing captures nothing
   useEffect(() => { void deskDebugState().then(setDebug).catch(() => undefined); }, []);

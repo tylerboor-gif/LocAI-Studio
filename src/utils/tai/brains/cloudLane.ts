@@ -1,3 +1,4 @@
+import { asTurnJob, busyLine, JobBusy } from '../jobs/inTurn';
 import { recordModelSaw, requestDigest } from '../../knowing/modelSaw';
 // ── brains/cloudLane.ts (v6.8.6 Gate B) — TAI's two Shortcuts cloud lanes on TAI's existing router ──
 //
@@ -24,6 +25,7 @@ import type { TaiCloudRoute, TaiReadiness } from '../sessionProtocol';
 import type { Brain } from '../contracts';
 import { dispatchCapability } from '../capabilities/dispatch';
 import { cloudSafeHistory, type SourceCloudPermissions } from '../sourcePolicy';
+import { whileTurnDoing } from '../floor/turnFloor';
 import { readPccQuota, autoEscalationAllowed, spentNotice, notePccEscalation, notePccQuotaError, looksLikeQuotaError, type PccQuota } from './pccQuota';
 /** v6.8.6.5 Gate 4c: no private source may go off-device in this build (each needs its own permission, none granted). */
 const SOURCE_CLOUD_PERMISSIONS: SourceCloudPermissions = Object.freeze({});
@@ -90,7 +92,8 @@ export async function runCloudLane(lane: CloudLane, text: string, context: TaiRe
   // sentences are unchanged (the binding checks readiness itself and records the failure, as in v6.8.6).
   const run = await dispatchCapability<string>({ id: lane === 'apple-cloud' ? 'cloud.apple-cloud' : 'cloud.macgpt', args: { trigger: opts.trigger }, requestedBy: opts.trigger === 'auto' ? 'system' : 'owner-intent',
     turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal, why: `${LANE_LABEL[lane]} (${opts.trigger})`, readinessCheckedByBinding: true,
-    exec: async () => ({ value: await runCloudLaneNow(lane, text, context, opts) }) });
+    // v6.8.7.4 D1: the floor says so only while the private cloud is really being asked (the acknowledgment and the composer's line read it).
+    exec: async () => ({ value: lane === 'apple-cloud' ? await whileTurnDoing(context.currentTurnId, 'private-cloud', () => runCloudLaneNow(lane, text, context, opts)) : await runCloudLaneNow(lane, text, context, opts) }) });
   if (run.status === 'ran') return run.result!.value;
   if (run.error) throw run.error;
   const reason = run.reason, startedAt = (opts.deps?.now ?? Date.now)();
@@ -250,8 +253,12 @@ export function withCloudLanes<T extends TaiResponder>(responder: T, deps: Cloud
       const q = await quota().catch(() => null), may = q ? autoEscalationAllowed(q) : { allowed: true };
       if (!may.allowed) { context.onRoute?.({ answeredBy: 'none', cloudHeld: may.reason }); return null; }
       if ((await laneReadiness('apple-cloud', deps)).readiness !== 'ready') return null;
-      try { return await runCloudLane('apple-cloud', text, context, { trigger: 'auto', deps }); }
+      // v6.8.7.4 D4: the escalation is the turn's job (Apple's private cloud counts as heavy). Its insides are unchanged.
+      // C1 (the close): it runs on the job's own signal, so the turn ending releases it (it goes on and its answer is
+      // delivered); only "never mind" and Stop end it. Its result is the answer itself.
+      try { return await asTurnJob(context, { kind: 'private-cloud', title: 'Asking Apple’s private cloud', input: text }, signal => runCloudLane('apple-cloud', text, { ...context, signal }, { trigger: 'auto', deps }), { result: a => String(a ?? '').trim().slice(0, 4000) || null }); }
       catch (e) {
+        if (e instanceof JobBusy) { context.onRoute?.({ answeredBy: 'none', cloudHeld: `Not sent to Apple's private cloud: ${busyLine(e)}` }); return null; }
         if (context.signal?.aborted || !(e instanceof CloudLaneError)) throw e;
         context.onText?.(`${laneFailureNotice('apple-cloud')} `);
         return null;   // recorded; the hybrid answers with the brain it would otherwise have used

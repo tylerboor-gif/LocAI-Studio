@@ -33,8 +33,11 @@ proves({ claim: ['v685.persona_single'], id: 'v685.m2.persona_renders_for_every_
     assert.equal(p.text.split(IDENTITY).length - 1, 1, `${brain.id}: identity exactly once`);
     assert.ok(p.text.includes('Use short sentences.'), `${brain.id}: owner style included`);
     assert.equal(p.rendering, brain.persona); assert.match(p.hash, /^p1-[0-9a-f]{8}$/);
-    if (p.rendering === 'compact') { assert.ok(p.text.endsWith(TAI_PERSONA.compactBoundaries)); assert.ok(p.chars < 1400, `compact persona is small (${p.chars})`); }
-    else assert.ok(p.text.endsWith(TAI_REQUIRED_BOUNDARIES), `${brain.id}: boundaries come last, after the owner style`);
+    // v6.8.7.4 D2: the boundaries close the FIXED layer (they say they win over the style below); the owner's style is in
+    // the SLOW layer after them, so a style change never re-reads the fixed text.
+    assert.equal(p.text, `${p.fixed}\n\n${p.slow}`); assert.ok(p.slow.includes('Use short sentences.') && !p.fixed.includes('Use short sentences.'), `${brain.id}: style is slow`);
+    if (p.rendering === 'compact') { assert.ok(p.fixed.endsWith(TAI_PERSONA.compactBoundaries)); assert.ok(p.chars < 1400, `compact persona is small (${p.chars})`); }
+    else assert.ok(p.fixed.endsWith(TAI_REQUIRED_BOUNDARIES), `${brain.id}: boundaries close the fixed layer, before the owner style`);
   }
   assert.ok(personaFor(BRAIN_MANIFESTS['grok-realtime']).text.includes(TAI_PERSONA.spokenStyle), 'realtime-voice adds the spoken style');
   assert.ok(!personaFor(BRAIN_MANIFESTS.qwen).text.includes(TAI_PERSONA.spokenStyle));

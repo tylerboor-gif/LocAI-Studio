@@ -128,7 +128,8 @@ export async function availableMemory({ execFile = nodeExecFile, platform = proc
 export function createHealthSampler({ supervisor = null, qwen = null, telemetry = null, execFile = nodeExecFile, platform = process.platform, now = () => Date.now(), os = { totalmem, freemem, loadavg }, footprintCacheMs = 5000 } = {}) {
   const tel = () => { try { return typeof telemetry === 'function' ? telemetry() : telemetry; } catch { return null; } };
   // Reading a footprint runs `top` once per process; the Health tab samples every second, so a reading is reused 5 s.
-  let qwenCache = null;
+  let qwenCache = null, lastQwenPid = null;
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
   const qwenMemory = async (pid) => {
     if (qwenCache && qwenCache.pid === pid && now() - qwenCache.at < footprintCacheMs) return qwenCache.value;
     const value = await processTreeMemory(pid, { execFile, platform }).catch(() => null);
@@ -143,11 +144,19 @@ export function createHealthSampler({ supervisor = null, qwen = null, telemetry 
       // launch: false — a sample never starts an app; one that isn't running is reported as not running.
       const r = supervisor ? await supervisor.invoke(app, 'system', 'resources', {}, { deadlineMs: 1500, launch: false }).catch(() => null) : null;
       const res = r?.result ?? null;
-      processes[app] = { running: !!res, residentBytes: Number.isFinite(res?.residentBytes) ? Number(res.residentBytes) : null };
+      // Corrective round 2 (Q4): an app that is busy (LocAI Voice speaking, LocAI Senses on the camera) can miss this
+      // 1.5 s question. It was then reported as not running. The supervisor knows whether its process is up: a busy app
+      // is running, marked `busy`, with its resident size read from the process instead.
+      let st = null; try { st = supervisor?.status?.()?.apps?.[app] ?? null; } catch { st = null; }
+      const up = !res && st?.state === 'ready' && Number.isInteger(st?.pid);
+      const rss = up ? await residentBytesOf(st.pid, { execFile, platform }).catch(() => null) : null;
+      processes[app] = { running: !!res || up, residentBytes: Number.isFinite(res?.residentBytes) ? Number(res.residentBytes) : (Number.isFinite(rss) && rss > 0 ? rss : null), ...(up ? { busy: true } : {}) };
       if (res && !system) system = res;
     }
-    const q = qwen?.status ? await Promise.resolve(qwen.status()).catch(() => null) : null;
-    const qwenPid = Number.isInteger(q?.pid) ? q.pid : null;
+    const q = qwen?.status ? await Promise.resolve().then(() => qwen.status()).catch(() => null) : null;
+    // Q4: a status read that failed while Qwen was writing is not "off": the last process seen is used if it is still alive.
+    if (Number.isInteger(q?.pid)) lastQwenPid = q.pid; else if (q) lastQwenPid = null;
+    const qwenPid = Number.isInteger(q?.pid) ? q.pid : (!q && lastQwenPid && alive(lastQwenPid) ? lastQwenPid : null);
     const qm = qwenPid ? await qwenMemory(qwenPid) : null;
     processes.qwen = { running: !!qwenPid, residentBytes: qm?.residentBytes ?? null, ...(qm ? { rssBytes: qm.rssBytes, footprintBytes: qm.footprintBytes, memoryBasis: qm.memoryBasis, processCount: qm.processCount } : {}), ...(q?.state ? { state: String(q.state) } : {}) };
     processes.launcher = { running: true, residentBytes: process.memoryUsage().rss };
@@ -169,11 +178,12 @@ export function createHealthSampler({ supervisor = null, qwen = null, telemetry 
   }
 
   /** Take a sample and store it (a model turn or a check-up run). Live samples go through `sample()` and are not stored. */
-  async function record({ source, refId = null, model = null }) {
+  async function record({ source, refId = null, model = null, each = false, extra = {} }) {
     const s = await sample();
-    const id = `${source}:${refId ?? s.at}`;
-    tel()?.putSample({ id, source, ...(refId ? { refId } : {}), ...(model ? { model } : {}), ...s });
-    return { id, ...s };
+    // v6.8.7.4 D0: `each` keeps every reading of one run (the Desk Lab's five-second readings share a run id).
+    const id = each && refId ? `${source}:${refId}:${s.at}` : `${source}:${refId ?? s.at}`;
+    tel()?.putSample({ id, source, ...(refId ? { refId } : {}), ...(model ? { model } : {}), ...s, ...extra });
+    return { id, ...s, ...extra };
   }
 
   return { sample, record };

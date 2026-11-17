@@ -8,6 +8,7 @@ import { addToTestSet } from '../../utils/tai/insights/ownerSet';
 import { ask, DEFAULT_SETTINGS, LENGTH_TOKENS, ROUTE_FIELDS, STYLE_TEMPERATURE, seconds, writingSpeedWps, type AskModel, type AskOutcome, type AskSettings } from '../../utils/tai/insights/workbench';
 import { MODEL_NAMES } from '../../utils/tai/insights/view';
 import { levelOf } from './parts';
+import { ApplePictureTrial } from './ApplePictureTrial';
 import type { InsightsTabProps } from './types';
 
 const MODEL_OPTIONS = [{ value: 'apple' as const, label: 'Apple' }, { value: 'qwen' as const, label: 'Qwen' }];
@@ -131,6 +132,7 @@ export function InsightsWorkbench({ model: lensModel, context }: InsightsTabProp
           {note && <p className="ins-run-state" role="status" data-wb-note>{note}</p>}
         </Surface>
       )}
+      <ApplePictureTrial />
     </>
   );
   const side = (

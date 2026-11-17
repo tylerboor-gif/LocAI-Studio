@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useId, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useState, useRef, useEffect, useLayoutEffect, useId, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   type ExportBundle, type ExportFormat, downloadConversation,
@@ -80,20 +80,38 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
     items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
   };
 
-  const [menuPos, setMenuPos] = useState({ top: 0, left: 0 });
+  // The menu is anchored to the trigger every time it opens and again on scroll and resize. It is `position: fixed`, but
+  // inside a sheet or panel (backdrop-filter / transform) "fixed" is measured from that panel, not the screen. So the
+  // menu is first set to 0,0 and its own box says where that origin really is; the target is then converted to it.
+  // Below the button when it fits, above when it does not, and always kept inside the window.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const menu = menuRef.current, trigger = triggerRef.current;
+      if (!menu || !trigger || typeof trigger.getBoundingClientRect !== 'function') return;
+      const vw = window.innerWidth || 1024, vh = window.innerHeight || 768, gap = 6, edge = 8;
+      menu.style.top = '0px'; menu.style.left = '0px';
+      const origin = menu.getBoundingClientRect();
+      const r = trigger.getBoundingClientRect();
+      const w = menu.offsetWidth || 232, h = menu.offsetHeight || 0;
+      const below = r.bottom + gap, above = r.top - gap - h;
+      const top = below + h <= vh - edge ? below : above >= edge ? above : Math.max(edge, vh - edge - h);
+      const left = Math.max(edge, Math.min(r.right - w, vw - w - edge));
+      menu.style.top = `${Math.round(top - origin.top)}px`;
+      menu.style.left = `${Math.round(left - origin.left)}px`;
+    };
+    place();
+    window.addEventListener('resize', place);
+    document.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); document.removeEventListener('scroll', place, true); };
+  }, [open]);
 
   return (
     <div ref={hostRef} style={{ position: 'relative', display: 'inline-block' }}>
       <button
         ref={triggerRef}
         type="button"
-        onClick={(e) => {
-          // Measured at click time from the trigger, so the menu lands beside
-          // the button wherever the page has scrolled to.
-          const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-          setMenuPos({ top: r.top - 7 - 150, left: r.right - 232 });
-          setOpen(o => !o);
-        }}
+        onClick={() => setOpen(o => !o)}
         disabled={disabled}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -140,10 +158,8 @@ export function ExportButton({ bundle, disabled, compact, formats, onExport, lab
           onKeyDown={onMenuKey}
           style={{
             position: 'fixed',
-            // Anchored to the trigger, opening upward, and clamped so it can
-            // never run off the top or the left edge of the window.
-            top: Math.max(8, menuPos.top),
-            left: Math.max(8, Math.min(menuPos.left, window.innerWidth - 240)),
+            // top/left are set from the trigger's box by the layout effect above.
+            top: 0, left: 0,
             zIndex: 1400,
             maxWidth: 'calc(100vw - 16px)', maxHeight: 'calc(100dvh - 16px)', overflowY: 'auto',
             width: 232, padding: 6, borderRadius: 11,

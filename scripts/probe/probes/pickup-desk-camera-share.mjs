@@ -4,6 +4,7 @@
 // (pickup-desk-lib.mjs). shareWorks true: both ran together for at least 3 s and the page never fell back. Otherwise the
 // receipt says why (reason* flags) and whether Senses' preview took over. Numbers, flags and codes only.
 import { launcher, sleep } from './launcher-client.mjs';
+import { SAMPLE_SETTLE_MS } from './hands-workspace-evidence.mjs';
 import { deskSummaries, classifyShare } from './pickup-desk-lib.mjs';
 
 export const ASK_START = 'Desk Lab camera sharing: open LocAI → Test Lab → Desk Lab, choose your desk webcam and press Start. Hold one hand in view for about 10 seconds and leave it running. The camera turns on only for this; nothing is saved. Answer y when it has run for 10 seconds, or s to skip. (y/s)';
@@ -16,7 +17,7 @@ export async function run(ctx) {
   const since = (ctx.now ?? Date.now)();
   const a = String(await ctx.ask(ASK_START) ?? '').trim().toLowerCase();
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
-  await sleep(ctx.settleMs ?? 1500);   // the last summary reaches the store
+  await sleep(ctx.settleMs ?? SAMPLE_SETTLE_MS);   // the last summary reaches the store
   const { rows, notRunning } = await deskSummaries(ctx, since);
   if (notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   await ctx.ask(ASK_STOP);

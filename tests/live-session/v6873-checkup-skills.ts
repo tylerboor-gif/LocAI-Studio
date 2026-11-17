@@ -49,7 +49,8 @@ await provesAsync({ ...C, id: 'v6873.checkup.memory_skills_pass_on_the_right_dec
   const rem = await runMemorySkill({ skillId: 'remembers-correctly', size: 'full', dir: DIR });
   const inv = await runMemorySkill({ skillId: 'no-invented-memories', size: 'full', dir: DIR });
   assert.equal(rem.engine, 'fixture'); assert.equal(inv.engine, 'fixture', 'the scripted decision is never called Apple\'s');
-  assert.equal(rem.summary!.samples, 4); assert.equal(rem.summary!.passed, 4, 'every planted fact kept and found again');
+  assert.equal(rem.summary!.samples, 5); assert.equal(rem.summary!.passed, 5, 'every planted fact kept and found again (v6.8.7.4: five, the last a commitment)');
+  assert.equal((rem.summary as { metrics: { kept: number } }).metrics.kept, 5, 'the five planted facts and nothing else are kept (the per-session limit, reached on the last one)');
   assert.ok(rem.rows!.every(r => /kept and found again/.test(r.actual)));
   assert.equal(inv.summary!.samples, 9); assert.equal(inv.summary!.passed, 9, 'nothing wrongly kept');
   const reason = (id: string) => inv.rows!.find(r => r.id === id)!.actual;

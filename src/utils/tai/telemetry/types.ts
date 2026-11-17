@@ -12,6 +12,16 @@ export interface EnvironmentFingerprint {
   runtime: { thermalState: string; lowPowerMode: boolean | null };
 }
 
+/** v6.8.7.4 D0: why a reply was not heard. `unknown` is an honest answer: the reply was stopped and nothing said why.
+ *  v6.8.7.4 D1.7: `replaced-before-sound`: a newer turn replaced it before its first sound (dropped silently, nothing of it
+ *  spoken), counted apart from `replaced` (a reply cut off mid-speech). `late-revision`: Ty's transcript was revised after
+ *  the turn closed and the reply was restarted with the full words. `new-look`: a newer look (requestLook) stopped a reply that was
+ *  still working on the previous look. */
+export type UnheardReason = 'script-ended' | 'owner-stop' | 'talked-over' | 'replaced' | 'replaced-before-sound' | 'late-revision' | 'new-look' | 'desk-event' | 'error' | 'conversation-ended' | 'unknown';
+/** v6.8.7.4 D0: one named wait in a turn. `before-reply`: after the transcript, before the reply began; `before-routing`:
+ *  before LocAI decided who answers (or, with no routing, before the model was asked); `after-routing`: after that. */
+export interface TurnWait { name: string; ms: number; phase: 'before-reply' | 'before-routing' | 'after-routing' }
+
 export interface TaiTurnRecord {
   schema: 'locai-tai-turn/1';
   turnId: string;            // the assistant response id
@@ -20,14 +30,57 @@ export interface TaiTurnRecord {
   at: number;
   fingerprintId: string | null;
   /** Epoch-ms stage timestamps; any missing stage is absent (never filled in). */
-  stages: { speechEnd?: number; transcriptFinal?: number; routeStart?: number; routeEnd?: number; brainFirstToken?: number; firstAudioOut?: number; turnEnd?: number; turnStart?: number };
+  stages: { speechEnd?: number; transcriptFinal?: number; routeStart?: number; routeEnd?: number; brainFirstToken?: number; firstAudioOut?: number; turnEnd?: number; turnStart?: number;
+    /** v6.8.7.4 D0: the first acknowledgment sound; a look's picture captured; the answering brain's request sent (and
+     *  each brain's own, when both were asked); the first request to the voice. `firstAudioOut` is the voice's first sound. */
+    ackOut?: number; pictureCaptured?: number; brainRequestStart?: number; appleRequestStart?: number; qwenRequestStart?: number; voiceRequest?: number };
+  /** v6.8.7.4 D0: every wait the turn pipeline named, in the order they finished. Absent on records made before it. */
+  waits?: TurnWait[];
+  /** v6.8.7.4 D1.2: the acknowledgment that played before the answer: the table row (what the turn was doing) and which line.
+   *  Checkpoint A (C7): `heard` is LocAI Voice's own report that the line's sound started; a line asked for and never
+   *  reported stays on the record with `heard: false`. `repeat`: the launcher played the same line as the one before. */
+  ack?: { doing: string; line: number; heard?: boolean; repeat?: boolean };
+  /** Checkpoint A (C7): how the acknowledgment plan for this reply ended when no line was asked for: `answered` (the answer's
+   *  sound came first), `not-ready` (no line's audio was held in TAI's voice), `said-already` (this owner turn already had
+   *  its line), `cancelled`, `waiting`/`postponed` (the reply ended before the deadline). */
+  ackState?: string;
+  /** Checkpoint A (C1/C3/C4): where launcher calls spent their time during this turn (telemetry/pageLoad.ts). Numbers only. */
+  load?: { calls: number; pageWorstMs?: number; launcherWorstMs?: number; nativeWorstMs?: number; lagWorstMs?: number; fetches?: number; stalledWorstMs?: number; firstByteWorstMs?: number; openWorst?: number; openKinds?: Record<string, number>; slowOp?: string; stalledNativeMs?: number; stalledStoreMs?: number; stalledModelMs?: number;
+    /** Corrective round 3 (K4): the slowest call's wait for the app's main thread, and the turn's calls by name. */
+    slowQueuedMs?: number; ops?: Array<{ op: string; pageMs: number; launcherMs?: number; nativeMs?: number; queuedMs?: number }> };
+  /** Checkpoint A (C6): the voice's start for this reply, in parts (ms). `wordsToRequest`: Qwen's or Apple's first words
+   *  to the first request to the voice (the first sentence being written); `behindAck`: of that, spent waiting for the
+   *  acknowledgment line to finish; `requestToSound`: the voice's own start; `firstSentenceChars`: the first sentence's
+   *  length; `brainStillWriting`: the model was still writing when the voice was asked; `engine`: who synthesised. */
+  voiceStart?: { wordsToRequestMs?: number; behindAckMs?: number; requestToSoundMs?: number; firstSentenceChars?: number; brainStillWriting?: boolean; engine?: string; queueWaitMs?: number; synthFirstAudioMs?: number; qwenWritingAtSynth?: boolean; prefetched?: boolean;
+    /** v6.8.7.4 C2 (the close): how the first piece was cut: at a natural break, a sentence end, the size bound, or the end. */
+    firstCut?: 'sentence' | 'break' | 'size' | 'end' };
+  /** v6.8.7.4 D1.3: which rule closed Ty's spoken turn, after how much silence (ms). Absent for typed turns. */
+  finish?: { rule: 'complete-request' | 'default'; silenceMs: number; early?: { partials: number; held: number; qualified: boolean; finalQualified: boolean; sinceChangeMs: number | null; ambient?: true } };
   route: (Omit<TaiTurnRoute, 'apple' | 'answeredBy'>) | null;
   answeredBy: TaiTurnRoute['answeredBy'];
   assists: Array<{ kind: 'compaction' | 'entities' | 'recall'; ms: number; charsSaved: number; estQwenTokensSaved: number; estimate: true }>;
   apple: (NonNullable<TaiTurnRoute['apple']> & { estimateBasis: string }) | null;
-  qwen: { ttftMs: number | null; tokensPerSecond: number | null; promptTokens: number | null; outputTokens: number | null; contextTokens: number | null } | null;
-  outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null };
+  qwen: { ttftMs: number | null; tokensPerSecond: number | null; promptTokens: number | null; outputTokens: number | null; contextTokens: number | null;
+    /** v6.8.7.4 D0: how long Qwen took to read its prompt, and how many prompt tokens came from the prefix cache. */
+    promptReadMs?: number | null; cachedPromptTokens?: number | null;
+    /** v6.8.7.4 D2: characters in the system message's fixed and slow layers, and in the final user message. */
+    promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
+    /** Checkpoint A (C5): the warm read before this request (sessionProtocol.ts `warmRead`). */
+    warmRead?: { state: string; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number; differs?: { kind: string; message: number; offset: number } } } | null;
+  outcome: { reaskedWithin30s: boolean; ownerCorrection: boolean; ownerCorrectionBasis?: 'phrase-heuristic'; ownerRating: number | null; cancelledByBargeIn: boolean; delivery: string; endedBy: string | null;
+    /** v6.8.7.4 D0: set only when the reply ended interrupted or cancelled. */
+    unheardReason?: UnheardReason;
+    /** v6.8.7.4 D1.3: Ty's turn was closed and then reopened by a late transcript revision (a cut-off). */
+    cutOff?: true;
+    /** Corrective round 3 (K1): what became of a late revision of Ty's turn (restarted, kept, or its new words a new turn). */
+    lateRevision?: string };
   resources: { app: 'voice' | 'senses'; residentBytes: number; memoryPressure: string; thermalState: string } | null;
+  /** v6.8.7.4 D3: on a conversation's first turn record: whether it carried on the last conversation (within four hours of its
+   *  end) or started fresh, the gap, how many earlier turns came along, and the handover note it started with. */
+  continuity?: { thread: 'continued' | 'fresh'; gapMinutes?: number; carriedTurns?: number; noteChars?: number; noteBy?: string; noteAgeMinutes?: number };
+  /** v6.8.7.4 D3: how memory was searched for this turn: with the conversation's topic line, or skipped for a pointing sentence with no topic. */
+  recallQuery?: { topic: boolean; skippedPointing: boolean };
   /** Full prompt and response text, kept locally only (owner decision D22). */
   text: { prompt: string; response: string };
 }

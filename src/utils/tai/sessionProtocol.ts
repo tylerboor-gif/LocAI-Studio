@@ -70,6 +70,15 @@ export interface TaiLocalGenerationReceipt {
   /** v6.8.6.3 Gate A (§3.5): what the prompt was made of (characters per section; tokens are the worker's promptTokens),
    *  how many prompt tokens came from the prefix cache, and history dropped by the token budget. */
   promptSections?: { personaChars: number; contextChars: number; memoryChars: number; historyChars: number; turnChars: number };
+  /** v6.8.7.4 D2: characters per prompt layer: the system message's fixed and slow layers, and the final user message. */
+  promptLayers?: { fixedChars: number; slowChars: number; turnChars: number };
+  /** v6.8.7.4 Checkpoint A (C5): the warm read that came before this request. `state`: `read` (Qwen read the text),
+   *  `remembered` (already held), `yielded` (a turn arrived), `refused` (Qwen was busy or not ready), `failed`, `pending`
+   *  (still running when the turn came) or `none` (none was asked for). `history`: it covered the conversation so far,
+   *  not only the fixed text. `agoMs`: how long before this request it ended. */
+  warmRead?: { state: 'read' | 'remembered' | 'yielded' | 'refused' | 'failed' | 'pending' | 'none'; history?: boolean; ms?: number; boundaryTokens?: number; agoMs?: number;
+    /** Corrective round 3 (K3): where this request first differed from that warm read (qwenResponder.warmDifference). */
+    differs?: { kind: string; message: number; offset: number } };
   cachedPromptTokens?: number;
   historyBudgetDropped?: number;
   /** v6.8.6.5 Gate 4a (R64-06): the history turn ids the WORKER actually kept after its token trim (the final prompt), and
@@ -181,7 +190,7 @@ export interface TaiVoiceTiming {
   closedOn: 'provisional' | 'final' | 'settled'; partialTurnDelayMs?: number; finalTurnDelayMs?: number; appliedRevision?: number; pending?: boolean;
   settledBy?: 'final' | 'window' | 'next-turn' | 'stopped' | 'browser-cap'; revisions?: number; audioMs?: [number, number]; settleWaitMs?: number;
   /** A revision that arrived after TAI's reply had already begun and was applied by restarting it (or not, and why). */
-  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress';
+  lateRevision?: 'restarted' | 'kept-reply-audible' | 'kept-look-in-progress' | 'new-turn';
 }
 
 /** v6.8.6.3 Gate A (§3.2b/§3.5): how a reply's speech actually played. Times are measured in the browser from the
@@ -274,6 +283,8 @@ export interface TaiTurnRoute {
   reasoningDepth?: 'light' | 'moderate' | 'deep';
   needsFrontier?: boolean;
   routeMs?: number;
+  /** v6.8.7.4 corrective round 2: the routing model's own time inside `routeMs`. */
+  decideMs?: number;
   schemaValid?: boolean;
   refusal?: boolean;
   /** v6.8.7.3 D1: the pre-screen's flag, the routing arrangement in force, a decision that arrived after Apple's words
@@ -281,6 +292,17 @@ export interface TaiTurnRoute {
   preScreen?: 'question-word' | 'long' | 'specialist' | 'follow-up';
   arrangement?: 'parallel' | 'prescreen';
   decisionLate?: boolean;
+  /** v6.8.7.4 D1.1: `path` is the floor's reading of the turn (`light`: LocAI's own rule sent it straight to Apple);
+   *  `headStart`: Qwen was started alongside the typed decision and then kept or dropped unheard; `earlyRoute`: the
+   *  decision was begun on the partial transcript. */
+  path?: 'light' | 'slow';
+  headStart?: 'adopted' | 'dropped';
+  /** v6.8.7.4 D4: the reply promised to do something later and the turn made no job or action: LocAI replaced the promise with a true line. */
+  promiseReplaced?: boolean;
+  earlyRoute?: boolean;
+  /** v6.8.7.4 (measurement only, `onit-a`): on a follow-up Qwen answered by LocAI's rule, the typed decision run
+   *  alongside and never used: Qwen's first words, the decision's time, and whether it landed before those words. */
+  shadowDecision?: { firstWordsMs: number; decisionMs: number | null; arrivedBeforeFirstWords: boolean; wouldAnswer?: 'apple' | 'qwen' };
   nonAnswer?: { by: 'apple' | 'qwen'; kind: 'sentinel' | 'wording' | 'clarifying' | 'clarifying-twice' };
   answeredModel?: { requested: string; resolved: string | null };
   /** v6.8.7.3 D1: why an automatic step up to Apple's private cloud was not taken (private sources, or the quota). */

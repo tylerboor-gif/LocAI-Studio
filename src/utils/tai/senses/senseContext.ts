@@ -5,7 +5,7 @@
 // its switch is on; only then does the persona get the fact, so TAI never claims an ability he lacks. The Apple model
 // reads the calendar through the same capability as a tool (Gate D). The turn's route record keeps counts only.
 import { CAPABILITY_SENTENCES, type CapabilityFact } from '../contracts';
-import { dispatchCapability, dispatchSnapshot } from '../capabilities/dispatch';
+import { currentCapabilitySnapshot, dispatchCapability, dispatchSnapshot, refreshCapabilityInputs } from '../capabilities/dispatch';
 import { calendarRange, calendarReadRequest } from './calendarRange';
 import { consentOffReason } from '../capabilities/resolve';
 import { calendarRangeText, type CalendarEvent } from './calendar';
@@ -39,7 +39,15 @@ export function createSenseContext(): HybridSenses {
     },
     async forTurn(intent, signal, text) {
       const asked = intent === 'calendar' || calendarReadRequest(text ?? '');
-      const c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;
+      // Checkpoint A (C4): this ran a fresh launcher read on every Qwen turn to decide one sentence of the prompt ("senses":
+      // 1.2 s median, up to 9.4 s on Ty's speed check). Only a calendar turn needs the fresh answer (it reads the
+      // calendar next). Any other turn takes the kept snapshot and refreshes it behind the turn, for the next one.
+      let c;
+      if (asked) c = (await dispatchSnapshot('sense.calendar.read').catch(() => null))?.entries.find(e => e.id === 'sense.calendar.read') ?? null;
+      else {
+        c = (() => { try { return currentCapabilitySnapshot().entries.find(e => e.id === 'sense.calendar.read') ?? null; } catch { return null; } })();
+        void refreshCapabilityInputs().catch(() => undefined);
+      }
       const usable = !!c && c.enabled && c.readiness === 'ready' && c.approval.policy === 'auto';
       if (!usable) {
         if (!asked) return { facts: [] };

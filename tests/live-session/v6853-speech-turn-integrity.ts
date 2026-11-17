@@ -9,7 +9,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createAppleSpeechAdapter, PROVISIONAL_SETTLE_CAP_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
-import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
+import { createQwenResponder, qwenOwnerWords } from '../../src/utils/tai/qwenResponder';   // v6.8.7.4 D2: the owner's words follow LocAI's turn note
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { resetLookForTests } from '../../src/utils/tai/senses/look';
@@ -36,9 +36,9 @@ const launcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (path === '/tai/local/vision/confirm') return Response.json({ ok: body.sha256 === sha256, confirmed: true });
   if (path === '/tai/local/generate') {
-    if (active > 0 || busyFor > 0) { if (busyFor > 0) busyFor--; gens.push({ requestId: body.requestId, image: body.image ?? null, last: body.messages.at(-1).content, status: 409 }); return Response.json({ error: 'One Qwen request at a time; no unbounded queue.', code: 'busy', draining: true }, { status: 409 }); }
+    if (active > 0 || busyFor > 0) { if (busyFor > 0) busyFor--; gens.push({ requestId: body.requestId, image: body.image ?? null, last: qwenOwnerWords(body.messages.at(-1).content), status: 409 }); return Response.json({ error: 'One Qwen request at a time; no unbounded queue.', code: 'busy', draining: true }, { status: 409 }); }
     active++; maxActive = Math.max(maxActive, active);
-    gens.push({ requestId: body.requestId, image: body.image ?? null, last: body.messages.at(-1).content, status: 200 });
+    gens.push({ requestId: body.requestId, image: body.image ?? null, last: qwenOwnerWords(body.messages.at(-1).content), status: 200 });
     const id = body.requestId, text = body.image ? 'Hub, Projects and Compare.' : 'Okay.';
     const signal = init?.signal;
     return new Response(new ReadableStream({ start(c) {

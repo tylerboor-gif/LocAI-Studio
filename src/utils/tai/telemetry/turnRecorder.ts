@@ -4,10 +4,15 @@
 // record from the final session state plus the stage times it saw. Records are queued (never written on the render
 // path). Outcomes that arrive later — a re-ask within 30 s, an owner correction, a rating — re-queue the same record.
 // Notes-only turns (no model) are recorded too, answered by "none".
+import { turnLoad } from './pageLoad';
 import type { TaiAssistantTurnV1, TaiSessionEvent, TaiSessionV1, TaiUserTurnV1, TaiSessionMode } from '../sessionProtocol';
 import type { TaiTurnRecord } from './types';
-import { queueTurnRecord } from './client';
+import { queueDecisionRecord, queueTurnRecord } from './client';
+import { conversationStartRecord } from '../floor/conversationStart';
 import { appleActivity } from './appleActivity';
+import { recentUnheardCause, takeTurnTimings, turnClose } from './turnTimings';
+import { continuityFacts } from './continuity';
+import type { TurnWait, UnheardReason } from './types';
 
 const TERMINAL = new Set(['heard', 'interrupted', 'cancelled', 'text-only']);
 const CORRECTION = /^\s*(no[,.!]|nope\b|that'?s (wrong|not (right|it|what))|wrong\b|i meant\b|actually,|not what i (asked|meant))/i;
@@ -27,9 +32,28 @@ const answeredByFor = (mode: TaiSessionMode, t: TaiAssistantTurnV1): TaiTurnReco
   return 'none';
 };
 
+/** v6.8.7.4 D0: why a reply that ended interrupted or cancelled was not heard. What the session itself knows comes
+ *  first (talked over, an error, the conversation ended); otherwise the cause the stopping code noted just before
+ *  (turnTimings.noteUnheardCause); the interrupt control alone is Ty's Stop; otherwise `unknown`, never a guess. Ty's Stop also ends as `session-stopped` when he
+ *  stops the whole conversation, so a noted owner stop wins over "the conversation ended". */
+export function unheardReasonFor(t: Pick<TaiAssistantTurnV1, 'delivery' | 'endedBy'> & Partial<Pick<TaiAssistantTurnV1, 'playbackStartedAt'>>, noted: UnheardReason | null): UnheardReason | undefined {
+  if (t.delivery !== 'interrupted' && t.delivery !== 'cancelled') return undefined;
+  // v6.8.7.4 D1.7: a reply a newer turn replaced before any of it played is counted apart from one cut off mid-speech.
+  if (noted === 'replaced' && t.playbackStartedAt == null && t.endedBy !== 'barge-in' && t.endedBy !== 'error' && t.endedBy !== 'session-stopped') return 'replaced-before-sound';
+  if (t.endedBy === 'barge-in') return 'talked-over';
+  if (t.endedBy === 'error') return 'error';
+  if (t.endedBy === 'session-stopped') return noted === 'owner-stop' ? 'owner-stop' : 'conversation-ended';
+  // The interrupt control with nothing else noted is Ty's Stop: that is what the control is. A newer turn or the Desk
+  // Lab uses the same control and says so first.
+  if (t.endedBy === 'interrupt-control') return noted ?? 'owner-stop';
+  return noted ?? 'unknown';
+}
+
 export interface TurnRecorderOptions {
   fingerprintId?: () => string | null;
   queue?: (r: TaiTurnRecord) => void;
+  /** v6.8.7.4 D1.9: where the conversation-start records go (default: the decision records). */
+  queueDecision?: (d: Record<string, unknown>) => void;
   /** Resource sample for local modes (app footprint, memory pressure, thermal). Optional; absent → null. */
   sampleResources?: (mode: TaiSessionMode) => Promise<TaiTurnRecord['resources']>;
   now?: () => number;
@@ -39,33 +63,63 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
   const queue = opts.queue ?? queueTurnRecord, now = opts.now ?? (() => Date.now());
   const firstGen = new Map<string, number>(), firstAudio = new Map<string, number>(), routeStart = new Map<string, number>();
   const done = new Map<string, TaiTurnRecord>();
+  /* Corrective round 2 (Q1): when each owner turn ended (its final words, or a typed turn's send), kept as first seen.
+     The record used the turn's `updatedAt`, which later events move: on Ty's speed check a follow-up's start was read
+     as a moment after Qwen's first words, so its first sound read 0.1 s. A turn never ends after its reply began. */
+  const endedAtOf = new Map<string, number>();
   let lastUser: { id: string; finalAt?: number; lastPartialAt?: number } | null = null;
   let last: TaiTurnRecord | null = null;
   const ratings = new Map<string, number>();
+  // v6.8.7.4 D1.9 (measurement only): this conversation's first sound, once; and whether its start was already recorded.
+  let firstSound: { sessionId: string; at: number } | null = null, startRecorded: string | null = null;
+  const recordStart = (d: Record<string, unknown> | null) => { if (d) { try { (opts.queueDecision ?? queueDecisionRecord)(d); } catch { /* measuring never breaks a turn */ } } };
 
   function finalize(s: TaiSessionV1, t: TaiAssistantTurnV1, at: number): void {
     if (done.has(t.responseId)) return;
     const user = [...s.turns].reverse().find((u): u is TaiUserTurnV1 => u.role === 'user' && u.startedAt <= t.startedAt);
     const r = t.route, rec = t.generationReceipt;
     const rs = routeStart.get(t.responseId);
+    // v6.8.7.4 D0: what the pipeline timed for this owner turn (telemetry/turnTimings.ts), and why it was not heard.
+    const timed = user ? takeTurnTimings(user.id) : null, m = timed?.marks ?? {};
+    const closed = user ? turnClose(user.id) : null;   // v6.8.7.4 D1.3: which rule closed Ty's turn; a cut-off
+    const cont = user ? continuityFacts(user.id) : null;   // v6.8.7.4 D3: thread and note (first turn), how memory was searched
+    const byQwen = r?.answeredBy === 'qwen' || r?.answeredBy === 'apple-then-qwen' || (!r?.answeredBy && !!rec);
+    const brainRequestStart = byQwen ? m.qwenRequestStart : m.appleRequestStart ?? m.qwenRequestStart;
+    const unheardReason = unheardReasonFor(t, recentUnheardCause(at));
+    // Checkpoint A: where launcher calls spent their time between Ty's last word and the end of this reply.
+    const load = turnLoad(lastUser?.lastPartialAt ?? user?.updatedAt ?? t.startedAt, at);
+    // The time LocAI Voice waited to be sure Ty had finished (its own delay setting), and any wait for provisional words to settle.
+    // v6.8.7.4 D1.3: a turn LocAI closed itself on a complete request waited that rule's silence, not LocAI Voice's delay.
+    const vt = user?.transcriptionReceipt?.voiceTiming, closeMs = closed?.finish?.rule === 'complete-request' ? closed.finish.silenceMs : vt ? (vt.closedOn === 'final' ? vt.finalTurnDelayMs : vt.partialTurnDelayMs) : undefined;
+    const spoken: TurnWait[] = [...(closeMs != null && closeMs >= 0 ? [{ name: 'end-of-speech-delay', ms: Math.round(closeMs), phase: 'before-reply' as const }] : []),
+      ...(vt?.settleWaitMs != null && vt.settleWaitMs >= 0 ? [{ name: 'provisional-settle', ms: Math.round(vt.settleWaitMs), phase: 'before-reply' as const }] : [])];
     const record: TaiTurnRecord = {
       schema: 'locai-tai-turn/1', turnId: t.responseId, sessionId: s.sessionId, mode: s.mode, at: t.startedAt, fingerprintId: opts.fingerprintId?.() ?? null,
       stages: {
         ...(lastUser?.lastPartialAt ? { speechEnd: lastUser.lastPartialAt } : {}),
-        ...(user ? { transcriptFinal: user.transcriptionReceipt?.finalAt ?? user.updatedAt } : {}),
+        ...(user ? { transcriptFinal: Math.min(user.transcriptionReceipt?.finalAt ?? endedAtOf.get(user.id) ?? user.updatedAt, t.startedAt) } : {}),
         turnStart: t.startedAt,
         ...(rs ? { routeStart: rs, ...(r?.routeMs != null ? { routeEnd: rs + r.routeMs } : {}) } : {}),
         ...(firstGen.has(t.responseId) ? { brainFirstToken: firstGen.get(t.responseId) } : {}),
         ...(firstAudio.has(t.responseId) || t.playbackStartedAt ? { firstAudioOut: firstAudio.get(t.responseId) ?? t.playbackStartedAt } : {}),
         turnEnd: at,
+        ...(m.ackOut != null ? { ackOut: m.ackOut } : {}), ...(m.pictureCaptured != null ? { pictureCaptured: m.pictureCaptured } : {}),
+        ...(brainRequestStart != null ? { brainRequestStart } : {}), ...(m.appleRequestStart != null ? { appleRequestStart: m.appleRequestStart } : {}),
+        ...(m.qwenRequestStart != null ? { qwenRequestStart: m.qwenRequestStart } : {}), ...(m.voiceRequest != null ? { voiceRequest: m.voiceRequest } : {}),
       },
+      ...(timed || spoken.length ? { waits: [...spoken, ...(timed?.waits ?? [])] } : {}),
+      ...(timed?.ack ? { ack: { ...timed.ack } } : timed?.ackState ? { ackState: timed.ackState } : {}), ...(closed?.finish ? { finish: { ...closed.finish } } : {}),
+      ...(timed?.voiceStart && Object.keys(timed.voiceStart).length ? { voiceStart: { ...timed.voiceStart } as TaiTurnRecord['voiceStart'] } : {}),
+      ...(load ? { load } : {}),
       route: r ? (({ apple: _a, answeredBy: _b, assists: _c, ...rest }) => rest)(r) : null,
       answeredBy: answeredByFor(s.mode, t),
       assists: r?.assists ?? [],
       apple: r?.apple ? { ...r.apple, estimateBasis: 'Apple reports no token count on Tahoe: estTokens = characters ÷ 4.' } : null,
-      qwen: rec ? { ttftMs: rec.firstVisibleTextMs ?? rec.firstGeneratedTokenMs ?? null, tokensPerSecond: rec.outputTokensPerSecond ?? null, promptTokens: rec.promptTokens ?? null, outputTokens: rec.outputTokens ?? null, contextTokens: rec.contextTokens ?? null } : null,
-      outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: ratings.get(t.responseId) ?? null, cancelledByBargeIn: t.endedBy === 'barge-in', delivery: t.delivery, endedBy: t.endedBy ?? null },
+      qwen: rec ? { ttftMs: rec.firstVisibleTextMs ?? rec.firstGeneratedTokenMs ?? null, tokensPerSecond: rec.outputTokensPerSecond ?? null, promptTokens: rec.promptTokens ?? null, outputTokens: rec.outputTokens ?? null, contextTokens: rec.contextTokens ?? null,
+        promptReadMs: rec.promptProcessingMs != null ? Math.round(rec.promptProcessingMs) : null, cachedPromptTokens: rec.cachedPromptTokens ?? null, ...(rec.promptLayers ? { promptLayers: { ...rec.promptLayers } } : {}), ...(rec.warmRead ? { warmRead: { ...rec.warmRead } } : {}) } : null,   // v6.8.7.4 D2: layer sizes
+      outcome: { reaskedWithin30s: false, ownerCorrection: false, ownerRating: ratings.get(t.responseId) ?? null, cancelledByBargeIn: t.endedBy === 'barge-in', delivery: t.delivery, endedBy: t.endedBy ?? null, ...(unheardReason ? { unheardReason } : {}), ...(closed?.cutOff ? { cutOff: true as const } : {}), ...(vt?.lateRevision ? { lateRevision: vt.lateRevision } : {}) },
       resources: null,
+      ...(cont?.continuity ? { continuity: { ...cont.continuity } } : {}), ...(cont?.recallQuery ? { recallQuery: { ...cont.recallQuery } } : {}),
       text: { prompt: user?.text ?? '', response: t.generatedText },
     };
     done.set(t.responseId, record); last = record;
@@ -94,11 +148,16 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
     const at = e.at ?? now();
     switch (e.type) {
       case 'session.requested': appleActivity.mode(s.mode, true); break;
-      case 'session.stopped': appleActivity.mode(s.mode, false); break;
+      case 'session.stopped':
+        appleActivity.mode(s.mode, false);
+        // v6.8.7.4 D1.9: a conversation that ended within 20 s of starting without any sound from TAI.
+        if (startRecorded !== s.sessionId) { startRecorded = s.sessionId; recordStart(conversationStartRecord(s, { endedAt: at, endedBy: e.reason, firstSoundAt: firstSound?.sessionId === s.sessionId ? firstSound.at : null })); }
+        break;
       case 'user.partial': lastUser = { id: e.turnId, lastPartialAt: at, finalAt: lastUser?.id === e.turnId ? lastUser.finalAt : undefined }; break;
       case 'user.final': case 'user.typed': {
         const text = e.text;
         lastUser = { id: e.turnId, lastPartialAt: lastUser?.id === e.turnId ? lastUser.lastPartialAt : undefined, finalAt: at };
+        if (!endedAtOf.has(e.turnId) || e.type === 'user.final') { endedAtOf.set(e.turnId, at); if (endedAtOf.size > 100) endedAtOf.delete(endedAtOf.keys().next().value!); }
         onUserFinal(text, at);
         if (s.mode === 'text') { const u = s.turns.find((x): x is TaiUserTurnV1 => x.role === 'user' && x.id === e.turnId); if (u) notesTurn(s, u); }
         break;
@@ -108,7 +167,11 @@ export function createTurnRecorder(opts: TurnRecorderOptions = {}) {
         if (e.route.answeredBy === 'apple' && !e.route.refusal) appleActivity.answering(); else if (e.route.tier) appleActivity.routing();
         break;
       case 'response.generated': if (!firstGen.has(e.responseId)) firstGen.set(e.responseId, at); break;
-      case 'playback.started': if (!firstAudio.has(e.responseId)) firstAudio.set(e.responseId, at); break;
+      case 'playback.started':
+        if (!firstAudio.has(e.responseId)) firstAudio.set(e.responseId, at);
+        // v6.8.7.4 D1.9: the conversation's first sound (any of TAI's): one `answered` record, the early-drop rate's denominator.
+        if (firstSound?.sessionId !== s.sessionId) { firstSound = { sessionId: s.sessionId, at }; recordStart(conversationStartRecord(s, { firstSoundAt: at })); }
+        break;
       default: break;
     }
     for (const t of s.turns) if (t.role === 'assistant' && TERMINAL.has(t.delivery) && !done.has(t.responseId)) { finalize(s, t, at); appleActivity.settle(); }

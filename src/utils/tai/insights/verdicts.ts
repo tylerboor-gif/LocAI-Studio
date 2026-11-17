@@ -73,6 +73,8 @@ export const SKILL_NAMES: Record<string, string> = {
   'carries-conversation': 'Carries a conversation',
   'remembers-correctly': 'Remembers correctly',
   'no-invented-memories': "Doesn't invent memories",
+  // v6.8.7.4 D3
+  'picks-up-where-left-off': 'Picks up where you left off',
 };
 export const skillName = (id: string) => SKILL_NAMES[id] ?? id;
 /** v6.8.7.3: what each skill checks, in one plain line for the Skills tab. */
@@ -89,6 +91,7 @@ export const SKILL_MEANINGS: Record<string, string> = {
   'carries-conversation': 'Whether a follow-up like "like a minor key in a song" gets an answer about what you were just talking about, not a question back or a change of subject.',
   'remembers-correctly': 'After a scripted conversation, whether TAI kept the things worth keeping and finds them again when asked later.',
   'no-invented-memories': "After the same conversation, whether TAI kept nothing it shouldn't: small talk, one-off requests, health, money, other people's business, his own words, Mail, or anything you didn't say.",
+  'picks-up-where-left-off': 'Whether, starting a new conversation, TAI answers a question about the last one from what he carried over, and leaves old, unrelated things out.',
 };
 export const skillMeaning = (id: string) => SKILL_MEANINGS[id] ?? null;
 

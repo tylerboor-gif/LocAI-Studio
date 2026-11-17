@@ -10,7 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { createLocalServices } from '../../scripts/locai-local-services.mjs';
-import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
+import { createQwenResponder, qwenOwnerWords } from '../../src/utils/tai/qwenResponder';   // v6.8.7.4 D2: the owner's words follow LocAI's turn note
 import { createAppleSpeechAdapter, launcherSpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { createLocalTextAdapter } from '../../src/utils/tai/localTextAdapter';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
@@ -78,7 +78,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.owner_repro_unclear_
     assert.deepEqual(captures, [{ source: 'camera', deviceId: 'emeet-uid' }], 'exactly one capture of the chosen camera');
     assert.equal(gens().length, 1, 'exactly one local inference');
     const g = gens()[0].body!;
-    assert.equal(g.messages.at(-1).content, 'What am I holding?', 'the model answers the original question, not the selection text');
+    assert.equal(qwenOwnerWords(g.messages.at(-1).content), 'What am I holding?', 'the model answers the original question, not the selection text');
     assert.deepEqual(g.image, { ref: `img-${String(n).padStart(18, '0')}`, sha256: sha }, 'SHA-256 bound, by reference');
     assert.equal(lookState().phase, 'answered'); assert.equal(lookChoicePending('tai-s1'), false);
     assert.equal(await q.respond('first', ctx(origin)), 'Sure.', 'the answered choice is gone: a later "first" never captures');
@@ -107,7 +107,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.preferred_camera_is_
   assert.match(await q.respond('What am I holding?', ctx()), /^Your preferred camera, eMeet C960, isn't available right now, so I didn't switch to another one\. Which camera should I look at\? first: iPhone Camera; second: FaceTime HD Camera\./);
   assert.equal(captures.length, 0);
   assert.equal(await q.respond('the FaceTime one', ctx()), 'You are holding a red mug.');
-  assert.deepEqual(captures.map(c => c.deviceId), ['ft-uid']); assert.equal(gens()[0].body!.messages.at(-1).content, 'What am I holding?');
+  assert.deepEqual(captures.map(c => c.deviceId), ['ft-uid']); assert.equal(qwenOwnerWords(gens()[0].body!.messages.at(-1).content), 'What am I holding?');
   assert.deepEqual(lookPreferredTarget('camera'), { id: EMEET.id, label: EMEET.label }, 'answering once never rewrites the preference');
   // Only one other camera: asks yes/cancel rather than using it.
   q = await fresh(); setLookPreferredTarget('camera', { id: EMEET.id, label: EMEET.label }); cams = [IPHONE];
@@ -155,7 +155,7 @@ await provesAsync({ claim: undefined as never, id: 'v6853.e.cancel_new_intent_st
   q = await pend(); cams = [IPHONE];
   assert.match(await q.respond('the eMeet', ctx()), /^The eMeet C960 isn't available any more, so I didn't look\. Should I use the iPhone Camera\?/);
   assert.equal(captures.length, 0);
-  assert.equal(await q.respond('yes', ctx()), 'You are holding a red mug.'); assert.equal(gens()[0].body!.messages.at(-1).content, 'What am I holding?');
+  assert.equal(await q.respond('yes', ctx()), 'You are holding a red mug.'); assert.equal(qwenOwnerWords(gens()[0].body!.messages.at(-1).content), 'What am I holding?');
   // Ambient-originated answer still needs the 8-second confirmation; Cancel captures nothing.
   q = await pend();
   const p = q.respond('the eMeet', ctx('ambient-wake'));
@@ -206,7 +206,7 @@ try {
     assert.match(answer.generatedText, /red mug/); assert.equal(answer.generationReceipt?.image?.outcome, 'answered');
     assert.equal(answer.generationReceipt?.image?.origin, 'active-speech'); assert.equal(answer.generationReceipt?.image?.target, 'eMeet C960');
     assert.deepEqual(captures.map(x => x.deviceId), ['emeet-uid']); assert.equal(gens().length, 1);
-    assert.equal(gens()[0].body!.messages.at(-1).content, 'What am I holding?');
+    assert.equal(qwenOwnerWords(gens()[0].body!.messages.at(-1).content), 'What am I holding?');
     const next = await speak(c, 'Thanks. What colour was it?');
     assert.equal(gens()[1].body!.image, undefined, 'the next normal turn gets no stale image');
     const hist = gens()[1].body!.messages as Array<{ role: string; content: string }>;
@@ -226,7 +226,7 @@ try {
     assert.equal(bodies.length, 3);
     bodies.forEach((b, i) => {
       const msgs = b.messages as Array<{ role: string; content: string }>;
-      assert.equal(msgs.at(-1)!.content, lines[i], 'the current turn is last, once');
+      assert.equal(qwenOwnerWords(msgs.at(-1)!.content), lines[i], 'the current turn is last, once');
       assert.deepEqual(msgs.slice(1, -1).filter(m => m.role === 'user').map(m => m.content), lines.slice(0, i), `turn ${i + 1}: every prior owner turn reached the model`);
       assert.deepEqual(msgs.slice(1, -1).filter(m => m.role === 'assistant').map(m => m.content), Array.from({ length: i }, (_, k) => `Reply ${k + 1}.`), `turn ${i + 1}: every prior TAI turn reached the model`);
       assert.equal(b.image, undefined);
@@ -245,7 +245,7 @@ try {
     calls.length = 0;
     const t = new TaiSessionController({ adapters: { 'qwen-text': () => createLocalTextAdapter(createQwenResponder({ fetchImpl: localFetch, lookDeps: deps })) } });
     await t.start('qwen-text'); await t.say('one'); await t.say('two');
-    assert.deepEqual((gens()[1].body!.messages as Array<{ role: string; content: string }>).slice(1).map(m => `${m.role}:${m.content}`), ['user:one', 'assistant:Reply 1.', 'user:two']);
+    assert.deepEqual((gens()[1].body!.messages as Array<{ role: string; content: string }>).slice(1).map((m, i, all) => `${m.role}:${i === all.length - 1 ? qwenOwnerWords(m.content) : m.content}`), ['user:one', 'assistant:Reply 1.', 'user:two']);
     await t.stop();
   });
 } finally { server.close(); }

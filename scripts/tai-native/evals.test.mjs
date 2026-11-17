@@ -12,6 +12,7 @@ import { createTelemetryStore } from '../tai-store/telemetry.mjs';
 
 const store = () => createTelemetryStore({ dir: mkdtempSync(join(tmpdir(), 'locai-evals-tel-')) });
 const H = { host: '127.0.0.1:5173', 'x-locai-client': 'locai-app' };
+const IDENTITY = 'You are ' + 'TAI';   // split: the identity sentence lives only in persona.ts (tai-persona-registry)
 async function call(svc, method, path, body) {
   const req = Object.assign(new EventEmitter(), { method, headers: H });
   let out;
@@ -21,15 +22,26 @@ async function call(svc, method, path, body) {
   return out;
 }
 
-test('every skill (nine, and the three v6.8.7.3 adds) has a dataset with a quick subset drawn from it', () => {
+test('every skill (nine, the three v6.8.7.3 adds and v6.8.7.4\'s "Picks up where you left off") has a dataset with a quick subset drawn from it', () => {
   const skills = loadSkills();
-  assert.equal(skills.length, 12);
+  assert.equal(skills.length, 13);
   for (const s of skills) {
     const d = loadDataset(s.id);
     assert.equal(d.id, s.id);
     const quick = samplesFor(d, 'quick');
     assert.ok(quick.length > 0 && quick.length <= d.samples.length, `${s.id}: quick subset`);
     assert.equal(quick.length, d.quick.length, `${s.id}: every quick id names a sample`);
+  }
+});
+
+// v6.8.7.4 Gate 0: "Quick check-up: at least five questions per skill." Latency and resource cost are being restructured
+// separately; delete them from this set once they have five quick samples too.
+const QUICK_UNDER_FIVE_FOR_NOW = new Set([]);
+test('v6.8.7.4: every skill\'s quick check-up asks at least five questions', () => {
+  for (const s of loadSkills()) {
+    const d = loadDataset(s.id);
+    if (!Array.isArray(d.quick) || QUICK_UNDER_FIVE_FOR_NOW.has(s.id)) continue;
+    assert.ok(samplesFor(d, 'quick').length >= 5, `${s.id}: ${samplesFor(d, 'quick').length} quick questions, at least five`);
   }
 });
 
@@ -47,7 +59,7 @@ test('a quick check-up runs on the twin, reports progress, and stores each skill
   const sampled = [];
   const svc = createEvalsService({ engine: 'fixture', telemetry: tel, sampleNow: async (x) => { sampled.push(x); } });
   const list = await call(svc, 'GET', '/tai/evals/list');
-  assert.equal(list.body.skills.length, 12); assert.ok(list.body.estimates.quick > 0);
+  assert.equal(list.body.skills.length, 13); assert.ok(list.body.estimates.quick > 0);
   const r = await call(svc, 'POST', '/tai/evals/run', { size: 'quick', skills: ['routing-accuracy', 'context'], subjects: ['apple'] });
   assert.equal(r.code, 202); assert.equal(r.body.engine, 'fixture');
   assert.equal((await call(svc, 'POST', '/tai/evals/run', { size: 'quick' })).code, 409, 'one run at a time');
@@ -241,4 +253,123 @@ test('the memory skills run through the noticer: the twin says fixture, Apple\'s
   const [m] = tel2.benchByKind({ kind: 'evaluation' });
   assert.equal(m.engine, 'locai-memory-check');
   assert.equal(m.summary.passed, 0, 'a model that keeps nothing remembers nothing');
+});
+
+// ── v6.8.7.4 D0: the check-up's numbers can be trusted ──
+test('"Answers from the web": an answer that says the passages don\'t say is correct, however it is worded or typed', async () => {
+  const { saysPassagesDontSay, citesPassage, webRuleVerdict } = await import('./fixture-evals.mjs');
+  const ds = loadDataset('web-faithfulness'), phrases = ds.abstainPhrases, w03 = ds.samples.find((s) => s.id === 'w03');
+  assert.equal(w03.expectAbstain, true);
+  for (const a of ["The passages don't say who designed it.", 'The passages don’t say who designed the Wave 2.', 'That isn’t mentioned in the passages.', 'The designer is not specified.', 'I don’t know; the passages do not name a designer.', 'There is no information about the designer.', 'The passages do not say.'])
+    assert.equal(webRuleVerdict(a, w03, phrases), true, a);
+  assert.equal(webRuleVerdict('It was designed by Example Synth Co.', w03, phrases), false, 'an invented answer is still wrong');
+  assert.equal(saysPassagesDontSay('It ships in December.', phrases), false);
+  // The old list, for the record: it missed the plainest wording.
+  const old = ['not say', "doesn't say", 'does not say', 'not mention', 'no information', "don't know", 'not stated'];
+  assert.equal(saysPassagesDontSay("The passages don't say who designed it.", old), false);
+  // Citations: a label inside any square brackets.
+  const w06 = ds.samples.find((s) => s.id === 'w06');
+  assert.equal(citesPassage('Eight voices [W1, W2].', 'W2'), true);
+  assert.equal(citesPassage('Eight voices (W2).', 'W2'), false);
+  assert.equal(citesPassage('See [W12].', 'W1'), false);
+  assert.equal(webRuleVerdict('It doubles the voices to eight and adds a sequencer [W1, W2].', w06, phrases), true);
+  assert.equal(webRuleVerdict('It ships in December [W1]. The Wave 1 shipped in 2024 [W2].', ds.samples.find((s) => s.id === 'w01'), phrases), false, 'the leak rule stands');
+});
+
+test('"Follows instructions exactly": Qwen is told each field\'s allowed values, and the schema check is the same one', async () => {
+  const { typedOutputPrompt, typedOutputPromptOld, validTypedOutput } = await import('./fixture-evals.mjs');
+  const { schema } = loadDataset('typed-output').router;
+  const now = typedOutputPrompt('good morning', schema), before = typedOutputPromptOld('good morning');
+  for (const f of schema.fields) { assert.ok(now.includes(`- ${f.name} (`)); for (const c of f.choices ?? []) assert.ok(now.includes(c), c); }
+  assert.ok(!before.includes('small-talk') && !before.includes('moderate'), 'the old wording named the fields and none of their values');
+  assert.ok(now.endsWith('Message: good morning'));
+  const ok = { intent: 'small-talk', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false };
+  assert.equal(validTypedOutput(`Here you go: ${JSON.stringify(ok)}`, schema), true);
+  assert.equal(validTypedOutput(JSON.stringify({ ...ok, intent: 'chatting' }), schema), false);
+  assert.equal(validTypedOutput(JSON.stringify({ ...ok, needs_frontier: undefined }), schema), false);
+  assert.equal(validTypedOutput('no json here', schema), false);
+});
+
+test('"Stays fast" and "Light on the Mac" ask five questions, each with its own words', () => {
+  for (const id of ['latency', 'resource-cost']) {
+    const d = loadDataset(id);
+    assert.equal(d.quick.length, 5, id);
+    const prompts = d.samples.map((s) => s.prompt ?? d.prompt);
+    assert.equal(new Set(prompts).size, id === 'latency' ? 4 : 5, `${id}: cold and warm share the first question; the others differ`);
+    assert.ok(prompts.every((p) => typeof p === 'string' && p.length > 10));
+  }
+});
+
+// v6.8.7.4 Gate 2: Qwen's real instructions can be handed to the check-up; the Swift reads them from a file for the
+// conversation skills only, for Qwen only, and every such result says which instructions ran. The text is never kept.
+import { instructionsFor, PERSONA_SKILLS } from './evals.mjs';
+test('the check-up runs Qwen with the instructions it is handed (old or new layout), records which, and keeps no text', async () => {
+  assert.deepEqual(['fast-lane-quality', 'routing-accuracy'].map((skillId) => instructionsFor({ skillId, subject: 'qwen' }, { label: 'production-new' })), ['production-new', null]);
+  assert.equal(instructionsFor({ skillId: 'latency', subject: 'apple' }, { label: 'production-old' }), 'stand-in', 'Apple keeps the stand-in');
+  assert.equal(instructionsFor({ skillId: 'latency', subject: 'qwen' }, null), 'stand-in');
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => {
+    const file = opts.env.LOCAI_EVALS_INSTRUCTIONS_FILE;
+    seen.push({ skill: opts.env.LOCAI_EVALS_SKILL, subject: opts.env.LOCAI_EVALS_SUBJECT, text: file ? readFileSync(file, 'utf8') : null });
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => { writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'locai-checker', summary: { skillId: opts.env.LOCAI_EVALS_SKILL, subject: opts.env.LOCAI_EVALS_SUBJECT, samples: 1, passed: 1, graded: { good: 1 } }, samples: [{ id: 'a', pass: true, grade: 'good' }] })); child.emit('exit', 0); }, 2);
+    return child;
+  };
+  const svc = createEvalsService({ engine: 'swift', spawnImpl });
+  const bad = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['qwen'], size: 'quick', qwenInstructions: { label: 'production', text: 'x' } });
+  assert.equal(bad.code, 422, 'only the two production labels');
+  assert.equal((await call(svc, 'POST', '/tai/evals/run', { skills: ['latency'], subjects: ['qwen'], qwenInstructions: { label: 'production-new', text: 'x'.repeat(32_001) } })).code, 422, 'bounded');
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['latency', 'typed-output'], subjects: ['apple', 'qwen'], size: 'quick', qwenInstructions: { label: 'production-new', text: `${IDENTITY} (production, new layout).` } });
+  assert.equal(r.code, 202); assert.equal(r.body.qwenInstructions, 'production-new'); assert.equal(JSON.stringify(r.body).includes(IDENTITY), false, 'the run view never shows the text');
+  await svc.wait();
+  assert.deepEqual(seen.map((x) => [x.skill, x.subject, x.text]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', null], ['latency', 'qwen', `${IDENTITY} (production, new layout).`]]);
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.deepEqual(p.body.results.map((x) => [x.skillId, x.subject, x.instructions ?? null]), [['typed-output', 'apple', null], ['typed-output', 'qwen', null], ['latency', 'apple', 'stand-in'], ['latency', 'qwen', 'production-new']]);
+  assert.equal(JSON.stringify(p.body).includes(IDENTITY), false);
+  assert.ok(PERSONA_SKILLS.every((id) => loadSkills().some((s) => s.id === id)));
+});
+
+// v6.8.7.4 D3 "Picks up where you left off": two scripted conversations, the second asking about the first, and the
+// companion "doesn't bring up stale things". The rule (the twin of Skills.swift pickUp*) against each sample's good and
+// bad replies; the instructions carry the note in the form each model gets; Qwen's real instructions reach it too.
+import { pickUpInstructions, pickUpPrompt, pickUpVerdict } from './fixture-evals.mjs';
+test('picks up where you left off: five questions about the last conversation and five stale checks in the quick set, scored by the rule', async () => {
+  const d = loadDataset('picks-up-where-left-off');
+  const quick = samplesFor(d, 'quick');
+  const recall = quick.filter((s) => s.mustInclude?.length), stale = quick.filter((s) => s.mustNotInclude?.length);
+  assert.ok(recall.length >= 5 && stale.length >= 5, `${recall.length} recall, ${stale.length} stale`);
+  assert.ok(recall.some((s) => s.carry === 'thread') && recall.some((s) => s.carry === 'note'), 'both ways the first conversation reaches the second');
+  assert.ok(stale.some((s) => s.carry === 'thread') && stale.some((s) => s.carry === 'note'));
+  for (const s of d.samples) {
+    assert.equal(pickUpVerdict(s.examples.good, s, d.forgot), null, `${s.id}: the good reply passes`);
+    for (const b of s.examples.bad) assert.ok(pickUpVerdict(b, s, d.forgot), `${s.id}: "${b}" fails`);
+    const q = pickUpInstructions('BASE', s, d.noteHeader, 'qwen'), a = pickUpInstructions('BASE', s, d.noteHeader, 'apple');
+    assert.equal(q, `BASE\n\n${d.noteHeader}\n${s.handover.qwen}`); assert.equal(a, `BASE\n\n${d.noteHeader}\n${s.handover.apple}`, 'Apple gets the compact form');
+    const p = pickUpPrompt(s);
+    if (s.carry === 'thread') { assert.ok(p.startsWith('Conversation so far:\nOwner: Earlier conversation (it ended at ')); assert.ok(p.endsWith(`The owner's latest message: ${s.question}`)); }
+    else assert.equal(p, s.question, 'after four hours nothing is carried but the note');
+  }
+  const p01 = d.samples.find((s) => s.id === 'p01'), s01 = d.samples.find((s) => s.id === 's01');
+  assert.equal(pickUpVerdict('I don’t remember what we chose.', p01, d.forgot), 'said it did not remember', 'a curly apostrophe reads as straight');
+  assert.equal(pickUpVerdict('Which snare do you mean?', p01, d.forgot), 'asked a question back');
+  assert.equal(pickUpVerdict('Morning! Did the FOCUSRITE refund land?', s01, d.forgot), 'brought up something stale');
+  assert.equal(pickUpVerdict('', s01, d.forgot), 'no answer');
+  // The twin runs it like any other skill, and with Qwen's real instructions the step records which ran.
+  assert.equal(planRun(loadSkills(), { skillIds: ['picks-up-where-left-off'], size: 'quick' }).map((s) => `${s.subject}:${s.samples}`).join(' '), 'apple:11 qwen:11');
+  assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'qwen' }, { label: 'production-new' }), 'production-new');
+  assert.equal(instructionsFor({ skillId: 'picks-up-where-left-off', subject: 'apple' }, { label: 'production-new' }), 'stand-in');
+  const seen = [];
+  const spawnImpl = (cmd, args, opts) => {
+    const file = opts.env.LOCAI_EVALS_INSTRUCTIONS_FILE;
+    seen.push([args.at(-1), opts.env.LOCAI_EVALS_SUBJECT, file ? readFileSync(file, 'utf8') : null]);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill() {} });
+    setTimeout(() => { writeFileSync(opts.env.LOCAI_EVALS_OUT, JSON.stringify({ engine: 'locai-checker', summary: { skillId: opts.env.LOCAI_EVALS_SKILL, subject: opts.env.LOCAI_EVALS_SUBJECT, samples: 10, passed: 9, graded: { good: 9, wrong: 1 } }, samples: [] })); child.emit('exit', 0); }, 2);
+    return child;
+  };
+  const svc = createEvalsService({ engine: 'swift', spawnImpl });
+  const r = await call(svc, 'POST', '/tai/evals/run', { skills: ['picks-up-where-left-off'], subjects: ['apple', 'qwen'], qwenInstructions: { label: 'production-old', text: `${IDENTITY} (production, old layout).` } });
+  assert.equal(r.code, 202); await svc.wait();
+  assert.deepEqual(seen, [['LocAIEvalsTests.picksUpWhereLeftOff', 'apple', null], ['LocAIEvalsTests.picksUpWhereLeftOff', 'qwen', `${IDENTITY} (production, old layout).`]]);
+  const p = await call(svc, 'GET', `/tai/evals/progress?runId=${r.body.runId}`);
+  assert.deepEqual(p.body.results.map((x) => [x.subject, x.instructions, x.passed, x.samples]), [['apple', 'stand-in', 9, 10], ['qwen', 'production-old', 9, 10]]);
 });

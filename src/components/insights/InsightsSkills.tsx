@@ -25,7 +25,9 @@ function Column({ col, open }: { col: SkillColumn; open: InsightsTabProps['open'
       <div className="ins-line-head"><span className="ins-line-label">{col.name}</span><VerdictBlock verdict={levelOf(v.verdict)} /></div>
       <p className="ins-line-meaning">{v.verdict.meaning}</p>
       <WhatThisMeans v={v.verdict} plain />
-      <p className="ins-line-value" data-sk-rate>{v.passRate == null ? 'Not measured' : `${v.passRate}% right · ${run!.passed} of ${run!.samples} questions`}</p>
+      {v.speed
+        ? <p className="ins-line-value" data-sk-rate data-sk-seconds>{v.speed.seconds == null ? 'Not measured on a real turn yet' : `${v.speed.seconds} s to first words on your real turns`}{v.speed.wholeTurnSeconds != null ? ` · ${v.speed.wholeTurnSeconds} s for a whole turn` : ''}{v.speed.aloneSeconds != null ? ` · the model alone: ${v.speed.aloneSeconds} s` : ''}</p>
+        : <p className="ins-line-value" data-sk-rate>{v.passRate == null ? 'Not measured' : `${v.passRate}% right · ${run!.passed} of ${run!.samples} questions`}</p>}
       <Trend label={`${col.name} across runs`} points={v.trend} summary={trendSummary(v.trend)} />
       {run && <p className="ins-fine" data-sk-engine>Scored by {engine} · {ago(run.at)}{run.osBuild ? ` · macOS ${run.osBuild}` : ''}</p>}
       {fails.length > 0 && (

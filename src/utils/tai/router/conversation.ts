@@ -33,6 +33,16 @@ export function preScreen(text: string, o: { previousAnsweredBy?: string | null 
   return { flagged: false };
 }
 
+/** v6.8.7.4 D1.1: the turn after one Qwen (or the cloud) answered, sorted by LocAI's own rule, no model. `question`:
+ *  it asks or continues something, so Qwen keeps the thread. `remark`: a few words that ask nothing ("Thanks, that
+ *  helps."), light enough for Apple. */
+export function followUpKind(text: string): 'question' | 'remark' {
+  const t = norm(text), n = words(t).length;
+  const asks = /\?\s*$/.test(t) || completeRequest(t) || QUESTION_WORD.test(t) || SPECIALIST.test(t)
+    || /^(and|but|so|then|also|or|what|which|who|whose|where|when|is|are|was|were|does|do|did|can|could|would|should|will|give|show|make|write|list|try|now|ok(ay)? (so|now|and|but))\b/.test(t);
+  return asks || n > 8 ? 'question' : 'remark';
+}
+
 /** A request that lacks nothing a clarifying question could supply: a real question or instruction of some length.
  *  "Remind me" or "Voice test" are not; "What about a minor chord progression makes us feel sad" is. */
 export function completeRequest(text: string): boolean {

@@ -3,7 +3,7 @@
 // view.ts → verdicts.ts; nothing here decides one.
 import type { EvalSkill, EvalsList, InsightsSummary, SkillHistory, SkillRun } from './client';
 import { skillName } from './verdicts';
-import { skillView, type SkillView } from './view';
+import { skillView, speedSkillView, SPEED_SKILL, type SkillView } from './view';
 import { checkKeywordRouting, type CheckerResult } from './localChecker';
 
 export type ColumnId = 'apple' | 'qwen' | 'keywords';
@@ -46,7 +46,8 @@ export function skillRows(summary: InsightsSummary, list: EvalsList | null, mode
       const subject = id === 'keywords' ? 'router-keywords' : s.id === ROUTING_SKILL && id === 'apple' ? 'router-apple' : id;
       const stored = summary.skills.find(h => h.skillId === s.id && h.subject === subject);
       const history: SkillHistory = id === 'keywords' && keywords ? keywordHistory(keywords, summary.generatedAt) : stored ?? { skillId: s.id, subject, runs: [] };
-      return { id, name: s.id === ROUTING_SKILL && id === 'apple' ? "Apple's decision" : COLUMN_NAMES[id], view: skillView(history, judged) };
+      const base = skillView(history, judged);
+      return { id, name: s.id === ROUTING_SKILL && id === 'apple' ? "Apple's decision" : COLUMN_NAMES[id], view: s.id === SPEED_SKILL && (id === 'apple' || id === 'qwen') ? speedSkillView(base, summary, id) : base };
     });
     const qwenNote = model === 'qwen' && !columns.length ? "Qwen isn't part of this skill." : null;
     return { skillId: s.id, name: skillName(s.id), judged, columns, qwenNote };

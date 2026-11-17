@@ -3,6 +3,8 @@
 // check-ups saved on this Mac. Side column: what LocAI itself is running, Apple Intelligence, the native apps and Senses.
 // Live values refresh once a second ONLY while this tab is visible: the timer is cleared the moment it is hidden or
 // unmounted. Everything else is read once when the tab becomes visible. Nothing here starts work without Ty's click.
+import { FeelsFastCard } from './FeelsFast';
+import { useWhatsRunning } from './WhatsRunning';
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { PccQuotaLine } from '../PccQuotaLine';
 import { Button, ButtonRow, Disclosure, Legend, PageColumns, Readout, ReadoutGrid, Surface, SurfaceHead, Trend, Verdict as VerdictBlock, type VerdictLevel } from '../ui';
@@ -63,21 +65,39 @@ export function laneSummary(samples: readonly HardwareSample[], lane: (typeof LA
   const counts = lane.words.map((w, i) => `${w} ${known.filter(s => lane.levels[s[key]] === i).length}`);
   return `${lane.label}, ${known.length} readings: ${counts.join(', ')}.`;
 }
+const deskRunRate = (runs: ReadonlyArray<{ rates: number[] }>) => {
+  const all = runs.flatMap(r => r.rates).sort((a, b) => a - b);
+  return all.length ? `, about ${Math.round(all[all.length >> 1]!)} frames analysed a second` : '';
+};
 export function OverTime({ summary, models }: { summary: InsightsSummary; models: ModelKey[] }) {
   const samples = useMemo(() => summary.hardware.filter(s => s.at >= summary.since).sort((a, b) => a.at - b.at), [summary]);
   const turns = useMemo(() => models.flatMap(m => {
     const at = new Set<number>(); for (const p of [...summary.models[m].firstWordsMs, ...summary.models[m].wholeTurnMs]) if (p.at >= summary.since) at.add(p.at);
     return [...at].map(t => ({ at: t, model: m }));
   }), [summary, models]);
+  // v6.8.7.4 D0: a Desk Lab run (its five-second readings share a run id) is marked as a band behind the rows.
+  const deskRuns = useMemo(() => {
+    const by = new Map<string, { from: number; to: number; n: number; rates: number[] }>();
+    for (const s of samples) if (s.source === 'desk-lab' && s.refId) {
+      const r = by.get(s.refId) ?? { from: s.at, to: s.at, n: 0, rates: [] };
+      r.from = Math.min(r.from, s.at); r.to = Math.max(r.to, s.at); r.n++; if (typeof s.analysisPerSecond === 'number') r.rates.push(s.analysisPerSecond);
+      by.set(s.refId, r);
+    }
+    return [...by.values()];
+  }, [samples]);
   if (samples.length < 2) return <Gap>Not enough readings yet. LocAI saves a reading of the Mac each time you use TAI, so this fills in as you go.</Gap>;
   const t0 = Math.min(summary.since, samples[0].at), t1 = Math.max(summary.generatedAt, samples[samples.length - 1].at), span = Math.max(1, t1 - t0);
   const W = 600, LH = 44, pad = 6, x = (t: number) => pad + ((t - t0) / span) * (W - 2 * pad);
   const H = LANES.length * LH + 22;
   const anyCritical = LANES.some(lane => samples.some(s => lane.levels[lane.id === 'memory' ? s.memoryPressure : s.thermalState] === 2));
-  const text = [...LANES.map(l => laneSummary(samples, l)), `${turns.length} model turn${turns.length === 1 ? '' : 's'} marked.`].join(' ');
+  const text = [...LANES.map(l => laneSummary(samples, l)), `${turns.length} model turn${turns.length === 1 ? '' : 's'} marked.`,
+    ...(deskRuns.length ? [`${deskRuns.length} Desk Lab run${deskRuns.length === 1 ? '' : 's'} marked (${deskRuns.reduce((n, r) => n + r.n, 0)} readings${deskRunRate(deskRuns)}).`] : [])].join(' ');
   return (
     <div className="ins-overtime" data-ins-overtime>
       <svg viewBox={`0 0 ${W} ${H}`} className="ins-overtime-svg" role="img" aria-label={text} preserveAspectRatio="none" focusable="false">
+        <g className="ins-ot-runs" data-ins-desk-runs>
+          {deskRuns.map(r => <rect key={r.from} x={x(r.from)} y={0} width={Math.max(2, x(r.to) - x(r.from))} height={LANES.length * LH} className="ins-ot-run" data-series="desk-lab" />)}
+        </g>
         {LANES.map((lane, li) => {
           const key = lane.id === 'memory' ? 'memoryPressure' : 'thermalState';
           const known = samples.filter(s => s[key] in lane.levels);
@@ -101,6 +121,7 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
         { id: 'memory', mark: 'line', tone: 'accent', label: 'Memory (top row): normal, tight or critical' },
         { id: 'heat', mark: 'line', tone: 'amber', label: 'Heat (bottom row): cool, warm or hot' },
         ...(anyCritical ? [{ id: 'critical', mark: 'dot' as const, tone: 'red' as const, label: 'A critical reading: memory critical or the Mac hot' }] : []),
+        ...(deskRuns.length ? [{ id: 'desk-lab', mark: 'square' as const, tone: 'neutral' as const, label: 'The Desk Lab was running (shaded)' }] : []),
         ...models.map(m => ({ id: `turns-${m}`, mark: m === 'apple' ? 'dot' as const : 'diamond' as const, tone: m === 'apple' ? 'text' as const : 'green' as const, label: `${MODEL_NAMES[m]} turns (marks along the bottom)` })),
       ]} />
       <p className="ins-fine">Higher in a row means more strain.</p>
@@ -111,6 +132,7 @@ export function OverTime({ summary, models }: { summary: InsightsSummary; models
 
 // ── the tab ──
 export function InsightsHealth({ summary, error, model, range, visible, context }: InsightsTabProps) {
+  const whats = useWhatsRunning(visible);
   const [focus, setFocus] = useState<ModelChoice>(context?.model ?? model);
   useEffect(() => { setFocus(model); }, [model]);
   useEffect(() => { if (context?.model) setFocus(context.model); }, [context]);
@@ -174,6 +196,10 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
           {meters.map(([id, meter]) => <div key={id} className="ins-health-meter" data-ins-health-meter={id}>{meter}<WhatThisMeans v={whys[id as keyof typeof whys]} /></div>)}
         </div>
       </Surface>
+
+      <FeelsFastCard visible={visible} />
+
+      {whats.card}
 
       <Surface data-ins-health-speed>
         <SurfaceHead title="Speed, per model" help="From your own turns in this period" />
@@ -242,8 +268,10 @@ export function InsightsHealth({ summary, error, model, range, visible, context 
 
   const side = (
     <>
+      {whats.setting}
+
       <Surface data-ins-health-running>
-        <SurfaceHead title="What's running" help="LocAI's own parts only" />
+        <SurfaceHead title="LocAI's own parts" help="What LocAI itself is running" />
         {sample ? (
           <ReadoutGrid>
             {PROCESSES.map(([key, label]) => {

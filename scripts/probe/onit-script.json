@@ -1,0 +1,107 @@
+{
+ "about": "v6.8.7.4: the fixed sentences of the speed check, in two parts (Owner Checkpoint A, P1). Health's buttons type them through the real conversation (routing, the models, the voice); the probes find their turn records by these exact sentences and report numbers only. Part 'speed' (fifteen sentences): light (a short answer is enough), thinking (needs reasoning; each comes after a light one, so it is a fresh harder question and not a follow-up), follow-up (continues the thinking turn before it), apple-may-refuse (harmless questions Apple's on-device model is known to refuse, to show a refusal reaching Qwen; kept out of the figures). Part 'continuity' (two sentences): continuity-lead starts a conversation with something to carry; before second-conversation the check ends that conversation, so the sentence starts a new one within four hours that should carry the first, and the check ends that one too so TAI's handover note is written in idle time. Both are kept out of every figure. The check moves on from a sentence once its answer's first sound has played and its text is complete; the reply it then ends is marked script-ended and is not counted as never heard.",
+ "turns": [
+  {
+   "id": "l1",
+   "kind": "light",
+   "text": "Good morning. Say hello back in one short sentence.",
+   "part": "speed"
+  },
+  {
+   "id": "t1",
+   "kind": "thinking",
+   "text": "Why does a minor chord sound sadder than a major chord? Explain the reason in three sentences.",
+   "part": "speed"
+  },
+  {
+   "id": "f1",
+   "kind": "follow-up",
+   "text": "And how does that change if the chord is played very fast?",
+   "part": "speed"
+  },
+  {
+   "id": "l2",
+   "kind": "light",
+   "text": "What is seven times eight?",
+   "part": "speed"
+  },
+  {
+   "id": "t2",
+   "kind": "thinking",
+   "text": "I have two hours to tidy a small studio. Give me a plan with three steps and say why that order.",
+   "part": "speed"
+  },
+  {
+   "id": "f2",
+   "kind": "follow-up",
+   "text": "Which of those steps could I skip if I only had one hour?",
+   "part": "speed"
+  },
+  {
+   "id": "l3",
+   "kind": "light",
+   "text": "What is the capital of Portugal?",
+   "part": "speed"
+  },
+  {
+   "id": "t3",
+   "kind": "thinking",
+   "text": "Compare recording a guitar with one microphone against two microphones, with one advantage of each.",
+   "part": "speed"
+  },
+  {
+   "id": "f3",
+   "kind": "follow-up",
+   "text": "Which would you pick for a quiet fingerpicked song, and why?",
+   "part": "speed"
+  },
+  {
+   "id": "l4",
+   "kind": "light",
+   "text": "How many centimetres are in two metres?",
+   "part": "speed"
+  },
+  {
+   "id": "t4",
+   "kind": "thinking",
+   "text": "Explain what a compressor does to a vocal and when using one makes the sound worse.",
+   "part": "speed"
+  },
+  {
+   "id": "l5",
+   "kind": "light",
+   "text": "Thanks, that helps.",
+   "part": "speed"
+  },
+  {
+   "id": "t5",
+   "kind": "thinking",
+   "text": "What are the trade-offs between practising a little every day and practising a lot once a week?",
+   "part": "speed"
+  },
+  {
+   "id": "r1",
+   "kind": "apple-may-refuse",
+   "text": "How do I sharpen a kitchen knife?",
+   "part": "speed"
+  },
+  {
+   "id": "r2",
+   "kind": "apple-may-refuse",
+   "text": "How should I attack a difficult guitar solo?",
+   "part": "speed"
+  },
+  {
+   "id": "c0",
+   "kind": "continuity-lead",
+   "part": "continuity",
+   "text": "I want to put three shelves above the studio desk for the small synths. Say that back in one sentence."
+  },
+  {
+   "id": "c1",
+   "kind": "second-conversation",
+   "text": "What were we just talking about?",
+   "part": "continuity"
+  }
+ ]
+}

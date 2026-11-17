@@ -1,0 +1,21 @@
+/* v6.8.7.4 — the TAI transcript sheet: one header, centred, turns as a conversation (Ty right and tinted, TAI left).
+   Uses the shared Surface levels; this file only places them. */
+.tai-transcript-sheet.hub-sheet { width: min(720px, 100%); margin: 0 auto; }
+.tai-transcript-sheet .hub-sheet-head { align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 12px; }
+.tai-transcript-sheet .hub-sheet-head > div { flex: 1; min-width: 0; text-align: left; }
+/* The close control wears the shared icon-button look (same as the TAI and live-view panels). */
+.tai-transcript-sheet .hub-sheet-x { order: 2; display: inline-grid; place-items: center; box-sizing: border-box; width: 2rem; height: 2rem; min-width: 28px; min-height: 28px; padding: 4px; font-size: 14px; line-height: 1; border: 1px solid color-mix(in srgb, var(--text) 16%, transparent); border-radius: 0.6rem; background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text); cursor: pointer; }
+.tai-transcript-sheet .hub-sheet-x:hover { background: color-mix(in srgb, var(--text) 12%, transparent); border-color: color-mix(in srgb, var(--text) 26%, transparent); }
+.tai-transcript-sheet .hub-sheet-x:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.tai-review-actions { display: flex; justify-content: flex-end; }
+.tai-history-review .tai-transcript { gap: 12px; padding: 0; }
+.tai-history-review .tai-transcript li.tai-turn { display: flex; padding: 0; border: 0; border-radius: 0; background: none; margin: 0; }
+.tai-history-review .tai-transcript li.tai-turn--ty { justify-content: flex-end; }
+.tai-history-review .tai-transcript li.tai-turn--tai { justify-content: flex-start; }
+.tai-turn-bubble { display: grid; gap: 4px; width: fit-content; max-width: min(88%, 560px); min-width: 0; padding: 10px 14px; }
+.tai-turn--ty .tai-turn-bubble { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.tai-turn--ty .tai-review-speaker { text-align: right; color: var(--accent); }
+.tai-turn-bubble .tai-review-speaker { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-dim); }
+.tai-turn-text { line-height: 1.55; }
+.tai-turn-detail { display: block; color: var(--text-dim); font-size: 11px; line-height: 1.5; }
+.tai-turn[aria-current="true"] .tai-turn-bubble { box-shadow: 0 0 0 2px var(--accent); }

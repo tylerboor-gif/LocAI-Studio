@@ -47,6 +47,13 @@ export function saveRoutingArrangement(value: 'parallel' | 'prescreen') {
   taiPrefSet(ARRANGEMENT_KEY, value); revision++; for (const fn of listeners) fn();
 }
 
+/** v6.8.7.4 D1.1: on a turn the pre-screen flags, Qwen starts reading alongside the typed decision instead of after it
+ *  (his words are held until it lands). On unless switched off; the switch exists for measurement (`onit-a`). */
+const HEAD_START_KEY = 'locai:tai:qwen-head-start:v1';
+export function loadQwenHeadStart(): boolean { try { return taiPrefGet(HEAD_START_KEY) !== 'off'; } catch { return true; } }
+export function saveQwenHeadStart(on: boolean) { taiPrefSet(HEAD_START_KEY, on ? 'on' : 'off'); revision++; for (const fn of listeners) fn(); }
+
+
 /** Who answers an ordinary turn by the owner's own setting (after LocAI's image, file and calendar rules).
  *  `null`: the typed route decides (Automatic, on every Mac since v6.8.7.3). */
 export function localBrainChoice(p: LocalBrainPolicy, turn: { appleReady: boolean; ownerAskedQwen?: boolean }): { answer: 'apple' | 'qwen'; reason: string } | null {

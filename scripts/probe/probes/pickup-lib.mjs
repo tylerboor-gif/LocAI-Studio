@@ -79,6 +79,9 @@ export async function bundleApp(root, exportsTs, name = 'app') {
 }
 
 /** The router's schema and instructions, from src/utils/tai/router/intents.ts (the app's own copy). */
+/** v6.8.7.4 (grid question 8): the light turn's instructions as TAI's Apple brain gets them, from src/utils/tai/persona.ts
+ *  (the compact rendering, the owner's default style), so no probe carries its own copy of TAI's identity. */
+export const lightInstructions = async (root) => (await bundleApp(root, "import { personaFor } from './src/utils/tai/persona'; import { BRAIN_MANIFESTS } from './src/utils/tai/brains/manifests'; export const LIGHT = personaFor(BRAIN_MANIFESTS['apple-intelligence']).text;", 'light-persona')).LIGHT;
 export const routerSpec = async (root) => { const m = await bundleApp(root, "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS } from './src/utils/tai/router/intents';", 'router-spec'); return { schema: m.ROUTER_SCHEMA, instructions: m.ROUTER_INSTRUCTIONS }; };
 
 /** Apple's quota state as a small integer: 0 below the limit, 1 approaching it, 2 reached, -1 unknown. */

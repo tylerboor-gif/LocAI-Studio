@@ -5,6 +5,7 @@
 // the before figures are the earlier receipts (ready-b `desk-lab-tracking`) and the readouts Ty saw. `beforeMeasured`
 // is false on every receipt. Numbers, flags and codes only.
 import { launcher, sleep } from './launcher-client.mjs';
+import { SAMPLE_SETTLE_MS } from './hands-workspace-evidence.mjs';
 import { deskSummaries, performanceOf } from './pickup-desk-lib.mjs';
 
 export const SECONDS = 20;
@@ -18,7 +19,7 @@ export async function run(ctx) {
   const since = (ctx.now ?? Date.now)();
   const a = String(await ctx.ask(ASK_RUN) ?? '').trim().toLowerCase();
   if (a !== 'y' && a !== 'yes') return { status: 'not-run', code: 'OWNER_SKIPPED' };
-  await sleep(ctx.settleMs ?? 1500);
+  await sleep(ctx.settleMs ?? SAMPLE_SETTLE_MS);
   const { rows, notRunning } = await deskSummaries(ctx, since);
   if (notRunning) return { status: 'not-run', code: 'LOCAI_NOT_RUNNING' };
   const smooth = String(await ctx.ask(ASK_SMOOTH) ?? '').trim().toLowerCase();

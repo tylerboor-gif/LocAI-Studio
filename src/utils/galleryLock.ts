@@ -9,6 +9,7 @@
 // Capture shield: the app keeps one long poll open to the launcher; when a screen or window capture for TAI is about to
 // run, the launcher asks, the app locks (or, with no PIN, hides the Gallery's images until that capture finishes, then
 // shows them again by itself) and confirms. The app reports only two booleans: is the Gallery open, is it unlocked.
+import { onCrowded, pollHoldMs, whileOpen, QUICK_POLL_GAP_MS } from './launcherPool';
 import { useSyncExternalStore } from 'react';
 
 export const PIN_ITERATIONS = 210_000;
@@ -146,8 +147,16 @@ export function startCaptureShield(signal?: AbortSignal) {
     let backoff = 1000;
     while (!signal?.aborted) {
       try {
-        const r = await fetch('/launcher/tai/native/gallery-shield/poll', { signal });
-        const body = r.ok ? await r.json() : null;
+        // R4: this poll held one of the page's six connections to the launcher all the time. While a conversation or the
+        // Desk Lab holds a stream it now asks without holding (and again a second later), unless the Gallery is open and
+        // unlocked: then a capture needs the lock at once, so the poll stays held.
+        const exposed = galleryOpen > 0 && !state.locked, hold = exposed ? 25_000 : pollHoldMs(25_000);
+        const giveWay = new AbortController(), off = hold && !exposed ? onCrowded(() => giveWay.abort()) : null;
+        let r: Response, body: { lock?: number | null; release?: number } | null;
+        try {
+          [r, body] = await whileOpen('poll', async () => { const r = await fetch(`/launcher/tai/native/gallery-shield/poll${hold ? '' : '?wait=0'}`, { signal: signal ? AbortSignal.any([signal, giveWay.signal]) : giveWay.signal }); return [r, r.ok ? await r.json() : null] as const; });
+        } catch (e) { if (giveWay.signal.aborted && !signal?.aborted) continue; throw e; } finally { off?.(); }
+        if (!hold && typeof body?.lock !== 'number' && typeof body?.release !== 'number') await new Promise(res => setTimeout(res, QUICK_POLL_GAP_MS));
         if (typeof body?.lock === 'number') { lockGallery('capture'); await reportState(body.lock); }
         if (typeof body?.release === 'number') releaseCaptureShield();
         backoff = 1000;
