@@ -251,8 +251,10 @@ scenarios.append((yeti("Y3-stereo-voice-on-channel-1-says-wait", "As Y3-stereo-v
                        device: DeviceModel(channels: 2, voiceGain: [0, 1], noise: [0.002, 0.001], dc: [0, 0], mix: .mixesChannels)), false))
 scenarios.append((yeti("Y3-stereo-voice-on-channel-0", "Stereo device, the voice on channel 0 only; the converter keeps channel 0.", level: 0.03,
                        device: DeviceModel(channels: 2, voiceGain: [1, 0], noise: [0.001, 0.002], dc: [0, 0])), false))
-scenarios.append((yeti("Y4-dc-offset-quiet-speech", "Stereo device with a 0.004 DC offset on both channels and quiet speech (0.008 RMS): the offset dominates a raw RMS.", level: 0.008,
-                       device: DeviceModel(channels: 2, voiceGain: [1, 1], noise: [0.0008, 0.0008], dc: [0.004, 0.004]), ambient: 0.0008), false))
+// Grid modernization (2026-11-17): Y4 measures the gate with ordinary words too (v6.8.7.4 G5 did this for Y3 only), so
+// the channel-0 measurement's DC-offset limit is visible again instead of carried by "wait".
+scenarios.append((yeti("Y4-dc-offset-quiet-speech", "Stereo device with a 0.004 DC offset on both channels and quiet speech (0.008 RMS): the offset dominates a raw RMS. Ordinary words: only the energy gate can carry them.", level: 0.008,
+                       device: DeviceModel(channels: 2, voiceGain: [1, 1], noise: [0.0008, 0.0008], dc: [0.004, 0.004]), ambient: 0.0008, ordinary: true), false))
 // v6.8.7.3 Checkpoint A: on the very quiet microphone the energy gate still refuses at recommended values, and the
 // recognizer's own words now carry the interruption ("wait…" is a command). No longer a known limit.
 scenarios.append((yeti("Y5-very-quiet-mic-defaults", "Mono, very quiet microphone (0.005 RMS at the recognizer), recommended values: under the 0.006 lowest threshold, so the energy gate refuses; the recognised command (\"wait hold on\") stops TAI.", level: 0.005,

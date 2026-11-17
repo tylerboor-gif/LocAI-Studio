@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { buildGraph, executableTests, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests } from './quick-lane.mjs';
+import { buildGraph, executableTests, loadSuites, pathTokens, planQuickLane, ROOT, BUDGET_MS, scriptTests, suitesRegistrationOnly } from './quick-lane.mjs';
 
 process.chdir(ROOT);
 const suites = await loadSuites();
@@ -115,3 +115,41 @@ test('a changed script runs the node tests that import it', () => {
   assert.ok(files(p).includes('scripts/probe/probe.test.mjs'));
   assert.equal(p.verdictCap, 'PASS_ELIGIBLE');
 });
+
+// Grid modernization (2026-11-17, Ty's answer 6b and 6c).
+const SUITES_TEXT = [
+  "const V6874_REGRESSIONS: readonly string[] = [",
+  "  'tests/live-session/v6874-floor.ts',",
+  "  'tests/live-session/v6874-new.ts',            // D9: a new thing",
+  "];",
+  "export const ALWAYS_ON_TESTS: readonly string[] = [",
+  "  'tests/live-session/fast.ts',",
+  "  'tests/live-session/promoted.ts',",
+  "];",
+  "export const RELEASE_MANIFESTS = [{ version: '6.8.7', newRegressions: [",
+  "    ...V6874_REGRESSIONS,",
+  "    'tests/mounted-ui/v687-added.tsx',",
+  "] }];",
+].join('\n');
+test('a suites.ts change that only adds tests to a regression list is a registration, not E1 (6b)', () => {
+  assert.deepEqual(suitesRegistrationOnly('diff\n@@ -2,0 +3 @@\n+  \'tests/live-session/v6874-new.ts\',', SUITES_TEXT), ['tests/live-session/v6874-new.ts']);
+  assert.deepEqual(suitesRegistrationOnly('diff\n@@ -10,0 +11 @@\n+x', SUITES_TEXT), ['tests/mounted-ui/v687-added.tsx'], 'a manifest newRegressions entry');
+  assert.equal(suitesRegistrationOnly('diff\n@@ -6,0 +7 @@\n+x', SUITES_TEXT), null, 'adding to ALWAYS_ON_TESTS changes a tier: still E1');
+  assert.equal(suitesRegistrationOnly('diff\n@@ -3 +3 @@\n-x\n+y', SUITES_TEXT), null, 'a changed line is not a registration');
+  assert.equal(suitesRegistrationOnly('diff\n@@ -3,1 +2,0 @@\n-x', SUITES_TEXT), null, 'a removal is not a registration');
+  assert.equal(suitesRegistrationOnly('diff\n@@ -1,0 +1 @@\n+x', SUITES_TEXT), null, 'a new list declaration is not a registration');
+  const t = tests.find(f => f.startsWith('tests/live-session/'));
+  const reg = plan(['src/utils/bench/suites.ts'], { suitesRegistered: [t] });
+  assert.ok(!reg.escalations.some(e => e.code === 'E1'), 'no E1');
+  assert.ok(reg.notes.some(n => n.code === 'REGISTERED'));
+  assert.ok(files(reg).includes(t) || reg.alwaysOn.includes(t) || reg.deferred.some(d => d.file === t), 'the registered test is selected');
+  assert.ok(plan(['src/utils/bench/suites.ts']).escalations.some(e => e.code === 'E1'), 'any other suites.ts change stays E1');
+});
+
+test('a probe-kit step no lane test reaches is noted PROBE, not UNCOVERED; other unreached code still is (6c)', () => {
+  const g = { ...graph, text: new Map(graph.text) };
+  const p = planQuickLane({ changed: [{ path: 'scripts/probe/probes/brand-new-step.mjs' }, { path: 'src/utils/brandNew.ts' }], suites, tests, graph: g, data });
+  assert.ok(p.notes.some(n => n.code === 'PROBE' && n.path === 'scripts/probe/probes/brand-new-step.mjs'));
+  assert.deepEqual(p.escalations.filter(e => e.code === 'UNCOVERED').map(e => e.path), ['src/utils/brandNew.ts']);
+});
+

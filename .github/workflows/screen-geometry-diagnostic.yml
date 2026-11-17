@@ -2,12 +2,18 @@
 # simulation (the one native preflight check that failed in milestone attempt 2, run 43738723676) on the self-hosted
 # sandbox runner, and prints the toolchain and the exact compiler output the preflight used to discard.
 # It fires only when this file changes, or by hand. It tests nothing else and changes nothing.
+# Grid modernization (2026-11-17): it also runs all eight native simulations exactly as the grid's preflight does
+# (`node scripts/preflight.mjs --collect-native`), and fires when a simulation, its Swift scenario files or the preflight
+# change, so a Swift change is compiled by the sandbox's own toolchain before Ty starts a grid. Still NOT qualification.
 name: LocAI screen-geometry diagnostic (sandbox, NOT qualification)
 on:
   workflow_dispatch:
   push:
     paths:
       - '.github/workflows/screen-geometry-diagnostic.yml'
+      - 'tests/support/**/*.swift'
+      - 'scripts/tai-native/*-sim.mjs'
+      - 'scripts/preflight.mjs'
 permissions:
   contents: read
 jobs:
@@ -46,3 +52,43 @@ jobs:
         if: always()
         shell: bash
         run: node scripts/tai-native/screen-geometry-sim.mjs 2>&1 | tail -c 6000
+      - name: All eight native simulations, as the grid's preflight runs them (each failure with its compiler output)
+        if: always()
+        shell: bash
+        run: |
+          set +e; set -uo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null 2>&1 || { echo '::error::npm ci failed (the preflight needs esbuild and typescript)'; exit 1; }
+          node scripts/preflight.mjs --collect-native 2>&1 | tee /tmp/native-preflight-diagnostic.txt
+          code=${PIPESTATUS[0]}
+          { echo '### all native simulations (not qualification)'; echo; echo '```'; grep -E '"simulation"|"status"|PREFLIGHT_NATIVE|error:' /tmp/native-preflight-diagnostic.txt | tail -c 6000; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$code"
+      # Grid modernization (2026-11-17, second probe): after the first scenario change, Swift 6.4.2 still rejected
+      # CGRect(x:y:width:height:) at other lines (run 44138977832). Type-check small variants alone to see which form this
+      # compiler rejects and whether it depends on the statement around it. Prints only; changes nothing.
+      - name: Which CGRect forms this compiler accepts (type-check only)
+        if: always()
+        shell: bash
+        run: |
+          set +e
+          D="$(mktemp -d)"; ok=0; bad=0
+          probe() {
+            local name="$1"; shift
+            printf '%s\n' "$@" > "$D/$name.swift"
+            if out=$(swiftc -typecheck -swift-version 5 "$D/$name.swift" 2>&1); then echo "ACCEPTS  $name"; ok=$((ok+1));
+            else echo "REJECTS  $name :: $(echo "$out" | grep -m1 'error:' | sed 's/.*error: //')"; bad=$((bad+1)); fi
+          }
+          probe 01-overlay-xywh-foundation 'import Foundation' 'let r = CGRect(x: 10, y: 10, width: 100, height: 80)' 'print(r)'
+          probe 02-overlay-xywh-coregraphics 'import CoreGraphics' 'let r = CGRect(x: 10, y: 10, width: 100, height: 80)' 'print(r)'
+          probe 03-overlay-xywh-cgfloat-typed 'import Foundation' 'let x: CGFloat = 10, y: CGFloat = 10, w: CGFloat = 100, h: CGFloat = 80' 'let r = CGRect(x: x, y: y, width: w, height: h)' 'print(r)'
+          probe 04-overlay-xywh-double 'import Foundation' 'let r = CGRect(x: 10.0, y: 10.0, width: 100.0, height: 80.0)' 'print(r)'
+          probe 05-memberwise-origin-size 'import Foundation' 'let r = CGRect(origin: CGPoint(x: 10, y: 10), size: CGSize(width: 100, height: 80))' 'print(r)'
+          probe 06-the-line-that-failed 'import Foundation' 'let offDisplay = CGRect(x: 9000, y: 0, width: 900, height: 900), small = CGRect(x: 10, y: 10, width: 100, height: 80), large = CGRect(x: 50, y: 50, width: 420, height: 900)' 'print(offDisplay, small, large)'
+          probe 07-the-line-that-passed 'import Foundation' 'let main = CGRect(x: 0, y: 0, width: 3440, height: 1440), left = CGRect(x: -1920, y: 200, width: 1920, height: 1080)' 'print(main, left)'
+          probe 08-one-per-let 'import Foundation' 'let a = CGRect(x: 9000, y: 0, width: 900, height: 900)' 'let b = CGRect(x: 10, y: 10, width: 100, height: 80)' 'print(a, b)'
+          probe 09-in-array 'import Foundation' 'let a = [CGRect(x: 9000, y: 0, width: 900, height: 900), CGRect(x: 10, y: 10, width: 100, height: 80)]' 'print(a)'
+          probe 10-helper-function 'import Foundation' 'func rect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect { CGRect(origin: CGPoint(x: x, y: y), size: CGSize(width: w, height: h)) }' 'let a = [rect(9000, 0, 900, 900), rect(10, 10, 100, 80)]' 'print(a)'
+          echo "probe summary: $ok accepted, $bad rejected"
+          # The real file once more, type-check only, with the full error list (not only the last 4000 characters).
+          printf 'import Foundation\n' > "$D/main.swift"; cat tests/support/screen-geometry/scenarios.swift >> "$D/main.swift"
+          swiftc -typecheck -swift-version 5 -module-name ScreenGeometrySim "$D/main.swift" scripts/tai-native/Senses/ScreenGeometry.swift 2>&1 | grep -E 'error:|warning:' | head -40
+          exit 0

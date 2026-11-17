@@ -31,10 +31,10 @@ The quick lane never reports PASS for what it didn't run. Two rules run **more t
 
 These end as **ESCALATED, milestone run required** or **UNCOVERED**, and the job fails:
 
-- **E1:** a broad file changed: `package.json`, `package-lock.json`, the runner, `suites.ts`, the shared test harness, `tsconfig*` or `vite.config.ts`.
+- **E1:** a broad file changed: `package.json`, `package-lock.json`, the runner, `suites.ts`, the shared test harness, `tsconfig*` or `vite.config.ts`. Exception: a `suites.ts` change that only adds test paths to a regression list (`*_REGRESSIONS` or a manifest's `newRegressions`) is **REGISTERED**, not E1, and those tests run.
 - **E4:** the selected tests would take longer than 240 s. Protected tests run first; the rest are deferred.
 - **Deleted code:** a `src/` or `scripts/` code file was deleted.
-- **UNCOVERED:** no always-on or change-impact test reaches a changed source file.
+- **UNCOVERED:** no always-on or change-impact test reaches a changed source file. A probe-kit step (`scripts/probe/probes/*.mjs`) that none reaches is noted **PROBE** instead: the probe kit runs it on Ty's Mac.
 
 **Run it locally:**
 
@@ -42,7 +42,7 @@ These end as **ESCALATED, milestone run required** or **UNCOVERED**, and the job
 npm run test:quick
 ```
 
-This plans against `origin/main` and runs the always-on tests plus the selected change-impact tests. `npm run test:quick:plan` only prints the plan.
+This plans against `origin/main` and runs the always-on tests plus the selected change-impact tests. `npm run test:quick:plan` only prints the plan. The sandbox Mac's `sandbox-ci` plans each push against the commit before it (the pushed "before"), so it covers what that push changed; it falls back to `origin/main` on a branch's first push or a force push. Ty's Mac and pull requests plan against `origin/main`.
 
 The selector is `scripts/quick-lane.mjs`. Its data:
 - tiers and holds: `src/utils/bench/suites.ts`;
@@ -50,13 +50,16 @@ The selector is `scripts/quick-lane.mjs`. Its data:
 
 It selects a test when the test itself changed, when the change touches a file the test imports directly (including through `tests/support/` helpers), or when it touches a path the test reads by name. A test that walks a whole folder, such as `src`, is also selected, but that doesn't count as coverage of the file, so E2 can still apply. Script tests (`scripts/**/*.test.mjs`) run with `node --test` and are selected by import.
 
-**Swift simulations:** about ten live-session tests compile Swift. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN, which counts as a failure, never a pass. GitHub's Linux runner has Swift.
+**Swift simulations:** fourteen live-session tests compile Swift, all listed in `REQUIRES_SWIFT_TESTS`. Without `swiftc` (for example in Claude Code's Linux container) they report NOT RUN (needs macOS): neither a pass nor a fail. Any other failure in them still fails. The sandbox Mac runs them in `sandbox-ci`; a Swift change is also compiled there on push by the screen-geometry diagnostic (all eight native simulations), before a grid is started.
 
 ## Milestone lane (on purpose only)
 
-All Keep and Rewrite tests, plus the held tests, run uncached on GitHub against one exact commit:
+All Keep and Rewrite tests, plus the held tests, run uncached against one exact commit:
 
 - Workflow **"LocAI milestone full grid (manual only, NOT release)"** (`.github/workflows/milestone-full-grid.yml`). Start it by hand with the 40-character SHA and `AUTHORIZE_FULL_GRID`.
+- **Runner:** GitHub's hosted Actions budget is used up, so choose **`locai-sandbox`** (the self-hosted sandbox Mac; the VM must be on). It has Node 24, a Python with a ready-made Pillow, and Apple's Swift 6.4.2 from the Command Line Tools, which is everything the grid needs. It has no Apple Intelligence, no camera and no full Xcode. No grid test needs those: they are probe steps on Ty's Mac (see `TEST_DISPOSITION.md`, "Where tests run").
+- **Before any test,** the grid compiles and runs the eight native Swift simulations. If one does not pass, the run is marked failed and the verify step lists it, but every test still runs and reports (grid modernization, 2026-11-17; before that, one failed simulation stopped the run with nothing tested).
+- **When a run fails,** `node scripts/grid-diagnose.mjs --run <run id>` reads its log and names the step that failed and why, in one line, with the evidence lines. It reads logs only.
 - It's required at least once per build on the candidate SHA before the merge decision, once per build, after all escalations are batched.
 - Held tests (`HELD_TESTS`, issue #102) and named known failures (`KNOWN_FAILING`) are executed and reported, but they don't block while listed. Everything else must pass.
 - A green milestone run is automated evidence only. Mac, device and paid-provider checks are separate; the probe kit (`docs/PROBE_KIT.md`) covers the Mac.

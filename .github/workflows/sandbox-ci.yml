@@ -118,6 +118,10 @@ jobs:
           echo '::error::No installed Python has a ready-made Pillow 11.3.0 (Qwen-fixture tests need it)'; exit 1
       - name: Probe stage sandbox-ci (no post)
         shell: bash
+        env:
+          # Grid modernization (Ty's answer 6a): the quick lane plans against what this push changed (its "before"),
+          # not the whole branch since main. ci-quick-lane.mjs falls back to origin/main when it is absent or unknown.
+          LOCAI_QUICK_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: |
           set -uo pipefail
           node scripts/probe/probe.mjs --stage sandbox-ci --sha "$(cat "$OUT/source.txt")" --no-post --no-ask 2>&1 | tee "$OUT/probe.log"

@@ -1,5 +1,12 @@
 // LocAI v6.8.6 owner-Mac round 3 — Linux simulation of Senses/ScreenGeometry.swift (assembled by
 // scripts/tai-native/screen-geometry-sim.mjs). Global points, top-left origin, as SCWindow.frame / SCDisplay.frame.
+// Grid modernization (2026-11-17): with Apple Swift 6.4.2 and the Command Line Tools (the sandbox Mac), this top-level
+// driver does not see CoreGraphics' CGRect initializers through Foundation: every CGRect(x:y:width:height:) and
+// CGRect.null was rejected ("argument passed to call that takes no arguments"), and with `import CoreGraphics` the
+// same line was accepted (screen-geometry diagnostic run 44171154867). Linux has no CoreGraphics module, hence the check.
+#if canImport(CoreGraphics)
+import CoreGraphics
+#endif
 
 func emit(_ o: [String: Any]) { let d = try! JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]); print(String(decoding: d, as: UTF8.self)) }
 func row(_ id: String, _ ok: Bool, _ extra: [String: Any] = [:]) { var r = extra; r["scenario"] = id; r["correct"] = ok; emit(r) }

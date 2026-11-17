@@ -75,7 +75,14 @@ export function validateNativeResult(sim, out) {
   } else if (out.rows.some(r => r.correct !== true)) throw new Error('PREFLIGHT_NATIVE_CURRENT_FAILURE: ' + sim);
   return { simulation: sim, compiler: out.compiler, scenarios: out.rows.length, status: 'SCRIPTED_PASS', known_limits: sim === 'bargein' ? out.rows.filter(r => r.listener === 'voice-turn-engine' && r.knownLimit).map(r=>r.scenario) : [], evidence: 'not owner-device or acoustic acceptance' };
 }
-export async function runPreflight({ native = false } = {}) {
+/**
+ * `collectNative` (grid modernization, 2026-11-17): the milestone grid used to stop at the first native simulation that
+ * did not pass, before any test ran (attempt 2, run 43738723676). With `collectNative` every simulation is tried and
+ * each failure is recorded with its full evidence instead of thrown; the caller must treat any failure as blocking
+ * (run-suites.mjs fails the run and the grid's verify step refuses it). What counts as a pass is unchanged.
+ * Metadata problems still throw: they mean the test inventory itself is wrong.
+ */
+export async function runPreflight({ native = false, collectNative = false } = {}) {
   const started = Date.now(), pkg = JSON.parse(read('package.json')), lock = JSON.parse(read('package-lock.json'));
   if (lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version) throw new Error('PREFLIGHT_VERSION');
   const r = await build({ entryPoints: ['src/utils/bench/suites.ts', 'src/utils/bench/planIntent.ts'], bundle: true, format: 'esm', platform: 'node', outdir: '/unused', write: false });
@@ -130,17 +137,26 @@ export async function runPreflight({ native = false } = {}) {
     const exports = { bargein:'runSim', ambient:'runAmbientSim', 'voice-input':'runVoiceInputSim', shortcuts:'runShortcutsSim', 'screen-geometry':'runScreenGeometrySim', scribe:'runScribeSim', playback:'runPlaybackSim', 'apple-tools':'runAppleToolsSim' };
     for (const [sim, fn] of Object.entries(exports)) {
       const code = 'const m=await import("./scripts/tai-native/'+sim+'-sim.mjs"); console.log(JSON.stringify(m.'+fn+'()));';
-      const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
-      if (child.status !== 0 || child.signal || child.error) throw new Error('PREFLIGHT_NATIVE_EXECUTION: ' + sim + '\n' + child.stderr);
-      let out;
-      try { out = JSON.parse(child.stdout); } catch { throw new Error('PREFLIGHT_NATIVE_MALFORMED: ' + sim); }
-      nativeRows.push(validateNativeResult(sim, out));
+      try {
+        const child = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024 });
+        if (child.status !== 0 || child.signal || child.error) throw new Error('PREFLIGHT_NATIVE_EXECUTION: ' + sim + '\n' + child.stderr);
+        let out;
+        try { out = JSON.parse(child.stdout); } catch { throw new Error('PREFLIGHT_NATIVE_MALFORMED: ' + sim); }
+        nativeRows.push(validateNativeResult(sim, out));
+      } catch (e) {
+        if (!collectNative) throw e;
+        nativeRows.push({ simulation: sim, status: 'FAIL', error: e.message });
+      }
     }
   }
-  const receipt = { status: 'PREFLIGHT_METADATA_PASS', assessed_source: spawnSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).stdout.trim(), original_source: BASE, tests: files.length, inherited_unresolved_bindings: inherited.length, inherited_dynamic_expressions: dynamic, registry_reconciliation: inherited.length || dynamic ? 'PENDING_SEMANTIC_REVIEW; no new unknown or removed binding allowed' : 'COMPLETE', native: native ? nativeRows : 'NOT_RUN', product_grid: 'NOT_RUN', ms: Date.now() - started };
+  const receipt = { status: 'PREFLIGHT_METADATA_PASS', assessed_source: spawnSync('git', ['rev-parse','HEAD'], {encoding:'utf8'}).stdout.trim(), original_source: BASE, tests: files.length, inherited_unresolved_bindings: inherited.length, inherited_dynamic_expressions: dynamic, registry_reconciliation: inherited.length || dynamic ? 'PENDING_SEMANTIC_REVIEW; no new unknown or removed binding allowed' : 'COMPLETE', native: native ? nativeRows : 'NOT_RUN', native_failures: nativeRows.filter(r => r.status === 'FAIL').map(r => r.simulation), product_grid: 'NOT_RUN', ms: Date.now() - started };
   console.log(JSON.stringify(receipt, null, 2));
   return receipt;
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  runPreflight({ native: process.argv.includes('--native') }).catch(e => { console.error(e.message); process.exitCode = 1; });
+  // --collect-native: try every native simulation and print each failure's evidence (exit 1 if any failed).
+  const collectNative = process.argv.includes('--collect-native');
+  runPreflight({ native: collectNative || process.argv.includes('--native'), collectNative })
+    .then(r => { if (r.native_failures?.length) { for (const n of r.native.filter(x => x.status === 'FAIL')) console.error(n.error); process.exitCode = 1; } })
+    .catch(e => { console.error(e.message); process.exitCode = 1; });
 }

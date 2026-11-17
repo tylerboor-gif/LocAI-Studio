@@ -149,3 +149,16 @@ test('ci-quick-lane: the timed-out wait comes from the full output, past the cap
   assert.equal(timedOutWait(long), 'timed out: TAI speaking (state thinking; turns 1; last events: a, b)');
   assert.equal(timedOutWait('all good'), null);
 });
+
+// Grid modernization (2026-11-17, Ty's answer 6a): the sandbox plans the quick lane against the push's "before".
+test('quick lane base: a known push "before" is used; zeros, unknown commits, junk and no variable keep origin/main', async () => {
+  const { quickLaneBase } = await import('./probes/ci-quick-lane.mjs');
+  const { spawnSync } = await import('node:child_process');
+  const head = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: KIT_ROOT, encoding: 'utf8' }).stdout.trim();
+  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: head }, KIT_ROOT), head);
+  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: '0'.repeat(40) }, KIT_ROOT), null, 'first push of a branch');
+  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: 'f'.repeat(40) }, KIT_ROOT), null, 'not in this checkout (a force push)');
+  assert.equal(quickLaneBase({ LOCAI_QUICK_BASE: 'main; rm -rf /' }, KIT_ROOT), null);
+  assert.equal(quickLaneBase({}, KIT_ROOT), null);
+});
+

@@ -1,11 +1,16 @@
 // v6.8.5 M1 — the Test Lab "TAI native" rail mounted against the real launcher routes and fixture broker:
 // stall badge from a real stall record, native app status, and Loop A acceptance checks run end to end
 // with an owner answer and an exported report. $0.
+// Grid modernization (2026-11-17): v6.8.7.2 (bdd881f8, D9 "TAI Diagnostics retired") removed the TaiNativeRail wrapper
+// and moved its panels to Insights › Health, so this file no longer built. It now mounts the same production panels
+// directly. The wrapper's own promise ("nothing is read from the launcher until a section is opened") belongs to
+// Insights › Health today and is checked there (tests/mounted-ui/v6872-insights-health.tsx: "hidden: nothing is read
+// at all", "acceptance checks are not mounted until opened").
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:http';
 import TestRenderer, { act } from 'react-test-renderer';
-import { TaiNativeRail } from '../../src/components/TaiNativeRail';
+import { AcceptancePanel, NativeAppsPanel, StallBadge, StallPanel } from '../../src/components/TaiNativeRail';
 import { ingestStallEntries, resetStallsForTests } from '../../src/utils/perf/stallMonitor';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { createTaiServices } from '../../scripts/locai-tai-services.mjs';
@@ -23,10 +28,7 @@ await provesAsync({ claim: ['v685.test_lab_native_rail', 'v685.acceptance_report
   resetStallsForTests();
   let r!: TestRenderer.ReactTestRenderer;
   try {
-    await act(async () => { r = TestRenderer.create(<TaiNativeRail />); });
-    await settle(100);
-    assert.equal(r.root.findAll(n => n.props['data-native-apps']).length, 0, 'nothing is read from the launcher until a section is opened');
-    for (const d of r.root.findAll(n => n.type === 'button' && n.props.className === 'ui-disclosure-button')) await act(async () => { d.props.onClick(); });
+    await act(async () => { r = TestRenderer.create(<div><StallBadge /><StallPanel /><NativeAppsPanel /><AcceptancePanel /></div>); });
     await settle(100);
     assert.ok(r.root.findAll(n => n.props['data-stall-panel']).length === 1);
     assert.equal(r.root.findAll(n => n.props['data-stall-badge']).length, 0, 'no badge before a stall');

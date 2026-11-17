@@ -13,6 +13,9 @@
 //                  tests/support helper), or a path it reads by name (incl. a folder it walks, e.g. 'src')
 //   hygiene        scripts/check-no-artifacts.mjs runs first; a hygiene problem fails the lane (house rules 8, 11)
 //   E1 broad       package files, runner, suites.ts, shared harness, tsconfig/vite config → ESCALATED (milestone run)
+//                  except a suites.ts change that only adds test paths to a regression list (REGISTERED): those tests run
+//   PROBE          a changed probe-kit step (scripts/probe/probes/*.mjs) no lane test reaches is covered by the probe
+//                  kit on Ty's Mac: noted, not UNCOVERED (grid modernization, 2026-11-17, Ty's yes)
 //   E2 no direct   a changed code file no test imports directly → run its transitive set; none → UNCOVERED
 //   E3 protected   a protected module changed → also run its transitive protected tests
 //   E4 budget      selection over 240 s → protected tests first, the rest deferred → ESCALATED
@@ -102,6 +105,42 @@ export function pathTokens(source) {
 }
 const tokenCovers = (token, file) => file === token || file.startsWith(token + '/');
 
+// ── suites.ts: a change that only registers tests (grid modernization, 2026-11-17, Ty's answer 6b) ──────────────────
+/**
+ * The test paths a suites.ts change registers, or null when the change does anything else. `diff` is
+ * `git diff -U0 <base> -- src/utils/bench/suites.ts`; `text` is the new file. A registration adds only lines that are a
+ * quoted `tests/…` path (optionally followed by a comment) or a pure comment, each inside a `*_REGRESSIONS` list or a
+ * manifest's `newRegressions`. Removing or changing any line, or adding to any other list (always-on, milestone,
+ * held, known failing, Swift-only, retired), is not a registration and stays E1.
+ */
+export function suitesRegistrationOnly(diff, text) {
+  const lines = text.split('\n'), added = [];
+  for (const hunk of String(diff).split('\n@@').slice(1)) {
+    const m = /^ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(hunk);
+    if (!m) return null;
+    if ((m[1] === undefined ? 1 : Number(m[1])) !== 0) return null;          // something was removed or changed
+    const start = Number(m[2]), count = m[3] === undefined ? 1 : Number(m[3]);
+    for (let i = 0; i < count; i++) added.push(start - 1 + i);
+  }
+  if (!added.length) return null;
+  const paths = [];
+  for (const i of added) {
+    const line = lines[i] ?? '';
+    if (/^\s*(\/\/.*|\/\*.*\*\/)?\s*$/.test(line)) continue;                   // a comment or blank line
+    const entry = /^\s*'(tests\/[^']+)',?\s*(\/\/.*)?$/.exec(line);
+    if (!entry) return null;
+    let owner = null;
+    for (let j = i; j >= 0 && !owner; j--) {
+      if (/\bnewRegressions\s*:/.test(lines[j])) owner = 'newRegressions';
+      else if (/^(?:export\s+)?const\s+(\w+)/.test(lines[j])) owner = /^(?:export\s+)?const\s+(\w+)/.exec(lines[j])[1];
+    }
+    if (!owner || !(owner === 'newRegressions' || /_REGRESSIONS$/.test(owner))) return null;
+    paths.push(entry[1]);
+  }
+  return paths;
+}
+const PROBE_STEP = /^scripts\/probe\/probes\/[^/]+\.(mjs|d\.mts)$/;
+
 // ── the plan ────────────────────────────────────────────────────────────────────────────────────────────────────
 /**
  * @param changed  [{ path, deleted? }] repository-relative
@@ -109,7 +148,7 @@ const tokenCovers = (token, file) => file === token || file.startsWith(token + '
  * @param tests    executable test files on disk
  * @param data     { timingsMs, protected }
  */
-export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS }) {
+export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = BUDGET_MS, suitesRegistered = null }) {
   const tier = f => suites.ALWAYS_ON_TESTS.includes(f) ? 'always-on' : suites.MILESTONE_ONLY_TESTS.includes(f) ? 'milestone' : 'change-impact';
   const held = new Set(suites.HELD_TESTS.map(h => h.file));
   const ms = f => data.timingsMs[f] ?? DEFAULT_TEST_MS;
@@ -130,6 +169,11 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
   };
   for (const { path, deleted } of changed) {
     const broad = BROAD_TRIGGERS.find(r => r.test(path));
+    if (broad && path === 'src/utils/bench/suites.ts' && Array.isArray(suitesRegistered) && !deleted) {
+      notes.push({ code: 'REGISTERED', path, detail: `only registers ${suitesRegistered.length} test(s); they run` });
+      for (const t of suitesRegistered) if (tests.includes(t)) pick(t, 'registered in suites.ts');
+      continue;
+    }
     if (broad) { escalations.push({ code: 'E1', path, detail: 'broad change: every test may be affected' }); continue; }
     if (deleted && CODE_ROOTS.test(path) && CODE.test(path) && !path.startsWith('tests/')) { escalations.push({ code: 'DELETED', path, detail: 'deleted code file: rely on typecheck and the milestone lane' }); continue; }
     // A changed test file always runs (held ones too, as information; milestone ones too, because they changed).
@@ -146,7 +190,8 @@ export function planQuickLane({ changed, suites, tests, graph, data, budgetMs = 
     const code = CODE_ROOTS.test(path) && CODE.test(path) && !deleted;
     if (code && hits === 0) {
       const reach = tests.filter(t => !held.has(t) && tier(t) !== 'milestone' && transitiveInputs(graph, t, memo).has(path));
-      if (!reach.length) escalations.push({ code: 'UNCOVERED', path, detail: 'no always-on or change-impact test reaches this file' });
+      if (!reach.length && PROBE_STEP.test(path)) notes.push({ code: 'PROBE', path, detail: 'a probe-kit step: covered by the probe kit on Ty\'s Mac, not by a lane test' });
+      else if (!reach.length) escalations.push({ code: 'UNCOVERED', path, detail: 'no always-on or change-impact test reaches this file' });
       else { notes.push({ code: 'E2', path, detail: `no direct test; running ${reach.length} transitive` }); for (const t of reach) pick(t, `transitively reaches ${path} (E2)`); }
     }
     if (code && PROTECTED_MODULES.some(r => r.test(path))) {
@@ -202,7 +247,14 @@ async function main(argv = process.argv.slice(2)) {
   const data = JSON.parse(readFileSync(join(ROOT, 'scripts/quick-lane-data.json'), 'utf8'));
   const tests = [...executableTests(suites), ...scriptTests()];
   const changed = changedFiles(base, { includeWorkingTree: !argv.includes('--committed-only') });
-  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data });
+  let suitesRegistered = null;
+  if (changed.some(c => c.path === 'src/utils/bench/suites.ts' && !c.deleted)) {
+    // The same comparison changedFiles makes: from the merge base, to HEAD (committed only) or to the working tree.
+    const mb = spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim();
+    const d = spawnSync('git', ['diff', '-U0', ...(argv.includes('--committed-only') ? [`${mb}..HEAD`] : [mb]), '--', 'src/utils/bench/suites.ts'], { cwd: ROOT, encoding: 'utf8' });
+    if (d.status === 0) suitesRegistered = suitesRegistrationOnly(d.stdout, readFileSync(join(ROOT, 'src/utils/bench/suites.ts'), 'utf8'));
+  }
+  const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered });
   if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan }, null, 2));
   else {
     console.log(`Quick lane vs ${base}: ${changed.length} changed file(s) · ${plan.alwaysOn.length} always-on · ${plan.changeImpact.length} change-impact · ~${Math.round(plan.estimateMs / 1000)} s`);

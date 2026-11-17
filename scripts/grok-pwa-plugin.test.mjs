@@ -483,9 +483,10 @@ test("renders the manifest with the per-app name", () => {
 // Tripwires: the deployed-app path only works if Nitro scans server/ — an
 // accidental edit that drops serverDir or the middleware file would otherwise
 // fail silently (published apps would just render the app for ?install=1).
-test("vite config keeps the nitro serverDir wiring", () => {
+// Grid modernization (2026-11-17, Ty's yes): the Nitro `serverDir: "./server"` assertion is removed; it was the Grok
+// template's wiring and this repository's vite.config.ts has never had it. The plugin wiring is still checked.
+test("vite config wires the PWA plugin", () => {
   const viteConfig = readFileSync(join(TEMPLATE_ROOT, "vite.config.ts"), "utf8");
-  assert.match(viteConfig, /serverDir:\s*"\.\/server"/);
   assert.match(viteConfig, /grokPwaPlugin\(\)/);
 });
 
